@@ -5,7 +5,7 @@ import {
   Activity, Award, BarChart3, BookCopy, BookOpen, BookOpenCheck, ClipboardList, Compass, FileSearch,
   FileText, FileUp, Filter, GraduationCap, Image, Layers, Library, Lightbulb, ListChecks,
   MessageCircleQuestion, Network, PenLine, Podcast, Quote, Ruler, ScanSearch, ScrollText, Send,
-  ShieldCheck, Sigma, Sparkles, Stethoscope, Timer, Users, Wand2, EyeOff, Scale,
+  ShieldCheck, Sigma, Sparkles, Stethoscope, Timer, Users, Wand2, EyeOff, Scale, Palette, Shapes, Workflow,
 } from 'lucide-react';
 
 export const MODULES = [
@@ -66,6 +66,8 @@ export const MODULES = [
       { to: '/citation', icon: Quote, title: 'Citation studio', ar: 'الاستشهاد والمراجع', tag: 'DOI or PMID to any style', tagAr: 'من DOI أو PMID إلى أي نمط' },
       { to: '/verify', icon: ShieldCheck, title: 'Verify references', ar: 'التحقق من المراجع', tag: 'Every reference checked against the index', tagAr: 'فحص كل مرجع في قواعد البيانات' },
       { to: '/studio?tab=originality', icon: EyeOff, title: 'Originality check', ar: 'فحص الأصالة', tag: 'Check yourself before you submit', tagAr: 'افحص نصك قبل الإرسال' },
+      { to: '/figures?tab=diagrams', icon: Workflow, title: 'Study diagrams', ar: 'مخططات الدراسة', tag: 'CONSORT, STROBE, framework, DAG, timeline', tagAr: 'CONSORT وSTROBE والإطار المفاهيمي والمخطط السببي والجدول الزمني' },
+      { to: '/figures?tab=icons', icon: Shapes, title: 'Medical icons', ar: 'الأيقونات الطبية', tag: 'Over 700 free icons for figures and posters', tagAr: 'أكثر من 700 أيقونة مجانية للأشكال والملصقات' },
       { to: '/case-report', icon: FileText, title: 'Case report', ar: 'تقرير حالة', tag: 'A guided CARE draft', tagAr: 'مسودة موجهة وفق CARE' },
       { to: '/thesis', icon: GraduationCap, title: 'Thesis formatter', ar: 'تنسيق الرسالة', tag: 'Chapters out as a Word document', tagAr: 'الفصول في ملف Word منسق' },
     ],
@@ -77,6 +79,7 @@ export const MODULES = [
     components: [
       { to: '/publishing?tab=journals', icon: Compass, title: 'Journal finder', ar: 'اختيار المجلة', tag: 'Fit, fees, waivers and speed', tagAr: 'الملاءمة والرسوم والإعفاءات والسرعة' },
       { to: '/publishing?tab=manuscript', icon: BookOpenCheck, title: 'Manuscript ready', ar: 'تجهيز المخطوطة', tag: 'Check your manuscript is ready to submit', tagAr: 'تأكد أن مخطوطتك جاهزة للإرسال' },
+      { to: '/figures?tab=abstract', icon: Palette, title: 'Graphical abstract', ar: 'الملخص المصور', tag: 'Your study as one journal-ready picture', tagAr: 'دراستك في صورة واحدة جاهزة للمجلة' },
       { to: '/publishing?tab=tracker', icon: Timer, title: 'Submission tracker', ar: 'متابعة الإرسال', tag: 'Where each paper stands', tagAr: 'أين وصلت كل ورقة' },
       { to: '/portfolio', icon: Award, title: 'ORCID & portfolio', ar: 'ملفك البحثي', tag: 'Your research CV from your record', tagAr: 'سيرتك البحثية من سجلك العام' },
     ],

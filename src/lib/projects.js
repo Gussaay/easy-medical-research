@@ -54,6 +54,6 @@ export function projectForPath(pathname, search = '') {
   if (!path) return undefined;
   const full = pathname + search;
   const lists = path.steps.some((s) => s.tools.some((t) => t.to === full || t.to.split('?')[0] === pathname))
-    || ['/library', '/literature', '/citation', '/studio'].includes(pathname);
+    || ['/library', '/literature', '/citation', '/studio', '/figures'].includes(pathname);
   return lists ? { project, path } : undefined;
 }

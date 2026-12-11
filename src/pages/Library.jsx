@@ -8,6 +8,7 @@ import { checkRetractionsAndAccess, citationNetwork } from '../lib/sources.js';
 import { backupLibrary, restoreLibrary } from '../lib/idb.js';
 import { embedTexts, cosine } from '../lib/embeddings.js';
 import { parseImport } from '../lib/importers.js';
+import { mapZoteroItems, newPapersOnly, zoteroCollections, zoteroItems, zoteroWhoAmI } from '../lib/zotero.js';
 import { bibtex } from '../lib/citations.js';
 import { STYLES } from '../lib/citations.js';
 import { JournalClubSection } from '../components/round2b.jsx';
@@ -339,9 +340,15 @@ export default function Library() {
         </div>
       )}
 
+      <ZoteroImport
+        library={library}
+        projectId={activeProject !== 'all' && activeProject !== 'none' ? activeProject : null}
+        onImport={(papers) => setLibrary([...papers, ...(getStore('library') || [])])}
+      />
+
       <details className="card">
         <summary className="flex cursor-pointer items-center gap-2 text-[15px] font-extrabold">
-          <Upload size={18} className="text-brand-700" /> Import from Zotero / Mendeley · Export BibTeX
+          <Upload size={18} className="text-brand-700" /> Import a file (Zotero, Mendeley) · Export BibTeX
         </summary>
         <p className="muted mt-2 text-sm leading-relaxed">
           In Zotero: select a collection → right-click → Export Collection → BibTeX or RIS.
@@ -427,5 +434,97 @@ export default function Library() {
       ))}
           <JournalClubSection />
     </Page>
+  );
+}
+
+// Zotero import through the Zotero Web API with the person's own read-only key.
+function ZoteroImport({ library, projectId, onImport }) {
+  const [settings, setSettings] = useStore('settings', {});
+  const [key, setKey] = useState(settings.zoteroKey || '');
+  const [account, setAccount] = useState(null);
+  const [source, setSource] = useState('');
+  const [collections, setCollections] = useState([]);
+  const [collection, setCollection] = useState('');
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState('');
+
+  const connect = async () => {
+    setBusy('connect'); setNote('');
+    try {
+      const me = await zoteroWhoAmI(key.trim());
+      setSettings({ ...getStore('settings', {}), zoteroKey: key.trim() });
+      setAccount(me);
+      const lib = { type: 'user', id: me.userID };
+      setSource(`user:${me.userID}`);
+      setCollections(await zoteroCollections(lib, key.trim()));
+    } catch (e) { setNote(e.message); }
+    setBusy('');
+  };
+  const chooseSource = async (value) => {
+    setSource(value); setCollection(''); setCollections([]);
+    const [type, id] = value.split(':');
+    try { setCollections(await zoteroCollections({ type, id }, key.trim())); } catch (e) { setNote(e.message); }
+  };
+  const bring = async () => {
+    setBusy('import'); setNote('');
+    try {
+      const [type, id] = source.split(':');
+      const lib = { type, id };
+      const raw = await zoteroItems(lib, key.trim(), collection || null, (n, total) => setNote(`Reading ${n}${total ? ` of ${total}` : ''} items…`));
+      const names = Object.fromEntries(collections.map((c) => [c.key, c.name]));
+      const fresh = newPapersOnly(mapZoteroItems(raw, names), library);
+      onImport(fresh.map((p) => ({ ...p, id: uid(), projectId, savedAt: Date.now() })));
+      const skipped = mapZoteroItems(raw, names).length - fresh.length;
+      setNote(`Imported ${fresh.length} paper${fresh.length === 1 ? '' : 's'}${skipped ? `; ${skipped} already in your library` : ''}.`);
+    } catch (e) { setNote(e.message); }
+    setBusy('');
+  };
+  const forget = () => {
+    const next = { ...getStore('settings', {}) };
+    delete next.zoteroKey;
+    setSettings(next); setKey(''); setAccount(null); setCollections([]); setSource('');
+  };
+
+  return (
+    <details className="card">
+      <summary className="flex cursor-pointer items-center gap-2 text-[15px] font-extrabold">
+        <Upload size={18} className="text-brand-700" /> Import from your Zotero library
+      </summary>
+      <p className="muted mt-2 text-sm leading-relaxed">
+        Brings in papers with their tags, notes and collections. Make a read-only key at
+        zotero.org: Settings, then Security, then Create new private key, with only
+        "Allow library access" ticked. The key stays on this device. Nothing is changed in Zotero.
+      </p>
+      {!account ? (
+        <div className="mt-3 flex gap-2">
+          <input className="input min-w-0 flex-1" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Zotero API key" aria-label="Zotero API key" />
+          <button className="btn-primary px-4" disabled={!key.trim() || Boolean(busy)} onClick={connect}>
+            {busy === 'connect' ? <Loader2 size={16} className="animate-spin" /> : null} Connect
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-2.5">
+          <p className="text-sm font-semibold">Connected as <b>{account.username || `user ${account.userID}`}</b>.</p>
+          <div className="flex flex-wrap gap-2">
+            <select className="input min-w-0 flex-1" value={source} onChange={(e) => chooseSource(e.target.value)} aria-label="Library">
+              <option value={`user:${account.userID}`}>My library</option>
+              {account.groups.map((g) => <option key={g.id} value={`group:${g.id}`}>Group: {g.name}</option>)}
+            </select>
+            <select className="input min-w-0 flex-1" value={collection} onChange={(e) => setCollection(e.target.value)} aria-label="Collection">
+              <option value="">Whole library</option>
+              {collections.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary px-4" disabled={Boolean(busy)} onClick={bring}>
+              {busy === 'import' ? <Loader2 size={16} className="animate-spin" /> : null} Import papers
+            </button>
+            <button className="btn-soft px-3 text-sm" onClick={forget}>Forget the key</button>
+          </div>
+          <p className="muted text-[12px]">Papers go into the project you are viewing. Ones already in your library are skipped.</p>
+        </div>
+      )}
+      {note && <p className="mt-2 text-sm font-semibold text-brand-800">{note}</p>}
+    </details>
   );
 }

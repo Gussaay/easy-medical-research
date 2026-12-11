@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ClipboardList, FlaskConical, Loader2, ShieldCheck, Sparkles, Undo2, Wand2,
+  ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Undo2, Wand2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import {
@@ -13,7 +13,10 @@ import {
 import { CLEAN_OPS, auditData, cleanData, suggestPlan } from '../lib/quality.js';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
 import { summarize } from '../lib/datacollection.js';
-import { useStore } from '../lib/store.js';
+import { setStore, useStore } from '../lib/store.js';
+import { csvFileName, datasetCsv, jmvSupported, rCodeFor } from '../lib/rcode.js';
+import { saveToDevice } from '../lib/saveFile.js';
+import { JournalExport } from '../components/JournalExport.jsx';
 import { AdvancedModelsSection } from '../components/round2.jsx';
 
 const fmt = (v, digits = 3) => (typeof v === 'number'
@@ -187,7 +190,18 @@ export default function Analysis() {
           out = { test: 'Kaplan–Meier', ...kaplanMeier(column(varA), column(varB)) };
         }
       }
+      const levelsOf = (name) => [...new Set(column(name).map(String).filter((v) => v && v !== 'null'))];
+      out = {
+        ...out,
+        _spec: {
+          test, ran: out.test || '', varA, varB, predictors: [...predictors], diag,
+          levels: test === 'logistic' || test === 'roc' ? levelsOf(varA) : [],
+        },
+      };
       setResult(out);
+      // The graphical abstract builder offers this as the key result.
+      const summary = resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
+      setStore('lastResult', { line: summary, test: out.test || test, dataset: dataset?.name || '', at: Date.now() });
     } catch (e) {
       setError(e.message);
     }
@@ -460,6 +474,7 @@ export default function Analysis() {
                   Interpret (AI)
                 </button>
               </div>
+              {result._spec && <RCode spec={result._spec} dataset={dataset} />}
             </div>
           )}
         </section>
@@ -506,27 +521,7 @@ export default function Analysis() {
               </>
             );
           })()}
-          {catFields[0] && (() => {
-            const field = catFields[0];
-            const values = column(field.name).filter((v) => v !== '' && v != null);
-            const counts = {};
-            values.forEach((v) => { counts[v] = (counts[v] || 0) + 1; });
-            const max = Math.max(...Object.values(counts), 1);
-            return (
-              <div>
-                <h3 className="font-extrabold">Figure: {field.name}</h3>
-                <div className="mt-2 flex h-32 items-end gap-2">
-                  {Object.entries(counts).map(([level, count]) => (
-                    <div key={level} className="flex flex-1 flex-col items-center gap-1">
-                      <span className="text-[12px] font-extrabold">{count}</span>
-                      <div className="w-full rounded-t-xl bg-brand-600" style={{ height: `${(count / max) * 90}px` }} />
-                      <span className="text-[11px] font-bold text-slate-500">{level}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
+          {catFields[0] && <CountFigure field={catFields[0]} values={column(catFields[0].name)} />}
         </section>
       )}
 
@@ -539,5 +534,92 @@ export default function Analysis() {
       )}
           <AdvancedModelsSection dataset={dataset} />
     </Page>
+  );
+}
+
+// A bar chart of the first categorical variable, drawn as SVG so it can be saved for a journal.
+function CountFigure({ field, values }) {
+  const ref = useRef(null);
+  const counts = {};
+  values.filter((v) => v !== '' && v != null).forEach((v) => { counts[v] = (counts[v] || 0) + 1; });
+  const entries = Object.entries(counts);
+  if (!entries.length) return null;
+  const max = Math.max(...entries.map(([, c]) => c), 1);
+  const width = 520; const height = 280; const left = 44; const bottom = 236; const top = 24;
+  const slot = (width - left - 12) / entries.length;
+  const bar = Math.min(70, slot * 0.62);
+  const ticks = [0, Math.ceil(max / 2), max];
+  return (
+    <div>
+      <h3 className="font-extrabold">Figure: {field.label || field.name}</h3>
+      <svg ref={ref} viewBox={`0 0 ${width} ${height}`} className="mt-2 w-full" role="img" aria-label={`Bar chart of ${field.name}`}>
+        {ticks.map((t) => {
+          const y = bottom - (t / max) * (bottom - top);
+          return (
+            <g key={t}>
+              <line x1={left} y1={y} x2={width - 8} y2={y} stroke="var(--line-strong)" strokeWidth="0.8" strokeDasharray={t ? '3 3' : ''} />
+              <text x={left - 8} y={y + 4} fontSize="12" textAnchor="end" fill="var(--ink-muted)">{t}</text>
+            </g>
+          );
+        })}
+        {entries.map(([level, count], i) => {
+          const h = (count / max) * (bottom - top);
+          const x = left + 6 + i * slot + (slot - bar) / 2;
+          return (
+            <g key={level}>
+              <rect x={x} y={bottom - h} width={bar} height={h} fill="var(--brand)" />
+              <text x={x + bar / 2} y={bottom - h - 6} fontSize="12" fontWeight="700" textAnchor="middle" fill="currentColor">{count}</text>
+              <text x={x + bar / 2} y={bottom + 18} fontSize="12" textAnchor="middle" fill="currentColor">{String(level).slice(0, 14)}</text>
+            </g>
+          );
+        })}
+        <text x={14} y={(top + bottom) / 2} fontSize="12" textAnchor="middle" fill="var(--ink-muted)" transform={`rotate(-90 14 ${(top + bottom) / 2})`}>Count</text>
+      </svg>
+      <div className="mt-2"><JournalExport getSvg={() => ref.current} name={`figure-${field.name}`} /></div>
+    </div>
+  );
+}
+
+// "Show the R code": the same analysis written for R, with the data as a CSV beside it.
+function RCode({ spec, dataset }) {
+  const [open, setOpen] = useState(false);
+  const [dialect, setDialect] = useState('base');
+  const [note, setNote] = useState('');
+  const file = csvFileName(dataset);
+  const code = rCodeFor({ ...spec, file }, dialect);
+  if (!open) {
+    return (
+      <button className="btn-soft mt-2 px-3 text-sm" onClick={() => setOpen(true)}>
+        <Code2 size={15} /> Show the R code
+      </button>
+    );
+  }
+  return (
+    <div className="mt-3 space-y-2 rounded-2xl border border-line bg-paper p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex-1 text-sm font-extrabold">The same analysis in R</p>
+        {jmvSupported(spec.test) && [['base', 'Base R'], ['jmv', 'jamovi (jmv)']].map(([id, label]) => (
+          <button key={id} className={`chip ${dialect === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`} onClick={() => setDialect(id)}>{label}</button>
+        ))}
+      </div>
+      <pre className="overflow-x-auto rounded-xl bg-slate-900 p-3 text-[12px] leading-relaxed text-slate-100" dir="ltr"><code>{code}</code></pre>
+      <div className="flex flex-wrap gap-2">
+        <CopyButton text={code} label="Copy R code" />
+        {spec.test !== 'diagnostic' && dataset && (
+          <button
+            className="btn-soft px-3 text-sm"
+            onClick={async () => {
+              try { setNote(await saveToDevice(new Blob([datasetCsv(dataset)], { type: 'text/csv' }), file)); }
+              catch (e) { setNote(e.message); }
+            }}
+          >
+            <Download size={15} /> Save the data as CSV
+          </button>
+        )}
+        <button className="btn-soft px-3 text-sm" onClick={() => setOpen(false)}>Hide</button>
+      </div>
+      {note && <p className="text-[13px] font-semibold text-brand-800">{note}</p>}
+      <p className="muted text-[12px]">R may differ from the app in the last decimal place, and R's chi-square here has no continuity correction, like the app.</p>
+    </div>
   );
 }

@@ -32,6 +32,7 @@ const Portfolio = lazy(() => import('./pages/Portfolio.jsx'));
 const Module = lazy(() => import('./pages/Module.jsx'));
 const Project = lazy(() => import('./pages/Project.jsx'));
 const NewProject = lazy(() => import('./pages/NewProject.jsx'));
+const Figures = lazy(() => import('./pages/Figures.jsx'));
 
 const ITEMS = [
   { to: '/', icon: FolderKanban, label: 'Projects', ar: 'المشاريع', end: true },
@@ -134,6 +135,7 @@ export default function App() {
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/council" element={<Council />} />
         <Route path="/portfolio" element={<Portfolio />} />
+        <Route path="/figures" element={<Figures />} />
         <Route path="/module/:id" element={<Module />} />
         <Route path="/project/new" element={<NewProject />} />
         <Route path="/project/:id" element={<Project />} />

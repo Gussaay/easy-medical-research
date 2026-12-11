@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
@@ -10,6 +10,7 @@ import { extractStudy, hasKey } from '../lib/ai.js';
 import { downloadDocx } from '../lib/docx.js';
 import { useStore, uid } from '../lib/store.js';
 import { PdfExtractionSection } from '../components/round2b.jsx';
+import { JournalExport } from '../components/JournalExport.jsx';
 
 // Systematic-review completion suite: meta-analysis with forest and
 // funnel plots, PRISMA 2020 flow, risk of bias, GRADE, extraction.
@@ -23,6 +24,8 @@ const JCOLOR = { Low: '#2F6B4F', 'Some concerns': '#B7791F', High: '#B3261E' };
 const EXTRACT_FIELDS = ['Design', 'Country/setting', 'Population', 'Sample size', 'Intervention', 'Comparator', 'Outcome', 'Effect estimate with CI', 'Follow-up'];
 
 export default function Meta() {
+  const forestRef = useRef(null);
+  const funnelRef = useRef(null);
   const [tab, setTab] = useState(() => tabFromUrl(['meta', 'advanced', 'prisma', 'rob', 'extract'], 'meta'));
   const [measure, setMeasure] = useState('OR');
   const [rows, setRows] = useStore('metaStudies', [
@@ -106,7 +109,7 @@ export default function Meta() {
     const x0 = 210; const x1 = 470;
     const scale = (v) => x0 + ((v - lo) / (hi - lo || 1)) * (x1 - x0);
     return (
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="Forest plot">
+      <svg ref={forestRef} viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="Forest plot">
         <line x1={scale(nullValue)} y1={8} x2={scale(nullValue)} y2={height - 30} stroke="var(--line-strong)" strokeDasharray="4 3" />
         {all.map((s, i) => {
           const y = 22 + i * rowH;
@@ -142,7 +145,7 @@ export default function Meta() {
     const x = (v) => width / 2 + ((v - centre) / span) * (width / 2 - 24);
     const y = (se) => 16 + (se / maxSe) * (height - 44);
     return (
-      <svg viewBox={`0 0 ${width} ${height}`} className="mx-auto w-full max-w-sm" role="img" aria-label="Funnel plot">
+      <svg ref={funnelRef} viewBox={`0 0 ${width} ${height}`} className="mx-auto w-full max-w-sm" role="img" aria-label="Funnel plot">
         <polygon points={`${x(centre)},16 ${x(centre - 1.96 * maxSe)},${height - 28} ${x(centre + 1.96 * maxSe)},${height - 28}`} fill="var(--surface-wash)" opacity="0.6" />
         <line x1={x(centre)} y1={12} x2={x(centre)} y2={height - 28} stroke="var(--brand)" strokeDasharray="4 3" />
         {result.studies.map((s) => (
@@ -267,6 +270,7 @@ export default function Meta() {
             <section className="card space-y-3">
               <h3 className="font-extrabold">Forest plot</h3>
               {forest()}
+              <JournalExport getSvg={() => forestRef.current} name="forest-plot" defaultWidth="double" />
               <div className="grid grid-cols-2 gap-2 text-sm font-semibold">
                 <p className="rounded-2xl bg-slate-50 p-3">
                   Random effects: <b>{fmt(result.random.estimate)}</b> ({fmt(result.random.lower)}–{fmt(result.random.upper)})
@@ -288,7 +292,13 @@ export default function Meta() {
                   95% prediction interval: {fmt(result.prediction.lower)}–{fmt(result.prediction.upper)} — where a future study's effect may fall.
                 </p>
               )}
-              {funnel() && (<><h3 className="font-extrabold">Funnel plot</h3>{funnel()}</>)}
+              {funnel() && (
+                <>
+                  <h3 className="font-extrabold">Funnel plot</h3>
+                  {funnel()}
+                  <JournalExport getSvg={() => funnelRef.current} name="funnel-plot" />
+                </>
+              )}
               <div>
                 <h3 className="font-extrabold">Leave-one-out sensitivity</h3>
                 {result.leaveOneOut.map((loo) => (

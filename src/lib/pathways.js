@@ -72,7 +72,7 @@ export const PATHWAYS = [
         sayAr: 'اكتب الورقة أو الرسالة. اجعل اللغة طبيعية، واستشهد أثناء الكتابة، وتأكد أن كل مرجع حقيقي.',
         tips: ['Write methods and results first, introduction last.', 'Run the reference check before anyone reads the draft.'],
         tipsAr: ['اكتب المنهجية والنتائج أولًا، والمقدمة أخيرًا.', 'افحص المراجع قبل أن يقرأ أحد المسودة.'],
-        tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
+        tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
       },
     ],
     next: 'publish',
@@ -222,7 +222,7 @@ export const PATHWAYS = [
         sayAr: 'الصق المخطوطة للتأكد من جاهزيتها، ثم جهّز خطاب التقديم.',
         tips: ['Keep within the word limit of the journal.', 'A conference abstract can come from the same page.'],
         tipsAr: ['التزم بحد الكلمات في المجلة.', 'يمكنك إعداد ملخص مؤتمر من الصفحة نفسها.'],
-        tools: [tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة')],
+        tools: [tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة'), tool('/figures?tab=abstract', 'Graphical abstract', 'الملخص المصور'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة')],
       },
       {
         id: 'track', en: 'Track the submission', ar: 'تابع الإرسال',
