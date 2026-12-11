@@ -106,7 +106,7 @@ function logStep(projectId, before, after, label, by) {
 
 const same = (a, b) => a && b && a.o === b.o && a.t === b.t;
 const lean = (p) => ({ id: p.id, o: p.o, ...(p.t !== undefined ? { t: p.t } : {}), ...(p.by ? { by: p.by } : {}), ...(p.why ? { why: p.why } : {}), ...(p.at ? { at: p.at } : {}) });
-const PER_SECTION = 10;
+const PER_SECTION = 30;
 const MAX_CHARS = 700000;
 
 /** What changed between two versions, as one undo step, or null when nothing did. */
@@ -132,7 +132,7 @@ export function historyStep(before, after, label = '') {
   return { id: uid(), at: Date.now(), label: String(label || '').slice(0, 140), tops, prior, next };
 }
 
-/** Keep the newest 10 steps of each section, and the whole list within a size the device can hold. */
+/** Keep the newest 30 steps of each section, and the whole list within a size the device can hold. */
 export function pruneHistory(list) {
   const count = {};
   const kept = [];
@@ -171,7 +171,7 @@ export function undoStep(doc, step) {
   return { ...doc, paras, at: Date.now() };
 }
 
-/** The undo steps of a section, newest first, at most 10. */
+/** The undo steps of a section, newest first, at most 30. */
 export function sectionSteps(entry, top) {
   return (entry?.history || []).filter((h) => h.tops.includes(top)).reverse().slice(0, PER_SECTION);
 }
@@ -186,6 +186,36 @@ export function undoLast(projectId, top = '') {
   const doc = undoStep(entry.doc, step);
   putEntry(projectId, { doc, history: list.filter((_, i) => i !== k) });
   return step;
+}
+
+/** Undo one step by its id, wherever it is in the list. Throws when its words have changed since. */
+export function undoById(projectId, stepId) {
+  const entry = getEntry(projectId);
+  const list = entry?.history || [];
+  const k = list.findIndex((h) => h.id === stepId);
+  if (k < 0 || !entry?.doc) return null;
+  const doc = undoStep(entry.doc, list[k]);
+  putEntry(projectId, { doc, history: list.filter((_, i) => i !== k) });
+  return list[k];
+}
+
+const probeOf = (s) => String(s || '').replace(/\s+/g, ' ').toLowerCase().trim().slice(0, 60);
+
+/** The newest step that put these words in, or null. */
+export function stepWithText(entry, text) {
+  const probe = probeOf(text);
+  if (!probe) return null;
+  const list = entry?.history || [];
+  for (let k = list.length - 1; k >= 0; k -= 1) {
+    if (list[k].next.some((p) => probeOf(p.t ?? p.o).includes(probe) || String(p.t ?? p.o ?? '').replace(/\s+/g, ' ').toLowerCase().includes(probe))) return list[k];
+  }
+  return null;
+}
+
+/** Undo the newest step that put these words in. */
+export function undoByText(projectId, text) {
+  const step = stepWithText(getEntry(projectId), text);
+  return step ? undoById(projectId, step.id) : null;
 }
 
 export function saveDoc(projectId, doc, { label = '', keep = true, by = '' } = {}) {

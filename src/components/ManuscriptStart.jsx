@@ -12,7 +12,7 @@ import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWar
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { startReview } from '../lib/reviewrunner.js';
-import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
+import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, undoByText, useDoc } from '../lib/manudoc.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
@@ -190,11 +190,22 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     let ok = 0;
     let failed = 0;
     const placed = [];
+    // First see which fit together; then put them in one by one.
     changes.forEach((change, k) => {
       try { const out = applyFix(current, change); current = out.doc; ok += 1; placed.push(k); } catch { failed += 1; }
     });
-    if (ok) saveDoc(project.id, current, { label: ok === 1 ? (changes[placed[0]]?.why || '') : `${ok} fixes` });
-    return { ok, failed, placed };
+    // Each change is its own step, so each can be undone alone.
+    const steps = [];
+    let saved = getDoc(project.id, ms.name);
+    changes.forEach((change, k) => {
+      if (!placed.includes(k)) return;
+      try {
+        const out = applyFix(saved, change);
+        saved = out.doc;
+        steps.push(saveDoc(project.id, saved, { label: change.why || change.text?.slice(0, 80) || '' })?.id || '');
+      } catch { /* placed above, so it fits */ }
+    });
+    return { ok, failed, placed, steps };
   };
 
   /**
@@ -241,6 +252,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       const probe = String(t).replace(/\s+/g, ' ').toLowerCase().trim().slice(0, 60);
       return Boolean(probe) && flatNow.includes(probe);
     },
+    undo: (key) => undoByText(project.id, insertedRec[key]),
     mark: (pairs) => {
       setInsertedRec((rec) => {
         const next = { ...rec };

@@ -73,7 +73,65 @@ const FOCUS = {
 };
 
 /** The prompt for one unit. */
-export function unitPrompt({ text, unit, path = [], facts = {}, language = 'English' }) {
+// A sentence that states a fact of the study: who, how many, where, when, how.
+const FACT_RE = /\b(total of|were (enrolled|included|studied|recruited|selected|admitted|examined|assessed)|sample|participants?|respondents?|aged?\b|months? old|years? old|males?|females?|boys|girls|study (area|population|period|design|site|setting)|conducted|carried out|hospital|cent(re|er)|orphanage|questionnaire|checklist|interview|measur|weigh|anthropometr|z-?score|data (were|was) (collected|analy[sz]ed|entered)|spss|cross-?sectional|descriptive|cohort|case-?control|prevalence|ethic|consent|approv)/i;
+
+/**
+ * Facts the whole document states, for filling a new sentence in full
+ * rather than with [brackets]: the study facts read when the paper came in,
+ * then sentences and table rows that carry them, numbers first. A list of
+ * lines, at most `max` characters.
+ */
+export function paperFacts(fullText, facts = {}, max = 2500) {
+  const out = [];
+  const seen = new Set();
+  const add = (line) => { const l = squash(line); if (l && !seen.has(plain(l))) { seen.add(plain(l)); out.push(l); } };
+  if (facts.sample?.count) add(`Sample: ${facts.sample.count}${facts.sample.who ? ` ${facts.sample.who}` : ''}`);
+  if (facts.places?.length) add(`Place: ${facts.places.join(', ')}`);
+  if (facts.period) add(`Period: ${facts.period}`);
+  if (facts.design) add(`Design: ${facts.design}`);
+  const lines = String(fullText || '').split('\n').map(squash).filter(Boolean);
+  const pool = [];
+  for (const line of lines) {
+    if (/^\|.*\|$/.test(line)) { if (/\d/.test(line)) pool.push({ s: line, digit: true }); continue; }
+    for (const s of line.split(/(?<=[.!?])\s+(?=[A-Z0-9(])/)) {
+      const n = (s.match(/\S+/g) || []).length;
+      if (n >= 5 && n <= 45 && FACT_RE.test(s)) pool.push({ s, digit: /\d/.test(s) });
+    }
+  }
+  const ordered = [...pool.filter((x) => x.digit), ...pool.filter((x) => !x.digit)];
+  let size = out.join('\n').length;
+  for (const { s } of ordered) {
+    if (size + s.length + 3 > max) continue;
+    const before = out.length;
+    add(s);
+    if (out.length > before) size += s.length + 3;
+  }
+  return out.map((l) => `- ${l}`).join('\n');
+}
+
+/** Asks for a new sentence with its [brackets] filled from the document's own facts. */
+export function fillPrompt(text, known) {
+  return `A medical author has this sentence to add to their paper, with [square-bracket placeholders] for missing facts:
+${squash(text)}
+
+Facts that the paper itself states:
+${known || '- none found'}
+
+Replace each placeholder with the fact from the list above, written in full. Where the list does not give that fact, keep the placeholder as it is. Do not invent numbers, names or dates, and change nothing else.
+Reply with JSON only: {"text":"the sentence"}`;
+}
+
+/** The filled sentence, kept only when every number in it comes from the sentence or the facts. */
+export function fillFromReply(json, text, known) {
+  const out = squash(json?.text);
+  if (out.length < 12) return '';
+  const allowed = new Set([...numbersIn(text), ...numbersIn(known)]);
+  if (numbersIn(out).some((n) => !allowed.has(n))) return '';
+  return out;
+}
+
+export function unitPrompt({ text, unit, path = [], facts = {}, language = 'English', known = '' }) {
   const where = [...path, unit.title].filter(Boolean).join(' > ') || 'The opening part of the document';
   const focus = FOCUS[unit.kind] || 'A part of a research document: check that it is accurate, consistent with itself, clear and in good academic English.';
   return `You are a senior academic editor and peer reviewer for medical and public health research. A paediatrician wrote this ${facts.kind || 'research document'}. Review one part of it closely and prepare edits the author can accept one by one, as tracked changes.
@@ -88,7 +146,7 @@ What this part should do: ${focus}
 
 Check, most important first:
 1. Accuracy and consistency: numbers that disagree within the passage, percentages that do not match their counts, the same thing named in different ways, wrong tense.
-2. Content this part should have: where something is missing, add one short sentence with [square-bracket placeholders] for facts only the author knows, for example [number] or [name of hospital].
+2. Content this part should have: where something is missing, add one short sentence written in full, using the facts in this passage or in the list of facts from the rest of the document below (copy numbers exactly). Put a [square-bracket placeholder], for example [number] or [name of hospital], only for a fact that is in neither.
 3. Claims: overstatement, causal words for an association, statements of fact with no source (add [citation needed] rather than a source).
 4. Clarity and academic English: grammar, spelling, wordy or informal phrasing, very long sentences.
 
@@ -102,7 +160,7 @@ Rules:
 Reply with JSON only, in this shape:
 {"summary":"two short sentences: what is good, and what most needs work","fixes":[{"find":"exact words from the passage","replace":"the improved words","type":"accuracy|content|claim|clarity|language","why":"a reason in under 15 words"}],"add":[{"after":"the exact sentence it should follow, or empty for the end of this part","text":"the new sentence","why":"a reason in under 15 words"}]}
 
-Passage:
+${known ? `Facts stated elsewhere in this document, for filling new sentences:\n${known}\n\n` : ''}Passage:
 <<<
 ${text}
 >>>`;
@@ -122,10 +180,12 @@ function locate(passage, find) {
  * that are safe to show: { summary, items: [...], dropped }.
  * An item: { id, kind: 'replace'|'add', find, replace, after, text, type, why, flag }
  */
-export function checkReply(reply, passage, unitKey = '') {
+export function checkReply(reply, passage, unitKey = '', known = '') {
   const json = typeof reply === 'string' ? parseJsonReply(reply) : reply;
   if (!json || (typeof json !== 'object')) return null;
   const passageNumbers = new Set(numbersIn(passage));
+  // A new sentence may also use numbers the rest of the document states.
+  const knownNumbers = new Set([...passageNumbers, ...numbersIn(known)]);
   const items = [];
   const seen = new Set();
   let dropped = 0;
@@ -151,7 +211,7 @@ export function checkReply(reply, passage, unitKey = '') {
     const after = squash(a?.after);
     const why = squash(a?.why).slice(0, 160);
     if (text.length < 12 || locate(passage, text) >= 0) { dropped += 1; return; }
-    if (numbersIn(text).some((n) => !passageNumbers.has(n))) { dropped += 1; return; }
+    if (numbersIn(text).some((n) => !knownNumbers.has(n))) { dropped += 1; return; }
     if (after && locate(passage, after) < 0) { dropped += 1; return; }
     items.push({ id: `${unitKey}#${items.length}`, kind: 'add', after, text, type: 'content', why, flag: /\[[^\]]+\]/.test(text) ? 'fill' : '' });
   });

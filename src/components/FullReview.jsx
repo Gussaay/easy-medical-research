@@ -4,12 +4,13 @@ import { ErrorNote } from './ui.jsx';
 import ResultsCheck from './ResultsCheck.jsx';
 import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
-import { hasKey } from '../lib/ai.js';
-import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoLast, useEntry } from '../lib/manudoc.js';
+import { ask, hasKey } from '../lib/ai.js';
+import { parseJsonReply } from '../lib/fixes.js';
+import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
 import { allIds, flatten, outline, topOf } from '../lib/outline.js';
-import { SKIP, applySuggestion } from '../lib/fullreview.js';
-import { REVIEW_VERSION, againUnit, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
+import { SKIP, applySuggestion, fillFromReply, fillPrompt, paperFacts } from '../lib/fullreview.js';
+import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -125,22 +126,37 @@ export default function FullReview({ project, L, onShow, tools }) {
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const typeName = (t) => L((TYPE[t] || TYPE.language)[0], (TYPE[t] || TYPE.language)[1]);
 
-  /** Put suggestions in, as one step that can be undone. */
+  /** Put suggestions in, each as its own step, so each can be undone alone. */
   const putIn = (rows) => {
     setError(''); setMsg('');
     let d = getEntry(project.id)?.doc || ensureDoc(project.id, project.manuscript?.name || '');
     const done = [];
     let failed = 0;
     for (const r of rows) {
-      try { const out = applySuggestion(d, r.item, r.unit.ids); d = out.doc; done.push([r, out.id]); } catch { failed += 1; markItem(project.id, r.unit.key, r.item.id, { status: 'gone' }); }
+      try {
+        const out = applySuggestion(d, r.item, r.unit.ids);
+        d = out.doc;
+        const step = saveDoc(project.id, d, { label: `${typeName(r.item.type)}: ${r.item.why}` });
+        done.push(r);
+        markItem(project.id, r.unit.key, r.item.id, { status: 'in', paraId: out.id, step: step?.id || '' });
+      } catch { failed += 1; markItem(project.id, r.unit.key, r.item.id, { status: 'gone' }); }
     }
     if (!done.length) { setError(L('Your text here has changed, so these no longer fit.', 'تغيّر نصك هنا، فلم تعد هذه تناسبه.')); return; }
-    const label = done.length === 1 ? `${typeName(done[0][0].item.type)}: ${done[0][0].item.why}` : L(`${done.length} suggestions`, `${done.length} اقتراحات`);
-    const step = saveDoc(project.id, d, { label });
-    done.forEach(([r, id]) => markItem(project.id, r.unit.key, r.item.id, { status: 'in', paraId: id, step: step?.id || '' }));
     setMsg(failed
       ? L(`${done.length} put in as tracked changes. ${failed} no longer fit your text.`, `أُضيف ${done.length} كتعديلات متتبَّعة. ${failed} لم تعد تناسب نصك.`)
       : L(done.length === 1 ? 'Put in as a tracked change.' : `${done.length} put in as tracked changes.`, done.length === 1 ? 'أُضيف كتعديل متتبَّع.' : `أُضيف ${done.length} كتعديلات متتبَّعة.`));
+  };
+
+  /** Undo one suggestion that is in, and let it wait again. */
+  const undoOne = (row) => {
+    setError(''); setMsg('');
+    try {
+      const words = row.item.edited ?? (row.item.kind === 'add' ? row.item.text : row.item.replace);
+      const step = (row.item.step && undoById(project.id, row.item.step)) || undoByText(project.id, words);
+      if (!step) throw new Error(L('That change is too old to undo here. Undo it in the editor.', 'هذا التعديل أقدم من أن يُتراجع عنه هنا. تراجع عنه في المحرر.'));
+      markItem(project.id, row.unit.key, row.item.id, { status: 'open', paraId: '', step: '' });
+      setMsg(L('Undone. The suggestion waits for you again.', 'تراجعتُ عنه. الاقتراح ينتظرك من جديد.'));
+    } catch (e) { setError(e.message || String(e)); }
   };
 
   /** Undo the newest step in a section; suggestions it put in wait again. */
@@ -221,7 +237,7 @@ export default function FullReview({ project, L, onShow, tools }) {
         </div>
       )}
       {review && (
-        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, onShow, tools }}>
+        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools }}>
           <div className="space-y-2">
             {tree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
           </div>
@@ -318,12 +334,27 @@ function SectionCard({ node, depth }) {
 }
 
 function Suggestion({ row }) {
-    const { project, L, putIn, onShow } = useContext(ReviewCtx);
+    const { project, L, putIn, onShow, undoOne } = useContext(ReviewCtx);
     const { item, unit, state, paraId } = row;
     const [editing, setEditing] = useState(false);
     const [words, setWords] = useState(item.edited ?? (item.kind === 'add' ? item.text : item.replace));
     const t = TYPE[item.type] || TYPE.language;
     const after = item.edited ?? (item.kind === 'add' ? item.text : item.replace);
+    const [filling, setFilling] = useState(false);
+    const [filled, setFilled] = useState('');
+    // The [brackets] filled with what the paper itself states; numbers not in the paper are refused.
+    const fill = async () => {
+      setFilling(true); setFilled('');
+      try {
+        const doc = getEntry(project.id)?.doc;
+        const known = paperFacts(doc ? docText(doc) : '', factsOf(project.id));
+        const text = fillFromReply(parseJsonReply(await ask(fillPrompt(after, known))), after, known);
+        if (!text || text === after) { setFilled(L('Your paper does not state these details, so they stay for you to fill in.', 'ورقتك لا تذكر هذه التفاصيل، فتبقى لتملأها أنت.')); return; }
+        markItem(project.id, unit.key, item.id, { edited: text, flag: /\[[^\]]+\]/.test(text) ? 'fill' : '' });
+        setWords(text);
+        setFilled(L('Filled from your paper. Check it before you put it in.', 'مُلئت من ورقتك. راجعها قبل الإضافة.'));
+      } catch (e) { setFilled(e.message || String(e)); } finally { setFilling(false); }
+    };
     return (
       <li className={`space-y-2 rounded-[12px] border p-2.5 text-[13px] leading-5 ${state === 'open' ? 'border-amber-200 bg-amber-50/40 dark:bg-amber-900/10' : 'border-line'}`}>
         <p className="flex flex-wrap items-center gap-1.5">
@@ -345,7 +376,17 @@ function Suggestion({ row }) {
           </div>
         )}
         {item.flag === 'numbers' && state === 'open' && <p className="text-[12px] font-semibold text-amber-700">{L('A number changes here. Check it against your data before you put it in.', 'يتغير رقم هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
-        {item.flag === 'fill' && state !== 'skipped' && <p className="text-[12px] font-semibold text-amber-700">{L('Fill in the [brackets] with your own details.', 'املأ ما بين [الأقواس] بتفاصيلك.')}</p>}
+        {item.flag === 'fill' && state !== 'skipped' && /\[[^\]]+\]/.test(after) && (
+          <div className="space-y-1.5">
+            <p className="text-[12px] font-semibold text-amber-700">{L('Your paper does not give these [bracketed] details yet: fill them in.', 'ورقتك لا تذكر هذه التفاصيل [بين الأقواس] بعد: املأها.')}</p>
+            {state === 'open' && hasKey() && !filled && (
+              <button type="button" disabled={filling} onClick={fill} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]">
+                {filling ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />} {L('Fill them from my paper', 'املأها من ورقتي')}
+              </button>
+            )}
+            {filled && <p className="muted text-[12px]">{filled}</p>}
+          </div>
+        )}
         {editing && (
           <div className="space-y-2">
             <textarea value={words} onChange={(e) => setWords(e.target.value)} dir="auto" rows={Math.min(8, Math.max(3, Math.ceil(words.length / 70)))} className="input w-full text-[13px] leading-5" aria-label={L('Your wording', 'صياغتك')} />
@@ -367,6 +408,7 @@ function Suggestion({ row }) {
           <p className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-emerald-700">
             <CheckCircle2 size={15} aria-hidden="true" /> {L('In your document as a tracked change', 'في مستندك كتعديل متتبَّع')}
             <button type="button" onClick={() => onShow(paraId)} className="btn-ghost min-h-[34px] px-2 text-[12px]">{L('Show', 'اعرض')}</button>
+            <button type="button" onClick={() => undoOne(row)} className="btn-ghost inline-flex min-h-[34px] items-center gap-1 px-2 text-[12px]"><Undo2 size={13} aria-hidden="true" /> {L('Undo', 'تراجع')}</button>
           </p>
         )}
         {state === 'skipped' && (

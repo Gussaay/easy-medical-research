@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles, Undo2 } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { searchRecent } from '../lib/sources.js';
@@ -143,6 +143,13 @@ ${draftContext(text, items, size)}`);
   const added = (i) => Boolean(inserted?.has(i.key));
   const open = items.filter((i) => !added(i) && String(drafts[i.key] || '').trim());
   const fixesNow = () => open.map((i) => draftFix(i, drafts[i.key]));
+  const undoAdd = (i) => {
+    setError(''); setMsg('');
+    try {
+      if (!inserted.undo(i.key)) throw new Error(L('That change is too old to undo here. Undo it in the editor.', 'هذا التعديل أقدم من أن يُتراجع عنه هنا. تراجع عنه في المحرر.'));
+      setMsg(L(`Took out: ${i.en}.`, `أُزيل: ${i.ar || i.en}.`));
+    } catch (e) { setError(e.message || String(e)); }
+  };
   const applyOne = (i) => (fix) => { const where = onApply(fix); inserted?.mark([[i.key, fix.text]]); return where; };
   // When any of them replaces words already in the paper, all the changes are shown first.
   const askAll = () => {
@@ -196,6 +203,11 @@ ${draftContext(text, items, size)}`);
               {added(i) && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Added', 'أُضيف')} />}
               <span className="min-w-0 flex-1">{i.n ? `${i.n}. ` : ''}{L(i.en, i.ar || i.en)} <span className="muted font-normal">· {added(i) ? L('added to your document', 'أُضيف إلى مستندك') : L(`goes in ${i.section === 'statement' ? 'the statements' : i.section}`, `يوضع في ${i.section}`)}</span></span>
             </p>
+            {added(i) && inserted?.undo && (
+              <button type="button" onClick={() => undoAdd(i)} className="btn-ghost inline-flex min-h-[34px] items-center gap-1 px-2 text-[12px]">
+                <Undo2 size={13} aria-hidden="true" /> {L('Undo this one', 'تراجع عن هذا')}
+              </button>
+            )}
             {!added(i) && <>
             <textarea value={drafts[i.key] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [i.key]: e.target.value }))} rows={3} dir="auto"
               className="input w-full text-[13px] leading-5" aria-label={i.en} />

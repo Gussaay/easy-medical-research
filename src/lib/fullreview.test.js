@@ -128,11 +128,11 @@ test('undo refuses when the paragraph changed again after that step', () => {
   assert.throws(() => undoStep(b, step), /changed since/);
 });
 
-test('history keeps the newest 10 steps of each section', () => {
-  const list = Array.from({ length: 15 }, (_, i) => ({ id: String(i), tops: ['a'], prior: [], next: [] }))
+test('history keeps the newest 30 steps of each section', () => {
+  const list = Array.from({ length: 35 }, (_, i) => ({ id: String(i), tops: ['a'], prior: [], next: [] }))
     .concat(Array.from({ length: 3 }, (_, i) => ({ id: `b${i}`, tops: ['b'], prior: [], next: [] })));
   const kept = pruneHistory(list);
-  assert.equal(kept.filter((h) => h.tops[0] === 'a').length, 10);
+  assert.equal(kept.filter((h) => h.tops[0] === 'a').length, 30);
   assert.equal(kept.filter((h) => h.tops[0] === 'b').length, 3);
   assert.equal(kept.find((h) => h.tops[0] === 'a').id, '5');
 });

@@ -10,7 +10,8 @@ import { ask, hasKey } from './ai.js';
 import { ensureDoc, getEntry, getReview, setReview } from './manudoc.js';
 import { getStore } from './store.js';
 import { flatten, outline } from './outline.js';
-import { canRetry, checkReply, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
+import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
+import { docText } from './tracked.js';
 
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
@@ -51,6 +52,9 @@ export function factsOf(projectId) {
     title: a.facts?.title || project?.name || '',
     design: a.design ? `${a.design.en}${a.design.guideline ? ` (reporting guideline ${a.design.guideline})` : ''}` : '',
     kind: a.kind === 'proposal' ? 'research proposal' : 'manuscript or thesis',
+    sample: a.facts?.sample || null,
+    places: a.facts?.places || [],
+    period: a.facts?.period || '',
     language: arabic ? 'Arabic' : 'English',
   };
 }
@@ -116,14 +120,16 @@ async function readUnit(projectId, unit) {
   const tree = outline(doc);
   const inside = flatten(tree).filter((n) => n.key !== unit.top && unit.ids.includes(n.key)).map((n) => n.title);
   const path = inside.length && unit.parts > 1 ? [`covering ${inside[0]}${inside.length > 1 ? ` to ${inside[inside.length - 1]}` : ''}`] : [];
-  const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts: factsOf(projectId) }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
+  const facts = factsOf(projectId);
+  const known = paperFacts(docText(doc), facts);
+  const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' });
   for (let n = 1; n <= TRIES; n += 1) {
     if (getReview(projectId)?.status !== 'running') { patchUnit(projectId, unit.key, { state: 'waiting' }); return 'stop'; }
     setLive(projectId, { unit: unit.key, wait: null });
     try {
       const reply = await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt);
-      const out = checkReply(reply, text, unit.key);
+      const out = checkReply(reply, text, unit.key, known);
       if (!out) throw new Error('The AI answer could not be read.');
       patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: Date.now() });
       return 'next';
