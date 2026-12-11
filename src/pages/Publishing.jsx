@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
+import { LocalJournals } from '../components/LocalJournals.jsx';
 import { cautionFlags, searchJournals, sortJournals } from '../lib/publishing.js';
 import { extractDois, readinessScan, uncitedClaims } from '../lib/readiness.js';
 import { consistencyCheck } from '../lib/consistency.js';
@@ -301,6 +302,7 @@ export default function Publishing() {
               </div>
             </section>
           )}
+          <LocalJournals />
         </>
       )}
 

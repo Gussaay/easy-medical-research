@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, KeyRound } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Page } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { STYLES } from '../lib/citations.js';
@@ -61,6 +62,12 @@ export default function Settings() {
           ))}
         </div>
         <p className="muted text-sm">{STYLES.find((s) => s.id === (settings.style || 'apa'))?.note}.</p>
+      </section>
+
+      <section className="card space-y-2">
+        <h2 className="text-lg font-extrabold">Plans & licences</h2>
+        <p className="muted text-sm">See the plans, join with a seat code from your institution, or set up seats for your faculty.</p>
+        <Link to="/plans" className="btn-soft w-full justify-center">Open plans & licences</Link>
       </section>
 
       <section className="card space-y-2">

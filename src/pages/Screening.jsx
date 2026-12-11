@@ -8,6 +8,7 @@ import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { bibtex } from '../lib/citations.js';
 import { dedupePapers } from '../lib/voice2.js';
 import { LivingReviewSection } from '../components/round2b.jsx';
+import { DualScreening } from '../components/DualScreening.jsx';
 
 // ASReview-style screening: label include/exclude, the queue re-ranks
 // itself after every decision, relevant papers surface first.
@@ -198,6 +199,7 @@ export default function Screening() {
           {savedNote && <p className="text-sm font-semibold text-green-700">{savedNote}</p>}
         </section>
       )}
+      <DualScreening labelled={labelled} topic={query.trim()} />
           <LivingReviewSection />
     </Page>
   );

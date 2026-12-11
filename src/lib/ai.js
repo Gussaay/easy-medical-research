@@ -5,7 +5,8 @@
 //
 // Ground rule baked into every prompt: never invent a reference,
 // a number, or a finding. Work only from what was fetched or pasted.
-import { getStore } from './store.js';
+import { getStore, setStore } from './store.js';
+import { bumpUsage } from './licence.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 
@@ -37,6 +38,7 @@ export async function ask(prompt) {
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
       if (!text.trim()) { lastError = new Error('Gemini returned an empty answer. Try again.'); continue; }
+      setStore('aiUsage', bumpUsage(getStore('aiUsage', {})));
       return text.trim();
     } catch (e) {
       if (/rejected the key/.test(e.message)) throw e;

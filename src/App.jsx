@@ -33,6 +33,10 @@ const Module = lazy(() => import('./pages/Module.jsx'));
 const Project = lazy(() => import('./pages/Project.jsx'));
 const NewProject = lazy(() => import('./pages/NewProject.jsx'));
 const Figures = lazy(() => import('./pages/Figures.jsx'));
+const Supervisor = lazy(() => import('./pages/Supervisor.jsx'));
+const ArabicWriting = lazy(() => import('./pages/ArabicWriting.jsx'));
+const Plans = lazy(() => import('./pages/Plans.jsx'));
+const Trust = lazy(() => import('./pages/Trust.jsx'));
 
 const ITEMS = [
   { to: '/', icon: FolderKanban, label: 'Projects', ar: 'المشاريع', end: true },
@@ -136,6 +140,10 @@ export default function App() {
         <Route path="/council" element={<Council />} />
         <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/figures" element={<Figures />} />
+        <Route path="/supervisor" element={<Supervisor />} />
+        <Route path="/arabic-writing" element={<ArabicWriting />} />
+        <Route path="/plans" element={<Plans />} />
+        <Route path="/trust" element={<Trust />} />
         <Route path="/module/:id" element={<Module />} />
         <Route path="/project/new" element={<NewProject />} />
         <Route path="/project/:id" element={<Project />} />

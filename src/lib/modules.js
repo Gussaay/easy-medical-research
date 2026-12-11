@@ -6,6 +6,7 @@ import {
   FileText, FileUp, Filter, GraduationCap, Image, Layers, Library, Lightbulb, ListChecks,
   MessageCircleQuestion, Network, PenLine, Podcast, Quote, Ruler, ScanSearch, ScrollText, Send,
   ShieldCheck, Sigma, Sparkles, Stethoscope, Timer, Users, Wand2, EyeOff, Scale, Palette, Shapes, Workflow,
+  Languages, UserCheck, BadgeCheck,
 } from 'lucide-react';
 
 export const MODULES = [
@@ -16,6 +17,7 @@ export const MODULES = [
     components: [
       { to: '/wizard', icon: Sparkles, title: 'Start my research', ar: 'ابدأ بحثي', tag: 'A guided start, from idea to plan', tagAr: 'بداية موجهة من الفكرة إلى الخطة' },
       { to: '/proposal', icon: ScrollText, title: 'Proposal builder', ar: 'بناء المقترح', tag: 'Build it, strengthen it, size the sample', tagAr: 'كتابة المقترح وتقويته وحساب حجم العينة' },
+      { to: '/supervisor', icon: UserCheck, title: 'Supervisor review', ar: 'مراجعة المشرف', tag: 'Send your work, get comments and a sign-off', tagAr: 'أرسل عملك واستلم الملاحظات والاعتماد' },
       { to: '/council', icon: Users, title: 'Research council', ar: 'مجلس البحث', tag: 'Four minds propose and critique hypotheses', tagAr: 'أربعة آراء تقترح الفرضيات وتنقدها' },
     ],
   },
@@ -26,7 +28,7 @@ export const MODULES = [
     components: [
       { to: '/literature', icon: ScanSearch, title: 'Literature search', ar: 'البحث في الأدبيات', tag: 'PubMed and Semantic Scholar, never invented', tagAr: 'من PubMed وSemantic Scholar مباشرة' },
       { to: '/library', icon: Library, title: 'Library & review', ar: 'المكتبة والمراجعة', tag: 'Saved papers, projects, evidence tables', tagAr: 'الأوراق المحفوظة والمشاريع وجداول الأدلة' },
-      { to: '/screening', icon: Filter, title: 'Screening', ar: 'فرز الدراسات', tag: 'Title and abstract screening that learns', tagAr: 'فرز العناوين والملخصات بالتعلم النشط' },
+      { to: '/screening', icon: Filter, title: 'Screening', ar: 'فرز الدراسات', tag: 'Screening that learns, with a second reviewer', tagAr: 'فرز يتعلم، مع مراجع ثانٍ' },
       { to: '/meta?tab=prisma', icon: ListChecks, title: 'PRISMA & extraction', ar: 'مخطط PRISMA والاستخلاص', tag: 'Flow diagram and data extraction', tagAr: 'مخطط التدفق واستخلاص البيانات' },
       { to: '/meta?tab=rob', icon: Scale, title: 'Risk of bias & GRADE', ar: 'خطر التحيز وGRADE', tag: 'Judge each study and the certainty', tagAr: 'تقييم كل دراسة ودرجة اليقين' },
       { to: '/pdf', icon: MessageCircleQuestion, title: 'Chat with PDF', ar: 'حاور ملف PDF', tag: 'Upload a paper and ask it', tagAr: 'ارفع ورقة واسألها' },
@@ -63,6 +65,7 @@ export const MODULES = [
     components: [
       { to: '/studio?tab=voice', icon: Wand2, title: 'Human voice', ar: 'الصياغة الطبيعية', tag: 'Natural academic English', tagAr: 'إنجليزية أكاديمية طبيعية' },
       { to: '/studio?tab=analysis', icon: Layers, title: 'Critical appraisal', ar: 'التقييم النقدي', tag: 'Appraise a paper, frame the PICO', tagAr: 'تقييم الورقة وصياغة PICO' },
+      { to: '/arabic-writing', icon: Languages, title: 'Arabic writing assistant', ar: 'مساعد الكتابة بالعربية', tag: 'Think in Arabic, write in academic English', tagAr: 'فكّر بالعربية واكتب بإنجليزية أكاديمية' },
       { to: '/citation', icon: Quote, title: 'Citation studio', ar: 'الاستشهاد والمراجع', tag: 'DOI or PMID to any style', tagAr: 'من DOI أو PMID إلى أي نمط' },
       { to: '/verify', icon: ShieldCheck, title: 'Verify references', ar: 'التحقق من المراجع', tag: 'Every reference checked against the index', tagAr: 'فحص كل مرجع في قواعد البيانات' },
       { to: '/studio?tab=originality', icon: EyeOff, title: 'Originality check', ar: 'فحص الأصالة', tag: 'Check yourself before you submit', tagAr: 'افحص نصك قبل الإرسال' },
@@ -80,6 +83,8 @@ export const MODULES = [
       { to: '/publishing?tab=journals', icon: Compass, title: 'Journal finder', ar: 'اختيار المجلة', tag: 'Fit, fees, waivers and speed', tagAr: 'الملاءمة والرسوم والإعفاءات والسرعة' },
       { to: '/publishing?tab=manuscript', icon: BookOpenCheck, title: 'Manuscript ready', ar: 'تجهيز المخطوطة', tag: 'Check your manuscript is ready to submit', tagAr: 'تأكد أن مخطوطتك جاهزة للإرسال' },
       { to: '/figures?tab=abstract', icon: Palette, title: 'Graphical abstract', ar: 'الملخص المصور', tag: 'Your study as one journal-ready picture', tagAr: 'دراستك في صورة واحدة جاهزة للمجلة' },
+      { to: '/trust', icon: BadgeCheck, title: 'Trust report', ar: 'تقرير الموثوقية', tag: 'What was checked, and the AI-use statement', tagAr: 'ما الذي فُحص وبيان استخدام الذكاء الاصطناعي' },
+      { to: '/supervisor', icon: UserCheck, title: 'Supervisor sign-off', ar: 'اعتماد المشرف', tag: 'A final read before you submit', tagAr: 'قراءة أخيرة قبل الإرسال' },
       { to: '/publishing?tab=tracker', icon: Timer, title: 'Submission tracker', ar: 'متابعة الإرسال', tag: 'Where each paper stands', tagAr: 'أين وصلت كل ورقة' },
       { to: '/portfolio', icon: Award, title: 'ORCID & portfolio', ar: 'ملفك البحثي', tag: 'Your research CV from your record', tagAr: 'سيرتك البحثية من سجلك العام' },
     ],
