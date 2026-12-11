@@ -1,0 +1,80 @@
+rules_version = '2';
+
+// Easy Research Assistant: who may read and write what.
+// - Each person reads and writes only their own profile, keys, projects and library.
+// - No one can give themselves a role or un-pause themselves.
+// - Admins can see profiles and change roles (up to supervisor) and pause accounts.
+// - Only a super user makes admins, edits the permission table, or deletes a profile.
+// - Admins never see anyone's AI keys, projects or library.
+// The first super user is set once by hand in the Firebase console
+// (users > your account > role = "super_user").
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function meDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function myRole() { return hasProfile() ? meDoc().data.get('role', 'user') : 'none'; }
+    function active() { return hasProfile() && meDoc().data.get('status', 'active') == 'active'; }
+    function isSuper() { return myRole() == 'super_user'; }
+    function isAdmin() { return isSuper() || (myRole() == 'admin' && active()); }
+
+    function validRole(r) { return r in ['super_user', 'admin', 'supervisor', 'user']; }
+    function profileKeysOk(d) {
+      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo']);
+    }
+
+    match /users/{uid} {
+      allow read: if isMe(uid) || isAdmin();
+
+      // A new profile always starts as an active researcher.
+      allow create: if isMe(uid)
+        && profileKeysOk(request.resource.data)
+        && request.resource.data.role == 'user'
+        && request.resource.data.status == 'active'
+        && request.resource.data.email == request.auth.token.get('email', '');
+
+      // The person may change their own name, last seen and usage, never role, status or email.
+      // An admin may change only role and status of someone else, within their reach.
+      allow update: if profileKeysOk(request.resource.data) && (
+        (isMe(uid)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt']))
+        || (isAdmin() && !isMe(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status'])
+          && validRole(request.resource.data.role)
+          && request.resource.data.status in ['active', 'blocked']
+          && (isSuper()
+            || (!(resource.data.get('role', 'user') in ['admin', 'super_user'])
+              && request.resource.data.role in ['supervisor', 'user'])))
+      );
+
+      allow delete: if isSuper() && !isMe(uid);
+
+      // AI keys: only the owner, and only while the account is active.
+      match /private/{doc} {
+        allow read, delete: if isMe(uid);
+        allow write: if isMe(uid) && active()
+          && request.resource.data.keys().hasOnly(['geminiKey', 'groqKey', 'groqModel', 'aiProvider', 'at']);
+      }
+
+      // Projects and library, saved in pieces of up to about 300,000 characters.
+      match /store/{key} {
+        allow read, delete: if isMe(uid);
+        allow write: if isMe(uid) && active()
+          && request.resource.data.keys().hasOnly(['data', 'at', 'parts'])
+          && (!('data' in request.resource.data) || (request.resource.data.data is string && request.resource.data.data.size() <= 300000));
+      }
+    }
+
+    match /config/{doc} {
+      allow read: if signedIn();
+      allow write: if isSuper();
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

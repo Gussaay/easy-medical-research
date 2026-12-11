@@ -378,3 +378,32 @@ export async function preprintStatus(doi) {
     europePmcUrl: `https://europepmc.org/article/${result.source}/${result.id}`,
   };
 }
+
+/** OpenAlex: a third free index, wide coverage of journals outside PubMed. */
+export async function searchOpenAlex(query, limit = 20) {
+  const select = 'id,doi,title,publication_year,primary_location,authorships,cited_by_count,type,abstract_inverted_index,ids';
+  const res = await fetch(`https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}&select=${select}`);
+  if (!res.ok) throw new Error(`OpenAlex search failed (${res.status}).`);
+  const data = await res.json();
+  return (data.results || []).map((w) => {
+    const words = [];
+    for (const [word, places] of Object.entries(w.abstract_inverted_index || {})) for (const at of places) words[at] = word;
+    const doi = (w.doi || '').replace(/^https?:\/\/doi\.org\//, '');
+    const pmid = (w.ids?.pmid || '').replace(/\D/g, '');
+    return {
+      id: `oa-${(w.id || '').split('/').pop()}`,
+      title: w.title || '',
+      authors: (w.authorships || []).map((a) => splitName(a.author?.display_name || '')),
+      year: w.publication_year || null,
+      journal: w.primary_location?.source?.display_name || '',
+      volume: '', issue: '', pages: '',
+      doi,
+      pmid,
+      abstract: words.filter(Boolean).join(' '),
+      citations: w.cited_by_count ?? null,
+      types: [w.type].filter(Boolean),
+      url: doi ? `https://doi.org/${doi}` : w.id || '',
+      source: 'OpenAlex',
+    };
+  });
+}

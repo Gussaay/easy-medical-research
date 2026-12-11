@@ -1,0 +1,228 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical, Users } from 'lucide-react';
+import { Page, AiText, CopyButton, ErrorNote, Info, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
+import { searchOpenAlex, searchPubMed, searchSemanticScholar } from '../lib/sources.js';
+import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
+import { isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
+import { useStore } from '../lib/store.js';
+import { useArabic } from '../lib/lang.js';
+
+// Ask the evidence. Two ways in:
+//  - Research question: a consensus meter across the papers (yes, possibly,
+//    mixed, no) and an answer that leads with the strongest studies.
+//  - Clinical question: a point-of-care answer that puts guidelines and
+//    reviews first, says what to do, and never states a dose a paper does not.
+// Papers come live from PubMed, Semantic Scholar and OpenAlex; the AI reads
+// only those. Without a key you still get the ranked papers and the pyramid.
+
+const VERDICT_UI = {
+  yes: { en: 'Yes', ar: 'نعم', cls: 'bg-green-100 text-green-800', bar: 'bg-green-500' },
+  possibly: { en: 'Possibly', ar: 'ربما', cls: 'bg-lime-100 text-lime-800', bar: 'bg-lime-400' },
+  mixed: { en: 'Mixed', ar: 'متباين', cls: 'bg-amber-100 text-amber-800', bar: 'bg-amber-400' },
+  no: { en: 'No', ar: 'لا', cls: 'bg-red-50 text-red-700', bar: 'bg-red-500' },
+  unclear: { en: 'Not about this', ar: 'لا يتناول السؤال', cls: 'bg-slate-100 text-slate-600', bar: 'bg-slate-300' },
+};
+
+const EXAMPLES = {
+  research: ['Does oral zinc shorten acute diarrhoea in children?', 'Is kangaroo mother care linked to lower neonatal mortality?', 'Does vitamin D supplementation prevent pneumonia in children?'],
+  clinical: ['First-line antibiotic for severe pneumonia in children under five', 'Does ORS with low osmolarity reduce the need for IV fluids?', 'When to start phototherapy in a term newborn with jaundice'],
+  researchAr: ['هل يقصّر الزنك الفموي مدة الإسهال الحاد عند الأطفال؟', 'هل ترتبط رعاية الأم الكنغرية بانخفاض وفيات حديثي الولادة؟', 'هل يقي فيتامين د من الالتهاب الرئوي عند الأطفال؟'],
+  clinicalAr: ['المضاد الحيوي الأول للالتهاب الرئوي الشديد تحت الخامسة', 'هل يقلل محلول الإرواء منخفض الأسمولية الحاجة إلى السوائل الوريدية؟', 'متى يبدأ العلاج الضوئي لحديث الولادة المصاب باليرقان؟'],
+};
+
+export default function Ask() {
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState(params.get('mode') === 'clinical' ? 'clinical' : 'research');
+  const [question, setQuestion] = useState('');
+  const [papers, setPapers] = useState([]);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [listening, setListening] = useState(false);
+  const [open, setOpen] = useState(null);
+  const [history, setHistory] = useStore('askHistory', []);
+  const [library] = useStore('library', []);
+  const savedIds = useMemo(() => new Set(library.map((p) => p.id)), [library]);
+
+  useEffect(() => { setMode(params.get('mode') === 'clinical' ? 'clinical' : 'research'); }, [params]);
+  useEffect(() => {
+    const pending = sessionStorage.getItem('era:clinical-question');
+    if (pending) { sessionStorage.removeItem('era:clinical-question'); setQuestion(pending); setMode('clinical'); }
+  }, []);
+
+  const listen = () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { setError(L('Voice input is not available in this browser. Type your question.', 'الإدخال الصوتي غير متاح في هذا المتصفح. اكتب سؤالك.')); return; }
+    const r = new Recognition();
+    r.lang = arabic ? 'ar-EG' : 'en-GB';
+    r.interimResults = false;
+    setListening(true);
+    r.onresult = (e) => { setQuestion(e.results[0][0].transcript); setListening(false); };
+    r.onerror = () => setListening(false);
+    r.onend = () => setListening(false);
+    r.start();
+  };
+
+  const run = async (q = question) => {
+    const text = q.trim();
+    if (!text) return;
+    setQuestion(text);
+    setBusy('search'); setError(''); setNote(''); setResult(null); setPapers([]);
+    setHistory([{ q: text, mode }, ...history.filter((h) => h.q !== text)].slice(0, 8));
+    try {
+      let query = text;
+      if (/[^\u0000-ɏ]/.test(text) && hasKey()) {
+        try { query = (await questionToQuery(text)).split('\n')[0].replace(/["']/g, '').trim() || text; } catch { /* search with the words as typed */ }
+      }
+      const clinical = mode === 'clinical';
+      const searches = [
+        searchPubMed(query, 15),
+        searchSemanticScholar(query, 15),
+        searchOpenAlex(query, 15),
+        ...(clinical ? [searchPubMed(`(${query}) AND (guideline[pt] OR practice guideline[pt] OR systematic[sb] OR meta-analysis[pt])`, 10)] : []),
+      ];
+      const settled = await Promise.allSettled(searches);
+      const lists = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
+      const failed = settled.filter((s) => s.status === 'rejected').length;
+      if (failed) setNote(L(`${failed} of ${settled.length} sources did not answer this time, so the list may be shorter.`, `لم يستجب ${failed} من ${settled.length} مصادر هذه المرة، فقد تكون القائمة أقصر.`));
+      const ranked = rankPapers(mergePapers(lists), { clinical });
+      if (!ranked.length) { setError(L('No papers found. Try English medical terms, for example "zinc diarrhoea children".', 'لم نجد أوراقًا. جرّب مصطلحات طبية بالإنجليزية، مثل "zinc diarrhoea children".')); setBusy(''); return; }
+      setPapers(ranked);
+      const readable = ranked.filter((p) => p.abstract).slice(0, 10).map((p) => ({ ...p, kindLabel: kindInfo(p.kind).en }));
+      if (!hasKey() || !readable.length) { setBusy(''); return; }
+      setBusy('answer');
+      const language = arabic || /[؀-ۿ]/.test(text) ? 'Arabic' : 'English';
+      const reply = clinical ? await clinicalEvidenceAnswer(text, readable, language) : await consensusAnswer(text, readable, language);
+      const parsed = parseConsensus(reply, readable.length);
+      setResult({ ...parsed, read: readable, yesNo: isYesNo(text) || Boolean(parsed.meter) });
+    } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+
+  const findingFor = (paper) => {
+    if (!result) return null;
+    const i = result.read.findIndex((p) => p.id === paper.id);
+    return i >= 0 ? result.findings[i] : null;
+  };
+  const levels = pyramid(papers);
+  const shown = papers.slice(0, 20);
+
+  return (
+    <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
+      {!hasKey() && <NeedKeyNote />}
+      <div className="flex gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
+        {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')]].map(([id, Icon, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip flex-1 justify-center ${mode === id ? 'chip-on' : ''}`}>
+            <Icon size={16} aria-hidden="true" /> {label}
+          </button>
+        ))}
+        <Info title={L('Ask the evidence', 'اسأل الأدلة')}>
+          {mode === 'research'
+            ? L('Searches PubMed, Semantic Scholar and OpenAlex at once, puts systematic reviews and trials first, and shows how many papers say yes, possibly, mixed or no. Every finding links to its paper. Nothing is invented.',
+              'يبحث في PubMed وSemantic Scholar وOpenAlex معًا، ويقدّم المراجعات المنهجية والتجارب أولًا، ويبيّن كم ورقة تقول نعم أو ربما أو متباين أو لا. كل نتيجة مربوطة بورقتها. لا شيء مختلق.')
+            : L('For questions at the bedside. Guidelines and reviews come first, the answer says what to do and how strong the evidence is, and no dose is given unless a paper states it. For research and learning, not a substitute for clinical judgement.',
+              'لأسئلة السرير. الأدلة الإرشادية والمراجعات أولًا، والإجابة تقول ماذا تفعل وما قوة الدليل، ولا تذكر جرعة لم ترد في ورقة. للبحث والتعلم، ولا تغني عن الحكم السريري.')}
+        </Info>
+      </div>
+
+      <section className="card space-y-3">
+        <div className="flex gap-2">
+          <button type="button" className={`btn-soft shrink-0 px-3.5 ${listening ? 'bg-red-100 text-red-600' : ''}`} onClick={listen} aria-label={L('Ask by voice', 'اسأل بالصوت')}><Mic size={20} /></button>
+          <input className="input flex-1" value={question} dir="auto" onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && run()}
+            placeholder={mode === 'clinical' ? L('e.g. First-line antibiotic for severe pneumonia under five', 'مثال: المضاد الحيوي الأول للالتهاب الرئوي الشديد تحت الخامسة') : L('e.g. Does zinc shorten diarrhoea in children?', 'مثال: هل يقصّر الزنك مدة الإسهال عند الأطفال؟')} />
+          <button type="button" className="btn-primary shrink-0 px-4" disabled={Boolean(busy) || !question.trim()} onClick={() => run()}>
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} <span className="sr-only sm:not-sr-only">{L('Ask', 'اسأل')}</span>
+          </button>
+        </div>
+        {listening && <p className="muted text-[13px]">{L('Listening… speak now.', 'أستمع… تحدّث الآن.')}</p>}
+        {!papers.length && !busy && (
+          <div className="flex flex-wrap gap-2">
+            {(history.length ? history.filter((h) => h.mode === mode).map((h) => h.q) : EXAMPLES[arabic ? `${mode}Ar` : mode]).slice(0, 4).map((q) => (
+              <button key={q} type="button" className="chip !min-h-[34px] text-start text-[13px]" onClick={() => run(q)}>{q}</button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <ErrorNote error={error} />
+      {note && <p className="muted px-1 text-[13px]">{note}</p>}
+      {busy && (
+        <p className="card flex items-center gap-2 text-sm font-semibold">
+          <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+          {busy === 'search' ? L('Searching three databases…', 'أبحث في ثلاث قواعد بيانات…') : L(`Reading the ${Math.min(10, papers.filter((p) => p.abstract).length)} strongest papers…`, `أقرأ أقوى ${Math.min(10, papers.filter((p) => p.abstract).length)} أوراق…`)}
+        </p>
+      )}
+
+      {result?.meter && result.yesNo && (
+        <section className="card space-y-2.5">
+          <p className="eyebrow flex items-center gap-1.5"><Users size={14} aria-hidden="true" /> {L(`What ${result.counted} papers say`, `ماذا تقول ${result.counted} أوراق`)}</p>
+          <div className="flex h-3 overflow-hidden rounded-full bg-surface-wash" aria-hidden="true">
+            {['yes', 'possibly', 'mixed', 'no'].map((v) => result.meter[v] > 0 && <span key={v} className={VERDICT_UI[v].bar} style={{ width: `${result.meter[v]}%` }} />)}
+          </div>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-[14px]">
+            {['yes', 'possibly', 'mixed', 'no'].map((v) => (
+              <li key={v} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${VERDICT_UI[v].bar}`} aria-hidden="true" /> <span className="flex-1">{L(VERDICT_UI[v].en, VERDICT_UI[v].ar)}</span> <span className="tabular font-semibold">{result.meter[v]}%</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {result?.summary && (
+        <section className="card">
+          <p className="eyebrow mb-1.5 flex items-center gap-1.5">{mode === 'clinical' ? <Stethoscope size={14} /> : <FlaskConical size={14} />} {L('Answer', 'الإجابة')}</p>
+          <AiText text={result.summary} />
+          <div className="mt-2"><CopyButton text={result.summary} label={L('Copy answer', 'انسخ الإجابة')} /></div>
+          {mode === 'clinical' && (
+            <p className="mt-2 rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">
+              {L('For research and learning. It summarises the papers below and does not replace clinical judgement or your national guidelines.', 'للبحث والتعلم. يلخّص الأوراق أدناه ولا يغني عن الحكم السريري أو الأدلة الوطنية.')}
+            </p>
+          )}
+        </section>
+      )}
+
+      {papers.length > 0 && (
+        <section className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 px-1">
+            <p className="eyebrow me-1">{L(`${papers.length} papers, strongest first`, `${papers.length} ورقة، الأقوى أولًا`)}</p>
+            {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
+          </div>
+          <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
+            {shown.map((p, i) => {
+              const f = findingFor(p);
+              const v = f ? VERDICT_UI[f.verdict] || VERDICT_UI.unclear : null;
+              const info = kindInfo(p.kind);
+              return (
+                <li key={p.id} className={i ? 'border-t border-line' : ''}>
+                  <button type="button" onClick={() => setOpen(p)} className="w-full space-y-1 px-3.5 py-2.5 text-start hover:bg-surface-wash">
+                    <span className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${info.level <= 1 ? 'bg-brand-100 text-brand-800' : info.level === 2 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>{L(info.en, info.ar)}</span>
+                      {v && <span className={`rounded-full px-2 py-0.5 font-semibold ${v.cls}`}>{L(v.en, v.ar)}</span>}
+                      <span className="muted">{[p.year, p.n?.studies ? L(`${p.n.studies} studies`, `${p.n.studies} دراسة`) : null, p.n?.people ? `n = ${p.n.people.toLocaleString()}` : null, p.citations != null ? L(`cited ${p.citations}×`, `استُشهد ${p.citations}`) : null].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <span className="block text-[15px] font-semibold leading-snug" dir="auto">{p.title}</span>
+                    {f?.finding && <span className="block text-[14px] leading-snug text-slate-700" dir="auto">{f.finding}</span>}
+                    <span className="muted block truncate text-[12px]">{p.journal || p.source}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {mode === 'clinical' && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <a className="btn-soft min-h-[38px] px-3 text-sm" target="_blank" rel="noreferrer" href={`https://www.nice.org.uk/search?q=${encodeURIComponent(question)}`}>NICE <ExternalLink size={14} /></a>
+              <a className="btn-soft min-h-[38px] px-3 text-sm" target="_blank" rel="noreferrer" href={`https://www.who.int/publications/i?searchQuery=${encodeURIComponent(question)}`}>WHO <ExternalLink size={14} /></a>
+            </div>
+          )}
+        </section>
+      )}
+
+      <Sheet open={Boolean(open)} onClose={() => setOpen(null)} title={open ? L(kindInfo(open.kind).en, kindInfo(open.kind).ar) : ''}>
+        {open && <PaperCard paper={open} saved={savedIds.has(open.id)} />}
+      </Sheet>
+    </Page>
+  );
+}

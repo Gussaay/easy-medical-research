@@ -15,6 +15,9 @@ export default function NewProject() {
   const L = (en, ar) => (arabic ? ar : en);
   const [name, setName] = useState('');
   const [pathway, setPathway] = useState(pathwayById(params.get('path'))?.id || '');
+  // Picked on Home already: show it as one line, not the three choices again.
+  const [choosing, setChoosing] = useState(!pathwayById(params.get('path')));
+  const picked = pathwayById(pathway);
 
   const create = (e) => {
     e.preventDefault();
@@ -37,10 +40,20 @@ export default function NewProject() {
             placeholder={L('For example: Zinc in childhood diarrhoea', 'مثال: الزنك في إسهال الأطفال')}
           />
         </label>
-        <div className="space-y-2">
-          <p className="text-[15px] font-semibold">{L('Which pathway does it follow?', 'أي مسار يتبع؟')}</p>
-          <PathwayChoice L={L} value={pathway} onPick={setPathway} />
-        </div>
+        {choosing || !picked ? (
+          <div className="space-y-2">
+            <p className="text-[15px] font-semibold">{L('Which pathway does it follow?', 'أي مسار يتبع؟')}</p>
+            <PathwayChoice L={L} value={pathway} onPick={setPathway} />
+          </div>
+        ) : (
+          <div className={`mod-${picked.tone} flex items-center gap-3 rounded-[16px] border border-line bg-card px-3.5 py-2.5`}>
+            <span className="mod-solid grid h-9 w-9 shrink-0 place-items-center rounded-[11px]"><picked.icon size={18} aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1 text-[15px] font-semibold">{L(picked.title, picked.ar)}</span>
+            <button type="button" className="shrink-0 text-[14px] font-semibold text-brand-800 underline" onClick={() => setChoosing(true)}>
+              {L('Change', 'تغيير')}
+            </button>
+          </div>
+        )}
         <button type="submit" disabled={!name.trim() || !pathway} className="btn-primary min-h-[52px] w-full text-[16px]">
           {L('Create project', 'أنشئ المشروع')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />
         </button>

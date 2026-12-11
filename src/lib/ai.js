@@ -1,22 +1,40 @@
-// AI layer: the researcher's own Gemini key (Settings), called
-// straight from the device — the Phase 0/1 personal pattern. Phase 2
-// moves this behind a cloud function with quotas; the prompt
-// functions below stay exactly as they are.
+// AI layer: the researcher's own key, called straight from the device.
+// Two providers: Google Gemini and Groq. With both keys saved, "Auto"
+// tries Gemini first and moves to Groq when Gemini is busy or down.
+// When signed in, the keys also live in the person's own account
+// (cloud.js), so they work on any device they sign in on.
 //
 // Ground rule baked into every prompt: never invent a reference,
 // a number, or a finding. Work only from what was fetched or pasted.
 import { getStore, setStore } from './store.js';
 import { bumpUsage } from './licence.js';
+import { permissionsFor } from './permissions.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+// Groq changes its line-up often, so the saved choice comes first and the
+// list is only a fallback; testGroqKey() picks from what Groq offers today.
+export const GROQ_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'moonshotai/kimi-k2-instruct', 'qwen/qwen3-32b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
+const GROQ = 'https://api.groq.com/openai/v1';
+
+const settingsNow = () => getStore('settings', {});
 
 export function hasKey() {
-  return Boolean(getStore('settings', {}).geminiKey);
+  const s = settingsNow();
+  return Boolean(s.geminiKey || s.groqKey);
 }
 
-export async function ask(prompt) {
-  const key = getStore('settings', {}).geminiKey;
-  if (!key) throw new Error('Add your Gemini API key in Settings first — AI features use your own key in this personal version.');
+/** Which providers to try, in order, from the saved keys and the choice in Settings. */
+export function providerOrder(settings = settingsNow()) {
+  const have = { gemini: Boolean(settings.geminiKey), groq: Boolean(settings.groqKey) };
+  const choice = settings.aiProvider || 'auto';
+  if (choice === 'gemini') return have.gemini ? ['gemini'] : have.groq ? ['groq'] : [];
+  if (choice === 'groq') return have.groq ? ['groq'] : have.gemini ? ['gemini'] : [];
+  return ['gemini', 'groq'].filter((p) => have[p]);
+}
+
+class KeyError extends Error {}
+
+async function askGemini(prompt, key) {
   let lastError = null;
   for (const model of MODELS) {
     try {
@@ -32,20 +50,87 @@ export async function ask(prompt) {
         },
       );
       if (res.status === 400 || res.status === 403) {
-        throw new Error('Gemini rejected the key. Check it in Settings (it should start with "AIza").');
+        throw new KeyError('Gemini rejected the key. Check it in Settings (it should start with "AIza").');
       }
-      if (!res.ok) { lastError = new Error(`Gemini error ${res.status} — trying the backup model.`); continue; }
+      if (!res.ok) { lastError = new Error(`Gemini error ${res.status}.`); continue; }
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
       if (!text.trim()) { lastError = new Error('Gemini returned an empty answer. Try again.'); continue; }
-      setStore('aiUsage', bumpUsage(getStore('aiUsage', {})));
       return text.trim();
     } catch (e) {
-      if (/rejected the key/.test(e.message)) throw e;
+      if (e instanceof KeyError) throw e;
       lastError = e;
     }
   }
   throw lastError || new Error('Could not reach Gemini. Check your connection.');
+}
+
+async function askGroq(prompt, key, preferred) {
+  const models = [...new Set([preferred, ...GROQ_MODELS].filter(Boolean))];
+  let lastError = null;
+  for (const model of models) {
+    try {
+      const res = await fetch(`${GROQ}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: 'user', content: prompt }] }),
+      });
+      if (res.status === 401 || res.status === 403) {
+        throw new KeyError('Groq rejected the key. Check it in Settings (it should start with "gsk_").');
+      }
+      if (res.status === 404 || res.status === 400) { lastError = new Error(`Groq model ${model} is not available.`); continue; }
+      if (res.status === 413) throw new Error('That is too long for Groq in one go. Try a shorter text, or use Gemini.');
+      if (!res.ok) { lastError = new Error(`Groq error ${res.status}.`); continue; }
+      const data = await res.json();
+      const text = (data?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+      if (!text.trim()) { lastError = new Error('Groq returned an empty answer. Try again.'); continue; }
+      return text.trim();
+    } catch (e) {
+      if (e instanceof KeyError || /too long/.test(e.message)) throw e;
+      lastError = e;
+    }
+  }
+  throw lastError || new Error('Could not reach Groq. Check your connection.');
+}
+
+/** Ask Groq which chat models this key can use today, and keep the best one. */
+export async function pickGroqModel(key) {
+  try {
+    const res = await fetch(`${GROQ}/models`, { headers: { Authorization: `Bearer ${key}` } });
+    if (res.status === 401 || res.status === 403) throw new KeyError('Groq rejected the key. Check it (it should start with "gsk_").');
+    if (!res.ok) return null;
+    const ids = ((await res.json())?.data || []).filter((m) => m.active !== false).map((m) => m.id)
+      .filter((id) => !/whisper|tts|guard|embed|vision|playai|orpheus|compound/i.test(id));
+    return GROQ_MODELS.find((m) => ids.includes(m)) || ids.find((id) => /70b|120b|kimi|qwen3/i.test(id)) || ids[0] || null;
+  } catch (e) {
+    if (e instanceof KeyError) throw e;
+    return null;
+  }
+}
+
+export async function ask(prompt, { provider } = {}) {
+  const settings = settingsNow();
+  const account = getStore('account', null);
+  if (!permissionsFor(account, getStore('permTable', null)).useAi) {
+    throw new Error('Your account does not have the AI tools switched on. Ask the person who runs your workspace.');
+  }
+  const order = provider ? [provider] : providerOrder(settings);
+  if (!order.length) throw new Error('Add your Gemini or Groq key in Settings first. AI features use your own key.');
+  let lastError = null;
+  for (const p of order) {
+    try {
+      const text = p === 'groq'
+        ? await askGroq(prompt, settings.groqKey, settings.groqModel)
+        : await askGemini(prompt, settings.geminiKey);
+      setStore('aiUsage', { ...bumpUsage(getStore('aiUsage', {})), last: p });
+      return text;
+    } catch (e) {
+      lastError = e;
+      // A wrong key is worth saying at once when there is no other provider.
+      if (e instanceof KeyError && order.length === 1) throw e;
+    }
+  }
+  throw lastError || new Error('Could not reach the AI service. Check your connection.');
 }
 
 const paperBlock = (p) =>
@@ -272,4 +357,25 @@ export const conferenceAbstract = (text, wordLimit) => ask(
   `Rewrite these study results as a conference abstract of at most ${wordLimit} words: `
   + 'Background · Methods · Results · Conclusions. Keep every number exact; '
   + 'add nothing not present.\n\n' + text.slice(0, 12000),
+);
+
+/**
+ * Consensus-style answer: one verdict per paper, then a written answer.
+ * parseConsensus() in answers.js reads the reply.
+ */
+export const consensusAnswer = (question, papers, language = 'English') => ask(
+  `A researcher asks: "${question}"\n\nRead ONLY the papers below. Never use outside knowledge, never invent a paper, number or finding.\n\nFirst line: "TYPE: YESNO" if the question can be answered yes or no, otherwise "TYPE: OPEN".\nThen one line per paper, in order, exactly like:\nP1: YES | the paper's own finding on this question in under 20 words, with its numbers\nUse YES, POSSIBLY, MIXED, NO, or UNCLEAR (paper does not address the question). For an OPEN question use N/A and still give the finding.\n\nThen a line "SUMMARY:" and, in ${language}:\n**Answer** — two or three sentences that a busy reader can trust, saying how strong the agreement is.\n**What the strongest studies show** — the systematic reviews, guidelines and trials first, each claim cited (First author, Year).\n**Where they disagree or fall short** — populations, designs, small samples.\n**Certainty** — high / moderate / low / very low, and why.\n\n${papers.map((p, i) => `--- P${i + 1} (${p.kindLabel || 'study'}) ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+/**
+ * Clinical answer, point-of-care style: guidelines and reviews lead,
+ * no dose or number unless a paper states it.
+ */
+export const clinicalEvidenceAnswer = (question, papers, language = 'English') => ask(
+  `A clinician asks: "${question}"\n\nAnswer ONLY from the papers below, in ${language}. Put guidelines, systematic reviews and trials ahead of smaller studies. Never invent a dose, threshold, number or guideline; if a dose is not in the papers, say "dose not stated in these papers, check your national formulary".\n\nFirst line: "TYPE: YESNO" or "TYPE: OPEN".\nThen one line per paper, in order: "P1: YES | finding in under 20 words" (YES, POSSIBLY, MIXED, NO, UNCLEAR, or N/A for an open question).\n\nThen a line "SUMMARY:" and:\n**Bottom line** — one or two sentences to act on.\n**What to do** — short practical points, each cited (First author, Year).\n**Evidence** — the strongest sources first, with numbers as given.\n**Strength** — strong / moderate / weak, and why.\n**Cautions** — who this may not apply to (age, setting, comorbidity), and what the papers do not answer.\n\n${papers.map((p, i) => `--- P${i + 1} (${p.kindLabel || 'study'}) ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+/** Turn a question in any language into a short English search query. */
+export const questionToQuery = (question) => ask(
+  `Turn this question into one short English literature-search query (5 to 10 words, medical terms, no quotes, no explanation). Return only the query.\n\nQuestion: ${question}`,
 );

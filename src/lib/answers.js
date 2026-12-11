@@ -1,0 +1,145 @@
+// Evidence answers: the pure parts of "Ask the evidence".
+// Search results from PubMed, Semantic Scholar and OpenAlex are merged,
+// labelled by study type and ranked so the strongest evidence leads.
+// The AI then reads only those papers; this file turns its reply into a
+// consensus meter and a per-paper finding. Nothing here invents a paper.
+
+export const KINDS = [
+  { id: 'guideline', en: 'Guideline', ar: 'دليل إرشادي', level: 1 },
+  { id: 'meta', en: 'Meta-analysis', ar: 'تحليل تجميعي', level: 1 },
+  { id: 'sr', en: 'Systematic review', ar: 'مراجعة منهجية', level: 1 },
+  { id: 'rct', en: 'Randomised trial', ar: 'تجربة معشاة', level: 2 },
+  { id: 'cohort', en: 'Cohort', ar: 'دراسة أترابية', level: 3 },
+  { id: 'case-control', en: 'Case-control', ar: 'دراسة حالات وشواهد', level: 3 },
+  { id: 'cross-sectional', en: 'Cross-sectional', ar: 'دراسة مقطعية', level: 4 },
+  { id: 'case', en: 'Case report', ar: 'تقرير حالة', level: 5 },
+  { id: 'review', en: 'Narrative review', ar: 'مراجعة سردية', level: 5 },
+  { id: 'other', en: 'Other study', ar: 'دراسة أخرى', level: 5 },
+];
+
+const kindById = Object.fromEntries(KINDS.map((k) => [k.id, k]));
+
+/** The study type, from the database's own labels first, then the words. */
+export function studyKind(paper = {}) {
+  const types = (paper.types || []).join(' ').toLowerCase();
+  const text = `${paper.title || ''} ${(paper.abstract || '').slice(0, 1500)}`.toLowerCase();
+  const has = (re) => re.test(types) || re.test(text);
+  if (/guideline|consensus statement|recommendation/.test(types) || /\b(clinical practice guideline|guidelines? (for|on)|recommendations? (for|from)|consensus statement)\b/.test(text)) return 'guideline';
+  if (has(/meta-?analys/)) return 'meta';
+  if (has(/systematic review|systematic literature review|cochrane/)) return 'sr';
+  if (/randomi[sz]ed controlled trial|clinical trial/.test(types) || /\brandomi[sz]ed\b|\brandomly (assigned|allocated)\b/.test(text)) return 'rct';
+  if (/\bcohort\b|\bprospective(ly)? (study|followed)|\blongitudinal\b/.test(text)) return 'cohort';
+  if (/case-control|case control/.test(text)) return 'case-control';
+  if (/cross-sectional|cross sectional|\bsurvey\b|prevalence study/.test(text)) return 'cross-sectional';
+  if (/case report|case reports/.test(types) || /\b(we|here we) (report|describe|present) (a|an|the) (case|\d+-(year|month|day)-old)/.test(text)) return 'case';
+  if (/\breview\b/.test(types) || /\b(narrative|literature) review\b/.test(text)) return 'review';
+  return 'other';
+}
+
+export const kindInfo = (id) => kindById[id] || kindById.other;
+
+/** The number of people studied, when the abstract says it plainly. */
+export function sampleSize(abstract = '') {
+  const text = abstract.replace(/,(\d{3})/g, '$1');
+  const candidates = [];
+  for (const m of text.matchAll(/\b[nN]\s*=\s*(\d{2,7})\b/g)) candidates.push(Number(m[1]));
+  for (const m of text.matchAll(/\b(\d{2,7})\s+(?:\w+\s){0,2}(?:children|patients|participants|infants|neonates|newborns|adults|women|men|subjects|individuals|cases|mothers|adolescents|students|households|people)\b/gi)) candidates.push(Number(m[1]));
+  for (const m of text.matchAll(/\b(\d{1,4})\s+(?:randomi[sz]ed (?:controlled )?trials|studies|trials)\b/gi)) candidates.push(-Number(m[1]));
+  const people = candidates.filter((n) => n > 0 && n < 5_000_000 && !(n >= 1900 && n <= 2100));
+  const studies = candidates.filter((n) => n < 0).map((n) => -n);
+  return {
+    people: people.length ? Math.max(...people) : null,
+    studies: studies.length ? Math.max(...studies) : null,
+  };
+}
+
+const norm = (s = '') => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** One list from several sources: the same paper found twice is kept once, with the richer copy. */
+export function mergePapers(lists) {
+  const byKey = new Map();
+  for (const paper of lists.flat()) {
+    if (!paper?.title) continue;
+    const key = paper.doi ? `doi:${paper.doi.toLowerCase()}` : paper.pmid ? `pmid:${paper.pmid}` : `t:${norm(paper.title).slice(0, 90)}`;
+    const altKey = `t:${norm(paper.title).slice(0, 90)}`;
+    const existing = byKey.get(key) || byKey.get(altKey);
+    if (!existing) {
+      byKey.set(key, paper);
+      byKey.set(altKey, paper);
+      continue;
+    }
+    for (const field of ['abstract', 'doi', 'pmid', 'journal', 'url']) {
+      if (!existing[field] && paper[field]) existing[field] = paper[field];
+    }
+    if ((paper.citations ?? -1) > (existing.citations ?? -1)) existing.citations = paper.citations;
+    existing.types = [...new Set([...(existing.types || []), ...(paper.types || [])])];
+  }
+  return [...new Set(byKey.values())];
+}
+
+/**
+ * Strongest first: study design, then whether there is an abstract to read,
+ * then how recent, then how often it is cited.
+ */
+export function rankPapers(papers, { now = new Date().getFullYear(), clinical = false } = {}) {
+  return papers
+    .map((p) => {
+      const kind = studyKind(p);
+      const info = kindInfo(kind);
+      const age = p.year ? Math.max(0, now - p.year) : 15;
+      const score = (6 - info.level) * 10
+        + (p.abstract ? 8 : -20)
+        + Math.max(0, 10 - age) * (clinical ? 1.2 : 0.6)
+        + Math.min(10, Math.log10((p.citations || 0) + 1) * 4)
+        + (clinical && kind === 'guideline' ? 12 : 0);
+      return { ...p, kind, level: info.level, n: sampleSize(p.abstract), score };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+/** How many papers sit at each level of the evidence pyramid. */
+export function pyramid(papers) {
+  const counts = {};
+  for (const p of papers) counts[p.kind || studyKind(p)] = (counts[p.kind || studyKind(p)] || 0) + 1;
+  return KINDS.filter((k) => counts[k.id]).map((k) => ({ ...k, count: counts[k.id] }));
+}
+
+export const VERDICTS = ['yes', 'possibly', 'mixed', 'no'];
+
+/**
+ * Read the AI's reply. It is asked for lines like
+ *   P3: YES | Zinc shortened diarrhoea by about a day
+ * then a line "SUMMARY:" and the written answer. A reply that is not a
+ * yes/no question says "TYPE: OPEN" and gets no meter.
+ */
+export function parseConsensus(text = '', count = 0) {
+  const findings = {};
+  const lines = text.split('\n');
+  let summaryAt = lines.findIndex((l) => /^\s*\**\s*SUMMARY\s*:?\s*\**\s*$/i.test(l) || /^\s*\**SUMMARY\**\s*:/i.test(l));
+  for (const line of lines.slice(0, summaryAt < 0 ? lines.length : summaryAt)) {
+    const m = line.match(/^\s*[-*]?\s*\**P(?:aper)?\s*(\d{1,2})\**\s*[:.)-]\s*\**(YES|NO|POSSIBLY|MIXED|UNCLEAR|N\/?A|NOT RELEVANT)\**\s*[|:—–-]?\s*(.*)$/i);
+    if (!m) continue;
+    const index = Number(m[1]) - 1;
+    if (index < 0 || (count && index >= count)) continue;
+    const raw = m[2].toLowerCase().replace(/\s+/g, ' ');
+    const verdict = raw === 'yes' ? 'yes' : raw === 'no' ? 'no' : raw === 'possibly' ? 'possibly' : raw === 'mixed' ? 'mixed' : 'unclear';
+    findings[index] = { verdict, finding: m[3].replace(/\*+/g, '').trim() };
+  }
+  const open = /TYPE:\s*OPEN/i.test(text);
+  let summary = '';
+  if (summaryAt >= 0) {
+    const first = lines[summaryAt].replace(/^\s*\**SUMMARY\**\s*:?\s*\**/i, '').trim();
+    summary = [first, ...lines.slice(summaryAt + 1)].join('\n').trim();
+  } else {
+    summary = lines.filter((l) => !/^\s*[-*]?\s*\**P(?:aper)?\s*\d{1,2}\**\s*[:.)-]/i.test(l) && !/TYPE:\s*(OPEN|YESNO)/i.test(l)).join('\n').trim();
+  }
+  const counted = Object.values(findings).filter((f) => VERDICTS.includes(f.verdict));
+  const meter = open || counted.length < 2 ? null : Object.fromEntries(VERDICTS.map((v) => [v, Math.round((counted.filter((f) => f.verdict === v).length / counted.length) * 100)]));
+  return { findings, summary, meter, counted: counted.length };
+}
+
+/** Is the question one that a yes or a no can answer? Used before asking. */
+export function isYesNo(question = '') {
+  return /^\s*(does|do|is|are|can|could|should|will|would|has|have|did|was|were|may|might)\b/i.test(question)
+    || /^\s*(هل|أ)/.test(question);
+}

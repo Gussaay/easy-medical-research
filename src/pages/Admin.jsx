@@ -1,0 +1,265 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { Activity, Check, Database, Download, KeyRound, Loader2, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
+import { Page, ErrorNote, Info } from '../components/ui.jsx';
+import { useStore } from '../lib/store.js';
+import { useArabic } from '../lib/lang.js';
+import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, ROLES, assignableRoles, canManage, permissionsFor, roleLabel } from '../lib/permissions.js';
+import { saveToDevice } from '../lib/saveFile.js';
+
+// Admin, in the course monitor's shape: Users and roles, Permissions,
+// Usage, Database. Only people whose role allows it see this page, and
+// the Firestore rules check again on every change.
+const TABS = [
+  { id: 'users', icon: Users, en: 'Users', ar: 'المستخدمون' },
+  { id: 'permissions', icon: KeyRound, en: 'Permissions', ar: 'الصلاحيات' },
+  { id: 'usage', icon: Activity, en: 'Usage', ar: 'الاستخدام' },
+  { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات' },
+];
+
+const day = (t) => (t ? new Date(t).toLocaleDateString() : '—');
+
+export default function Admin() {
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
+  const [account] = useStore('account', null);
+  const [permTable] = useStore('permTable', null);
+  const perms = permissionsFor(account, permTable);
+  const [tab, setTab] = useState('users');
+  const [users, setUsers] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  const cloud = () => import('../lib/cloud.js');
+  const load = async () => {
+    setBusy('load'); setError('');
+    try { setUsers(await (await cloud()).listUsers()); } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+  useEffect(() => { if (perms.viewAdmin) load(); }, [perms.viewAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!account) return <Navigate to="/signin" replace />;
+  if (!perms.viewAdmin) {
+    return (
+      <Page title={L('Admin', 'الإدارة')} back="/settings">
+        <p className="card text-sm">{L('Your account does not have access to this page.', 'حسابك لا يملك صلاحية هذه الصفحة.')}</p>
+      </Page>
+    );
+  }
+
+  const change = async (user, patch) => {
+    setBusy(user.uid); setError('');
+    try {
+      await (await cloud()).updateUser(user.uid, patch);
+      setUsers(users.map((u) => (u.uid === user.uid ? { ...u, ...patch } : u)));
+    } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+
+  return (
+    <Page title={L('Admin', 'الإدارة')} back="/settings">
+      <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist">
+        {TABS.filter((t) => (t.id === 'usage' ? perms.viewUsage : t.id === 'database' ? perms.manageDatabase : true)).map(({ id, icon: Icon, en, ar }) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`chip shrink-0 ${tab === id ? 'chip-on' : ''}`}>
+            <Icon size={15} aria-hidden="true" /> {L(en, ar)}
+          </button>
+        ))}
+        <button type="button" className="chip ms-auto shrink-0" onClick={load} aria-label={L('Refresh', 'تحديث')} disabled={busy === 'load'}>
+          <RefreshCw size={15} className={busy === 'load' ? 'animate-spin' : ''} aria-hidden="true" />
+        </button>
+      </div>
+      <ErrorNote error={error} />
+      {!users && busy === 'load' && <p className="card flex items-center gap-2 text-sm"><Loader2 size={16} className="animate-spin" /> {L('Loading accounts…', 'جارٍ تحميل الحسابات…')}</p>}
+      {users && tab === 'users' && <UsersTab L={L} arabic={arabic} users={users} me={account} perms={perms} busy={busy} onChange={change} />}
+      {tab === 'permissions' && <PermissionsTab L={L} arabic={arabic} table={permTable} canEdit={perms.managePermissions} />}
+      {users && tab === 'usage' && <UsageTab L={L} users={users} />}
+      {users && tab === 'database' && <DatabaseTab L={L} arabic={arabic} users={users} />}
+    </Page>
+  );
+}
+
+function UsersTab({ L, arabic, users, me, perms, busy, onChange }) {
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState('all');
+  const list = useMemo(() => users
+    .filter((u) => role === 'all' || (u.role || 'user') === role)
+    .filter((u) => `${u.name || ''} ${u.email || ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)), [users, q, role]);
+  const options = assignableRoles(me.role);
+  return (
+    <section className="space-y-2">
+      <label className="relative block">
+        <span className="sr-only">{L('Find a person', 'ابحث عن شخص')}</span>
+        <Search size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <input className="input !ps-10" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L('Name or email', 'الاسم أو البريد')} />
+      </label>
+      <div className="flex flex-wrap gap-1.5">
+        {['all', ...ROLES.map((r) => r.id)].map((id) => (
+          <button key={id} type="button" className={`chip !min-h-[32px] text-[13px] ${role === id ? 'chip-on' : ''}`} onClick={() => setRole(id)}>
+            {id === 'all' ? L(`All ${users.length}`, `الكل ${users.length}`) : `${roleLabel(id, arabic)} ${users.filter((u) => (u.role || 'user') === id).length}`}
+          </button>
+        ))}
+      </div>
+      <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
+        {list.map((u, i) => {
+          const editable = perms.manageUsers && canManage(me, { uid: u.uid, role: u.role || 'user' });
+          return (
+            <li key={u.uid} className={`space-y-2 px-3.5 py-3 ${i ? 'border-t border-line' : ''}`}>
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">{u.name || u.email}{u.uid === me.uid ? L(' (you)', ' (أنت)') : ''}</span>
+                  <span className="muted block truncate text-[12px]" dir="ltr">{u.email}</span>
+                </span>
+                {u.status === 'blocked' && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[12px] font-semibold text-red-700">{L('Paused', 'موقوف')}</span>}
+                {busy === u.uid && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                {editable ? (
+                  <select className="input !min-h-[38px] !w-auto !py-1 text-[14px]" value={u.role || 'user'} onChange={(e) => onChange(u, { role: e.target.value })} aria-label={L('Role', 'الدور')}>
+                    {[...new Set([u.role || 'user', ...options])].map((id) => <option key={id} value={id} disabled={!options.includes(id)}>{roleLabel(id, arabic)}</option>)}
+                  </select>
+                ) : (
+                  <span className="chip !min-h-[30px] !px-2.5">{roleLabel(u.role || 'user', arabic)}</span>
+                )}
+                {editable && (
+                  <button type="button" className="btn-soft !min-h-[38px] px-3 text-[13px]" onClick={() => onChange(u, { status: u.status === 'blocked' ? 'active' : 'blocked' })}>
+                    {u.status === 'blocked' ? L('Switch back on', 'أعد التفعيل') : L('Pause account', 'أوقف الحساب')}
+                  </button>
+                )}
+                <span className="muted ms-auto">{L('Last seen', 'آخر ظهور')} {day(u.lastSeen)}</span>
+              </div>
+            </li>
+          );
+        })}
+        {!list.length && <li className="muted px-3.5 py-4 text-sm">{L('No one matches.', 'لا أحد يطابق.')}</li>}
+      </ul>
+    </section>
+  );
+}
+
+function PermissionsTab({ L, arabic, table, canEdit }) {
+  const [draft, setDraft] = useState(() => Object.fromEntries(ROLES.map((r) => [r.id, { ...DEFAULT_ROLE_PERMISSIONS[r.id], ...(table?.[r.id] || {}) }])));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const flip = (role, perm) => setDraft({ ...draft, [role]: { ...draft[role], [perm]: !draft[role][perm] } });
+  const save = async () => {
+    setBusy(true); setMsg('');
+    try { await (await import('../lib/cloud.js')).savePermissionTable(draft); setMsg(L('Saved. It applies the next time each person opens the app.', 'حُفظ. يُطبَّق عند فتح كل شخص للتطبيق.')); } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  return (
+    <section className="space-y-2">
+      <p className="muted flex items-center gap-1 px-1 text-[13px]">
+        {canEdit ? L('Tick what each role may do, then save.', 'حدّد ما يستطيعه كل دور ثم احفظ.') : L('Only a super user can change this table.', 'لا يعدّل هذا الجدول إلا المشرف العام.')}
+        <Info title={L('Permissions', 'الصلاحيات')}>{L('A super user can always do everything, so the table can never lock everyone out. Pausing an account turns off everything that reaches the account; the person keeps their own device copy.', 'المشرف العام يستطيع كل شيء دائمًا، فلا يمكن أن يُغلق الجدول على الجميع. إيقاف الحساب يطفئ كل ما يصل إلى الحساب، ويبقى للشخص نسخة جهازه.')}</Info>
+      </p>
+      <div className="overflow-x-auto rounded-[18px] border border-line bg-card">
+        <table className="w-full min-w-[520px] text-[13px]">
+          <thead>
+            <tr className="border-b border-line text-start">
+              <th className="px-3 py-2 text-start font-semibold">{L('Permission', 'الصلاحية')}</th>
+              {ROLES.map((r) => <th key={r.id} className="px-2 py-2 text-center font-semibold">{roleLabel(r.id, arabic)}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {PERMISSIONS.map((p, i) => (
+              <tr key={p.id} className={i ? 'border-t border-line' : ''}>
+                <td className="px-3 py-2">{L(p.en, p.ar)}</td>
+                {ROLES.map((r) => {
+                  const fixed = r.id === 'super_user';
+                  const on = fixed || draft[r.id][p.id];
+                  return (
+                    <td key={r.id} className="px-2 py-1.5 text-center">
+                      <button type="button" disabled={!canEdit || fixed} onClick={() => flip(r.id, p.id)} aria-pressed={on}
+                        aria-label={`${roleLabel(r.id, arabic)}: ${L(p.en, p.ar)}`}
+                        className={`inline-grid h-8 w-8 place-items-center rounded-[9px] border ${on ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-paper text-transparent'} disabled:opacity-60`}>
+                        <Check size={16} aria-hidden="true" />
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {canEdit && <button type="button" className="btn-primary w-full justify-center" disabled={busy} onClick={save}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />} {L('Save the table', 'احفظ الجدول')}</button>}
+      {msg && <p className="rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">{msg}</p>}
+    </section>
+  );
+}
+
+function UsageTab({ L, users }) {
+  const rows = [...users].sort((a, b) => (b.usage?.aiCalls || 0) - (a.usage?.aiCalls || 0));
+  const total = rows.reduce((s, u) => s + (u.usage?.aiCalls || 0), 0);
+  const month = Date.now() - 30 * 864e5;
+  const active = users.filter((u) => (u.lastSeen || 0) > month).length;
+  return (
+    <section className="space-y-2">
+      <div className="grid grid-cols-3 gap-2">
+        {[[L('Accounts', 'الحسابات'), users.length], [L('Active this month', 'نشط هذا الشهر'), active], [L('AI answers', 'إجابات الذكاء'), total]].map(([label, n]) => (
+          <div key={label} className="card !p-3 text-center"><p className="tabular text-[22px] font-bold">{n}</p><p className="muted text-[12px] leading-4">{label}</p></div>
+        ))}
+      </div>
+      <div className="overflow-x-auto rounded-[18px] border border-line bg-card">
+        <table className="w-full min-w-[460px] text-[13px]">
+          <thead><tr className="border-b border-line"><th className="px-3 py-2 text-start">{L('Person', 'الشخص')}</th><th className="px-2 py-2 text-end">{L('AI answers', 'إجابات')}</th><th className="px-2 py-2 text-start">{L('Last AI use', 'آخر استخدام')}</th><th className="px-2 py-2 text-start">{L('Joined', 'انضم')}</th></tr></thead>
+          <tbody>
+            {rows.map((u, i) => (
+              <tr key={u.uid} className={i ? 'border-t border-line' : ''}>
+                <td className="max-w-[180px] truncate px-3 py-2">{u.name || u.email}</td>
+                <td className="tabular px-2 py-2 text-end font-semibold">{u.usage?.aiCalls || 0}</td>
+                <td className="px-2 py-2">{day(u.usage?.lastAi)}{u.usage?.lastProvider ? ` · ${u.usage.lastProvider}` : ''}</td>
+                <td className="px-2 py-2">{day(u.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted px-1 text-[12px]">{L('Counts start from the day sign-in went live. AI runs on each person’s own key.', 'تبدأ العدّات من يوم تفعيل تسجيل الدخول. الذكاء الاصطناعي يعمل بمفتاح كل شخص.')}</p>
+    </section>
+  );
+}
+
+function DatabaseTab({ L, arabic, users }) {
+  const [config, setConfig] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => { import('../lib/cloud.js').then((m) => m.readConfig()).then(setConfig).catch((e) => setError(e.message)); }, []);
+  const csv = async () => {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [['name', 'email', 'role', 'status', 'joined', 'last seen', 'ai answers'].join(','),
+      ...users.map((u) => [u.name, u.email, u.role || 'user', u.status || 'active', day(u.createdAt), day(u.lastSeen), u.usage?.aiCalls || 0].map(esc).join(','))];
+    await saveToDevice(new Blob([lines.join('\n')], { type: 'text/csv' }), `easy-research-users-${new Date().toISOString().slice(0, 10)}.csv`);
+  };
+  const backupConfig = async () => {
+    await saveToDevice(new Blob([JSON.stringify(config || {}, null, 1)], { type: 'application/json' }), `easy-research-config-${new Date().toISOString().slice(0, 10)}.json`);
+  };
+  const collections = [
+    { name: 'users', what: L('One profile per account: name, email, role, status, usage', 'ملف لكل حساب: الاسم والبريد والدور والحالة والاستخدام'), count: users.length },
+    { name: 'users/…/private', what: L('Each person’s AI keys. Only that person can read them, admins cannot.', 'مفاتيح كل شخص. لا يقرؤها إلا صاحبها، ولا المديرون.'), count: null },
+    { name: 'users/…/store', what: L('Each person’s projects and library. Only that person can read them.', 'مشاريع كل شخص ومكتبته. لا يقرؤها إلا صاحبها.'), count: null },
+    { name: 'config', what: L('Settings for everyone, such as the permission table', 'إعدادات عامة مثل جدول الصلاحيات'), count: config ? Object.keys(config).length : null },
+  ];
+  return (
+    <section className="space-y-2">
+      <ErrorNote error={error} />
+      <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
+        {collections.map((c, i) => (
+          <li key={c.name} className={`flex items-start gap-3 px-3.5 py-3 ${i ? 'border-t border-line' : ''}`}>
+            <Database size={18} className="mt-0.5 shrink-0 text-brand-700" aria-hidden="true" />
+            <span className="min-w-0 flex-1"><span className="block font-mono text-[13px] font-semibold" dir="ltr">{c.name}</span><span className="muted block text-[13px] leading-5">{c.what}</span></span>
+            {c.count != null && <span className="tabular shrink-0 text-[15px] font-bold">{c.count}</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn-soft justify-center" onClick={csv}><Download size={17} aria-hidden="true" /> {L('Accounts as CSV', 'الحسابات CSV')}</button>
+        <button type="button" className="btn-soft justify-center" disabled={!config} onClick={backupConfig}><Download size={17} aria-hidden="true" /> {L('Back up settings', 'انسخ الإعدادات')}</button>
+      </div>
+      <p className="muted flex items-start gap-2 px-1 text-[12px] leading-5">
+        <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+        {arabic ? 'الحذف الكامل لحساب يتم من لوحة Firebase، حتى لا يُحذف شيء بضغطة خاطئة.' : 'Deleting an account for good is done in the Firebase console, so nothing is lost to a wrong tap here.'}
+      </p>
+    </section>
+  );
+}

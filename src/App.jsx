@@ -16,7 +16,6 @@ const Data = lazy(() => import('./pages/Data.jsx'));
 const Analysis = lazy(() => import('./pages/Analysis.jsx'));
 const Publishing = lazy(() => import('./pages/Publishing.jsx'));
 const Meta = lazy(() => import('./pages/Meta.jsx'));
-const Clinical = lazy(() => import('./pages/Clinical.jsx'));
 const CaseReport = lazy(() => import('./pages/CaseReport.jsx'));
 const PdfChat = lazy(() => import('./pages/PdfChat.jsx'));
 const Thesis = lazy(() => import('./pages/Thesis.jsx'));
@@ -38,6 +37,9 @@ const ArabicWriting = lazy(() => import('./pages/ArabicWriting.jsx'));
 const Plans = lazy(() => import('./pages/Plans.jsx'));
 const Trust = lazy(() => import('./pages/Trust.jsx'));
 const Tools = lazy(() => import('./pages/Tools.jsx'));
+const Ask = lazy(() => import('./pages/Ask.jsx'));
+const SignIn = lazy(() => import('./pages/SignIn.jsx'));
+const Admin = lazy(() => import('./pages/Admin.jsx'));
 
 const ITEMS = [
   { to: '/', icon: FolderKanban, label: 'Projects', ar: 'المشاريع', end: true },
@@ -110,6 +112,8 @@ function useLanguage() {
 export default function App() {
   useTheme();
   useLanguage();
+  // Someone who signed in before gets their account back; everyone else never loads Firebase.
+  useEffect(() => { import('./lib/cloud.js').then((m) => m.resumeCloud()); }, []);
   return (
     <HashRouter>
       <Suspense fallback={<div className="grid min-h-[60vh] place-items-center"><Logo size={56} animate /></div>}>
@@ -127,7 +131,10 @@ export default function App() {
         <Route path="/analysis" element={<Analysis />} />
         <Route path="/publishing" element={<Publishing />} />
         <Route path="/meta" element={<Meta />} />
-        <Route path="/clinical" element={<Clinical />} />
+        <Route path="/clinical" element={<Navigate to="/ask?mode=clinical" replace />} />
+        <Route path="/ask" element={<Ask />} />
+        <Route path="/signin" element={<SignIn />} />
+        <Route path="/admin" element={<Admin />} />
         <Route path="/case-report" element={<CaseReport />} />
         <Route path="/pdf" element={<PdfChat />} />
         <Route path="/thesis" element={<Thesis />} />

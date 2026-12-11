@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isYesNo, mergePapers, parseConsensus, pyramid, rankPapers, sampleSize, studyKind } from './answers.js';
+
+test('study kind from labels and words', () => {
+  assert.equal(studyKind({ types: ['Meta-Analysis'], title: 'Zinc' }), 'meta');
+  assert.equal(studyKind({ title: 'Zinc for diarrhoea: a systematic review' }), 'sr');
+  assert.equal(studyKind({ abstract: 'Children were randomly assigned to zinc or placebo.' }), 'rct');
+  assert.equal(studyKind({ title: 'WHO guidelines on the management of diarrhoea' }), 'guideline');
+  assert.equal(studyKind({ abstract: 'A cross-sectional survey of 400 mothers.' }), 'cross-sectional');
+  assert.equal(studyKind({ abstract: 'We report a case of a 3-year-old girl.' }), 'case');
+  assert.equal(studyKind({ title: 'Something' }), 'other');
+});
+
+test('sample size reads people and studies, not years', () => {
+  assert.deepEqual(sampleSize('In 2019, 1,250 children were enrolled (n = 1250).'), { people: 1250, studies: null });
+  assert.deepEqual(sampleSize('We included 33 randomised trials with 10,841 participants.'), { people: 10841, studies: 33 });
+  assert.deepEqual(sampleSize('No numbers here.'), { people: null, studies: null });
+});
+
+test('merge keeps one copy and the richer fields', () => {
+  const a = { title: 'Zinc and diarrhoea', doi: '10.1/X', abstract: '', citations: 3, types: ['Journal Article'] };
+  const b = { title: 'Zinc and Diarrhoea.', doi: '10.1/x', abstract: 'Text', citations: 40, types: ['Review'] };
+  const c = { title: 'Another paper', pmid: '1' };
+  const merged = mergePapers([[a], [b, c]]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].abstract, 'Text');
+  assert.equal(merged[0].citations, 40);
+});
+
+test('ranking puts reviews with abstracts first', () => {
+  const ranked = rankPapers([
+    { title: 'A case', abstract: 'We report a case of a 2-year-old boy.', year: 2024 },
+    { title: 'Zinc: a meta-analysis', abstract: 'Pooled 12 trials.', year: 2018, citations: 200 },
+    { title: 'Trial', abstract: 'Children were randomised.', year: 2022 },
+    { title: 'No abstract meta-analysis', abstract: '', year: 2023 },
+  ], { now: 2026 });
+  assert.equal(ranked[0].kind, 'meta');
+  assert.equal(ranked[1].kind, 'rct');
+  assert.ok(ranked.findIndex((p) => !p.abstract) > ranked.findIndex((p) => p.kind === 'rct'));
+  assert.deepEqual(pyramid(ranked).map((p) => [p.id, p.count]), [['meta', 2], ['rct', 1], ['case', 1]]);
+});
+
+test('consensus reply becomes a meter and findings', () => {
+  const reply = 'TYPE: YESNO\nP1: YES | Shorter illness by 1 day\nP2: **POSSIBLY** — benefit only over 6 months\nP3: NO | No effect\nP4: UNCLEAR | Different outcome\nP9: YES | out of range\n\nSUMMARY:\n**Answer** Mostly yes.';
+  const out = parseConsensus(reply, 4);
+  assert.equal(out.counted, 3);
+  assert.deepEqual(out.meter, { yes: 33, possibly: 33, mixed: 0, no: 33 });
+  assert.equal(out.findings[1].finding, 'benefit only over 6 months');
+  assert.equal(out.findings[3].verdict, 'unclear');
+  assert.equal(out.findings[8], undefined);
+  assert.match(out.summary, /Mostly yes/);
+  const open = parseConsensus('TYPE: OPEN\nP1: N/A | dose 20 mg\nSUMMARY: Use 20 mg.', 1);
+  assert.equal(open.meter, null);
+  assert.equal(open.summary, 'Use 20 mg.');
+});
+
+test('yes or no questions', () => {
+  assert.ok(isYesNo('Does zinc shorten diarrhoea?'));
+  assert.ok(isYesNo('هل يقلل الزنك مدة الإسهال؟'));
+  assert.ok(!isYesNo('What is the dose of zinc?'));
+});
