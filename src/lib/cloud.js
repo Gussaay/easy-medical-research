@@ -13,7 +13,7 @@ import { firebaseApp } from './firebase.js';
 import { KEY_FIELDS, chunk, cloudMessage, keyFields, mergeById, syncPlan } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
 
-export const SYNCED = ['projects', 'library'];
+export const SYNCED = ['projects', 'library', 'manuscripts'];
 
 let ctx = null;
 let started = null;

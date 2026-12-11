@@ -80,6 +80,8 @@ export function compareReference(entry, record) {
   return { state: 'verified', fields };
 }
 
+const people = (list) => (list || []).slice(0, 30).map((a) => ({ given: a.given || '', family: a.family || a.name || '' })).filter((a) => a.family);
+
 async function crossrefByDoi(doi) {
   const res = await fetch(
     `https://api.crossref.org/works/${encodeURIComponent(doi)}?mailto=easy-research@example.com`,
@@ -88,6 +90,9 @@ async function crossrefByDoi(doi) {
   if (!res.ok) throw new Error(`Crossref ${res.status}`);
   const work = (await res.json()).message;
   return {
+    doi: (work.DOI || doi || '').toLowerCase(),
+    authors: people(work.author),
+    issue: work.issue || '',
     title: (work.title || [])[0] || '',
     year: work.issued?.['date-parts']?.[0]?.[0] || null,
     journal: (work['container-title'] || [])[0] || '',
@@ -108,6 +113,8 @@ async function crossrefSearch(raw) {
   const best = items[0];
   if (!best || (best.score || 0) < 40) return null;
   return {
+    authors: people(best.author),
+    issue: best.issue || '',
     title: (best.title || [])[0] || '',
     year: best.issued?.['date-parts']?.[0]?.[0] || null,
     journal: (best['container-title'] || [])[0] || '',

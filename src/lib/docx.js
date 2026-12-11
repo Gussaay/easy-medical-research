@@ -31,7 +31,36 @@ function paragraph(line) {
 }
 
 export function markdownToDocx(markdown, title = 'Document') {
-  const body = markdown.split('\n').map(paragraph).join('');
+  return packageDocx(markdown.split('\n').map(paragraph).join(''), title);
+}
+
+/**
+ * A Word file with tracked changes. Each paragraph is a list of
+ * [op, text] pieces: '=' kept, '+' inserted, '-' deleted. Word shows the
+ * insertions and deletions in Review > Track Changes, ready to accept.
+ */
+export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Research Assistant', date = new Date() } = {}) {
+  let id = 1;
+  const when = date.toISOString().replace(/\.\d+Z$/, 'Z');
+  const who = escapeXml(author);
+  const t = (text, del) => `<w:r><w:${del ? 'delText' : 't'} xml:space="preserve">${escapeXml(text)}</w:${del ? 'delText' : 't'}></w:r>`;
+  const body = paragraphs.map(({ ops, heading, by, inserted, deleted }) => {
+    const author2 = by ? escapeXml(by) : who;
+    const runsXml = ops.map(([op, text]) => {
+      if (op === '+') return `<w:ins w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text)}</w:ins>`;
+      if (op === '-') return `<w:del w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text, true)}</w:del>`;
+      return t(text);
+    }).join('');
+    // A paragraph added or removed whole carries the mark on its paragraph sign too.
+    const mark = inserted ? `<w:rPr><w:ins w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:rPr>`
+      : deleted ? `<w:rPr><w:del w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:rPr>` : '';
+    const style = heading ? '<w:pStyle w:val="Heading2"/>' : '<w:spacing w:after="120"/><w:jc w:val="both"/>';
+    return `<w:p><w:pPr>${style}${mark}</w:pPr>${runsXml}</w:p>`;
+  }).join('');
+  return packageDocx(body, title);
+}
+
+function packageDocx(body, title) {
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body>${body}

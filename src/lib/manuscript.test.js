@@ -158,3 +158,17 @@ test('design: real qualitative studies still read as qualitative, a stray word d
   assert.equal(detectDesign('x', ['Mothers views on breastfeeding', 'We used a qualitative design with focus group discussions and thematic analysis.']).id, 'qualitative');
   assert.equal(detectDesign('Qualitative variables were summarised. 300 children were surveyed.').id, 'cross-sectional');
 });
+
+import { reportSections } from './manuscript.js';
+test('reviewer report splits into its parts', () => {
+  const md = '## Summary\nThis study asks X.\n\n## Main problems and how to fix them\n1. **No sample size.** Add the calculation.\n2. **No ethics.** Add the approval.\n\n## What is strong\n- Clear aim\n- Good setting';
+  const s = reportSections(md);
+  assert.equal(s.length, 3);
+  assert.equal(s[0].tone, 'summary');
+  assert.equal(s[1].tone, 'problems');
+  assert.equal(s[1].items.length, 2);
+  assert.equal(s[2].tone, 'strengths');
+  assert.deepEqual(s[2].items, ['Clear aim', 'Good setting']);
+  const old = reportSections('1. **Summary**\nIt asks.\n2. **Problems**\n- one\n- two');
+  assert.equal(old.length, 2);
+});

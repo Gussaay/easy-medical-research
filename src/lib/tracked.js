@@ -1,0 +1,270 @@
+// The paper as an editable document with tracked changes.
+//
+// Each paragraph keeps its accepted text (o) and, when it has a change that
+// has not been accepted or rejected yet, its new text (t). The tracked view
+// is a word-level comparison of the two, so any edit, by the person or by a
+// fix the app suggests, shows as insertions and deletions until accepted.
+//   { id, o, t?, by?, why?, at? }
+// A new paragraph has o = ''. A deleted paragraph has t = ''.
+
+import { uid } from './store.js';
+
+const SENTENCE_END = /[.!?:;)\]"”]$/;
+const LIST_START = /^(\[?\d{1,3}[.)\]]\s|[-•▪●]\s)/;
+
+/** Is this line a heading (short, no full stop)? */
+export function isHeading(line) {
+  const s = String(line || '').trim();
+  if (!s || s.length > 90) return false;
+  const words = s.split(/\s+/).length;
+  return words <= 10 && !/[.,;]$/.test(s) && /^[\p{Lu}\d؀-ۿ]/u.test(s);
+}
+
+/**
+ * Split the read text into paragraphs. Word files already come one paragraph
+ * a line. PDF text comes one printed line a line, so lines are joined until a
+ * sentence ends, a heading or a numbered item starts.
+ */
+export function toParagraphs(text, { lines = false } = {}) {
+  const raw = String(text || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim());
+  if (lines) return raw.filter(Boolean);
+  const out = [];
+  let cur = '';
+  let curHeading = false;
+  raw.forEach((line, i) => {
+    if (!line) { if (cur) { out.push(cur); cur = ''; curHeading = false; } return; }
+    const next = raw[i + 1] || '';
+    const heading = isHeading(line) && !/:\s+\S/.test(line) && !/^[a-z]/.test(next)
+      && (!cur || SENTENCE_END.test(cur) || curHeading);
+    const starts = heading || LIST_START.test(line) || curHeading || !cur || SENTENCE_END.test(cur);
+    if (starts) {
+      if (cur) out.push(cur);
+      cur = line;
+      curHeading = heading;
+    } else {
+      cur = /-$/.test(cur) && /^[a-z]/.test(line) ? cur.slice(0, -1) + line : `${cur} ${line}`;
+    }
+  });
+  if (cur) out.push(cur);
+  return out;
+}
+
+export function newDoc(text, opts = {}) {
+  return { v: 1, paras: toParagraphs(text, opts).map((o) => ({ id: uid(), o })), at: Date.now() };
+}
+
+const current = (p) => (p.t === undefined ? p.o : p.t);
+export const changed = (p) => p.t !== undefined && p.t !== p.o;
+
+/** The text as it reads now, with every change in place. */
+export function docText(doc, { accepted = false } = {}) {
+  return (doc?.paras || []).map((p) => (accepted ? p.o : current(p))).filter((s) => s !== '').join('\n');
+}
+
+export function changeCount(doc) {
+  return (doc?.paras || []).filter(changed).length;
+}
+
+// ---------- word-level comparison ----------
+
+const tokens = (s) => String(s || '').match(/\s+|[^\s]+/g) || [];
+
+/** [['=', text] | ['+', text] | ['-', text]] turning a into b, word by word. */
+export function wordDiff(a, b) {
+  const x = tokens(a);
+  const y = tokens(b);
+  if (x.length * y.length > 400000) return [...(a ? [['-', a]] : []), ...(b ? [['+', b]] : [])];
+  // Trim the shared start and end, then a longest-common-subsequence table for the middle.
+  let s = 0;
+  while (s < x.length && s < y.length && x[s] === y[s]) s += 1;
+  let e = 0;
+  while (e < x.length - s && e < y.length - s && x[x.length - 1 - e] === y[y.length - 1 - e]) e += 1;
+  const xm = x.slice(s, x.length - e);
+  const ym = y.slice(s, y.length - e);
+  const n = xm.length;
+  const m = ym.length;
+  const t = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      t[i][j] = xm[i] === ym[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+    }
+  }
+  const ops = [];
+  const push = (op, text) => {
+    const last = ops[ops.length - 1];
+    if (last && last[0] === op) last[1] += text; else ops.push([op, text]);
+  };
+  if (s) push('=', x.slice(0, s).join(''));
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (xm[i] === ym[j]) { push('=', xm[i]); i += 1; j += 1; } else if (t[i + 1][j] >= t[i][j + 1]) { push('-', xm[i]); i += 1; } else { push('+', ym[j]); j += 1; }
+  }
+  while (i < n) { push('-', xm[i]); i += 1; }
+  while (j < m) { push('+', ym[j]); j += 1; }
+  if (e) push('=', x.slice(x.length - e).join(''));
+  // A lone space kept between a deletion and an insertion reads better inside them.
+  return ops.filter(([, text]) => text !== '');
+}
+
+/** The tracked view of one paragraph. */
+export function paraDiff(p) {
+  if (!changed(p)) return [['=', p.o]];
+  return wordDiff(p.o, p.t);
+}
+
+// ---------- changing the document ----------
+
+const stamp = (doc) => ({ ...doc, at: Date.now() });
+
+/** Set a paragraph's new text as a tracked change. */
+export function editPara(doc, id, text, meta = {}) {
+  return stamp({
+    ...doc,
+    paras: doc.paras.map((p) => (p.id === id ? { ...p, t: text, by: meta.by || 'You', why: meta.why || p.why || '', at: Date.now() } : p)),
+  });
+}
+
+/** Insert a new paragraph (tracked) after the paragraph with this id, or at the end. */
+export function insertAfter(doc, afterId, text, meta = {}) {
+  const para = { id: uid(), o: '', t: text, by: meta.by || 'Easy Research', why: meta.why || '', at: Date.now() };
+  const paras = [...doc.paras];
+  const i = afterId ? paras.findIndex((p) => p.id === afterId) : -1;
+  paras.splice(i < 0 ? paras.length : i + 1, 0, para);
+  return { doc: stamp({ ...doc, paras }), id: para.id };
+}
+
+export function accept(doc, id) {
+  return stamp({
+    ...doc,
+    paras: doc.paras.flatMap((p) => {
+      if (id && p.id !== id) return [p];
+      if (!changed(p)) return [{ id: p.id, o: p.o }];
+      return p.t === '' ? [] : [{ id: p.id, o: p.t }];
+    }),
+  });
+}
+
+export function reject(doc, id) {
+  return stamp({
+    ...doc,
+    paras: doc.paras.flatMap((p) => {
+      if (id && p.id !== id) return [p];
+      return p.o === '' ? [] : [{ id: p.id, o: p.o }];
+    }),
+  });
+}
+
+// ---------- finding the right place ----------
+
+const SECTION = {
+  abstract: /^(abstract|summary|الملخص|المستخلص)\b/i,
+  keywords: /^(key\s?words|مفتاحية|الكلمات المفتاحية)/i,
+  introduction: /^(\d[.)]?\s*)?(introduction|background|المقدمة)\b/i,
+  methods: /^(\d[.)]?\s*)?(methods?|methodology|materials and methods|patients and methods|subjects and methods|المنهجية|طرق البحث)\b/i,
+  results: /^(\d[.)]?\s*)?(results|findings|النتائج)\b/i,
+  discussion: /^(\d[.)]?\s*)?(discussion|المناقشة)\b/i,
+  conclusion: /^(\d[.)]?\s*)?(conclusions?|recommendations|الخلاصة|التوصيات)\b/i,
+  references: /^(\d[.)]?\s*)?(references|bibliography|literature cited|المراجع)\b/i,
+};
+
+/** Index of the heading paragraph of a section, or -1. */
+export function findSection(doc, name) {
+  const re = SECTION[name];
+  if (!re) return -1;
+  return doc.paras.findIndex((p) => isHeading(current(p)) && re.test(current(p).trim()));
+}
+
+/** The last paragraph of a section (before the next heading). */
+export function sectionEnd(doc, name) {
+  const start = findSection(doc, name);
+  if (start < 0) return -1;
+  let i = start + 1;
+  while (i < doc.paras.length && !Object.values(SECTION).some((re) => isHeading(current(doc.paras[i])) && re.test(current(doc.paras[i]).trim()))) i += 1;
+  return i - 1;
+}
+
+/**
+ * Put a fix into the document as a tracked change. kind:
+ *  - 'statement': a heading and a paragraph before the references (or at the end)
+ *  - 'keywords':  a Keywords line after the abstract (replacing one if present)
+ *  - 'methods':   a sentence at the start of the methods
+ *  - 'replace':   replace the paragraph that contains `find`
+ *  - 'append':    a paragraph at the end of a section
+ * Returns { doc, id, where } or throws with a reason a person can act on.
+ */
+export function applyFix(doc, fix) {
+  const meta = { by: 'Easy Research', why: fix.why || '' };
+  const at = (i) => (i >= 0 ? doc.paras[i].id : null);
+  if (fix.kind === 'replace') {
+    const needle = norm(fix.find);
+    const p = doc.paras.find((x) => norm(current(x)).includes(needle.slice(0, 120)));
+    if (!p) throw new Error('That passage was not found in the document.');
+    const text = fix.whole ? fix.text : current(p).replace(fix.find, fix.text);
+    return { doc: editPara(doc, p.id, text, meta), id: p.id, where: 'replaced' };
+  }
+  if (fix.kind === 'reference') {
+    // One entry of the reference list, which a PDF may have split over several paragraphs.
+    const start = Math.max(findSection(doc, 'references'), 0);
+    const want = norm(fix.raw);
+    const head = want.slice(0, 60);
+    let i = doc.paras.findIndex((x, k) => k >= start && head && norm(current(x)).includes(head));
+    if (i < 0 && fix.number) i = doc.paras.findIndex((x, k) => k >= start && new RegExp(`^\\s*\\[?${fix.number}[\\].)]\\s`).test(current(x)));
+    if (i < 0) throw new Error('That reference was not found in the document.');
+    const first = current(doc.paras[i]);
+    const prefix = (first.match(/^\s*\[?\d{1,3}[\].)]\s*/) || [''])[0];
+    const ids = [doc.paras[i].id];
+    let seen = norm(first);
+    for (let k = i + 1; k < doc.paras.length && seen.length < want.length; k += 1) {
+      const next = norm(current(doc.paras[k]));
+      if (!next || !want.includes(next.slice(0, 40))) break;
+      ids.push(doc.paras[k].id);
+      seen += next;
+    }
+    let d = doc;
+    ids.forEach((id, n) => { d = editPara(d, id, n === 0 ? `${prefix}${fix.text}` : '', meta); });
+    return { doc: d, id: ids[0], where: `reference ${fix.number || ''}`.trim() };
+  }
+  if (fix.kind === 'keywords') {
+    const kw = doc.paras.find((p) => SECTION.keywords.test(current(p).trim()));
+    if (kw) return { doc: editPara(doc, kw.id, fix.text, meta), id: kw.id, where: 'keywords' };
+    const end = sectionEnd(doc, 'abstract');
+    const r = insertAfter(doc, at(end >= 0 ? end : 0), fix.text, meta);
+    return { ...r, where: end >= 0 ? 'after the abstract' : 'after the title' };
+  }
+  if (fix.kind === 'methods') {
+    const start = findSection(doc, 'methods');
+    if (start >= 0 && doc.paras[start + 1]) {
+      const p = doc.paras[start + 1];
+      return { doc: editPara(doc, p.id, `${fix.text} ${current(p)}`.trim(), meta), id: p.id, where: 'methods' };
+    }
+    const r = insertAfter(doc, null, fix.text, meta);
+    return { ...r, where: 'the end' };
+  }
+  if (fix.kind === 'section') {
+    const start = findSection(doc, fix.section);
+    const end = sectionEnd(doc, fix.section);
+    if (start < 0 || end <= start) throw new Error(`I could not find the ${fix.section} heading in the document.`);
+    const ids = doc.paras.slice(start + 1, end + 1).map((p) => p.id);
+    let d = doc;
+    ids.forEach((id, i) => { d = editPara(d, id, i === 0 ? fix.text : '', meta); });
+    return { doc: d, id: ids[0], where: fix.section };
+  }
+  if (fix.kind === 'append') {
+    const end = sectionEnd(doc, fix.section);
+    const r = insertAfter(doc, at(end), fix.text, meta);
+    return { ...r, where: end >= 0 ? fix.section : 'the end' };
+  }
+  // statement: heading + text before the references
+  const refs = findSection(doc, 'references');
+  let d = doc;
+  let after = refs > 0 ? doc.paras[refs - 1].id : null;
+  if (fix.heading) {
+    const h = insertAfter(d, after, fix.heading, meta);
+    d = h.doc; after = h.id;
+  }
+  const r = insertAfter(d, after, fix.text, meta);
+  return { ...r, where: refs > 0 ? 'before the references' : 'the end' };
+}
+
+const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();

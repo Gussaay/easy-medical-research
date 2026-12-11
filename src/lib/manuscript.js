@@ -445,10 +445,14 @@ export function guessTitle(raw) {
 export function aiReviewPrompt(text, analysis, language = 'English') {
   return `You are a senior peer reviewer for a medical journal, helping a doctor improve their ${analysis.kind === 'proposal' ? 'research proposal' : 'manuscript'} before it goes further.
 Rule-based checks already found these gaps: ${analysis.gaps.map((g) => g.en).join(' | ')}
-Read the document below and reply in ${language}, in plain words, with:
-1. One paragraph: what the study asks and how (PICO if it fits).
-2. The five most important problems a reviewer would raise, most serious first, each with the fix.
-3. What is strong and should stay.
+Read the document below and reply in ${language}, in plain words, in
+three parts under these exact headings (translate the heading words if you reply in Arabic, keep the ##):
+## Summary
+One paragraph: what the study asks and how (PICO if it fits).
+## Main problems and how to fix them
+The five most important problems a reviewer would raise, most serious first, as a numbered list. Each item: the problem in bold, then the fix in one or two sentences.
+## What is strong
+Two to four short bullet points on what should stay.
 Do not invent references, numbers or facts that are not in the document.
 
 DOCUMENT:
@@ -471,12 +475,59 @@ ${chunk}`;
 export function aiReviewFromNotes(notes, analysis, language = 'English') {
   return `You are a senior peer reviewer for a medical journal, helping a doctor improve their ${analysis.kind === 'proposal' ? 'research proposal' : 'manuscript'} before it goes further.
 Rule-based checks already found these gaps: ${analysis.gaps.map((g) => g.en).join(' | ')}
-Below are your own notes from reading the whole document part by part. Reply in ${language}, in plain words, with:
-1. One paragraph: what the study asks and how (PICO if it fits).
-2. The five most important problems a reviewer would raise, most serious first, each with the fix.
-3. What is strong and should stay.
+Below are your own notes from reading the whole document part by part. Reply in ${language}, in plain words, in
+three parts under these exact headings (translate the heading words if you reply in Arabic, keep the ##):
+## Summary
+One paragraph: what the study asks and how (PICO if it fits).
+## Main problems and how to fix them
+The five most important problems a reviewer would raise, most serious first, as a numbered list. Each item: the problem in bold, then the fix in one or two sentences.
+## What is strong
+Two to four short bullet points on what should stay.
 Do not invent references, numbers or facts that are not in the notes.
 
 NOTES:
 ${notes}`;
+}
+
+/**
+ * A reviewer's report split into its parts for display: [{ title, tone, items, text }].
+ * tone: 'summary' | 'problems' | 'strengths' | 'plain'. items are list lines, if any.
+ */
+export function reportSections(markdown) {
+  const lines = String(markdown || '').replace(/\r/g, '').split('\n');
+  const heading = (l) => {
+    const m = l.match(/^\s*#{1,4}\s+(.+?)\s*#*\s*$/) || l.match(/^\s*\*\*([^*]{3,80})\*\*:?\s*$/) || l.match(/^\s*\d\.\s+\*\*([^*]{3,60})\*\*:?\s*$/);
+    return m ? m[1].replace(/:$/, '').trim() : '';
+  };
+  const out = [];
+  let cur = null;
+  for (const line of lines) {
+    const h = heading(line);
+    if (h && (!cur || cur.body.some((b) => b.trim()) || out.length === 0)) {
+      cur = { title: h, body: [] };
+      out.push(cur);
+      continue;
+    }
+    if (!cur) { cur = { title: '', body: [] }; out.push(cur); }
+    cur.body.push(line);
+  }
+  const toneOf = (t, i) => {
+    if (/problem|concern|weak|issue|fix|مشكل|ضعف|إصلاح/i.test(t)) return 'problems';
+    if (/strong|strength|keep|قوة|قوي/i.test(t)) return 'strengths';
+    if (/summary|overview|ملخص/i.test(t) || i === 0) return 'summary';
+    return 'plain';
+  };
+  return out.map((sec, i) => {
+    const items = [];
+    const text = [];
+    for (const raw of sec.body) {
+      const l = raw.trim();
+      if (!l) continue;
+      const item = l.match(/^(?:[-*•]|\d{1,2}[.)])\s+(.*)$/);
+      if (item) items.push(item[1]);
+      else if (items.length && raw.startsWith(' ')) items[items.length - 1] += ` ${l}`;
+      else text.push(l);
+    }
+    return { title: sec.title, tone: toneOf(sec.title, i), items, text: text.join('\n') };
+  }).filter((s) => s.items.length || s.text);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { moduleForPath } from '../lib/modules.js';
 import { projectForPath } from '../lib/projects.js';
@@ -309,38 +309,91 @@ export function NeedKeyNote() {
 
 // A pop-up panel that slides up from the bottom. Its content stays mounted while
 // closed, so anything typed or found inside is still there when it opens again.
-export function Sheet({ open, onClose, title, info, children }) {
-  const [settings] = useStore('settings', {});
+// Lock the page behind a pop-up so it does not scroll or move.
+let locks = 0;
+export function useScrollLock(on) {
   useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    if (!on) return undefined;
+    const root = document.documentElement;
+    if (locks === 0) {
+      const gap = window.innerWidth - root.clientWidth;
+      root.dataset.scrollY = String(window.scrollY);
+      root.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      if (gap > 0) document.body.style.paddingRight = `${gap}px`;
+    }
+    locks += 1;
+    return () => {
+      locks -= 1;
+      if (locks === 0) {
+        root.style.overflow = '';
+        document.body.style.overflow = '';
+        document.body.style.paddingRight = '';
+      }
+    };
+  }, [on]);
+}
+
+// A pop-up in the middle of the screen (a native <dialog>, as in the course
+// monitor): the page behind is dimmed, cannot be scrolled or tapped, Escape
+// and a tap outside close it. size="full" fills the screen (the editor).
+export function Sheet({ open, onClose, title, info, children, size, footer }) {
+  const [settings] = useStore('settings', {});
+  const ref = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useScrollLock(open);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (open && !node.open) { try { node.showModal(); } catch { node.setAttribute('open', ''); } }
+    if (!open && node.open) node.close();
+  }, [open]);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const onCancel = (e) => { e.preventDefault(); close.current?.(); };
+    // Closing on a tap outside is decided by where the press and release were,
+    // so dragging the scroll bar or coming back from a file picker never closes it.
+    const outside = (e) => {
+      if (e.clientX === 0 && e.clientY === 0) return false;
+      const r = node.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressed = false;
+    const down = (e) => { pressed = e.target === node && outside(e); };
+    const up = (e) => { if (pressed && e.target === node && outside(e)) close.current?.(); pressed = false; };
+    node.addEventListener('cancel', onCancel);
+    node.addEventListener('pointerdown', down);
+    node.addEventListener('pointerup', up);
+    return () => { node.removeEventListener('cancel', onCancel); node.removeEventListener('pointerdown', down); node.removeEventListener('pointerup', up); };
+  }, []);
+  const full = size === 'full';
   return (
-    <div className={open ? '' : 'hidden'} aria-hidden={!open}>
-      <div className="fixed inset-0 z-40 bg-slate-900/40" onClick={onClose} />
-      <section role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
-        className="sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88vh] max-w-2xl flex-col rounded-t-[24px] bg-paper shadow-2xl">
-        <header className="flex min-h-[56px] shrink-0 items-center gap-2 border-b border-line px-4">
-          <h2 className="flex min-w-0 flex-1 items-center gap-1 text-[17px] font-semibold">
-            <span className="truncate">{title}</span>
-            {info && <Info title={title}>{info}</Info>}
-          </h2>
-          <button type="button" onClick={onClose} aria-label={settings.lang === 'ar' ? 'إغلاق' : 'Close'}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-surface-wash">
-            <X size={20} />
-          </button>
-        </header>
-        <div className="pb-safe min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-6 pt-4">{children}</div>
-      </section>
-    </div>
+    <dialog ref={ref} aria-label={typeof title === 'string' ? title : undefined}
+      className={`sheet text-[color:inherit] m-auto hidden flex-col overflow-hidden border-0 bg-paper p-0 shadow-2xl open:flex backdrop:bg-slate-900/50 ${full
+        ? 'h-[100dvh] max-h-[100dvh] w-screen max-w-[100vw] sm:h-[94dvh] sm:max-h-[94dvh] sm:w-[min(1100px,96vw)] sm:rounded-[24px]'
+        : 'max-h-[86dvh] w-[calc(100vw-1.5rem)] max-w-2xl rounded-[24px]'}`}>
+      <header className="flex min-h-[56px] shrink-0 items-center gap-2 border-b border-line px-4">
+        <h2 className="flex min-w-0 flex-1 items-center gap-1 text-[17px] font-semibold">
+          <span className="truncate">{title}</span>
+          {info && <Info title={title}>{info}</Info>}
+        </h2>
+        <button type="button" onClick={onClose} aria-label={settings.lang === 'ar' ? 'إغلاق' : 'Close'}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-surface-wash">
+          <X size={20} />
+        </button>
+      </header>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-6 pt-4">{children}</div>
+      {footer && open && <footer className="shrink-0 border-t border-line px-4 py-3">{footer}</footer>}
+    </dialog>
   );
 }
 
 // A small (i) button. The explanation shows only when it is tapped.
 export function Info({ title, children }) {
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [settings] = useStore('settings', {});
   const ar = settings.lang === 'ar';
   return (
@@ -351,7 +404,7 @@ export function Info({ title, children }) {
         <InfoIcon size={17} />
       </button>
       {open && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 sm:items-center" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50" onClick={() => setOpen(false)}>
           <div role="dialog" aria-modal="true" className="m-3 w-full max-w-md rounded-[20px] bg-paper p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center gap-2">
               <InfoIcon size={18} className="shrink-0 text-brand-700" aria-hidden="true" />

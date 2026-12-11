@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ClipboardPaste, Download, FileUp, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
-import { AiText, CopyButton, ErrorNote, Sheet } from './ui.jsx';
+import { BookMarked, CheckCircle2, ClipboardPaste, Download, ExternalLink, FilePenLine, FileUp, Loader2, RefreshCw, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Logo from './Logo.jsx';
 import GapFix, { fixKind } from './GapFix.jsx';
+import ManuscriptEditor from './ManuscriptEditor.jsx';
+import ReviewerReport, { reportDocx, reportFileName } from './ReviewerReport.jsx';
+import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
+import { applyFix, changeCount } from '../lib/tracked.js';
+import { captureReferences, PAPER_TAG, refSuggestion } from '../lib/refs.js';
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, suggestedStart } from '../lib/manuscript.js';
 import { verifyReference } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
@@ -42,6 +47,7 @@ export function ManuscriptUpload({ project, L }) {
     if (clean.split(/\s+/).length < 80) throw new Error(L('That is too short to review. Upload the whole document.', 'النص قصير جدًا للمراجعة. ارفع المستند كاملًا.'));
     const analysis = analyseManuscript(clean, { name });
     setStore(textKey(project.id), clean.slice(0, 400000));
+    dropDoc(project.id);
     const start = suggestedStart(project.pathway, analysis);
     updateProject(project.id, {
       manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
@@ -110,7 +116,14 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [error, setError] = useState('');
   const [aiError, setAiError] = useState('');
   const [aiStep, setAiStep] = useState('');
+  const [aiSaved, setAiSaved] = useState('');
   const [fix, setFix] = useState(null);
+  const [editor, setEditor] = useState(false);
+  const [focus, setFocus] = useState('');
+  const [rechecking, setRechecking] = useState(null);
+  const [refMsg, setRefMsg] = useState('');
+  const doc = useDoc(project.id);
+  const edits = changeCount(doc);
   const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
   // A review made by an older version is read again with the current one, from the saved text.
   useEffect(() => {
@@ -120,6 +133,32 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   }, [project.id, a?.v]); // eslint-disable-line react-hooks/exhaustive-deps
   const checks = ms.checks || null;
   const refs = (a.references || []).map((r, i) => ({ ...r, ...(checks?.[i] || {}) }));
+  // Every reference in the paper is kept in the library under this project, checked or not.
+  const refKey = `${ms.at}|${refs.length}|${(checks || []).map((c) => c.state).join(',')}`;
+  useEffect(() => { if (refs.length) captureReferences(project.id, refs); }, [project.id, refKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const latestMs = () => getStore('projects', []).find((p) => p.id === project.id)?.manuscript || ms;
+  const keepRecord = (r) => ({
+    state: r.state,
+    record: r.record ? {
+      title: r.record.title, authors: (r.record.authors || []).slice(0, 7), journal: r.record.journal, year: r.record.year,
+      volume: r.record.volume, issue: r.record.issue, pages: r.record.pages, doi: r.record.doi, titleMatched: Boolean(r.record.titleMatched),
+    } : null,
+    fields: (r.fields || []).filter((f) => f.result !== 'match'),
+  });
+
+  /** Put a suggested change into the paper as a tracked change, then show it. */
+  const applyToDoc = (change) => {
+    const current = getDoc(project.id, ms.name);
+    if (!current) throw new Error(L('The text of your paper is not on this device. Upload it again.', 'نص ورقتك غير موجود على هذا الجهاز. ارفعه مجددًا.'));
+    const out = applyFix(current, change);
+    saveDoc(project.id, out.doc);
+    setFocus(out.id);
+    setFix(null);
+    setSheet('');
+    setEditor(true);
+    return out.where;
+  };
 
   const checkAll = async () => {
     setError('');
@@ -127,16 +166,27 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     for (let i = 0; i < a.references.length; i += 1) {
       setChecking(`${i + 1} / ${a.references.length}`);
       const r = await verifyReference(a.references[i]);
-      out.push({ state: r.state, record: r.record ? { title: r.record.title, journal: r.record.journal, year: r.record.year, volume: r.record.volume, pages: r.record.pages, doi: r.record.doi } : null, fields: (r.fields || []).filter((f) => f.result === 'differ').map((f) => `${f.name}: ${f.draft} → ${f.index}`) });
+      out.push(keepRecord(r));
     }
     setChecking('');
-    updateProject(project.id, { manuscript: { ...getStore('projects', []).find((p) => p.id === project.id)?.manuscript, checks: out } });
+    updateProject(project.id, { manuscript: { ...latestMs(), checks: out } });
+  };
+
+  const checkOne = async (i) => {
+    setRechecking(i);
+    try {
+      const r = await verifyReference(a.references[i]);
+      const now = latestMs();
+      const list = [...(now.checks || a.references.map(() => ({})))];
+      list[i] = keepRecord(r);
+      updateProject(project.id, { manuscript: { ...now, checks: list } });
+    } finally { setRechecking(null); }
   };
 
   const aiReview = async () => {
     setAiBusy(true); setAiError(''); setAiStep(''); setSheet('ai');
     try {
-      const text = getStore(textKey(project.id), '');
+      const text = getManuscriptText(project.id);
       const language = arabic ? 'Arabic' : 'English';
       const out = await askLong({
         text,
@@ -145,7 +195,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
         combine: (notes) => aiReviewFromNotes(notes, a, language),
         onProgress: (i, n, last) => setAiStep(last ? L('Writing the report…', 'أكتب التقرير…') : L(`Reading part ${i} of ${n}…`, `أقرأ الجزء ${i} من ${n}…`)),
       });
-      save({ ai: String(out).trim() });
+      const report = String(out).trim();
+      updateProject(project.id, { manuscript: { ...latestMs(), ai: report, aiAt: Date.now() } });
+      // A copy goes to the device straight away (on an iPhone, Downloads in iCloud Drive).
+      try { setAiSaved(await saveToDevice(reportDocx(report, a.facts.title), reportFileName(a.facts.title || project.name))); } catch { /* the report is still kept with the project */ }
     } catch (e) { setAiError(e.message || String(e)); } finally { setAiBusy(false); }
   };
 
@@ -190,6 +243,23 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
           ))}
         </dl>
       </GuideBubble>
+
+      <div className="rounded-[20px] border border-brand-200 bg-card p-4 shadow-card">
+        <div className="flex items-start gap-3">
+          <span className="mod-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px]"><FilePenLine size={22} aria-hidden="true" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[16px] font-bold">{L('Your document', 'مستندك')}</p>
+            <p className="muted text-[13px] leading-5">
+              {edits
+                ? L(`${edits} tracked ${edits === 1 ? 'change' : 'changes'} waiting for you to accept or undo.`, `${edits} تعديلات متتبَّعة تنتظر القبول أو التراجع.`)
+                : L('Fixes you pick below go straight in as tracked changes. You can also edit any paragraph yourself.', 'الإصلاحات التي تختارها أدناه تُضاف مباشرة كتعديلات متتبَّعة. ويمكنك تعديل أي فقرة بنفسك.')}
+            </p>
+          </div>
+        </div>
+        <button type="button" onClick={() => { setFocus(''); setEditor(true); }} className="mod-solid mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[15px] font-semibold">
+          <FilePenLine size={18} aria-hidden="true" /> {edits ? L(`Review ${edits} ${edits === 1 ? 'change' : 'changes'}`, `راجع ${edits} تعديلات`) : L('Open and edit', 'افتح وعدّل')}
+        </button>
+      </div>
 
       <GuideBubble>
         <p className="font-semibold">
@@ -260,6 +330,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
             try {
               const text = await readManuscriptFile(file);
               setStore(textKey(project.id), text.slice(0, 400000));
+              dropDoc(project.id);
               updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text, { name: file.name }), checks: null, ai: '' } });
             } catch (err) { setError(err.message || String(err)); }
           }} />
@@ -274,20 +345,66 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
           <CopyButton text={referencesToText(refs)} label={L('Copy', 'نسخ')} />
         </div>
         <p className="muted text-[13px] leading-5">{L('RIS opens in Zotero, Mendeley and EndNote. Checked references carry the details found in Crossref.', 'يُفتح RIS في Zotero وMendeley وEndNote. تحمل المراجع المفحوصة التفاصيل الموجودة في Crossref.')}</p>
+        <p className="mod-soft flex items-start gap-2 rounded-[14px] p-3 text-[13px] leading-5">
+          <BookMarked size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{L(`All ${refs.length} are saved in this project's library, tagged "${PAPER_TAG}", so you can reuse, check and cite them.`, `كل المراجع الـ${refs.length} محفوظة في مكتبة هذا المشروع بوسم "${PAPER_TAG}" لتعيد استخدامها وفحصها والاستشهاد بها.`)}</span>
+        </p>
+        {!checks && <p className="text-[14px]">{L('Check them all to see which match the published record.', 'افحصها كلها لترى أيها يطابق السجل المنشور.')}</p>}
         {problems.length > 0 && <p className="text-[14px] font-semibold">{L(`${problems.length} need a look`, `${problems.length} تحتاج مراجعة`)}</p>}
-        <ol className="divide-y divide-line rounded-[16px] border border-line">
+        {refMsg && <p className="text-[13px] font-semibold text-emerald-700">{refMsg}</p>}
+        <ol className="space-y-2">
           {[...problems, ...refs.filter((r) => !problems.includes(r))].map((r) => {
-            const s = STATES.find(([id]) => id === r.state);
+            const idx = refs.indexOf(r);
+            const st = STATES.find(([id]) => id === r.state);
+            const tip = r.state ? refSuggestion(r) : null;
+            const ring = !tip ? 'border-line' : tip.tone === 'bad' ? 'border-red-200' : tip.tone === 'warn' ? 'border-amber-200' : 'border-line';
+            const q = encodeURIComponent((r.record?.titleMatched && r.record.title) || r.raw.slice(0, 200));
             return (
-              <li key={r.number} className="space-y-1 p-3 text-[13px] leading-5">
+              <li key={r.number} className={`space-y-2 rounded-[16px] border bg-card p-3 text-[13px] leading-5 ${ring}`}>
                 <p className="flex items-start gap-2">
-                  <span className="muted w-6 shrink-0 text-end">{r.number}.</span>
+                  <span className="muted w-6 shrink-0 text-end font-semibold">{r.number}.</span>
                   <span className="min-w-0 flex-1 break-words" dir="auto">{r.raw}</span>
-                  {s && (s[0] === 'verified'
-                    ? <CheckCircle2 size={16} className="shrink-0 text-emerald-700" aria-label={L(s[1], s[2])} />
-                    : <span className={`shrink-0 text-[12px] font-semibold ${s[3]}`}>{L(s[1], s[2])}</span>)}
+                  {st && (st[0] === 'verified'
+                    ? <CheckCircle2 size={16} className="shrink-0 text-emerald-700" aria-label={L(st[1], st[2])} />
+                    : <span className={`shrink-0 text-[12px] font-semibold ${st[3]}`}>{L(st[1], st[2])}</span>)}
                 </p>
-                {r.fields?.length > 0 && <p className="ms-8 text-red-600">{r.fields.join(' · ')}</p>}
+                {tip && r.state !== 'verified' && (
+                  <div className="ms-8 space-y-2">
+                    <p className="text-[13px] leading-5">{L(tip.en, tip.ar)}</p>
+                    {tip.lines.length > 0 && (
+                      <ul className="space-y-0.5">
+                        {tip.lines.map((line) => <li key={line} className="text-[12px] font-semibold text-red-700" dir="ltr">{line}</li>)}
+                      </ul>
+                    )}
+                    {tip.corrected && (
+                      <div className="rounded-[12px] bg-surface-wash p-2.5">
+                        <p className="muted text-[11px] font-semibold uppercase tracking-wide">{L('Published version', 'النسخة المنشورة')}</p>
+                        <p className="break-words text-[13px]" dir="ltr">{tip.corrected}</p>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {tip.action === 'use' && tip.corrected && (
+                        <button type="button" onClick={() => { try { applyToDoc({ kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }); } catch (e) { setRefMsg(e.message || String(e)); } }}
+                          className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
+                          <Wand2 size={14} aria-hidden="true" /> {L('Use it in my document', 'استخدمها في مستندي')}
+                        </button>
+                      )}
+                      {(tip.action === 'search' || tip.action === 'use') && (
+                        <a href={`https://pubmed.ncbi.nlm.nih.gov/?term=${q}`} target="_blank" rel="noopener noreferrer" className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
+                          <Search size={14} aria-hidden="true" /> PubMed
+                        </a>
+                      )}
+                      {tip.action === 'search' && (
+                        <a href={`https://scholar.google.com/scholar?q=${q}`} target="_blank" rel="noopener noreferrer" className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
+                          <ExternalLink size={14} aria-hidden="true" /> Google Scholar
+                        </a>
+                      )}
+                      <button type="button" disabled={rechecking !== null || Boolean(checking)} onClick={() => checkOne(idx)} className="btn-ghost inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
+                        {rechecking === idx ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} {L('Check again', 'افحص مجددًا')}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -295,14 +412,15 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       </Sheet>
 
       <Sheet open={Boolean(fix)} onClose={() => setFix(null)} title={fix ? L(GAP_TITLES[fixKind(fix.id)] || 'Fix it', GAP_TITLES_AR[fixKind(fix.id)] || 'أصلحه') : ''}>
-        {fix && <GapFix gap={fix} analysis={a} text={getStore(textKey(project.id), '')} L={L} onOpen={(to) => { setFix(null); onOpen(to); }} />}
+        {fix && <GapFix gap={fix} analysis={a} text={getManuscriptText(project.id)} L={L} project={project} onApply={applyToDoc} onOpen={(to) => { setFix(null); onOpen(to); }} />}
       </Sheet>
 
       <Sheet open={sheet === 'ai'} onClose={() => setSheet('')} title={L('Reviewer\'s report', 'تقرير المراجع')}>
-        {aiBusy ? <p className="flex items-center gap-2"><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {aiStep || L('Reading as a reviewer would…', 'أقرأ كما يقرأ المراجع…')}</p>
-          : ms.ai ? (<><AiText text={ms.ai} /><div className="flex gap-2"><CopyButton text={ms.ai} label={L('Copy', 'نسخ')} /><button type="button" onClick={aiReview} className="btn-ghost min-h-[44px] px-3">{L('Write it again', 'أعد كتابته')}</button></div></>)
-            : <ErrorNote error={aiError} />}
+        <ReviewerReport report={ms.ai} at={ms.aiAt} title={a.facts.title || project.name} busy={aiBusy} step={aiStep} error={aiError} onAgain={aiReview}
+          savedNote={aiSaved ? L(`${aiSaved}. Also kept with this project on this device and in your account.`, `${aiSaved}. ومحفوظ أيضًا مع هذا المشروع على الجهاز وفي حسابك.`) : ''} L={L} />
       </Sheet>
+
+      <ManuscriptEditor open={editor} onClose={() => setEditor(false)} project={project} focusId={focus} L={L} />
     </>
   );
 }
