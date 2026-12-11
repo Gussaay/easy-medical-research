@@ -2,8 +2,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, History, Loader2, Search, Sparkles, X, XCircle } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { useStore } from '../lib/store.js';
-import { accept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject } from '../lib/tracked.js';
-import { getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
+import { accept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject, wordDiff } from '../lib/tracked.js';
+import { docParts, getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
+import { isTableRow, makeRow, rowCells, tableRuns } from '../lib/tables.js';
 import { trackedDocx } from '../lib/docx.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { hasKey } from '../lib/ai.js';
@@ -49,6 +50,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [hit, setHit] = useState(-1);
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
+  const [cellDraft, setCellDraft] = useState([]);
   const [picked, setPicked] = useState(null);
   const [reworded, setReworded] = useState(null);
   const [rewordBusy, setRewordBusy] = useState(false);
@@ -106,24 +108,18 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
 
   const download = (clean) => {
     const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '');
-    const paras = doc.paras
-      .filter((p) => (clean ? (p.t ?? p.o) !== '' : true))
-      .map((p) => {
-        const now = p.t ?? p.o;
-        if (clean) return { ops: [['=', now]], heading: isHeading(now) };
-        return { ops: paraDiff(p), heading: isHeading(now || p.o), by: changed(p) ? p.by : '', inserted: p.o === '' && changed(p), deleted: p.t === '' && changed(p) };
-      });
+    const paras = docParts(doc, { clean });
     saveToDevice(trackedDocx(paras, { title: name, author: 'Easy Research Assistant' }), `${name} ${clean ? 'clean' : 'tracked changes'}.docx`);
   };
 
-  const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
-  const finishEdit = (p) => {
-    if (draft !== (p.t ?? p.o)) {
+  const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setCellDraft(rowCells(p.t ?? p.o)); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
+  const finishEdit = (p, text = draft) => {
+    if (text !== (p.t ?? p.o)) {
       // An AI rewording is marked as the app's change, so the record shows who wrote what.
       const meta = reworded
         ? { by: 'Easy Research', why: draft === reworded.text ? L('Reworded, citations and numbers kept', 'أُعيدت صياغته مع حفظ الاستشهادات والأرقام') : L('Reworded, then edited by you', 'أُعيدت صياغته ثم عدّلته أنت') }
         : { by: account?.name || 'You', why: L('Your edit', 'تعديلك') };
-      save(editPara(doc, p.id, draft, meta), meta.why);
+      save(editPara(doc, p.id, text, meta), meta.why);
     }
     setEditing(null);
     setReworded(null);
@@ -197,6 +193,74 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     );
   };
 
+  // A table: its rows are drawn as a real table; a row with a change shows the change across the row.
+  const cellCls = 'border border-slate-400 px-2 py-1 align-top';
+  const sameCells = (p) => p.o !== '' && p.t !== '' && isTableRow(p.o) && isTableRow(p.t) && rowCells(p.o).length === rowCells(p.t).length;
+  const renderTable = (rows) => {
+    const textOf = (p) => (view === 'original' ? p.o : (p.t ?? p.o)) || p.o;
+    const cols = Math.max(...rows.map((p) => rowCells(textOf(p)).length));
+    return (
+      <div key={`t-${rows[0].id}`} className="my-4 overflow-x-auto">
+        <table className="w-full border-collapse text-[14px] leading-5">
+          <tbody>
+            {rows.map((p, r) => {
+              if (view === 'original' && p.o === '') return null;
+              if ((view === 'final' || view === 'simple') && (p.t ?? p.o) === '') return null;
+              const marked = changed(p) && (view === 'all' || view === 'simple');
+              if (editing === p.id) {
+                return (
+                  <tr key={p.id} data-id={p.id}>
+                    <td colSpan={cols} className={`${cellCls} bg-sky-50 p-2`}>
+                      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(cellDraft.length, 1), 3)}, minmax(0, 1fr))` }}>
+                        {cellDraft.map((c, i) => (
+                          <input key={i} value={c} dir="auto" aria-label={L(`Cell ${i + 1}`, `الخلية ${i + 1}`)}
+                            onChange={(e) => setCellDraft((old) => old.map((x, k) => (k === i ? e.target.value : x)))}
+                            className="min-h-[38px] min-w-0 rounded-[4px] border border-sky-500 bg-white px-2 text-[14px] text-[#1b1b1b] outline-none" />
+                        ))}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => finishEdit(p, makeRow(cellDraft))} className="btn-primary min-h-[38px] px-4 text-[14px]"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
+                        <button type="button" onClick={() => setEditing(null)} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              }
+              const cells = rowCells(textOf(p));
+              const look = `cursor-text ${r === 0 ? 'font-semibold' : ''} ${current === p.id ? 'bg-sky-50' : 'hover:bg-slate-50'}`;
+              return (
+                <Fragment key={p.id}>
+                <tr data-id={p.id} onClick={() => startEdit(p)} className={look} title={view === 'original' ? undefined : L('Click to edit', 'اضغط للتعديل')}>
+                  {marked && sameCells(p) ? rowCells(p.o).map((before, i, all) => {
+                    const after = rowCells(p.t)[i];
+                    const c = tone(p.by);
+                    return (
+                      <td key={i} colSpan={i === all.length - 1 ? cols - all.length + 1 : 1} className={cellCls} dir="auto">
+                        {view === 'simple' ? <Marked text={after} q={q} /> : wordDiff(before, after).map(([op, text], k) => (
+                          op === '+' ? <ins key={k} className={c.ins}><Marked text={text} q={q} /></ins>
+                            : op === '-' ? <del key={k} className={c.del}><Marked text={text} q={q} /></del>
+                              : <span key={k}><Marked text={text} q={q} /></span>
+                        ))}
+                      </td>
+                    );
+                  }) : marked ? (
+                    <td colSpan={cols} className={cellCls} dir="auto"><div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{body(p)}</div></td>
+                  ) : cells.map((c, i) => (
+                    <td key={i} colSpan={i === cells.length - 1 ? cols - cells.length + 1 : 1} className={cellCls} dir="auto"><Marked text={c} q={q} /></td>
+                  ))}
+                </tr>
+                {marked && view === 'all' && (
+                  <tr><td colSpan={cols} className="border-x border-slate-400 px-2 py-2 font-normal"><div className="max-w-[260px]">{balloon(p)}</div></td></tr>
+                )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   return (
     <Sheet open={open} onClose={onClose} size="full" title={L('Your document', 'مستندك')} footer={footer}>
       {!doc ? (
@@ -244,7 +308,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
             <div ref={page} className={`mx-auto flex bg-white text-[#1b1b1b] shadow-[0_1px_4px_rgba(0,0,0,.18)] ${pane ? 'max-w-[816px] lg:max-w-[1040px]' : 'max-w-[816px]'}`}
               style={{ fontFamily: "Calibri, Carlito, 'Segoe UI', Arial, sans-serif" }}>
               <div className="min-w-0 flex-1 px-5 py-8 sm:px-[72px] sm:py-[72px]">
-                {doc.paras.map((p) => {
+                {tableRuns(doc.paras, (p) => (view === 'original' ? p.o : (p.t ?? p.o)) || p.o).map((run) => (run.table ? renderTable(run.items) : run.items.map((p) => {
                   if (view === 'original' && p.o === '') return null;
                   if ((view === 'final' || view === 'simple') && (p.t ?? p.o) === '') return null;
                   const now = view === 'original' ? p.o : (p.t ?? p.o);
@@ -287,7 +351,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                       )}
                     </div>
                   );
-                })}
+                })))}
               </div>
               {pane && <div className="hidden w-[256px] shrink-0 border-s border-slate-200 bg-[#f4f4f4] lg:block" aria-hidden="true" />}
             </div>

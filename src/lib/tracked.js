@@ -8,6 +8,7 @@
 // A new paragraph has o = ''. A deleted paragraph has t = ''.
 
 import { uid } from './store.js';
+import { isTableRow } from './tables.js';
 
 const SENTENCE_END = /[.!?:;)\]"”]$/;
 const LIST_START = /^(\[?\d{1,3}[.)\]]\s|[-•▪●]\s)/;
@@ -33,6 +34,8 @@ export function toParagraphs(text, { lines = false } = {}) {
   let curHeading = false;
   raw.forEach((line, i) => {
     if (!line) { if (cur) { out.push(cur); cur = ''; curHeading = false; } return; }
+    // A table row is its own paragraph.
+    if (isTableRow(line)) { if (cur) out.push(cur); out.push(line); cur = ''; curHeading = false; return; }
     const next = raw[i + 1] || '';
     const heading = isHeading(line) && !/:\s+\S/.test(line) && !/^[a-z]/.test(next)
       && (!cur || SENTENCE_END.test(cur) || curHeading);

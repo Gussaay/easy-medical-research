@@ -7,9 +7,9 @@ import { useStore } from '../lib/store.js';
 import { hasKey } from '../lib/ai.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
-import { allIds, flatten, nodeOf, outline } from '../lib/outline.js';
+import { allIds, flatten, outline, topOf } from '../lib/outline.js';
 import { SKIP, applySuggestion } from '../lib/fullreview.js';
-import { againUnit, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
+import { REVIEW_VERSION, againUnit, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -89,21 +89,22 @@ export default function FullReview({ project, L, onShow, tools }) {
 
   // A paper uploaded before this review existed is reviewed the first time it is opened.
   useEffect(() => {
-    if (!review && hasKey()) startReview(project.id, { name: project.manuscript?.name || '' });
+    // A review planned with the older chapter split is planned again, so every chapter is read whole.
+    if ((!review || review.v !== REVIEW_VERSION) && hasKey()) startReview(project.id, { name: project.manuscript?.name || '' });
     else if (review?.status === 'running' && !live) startReview(project.id, { name: project.manuscript?.name || '' });
   }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tree = useMemo(() => (doc ? outline(doc) : []), [doc]);
   const units = review?.units || [];
-  // Every suggestion, under the smallest section of the document that holds it.
+  // Every suggestion, under the chapter that holds it. Subsections are not
+  // shown on their own: each chapter is one card, reviewed whole.
   const placed = useMemo(() => {
     const map = new Map();
     if (!doc) return map;
     for (const unit of units) {
       for (const item of unit.items || []) {
         const where = placeOf(doc, unit, item);
-        const node = nodeOf(tree, where.paraId);
-        const key = node?.key || unit.top;
+        const key = topOf(tree, where.paraId) || unit.top;
         if (!map.has(key)) map.set(key, []);
         map.get(key).push({ unit, item, ...where });
       }
@@ -275,7 +276,6 @@ function SectionCard({ node, depth }) {
               </div>
             ))}
             {mine.length > 0 && <ul className="space-y-2">{mine.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>}
-            {node.children.map((c) => <SectionCard key={c.key} node={c} depth={depth + 1} />)}
             {top && (
               <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                 {openCount > 1 && (

@@ -50,19 +50,45 @@ export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Res
   const when = date.toISOString().replace(/\.\d+Z$/, 'Z');
   const who = escapeXml(author);
   const t = (text, del) => `<w:r><w:${del ? 'delText' : 't'} xml:space="preserve">${escapeXml(text)}</w:${del ? 'delText' : 't'}></w:r>`;
-  const body = paragraphs.map(({ ops, heading, by, inserted, deleted }) => {
+  const runsOf = (ops, author2) => ops.map(([op, text]) => {
+    if (op === '+') return `<w:ins w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text)}</w:ins>`;
+    if (op === '-') return `<w:del w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text, true)}</w:del>`;
+    return t(text);
+  }).join('');
+  const para = ({ ops, heading, by, inserted, deleted }) => {
     const author2 = by ? escapeXml(by) : who;
-    const runsXml = ops.map(([op, text]) => {
-      if (op === '+') return `<w:ins w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text)}</w:ins>`;
-      if (op === '-') return `<w:del w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text, true)}</w:del>`;
-      return t(text);
-    }).join('');
     // A paragraph added or removed whole carries the mark on its paragraph sign too.
     const mark = inserted ? `<w:rPr><w:ins w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:rPr>`
       : deleted ? `<w:rPr><w:del w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:rPr>` : '';
     const style = heading ? '<w:pStyle w:val="Heading2"/>' : '<w:spacing w:after="120"/><w:jc w:val="both"/>';
-    return `<w:p><w:pPr>${style}${mark}</w:pPr>${runsXml}</w:p>`;
-  }).join('');
+    return `<w:p><w:pPr>${style}${mark}</w:pPr>${runsOf(ops, author2)}</w:p>`;
+  };
+  // Rows next to each other make one table, with as many columns as its widest row.
+  const table = (rows) => {
+    const cols = Math.max(...rows.map((r) => r.cells.length));
+    const width = Math.floor(9000 / cols);
+    const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="808080"/>`).join('');
+    const grid = Array.from({ length: cols }, () => `<w:gridCol w:w="${width}"/>`).join('');
+    const trs = rows.map((r) => {
+      const author2 = r.by ? escapeXml(r.by) : who;
+      const rowMark = r.inserted ? `<w:trPr><w:ins w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:trPr>`
+        : r.deleted ? `<w:trPr><w:del w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:trPr>` : '';
+      const tcs = Array.from({ length: cols }, (_, i) => {
+        const ops = r.cells[i] || [];
+        return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${runsOf(ops, author2)}</w:p></w:tc>`;
+      }).join('');
+      return `<w:tr>${rowMark}${tcs}</w:tr>`;
+    }).join('');
+    return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${border}</w:tblBorders></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${trs}</w:tbl><w:p/>`;
+  };
+  let body = '';
+  for (let i = 0; i < paragraphs.length; i += 1) {
+    if (!paragraphs[i].cells) { body += para(paragraphs[i]); continue; }
+    let j = i;
+    while (j < paragraphs.length && paragraphs[j].cells) j += 1;
+    body += table(paragraphs.slice(i, j));
+    i = j - 1;
+  }
   return packageDocx(body, title);
 }
 

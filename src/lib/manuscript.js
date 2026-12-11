@@ -6,6 +6,7 @@
 import { claimsToCite, readinessScan } from './readiness.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
+import { makeRow } from './tables.js';
 
 // ---------------------------------------------------------------- reading files
 
@@ -51,14 +52,41 @@ export async function docxText(bytes) {
 
 export function docxXmlToText(xml) {
   const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-  return xml
-    .split(/<\/w:p>/)
-    .map((para) => decode([...para
-      .replace(/<w:tab\/>/g, '<w:t>\t</w:t>')
-      .replace(/<w:br[^>]*\/>/g, '<w:t>\n</w:t>')
-      .matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('')).trim())
-    .filter(Boolean)
-    .join('\n');
+  // Walk the body in order. Paragraphs outside tables become lines; a table
+  // row becomes one line, "| cell | cell |", so the table is not broken up.
+  const out = [];
+  let depth = 0;
+  let para = '';
+  let cell = [];
+  let row = [];
+  const TOKEN = /<(\/?)w:(tbl|tr|tc|p)\b[^>]*?(\/?)>|<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>/g;
+  for (const m of String(xml).matchAll(TOKEN)) {
+    const [whole, close, tag, self, text] = m;
+    if (text !== undefined) { para += decode(text); continue; }
+    if (whole.startsWith('<w:tab')) { para += '\t'; continue; }
+    if (whole.startsWith('<w:br')) { para += depth ? ' ' : '\n'; continue; }
+    if (self) continue;
+    if (tag === 'tbl') { depth += close ? -1 : 1; if (depth < 0) depth = 0; continue; }
+    if (depth > 1) {
+      // A table inside a cell: its text joins the outer cell.
+      if (close && (tag === 'p' || tag === 'tc')) { if (para.trim()) cell.push(para.trim()); para = ''; }
+      continue;
+    }
+    if (tag === 'p' && close) {
+      if (depth) { if (para.trim()) cell.push(para.trim()); } else if (para.trim()) out.push(para.trim());
+      para = '';
+    } else if (tag === 'tc' && close) {
+      row.push(cell.join(' / '));
+      cell = [];
+    } else if (tag === 'tr' && !close) {
+      row = [];
+    } else if (tag === 'tr' && close) {
+      if (row.some((c) => c.trim())) out.push(makeRow(row));
+      row = [];
+    }
+  }
+  if (para.trim()) out.push(para.trim());
+  return out.join('\n');
 }
 
 async function unzipEntry(bytes, wanted) {

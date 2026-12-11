@@ -78,6 +78,9 @@ export function unitPrompt({ text, unit, path = [], facts = {}, language = 'Engl
   const focus = FOCUS[unit.kind] || 'A part of a research document: check that it is accurate, consistent with itself, clear and in good academic English.';
   return `You are a senior academic editor and peer reviewer for medical and public health research. A paediatrician wrote this ${facts.kind || 'research document'}. Review one part of it closely and prepare edits the author can accept one by one, as tracked changes.
 
+Read every paragraph of the passage, from the first to the last, before you answer: the whole of it is yours to review.
+Lines written as | cell | cell | are rows of a table. When you change a row, keep its | marks and the same number of cells.
+
 Document title: ${facts.title || 'not stated'}
 Study design: ${facts.design || 'not stated'}
 This part: ${where}${unit.parts > 1 ? ` (part ${unit.part} of ${unit.parts})` : ''}

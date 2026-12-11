@@ -3,7 +3,8 @@
 // projects and library). The first upload's plain text stays under
 // manuscriptText:<id> on the device as the starting point.
 import { getStore, setStore, useStore, uid } from './store.js';
-import { changed, docChanges, docText, isHeading, newDoc, paraDiff } from './tracked.js';
+import { changed, docChanges, docText, isHeading, newDoc, paraDiff, wordDiff } from './tracked.js';
+import { isTableRow, rowCells } from './tables.js';
 import { MAX_DRAFTS, fingerprint, logEntry, pruneLog } from './writingHistory.js';
 import { outline, topOf } from './outline.js';
 import { trackedDocx } from './docx.js';
@@ -236,16 +237,31 @@ export function useEntry(projectId) {
   return (list || []).find((m) => m.id === projectId) || null;
 }
 
-/** The document as a Word file: with its tracked changes, or clean with every change in. */
-export function docBlob(doc, { clean = false, title = 'Document' } = {}) {
-  const paras = doc.paras
+/** The paragraphs for the Word file, with table rows split into their cells. */
+export function docParts(doc, { clean = false } = {}) {
+  return doc.paras
     .filter((p) => (clean ? (p.t ?? p.o) !== '' : true))
     .map((p) => {
       const now = p.t ?? p.o;
-      if (clean) return { ops: [['=', now]], heading: isHeading(now) };
-      return { ops: paraDiff(p), heading: isHeading(now || p.o), by: changed(p) ? p.by : '', inserted: p.o === '' && changed(p), deleted: p.t === '' && changed(p) };
+      const part = clean
+        ? { ops: [['=', now]], heading: isHeading(now) }
+        : { ops: paraDiff(p), heading: isHeading(now || p.o), by: changed(p) ? p.by : '', inserted: p.o === '' && changed(p), deleted: p.t === '' && changed(p) };
+      if (!isTableRow(now || p.o)) return part;
+      // A row: each cell compared with the same cell before, when the row kept its cells.
+      const after = rowCells(now || p.o);
+      const before = rowCells(p.o || now);
+      const cells = clean || !changed(p) ? after.map((c) => [['=', c]])
+        : p.o === '' ? after.map((c) => [['+', c]])
+          : now === '' ? before.map((c) => [['-', c]])
+            : before.length === after.length ? after.map((c, i) => wordDiff(before[i], c))
+              : [paraDiff(p), ...after.slice(1).map(() => [])];
+      return { ...part, heading: false, cells };
     });
-  return trackedDocx(paras, { title, author: 'Easy Research Assistant' });
+}
+
+/** The document as a Word file: with its tracked changes, or clean with every change in. */
+export function docBlob(doc, { clean = false, title = 'Document' } = {}) {
+  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Research Assistant' });
 }
 
 /** The paper's text as it reads now: the edited copy if there is one, else the upload. */

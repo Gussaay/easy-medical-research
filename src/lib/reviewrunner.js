@@ -12,7 +12,8 @@ import { getStore } from './store.js';
 import { flatten, outline } from './outline.js';
 import { canRetry, checkReply, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
 
-export const REVIEW_VERSION = 1;
+// 2: chapters read whole, with table cells and dates no longer taken for headings.
+export const REVIEW_VERSION = 2;
 const TRIES = 8;
 const ROUNDS = 3;
 const GAP = 4000;

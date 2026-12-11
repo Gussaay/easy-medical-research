@@ -11,6 +11,8 @@ const CHAPTER = /^chapter\s*\(?\s*([\divx]+|one|two|three|four|five|six|seven|ei
 const CAPTION = /^(table|figure|fig\.?|chart|graph|map|box|appendix table)\s*\(?\d/i;
 const TOP_WORDS = /^(abstract|summary|executive summary|acknowledg|dedication|declaration|approval|certificate|table of contents|contents|list of (tables|figures|abbreviations|acronyms|annex)|abbreviations|acronyms|definitions? of terms|operational definitions|introduction|background|literature review|review of (the )?literature|justification|rationale|objectives|methods?|methodology|materials and methods|patients and methods|subjects and methods|results?|findings|discussion|conclusions?|recommendations|limitations|references|bibliography|appendi|annex|الملخص|المستخلص|المقدمة|المنهجية|النتائج|المناقشة|الخلاصة|التوصيات|المراجع|الملاحق)/i;
 
+const MONTH = /^\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b/i;
+
 const ABSTRACT_PART = /^(background|introduction|objectives?|aims?|methods?|materials and methods|patients and methods|results?|findings|conclusions?)\s*:?$/i;
 
 const KINDS = [
@@ -56,6 +58,12 @@ export function headingLevel(text) {
   // A row of a table read from a PDF: numbers and percentages, not a heading.
   if (/%|\d+\s*\(\d/.test(name) || (name.match(/\d+(\.\d+)?/g) || []).length > 1) return 0;
   if (!/[A-Za-z؀-ۿ]{2,}/.test(name)) return 0;
+  // A cell of a table read as its own line: a range ("1 month - 2 months"), a date ("15 January")
+  // or a count ("24 beds"), not a heading.
+  if (/\d\s*(\p{L}+\s*)?(-|–|—|to)\s*\d/iu.test(t) || MONTH.test(t)) return 0;
+  if (/^\d{1,3}\s+\p{Ll}/u.test(t) && name.split(/\s+/).length <= 3) return 0;
+  // "To determine risk factors …" is an objective, not a heading.
+  if (/^to\s+\p{Ll}/iu.test(t)) return 0;
   if (CHAPTER.test(t)) return 1;
   const num = t.match(NUMBERED);
   if (num) {
@@ -93,8 +101,10 @@ export function outline(doc) {
       const m = text.match(/^(\d{1,2})[.)]?\s+(\S.*)$/);
       if (m && !TOP_WORDS.test(m[2]) && !allCaps(m[2]) && !firsts.has(m[1]) && /\s/.test(m[2])) level = 2;
     }
-    // Background, Methods, Results … inside a structured abstract are its parts, not new chapters.
     const topNow = stack[0];
+    // "Results" right under "Chapter Four: Results" is the same chapter, not a new one.
+    if (level === 1 && topNow?.kind && topNow.kind !== 'abstract' && sectionKind(text) === topNow.kind && !CHAPTER.test(text)) level = 2;
+    // Background, Methods, Results … inside a structured abstract are its parts, not new chapters.
     if (level === 1 && topNow?.kind === 'abstract' && ABSTRACT_PART.test(text)) {
       const part = text.toLowerCase().replace(/[:\s]+$/, '');
       if (!topNow.parts) topNow.parts = new Set();
