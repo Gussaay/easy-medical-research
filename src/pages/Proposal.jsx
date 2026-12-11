@@ -126,7 +126,8 @@ export default function Proposal() {
     setBusy('start'); setError('');
     try {
       const projects = getStore('projects', []);
-      const project = { id: uid(), name: current.title || 'Research project', createdAt: Date.now() };
+      // The proposal is written, so the project joins the Develop pathway at its next step: the data form.
+      const project = { id: uid(), name: current.title || 'Research project', pathway: 'develop', createdAt: Date.now(), updated: Date.now(), guide: { start: 'proposal', index: 1, log: [{ step: 'proposal', kind: 'done' }], help: [] } };
       setStore('projects', [...projects, project]);
       const tasks = (current.timeline || []).map((phase) => ({
         task: phase.name,

@@ -255,14 +255,3 @@ export function routeFor(pathway, startId) {
   return pathway.steps.slice(Math.max(0, from));
 }
 
-// When a tool page was opened from a guide, the guide it belongs to (else nothing).
-export function pathwayForPath(pathname, search = '') {
-  let from = '';
-  try { from = sessionStorage.getItem('era:from') || ''; } catch { /* storage blocked */ }
-  if (!from.startsWith('path:')) return undefined;
-  const path = pathwayById(from.slice(5));
-  if (!path) return undefined;
-  const full = pathname + search;
-  const lists = path.steps.some((s) => s.tools.some((t) => t.to === full || t.to.split('?')[0] === pathname));
-  return lists ? path : undefined;
-}

@@ -1,39 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, Check, HelpCircle, Loader2, RotateCcw, Send, SkipForward } from 'lucide-react';
+import { ArrowRight, BookMarked, Check, ChevronRight, HelpCircle, Loader2, RotateCcw, Send, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import Logo from '../components/Logo.jsx';
-import { pathwayById, routeFor } from '../lib/pathways.js';
+import { PATHWAYS, pathwayById, routeFor } from '../lib/pathways.js';
+import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { ask, hasKey } from '../lib/ai.js';
 
-const EMPTY = { start: null, index: 0, log: [], help: [] };
-
-// A guided pathway as a conversation: the guide asks where you are, then
-// takes you through one step at a time. Progress is kept on the device.
-export default function Pathway() {
+// One research project. It follows one pathway, and its guide is a
+// conversation: it asks where you are, then takes you one step at a time.
+// Progress is kept with the project, on the device.
+export default function Project() {
   const { id } = useParams();
-  const path = pathwayById(id);
+  const [projects] = useStore('projects', []);
+  const [library] = useStore('library', []);
+  const project = projects.find((p) => p.id === id);
+  const path = pathwayById(project?.pathway);
   const arabic = useArabic();
   const navigate = useNavigate();
-  const [all, setAll] = useStore('pathways', {});
-  const state = { ...EMPTY, ...(all[id] || {}) };
-  const returning = useRef(Boolean(all[id]?.start && (all[id]?.log || []).length)).current;
+  const state = { ...EMPTY_GUIDE, ...(project?.guide || {}) };
+  const returning = useRef(Boolean(project?.guide?.start && (project?.guide?.log || []).length)).current;
   const [chat, setChat] = useState([]); // free questions to the assistant, this visit only
   const [question, setQuestion] = useState('');
   const [thinking, setThinking] = useState(false);
   const end = useRef(null);
   const L = (en, ar) => (arabic ? ar : en);
 
-  useEffect(() => {
-    try { sessionStorage.setItem('era:from', `path:${id}`); } catch { /* storage blocked */ }
-  }, [id]);
+  useEffect(() => { if (project) setActiveProject(project.id); }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [state.index, state.log.length, state.help.length, chat.length]);
 
-  if (!path) return <Navigate to="/" replace />;
+  if (!project) return <Navigate to="/" replace />;
+  if (!path) return <ChoosePathway project={project} L={L} />;
 
-  const save = (next) => setAll({ ...all, [id]: { ...state, ...next, updated: Date.now() } });
+  const save = (next) => updateProject(id, { guide: { ...state, ...next } });
+  const papers = library.filter((p) => p.projectId === id).length;
   const route = state.start ? routeFor(path, state.start) : [];
   const step = route[state.index];
   const finished = Boolean(state.start) && !step;
@@ -47,11 +49,9 @@ export default function Pathway() {
     setChat([]);
   };
   const toggleHelp = () => step && save({ help: state.help.includes(step.id) ? state.help : [...state.help, step.id] });
-  const restart = () => { save({ ...EMPTY }); setChat([]); };
-  const open = (to) => {
-    try { sessionStorage.setItem('era:from', `path:${id}`); } catch { /* storage blocked */ }
-    navigate(to);
-  };
+  const restart = () => { save({ ...EMPTY_GUIDE }); setChat([]); };
+  const open = (to) => { setActiveProject(id); navigate(to); };
+  const moveTo = (next) => { updateProject(id, { pathway: next, guide: { ...EMPTY_GUIDE } }); setChat([]); };
 
   const askGuide = async (e) => {
     e.preventDefault();
@@ -63,7 +63,7 @@ export default function Pathway() {
     try {
       const where = step ? `They are on the step "${step.en}": ${step.say}` : 'They have finished the pathway.';
       const reply = await ask(
-        `You are a friendly research guide inside a research assistant app for doctors. The user is following the pathway "${path.title}". ${where}\n` +
+        `You are a friendly research guide inside a research assistant app for doctors. The user's project is "${project.name}", on the pathway "${path.title}". ${where}\n` +
         `Answer their question in ${arabic ? 'Arabic' : 'English'}, in at most five short sentences, practical and specific. ` +
         `Do not invent references.\n\nQuestion: ${q}`,
       );
@@ -80,7 +80,7 @@ export default function Pathway() {
 
   return (
     <div className={`mod-${path.tone}`}>
-      <Page title={L(path.title, path.ar)} back="/" action={state.start && (
+      <Page title={project.name} back="/" action={state.start && (
         <button onClick={restart} className="btn-soft min-h-[40px] px-3 text-sm" aria-label={L('Start again', 'ابدأ من جديد')}>
           <RotateCcw size={16} aria-hidden="true" /> <span className="hidden sm:inline">{L('Start again', 'ابدأ من جديد')}</span>
         </button>
@@ -90,7 +90,7 @@ export default function Pathway() {
             <Icon size={24} aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold leading-6">{L(path.tag, path.tagAr)}</span>
+            <span className="block text-[15px] font-semibold leading-6">{L(path.title, path.ar)}</span>
             {state.start ? (
               <>
                 <span className="block text-[13px] leading-5 opacity-80">
@@ -103,7 +103,7 @@ export default function Pathway() {
                 </span>
               </>
             ) : (
-              <span className="block text-[13px] leading-5 opacity-80">{L('Tell the guide where you are, and it takes you step by step', 'أخبر المرشد أين أنت، وسيأخذك خطوة بخطوة')}</span>
+              <span className="block text-[13px] leading-5 opacity-80">{L(path.tag, path.tagAr)}</span>
             )}
           </span>
         </section>
@@ -198,15 +198,15 @@ export default function Pathway() {
             <>
               <Guide>
                 {L(
-                  `That's the whole route: you finished ${done} of ${route.length} steps. ${nextPath ? 'When you are ready, the next pathway takes you to publication.' : 'Well done.'}`,
-                  `هذا هو المسار كاملًا: أنجزت ${done} من ${route.length} خطوات. ${nextPath ? 'عندما تكون جاهزًا، يأخذك المسار التالي إلى النشر.' : 'أحسنت.'}`,
+                  `That's the whole route: you finished ${done} of ${route.length} steps. ${nextPath ? 'When you are ready, this project can move on to publication.' : 'Well done.'}`,
+                  `هذا هو المسار كاملًا: أنجزت ${done} من ${route.length} خطوات. ${nextPath ? 'عندما تكون جاهزًا، يمكن لهذا المشروع أن ينتقل إلى النشر.' : 'أحسنت.'}`,
                 )}
               </Guide>
               <div className="flex flex-wrap justify-end gap-2">
                 {nextPath && (
-                  <Link to={`/path/${nextPath.id}`} className={`mod-${nextPath.tone} mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[15px] font-medium`}>
-                    {L(nextPath.title, nextPath.ar)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
-                  </Link>
+                  <button onClick={() => moveTo(nextPath.id)} className={`mod-${nextPath.tone} mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[15px] font-medium`}>
+                    {L(`Move on to ${nextPath.title}`, `انتقل إلى ${nextPath.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
+                  </button>
                 )}
                 <button onClick={restart} className="btn-soft min-h-[44px] px-4 text-[15px]">
                   <RotateCcw size={16} aria-hidden="true" /> {L('Start again', 'ابدأ من جديد')}
@@ -249,6 +249,17 @@ export default function Pathway() {
           </div>
         )}
 
+        <Link to="/library" onClick={() => setActiveProject(id)} className="flex min-h-[60px] items-center gap-3 rounded-[20px] border border-line bg-card px-4 py-3 shadow-card hover:bg-surface-wash">
+          <span className="mod-soft grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><BookMarked size={20} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold leading-6">{L('Papers in this project', 'أوراق هذا المشروع')}</span>
+            <span className="muted block text-[13px] leading-5">{L(`${papers} saved in your library`, `${papers} محفوظة في مكتبتك`)}</span>
+          </span>
+          <ChevronRight size={20} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+        </Link>
+
+        <ProjectSettings project={project} L={L} onMove={moveTo} />
+
         {!state.start && (
           <p className="muted text-center text-[13px] leading-5">
             {L('Your progress stays on this device, so you can leave and come back.', 'يُحفظ تقدمك على هذا الجهاز، فيمكنك المغادرة والعودة.')}
@@ -286,3 +297,72 @@ function Me({ children }) {
   );
 }
 
+
+// A project that has no pathway yet (for example one made in the Library) picks one here.
+function ChoosePathway({ project, L }) {
+  return (
+    <Page title={project.name} back="/">
+      <p className="text-[17px] font-semibold leading-7">{L('Which pathway is this project on?', 'على أي مسار هذا المشروع؟')}</p>
+      <PathwayChoice L={L} onPick={(id) => updateProject(project.id, { pathway: id, guide: { ...EMPTY_GUIDE } })} />
+    </Page>
+  );
+}
+
+export function PathwayChoice({ L, value, onPick }) {
+  return (
+    <div className="space-y-3" role="radiogroup">
+      {PATHWAYS.map((p) => {
+        const Icon = p.icon;
+        return (
+          <button key={p.id} type="button" role="radio" aria-checked={value === p.id} onClick={() => onPick(p.id)}
+            className={`mod-${p.tone} mod-tile !min-h-0 w-full !flex-row items-center !gap-4 ${value === p.id ? '!border-[rgb(var(--mod-solid))] ring-2 ring-[rgb(var(--mod-solid)/0.35)]' : ''}`}>
+            <span className="mod-solid grid h-12 w-12 shrink-0 place-items-center rounded-[14px]"><Icon size={24} aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold leading-6">{L(p.title, p.ar)}</span>
+              <span className="muted block text-[13px] leading-5">{L(p.tag, p.tagAr)}</span>
+            </span>
+            {value === p.id && <Check size={20} className="mod-ink shrink-0" aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ProjectSettings({ project, L, onMove }) {
+  const navigate = useNavigate();
+  const [name, setName] = useState(project.name);
+  const [sure, setSure] = useState(false);
+  return (
+    <details className="rounded-[20px] border border-line bg-card px-4 py-3 shadow-card">
+      <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-2 text-[15px] font-semibold">
+        <Settings2 size={18} aria-hidden="true" /> {L('Project settings', 'إعدادات المشروع')}
+      </summary>
+      <div className="space-y-4 pt-3">
+        <label className="block space-y-1">
+          <span className="text-[13px] font-medium">{L('Name', 'الاسم')}</span>
+          <span className="flex gap-2">
+            <input className="input flex-1" value={name} dir="auto" onChange={(e) => setName(e.target.value)} />
+            <button className="btn-soft min-h-[48px] px-4" disabled={!name.trim() || name.trim() === project.name}
+              onClick={() => updateProject(project.id, { name: name.trim() })}>{L('Save', 'حفظ')}</button>
+          </span>
+        </label>
+        <div className="space-y-2">
+          <p className="text-[13px] font-medium">{L('Pathway (changing it starts the guide again)', 'المسار (تغييره يبدأ المرشد من جديد)')}</p>
+          <PathwayChoice L={L} value={project.pathway} onPick={(id) => id !== project.pathway && onMove(id)} />
+        </div>
+        {sure ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[14px]">{L('Delete this project? Its papers stay in your library.', 'حذف هذا المشروع؟ تبقى أوراقه في مكتبتك.')}</span>
+            <button className="btn-soft min-h-[44px] px-4 text-red-600" onClick={() => { deleteProject(project.id); navigate('/'); }}>{L('Delete', 'حذف')}</button>
+            <button className="btn-ghost min-h-[44px] px-4" onClick={() => setSure(false)}>{L('Keep it', 'أبقِه')}</button>
+          </div>
+        ) : (
+          <button className="btn-ghost min-h-[44px] px-0 text-red-600" onClick={() => setSure(true)}>
+            <Trash2 size={16} aria-hidden="true" /> {L('Delete project', 'حذف المشروع')}
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { moduleForPath } from '../lib/modules.js';
-import { pathwayForPath } from '../lib/pathways.js';
+import { projectForPath } from '../lib/projects.js';
 import { AlertTriangle, BookMarked, Check, ChevronLeft, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
 import { formatReference } from '../lib/citations.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
@@ -13,12 +13,12 @@ export function Page({ title, subtitle, back, action, children }) {
   const location = useLocation();
   const [settings] = useStore('settings', {});
   // Every tool page leads back to the module it was opened from (or Home).
-  // A tool opened from a guided pathway leads back to that guide instead.
-  const guide = back ? null : pathwayForPath(location.pathname, location.search);
+  // A tool opened from a project leads back to that project instead.
+  const guide = back ? null : projectForPath(location.pathname, location.search);
   const home = guide ? null : moduleForPath(location.pathname, location.search);
-  const target = back ?? (location.pathname === '/' ? null : guide ? `/path/${guide.id}` : home ? `/module/${home.id}` : '/');
+  const target = back ?? (location.pathname === '/' ? null : guide ? `/project/${guide.project.id}` : home ? `/module/${home.id}` : '/');
   const backLabel = guide
-    ? (settings.lang === 'ar' ? 'رجوع إلى المرشد' : 'Back to your guide')
+    ? (settings.lang === 'ar' ? `رجوع إلى ${guide.project.name}` : `Back to ${guide.project.name}`)
     : home
       ? (settings.lang === 'ar' ? `رجوع إلى ${home.ar}` : `Back to ${home.title}`)
       : (settings.lang === 'ar' ? 'رجوع' : 'Back');
@@ -40,7 +40,7 @@ export function Page({ title, subtitle, back, action, children }) {
             {(guide || home) && !back && (
               <p className="truncate text-[12px] font-medium leading-4 text-brand-800">
                 {guide
-                  ? (settings.lang === 'ar' ? guide.ar : guide.title)
+                  ? guide.project.name
                   : (settings.lang === 'ar' ? home.ar : home.title)}
               </p>
             )}

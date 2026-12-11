@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FolderPlus, ListTree, Loader2, MessagesSquare, Network, Search, ShieldAlert, Sparkles, Swords, Table2, Trash2, Upload } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote } from '../components/ui.jsx';
-import { useStore, uid } from '../lib/store.js';
+import { getStore, useStore, uid } from '../lib/store.js';
 import { askLibrary, contradictions, evidenceTable, literatureReview, reviewOutline, verifyAgainstSources, hasKey } from '../lib/ai.js';
 import { checkRetractionsAndAccess, citationNetwork } from '../lib/sources.js';
 import { backupLibrary, restoreLibrary } from '../lib/idb.js';
@@ -16,7 +16,11 @@ export default function Library() {
   const [library, setLibrary] = useStore('library', []);
   const [projects, setProjects] = useStore('projects', []);
   const [settings] = useStore('settings', {});
-  const [activeProject, setActiveProject] = useState('all');
+  // Opens on the project you are working in, when there is one.
+  const [activeProject, setActiveProject] = useState(() => {
+    const current = getStore('activeProject', null);
+    return getStore('projects', []).some((p) => p.id === current) ? current : 'all';
+  });
   const [newProject, setNewProject] = useState('');
   const [selected, setSelected] = useState(new Set());
   const [topic, setTopic] = useState('');
