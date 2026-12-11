@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookMarked, CheckCircle2, ClipboardPaste, Download, ExternalLink, FilePenLine, FileUp, Loader2, RefreshCw, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { BookMarked, CheckCircle2, ChevronRight, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileUp, Loader2, RefreshCw, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Logo from './Logo.jsx';
 import GapFix, { fixKind } from './GapFix.jsx';
@@ -9,11 +9,12 @@ import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manu
 import { applyFix, changeCount } from '../lib/tracked.js';
 import { captureReferences, PAPER_TAG, refSuggestion } from '../lib/refs.js';
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, suggestedStart } from '../lib/manuscript.js';
-import { verifyReference } from '../lib/verifier.js';
+import { parseReferenceList, verifyReference } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { nextSteps, planFor } from '../lib/pathlist.js';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -111,6 +112,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const a = ms.analysis;
   const [sheet, setSheet] = useState('');
   const [allGaps, setAllGaps] = useState(false);
+  const [showSide, setShowSide] = useState(false);
   const [checking, setChecking] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState('');
@@ -121,6 +123,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [focus, setFocus] = useState('');
   const [rechecking, setRechecking] = useState(null);
   const [refMsg, setRefMsg] = useState('');
+  const [editing, setEditing] = useState(null); // { idx, text }
   const doc = useDoc(project.id);
   const edits = changeCount(doc);
   const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
@@ -133,7 +136,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const checks = ms.checks || null;
   const refs = (a.references || []).map((r, i) => ({ ...r, ...(checks?.[i] || {}) }));
   // Every reference in the paper is kept in the library under this project, checked or not.
-  const refKey = `${ms.at}|${refs.length}|${(checks || []).map((c) => c.state).join(',')}`;
+  const refKey = `${ms.at}|${refs.map((r) => r.raw.length).join('.')}|${(checks || []).map((c) => c.state).join(',')}`;
   useEffect(() => { if (refs.length) captureReferences(project.id, refs); }, [project.id, refKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const latestMs = () => getStore('projects', []).find((p) => p.id === project.id)?.manuscript || ms;
@@ -171,15 +174,38 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     updateProject(project.id, { manuscript: { ...latestMs(), checks: out } });
   };
 
-  const checkOne = async (i) => {
+  const checkOne = async (i, entry) => {
     setRechecking(i);
     try {
-      const r = await verifyReference(a.references[i]);
+      const r = await verifyReference(entry || a.references[i]);
       const now = latestMs();
       const list = [...(now.checks || a.references.map(() => ({})))];
       list[i] = keepRecord(r);
       updateProject(project.id, { manuscript: { ...now, checks: list } });
     } finally { setRechecking(null); }
+  };
+
+  /** His own wording of one reference: into the paper as a tracked change, then checked again. */
+  const saveRefEdit = async (idx, text) => {
+    const r = a.references[idx];
+    const clean = String(text || '').replace(/\s+/g, ' ').replace(/^\s*\[?\d{1,3}[\].)]\s*/, '').trim();
+    if (!clean || clean === r.raw.trim()) { setEditing(null); return; }
+    const current = getDoc(project.id, ms.name);
+    if (!current) { setRefMsg(L('The text of your paper is not on this device. Upload it again.', 'نص ورقتك غير موجود على هذا الجهاز. ارفعه مجددًا.')); return; }
+    let out;
+    try { out = applyFix(current, { kind: 'reference', number: r.number, raw: r.raw, text: clean, why: `Reference ${r.number}: edited by you` }); }
+    catch (e) { setRefMsg(L(`I could not find reference ${r.number} in your paper's text.`, `لم أجد المرجع ${r.number} في نص ورقتك.`)); return; }
+    saveDoc(project.id, out.doc);
+    const parsed = parseReferenceList(`${r.number}. ${clean}`)[0] || {};
+    const entry = { number: r.number, raw: clean.slice(0, 600), doi: parsed.doi || null, year: parsed.year || null, pages: parsed.pages || null };
+    const now = latestMs();
+    const list = [...now.analysis.references];
+    list[idx] = entry;
+    updateProject(project.id, { manuscript: { ...now, analysis: { ...now.analysis, references: list } } });
+    setEditing(null);
+    setRefMsg(L(`Reference ${r.number} is changed in your paper as a tracked change. Checking it again…`, `عُدّل المرجع ${r.number} في ورقتك كتعديل متتبَّع. أفحصه مجددًا…`));
+    await checkOne(idx, entry);
+    setRefMsg(L(`Reference ${r.number} is changed in your paper as a tracked change and checked again.`, `عُدّل المرجع ${r.number} في ورقتك كتعديل متتبَّع وفُحص مجددًا.`));
   };
 
   const aiReview = async () => {
@@ -212,8 +238,20 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
 
   const counts = checks ? STATES.map(([id, en, ar, tone]) => ({ id, en, ar, tone, n: checks.filter((c) => c.state === id).length })).filter((c) => c.n) : [];
   const problems = refs.filter((r) => r.state && r.state !== 'verified');
-  const high = a.gaps.filter((g) => g.severity === 'high').length;
-  const shown = allGaps ? a.gaps : a.gaps.slice(0, 5);
+  const publish = project.pathway === 'publish';
+  const plan = planFor(project.pathway, a.gaps);
+  const high = plan.main.filter((g) => g.severity === 'high').length;
+  const shown = allGaps ? plan.main : plan.main.slice(0, 5);
+  const steps = nextSteps(project.pathway, a, a.gaps);
+  const gapRow = (g) => (
+    <li key={g.id} className="flex items-start gap-2 text-[14px] leading-5">
+      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${g.severity === 'high' ? 'bg-red-500' : g.severity === 'medium' ? 'bg-amber-500' : 'bg-slate-300'}`} aria-hidden="true" />
+      <span className="min-w-0 flex-1">{L(g.en, g.ar)}</span>
+      <button type="button" onClick={() => setFix(g)} className="btn-soft min-h-[36px] shrink-0 px-3 text-[13px] font-semibold">
+        {fixKind(g.id) === 'audit' || fixKind(g.id) === 'checklist' ? L('Show', 'اعرض') : fixKind(g.id) === 'open' ? L('Open', 'افتح') : L('Fix', 'أصلح')}
+      </button>
+    </li>
+  );
   const kindName = a.kind === 'proposal' ? L('Research proposal', 'مقترح بحثي') : L('Manuscript or thesis', 'مخطوطة أو رسالة');
   const facts = [
     [L('Document', 'المستند'), kindName],
@@ -260,25 +298,43 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
 
       <GuideBubble>
         <p className="font-semibold">
-          {high
-            ? L(`${a.gaps.length} things to improve, ${high} important.`, `${a.gaps.length} نقاط للتحسين، منها ${high} مهمة.`)
-            : L(`${a.gaps.length} things to improve. Nothing blocks it.`, `${a.gaps.length} نقاط للتحسين. لا شيء يمنعه.`)}
+          {publish
+            ? (plan.main.length
+              ? L(`To get it ready to submit: ${plan.main.length} ${plan.main.length === 1 ? 'thing' : 'things'}${high ? `, ${high} important` : ''}.`, `لتجهيزه للتقديم: ${plan.main.length} نقاط${high ? `، منها ${high} مهمة` : ''}.`)
+              : L('Nothing is missing for a submission.', 'لا ينقصه شيء للتقديم.'))
+            : (plan.main.length
+              ? L(`To make the research stronger: ${plan.main.length} ${plan.main.length === 1 ? 'thing' : 'things'}${high ? `, ${high} important` : ''}.`, `لتقوية البحث: ${plan.main.length} نقاط${high ? `، منها ${high} مهمة` : ''}.`)
+              : L('I found nothing in the content that needs fixing.', 'لم أجد في المحتوى ما يحتاج إصلاحًا.'))}
         </p>
-        <ul className="mt-2 space-y-2">
-          {shown.map((g) => (
-            <li key={g.id} className="flex items-start gap-2 text-[14px] leading-5">
-              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${g.severity === 'high' ? 'bg-red-500' : g.severity === 'medium' ? 'bg-amber-500' : 'bg-slate-300'}`} aria-hidden="true" />
-              <span className="min-w-0 flex-1">{L(g.en, g.ar)}</span>
-              <button type="button" onClick={() => setFix(g)} className="btn-soft min-h-[36px] shrink-0 px-3 text-[13px] font-semibold">
-                {fixKind(g.id) === 'audit' || fixKind(g.id) === 'checklist' ? L('Show', 'اعرض') : fixKind(g.id) === 'open' ? L('Open', 'افتح') : L('Fix', 'أصلح')}
+        <ul className="mt-2 space-y-2">{shown.map(gapRow)}</ul>
+        {plan.main.length > 5 && (
+          <button type="button" onClick={() => setAllGaps((v) => !v)} className="mod-ink mt-2 text-[13px] font-semibold">
+            {allGaps ? L('Show fewer', 'اعرض أقل') : L(`Show all ${plan.main.length}`, `اعرض كل الـ${plan.main.length}`)}
+          </button>
+        )}
+        <p className="mt-4 font-semibold">{publish ? L('Then, to publish it:', 'ثم، لنشره:') : L('Then, to strengthen it further:', 'ثم، لتقويته أكثر:')}</p>
+        <ul className="mt-1 divide-y divide-line">
+          {steps.map((st) => (
+            <li key={st.id}>
+              <button type="button" onClick={() => onOpen(st.to)} className="flex min-h-[44px] w-full items-center gap-2 text-start text-[14px] leading-5">
+                <span className="min-w-0 flex-1">{L(st.en, st.ar)}</span>
+                <ChevronRight size={16} className="shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
               </button>
             </li>
           ))}
         </ul>
-        {a.gaps.length > 5 && (
-          <button type="button" onClick={() => setAllGaps((v) => !v)} className="mod-ink mt-2 text-[13px] font-semibold">
-            {allGaps ? L('Show fewer', 'اعرض أقل') : L(`Show all ${a.gaps.length}`, `اعرض كل الـ${a.gaps.length}`)}
-          </button>
+        {plan.side.length > 0 && (
+          <div className="mt-3 rounded-[14px] bg-slate-50 p-3">
+            <button type="button" onClick={() => setShowSide((v) => !v)} className="flex w-full items-center gap-2 text-start text-[13px] font-semibold text-slate-600">
+              <span className="min-w-0 flex-1">
+                {publish
+                  ? L(`${plan.side.length} points about the content a reviewer may raise`, `${plan.side.length} نقاط في المحتوى قد يثيرها المراجع`)
+                  : L(`${plan.side.length} things to add later, when you submit`, `${plan.side.length} أشياء تضيفها لاحقًا عند التقديم`)}
+              </span>
+              <ChevronRight size={16} className={`shrink-0 transition-transform ${showSide ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
+            </button>
+            {showSide && <ul className="mt-2 space-y-2">{plan.side.map(gapRow)}</ul>}
+          </div>
         )}
         {hasKey() && (
           <button type="button" onClick={() => (ms.ai ? setSheet('ai') : aiReview())} className="btn-soft mt-3 min-h-[44px] w-full text-[14px]">
@@ -365,7 +421,31 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
                     ? <CheckCircle2 size={16} className="shrink-0 text-emerald-700" aria-label={L(st[1], st[2])} />
                     : <span className={`shrink-0 text-[12px] font-semibold ${st[3]}`}>{L(st[1], st[2])}</span>)}
                 </p>
-                {tip && r.state !== 'verified' && (
+                {editing?.idx === idx ? (
+                  <div className="ms-8 space-y-2">
+                    <textarea dir="auto" className="input min-h-[110px] text-[13px] leading-5" value={editing.text}
+                      onChange={(e) => setEditing({ idx, text: e.target.value })} aria-label={L(`Reference ${r.number}`, `المرجع ${r.number}`)} />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={!editing.text.trim() || rechecking !== null} onClick={() => saveRefEdit(idx, editing.text)}
+                        className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
+                        <Wand2 size={14} aria-hidden="true" /> {L('Put it in my document', 'ضعه في مستندي')}
+                      </button>
+                      {tip?.corrected && (
+                        <button type="button" onClick={() => setEditing({ idx, text: tip.corrected })} className="btn-soft inline-flex min-h-[38px] items-center px-3 text-[13px]">
+                          {L('Start from the published version', 'ابدأ من النسخة المنشورة')}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setEditing(null)} className="btn-ghost inline-flex min-h-[38px] items-center px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
+                    </div>
+                  </div>
+                ) : r.state !== 'verified' && !tip && (
+                  <div className="ms-8">
+                    <button type="button" onClick={() => setEditing({ idx, text: r.raw })} className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
+                      <Pencil size={14} aria-hidden="true" /> {L('Edit', 'عدّل')}
+                    </button>
+                  </div>
+                )}
+                {editing?.idx !== idx && tip && r.state !== 'verified' && (
                   <div className="ms-8 space-y-2">
                     <p className="text-[13px] leading-5">{L(tip.en, tip.ar)}</p>
                     {tip.lines.length > 0 && (
@@ -396,6 +476,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
                           <ExternalLink size={14} aria-hidden="true" /> Google Scholar
                         </a>
                       )}
+                      <button type="button" onClick={() => setEditing({ idx, text: r.raw })} className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
+                        <Pencil size={14} aria-hidden="true" /> {L('Edit', 'عدّل')}
+                      </button>
                       <button type="button" disabled={rechecking !== null || Boolean(checking)} onClick={() => checkOne(idx)} className="btn-ghost inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
                         {rechecking === idx ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} {L('Check again', 'افحص مجددًا')}
                       </button>

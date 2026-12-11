@@ -17,6 +17,8 @@ import {
 import { formatReference } from '../lib/citations.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
+import { usePaper, useFill } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 // Proposal studio: build from a template with grounded AI drafting,
 // enhance an existing proposal under peer-reviewer critique, then
@@ -31,6 +33,8 @@ export default function Proposal() {
   const [aiOut, setAiOut] = useState('');
   const [aiTitle, setAiTitle] = useState('');
   const [paste, setPaste] = useState('');
+  const paper = usePaper();
+  useFill(paper, paste, setPaste, 'text');
   const [pasteTemplate, setPasteTemplate] = useState('thesis');
   const [calc, setCalc] = useState({ kind: 'prevalence', p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: 20, icc: 0.05, marginNI: 5, hr: 0.7, eventProb: 30 });
   const [note, setNote] = useState('');
@@ -232,6 +236,7 @@ export default function Proposal() {
           <select className="input" value={pasteTemplate} onChange={(e) => setPasteTemplate(e.target.value)}>
             {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
+          <FromPaper paper={paper} value={paste} set={setPaste} pick="text" what="full text" whatAr="النص الكامل" />
           <textarea
             className="input min-h-[220px]"
             value={paste}

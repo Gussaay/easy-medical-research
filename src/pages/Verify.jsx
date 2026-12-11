@@ -6,6 +6,8 @@ import { citationContexts } from '../lib/sources.js';
 import { citationAudit, verifyReferenceList } from '../lib/verifier.js';
 import { diffRuns } from '../lib/evidence.js';
 import { useStore, uid } from '../lib/store.js';
+import { usePaper, useFill } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 // Trust layer F1 + F2 + F5: reference verifier (five states),
 // citation-to-list audit, append-only check runs with diff.
@@ -29,6 +31,9 @@ export default function Verify() {
   const [citedDoi, setCitedDoi] = useState('');
   const [citedRows, setCitedRows] = useState(null);
   const [citedBusy, setCitedBusy] = useState(false);
+  const paper = usePaper();
+  useFill(paper, draft, setDraft, 'body');
+  useFill(paper, references, setReferences, 'references');
 
   const runChecks = async () => {
     setBusy(true); setError(''); setResults(null); setAudit(null);
@@ -66,9 +71,11 @@ export default function Verify() {
     <Page title="Verify references" subtitle="Every reference checked against the index — five honest states">
       <ErrorNote error={error} />
       <section className="card space-y-3">
+        <FromPaper paper={paper} value={draft} set={setDraft} pick="body" what="text" whatAr="النص" />
         <textarea className="input min-h-[140px]" value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Paste your draft text (for the citation audit)…" />
+        <FromPaper paper={paper} value={references} set={setReferences} pick="references" what="reference list" whatAr="قائمة المراجع" />
         <textarea className="input min-h-[140px]" value={references}
           onChange={(e) => setReferences(e.target.value)}
           placeholder={'Paste your reference list, one per line:\n1. Smith J. Zinc for diarrhoea. Lancet. 2020;395:100-110. doi:10.1016/…'} />

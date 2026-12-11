@@ -18,6 +18,8 @@ import { anonymize, fieldJournals, matchScore, statCheck, topTerms } from '../li
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
 import { ConferenceAbstractSection } from '../components/round2b.jsx';
+import { usePaper, useFill, searchTerms } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 // Publishing studio: journal matching with quality/price/waiver
 // sorting, manuscript readiness + editing, and submission tracking.
@@ -43,6 +45,10 @@ export default function Publishing() {
   const [changes, setChanges] = useState('');
   const [submissions, setSubmissions] = useStore('submissions', []);
   const [library] = useStore('library', []);
+  const paper = usePaper();
+  useFill(paper, keywords, setKeywords, searchTerms);
+  useFill(paper, abstract, setAbstract, 'abstract');
+  useFill(paper, manuscript, setManuscript, 'text');
 
   const sorted = useMemo(
     () => (journals ? sortJournals(journals, sort) : []),
@@ -198,6 +204,7 @@ export default function Publishing() {
                 state your group in waiver letters as a fact, not a promise. Sources:
               time-to-publish. Quality blends citation signals where available.
             </p>
+            <FromPaper paper={paper} value={keywords} set={setKeywords} pick={searchTerms} what="keywords" whatAr="الكلمات المفتاحية" />
             <div className="flex gap-2">
               <input
                 className="input flex-1"
@@ -210,6 +217,7 @@ export default function Publishing() {
                 {busy === 'find' ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} Find
               </button>
             </div>
+            <FromPaper paper={paper} value={abstract} set={setAbstract} pick="abstract" what="abstract" whatAr="الملخص" />
             <textarea
               className="input min-h-[80px]"
               value={abstract}
@@ -309,6 +317,7 @@ export default function Publishing() {
       {tab === 'manuscript' && (
         <>
           <section className="card space-y-3">
+            <FromPaper paper={paper} value={manuscript} set={setManuscript} pick="text" what="full text" whatAr="النص الكامل" />
             <textarea
               className="input min-h-[200px]"
               value={manuscript}

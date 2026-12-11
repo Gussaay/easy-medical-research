@@ -3,6 +3,8 @@ import { Loader2, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { councilCritique, councilPropose, councilSynthesize, hasKey } from '../lib/ai.js';
 import { useStore, uid } from '../lib/store.js';
+import { usePaper, useFill } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 // Research council, inspired by ASCollab (Liu et al., NeurIPS 2026):
 // heterogeneous personas propose hypotheses, peer-review each other,
@@ -33,6 +35,8 @@ const PERSONAS = [
 
 export default function Council() {
   const [topic, setTopic] = useState('');
+  const paper = usePaper();
+  useFill(paper, topic, setTopic, 'title');
   const [useLibrary, setUseLibrary] = useState(true);
   const [library] = useStore('library', []);
   const [sessions, setSessions] = useStore('councilSessions', []);
@@ -98,6 +102,7 @@ export default function Council() {
             </span>
           ))}
         </div>
+        <FromPaper paper={paper} value={topic} set={setTopic} pick="title" what="title" whatAr="العنوان" />
         <input className="input" value={topic}
           placeholder="Topic, e.g. zinc and childhood diarrhoea in Sudan"
           onChange={(e) => setTopic(e.target.value)}

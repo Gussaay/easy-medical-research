@@ -3,6 +3,8 @@ import { Download, Plus, Trash2 } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { downloadDocx } from '../lib/docx.js';
 import { useStore, uid } from '../lib/store.js';
+import { usePaper, useFill } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 // Thesis formatter: title page, abstract, contents, chapters,
 // references → one formatted Word document.
@@ -20,6 +22,9 @@ export default function Thesis() {
   const [chapters, setChapters] = useStore('thesisChapters',
     DEFAULT_CHAPTERS.map((title) => ({ id: uid(), title, body: '' })));
   const [references, setReferences] = useStore('thesisReferences', '');
+  const paper = usePaper();
+  useFill(paper, abstract, setAbstract, 'abstract');
+  useFill(paper, references, setReferences, 'references');
   const [preview, setPreview] = useState(false);
 
   const documentText = useMemo(() => {
@@ -72,6 +77,7 @@ export default function Thesis() {
       <section className="card space-y-3">
         <label className="block">
           <span className="text-sm font-bold">Abstract</span>
+          <FromPaper paper={paper} value={abstract} set={setAbstract} pick="abstract" what="abstract" whatAr="الملخص" />
           <textarea className="input mt-1 min-h-[110px]" value={abstract}
             onChange={(e) => setAbstract(e.target.value)}
             placeholder="Background, objectives, methods, results, conclusion…" />
@@ -100,6 +106,7 @@ export default function Thesis() {
         </button>
         <label className="block">
           <span className="text-sm font-bold">References</span>
+          <FromPaper paper={paper} value={references} set={setReferences} pick="references" what="reference list" whatAr="قائمة المراجع" />
           <textarea className="input mt-1 min-h-[110px]" value={references}
             onChange={(e) => setReferences(e.target.value)}
             placeholder="One reference per line, in your university's style (build them in Citation studio)" />

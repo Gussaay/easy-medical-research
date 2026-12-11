@@ -9,6 +9,8 @@ import { appraiseText, editToStyle, hasKey, humanize, paraphraseHelp, styleProfi
 import { patchwriting, plainEnglish, styleMetrics } from '../lib/voice2.js';
 import { useStore } from '../lib/store.js';
 import { semanticOverlap } from '../lib/embeddings.js';
+import { usePaper, useFill } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 const TABS = [
   { id: 'voice', name: 'Human voice', icon: Wand2 },
@@ -23,11 +25,16 @@ const TONES = [
 ];
 
 
+// What the appraisal reads from the paper: title, abstract and methods.
+const appraisable = (p) => [p.title, p.abstract, p.methods].filter(Boolean).join('\n\n');
+
 function Voice() {
   const [samples, setSamples] = useState('');
   const [profile, setProfile] = useStore('styleProfile', '');
   const [profileBusy, setProfileBusy] = useState('');
   const [text, setText] = useState('');
+  const paper = usePaper();
+  useFill(paper, text, setText, 'abstract');
   const [tone, setTone] = useState(TONES[0].id);
   const [out, setOut] = useState('');
   const [busy, setBusy] = useState(false);
@@ -90,6 +97,7 @@ function Voice() {
         )}
       </div>
       <div className="card space-y-3">
+        <FromPaper paper={paper} value={text} set={setText} pick="abstract" what="abstract" whatAr="الملخص" />
         <textarea
           className="input min-h-[180px] leading-relaxed"
           value={text}
@@ -154,6 +162,8 @@ function Voice() {
 function Analysis() {
   const [text, setText] = useState('');
   const [library] = useStore('library', []);
+  const paper = usePaper();
+  useFill(paper, text, setText, appraisable);
   const [out, setOut] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -183,6 +193,7 @@ function Analysis() {
             ))}
           </select>
         )}
+        <FromPaper paper={paper} value={text} set={setText} pick={appraisable} what="abstract and methods" whatAr="الملخص والطريقة" />
         <textarea
           className="input min-h-[180px] leading-relaxed"
           value={text}
@@ -207,6 +218,8 @@ function Analysis() {
 
 function Originality() {
   const [draft, setDraft] = useState('');
+  const paper = usePaper();
+  useFill(paper, draft, setDraft, 'body');
   const [source, setSource] = useState('');
   const [library] = useStore('library', []);
   const [advice, setAdvice] = useState('');
@@ -263,6 +276,7 @@ function Originality() {
     <div className="space-y-4">
       <div className="card space-y-3">
         <label className="label" htmlFor="draft">Your draft</label>
+        <FromPaper paper={paper} value={draft} set={setDraft} pick="body" what="text" whatAr="النص" />
         <textarea
           id="draft"
           className="input min-h-[170px] leading-relaxed"

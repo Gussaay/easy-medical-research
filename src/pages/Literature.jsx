@@ -7,6 +7,8 @@ import { dedupePapers } from '../lib/voice2.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
 import { deepReviewPlan, hasKey, literatureReview, searchStrategy, verifyAgainstSources } from '../lib/ai.js';
 import { FundingPreprintSection } from '../components/round2b.jsx';
+import { usePaper, useFill, searchTerms } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 const SOURCES = [
   { id: 'pubmed', name: 'PubMed', note: 'Medicine — full citation details' },
@@ -15,6 +17,8 @@ const SOURCES = [
 
 export default function Literature() {
   const [query, setQuery] = useState('');
+  const paper = usePaper();
+  useFill(paper, query, setQuery, searchTerms);
   const [source, setSource] = useState('pubmed');
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -121,8 +125,11 @@ export default function Literature() {
     <PaperCard key={paper.id} paper={paper} saved={savedIds.has(paper.id)} hideRelated />
   ));
   const topicBox = (
-    <input className="input" value={query} onChange={(e) => setQuery(e.target.value)}
-      placeholder="Topic, e.g. zinc childhood diarrhoea" />
+    <>
+      <FromPaper paper={paper} value={query} set={setQuery} pick={searchTerms} what="keywords" whatAr="الكلمات المفتاحية" />
+      <input className="input" value={query} onChange={(e) => setQuery(e.target.value)}
+        placeholder="Topic, e.g. zinc childhood diarrhoea" />
+    </>
   );
 
   return (

@@ -5,6 +5,8 @@ import { Page, ErrorNote } from '../components/ui.jsx';
 import { FIVE_CHECKS, buildEvidenceRows, extractClaims } from '../lib/evidence.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { useStore } from '../lib/store.js';
+import { usePaper, useFill } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 
 // F3 Claim-to-source table: the app proposes passages behind a quote
 // gate; only the researcher decides Supports / Contradicts /
@@ -26,6 +28,8 @@ export default function Evidence() {
   const [decisions, setDecisions] = useStore('evidenceDecisions', {});
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
+  const paper = usePaper();
+  useFill(paper, draft, setDraft, 'body');
 
   const sources = useMemo(() => [
     ...library.filter((p) => p.abstract).map((p) => ({
@@ -73,6 +77,7 @@ export default function Evidence() {
     <Page title="Claim → source" subtitle="Every claim beside its passage. You decide if it supports it">
       <ErrorNote error={error} />
       <section className="card space-y-3">
+        <FromPaper paper={paper} value={draft} set={setDraft} pick="body" what="text" whatAr="النص" />
         <textarea className="input min-h-[150px]" value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Paste your draft — factual sentences (numbers, comparisons, citations) become claims…" />
