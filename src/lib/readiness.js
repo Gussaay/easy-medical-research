@@ -50,6 +50,14 @@ export function uncitedClaims(text) {
   const body = text.split(/\breferences\b/i)[0];
   const sentences = body.split(/(?<=[.!?])\s+/).filter((s) => s.split(/\s+/).length >= 8);
   const claimSignals = /\b(studies|research|evidence|reported|shown|found|associated|increases?|reduces?|prevalence|mortality|risk of)\b/i;
-  const cited = /\(\w+[^)]*\d{4}\)|\[\d+\]|et al/i;
+  const cited = /\(\w+[^)]*\d{4}\)|\[\d[\d,\s\-–]*\]|et al/i;
   return sentences.filter((s) => claimSignals.test(s) && !cited.test(s)).slice(0, 12);
+}
+
+/** Claims worth a source: drops the study's own aims, table captions and any heading line stuck in front. */
+export function claimsToCite(text) {
+  return uncitedClaims(text)
+    .filter((x) => !/\b(objectives?|aims?|aimed|this study|the present study|we|our)\b/i.test(x) && !/^(table|figure)/i.test(x.trim()))
+    .map((x) => x.replace(/^[\s\S]*\n/, '').trim())
+    .filter((x) => x.split(/\s+/).length >= 8);
 }

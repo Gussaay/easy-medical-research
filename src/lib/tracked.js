@@ -157,15 +157,16 @@ export function reject(doc, id) {
 
 // ---------- finding the right place ----------
 
+const PRE = '^(chapter\\s*\\(?\\s*[\\divx]+\\s*\\)?\\s*[:.\\-–]?\\s*|\\d+(\\.\\d+)*[.)]?\\s*)?';
 const SECTION = {
   abstract: /^(abstract|summary|الملخص|المستخلص)\b/i,
   keywords: /^(key\s?words|مفتاحية|الكلمات المفتاحية)/i,
-  introduction: /^(\d[.)]?\s*)?(introduction|background|المقدمة)\b/i,
-  methods: /^(\d[.)]?\s*)?(methods?|methodology|materials and methods|patients and methods|subjects and methods|المنهجية|طرق البحث)\b/i,
-  results: /^(\d[.)]?\s*)?(results|findings|النتائج)\b/i,
-  discussion: /^(\d[.)]?\s*)?(discussion|المناقشة)\b/i,
-  conclusion: /^(\d[.)]?\s*)?(conclusions?|recommendations|الخلاصة|التوصيات)\b/i,
-  references: /^(\d[.)]?\s*)?(references|bibliography|literature cited|المراجع)\b/i,
+  introduction: new RegExp(`${PRE}(introduction|background|المقدمة)\\b`, 'i'),
+  methods: new RegExp(`${PRE}(methods?|methodology|materials and methods|patients and methods|subjects and methods|المنهجية|طرق البحث)\\b`, 'i'),
+  results: new RegExp(`${PRE}(results?|findings|النتائج)\\b`, 'i'),
+  discussion: new RegExp(`${PRE}(discussion|المناقشة)\\b`, 'i'),
+  conclusion: new RegExp(`${PRE}(conclusions?|recommendations|الخلاصة|التوصيات)\\b`, 'i'),
+  references: new RegExp(`${PRE}(references|bibliography|literature cited|المراجع)\\b`, 'i'),
 };
 
 /** Index of the heading paragraph of a section, or -1. */
@@ -200,7 +201,17 @@ export function applyFix(doc, fix) {
     const needle = norm(fix.find);
     const p = doc.paras.find((x) => norm(current(x)).includes(needle.slice(0, 120)));
     if (!p) throw new Error('That passage was not found in the document.');
-    const text = fix.whole ? fix.text : current(p).replace(fix.find, fix.text);
+    const here = current(p);
+    let text = fix.text;
+    if (!fix.whole) {
+      if (here.includes(fix.find)) text = here.replace(fix.find, fix.text);
+      else {
+        // The same words, with line breaks or double spaces in between.
+        const loose = new RegExp(String(fix.find).trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'));
+        if (!loose.test(here)) throw new Error('That passage was not found in the document.');
+        text = here.replace(loose, fix.text);
+      }
+    }
     return { doc: editPara(doc, p.id, text, meta), id: p.id, where: 'replaced' };
   }
   if (fix.kind === 'reference') {
@@ -222,8 +233,22 @@ export function applyFix(doc, fix) {
       seen += next;
     }
     let d = doc;
-    ids.forEach((id, n) => { d = editPara(d, id, n === 0 ? `${prefix}${fix.text}` : '', meta); });
+    ids.forEach((id, n) => { d = editPara(d, id, n === 0 && !fix.remove ? `${prefix}${fix.text}` : '', meta); });
     return { doc: d, id: ids[0], where: `reference ${fix.number || ''}`.trim() };
+  }
+  if (fix.kind === 'add-reference') {
+    // A new entry after the last numbered entry of the reference list.
+    const start = findSection(doc, 'references');
+    let last = -1;
+    for (let k = Math.max(start, 0); k < doc.paras.length; k += 1) {
+      const m = current(doc.paras[k]).match(/^\s*\[?(\d{1,3})[\].)]\s/);
+      // With a number, it goes after the entry just below it; otherwise at the end.
+      if (m && (!fix.number || Number(m[1]) < fix.number)) last = k;
+      if (m && fix.number && Number(m[1]) > fix.number) { last = k - 1; break; }
+    }
+    if (last < 0) last = start >= 0 ? sectionEnd(doc, 'references') : doc.paras.length - 1;
+    const r = insertAfter(doc, at(last), fix.text, meta);
+    return { ...r, where: 'the reference list' };
   }
   if (fix.kind === 'keywords') {
     const kw = doc.paras.find((p) => SECTION.keywords.test(current(p).trim()));

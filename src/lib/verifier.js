@@ -229,7 +229,9 @@ export function citationAudit(draft, referenceText) {
   // Author-year citations: (Smith, 2020) / Smith et al. (2020)
   const authorYear = [...draft.matchAll(/\(([A-Z][A-Za-z'-]+)(?:\s+et al\.?)?,?\s+((?:19|20)\d{2})\)/g)]
     .map((m) => ({ author: m[1], year: Number(m[2]) }));
+  const NOT_A_NAME = /^(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Spring|Summer|Autumn|Winter|Table|Figure|Fig|Since|From|Until|Before|After|During|In|By|Year|Years|Accessed|Updated|Version|WHO|UNICEF|MOH|FMOH|Ministry)$/;
   for (const citation of authorYear) {
+    if (NOT_A_NAME.test(citation.author)) continue;
     const found = entries.some((e) => e.raw.toLowerCase().includes(citation.author.toLowerCase())
       && e.year === citation.year);
     if (!found) {

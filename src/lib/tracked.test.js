@@ -72,3 +72,28 @@ test('Two fixes in one paragraph both land, marked as by Claude', () => {
   assert.equal(p.t, 'The children were enrolled in 2023 and were followed for six months.');
   assert.equal(p.by, 'Claude');
 });
+
+test('Citing in a sentence with line breaks, adding and removing a reference', async () => {
+  const { newDoc: nd, applyFix: fix, docText: dt } = await import('./tracked.js');
+  let doc = nd('Introduction\n\nFailure to thrive is common in\ninstitutions across Africa.\n\nReferences\n\n1. Smith A. One. 2020.\n\n2. Ali B. Two. 2021.');
+  doc = fix(doc, { kind: 'replace', find: 'Failure to thrive is common in institutions across Africa.', text: 'Failure to thrive is common in institutions across Africa [3].' }).doc;
+  doc = fix(doc, { kind: 'add-reference', text: '3. Musa A. Three. 2023.' }).doc;
+  doc = fix(doc, { kind: 'reference', number: 1, raw: 'Smith A. One. 2020.', remove: true }).doc;
+  const out = dt(doc);
+  assert.match(out, /Africa \[3\]\./);
+  assert.match(out, /2\. Ali B\. Two\. 2021\.\s+3\. Musa A\. Three\. 2023\./);
+  assert.ok(!/Smith/.test(out));
+  // A missing number goes in its place in the list.
+  let d2 = nd('References\n\n1. A one.\n\n3. C three.\n\n4. D four.');
+  d2 = fix(d2, { kind: 'add-reference', number: 2, text: '2. B two.' }).doc;
+  assert.match(dt(d2), /1\. A one\.\s+2\. B two\.\s+3\. C three\./);
+});
+
+test('Thesis chapter headings are found', async () => {
+  const { newDoc: nd, findSection: fs } = await import('./tracked.js');
+  const doc = nd('Chapter (1) Introduction\n\nText one.\n\nChapter (3) MATERIALS AND METHODS\n\nText.\n\n5.1 DISCUSSION\n\nMore.\n\nREFERENCES\n\n1. A.');
+  assert.equal(fs(doc, 'introduction'), 0);
+  assert.ok(fs(doc, 'methods') > 0);
+  assert.ok(fs(doc, 'discussion') > 0);
+  assert.ok(fs(doc, 'references') > 0);
+});

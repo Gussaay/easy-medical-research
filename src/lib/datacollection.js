@@ -12,6 +12,38 @@ export const FIELD_TYPES = [
   { id: 'scale', name: 'Scale 1–5' },
 ];
 
+/** A record's answers, whether saved as { values } or as a flat row. */
+export const rowValues = (record) => {
+  if (!record || typeof record !== 'object') return {};
+  if (record.values && typeof record.values === 'object' && !Array.isArray(record.values)) return record.values;
+  return record;
+};
+
+let seq = 0;
+const newId = () => `r${Date.now().toString(36)}${(seq += 1).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** Bring any saved or imported rows into the { id, createdAt, values } shape, dropping empty ones. */
+export function normalizeRecords(records) {
+  if (!Array.isArray(records)) return [];
+  return records.filter((r) => r && typeof r === 'object' && !Array.isArray(r)).map((r) => {
+    if (r.values && typeof r.values === 'object' && !Array.isArray(r.values)) {
+      return r.id ? r : { ...r, id: newId() };
+    }
+    const { id, createdAt, values: _unused, ...values } = r;
+    return { id: id || newId(), createdAt: createdAt || Date.now(), values };
+  });
+}
+
+/** Fields with a usable name only. */
+export const normalizeFields = (fields) => (Array.isArray(fields) ? fields : [])
+  .filter((f) => f && typeof f === 'object' && f.name !== undefined && f.name !== null && String(f.name) !== '')
+  .map((f) => ({ ...f, name: String(f.name) }));
+
+/** A dataset that is safe to show, whatever shape it was saved in. */
+export const normalizeDataset = (dataset) => (dataset
+  ? { ...dataset, fields: normalizeFields(dataset.fields), records: normalizeRecords(dataset.records) }
+  : null);
+
 export const slugify = (name) =>
   String(name).trim().toLowerCase().replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'field';
 
@@ -68,7 +100,7 @@ const num = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v))
 /** Per-field summary: numbers get mean/SD/median/range, the rest frequencies. */
 export function summarize(fields, records) {
   return fields.map((field) => {
-    const values = records.map((r) => r.values[field.name]);
+    const values = records.map((r) => rowValues(r)[field.name]);
     const present = values.filter((v) => v !== null && v !== undefined && v !== ''
       && !(Array.isArray(v) && !v.length));
     const missing = records.length - present.length;
@@ -107,7 +139,7 @@ const csvCell = (value) => {
 
 export function toCsv(fields, records) {
   const header = fields.map((f) => csvCell(f.name)).join(',');
-  const lines = records.map((r) => fields.map((f) => csvCell(r.values[f.name])).join(','));
+  const lines = records.map((r) => fields.map((f) => csvCell(rowValues(r)[f.name])).join(','));
   return [header, ...lines].join('\n');
 }
 

@@ -3,7 +3,8 @@
 // "upload your research". Everything here runs on the device; only the
 // optional citation check (Crossref) and the optional AI review go online.
 // Pure parts are tested in manuscript.test.js.
-import { readinessScan, uncitedClaims } from './readiness.js';
+import { claimsToCite, readinessScan } from './readiness.js';
+import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
 
 // ---------------------------------------------------------------- reading files
@@ -102,8 +103,8 @@ const HEADINGS = [
   ['rationale', /^(rationale|justification)/],
   ['objectives', /^(aims?|objectives?|research objectives|study objectives|aims and objectives)$/],
   ['methods', /^(methods?|materials and methods|methodology|patients and methods|subjects and methods|study design)$/],
-  ['results', /^(results?|findings)$/],
-  ['discussion', /^discussion$/],
+  ['results', /^(results?|findings|results and analysis)$/],
+  ['discussion', /^discussion( and (recommendations?|conclusions?))?$/],
   ['limitations', /^(limitations|strengths and limitations)/],
   ['conclusion', /^(conclusions?|recommendations?|conclusion and recommendations?)$/],
   ['workplan', /^(work ?plan|time ?line|timetable|gantt chart)$/],
@@ -114,7 +115,11 @@ const HEADINGS = [
   ['appendix', /^(appendix|appendices|annex(es)?|supplementary)/],
 ];
 
-const cleanHeading = (line) => line.toLowerCase().replace(/^[\divx]+[.)]?\s+/, '').replace(/[:.]$/, '').trim();
+// "Chapter (5) Discussion", "5.1 DISCUSSION", "III. Methods" and "2) Results" are headings too.
+const cleanHeading = (line) => line.toLowerCase()
+  .replace(/^chapter\s*\(?\s*[\divx]+\s*\)?\s*[:.\-–]?\s*/, '')
+  .replace(/^(\d+(\.\d+)*[.)]?|[ivx]+[.)])\s+/, '')
+  .replace(/[:.]$/, '').trim();
 
 /** Split a document into its sections, keyed by a standard name. */
 export function splitSections(text) {
@@ -284,7 +289,7 @@ const T = {
 
 const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
 
-export const ANALYSIS_VERSION = 2;
+export const ANALYSIS_VERSION = 4;
 
 const MISSING = { keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
 
@@ -302,7 +307,9 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
   const audit = references.length ? citationAudit(body, referenceText) : { citationGroups: 0, entries: 0, findings: [] };
   const readiness = readinessScan(clean);
-  const claims = uncitedClaims(body);
+  const argued = splitSections(bodyForChecklist(clean));
+  const claimText = ['introduction', 'problem', 'rationale', 'discussion', 'limitations'].map((k) => argued[k] || '').join('\n');
+  const claims = claimsToCite(claimText.trim() ? claimText : body);
   const year = now.getFullYear();
   const years = references.map((r) => r.year).filter(Boolean);
   const recent = years.filter((y) => y >= year - 5).length;

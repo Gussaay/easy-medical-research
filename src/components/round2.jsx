@@ -4,6 +4,7 @@ import { Download, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import {
   deidentify, fieldsToXlsform, findIdentifiers, kAnonymity, xlsformToFields,
 } from '../lib/round2.js';
+import { rowValues } from '../lib/datacollection.js';
 import {
   cohenKappa, coxRegression, friedmanTest, icc, poissonRates, repeatedMeasuresAnova,
 } from '../lib/stats2.js';
@@ -73,7 +74,11 @@ export function KoboDeidSection({ dataset, onNewDataset }) {
       const fields = names.map((name) => ({
         name, label: name.split('/').pop(), type: 'text', required: false, options: [], min: '', max: '',
       }));
-      onNewDataset('KoBo submissions', fields, rows.map((r) => ({ id: uid(), ...r })));
+      onNewDataset('KoBo submissions', fields, rows.map((r) => ({
+        id: uid(),
+        createdAt: Date.now(),
+        values: Object.fromEntries(names.map((n) => [n, Array.isArray(r[n]) ? r[n].join('; ') : (r[n] ?? null)])),
+      })));
       setNote(`Pulled ${rows.length} submissions. Your token was used once and not stored.`);
     } catch (e) {
       setNote(e.message);
@@ -180,15 +185,15 @@ export function AdvancedModelsSection({ dataset }) {
   const [manual, setManual] = useState({ e1: '', t1: '', e2: '', t2: '' });
   if (!dataset) return null;
   const numeric = dataset.fields.filter((f) => f.type === 'number');
-  const columns = (name) => dataset.records.map((r) => Number(r[name])).filter(Number.isFinite);
+  const columns = (name) => dataset.records.map((r) => Number(rowValues(r)[name])).filter(Number.isFinite);
 
   const runCox = () => {
-    const rows = dataset.records.filter((r) => Number.isFinite(Number(r[timeField]))
-      && predictors.every((p) => Number.isFinite(Number(r[p]))));
+    const rows = dataset.records.filter((r) => Number.isFinite(Number(rowValues(r)[timeField]))
+      && predictors.every((p) => Number.isFinite(Number(rowValues(r)[p]))));
     const fitted = coxRegression(
-      rows.map((r) => Number(r[timeField])),
-      rows.map((r) => (Number(r[eventField]) ? 1 : 0)),
-      predictors.map((p) => rows.map((r) => Number(r[p]))),
+      rows.map((r) => Number(rowValues(r)[timeField])),
+      rows.map((r) => (Number(rowValues(r)[eventField]) ? 1 : 0)),
+      predictors.map((p) => rows.map((r) => Number(rowValues(r)[p]))),
     );
     setResult(fitted
       ? `Cox model (n=${fitted.n}, events=${fitted.events}):\n`
@@ -201,7 +206,7 @@ export function AdvancedModelsSection({ dataset }) {
   const runMatrix = (kind) => {
     const fields = predictors;
     const matrix = dataset.records
-      .map((r) => fields.map((f) => Number(r[f])))
+      .map((r) => fields.map((f) => Number(rowValues(r)[f])))
       .filter((row) => row.every(Number.isFinite));
     if (matrix.length < 3 || fields.length < 2) {
       setResult('Pick at least two numeric columns with complete rows.');
@@ -218,8 +223,8 @@ export function AdvancedModelsSection({ dataset }) {
       setResult(`ICC(2,1) = ${r.icc.toFixed(3)} (${r.n} subjects, ${r.raters} raters)`);
     } else if (kind === 'kappa') {
       const r = cohenKappa(
-        dataset.records.map((row) => String(row[fields[0]] ?? '')),
-        dataset.records.map((row) => String(row[fields[1]] ?? '')),
+        dataset.records.map((row) => String(rowValues(row)[fields[0]] ?? '')),
+        dataset.records.map((row) => String(rowValues(row)[fields[1]] ?? '')),
       );
       setResult(`Cohen κ = ${r.kappa.toFixed(3)} (${r.label}), agreement ${(r.observed * 100).toFixed(1)}%, n=${r.n}`);
     }

@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
-import { BookmarkPlus, Check, CheckCircle2, CircleDashed, ExternalLink, FilePenLine, Loader2, Search, Sparkles } from 'lucide-react';
+import { Check, CheckCircle2, ExternalLink, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
 import { AiText, CopyButton, ErrorNote } from './ui.jsx';
-import { saveToLibrary } from './ui.jsx';
 import { ask, hasKey } from '../lib/ai.js';
-import { searchPubMed } from '../lib/sources.js';
-import { formatReference } from '../lib/citations.js';
+import { searchRecent } from '../lib/sources.js';
+import { DraftList, InsertButton, NewerPapers, SourceForClaim } from './FixKit.jsx';
+import Originality from './Originality.jsx';
+import { bestSentences, citeMarker, citeStyle, refEntry, withCitation } from '../lib/cite.js';
 import { splitSections } from '../lib/manuscript.js';
 import { citationAudit } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
 import {
-  checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion,
+  checklistDraft, checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion,
   statementDrafts, suggestKeywords, topicQuery, wilsonCI,
 } from '../lib/fixes.js';
 
@@ -27,15 +28,16 @@ export function fixKind(gapId) {
   if (id === 'ci') return 'ci';
   if (id === 'sample') return 'sample';
   if (id === 'abstract-long') return 'abstract';
+  if (id === 'originality') return 'originality';
   return 'open';
 }
 
 /** The fix for one gap, worked on the uploaded document, shown inside a pop-up. */
-export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply }) {
+export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply, onApplyMany, onCite, onShow }) {
   const kind = fixKind(gap.id);
   const sections = useMemo(() => splitSections(text || ''), [text]);
   const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
-  const props = { gap, analysis, text, sections, thesis, L, project, onApply };
+  const props = { gap, analysis, text, sections, thesis, L, project, onApply, onApplyMany, onCite, onShow };
   return (
     <div className="space-y-3">
       <p className="text-[14px] leading-5">{L(gap.en, gap.ar)}</p>
@@ -48,7 +50,9 @@ export default function GapFix({ gap, analysis, text, L, onOpen, project, onAppl
       {kind === 'ci' && <CiFix {...props} />}
       {kind === 'sample' && <SampleFix {...props} />}
       {kind === 'abstract' && <AbstractFix {...props} />}
-      {gap.to && (
+      {kind === 'originality' && <Originality project={project} analysis={analysis} text={text} L={L} onApply={onApply} onCite={onCite} />}
+      {onShow && <button type="button" onClick={onShow} className="btn-ghost min-h-[40px] px-3 text-[13px]"><FilePenLine size={14} aria-hidden="true" /> {L('See my document with the changes', 'اعرض مستندي مع التعديلات')}</button>}
+      {gap.to && kind === 'open' && (
         <button type="button" onClick={() => onOpen(gap.to.to)} className="btn-ghost min-h-[40px] px-3 text-[13px]">
           <ExternalLink size={14} aria-hidden="true" /> {kind === 'open' ? L(`Open ${gap.to.en}`, `افتح ${gap.to.ar}`) : L(`More in ${gap.to.en}`, `المزيد في ${gap.to.ar}`)}
         </button>
@@ -70,7 +74,7 @@ function ApplyButton({ fix, onApply, L, disabled }) {
         className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
         <FilePenLine size={16} aria-hidden="true" /> {done ? L('Put it in again', 'أضفه مرة أخرى') : L('Put it in my document', 'أضفه إلى مستندي')}
       </button>
-      {done && <p className="text-[13px] font-semibold text-emerald-700">{L(`Added ${done} as a tracked change. Open the editor to accept or change it.`, `أُضيف (${done}) كتعديل متتبَّع. افتح المحرر لقبوله أو تعديله.`)}</p>}
+      {done && <p className="text-[13px] font-semibold text-emerald-700">{L(`Added to ${done} as a tracked change. You can accept or change it in the editor.`, `أُضيف إلى ${done} كتعديل متتبَّع. يمكنك قبوله أو تعديله في المحرر.`)}</p>}
       <ErrorNote error={error} />
     </div>
   );
@@ -169,131 +173,174 @@ function KeywordsFix({ analysis, sections, text, L, project, onApply }) {
   );
 }
 
-function ChecklistFix({ analysis, text, L }) {
+export function ChecklistFix({ analysis, text, L, onApply, onApplyMany }) {
   const name = checklistFor(analysis.design?.guideline);
-  const items = useMemo(() => runChecklist(name, text), [name, text]);
+  const items = useMemo(() => runChecklist(name, text, splitSections), [name, text]);
   const missing = items.filter((i) => !i.found);
+  const drafts = missing.map((i) => ({ key: String(i.n), n: i.n, en: i.en, ...checklistDraft(i) }));
   return (
     <>
       <p className="font-semibold">{L(`${name}: ${items.length - missing.length} of ${items.length} items found in your document.`, `${name}: وُجد ${items.length - missing.length} من ${items.length} بندًا في مستندك.`)}</p>
-      <p className="muted text-[12px] leading-4">{L('Found means the words were there. Read each one to be sure it says enough.', 'وُجد يعني أن الكلمات موجودة. اقرأ كل بند لتتأكد أنه كافٍ.')}</p>
-      <ol className="divide-y divide-line rounded-[16px] border border-line">
-        {[...missing, ...items.filter((i) => i.found)].map((i) => (
-          <li key={i.n} className="flex items-start gap-2 p-3 text-[13px] leading-5">
-            {i.found ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Found', 'موجود')} /> : <CircleDashed size={16} className="mt-0.5 shrink-0 text-amber-600" aria-label={L('Not found', 'غير موجود')} />}
-            <span className="min-w-0 flex-1">
-              <span className="font-semibold">{i.n}.</span> {i.en}
-              {i.found && <span className="muted block text-[12px]" dir="ltr">“…{i.where}…”</span>}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {missing.length > 0 && <CopyButton text={`${name} items still to add:\n${missing.map((i) => `${i.n}. ${i.en}`).join('\n')}`} label={L('Copy what is missing', 'انسخ الناقص')} />}
+      {missing.length > 0 && (
+        <DraftList items={drafts} text={text} guideline={name} onApply={onApply} onApplyMany={onApplyMany} L={L}
+          title={L(`${missing.length} missing: a draft for each, ready to go into the right section`, `${missing.length} ناقصة: مسودة لكل منها جاهزة لتوضع في القسم المناسب`)} />
+      )}
+      <details className="rounded-[16px] border border-line p-3">
+        <summary className="cursor-pointer text-[13px] font-semibold">{L(`${items.length - missing.length} found`, `${items.length - missing.length} موجودة`)}</summary>
+        <p className="muted mt-1 text-[12px] leading-4">{L('Found means the words were there, in the right section. Read each one to be sure it says enough.', 'موجود يعني أن الكلمات وردت في القسم المناسب. اقرأ كل بند لتتأكد أنه كافٍ.')}</p>
+        <ol className="mt-2 divide-y divide-line">
+          {items.filter((i) => i.found).map((i) => (
+            <li key={i.n} className="flex items-start gap-2 py-2 text-[13px] leading-5">
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Found', 'موجود')} />
+              <span className="min-w-0 flex-1"><span className="font-semibold">{i.n}.</span> {i.en}<span className="muted block text-[12px]" dir="ltr">“…{i.where}…”</span></span>
+            </li>
+          ))}
+        </ol>
+      </details>
     </>
   );
 }
 
-function AuditFix({ analysis, sections, L }) {
-  const groups = useMemo(() => {
-    const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
-    return groupAudit(citationAudit(body, sections.references || '').findings);
-  }, [sections]);
-  const refBy = (n) => (analysis.references || []).find((r) => r.number === n)?.raw || '';
-  const bodyText = useMemo(() => Object.entries(sections).filter(([id]) => id !== 'references').map(([, v]) => v).join('\n'), [sections]);
-  const summary = groups.map((g) => `${g.title} (${g.items.length}): ${g.items.map((f) => f.n ?? f.detail).join(', ')}\nFix: ${g.fix}`).join('\n\n');
-  if (!groups.length) return <p className="text-[14px]">{L('No citation problems found in this version.', 'لا توجد مشكلات استشهاد في هذه النسخة.')}</p>;
+/** Cite an existing reference number after a sentence. */
+const citeNumberFix = (text, sentence, n) => ({ kind: 'replace', find: sentence, text: withCitation(sentence, citeMarker(citeStyle(text), n)), why: `Cites reference ${n}` });
+
+function ListedNotCited({ n, raw, body, text, L, onApply }) {
+  const [open, setOpen] = useState(false);
+  const spots = useMemo(() => (open ? bestSentences(body, raw, 3) : []), [open, body, raw]);
+  const [pick, setPick] = useState(0);
   return (
-    <>
-      {groups.map((g) => (
-        <section key={g.kind} className="space-y-2 rounded-[16px] border border-line p-3">
-          <p className="text-[14px] font-semibold">{g.title} <span className="muted font-normal">({g.items.length})</span></p>
-          <p className="text-[13px] leading-5">{g.fix}</p>
-          <ul className="space-y-1.5 text-[13px] leading-5">
-            {g.items.slice(0, 40).map((f, i) => (
-              <li key={i} className="flex gap-2">
-                {f.n != null && <span className="w-8 shrink-0 text-end font-semibold">{f.n}</span>}
-                <span className="muted min-w-0 flex-1 break-words" dir="auto">
-                  {g.kind === 'listed-not-cited' ? refBy(f.n) || f.detail : g.kind === 'cited-not-listed' && f.n != null ? citationContext(bodyText, f.n) || f.detail : f.detail}
-                </span>
-              </li>
+    <li className="space-y-2 py-2.5 text-[13px] leading-5">
+      <p className="flex gap-2"><span className="w-7 shrink-0 text-end font-semibold">{n}.</span><span className="muted min-w-0 flex-1 break-words" dir="auto">{raw}</span></p>
+      <div className="ms-9 space-y-2">
+        {open && (spots.length ? (
+          <>
+            <p className="muted text-[12px]">{L('Where it fits in your text:', 'أين يناسب في نصك:')}</p>
+            {spots.map((s, i) => (
+              <button key={i} type="button" onClick={() => setPick(i)} dir="auto" className={`block w-full rounded-[12px] border p-2 text-start text-[12px] leading-5 ${i === pick ? 'border-brand-700 bg-brand-50' : 'border-line'}`}>{s}</button>
             ))}
-          </ul>
-          {g.items.length > 40 && <p className="muted text-[12px]">{L(`and ${g.items.length - 40} more`, `و${g.items.length - 40} أخرى`)}</p>}
-        </section>
-      ))}
-      <CopyButton text={summary} label={L('Copy the list', 'انسخ القائمة')} />
-    </>
-  );
-}
-
-function PaperRow({ paper, L }) {
-  const [saved, setSaved] = useState(false);
-  const ref = formatReference(paper, 'vancouver');
-  return (
-    <li className="space-y-1.5 p-3">
-      <a href={paper.url} target="_blank" rel="noreferrer" className="text-[14px] font-semibold leading-5 hover:underline">{paper.title}</a>
-      <p className="muted text-[12px]">{[paper.journal, paper.year].filter(Boolean).join(' · ')}</p>
-      <div className="flex flex-wrap gap-2">
-        <CopyButton text={ref} label={L('Copy reference', 'انسخ المرجع')} />
-        <button type="button" disabled={saved} onClick={() => { saveToLibrary(paper); setSaved(true); }} className="btn-ghost min-h-[40px] px-3 text-[13px]">
-          <BookmarkPlus size={14} aria-hidden="true" /> {saved ? L('Saved', 'حُفظ') : L('Save', 'احفظ')}
-        </button>
+            <InsertButton small fix={citeNumberFix(text, spots[pick], n)} onApply={onApply} L={L} label={L(`Cite ${n} here`, `استشهد بـ${n} هنا`)} />
+          </>
+        ) : <p className="muted text-[12px]">{L('No sentence in your text matches this paper well. You can remove it from the list.', 'لا توجد جملة في نصك تناسب هذه الورقة جيدًا. يمكنك حذفها من القائمة.')}</p>)}
+        <div className="flex flex-wrap gap-2">
+          {!open && <button type="button" onClick={() => setOpen(true)} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><Quote size={14} aria-hidden="true" /> {L('Find where to cite it', 'ابحث أين تستشهد به')}</button>}
+          <InsertButton small fix={{ kind: 'reference', number: n, raw, text: '', remove: true, why: `Reference ${n}: removed, never cited` }} onApply={onApply} L={L} label={L('Remove from the list', 'احذفه من القائمة')} />
+        </div>
       </div>
     </li>
   );
 }
 
-function SearchBox({ initial, limit = 8, L }) {
-  const [q, setQ] = useState(initial);
+function CitedNotListed({ f, context, text, L, onApply }) {
+  const [mode, setMode] = useState('');
+  const [num, setNum] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [results, setResults] = useState(null);
-  const run = async (e) => {
-    e?.preventDefault();
-    setBusy(true); setError('');
-    try { setResults(await searchPubMed(q, limit)); } catch (err) { setError(err.message || String(err)); } finally { setBusy(false); }
+  const style = citeStyle(text);
+  const find = async () => {
+    setMode('find'); setBusy(true); setError('');
+    try { setResults(await searchRecent(claimQuery(context || f.detail), 0, 4)); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+  };
+  // Renumber this one citation in its sentence.
+  const renumber = () => {
+    const to = Number(num);
+    const fixed = context.replace(/\[([\d,\s–-]+)\]/g, (all, inner) => (inner.split(/\s*,\s*/).includes(String(f.n)) ? `[${inner.split(/\s*,\s*/).map((x) => (x === String(f.n) ? String(to) : x)).join(', ')}]` : all));
+    return { kind: 'replace', find: context, text: fixed, why: `Citation ${f.n} changed to ${to}` };
   };
   return (
-    <>
-      <form onSubmit={run} className="flex gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} className="input min-h-[44px] flex-1 text-[14px]" dir="ltr" aria-label={L('Search words', 'كلمات البحث')} />
-        <button type="submit" disabled={busy || !q.trim()} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
-          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Search size={16} aria-hidden="true" />} {L('Search', 'ابحث')}
-        </button>
-      </form>
-      <ErrorNote error={error} />
-      {results && (results.length
-        ? <ol className="divide-y divide-line rounded-[16px] border border-line">{results.map((p) => <PaperRow key={p.id} paper={p} L={L} />)}</ol>
-        : <p className="muted text-[13px]">{L('Nothing found. Try fewer words.', 'لم يُعثر على شيء. جرّب كلمات أقل.')}</p>)}
-    </>
+    <li className="space-y-2 py-2.5 text-[13px] leading-5">
+      <p className="flex gap-2">{f.n != null && <span className="w-7 shrink-0 text-end font-semibold">{f.n}</span>}<span className="muted min-w-0 flex-1 break-words" dir="auto">{context || f.detail}</span></p>
+      <div className="ms-9 space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={find} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><Search size={14} aria-hidden="true" /> {L('Find the source and add it', 'ابحث عن المصدر وأضفه')}</button>
+          {f.n != null && context && <button type="button" onClick={() => setMode('num')} className="btn-soft inline-flex min-h-[36px] items-center px-3 text-[13px]">{L('The number is wrong', 'الرقم خطأ')}</button>}
+        </div>
+        {mode === 'num' && (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-[12px]">{L('Correct number', 'الرقم الصحيح')}<input inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, ''))} className="input min-h-[38px] w-24" /></label>
+            <InsertButton small fix={num ? renumber() : null} disabled={!num} onApply={onApply} L={L} label={L('Change it', 'غيّره')} />
+          </div>
+        )}
+        {mode === 'find' && busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+        <ErrorNote error={error} />
+        {mode === 'find' && results && (results.length ? (
+          <ol className="divide-y divide-line rounded-[12px] border border-line">
+            {results.map((p) => (
+              <li key={p.id} className="space-y-1.5 p-2.5">
+                <a href={p.url} target="_blank" rel="noreferrer" className="block text-[13px] font-semibold leading-5 hover:underline" dir="ltr">{p.title}</a>
+                <p className="muted text-[12px]">{[p.journal, p.year].filter(Boolean).join(' · ')}</p>
+                <InsertButton small fix={{ kind: 'add-reference', number: f.n ?? undefined, text: refEntry(style, f.n ?? '', p), why: f.n != null ? `Reference ${f.n} added` : 'Reference added' }} onApply={onApply} L={L}
+                  label={f.n != null ? L(`Add as reference ${f.n}`, `أضفه كمرجع ${f.n}`) : L('Add to the reference list', 'أضفه إلى قائمة المراجع')} />
+              </li>
+            ))}
+          </ol>
+        ) : <p className="muted text-[12px]">{L('Nothing found. Edit the sentence words and try PubMed.', 'لم يُعثر على شيء.')}</p>)}
+      </div>
+    </li>
   );
 }
 
-function SearchFix({ analysis, L }) {
-  const since = new Date().getFullYear() - 5;
+export function AuditFix({ analysis, sections, text, L, onApply }) {
+  const groups = useMemo(() => {
+    const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
+    return groupAudit(citationAudit(body, sections.references || '').findings);
+  }, [sections]);
+  const refBy = (n) => (analysis.references || []).find((r) => r.number === n)?.raw || '';
+  const bodyText = useMemo(() => Object.entries(sections).filter(([id]) => !['references', 'appendix', 'front'].includes(id)).map(([, v]) => v).join('\n'), [sections]);
+  const authorContext = (detail) => {
+    const m = String(detail).match(/\(([^,]+), (\d{4})\)/);
+    if (!m) return '';
+    const hit = bodyText.match(new RegExp(`[^.\\n]{0,200}\\(${m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]{0,20}${m[2]}\\)[^.\\n]{0,80}\\.?`));
+    return hit ? hit[0].trim() : '';
+  };
+  if (!groups.length) return <p className="text-[14px]">{L('No citation problems found in this version.', 'لا توجد مشكلات استشهاد في هذه النسخة.')}</p>;
   return (
     <>
-      <p className="muted text-[13px] leading-5">{L(`PubMed, from ${since} on, on your topic. Edit the words if you like.`, `PubMed، من ${since} فصاعدًا، عن موضوعك. عدّل الكلمات إن شئت.`)}</p>
-      <SearchBox initial={topicQuery(analysis.facts.title, since)} L={L} />
-    </>
-  );
-}
-
-function UncitedFix({ analysis, L }) {
-  const [open, setOpen] = useState(-1);
-  return (
-    <ol className="divide-y divide-line rounded-[16px] border border-line">
-      {(analysis.uncited || []).map((s, i) => (
-        <li key={i} className="space-y-2 p-3 text-[13px] leading-5">
-          <p dir="auto">{s}</p>
-          {open === i
-            ? <SearchBox initial={claimQuery(s)} limit={3} L={L} />
-            : <button type="button" onClick={() => setOpen(i)} className="btn-soft min-h-[36px] px-3 text-[13px]"><Search size={14} aria-hidden="true" /> {L('Find a source', 'ابحث عن مصدر')}</button>}
-        </li>
+      {groups.map((g) => (
+        <section key={g.kind} className="space-y-1 rounded-[16px] border border-line p-3">
+          <p className="text-[14px] font-semibold">{g.title} <span className="muted font-normal">({g.items.length})</span></p>
+          <p className="text-[13px] leading-5">{g.fix}</p>
+          <ul className="divide-y divide-line">
+            {g.items.slice(0, 40).map((f, i) => (
+              g.kind === 'listed-not-cited'
+                ? <ListedNotCited key={i} n={f.n} raw={refBy(f.n) || f.detail} body={bodyText} text={text} L={L} onApply={onApply} />
+                : g.kind === 'cited-not-listed'
+                  ? <CitedNotListed key={i} f={f} context={f.n != null ? citationContext(bodyText, f.n) : authorContext(f.detail)} text={text} L={L} onApply={onApply} />
+                  : (
+                    <li key={i} className="flex gap-2 py-2 text-[13px] leading-5">
+                      {f.n != null && <span className="w-7 shrink-0 text-end font-semibold">{f.n}</span>}
+                      <span className="muted min-w-0 flex-1 break-words" dir="auto">{f.detail}</span>
+                    </li>
+                  )
+            ))}
+          </ul>
+          {g.items.length > 40 && <p className="muted text-[12px]">{L(`and ${g.items.length - 40} more`, `و${g.items.length - 40} أخرى`)}</p>}
+        </section>
       ))}
-    </ol>
+    </>
   );
 }
+
+
+function SearchFix({ analysis, sections, L, onCite }) {
+  const since = new Date().getFullYear() - 5;
+  const body = [sections.introduction, sections.problem, sections.rationale, sections.discussion].filter(Boolean).join('\n');
+  return (
+    <>
+      <p className="muted text-[13px] leading-5">{L('Each paper shows the sentences in your introduction or discussion where it fits. One tap cites it there and adds it to your reference list, as tracked changes.', 'تُظهر كل ورقة الجمل في مقدمتك أو مناقشتك حيث تناسب. بنقرة واحدة تستشهد بها هناك وتضيفها إلى قائمة مراجعك، كتعديلات متتبَّعة.')}</p>
+      <NewerPapers query={topicQuery(analysis.facts.title, 0, analysis.facts.places || [])} since={since} body={body} section="discussion" onCite={onCite} L={L} />
+    </>
+  );
+}
+
+function UncitedFix({ analysis, L, onCite }) {
+  return (
+    <div className="space-y-2">
+      {(analysis.uncited || []).map((s, i) => <SourceForClaim key={i} sentence={s} onCite={onCite} L={L} />)}
+    </div>
+  );
+}
+
 
 function CiFix({ analysis, L }) {
   const [x, setX] = useState('');

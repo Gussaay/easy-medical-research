@@ -1,4 +1,5 @@
 // Round-2 helpers: de-identification, XLSForm, Arabic references.
+import { normalizeRecords, rowValues } from './datacollection.js';
 const IDENTIFIER_PATTERNS = [
   { kind: 'email', pattern: /[\w.+-]+@[\w-]+\.[\w.]+/ },
   { kind: 'phone', pattern: /(\+?\d[\d\s-]{7,}\d)/ },
@@ -7,9 +8,9 @@ const IDENTIFIER_PATTERNS = [
 
 export function findIdentifiers(dataset) {
   const findings = [];
-  for (const field of dataset.fields) {
-    const name = field.name.toLowerCase();
-    const values = dataset.records.map((r) => String(r[field.name] ?? '')).filter(Boolean);
+  for (const field of (dataset.fields || []).filter((f) => f && f.name)) {
+    const name = String(field.name).toLowerCase();
+    const values = (dataset.records || []).map((r) => String(rowValues(r)[field.name] ?? '')).filter(Boolean);
     const nameHint = /(name|phone|mobile|email|address|national|passport|hospital.?no|mrn|اسم|هاتف|عنوان)/.test(name);
     const patternHits = IDENTIFIER_PATTERNS
       .filter(({ pattern }) => values.some((v) => pattern.test(v)))
@@ -30,22 +31,24 @@ export function findIdentifiers(dataset) {
 }
 
 export function deidentify(dataset, { dropFields = [], dobField = null, referenceYear = 2026 } = {}) {
-  const fields = dataset.fields.filter((f) => !dropFields.includes(f.name));
-  const records = dataset.records.map((record, index) => {
+  const fields = (dataset.fields || []).filter((f) => f && f.name && !dropFields.includes(f.name));
+  const records = normalizeRecords(dataset.records).map((record, index) => {
+    const row = rowValues(record);
     const clean = { study_id: `S${String(index + 1).padStart(4, '0')}` };
     for (const field of fields) {
+      if (field.name === 'study_id') continue;
       if (field.name === dobField) {
-        const year = new Date(record[field.name]).getFullYear();
+        const year = row[field.name] ? new Date(row[field.name]).getFullYear() : NaN;
         clean.age_years = Number.isFinite(year) ? referenceYear - year : '';
       } else {
-        clean[field.name] = record[field.name];
+        clean[field.name] = row[field.name];
       }
     }
-    return clean;
+    return { id: record.id, createdAt: record.createdAt, values: clean };
   });
   const outFields = [
     { name: 'study_id', label: 'Study ID', type: 'text' },
-    ...fields.map((f) => (f.name === dobField
+    ...fields.filter((f) => f.name !== 'study_id').map((f) => (f.name === dobField
       ? { name: 'age_years', label: 'Age (years)', type: 'number' }
       : f)),
   ];
@@ -55,8 +58,9 @@ export function deidentify(dataset, { dropFields = [], dobField = null, referenc
 /** k-anonymity check on chosen quasi-identifiers. */
 export function kAnonymity(dataset, quasiFields) {
   const groups = new Map();
-  for (const record of dataset.records) {
-    const key = quasiFields.map((f) => String(record[f] ?? '')).join('|');
+  for (const record of dataset.records || []) {
+    const row = rowValues(record);
+    const key = quasiFields.map((f) => String(row[f] ?? '')).join('|');
     groups.set(key, (groups.get(key) || 0) + 1);
   }
   const sizes = [...groups.values()];

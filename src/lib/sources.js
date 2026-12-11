@@ -68,19 +68,35 @@ export async function relatedPapers(paper, limit = 10) {
 
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** NCBI allows three calls a second without a key and answers a fourth with no CORS header, which shows as "Failed to fetch". */
+async function ncbi(url, tries = 3) {
+  for (let i = 0; ; i += 1) {
+    try {
+      const res = await fetch(url);
+      if (res.status === 429 && i < tries - 1) { await wait(1200 * (i + 1)); continue; }
+      return res;
+    } catch (e) {
+      if (i >= tries - 1) throw e;
+      await wait(1200 * (i + 1));
+    }
+  }
+}
+
 export async function searchPubMed(query, limit = 20) {
-  const search = await fetch(
+  const search = await ncbi(
     `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=${limit}&retmode=json&sort=relevance`,
   );
   if (!search.ok) throw new Error(`PubMed search failed (${search.status}).`);
   const ids = (await search.json())?.esearchresult?.idlist || [];
   if (!ids.length) return [];
-  const [summaryRes, fetchRes] = await Promise.all([
-    fetch(`${EUTILS}/esummary.fcgi?db=pubmed&id=${ids.join(',')}&retmode=json`),
-    fetch(`${EUTILS}/efetch.fcgi?db=pubmed&id=${ids.join(',')}&retmode=xml`),
-  ]);
+  await wait(400);
+  const summaryRes = await ncbi(`${EUTILS}/esummary.fcgi?db=pubmed&id=${ids.join(',')}&retmode=json`);
+  await wait(400);
+  const fetchRes = await ncbi(`${EUTILS}/efetch.fcgi?db=pubmed&id=${ids.join(',')}&retmode=xml`).catch(() => null);
   const summary = (await summaryRes.json())?.result || {};
-  const abstracts = parsePubMedAbstracts(await fetchRes.text());
+  const abstracts = fetchRes && fetchRes.ok ? parsePubMedAbstracts(await fetchRes.text()) : {};
   return ids.map((id) => {
     const s = summary[id] || {};
     const doi = (s.articleids || []).find((x) => x.idtype === 'doi')?.value || '';
@@ -406,4 +422,111 @@ export async function searchOpenAlex(query, limit = 20) {
       source: 'OpenAlex',
     };
   });
+}
+
+/** Europe PMC, which covers PubMed and answers from any website. */
+export async function searchEuropePmc(query, limit = 20, sinceYear = 0) {
+  const q = sinceYear ? `(${query}) AND PUB_YEAR:[${sinceYear} TO 3000]` : query;
+  const res = await fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&resultType=core&pageSize=${limit}`);
+  if (!res.ok) throw new Error(`Europe PMC search failed (${res.status}).`);
+  const data = await res.json();
+  return (data.resultList?.result || []).map((r) => ({
+    id: `epmc-${r.id}`,
+    title: String(r.title || '').replace(/\.$/, ''),
+    authors: (r.authorList?.author || []).map((a) => ({ family: a.lastName || a.collectiveName || '', given: (a.initials || '').split('').join(' ') })).filter((a) => a.family),
+    year: r.pubYear ? Number(r.pubYear) : null,
+    journal: r.journalInfo?.journal?.title || r.journalTitle || '',
+    volume: r.journalInfo?.volume || '',
+    issue: r.journalInfo?.issue || '',
+    pages: r.pageInfo || '',
+    doi: r.doi || '',
+    pmid: r.pmid || '',
+    abstract: String(r.abstractText || '').replace(/<[^>]+>/g, ''),
+    citations: r.citedByCount ?? null,
+    types: [],
+    url: r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : r.doi ? `https://doi.org/${r.doi}` : '',
+    source: 'Europe PMC',
+  }));
+}
+
+/**
+ * Recent papers on a topic: PubMed first, then Europe PMC, then OpenAlex,
+ * so one service being slow or blocked does not stop the search.
+ */
+export async function searchRecent(topic, sinceYear, limit = 8) {
+  const errors = [];
+  try {
+    const out = await searchPubMed(sinceYear ? `(${topic}) AND ("${sinceYear}"[dp] : "3000"[dp])` : topic, limit);
+    if (out.length) return out;
+  } catch (e) { errors.push(e); }
+  try {
+    const out = await searchEuropePmc(topic, limit, sinceYear);
+    if (out.length) return out;
+  } catch (e) { errors.push(e); }
+  try {
+    const out = (await searchOpenAlex(topic, limit * 2)).filter((p) => !sinceYear || (p.year || 0) >= sinceYear).slice(0, limit);
+    if (out.length || !errors.length) return out;
+  } catch (e) { errors.push(e); }
+  if (errors.length >= 3 || (errors.length && !navigator.onLine)) throw new Error('I could not reach PubMed, Europe PMC or OpenAlex. Check the internet connection and try again.');
+  return [];
+}
+
+const abstractOf = (index) => {
+  const words = [];
+  for (const [word, places] of Object.entries(index || {})) for (const at of places) words[at] = word;
+  return words.filter(Boolean).join(' ');
+};
+
+/**
+ * What can lawfully be read of each paper in a reference list: the open
+ * full text from Europe PMC where there is one, otherwise the abstract
+ * from OpenAlex. refs: [{ number, raw, doi, title }]. Returns
+ * { sources: [{ number, title, text, kind: 'full' | 'abstract', url }], missing: [numbers] }.
+ */
+export async function referenceTexts(refs, { onProgress = () => {}, limit = 60, fullTexts = 20 } = {}) {
+  const list = refs.slice(0, limit);
+  const found = new Map();
+  // 1. Abstracts by DOI, 25 at a time.
+  const withDoi = list.filter((r) => r.doi);
+  for (let i = 0; i < withDoi.length; i += 25) {
+    onProgress(`abstracts ${Math.min(i + 25, withDoi.length)} of ${withDoi.length}`);
+    const batch = withDoi.slice(i, i + 25);
+    const filter = batch.map((r) => String(r.doi).toLowerCase()).join('|');
+    try {
+      const res = await fetch(`https://api.openalex.org/works?filter=doi:${encodeURIComponent(filter)}&select=doi,title,ids,abstract_inverted_index&per-page=25`);
+      if (!res.ok) continue;
+      for (const w of (await res.json()).results || []) {
+        const doi = (w.doi || '').replace(/^https?:\/\/doi\.org\//i, '').toLowerCase();
+        const r = batch.find((x) => String(x.doi).toLowerCase() === doi);
+        if (r) found.set(r.number, { number: r.number, title: w.title || '', doi, pmid: (w.ids?.pmid || '').replace(/\D/g, ''), text: abstractOf(w.abstract_inverted_index), kind: 'abstract', url: `https://doi.org/${doi}` });
+      }
+    } catch { /* offline: these stay unread */ }
+  }
+  // 2. The rest by their title, one search each.
+  const rest = list.filter((r) => !found.has(r.number) && r.title && r.title.length > 20);
+  for (let i = 0; i < rest.length; i += 1) {
+    onProgress(`finding ${i + 1} of ${rest.length} by title`);
+    try {
+      const res = await fetch(`https://api.openalex.org/works?search=${encodeURIComponent(rest[i].title.slice(0, 200))}&per-page=1&select=doi,title,ids,abstract_inverted_index`);
+      if (!res.ok) continue;
+      const w = (await res.json()).results?.[0];
+      const same = w && String(w.title || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 40) === rest[i].title.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40);
+      if (same) {
+        const doi = (w.doi || '').replace(/^https?:\/\/doi\.org\//i, '');
+        found.set(rest[i].number, { number: rest[i].number, title: w.title, doi, pmid: (w.ids?.pmid || '').replace(/\D/g, ''), text: abstractOf(w.abstract_inverted_index), kind: 'abstract', url: doi ? `https://doi.org/${doi}` : '' });
+      }
+    } catch { /* skip */ }
+    await wait(150);
+  }
+  // 3. Open full texts, where Europe PMC has them.
+  const candidates = [...found.values()].filter((s) => s.doi || s.pmid).slice(0, fullTexts);
+  for (let i = 0; i < candidates.length; i += 1) {
+    onProgress(`open full texts ${i + 1} of ${candidates.length}`);
+    try {
+      const full = await europePmcFullText({ doi: candidates[i].doi, pmid: candidates[i].pmid });
+      if (full) found.set(candidates[i].number, { ...candidates[i], text: `${candidates[i].text}\n${full}`, kind: 'full' });
+    } catch { /* abstract only */ }
+  }
+  const sources = [...found.values()].filter((s) => s.text && s.text.split(/\s+/).length > 30);
+  return { sources, missing: list.filter((r) => !sources.some((s) => s.number === r.number)).map((r) => r.number), total: refs.length, looked: list.length };
 }

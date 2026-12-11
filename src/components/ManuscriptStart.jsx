@@ -6,10 +6,12 @@ import GapFix, { fixKind } from './GapFix.jsx';
 import ManuscriptEditor from './ManuscriptEditor.jsx';
 import ReviewerReport from './ReviewerReport.jsx';
 import ClaudeReview from './ClaudeReview.jsx';
+import ChapterWalk from './ChapterWalk.jsx';
 import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
-import { applyFix, changeCount } from '../lib/tracked.js';
+import { applyFix, changeCount, docText } from '../lib/tracked.js';
+import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
 import { captureReferences, PAPER_TAG, refSuggestion } from '../lib/refs.js';
-import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, suggestedStart } from '../lib/manuscript.js';
+import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
 import { parseReferenceList, verifyReference } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore } from '../lib/store.js';
@@ -125,8 +127,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [rechecking, setRechecking] = useState(null);
   const [refMsg, setRefMsg] = useState('');
   const [editing, setEditing] = useState(null); // { idx, text }
+  const [refFilter, setRefFilter] = useState('');
+  const [batchMsg, setBatchMsg] = useState('');
   const doc = useDoc(project.id);
   const edits = changeCount(doc);
+  const currentText = doc ? docText(doc) : getManuscriptText(project.id);
   const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
   // A review made by an older version is read again with the current one, from the saved text.
   useEffect(() => {
@@ -150,17 +155,70 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     fields: (r.fields || []).filter((f) => f.result !== 'match'),
   });
 
-  /** Put a suggested change into the paper as a tracked change, then show it. */
-  const applyToDoc = (change) => {
+  const noText = () => new Error(L('The text of your paper is not on this device. Upload it again.', 'نص ورقتك غير موجود على هذا الجهاز. ارفعه مجددًا.'));
+
+  /** Put one change in quietly, keeping the pop-up open, and say where it went. */
+  const put = (change) => {
     const current = getDoc(project.id, ms.name);
-    if (!current) throw new Error(L('The text of your paper is not on this device. Upload it again.', 'نص ورقتك غير موجود على هذا الجهاز. ارفعه مجددًا.'));
+    if (!current) throw noText();
     const out = applyFix(current, change);
     saveDoc(project.id, out.doc);
     setFocus(out.id);
-    setFix(null);
-    setSheet('');
-    setEditor(true);
     return out.where;
+  };
+
+  /** Put several changes in at once. Returns how many went in and how many did not fit. */
+  const putMany = (changes) => {
+    let current = getDoc(project.id, ms.name);
+    if (!current) throw noText();
+    let ok = 0;
+    let failed = 0;
+    for (const change of changes) {
+      try { const out = applyFix(current, change); current = out.doc; ok += 1; } catch { failed += 1; }
+    }
+    if (ok) saveDoc(project.id, current);
+    return { ok, failed };
+  };
+
+  /**
+   * Cite a paper in a sentence (or in a new sentence, or a reworded one),
+   * and add it to the reference list, both as tracked changes.
+   */
+  const citeIn = (paper, sentence, opts = {}) => {
+    let current = getDoc(project.id, ms.name);
+    if (!current) throw noText();
+    const now = docText(current);
+    const style = citeStyle(now);
+    const listed = parseReferenceList(splitSections(now).references || '');
+    const key = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const same = listed.find((r) => (paper.doi && key(r.raw).includes(key(paper.doi))) || (paper.title && key(r.raw).includes(key(paper.title).slice(0, 50))));
+    const n = same ? same.number : nextRefNumber(listed);
+    const marker = citeMarker(style, n, paper);
+    const meta = { why: `Cites ${paper.title ? paper.title.slice(0, 80) : 'a new source'}` };
+    let where;
+    if (opts.newText) {
+      const out = applyFix(current, { kind: 'append', section: opts.section || 'discussion', text: withCitation(opts.newText, marker), ...meta });
+      current = out.doc; where = out.where;
+    } else {
+      const text = withCitation(opts.rewrite || sentence, marker);
+      const out = applyFix(current, { kind: 'replace', find: sentence, text, ...meta });
+      current = out.doc; where = out.where === 'replaced' ? L('your text', 'نصك') : out.where;
+    }
+    if (!same) current = applyFix(current, { kind: 'add-reference', number: style === 'author-year' ? undefined : n, text: refEntry(style, n, paper), why: 'New reference' }).doc;
+    saveDoc(project.id, current);
+    return where;
+  };
+
+  /** After the published version is used, the reference reads as verified. */
+  const markUsed = (pairs) => {
+    const now = latestMs();
+    const list = [...now.analysis.references];
+    const checksNow = [...(now.checks || [])];
+    for (const [idx, text] of pairs) {
+      list[idx] = { ...list[idx], raw: text.slice(0, 600) };
+      if (checksNow[idx]) checksNow[idx] = { ...checksNow[idx], state: 'verified', fields: [] };
+    }
+    updateProject(project.id, { manuscript: { ...now, analysis: { ...now.analysis, references: list }, checks: checksNow } });
   };
 
   const checkAll = async () => {
@@ -239,6 +297,77 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
 
   const counts = checks ? STATES.map(([id, en, ar, tone]) => ({ id, en, ar, tone, n: checks.filter((c) => c.state === id).length })).filter((c) => c.n) : [];
   const problems = refs.filter((r) => r.state && r.state !== 'verified');
+  const usable = refs.map((r, idx) => ({ r, idx, tip: r.state && r.state !== 'verified' ? refSuggestion(r) : null }))
+    .filter((x) => x.tip?.action === 'use' && x.tip.corrected);
+  const unclear = refs.map((r, idx) => ({ r, idx })).filter((x) => x.r.state === 'could-not-check');
+  const openRefs = (filter) => { setRefFilter(filter); setSheet('refs'); };
+  /** Every reference whose published version was found, corrected in one go. */
+  const useAll = () => {
+    let current = getDoc(project.id, ms.name);
+    if (!current) { setBatchMsg(noText().message); return; }
+    const done = [];
+    for (const { r, idx, tip } of usable) {
+      try { current = applyFix(current, { kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }).doc; done.push([idx, tip.corrected]); } catch { /* not found in the text */ }
+    }
+    if (done.length) { saveDoc(project.id, current); markUsed(done); }
+    const missed = usable.length - done.length;
+    setBatchMsg(missed
+      ? L(`${done.length} references now use the published details, as tracked changes. ${missed} could not be found in your text, so edit those one by one.`, `${done.length} مراجع تستخدم الآن التفاصيل المنشورة. تعذّر العثور على ${missed} في نصك، فعدّلها واحدًا واحدًا.`)
+      : L(`All ${done.length} now use the published details, as tracked changes.`, `كلها (${done.length}) تستخدم الآن التفاصيل المنشورة كتعديلات متتبَّعة.`));
+  };
+  const recheckUnclear = async () => {
+    for (let k = 0; k < unclear.length; k += 1) { setChecking(`${k + 1} / ${unclear.length}`); await checkOne(unclear[k].idx); }
+    setChecking('');
+  };
+  const shownRefs = refFilter === 'problems' ? problems
+    : refFilter ? refs.filter((r) => r.state === refFilter)
+      : [...problems, ...refs.filter((r) => !problems.includes(r))];
+  const refSummary = (
+    <div className="space-y-2">
+      <p className="font-semibold">
+        {a.referenceStats.total
+          ? L(`${a.referenceStats.total} references found.`, `عدد المراجع: ${a.referenceStats.total}.`)
+          : L('I found no reference list.', 'لم أجد قائمة مراجع.')}
+      </p>
+      {a.referenceStats.total > 0 && (
+        <p className="muted text-[14px] leading-5">
+          {L(`With a DOI: ${a.referenceStats.withDoi}. From the last five years: ${a.referenceStats.recent} of ${a.referenceStats.dated}.`,
+            `لها DOI: ${a.referenceStats.withDoi}. من آخر خمس سنوات: ${a.referenceStats.recent} من ${a.referenceStats.dated}.`)}
+        </p>
+      )}
+      {counts.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {counts.map((c) => (
+            <button key={c.id} type="button" onClick={() => openRefs(c.id)} className={`min-h-[34px] rounded-full border border-line px-3 text-[13px] font-semibold ${c.tone}`}>
+              {c.n} {L(c.en, c.ar)}
+            </button>
+          ))}
+        </div>
+      )}
+      {a.referenceStats.total > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {problems.length > 0 && (
+            <button type="button" onClick={() => openRefs('problems')} className="mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold">
+              <Wand2 size={16} aria-hidden="true" /> {L(`Fix ${problems.length} references`, `أصلح ${problems.length} مراجع`)}
+            </button>
+          )}
+          <button type="button" disabled={Boolean(checking)} onClick={checkAll} className={`${problems.length ? 'btn-soft' : 'mod-solid'} inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold`}>
+            {checking ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
+            {checking ? L(`Checking ${checking}`, `أفحص ${checking}`) : checks ? L('Check again', 'افحص مجددًا') : L('Check them all', 'افحصها كلها')}
+          </button>
+          <button type="button" onClick={() => openRefs('')} className="btn-soft min-h-[44px] px-4 text-[14px]">
+            <Download size={16} aria-hidden="true" /> {L('See and download', 'اعرض ونزّل')}
+          </button>
+        </div>
+      )}
+      {usable.length > 0 && (
+        <button type="button" onClick={useAll} className="btn-soft inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-[14px] font-semibold">
+          <Wand2 size={16} aria-hidden="true" /> {L(`Use the published version for all ${usable.length}`, `استخدم النسخة المنشورة للمراجع الـ${usable.length}`)}
+        </button>
+      )}
+      {batchMsg && <p className="text-[13px] font-semibold text-emerald-700">{batchMsg}</p>}
+    </div>
+  );
   const publish = project.pathway === 'publish';
   const plan = planFor(project.pathway, a.gaps);
   const high = plan.main.filter((g) => g.severity === 'high').length;
@@ -298,6 +427,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       </div>
 
       <GuideBubble>
+        {publish ? (
+          <>
         <p className="font-semibold">
           {publish
             ? (plan.main.length
@@ -324,6 +455,12 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
             </li>
           ))}
         </ul>
+          </>
+        ) : (
+          <ChapterWalk project={project} analysis={a} text={currentText} L={L}
+            walk={ms.walk} onWalk={(done) => updateProject(project.id, { manuscript: { ...latestMs(), walk: { done } } })}
+            onApply={put} onApplyMany={putMany} onCite={citeIn} onShow={() => { setFocus(''); setEditor(true); }} refsPanel={refSummary} />
+        )}
         {plan.side.length > 0 && (
           <div className="mt-3 rounded-[14px] bg-slate-50 p-3">
             <button type="button" onClick={() => setShowSide((v) => !v)} className="flex w-full items-center gap-2 text-start text-[13px] font-semibold text-slate-600">
@@ -346,33 +483,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       </GuideBubble>
 
       <GuideBubble>
-        <p className="font-semibold">
-          {a.referenceStats.total
-            ? L(`${a.referenceStats.total} references found.`, `عدد المراجع: ${a.referenceStats.total}.`)
-            : L('I found no reference list.', 'لم أجد قائمة مراجع.')}
-        </p>
-        {a.referenceStats.total > 0 && (
-          <p className="muted text-[14px] leading-5">
-            {L(`With a DOI: ${a.referenceStats.withDoi}. From the last five years: ${a.referenceStats.recent} of ${a.referenceStats.dated}.`,
-              `لها DOI: ${a.referenceStats.withDoi}. من آخر خمس سنوات: ${a.referenceStats.recent} من ${a.referenceStats.dated}.`)}
-          </p>
-        )}
-        {counts.length > 0 && (
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-semibold">
-            {counts.map((c) => <span key={c.id} className={c.tone}>{c.n} {L(c.en, c.ar)}</span>)}
-          </p>
-        )}
-        {a.referenceStats.total > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={Boolean(checking)} onClick={checkAll} className="mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold">
-              {checking ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
-              {checking ? L(`Checking ${checking}`, `أفحص ${checking}`) : checks ? L('Check again', 'افحص مجددًا') : L('Check them all', 'افحصها كلها')}
-            </button>
-            <button type="button" onClick={() => setSheet('refs')} className="btn-soft min-h-[44px] px-4 text-[14px]">
-              <Download size={16} aria-hidden="true" /> {L('See and download', 'اعرض ونزّل')}
-            </button>
-          </div>
-        )}
+        {refSummary}
         <ErrorNote error={error} />
       </GuideBubble>
 
@@ -406,9 +517,24 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
         </p>
         {!checks && <p className="text-[14px]">{L('Check them all to see which match the published record.', 'افحصها كلها لترى أيها يطابق السجل المنشور.')}</p>}
         {problems.length > 0 && <p className="text-[14px] font-semibold">{L(`${problems.length} need a look`, `${problems.length} تحتاج مراجعة`)}</p>}
+        {checks && (
+          <div className="flex flex-wrap gap-1.5">
+            {[['', L('All', 'الكل'), refs.length], ['problems', L('Need a look', 'تحتاج مراجعة'), problems.length], ...counts.map((c) => [c.id, L(c.en, c.ar), c.n])].filter(([, , n]) => n).map(([id, label, n]) => (
+              <button key={id || 'all'} type="button" onClick={() => setRefFilter(id)} aria-pressed={refFilter === id}
+                className={`min-h-[34px] rounded-full border px-3 text-[13px] ${refFilter === id ? 'border-brand-700 bg-brand-100 font-semibold text-brand-800' : 'border-line'}`}>{label} {n}</button>
+            ))}
+          </div>
+        )}
+        {(usable.length > 0 || unclear.length > 0) && (
+          <div className="flex flex-wrap gap-2">
+            {usable.length > 0 && <button type="button" onClick={useAll} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L(`Use the published version for all ${usable.length}`, `استخدم النسخة المنشورة للـ${usable.length}`)}</button>}
+            {unclear.length > 0 && <button type="button" disabled={Boolean(checking)} onClick={recheckUnclear} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">{checking ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} {L(`Check the ${unclear.length} unchecked again`, `أعد فحص الـ${unclear.length}`)}</button>}
+          </div>
+        )}
+        {batchMsg && <p className="text-[13px] font-semibold text-emerald-700">{batchMsg}</p>}
         {refMsg && <p className="text-[13px] font-semibold text-emerald-700">{refMsg}</p>}
         <ol className="space-y-2">
-          {[...problems, ...refs.filter((r) => !problems.includes(r))].map((r) => {
+          {shownRefs.map((r) => {
             const idx = refs.indexOf(r);
             const st = STATES.find(([id]) => id === r.state);
             const tip = r.state ? refSuggestion(r) : null;
@@ -463,17 +589,17 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
                     )}
                     <div className="flex flex-wrap gap-2">
                       {tip.action === 'use' && tip.corrected && (
-                        <button type="button" onClick={() => { try { applyToDoc({ kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }); } catch (e) { setRefMsg(e.message || String(e)); } }}
+                        <button type="button" onClick={() => { try { put({ kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }); markUsed([[idx, tip.corrected]]); setRefMsg(L(`Reference ${r.number} now uses the published details, as a tracked change.`, `المرجع ${r.number} يستخدم الآن التفاصيل المنشورة كتعديل متتبَّع.`)); } catch (e) { setRefMsg(e.message || String(e)); } }}
                           className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
                           <Wand2 size={14} aria-hidden="true" /> {L('Use it in my document', 'استخدمها في مستندي')}
                         </button>
                       )}
-                      {(tip.action === 'search' || tip.action === 'use') && (
+                      {['search', 'use', 'recheck'].includes(tip.action) && (
                         <a href={`https://pubmed.ncbi.nlm.nih.gov/?term=${q}`} target="_blank" rel="noopener noreferrer" className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
                           <Search size={14} aria-hidden="true" /> PubMed
                         </a>
                       )}
-                      {tip.action === 'search' && (
+                      {(tip.action === 'search' || tip.action === 'recheck') && (
                         <a href={`https://scholar.google.com/scholar?q=${q}`} target="_blank" rel="noopener noreferrer" className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
                           <ExternalLink size={14} aria-hidden="true" /> Google Scholar
                         </a>
@@ -494,7 +620,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       </Sheet>
 
       <Sheet open={Boolean(fix)} onClose={() => setFix(null)} title={fix ? L(GAP_TITLES[fixKind(fix.id)] || 'Fix it', GAP_TITLES_AR[fixKind(fix.id)] || 'أصلحه') : ''}>
-        {fix && <GapFix gap={fix} analysis={a} text={getManuscriptText(project.id)} L={L} project={project} onApply={applyToDoc} onOpen={(to) => { setFix(null); onOpen(to); }} />}
+        {fix && <GapFix gap={fix} analysis={a} text={currentText} L={L} project={project} onApply={put} onApplyMany={putMany} onCite={citeIn} onShow={() => { setFix(null); setEditor(true); }} onOpen={(to) => { setFix(null); onOpen(to); }} />}
       </Sheet>
 
       <Sheet open={sheet === 'ai'} onClose={() => setSheet('')} title={L('Reviewer\'s report', 'تقرير المراجع')}>

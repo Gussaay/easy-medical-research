@@ -1,0 +1,329 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Check, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
+import { ErrorNote } from './ui.jsx';
+import { ask, hasKey, splitForAi } from '../lib/ai.js';
+import { searchRecent } from '../lib/sources.js';
+import { bestSentences } from '../lib/cite.js';
+import { claimQuery, parseJsonReply } from '../lib/fixes.js';
+
+// Small pieces every review item uses, so each one ends in a tracked
+// change in the paper instead of a link to another page.
+
+const HEAD = { 22: 'Funding' };
+
+/** The tracked change a drafted item becomes. */
+export function draftFix(item, text) {
+  const why = item.why || item.en;
+  if (item.kind) return { kind: item.kind, text, why };
+  if (item.section === 'statement') return { kind: 'statement', heading: item.heading || HEAD[item.n] || 'Funding', text, why };
+  return { kind: 'append', section: item.section || 'methods', text, why };
+}
+
+/** Puts one change in, quietly, and says where it went. */
+export function InsertButton({ fix, onApply, L, label, disabled, small }) {
+  const [done, setDone] = useState('');
+  const [error, setError] = useState('');
+  if (!onApply) return null;
+  return (
+    <span className="inline-flex flex-col gap-1">
+      <button type="button" disabled={disabled || Boolean(done)} onClick={() => { setError(''); try { setDone(onApply(fix) || 'your document'); } catch (e) { setError(e.message || String(e)); } }}
+        className={`${done ? 'btn-soft' : 'mod-solid'} inline-flex ${small ? 'min-h-[36px] px-3 text-[13px]' : 'min-h-[40px] px-4 text-[14px]'} items-center gap-1.5 rounded-full font-semibold`}>
+        {done ? <Check size={14} aria-hidden="true" /> : <FilePenLine size={14} aria-hidden="true" />}
+        {done ? L(`Added to ${done}`, `أُضيف إلى ${done}`) : label || L('Insert into my document', 'أضفه إلى مستندي')}
+      </button>
+      <ErrorNote error={error} />
+    </span>
+  );
+}
+
+/**
+ * Drafts for missing items, each editable and each one tap from the paper:
+ * items [{ key, n?, en, section, text, heading? }].
+ */
+export function DraftList({ items, text, guideline = 'the reporting guideline', onApply, onApplyMany, L, title }) {
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(items.map((i) => [i.key, i.text])));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const keys = items.map((i) => i.key).join('|');
+  useEffect(() => { setDrafts((d) => Object.fromEntries(items.map((i) => [i.key, d[i.key] ?? i.text]))); }, [keys]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!items.length) return null;
+  const writeAll = async () => {
+    setBusy(true); setError('');
+    try {
+      const prompt = `You help a medical author complete the paper below (${guideline}).
+For each missing item, write the sentence or short paragraph that should be added, in plain academic English, using ONLY facts in the paper.
+Where a fact is not in the paper, put a short placeholder in [square brackets]. Do not invent numbers, dates, names or references.
+Reply with JSON only, as {"items":[{"n":"item key","text":"the sentence(s) to add"}]}.
+
+Missing items:
+${items.map((i) => `${i.key}. ${i.en} (goes in: ${i.section})`).join('\n')}
+
+Paper:
+${String(text || '').slice(0, 24000)}`;
+      const json = parseJsonReply(await ask(prompt));
+      if (!json?.items?.length) throw new Error(L('The AI reply could not be read. Try again.', 'تعذّرت قراءة رد الذكاء الاصطناعي. حاول مجددًا.'));
+      setDrafts((d) => {
+        const next = { ...d };
+        for (const it of json.items) if (next[String(it.n)] !== undefined && String(it.text || '').trim()) next[String(it.n)] = String(it.text).trim();
+        return next;
+      });
+    } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+  };
+  const all = () => {
+    const out = onApplyMany(items.map((i) => draftFix(i, drafts[i.key])).filter((f) => f.text.trim()));
+    setMsg(out.failed
+      ? L(`Added ${out.ok}. ${out.failed} could not be placed, so copy those in the editor.`, `أُضيف ${out.ok}. تعذّر وضع ${out.failed}، فانسخها في المحرر.`)
+      : L(`Added all ${out.ok} as tracked changes.`, `أُضيفت كلها (${out.ok}) كتعديلات متتبَّعة.`));
+  };
+  return (
+    <section className="space-y-3">
+      {title && <p className="text-[14px] font-semibold">{title}</p>}
+      <div className="flex flex-wrap gap-2">
+        {onApplyMany && items.length > 1 && (
+          <button type="button" onClick={all} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
+            <FilePenLine size={14} aria-hidden="true" /> {L(`Insert all ${items.length}`, `أضف الكل (${items.length})`)}
+          </button>
+        )}
+        {hasKey() && (
+          <button type="button" disabled={busy} onClick={writeAll} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
+            {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+            {busy ? L('Writing…', 'أكتب…') : L('Write them from my paper', 'اكتبها من ورقتي')}
+          </button>
+        )}
+      </div>
+      {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
+      <ErrorNote error={error} />
+      <ol className="space-y-3">
+        {items.map((i) => (
+          <li key={i.key} className="space-y-2 rounded-[14px] border border-line p-3">
+            <p className="text-[13px] font-semibold leading-5">{i.n ? `${i.n}. ` : ''}{L(i.en, i.ar || i.en)} <span className="muted font-normal">· {L(`goes in ${i.section === 'statement' ? 'the statements' : i.section}`, `يوضع في ${i.section}`)}</span></p>
+            <textarea value={drafts[i.key] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [i.key]: e.target.value }))} rows={3} dir="auto"
+              className="input w-full text-[13px] leading-5" aria-label={i.en} />
+            <InsertButton small fix={draftFix(i, drafts[i.key] || '')} onApply={onApply} L={L} disabled={!String(drafts[i.key] || '').trim()} />
+          </li>
+        ))}
+      </ol>
+      <p className="muted text-[12px] leading-4">{L('Fill in the [brackets] here or later in the editor.', 'املأ ما بين [الأقواس] هنا أو لاحقًا في المحرر.')}</p>
+    </section>
+  );
+}
+
+const MODES = {
+  language: {
+    en: 'Polish the language', ar: 'حسّن اللغة',
+    ask: 'Improve the academic English: grammar, spelling, wording, clarity and tense. Do not change the meaning, numbers, names or citations.',
+  },
+  claims: {
+    en: 'Check the claims', ar: 'افحص الادعاءات',
+    ask: 'Find sentences that claim more than the data or the cited sources can support, state a fact with no citation, or overgeneralise. Rewrite each one with fitting caution; where a citation is needed, end it with [citation needed].',
+  },
+  methods: {
+    en: 'Appraise as a reviewer', ar: 'قيّم كما يفعل المراجع',
+    ask: 'Read as a journal reviewer of a medical study. Find sentences that are vague or incomplete about design, setting, sampling, variables, measurement, bias or analysis, or results reported without denominators or precision. Rewrite each one to be precise and complete; put any fact that is not in the text in [square brackets] for the author.',
+  },
+};
+
+/**
+ * AI edits on a passage of the paper, shown as before and after, and put in
+ * as tracked changes. Never invents numbers or references.
+ */
+export function AiEdits({ passage, modes = ['language', 'claims', 'methods'], onApplyMany, L, label }) {
+  const [mode, setMode] = useState(modes[0]);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [fixes, setFixes] = useState(null);
+  const [on, setOn] = useState(new Set());
+  const [msg, setMsg] = useState('');
+  if (!hasKey()) return <p className="muted text-[13px] leading-5">{L('Add a Gemini or Groq key in Settings to get language, claim and method edits here.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتحصل هنا على تعديلات اللغة والادعاءات والمنهجية.')}</p>;
+  if (!String(passage || '').trim()) return null;
+  const run = async (m) => {
+    setMode(m); setBusy(m); setError(''); setFixes(null); setMsg('');
+    try {
+      const parts = splitForAi(passage, 7000).slice(0, 4);
+      const out = [];
+      for (let i = 0; i < parts.length; i += 1) {
+        if (parts.length > 1) setBusy(`${m}:${i + 1}/${parts.length}`);
+        const reply = await ask(`${MODES[m].ask}
+Return at most 12 edits, the most useful first. For each, copy the exact original sentence or phrase from the passage as "find" (word for word, so it can be found), give the improved version as "replace", and a few words on why.
+Reply with JSON only: {"fixes":[{"find":"…","replace":"…","why":"…"}]}
+
+Passage:
+${parts[i]}`);
+        const json = parseJsonReply(reply);
+        for (const f of json?.fixes || []) {
+          const find = String(f.find || '').trim();
+          const rep = String(f.replace || '').trim();
+          const loose = find.replace(/\s+/g, ' ');
+          if (find.length > 8 && rep && rep !== find && passage.replace(/\s+/g, ' ').includes(loose)) out.push({ find, replace: rep, why: String(f.why || '').trim() });
+        }
+      }
+      setFixes(out);
+      setOn(new Set(out.map((_, i) => i)));
+    } catch (e) { setError(e.message || String(e)); } finally { setBusy(''); }
+  };
+  const put = () => {
+    const chosen = fixes.filter((_, i) => on.has(i)).map((f) => ({ kind: 'replace', find: f.find, text: f.replace, why: `${MODES[mode].en}: ${f.why}`.slice(0, 140) }));
+    const out = onApplyMany(chosen);
+    setMsg(out.failed
+      ? L(`Added ${out.ok} edits. ${out.failed} no longer matched the text, perhaps because it was already changed.`, `أُضيف ${out.ok} تعديلًا. ${out.failed} لم تعد تطابق النص.`)
+      : L(`Added ${out.ok} edits as tracked changes.`, `أُضيف ${out.ok} تعديلًا كتعديلات متتبَّعة.`));
+    setFixes(null);
+  };
+  return (
+    <section className="space-y-2">
+      {label && <p className="text-[14px] font-semibold">{label}</p>}
+      <div className="flex flex-wrap gap-2">
+        {modes.map((m) => (
+          <button key={m} type="button" disabled={Boolean(busy)} onClick={() => run(m)}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 text-[13px] ${mode === m && fixes ? 'border-brand-700 bg-brand-100 font-semibold text-brand-800' : 'border-line'}`}>
+            {busy.startsWith(m) ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+            {busy.startsWith(m) && busy.includes(':') ? L(`Part ${busy.split(':')[1]}`, `الجزء ${busy.split(':')[1]}`) : L(MODES[m].en, MODES[m].ar)}
+          </button>
+        ))}
+      </div>
+      <ErrorNote error={error} />
+      {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
+      {fixes && (fixes.length ? (
+        <>
+          <ol className="space-y-2">
+            {fixes.map((f, i) => (
+              <li key={i} className="rounded-[12px] border border-line p-2.5 text-[13px] leading-5">
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" className="mt-1" checked={on.has(i)} onChange={() => setOn((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
+                  <span className="min-w-0 flex-1 space-y-1" dir="auto">
+                    <span className="block text-red-700 line-through decoration-red-300">{f.find}</span>
+                    <span className="block text-emerald-800">{f.replace}</span>
+                    {f.why && <span className="muted block text-[12px]">{f.why}</span>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ol>
+          <button type="button" disabled={!on.size} onClick={put} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
+            <FilePenLine size={14} aria-hidden="true" /> {L(`Insert ${on.size} into my document`, `أضف ${on.size} إلى مستندي`)}
+          </button>
+        </>
+      ) : <p className="text-[13px]">{L('Nothing to change here.', 'لا شيء يحتاج تغييرًا هنا.')}</p>)}
+    </section>
+  );
+}
+
+/** One paper, with where in the text to cite it, and one tap to do it. */
+function CiteRow({ paper, body, onCite, L, fixed, section }) {
+  const spots = useMemo(() => (fixed ? [fixed] : bestSentences(body, `${paper.title} ${paper.abstract || ''}`, 3)), [paper, body, fixed]);
+  const [pick, setPick] = useState(0);
+  const [done, setDone] = useState('');
+  const [error, setError] = useState('');
+  const [writing, setWriting] = useState(false);
+  const [own, setOwn] = useState('');
+  const cite = (sentence, opts) => { setError(''); try { setDone(onCite(paper, sentence, opts) || 'your document'); } catch (e) { setError(e.message || String(e)); } };
+  const write = async () => {
+    setWriting(true); setError('');
+    try {
+      const out = (await ask(`Write one sentence for the ${section || 'discussion'} of a medical paper that reports the main finding of this study, in plain academic English, with its numbers if the abstract gives them. Do not add a citation marker. Reply with the sentence only.\n\nTitle: ${paper.title}\nAbstract: ${String(paper.abstract || '').slice(0, 3000)}`)).trim().replace(/^"|"$/g, '');
+      setOwn(out);
+    } catch (e) { setError(e.message || String(e)); } finally { setWriting(false); }
+  };
+  return (
+    <li className="space-y-2 p-3">
+      <a href={paper.url} target="_blank" rel="noreferrer" className="text-[14px] font-semibold leading-5 hover:underline" dir="ltr">{paper.title}</a>
+      <p className="muted text-[12px]">{[paper.journal, paper.year, paper.source].filter(Boolean).join(' · ')}</p>
+      {done ? <p className="text-[13px] font-semibold text-emerald-700">{L(`Cited in ${done}, and added to the reference list, as tracked changes.`, `استُشهد به في ${done} وأُضيف إلى قائمة المراجع كتعديلات متتبَّعة.`)}</p> : (
+        <>
+          {spots.length > 0 && (
+            <>
+              <p className="muted text-[12px]">{fixed ? L('Cite it after this sentence:', 'استشهد به بعد هذه الجملة:') : L('Where it fits in your text:', 'أين يناسب في نصك:')}</p>
+              <div className="space-y-1.5">
+                {spots.map((s, i) => (
+                  <button key={i} type="button" onClick={() => setPick(i)} dir="auto"
+                    className={`block w-full rounded-[12px] border p-2 text-start text-[12px] leading-5 ${i === pick ? 'border-brand-700 bg-brand-50' : 'border-line'}`}>{s}</button>
+                ))}
+              </div>
+              <button type="button" onClick={() => cite(spots[pick])} className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
+                <Quote size={14} aria-hidden="true" /> {L('Cite it here', 'استشهد به هنا')}
+              </button>
+            </>
+          )}
+          {!fixed && (
+            own ? (
+              <div className="space-y-1.5">
+                <textarea value={own} onChange={(e) => setOwn(e.target.value)} rows={3} dir="auto" className="input w-full text-[12px] leading-5" />
+                <button type="button" onClick={() => cite('', { newText: own, section })} className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
+                  <FilePenLine size={14} aria-hidden="true" /> {L(`Add this sentence to the ${section || 'discussion'}`, 'أضف هذه الجملة')}
+                </button>
+              </div>
+            ) : hasKey() && (
+              <button type="button" disabled={writing} onClick={write} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]">
+                {writing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />} {L('Write a new sentence about it', 'اكتب جملة جديدة عنه')}
+              </button>
+            )
+          )}
+        </>
+      )}
+      <ErrorNote error={error} />
+    </li>
+  );
+}
+
+/** Newer papers on the topic, each with where to cite it in this part of the paper. */
+export function NewerPapers({ query, since, body, section, onCite, L, auto = true, limit = 8 }) {
+  const [q, setQ] = useState(query);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [results, setResults] = useState(null);
+  const run = async (e) => {
+    e?.preventDefault();
+    setBusy(true); setError('');
+    try { setResults(await searchRecent(q, since, limit)); } catch (err) { setError(err.message || String(err)); } finally { setBusy(false); }
+  };
+  useEffect(() => { if (auto && q.trim()) run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <section className="space-y-2">
+      <p className="muted text-[13px] leading-5">{since ? L(`Papers from ${since} on. Edit the words if you like.`, `أوراق من ${since} فصاعدًا. عدّل الكلمات إن شئت.`) : L('Edit the words if you like.', 'عدّل الكلمات إن شئت.')}</p>
+      <form onSubmit={run} className="flex gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} className="input min-h-[44px] flex-1 text-[14px]" dir="ltr" aria-label={L('Search words', 'كلمات البحث')} />
+        <button type="submit" disabled={busy || !q.trim()} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
+          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Search size={16} aria-hidden="true" />} {L('Search', 'ابحث')}
+        </button>
+      </form>
+      <ErrorNote error={error} />
+      {results && (results.length
+        ? <ol className="divide-y divide-line rounded-[16px] border border-line">{results.map((p) => <CiteRow key={p.id} paper={p} body={body} onCite={onCite} section={section} L={L} />)}</ol>
+        : <p className="muted text-[13px]">{L('Nothing found. Try fewer words.', 'لم يُعثر على شيء. جرّب كلمات أقل.')}</p>)}
+    </section>
+  );
+}
+
+/** A source for one sentence that makes a claim with no citation. */
+export function SourceForClaim({ sentence, onCite, L }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [results, setResults] = useState(null);
+  const [q, setQ] = useState(claimQuery(sentence));
+  const run = async (e) => {
+    e?.preventDefault();
+    setOpen(true); setBusy(true); setError('');
+    try { setResults(await searchRecent(q, 0, 4)); } catch (err) { setError(err.message || String(err)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-2 rounded-[14px] border border-line p-3 text-[13px] leading-5">
+      <p dir="auto">{sentence}</p>
+      {!open ? (
+        <button type="button" onClick={run} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><Search size={14} aria-hidden="true" /> {L('Find a source and cite it', 'ابحث عن مصدر واستشهد به')}</button>
+      ) : (
+        <>
+          <form onSubmit={run} className="flex gap-2">
+            <input value={q} onChange={(e) => setQ(e.target.value)} className="input min-h-[40px] flex-1 text-[13px]" dir="ltr" aria-label={L('Search words', 'كلمات البحث')} />
+            <button type="submit" disabled={busy} className="btn-soft inline-flex min-h-[40px] items-center px-3">{busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Search size={14} aria-hidden="true" />}</button>
+          </form>
+          <ErrorNote error={error} />
+          {results && (results.length
+            ? <ol className="divide-y divide-line rounded-[12px] border border-line">{results.map((p) => <CiteRow key={p.id} paper={p} body="" fixed={sentence} onCite={onCite} L={L} />)}</ol>
+            : <p className="muted">{L('Nothing found. Try other words.', 'لم يُعثر على شيء. جرّب كلمات أخرى.')}</p>)}
+        </>
+      )}
+    </div>
+  );
+}

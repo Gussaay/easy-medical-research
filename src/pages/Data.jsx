@@ -5,7 +5,8 @@ import {
 } from 'lucide-react';
 import { Page, ErrorNote } from '../components/ui.jsx';
 import {
-  FIELD_TYPES, inferField, slugify, summarize, toCsv, toSpssSyntax, validateRecord,
+  FIELD_TYPES, inferField, normalizeDataset, normalizeRecords, rowValues, slugify, summarize, toCsv,
+  toSpssSyntax, validateRecord,
 } from '../lib/datacollection.js';
 import { parseSav } from '../lib/spss.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -28,7 +29,8 @@ export default function Data() {
   const [search, setSearch] = useState('');
   const fileRef = useRef(null);
 
-  const dataset = datasets.find((d) => d.id === activeId) || null;
+  const stored = (Array.isArray(datasets) ? datasets : []).find((d) => d && d.id === activeId) || null;
+  const dataset = useMemo(() => normalizeDataset(stored), [stored]);
   const proposals = getStore('proposals', []);
 
   const persist = (updated) => {
@@ -38,10 +40,10 @@ export default function Data() {
   };
 
   const newDataset = (name, fields, records = []) => {
-    const created = { id: uid(), name, fields, records, createdAt: Date.now() };
+    const created = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
     persist(created);
     setActiveId(created.id);
-    setTab(records.length ? 'records' : 'form');
+    setTab(created.records.length ? 'records' : 'form');
     return created;
   };
 
@@ -131,7 +133,7 @@ export default function Data() {
       } else {
         const XLSX = await import('xlsx');
         const rows = dataset.records.map((r) => Object.fromEntries(
-          dataset.fields.map((f) => [f.label || f.name, Array.isArray(r.values[f.name]) ? r.values[f.name].join('; ') : r.values[f.name]]),
+          dataset.fields.map((f) => [f.label || f.name, Array.isArray(rowValues(r)[f.name]) ? rowValues(r)[f.name].join('; ') : rowValues(r)[f.name]]),
         ));
         const sheet = XLSX.utils.json_to_sheet(rows);
         const workbook = XLSX.utils.book_new();
@@ -150,7 +152,7 @@ export default function Data() {
     if (!search.trim()) return dataset.records;
     const term = search.toLowerCase();
     return dataset.records.filter((r) =>
-      Object.values(r.values).some((v) => String(v ?? '').toLowerCase().includes(term)));
+      Object.values(rowValues(r)).some((v) => String(v ?? '').toLowerCase().includes(term)));
   }, [dataset, search]);
 
   const summary = useMemo(
@@ -263,12 +265,12 @@ export default function Data() {
           ))}
         </section>
 
-        {datasets.map((d) => (
+        {(Array.isArray(datasets) ? datasets : []).filter(Boolean).map((d) => (
           <section key={d.id} className="card flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <p className="truncate font-extrabold">{d.name}</p>
               <p className="muted text-[13px] font-semibold">
-                {d.records.length} records · {d.fields.length} fields
+                {d.records?.length || 0} records · {d.fields?.length || 0} fields
               </p>
             </div>
             <button className="btn-primary min-h-[42px] px-4" onClick={() => { setActiveId(d.id); setTab('entry'); }}>

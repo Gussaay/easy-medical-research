@@ -170,8 +170,9 @@ test('de-identification and k-anonymity', () => {
   };
   assert.ok(findIdentifiers(dataset).some((f) => f.field === 'patient_name'));
   const clean = deidentify(dataset, { dropFields: ['patient_name'], dobField: 'dob', referenceYear: 2026 });
-  assert.equal(clean.records[0].age_years, 6);
-  assert.ok(clean.records[0].study_id);
+  assert.equal(clean.records[0].values.age_years, 6);
+  assert.ok(clean.records[0].values.study_id);
+  assert.ok(clean.records[0].id);
   assert.equal(kAnonymity(clean, ['sex']).k, 2);
 });
 

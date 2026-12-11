@@ -99,3 +99,45 @@ test('SPSS .sav parser reads variables, value labels and compressed data', () =>
     { age: 36.5, sex: 2 },
   ]);
 });
+
+test('Messy or flat saved rows still summarise, export and de-identify', async () => {
+  const { normalizeDataset, summarize: sum, toCsv: csv } = await import('./datacollection.js');
+  const { deidentify, findIdentifiers, kAnonymity } = await import('./round2.js');
+  const messy = {
+    id: 'd1',
+    name: 'Imported',
+    fields: [{ name: 'study_id', type: 'text' }, null, { name: 'weight', type: 'number' }, { label: 'no name' }, { name: 'phone', type: 'text' }],
+    records: [
+      { study_id: 'S0001', weight: 4.2, phone: '+249 912 345 678' },
+      undefined,
+      null,
+      'stray',
+      { id: 'x', values: { study_id: 'S0002', weight: '3.9' } },
+      { values: null, study_id: 'S0003' },
+    ],
+  };
+  const clean = normalizeDataset(messy);
+  assert.equal(clean.fields.length, 3);
+  assert.equal(clean.records.length, 3);
+  assert.ok(clean.records.every((r) => r.id && r.values && typeof r.values === 'object'));
+  const summary = sum(clean.fields, clean.records);
+  assert.equal(summary.find((s) => s.field.name === 'weight').n, 2);
+  assert.ok(csv(clean.fields, clean.records).startsWith('study_id,weight,phone'));
+  // Raw flat rows work too, without normalising first.
+  assert.equal(sum(clean.fields, messy.records.filter((r) => r && typeof r === 'object')).length, 3);
+  assert.ok(findIdentifiers(clean).some((f) => f.field === 'phone'));
+  const deid = deidentify(clean, { dropFields: ['phone'] });
+  assert.deepEqual(deid.fields.map((f) => f.name), ['study_id', 'weight']);
+  assert.equal(deid.records[1].values.study_id, 'S0002');
+  assert.equal(kAnonymity(deid, ['weight']).groups, 3);
+  // De-identifying the de-identified copy again keeps one study_id column.
+  const again = deidentify(normalizeDataset(deid));
+  assert.equal(again.fields.filter((f) => f.name === 'study_id').length, 1);
+  assert.equal(sum(again.fields, again.records).length, 2);
+});
+
+test('An empty or missing dataset is safe', async () => {
+  const { normalizeDataset } = await import('./datacollection.js');
+  assert.equal(normalizeDataset(null), null);
+  assert.deepEqual(normalizeDataset({ id: 'e' }).records, []);
+});

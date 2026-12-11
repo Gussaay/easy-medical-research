@@ -176,13 +176,17 @@ export function citationContext(text, n) {
 
 // ---------------------------------------------------------------- searches
 
-const STOP = new Set('a an the of in on at to for and or with among from by during between less than more under over study studies prevalence assessment evaluation patterns factors associated its their this that these those month months year years old'.split(' '));
+const STOP = new Set('a an the of in on at to for and or with among from by during between less than more under over study studies prevalence assessment evaluation patterns factors associated its their this that these those month months year years old aged age below above upto up one two three four five six seven eight nine ten twelve eighteen twenty first second hospital hospitals centre center city state sudan khartoum omdurman bahri'.split(' '));
 
 /** A PubMed query for newer evidence on the topic of the title. */
-export function topicQuery(title, sinceYear) {
-  const words = String(title || '').replace(/[^\w\s-]/g, ' ').split(/\s+/)
-    .filter((w) => w.length > 2 && !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w));
-  const core = [...new Set(words.map((w) => w.toLowerCase()))].slice(0, 6).join(' ');
+export function topicQuery(title, sinceYear, places = []) {
+  const placeWords = new Set(places.join(' ').toLowerCase().split(/[^a-z]+/).filter(Boolean));
+  const raw = String(title || '').replace(/[^\w\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  const words = raw.filter((w, i) => w.length > 2 && !STOP.has(w.toLowerCase()) && !/\d/.test(w)
+    && !placeWords.has(w.toLowerCase())
+    // A capitalised word in the middle of a lower-case title is a place or a name, not a topic.
+    && !(i > 0 && /^[A-Z][a-z]/.test(w) && raw.filter((x) => /^[a-z]{4,}$/.test(x) && !STOP.has(x)).length >= 2));
+  const core = [...new Set(words.map((w) => w.toLowerCase()))].slice(0, 5).join(' ');
   return sinceYear ? `${core} AND ("${sinceYear}"[dp] : "3000"[dp])` : core;
 }
 
@@ -273,15 +277,128 @@ export const CHECKLISTS = {
   ],
 };
 
+/**
+ * The text a checklist may count as evidence: no contents page, no list of
+ * abbreviations, no keywords line and no reference list, since a heading or
+ * an abbreviation there says nothing about what the paper reports.
+ */
+export function bodyForChecklist(text) {
+  const keep = [];
+  let skipping = false;
+  for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    const head = line.toLowerCase().replace(/^[\d.\s]+/, '').replace(/[:.]$/, '');
+    if (/^(table of contents|contents|list of (abbreviations|acronyms|tables|figures)|abbreviations|acronyms)$/.test(head)) { skipping = true; continue; }
+    if (/^(references?|bibliography|literature cited|appendix|appendices|annex(es)?)$/.test(head)) break;
+    // Contents lines: several "Heading 26" page numbers, "Chapter (4)" runs or dotted leaders.
+    const pages = (line.match(/[A-Za-z)][^\d\n]{1,80}?\s\d{1,3}(?=\s|$)/g) || []).length;
+    const chapters = (line.match(/chapter\s*\(?\s*[\divx]+\s*\)?/gi) || []).length;
+    const toc = /\.{4,}\s*\d+\s*$/.test(line) || chapters >= 2 || (pages >= 3 && (line.match(/\b\d\.\d\b/g) || []).length >= 2)
+      || /^[\d.]*\s*[A-Za-z][\w\s,&()-]{2,80}\s\d{1,3}$/.test(line) && line.split(/\s+/).length <= 10;
+    // Abbreviation lists: "CI: confidence interval; SD: standard deviation".
+    const abbrevs = (line.match(/\b[A-Z][A-Za-z0-9-]{0,9}\s*[:=]\s*[a-z][a-z ]{2,40}[;,]/g) || []).length;
+    if (toc || abbrevs >= 3) { skipping = skipping && !line; continue; }
+    if (skipping && line && line.split(/\s+/).length > 20) skipping = false;
+    if (skipping) continue;
+    keep.push(raw.replace(/key\s*words?\s*[:：]\s*(?:[^;\n]{1,60};\s*)+[^;\n\s]+(?:\s[^;\n\s]+)?/gi, ' '));
+  }
+  return keep.join('\n');
+}
+
+// Where in the paper each STROBE item belongs, for evidence and for drafts.
+const WHERE = {
+  '1a': 'abstract', '1b': 'abstract', 2: 'introduction', 3: 'introduction',
+  4: 'methods', 5: 'methods', 6: 'methods', 7: 'methods', 8: 'methods', 9: 'methods', 10: 'methods', 11: 'methods', 12: 'methods',
+  13: 'results', 14: 'results', 15: 'results', 16: 'results', 17: 'results',
+  18: 'discussion', 19: 'discussion', 20: 'discussion', 21: 'discussion', 22: 'statement',
+};
+// Stronger evidence than a single word where a heading would otherwise count.
+const STRONG = {
+  STROBE: {
+    18: /(main|key|principal|major) (finding|result)s?|this study (found|showed|revealed|demonstrated)|our (study|results|findings) (found|showed|revealed|demonstrated|indicate)|the present study (found|showed)/i,
+    19: /limitations? (of|in) (this|the|our|the present) (study|research)|(this|our|the) study (has|had) (some |several )?limitations?|a (major |main )?limitation|(was|is) limited by|limitations? (include|were|was)/i,
+    20: /in conclusion|we conclude|(this|our|the) study (concludes|suggests|indicates)|these findings (suggest|indicate)|should be interpreted with caution/i,
+    16: /95\s?%\s?(ci|confidence)|\bci\s?[:=]?\s?\d|odds ratio|\b(a?or)\s?[=:]\s?\d|adjusted (odds|for)|p\s?[<=>]\s?0?\.\d/i,
+  },
+};
+
+const sectionOf = (sections, where) => {
+  if (where === 'abstract') return [sections.abstract, sections.front].filter(Boolean).join('\n');
+  if (where === 'introduction') return [sections.introduction, sections.problem, sections.rationale, sections.objectives].filter(Boolean).join('\n');
+  if (where === 'discussion') return [sections.discussion, sections.limitations, sections.conclusion].filter(Boolean).join('\n');
+  return sections[where] || '';
+};
+
 /** Each checklist item, marked found or not, with the words that showed it. */
-export function runChecklist(name, text) {
+export function runChecklist(name, text, split) {
   const items = CHECKLISTS[name] || CHECKLISTS.STROBE;
-  const t = String(text || '');
+  const body = bodyForChecklist(text);
+  const sections = split ? split(body) : null;
   return items.map((it) => {
-    const m = t.match(it.re);
-    const where = m ? t.slice(Math.max(0, m.index - 50), m.index + m[0].length + 70).replace(/\s+/g, ' ').trim() : '';
-    return { ...it, found: Boolean(m), where };
+    const where = name === 'STROBE' || !CHECKLISTS[name] ? WHERE[it.n] : null;
+    const scoped = sections && where && where !== 'statement' ? sectionOf(sections, where) : '';
+    const t = scoped && scoped.split(/\s+/).length > 30 ? scoped : body;
+    const re = STRONG[name]?.[it.n] || it.re;
+    const m = t.match(re);
+    const at = m ? t.slice(Math.max(0, m.index - 50), m.index + m[0].length + 70).replace(/\s+/g, ' ').trim() : '';
+    return { ...it, section: where || 'methods', found: Boolean(m), where: at };
   });
+}
+
+// A starting draft for each missing STROBE item, with [brackets] for the facts only the author knows.
+const DRAFT = {
+  '1a': 'This was a [descriptive cross-sectional] study.',
+  '1b': '[One sentence each on the objective, design, setting, participants, main results with numbers, and conclusion.]',
+  2: '[Two or three sentences on what is already known about the problem and why this study was needed.]',
+  3: 'The objective of this study was to [determine …] among [population] in [setting].',
+  4: 'This was a [descriptive cross-sectional] study conducted at [setting].',
+  5: 'The study was conducted at [setting] from [month year] to [month year]. Data were collected [how and by whom].',
+  6: 'All [infants] aged [range] who [criteria] were included. [Infants] with [conditions] were excluded.',
+  7: 'The main outcome was [outcome], defined as [definition, for example weight-for-age Z-score below −2]. Other variables were [list].',
+  8: 'Data were collected using a [structured questionnaire / data collection sheet]. Weight was measured with [instrument] and length with [instrument].',
+  9: 'To reduce [measurement / selection] bias, [what was done, for example the same calibrated scale was used and two people took each measurement].',
+  10: 'The sample size was [calculated using … / all eligible infants during the study period], giving [n] participants.',
+  11: '[Variable] was grouped as [categories / cut-offs], following [WHO 2006 growth standards].',
+  12: 'Data were analysed with [SPSS version …]. Categorical variables are shown as numbers and percentages and compared with [the chi-square test]; a p-value below 0.05 was taken as significant. [How missing data were handled.]',
+  13: 'Of [n] [infants] screened, [n] were eligible and [n] were included; [n] were excluded because [reasons].',
+  14: 'Of the [n] participants, [n] ([%]) were [male]; the mean age was [x] ([SD]) [months].',
+  15: '[The number and percentage with the main outcome.]',
+  16: '[The main estimate] was [x]% (95% CI [low] to [high]).',
+  17: '[Any subgroup or sensitivity analysis, or say that none was done.]',
+  18: 'The main finding of this study was that [key result], which answers the objective of [objective].',
+  19: 'This study has limitations. [It was conducted in one centre, so … ; the cross-sectional design cannot show cause and effect; …]',
+  20: 'These results should be interpreted with caution, given [limitations] and the findings of similar studies [refs].',
+  21: 'The findings may apply to [similar settings], but [why they may not apply elsewhere].',
+  22: 'This study received no external funding. [Or name the funder and its role.]',
+};
+
+/** A first draft of a missing item and the section it goes in. */
+export function checklistDraft(item) {
+  const section = item.section === 'statement' ? 'statement' : item.section || 'methods';
+  return { section, text: DRAFT[item.n] || `[${item.en}.]` };
+}
+
+/** The prompt that drafts the missing items from the paper's own facts. */
+export function checklistPrompt(name, missing, text) {
+  return `You help a medical author complete the ${name} reporting checklist for the paper below.
+For each missing item, write the sentence or short paragraph that should be added to the paper, using ONLY facts in the paper.
+Where a fact is not in the paper, put a short placeholder in [square brackets] for the author. Do not invent numbers, dates, names or references.
+Reply with JSON only, as {"items":[{"n":"item number","text":"the sentence(s) to add"}]}.
+
+Missing items:
+${missing.map((i) => `${i.n}. ${i.en} (goes in: ${i.section})`).join('\n')}
+
+Paper:
+${String(text || '').slice(0, 24000)}`;
+}
+
+/** The JSON object in a model's reply, or null. */
+export function parseJsonReply(reply) {
+  const t = String(reply || '').replace(/```(?:json)?/gi, '');
+  const start = t.indexOf('{');
+  const end = t.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(t.slice(start, end + 1)); } catch { return null; }
 }
 
 /** Which checklist fits a design guideline name such as "STROBE" or "COREQ / SRQR". */

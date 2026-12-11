@@ -122,3 +122,18 @@ export function aiLikeness(text) {
   if (mean > 26) { score += 10; reasons.push(`Sentences average ${Math.round(mean)} words — long and uniform reads generated.`); }
   return { score: Math.max(0, Math.min(100, Math.round(score))), reasons, hits };
 }
+
+/** The sentence of the paper that holds a matched passage (passages come back as lower-case words). */
+export function locatePassage(text, passage) {
+  const want = wordsOf(passage);
+  if (want.length < 4) return '';
+  const head = want.slice(0, 8).join(' ');
+  const parts = String(text || '').split(/(?<=[.!?])\s+|\n+/);
+  const hit = parts.find((p) => wordsOf(p).join(' ').includes(head));
+  if (hit) return hit.trim();
+  // A run that starts at the end of one sentence and goes on into the next.
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    if (wordsOf(`${parts[i]} ${parts[i + 1]}`).join(' ').includes(head)) return parts[i].trim();
+  }
+  return '';
+}

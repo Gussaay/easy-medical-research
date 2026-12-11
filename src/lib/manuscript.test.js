@@ -147,7 +147,7 @@ test('a thesis cover: skips the council line and names the design', () => {
   assert.match(a.facts.title, /^Prevalence of Failure to Thrive among Infants less than 6 Months in Mygoma Orphanage Center/);
   assert.equal(a.design.id, 'cross-sectional');
   assert.equal(a.design.guideline, 'STROBE');
-  assert.equal(a.v, 2);
+  assert.equal(a.v, 4);
   assert.match(analyseManuscript(THESIS.replace('\nin Mygoma', '\nIn Mygoma')).facts.title, /Months In Mygoma Orphanage/);
   // one-line cover, no file name
   const one = THESIS.replace('Months\nin Mygoma', 'Months in Mygoma');
@@ -171,4 +171,13 @@ test('reviewer report splits into its parts', () => {
   assert.deepEqual(s[2].items, ['Clear aim', 'Good setting']);
   const old = reportSections('1. **Summary**\nIt asks.\n2. **Problems**\n- one\n- two');
   assert.equal(old.length, 2);
+});
+
+test('Thesis chapter headings split into sections', async () => {
+  const { splitSections: ss } = await import('./manuscript.js');
+  const s = ss('Chapter (1) Introduction\nWhy it matters.\nChapter (3) MATERIALS AND METHODS\nHow it was done.\nChapter (4) Result\nWhat was found.\nChapter (5) Discussion and recommendation\nWhat it means.\nREFERENCES\n1. A.');
+  assert.equal(s.introduction, 'Why it matters.');
+  assert.equal(s.methods, 'How it was done.');
+  assert.equal(s.results, 'What was found.');
+  assert.equal(s.discussion, 'What it means.');
 });

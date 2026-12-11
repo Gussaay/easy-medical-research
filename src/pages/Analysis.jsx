@@ -12,7 +12,7 @@ import {
 } from '../lib/stats.js';
 import { CLEAN_OPS, auditData, cleanData, suggestPlan } from '../lib/quality.js';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
-import { summarize } from '../lib/datacollection.js';
+import { normalizeDataset, summarize } from '../lib/datacollection.js';
 import { setStore, useStore } from '../lib/store.js';
 import { csvFileName, datasetCsv, jmvSupported, rCodeFor } from '../lib/rcode.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -83,7 +83,9 @@ export default function Analysis() {
   const [result, setResult] = useState(null);
   const [diag, setDiag] = useState({ tp: '', fp: '', fn: '', tn: '' });
 
-  const dataset = datasets.find((d) => d.id === activeId) || datasets[0] || null;
+  const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
+  const storedSet = list.find((d) => d.id === activeId) || list[0] || null;
+  const dataset = useMemo(() => normalizeDataset(storedSet), [storedSet]);
   const numericFields = dataset?.fields.filter((f) => f.type === 'number' || f.type === 'scale') || [];
   const catFields = dataset?.fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type)) || [];
 
@@ -257,7 +259,7 @@ export default function Analysis() {
 
       {datasets.length > 1 && (
         <select className="input" value={dataset.id} onChange={(e) => setActiveId(e.target.value)}>
-          {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.records.length})</option>)}
+          {list.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.records?.length || 0})</option>)}
         </select>
       )}
 
