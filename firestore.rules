@@ -6,8 +6,10 @@ rules_version = '2';
 // - Admins can see profiles and change roles (up to supervisor) and pause accounts.
 // - Only a super user makes admins, edits the permission table, or deletes a profile.
 // - Admins never see anyone's AI keys, projects or library.
-// The first super user is set once by hand in the Firebase console
-// (users > your account > role = "super_user").
+// The first super user: while no owner is recorded (config/owner), the first
+// signed-in person who presses "Make me the owner" in Settings becomes the
+// super user. That writes config/owner and their own role together, once.
+// After that no one can claim it again; only a super user can change it.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -18,6 +20,12 @@ service cloud.firestore {
     function myRole() { return hasProfile() ? meDoc().data.get('role', 'user') : 'none'; }
     function active() { return hasProfile() && meDoc().data.get('status', 'active') == 'active'; }
     function isSuper() { return myRole() == 'super_user'; }
+    function ownerPath() { return /databases/$(database)/documents/config/owner; }
+    // True only inside the one write that records the first owner.
+    function claimingOwner() {
+      return signedIn() && !exists(ownerPath())
+        && getAfter(ownerPath()).data.uid == request.auth.uid;
+    }
     function isAdmin() { return isSuper() || (myRole() == 'admin' && active()); }
 
     function validRole(r) { return r in ['super_user', 'admin', 'supervisor', 'user']; }
@@ -40,6 +48,9 @@ service cloud.firestore {
       allow update: if profileKeysOk(request.resource.data) && (
         (isMe(uid)
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt']))
+        || (isMe(uid) && claimingOwner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role == 'super_user')
         || (isAdmin() && !isMe(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status'])
           && validRole(request.resource.data.role)
@@ -70,6 +81,14 @@ service cloud.firestore {
     match /config/{doc} {
       allow read: if signedIn();
       allow write: if isSuper();
+    }
+
+    // The first owner, recorded once, together with their own role change.
+    match /config/owner {
+      allow create: if hasProfile() && active()
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_user';
     }
 
     // Everything else is closed.

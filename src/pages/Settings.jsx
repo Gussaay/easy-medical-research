@@ -117,6 +117,12 @@ function AccountCard({ L }) {
   const arabic = L('en', 'ar') === 'ar';
   useEffect(() => { if (account) import('../lib/cloud.js').then((m) => m.startCloud()); }, [account?.uid]);
   const perms = permissionsFor(account, permTable);
+  // No owner yet: the first person signed in can make themselves the super user.
+  const [noOwner, setNoOwner] = useState(false);
+  useEffect(() => {
+    if (!account?.uid || account.role === 'super_user') { setNoOwner(false); return; }
+    import('../lib/cloud.js').then((m) => m.ownerExists()).then((x) => setNoOwner(x === false));
+  }, [account?.uid, account?.role]);
 
   const run = async (what, fn) => {
     setBusy(what); setError('');
@@ -165,6 +171,14 @@ function AccountCard({ L }) {
         </button>
       </div>
       <p className="muted text-[12px]">{L('Signing out also removes your AI keys from this device. They stay in your account.', 'تسجيل الخروج يحذف مفاتيحك من هذا الجهاز، وتبقى في حسابك.')}</p>
+      {noOwner && (
+        <div className="space-y-2 rounded-2xl border border-line p-3">
+          <p className="text-sm leading-relaxed">{L('This app has no owner yet. The owner is the super user, who runs the admin page.', 'لا مالك لهذا التطبيق بعد. المالك هو المشرف العام الذي يدير صفحة الإدارة.')}</p>
+          <button type="button" className="btn-primary w-full justify-center" disabled={Boolean(busy)} onClick={() => run('own', async () => { await (await import('../lib/cloud.js')).claimOwner(); setNoOwner(false); })}>
+            <ShieldCheck size={18} aria-hidden="true" /> {busy === 'own' ? L('Saving…', 'جارٍ الحفظ…') : L('Make me the owner', 'اجعلني المالك')}
+          </button>
+        </div>
+      )}
       {perms.viewAdmin && (
         <Link to="/admin" className="btn-primary w-full justify-center"><ShieldCheck size={18} aria-hidden="true" /> {L('Open admin', 'افتح الإدارة')}</Link>
       )}

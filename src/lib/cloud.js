@@ -305,6 +305,24 @@ export async function deleteCloudCopy() {
 
 // ---------- admin ----------
 
+/** Whether the app has an owner yet (config/owner). null = could not tell. */
+export async function ownerExists() {
+  const { F, db } = await fb();
+  try { return (await F.getDoc(F.doc(db, 'config', 'owner'))).exists(); } catch { return null; }
+}
+
+/** The first signed-in person becomes the owner and super user, once. */
+export async function claimOwner() {
+  const { F, db, auth } = await fb();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in first.');
+  const batch = F.writeBatch(db);
+  batch.set(F.doc(db, 'config', 'owner'), { uid: user.uid, email: user.email || '', at: F.serverTimestamp() });
+  batch.update(F.doc(db, 'users', user.uid), { role: 'super_user' });
+  try { await batch.commit(); } catch (e) { throw new Error(cloudMessage(e)); }
+  setStore('account', { ...getStore('account', {}), role: 'super_user' });
+}
+
 export async function listUsers() {
   const { F, db } = await fb();
   const snap = await F.getDocs(F.collection(db, 'users'));
