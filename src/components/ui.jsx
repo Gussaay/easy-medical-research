@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { moduleForPath } from '../lib/modules.js';
+import { pathwayForPath } from '../lib/pathways.js';
 import { AlertTriangle, BookMarked, Check, ChevronLeft, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
 import { formatReference } from '../lib/citations.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
@@ -12,11 +13,15 @@ export function Page({ title, subtitle, back, action, children }) {
   const location = useLocation();
   const [settings] = useStore('settings', {});
   // Every tool page leads back to the module it was opened from (or Home).
-  const home = moduleForPath(location.pathname, location.search);
-  const target = back ?? (location.pathname === '/' ? null : home ? `/module/${home.id}` : '/');
-  const backLabel = home
-    ? (settings.lang === 'ar' ? `رجوع إلى ${home.ar}` : `Back to ${home.title}`)
-    : (settings.lang === 'ar' ? 'رجوع' : 'Back');
+  // A tool opened from a guided pathway leads back to that guide instead.
+  const guide = back ? null : pathwayForPath(location.pathname, location.search);
+  const home = guide ? null : moduleForPath(location.pathname, location.search);
+  const target = back ?? (location.pathname === '/' ? null : guide ? `/path/${guide.id}` : home ? `/module/${home.id}` : '/');
+  const backLabel = guide
+    ? (settings.lang === 'ar' ? 'رجوع إلى المرشد' : 'Back to your guide')
+    : home
+      ? (settings.lang === 'ar' ? `رجوع إلى ${home.ar}` : `Back to ${home.title}`)
+      : (settings.lang === 'ar' ? 'رجوع' : 'Back');
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
       <header className="pt-safe sticky top-0 z-20 border-b border-line/70 bg-paper/95 backdrop-blur">
@@ -32,9 +37,11 @@ export function Page({ title, subtitle, back, action, children }) {
             </button>
           )}
           <div className="min-w-0 flex-1">
-            {home && !back && (
+            {(guide || home) && !back && (
               <p className="truncate text-[12px] font-medium leading-4 text-brand-800">
-                {settings.lang === 'ar' ? home.ar : home.title}
+                {guide
+                  ? (settings.lang === 'ar' ? guide.ar : guide.title)
+                  : (settings.lang === 'ar' ? home.ar : home.title)}
               </p>
             )}
             <h1 className="truncate text-[19px] font-semibold leading-[30px]">{title}</h1>

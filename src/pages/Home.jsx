@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import {
-  BellRing, BookOpenCheck, ChevronRight, FolderPlus, Languages, Loader2, Mic, Moon, Settings,
+  ArrowRight, BellRing, BookOpenCheck, ChevronRight, FolderPlus, Languages, Loader2, Mic, Moon, Settings,
   Sparkles, Sun, SunMoon,
 } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
@@ -11,6 +11,7 @@ import { hasKey } from '../lib/ai.js';
 import { searchPubMed, searchSemanticScholar } from '../lib/sources.js';
 import { PaperCard } from '../components/ui.jsx';
 import { MODULES } from '../lib/modules.js';
+import { PATHWAYS, routeFor } from '../lib/pathways.js';
 
 export default function Home() {
   const sharedText = new URLSearchParams(window.location.search).get('text')
@@ -20,6 +21,7 @@ export default function Home() {
   const [listening, setListening] = useState(false);
   const [library, setLibrary] = useStore('library', []);
   const [watches, setWatches] = useStore('watches', []);
+  const [progress] = useStore('pathways', {});
   const [fresh, setFresh] = useState([]);
   const [checking, setChecking] = useState(false);
 
@@ -75,6 +77,7 @@ export default function Home() {
   };
 
   useEffect(() => {
+    try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ }
     const current = getStore('watches', []);
     const stale = current.some((w) => Date.now() - (w.lastChecked || 0) > 20 * 3600 * 1000);
     if (stale) checkWatches();
@@ -146,10 +149,48 @@ export default function Home() {
           </Link>
         )}
 
+        <section aria-labelledby="paths-title" className="space-y-3">
+          <div>
+            <h2 id="paths-title" className="text-[19px] font-semibold leading-[30px]">
+              {L('Where are you with your research?', 'أين وصلت في بحثك؟')}
+            </h2>
+            <p className="muted text-[14px] leading-[22px]">
+              {L('Pick a pathway and the guide walks you through it.', 'اختر مسارًا وسيرشدك المرشد خطوة بخطوة.')}
+            </p>
+          </div>
+          <div className="space-y-3">
+            {PATHWAYS.map((p) => {
+              const Icon = p.icon;
+              const saved = progress[p.id];
+              const route = saved?.start ? routeFor(p, saved.start) : [];
+              const at = saved?.index ?? 0;
+              const status = !route.length
+                ? L('Start', 'ابدأ')
+                : at >= route.length
+                  ? L('Finished · review', 'اكتمل · راجِع')
+                  : L(`Continue · step ${at + 1} of ${route.length}`, `تابع · الخطوة ${at + 1} من ${route.length}`);
+              return (
+                <Link key={p.id} to={`/path/${p.id}`} className={`mod-${p.tone} mod-tile !min-h-0 !flex-row items-center !gap-4`}>
+                  <span className="mod-solid grid h-14 w-14 shrink-0 place-items-center rounded-[16px]">
+                    <Icon size={28} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[17px] font-semibold leading-7">{L(p.title, p.ar)}</span>
+                    <span className="muted block text-[13px] leading-5">{L(p.tag, p.tagAr)}</span>
+                    <span className="mod-ink mt-1 inline-flex items-center gap-1 text-[14px] font-semibold leading-5">
+                      {status} <ArrowRight size={15} className="flip-rtl" aria-hidden="true" />
+                    </span>
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
         <section aria-labelledby="modules-title" className="space-y-3">
           <div>
             <h2 id="modules-title" className="text-[19px] font-semibold leading-[30px]">
-              {L('Your research, step by step', 'بحثك خطوة بخطوة')}
+              {L('All tools by module', 'كل الأدوات حسب الوحدة')}
             </h2>
             <p className="muted text-[14px] leading-[22px]">
               {L('Six modules, from the first idea to the published paper.', 'ست وحدات، من الفكرة الأولى إلى الورقة المنشورة.')}
@@ -194,14 +235,6 @@ export default function Home() {
           </Link>
         </section>
 
-        <Link to="/wizard" className="flex items-center gap-3 rounded-[20px] border border-dashed border-line-strong p-4 transition-colors duration-quick hover:border-brand-800/50 hover:bg-surface-wash">
-          <Sparkles size={22} className="shrink-0 text-ochre" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold leading-6">{L('Not sure where to begin?', 'لا تعرف من أين تبدأ؟')}</span>
-            <span className="muted block text-[13px] leading-5">{L('Answer two questions and we take you to the right tool.', 'أجب عن سؤالين ونأخذك إلى الأداة المناسبة.')}</span>
-          </span>
-          <ChevronRight size={20} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-        </Link>
 
         {watches.length > 0 && (
           <section className="card space-y-3">

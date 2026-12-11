@@ -30,6 +30,7 @@ const Gallery = lazy(() => import('./pages/Gallery.jsx'));
 const Council = lazy(() => import('./pages/Council.jsx'));
 const Portfolio = lazy(() => import('./pages/Portfolio.jsx'));
 const Module = lazy(() => import('./pages/Module.jsx'));
+const Pathway = lazy(() => import('./pages/Pathway.jsx'));
 
 const ITEMS = [
   { to: '/', icon: HomeIcon, label: 'Home', ar: 'الرئيسية', end: true },
@@ -127,6 +128,7 @@ export default function App() {
         <Route path="/council" element={<Council />} />
         <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/module/:id" element={<Module />} />
+        <Route path="/path/:id" element={<Pathway />} />
         <Route path="*" element={<Home />} />
       </Routes>
       </Suspense>

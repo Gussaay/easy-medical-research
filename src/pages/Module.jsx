@@ -13,7 +13,7 @@ export default function Module() {
 
   useEffect(() => {
     if (mod) {
-      try { sessionStorage.setItem('era:module', mod.id); } catch { /* storage blocked */ }
+      try { sessionStorage.setItem('era:module', mod.id); sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ }
     }
   }, [mod]);
 
