@@ -5,7 +5,7 @@
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import XLSX from 'xlsx';
-import { parseDiscontinued } from '../src/lib/scopusParse.js';
+import { fileMonth, markListed, parseDiscontinued } from '../src/lib/scopusParse.js';
 
 const PAGE = 'https://www.elsevier.com/products/scopus/content/content-policy-and-selection';
 const OUT = 'public/data/scopus-discontinued.json';
@@ -37,16 +37,30 @@ const result = parseDiscontinued(sheets);
 console.log('Sheet used:', result.sheet, '| columns:', JSON.stringify(result.columns), '| titles:', result.items.length);
 if (result.items.length < 50) throw new Error('Too few titles found; the file layout may have changed');
 
+const file = link.split('/').pop();
+const old = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : null;
+// The first time, the older list can come from a link given by hand
+// (PREV_URL), so this month's new titles are known from the start.
+let older = old?.items || null;
+if (!older && process.env.PREV_URL) {
+  const prev = XLSX.read(Buffer.from(await (await fetch(process.env.PREV_URL, { headers: UA })).arrayBuffer()), { type: 'buffer' });
+  older = parseDiscontinued(prev.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json(prev.Sheets[name], { header: 1, raw: false, defval: '' }) }))).items;
+  console.log('Older list:', older.length, 'titles');
+}
+const month = fileMonth(file);
+const items = markListed(result.items, older, month);
+console.log('New this month:', items.filter((x) => x[7] === month).map((x) => x[0]).join(' | '));
 const data = {
   source: 'Elsevier, Scopus content policy and selection: list of discontinued titles',
   page: PAGE,
-  file: link.split('/').pop(),
+  file,
+  month,
   checked: new Date().toISOString().slice(0, 10),
   count: result.items.length,
-  // [title, print ISSN, e-ISSN, publisher, when discontinued, reason]
-  items: result.items,
+  // [title, print ISSN, e-ISSN, publisher, last year in Scopus, change (when not a plain
+  //  discontinuation), last volume and issue in Scopus, month first seen on the list]
+  items,
 };
-const old = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : null;
 if (old && old.file === data.file && JSON.stringify(old.items) === JSON.stringify(data.items)) {
   console.log('No change since', old.checked);
 } else {

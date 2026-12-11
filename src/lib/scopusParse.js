@@ -23,11 +23,38 @@ function columnsOf(cells) {
   const title = find(/title/i, /former|other|issn|related/i);
   const eissn = find(/e-?\s?issn|electronic/i);
   const issn = cells.findIndex((c, i) => i !== eissn && /issn/i.test(c) && !/e-?\s?issn|electronic/i.test(c));
-  const when = cells.findIndex((c, i) => i !== title && /discontinu|date|year|removed|inactive|cover/i.test(c));
-  return { title, issn, eissn, publisher: find(/publisher/i), when, reason: find(/reason/i) };
+  const year = cells.findIndex((c) => /^year$/i.test(c));
+  const when = year >= 0 ? year : cells.findIndex((c, i) => i !== title && /discontinu|date|year|removed|cover/i.test(c));
+  return {
+    title, issn, eissn, publisher: find(/publisher/i), when,
+    change: find(/indexation change|reason|status/i), volume: find(/^volume$/i), issue: find(/^issue$/i),
+  };
 }
 
-/** sheets: [{name, rows: string[][]}] → {sheet, columns, items: [title, issn, eissn, publisher, when, reason][]} */
+/** "ext_list_Nov_2026.xlsx" → "2026-11"; '' when the name has no month. */
+export function fileMonth(name) {
+  const m = String(name || '').toLowerCase().match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[_\s.-]*((?:19|20)\d{2})/);
+  if (!m) return '';
+  const n = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1]) + 1;
+  return `${m[2]}-${String(n).padStart(2, '0')}`;
+}
+
+/**
+ * Marks the titles that are new on this month's list: each item's eighth
+ * field is the month it was first seen. Titles already on the older list
+ * keep the month they had ('' when unknown).
+ */
+export function markListed(items, older, month) {
+  const key = (x) => `${String(x[0]).toLowerCase()}|${x[1]}|${x[2]}`;
+  const before = new Map((older || []).map((x) => [key(x), x[7] || '']));
+  return items.map((x) => {
+    const row = x.slice(0, 7);
+    row[7] = before.has(key(x)) ? before.get(key(x)) : (older ? month : '');
+    return row;
+  });
+}
+
+/** sheets: [{name, rows: string[][]}] → {sheet, columns, items: [title, issn, eissn, publisher, last year covered, change, last volume and issue][]} */
 export function parseDiscontinued(sheets) {
   const ranked = [...sheets].sort((a, b) => (/discontinu/i.test(b.name) ? 1 : 0) - (/discontinu/i.test(a.name) ? 1 : 0));
   for (const sheet of ranked) {
@@ -43,8 +70,13 @@ export function parseDiscontinued(sheets) {
     for (const row of sheet.rows.slice(h + 1)) {
       const title = at(row, col.title);
       if (!title) continue;
+      const vol = at(row, col.volume);
+      const iss = at(row, col.issue);
+      const last = [vol && `vol. ${vol}`, iss && `issue ${iss}`].filter(Boolean).join(', ');
+      const change = at(row, col.change);
       const item = [title.slice(0, 300), normIssn(at(row, col.issn)), normIssn(at(row, col.eissn)),
-        at(row, col.publisher).slice(0, 200), at(row, col.when).slice(0, 60), at(row, col.reason).slice(0, 200)];
+        at(row, col.publisher).slice(0, 200), at(row, col.when).slice(0, 60),
+        /^discontinuation$/i.test(change) ? '' : change.slice(0, 120), last.slice(0, 60)];
       const key = `${item[0].toLowerCase()}|${item[1]}|${item[2]}`;
       if (seen.has(key)) continue;
       seen.add(key);

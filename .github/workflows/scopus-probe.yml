@@ -14,7 +14,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: PROBE=1 node scripts/scopus-discontinued.mjs 2>&1 | tee probe.txt
+      - run: PROBE= PREV_URL="https://downloads.ctfassets.net/o78em1y1w4i4/7xtaTxNiNcWRTeZkV86eNy/a88a2798510dc7f7888e80dc03ec0779/ext_list_Oct_2026.xlsx" node scripts/scopus-discontinued.mjs 2>&1 | tee probe.txt
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898+github-actions[bot]@users.noreply.github.com"
