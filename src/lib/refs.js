@@ -73,6 +73,19 @@ export function captureReferences(projectId, refs) {
   return items.length;
 }
 
+const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0] || '');
+
+/** Where a verified reference was confirmed, when it was not Crossref's own match. */
+export function verifiedNote(ref) {
+  if (ref.state !== 'verified') return null;
+  if (ref.source === 'you') return { en: 'You checked this one yourself.', ar: 'فحصته بنفسك.' };
+  if (ref.source === 'link') return { en: 'Its own link opens, so the document is real.', ar: 'رابطه يفتح، فالوثيقة حقيقية.' };
+  if (ref.source === 'archive') return { en: `Its own link is kept in the web archive${ref.archivedYear ? ` (${ref.archivedYear})` : ''}, so the document is real.`, ar: `رابطه محفوظ في أرشيف الويب${ref.archivedYear ? ` (${ref.archivedYear})` : ''}، فالوثيقة حقيقية.` };
+  const idx = ref.index || ref.record?.index;
+  if (idx && idx !== 'Crossref') return { en: ref.note || `Found in ${idx}.`, ar: `وُجد في ${idx}.` };
+  return null;
+}
+
 const fieldLine = (f) => (f.result === 'not-in-draft' ? `${f.name} missing (published: ${f.index})` : `${f.name}: ${f.draft} → ${f.index}`);
 
 /**
@@ -101,7 +114,9 @@ export function refSuggestion(ref) {
     case 'mismatch':
       if (rec?.titleMatched) {
         return {
-          tone: 'bad', en: 'The details differ from the published paper. Use the published version.', ar: 'التفاصيل تختلف عن الورقة المنشورة. استخدم النسخة المنشورة.',
+          tone: 'bad',
+          en: `The details differ from the published paper${ref.confirmedBy ? `, and ${ref.confirmedBy} gives the same published details as ${rec.index || 'Crossref'}` : ''}. Use the published version.`,
+          ar: `التفاصيل تختلف عن الورقة المنشورة${ref.confirmedBy ? `، و${ref.confirmedBy} يعطي التفاصيل نفسها` : ''}. استخدم النسخة المنشورة.`,
           lines, corrected, action: 'use',
         };
       }
@@ -111,15 +126,19 @@ export function refSuggestion(ref) {
         ar: `أقرب ورقة منشورة ورقة أخرى${rec?.title ? `: "${rec.title}"` : ''}. قد يكون العنوان مكتوبًا بخطأ، أو هي ورقة مختلفة. أضف الـDOI أو ابحث عنها.`,
         lines, action: 'search',
       };
-    case 'no-index-record':
+    case 'no-index-record': {
+      const where = list(ref.searched?.filter((n) => n !== 'its link').length ? ref.searched.filter((n) => n !== 'its link') : ['Crossref']);
+      const quiet = (ref.unanswered || []).filter((n) => n !== 'its link');
+      const triedLink = (ref.searched || []).includes('its link');
       return {
         tone: 'bad',
-        en: 'Not found in Crossref. It may be a book, report, thesis or website. Check the spelling, add the DOI if it has one, and for a website add the date you opened it.',
-        ar: 'غير موجود في Crossref. قد يكون كتابًا أو تقريرًا أو رسالة أو موقعًا. راجع الإملاء، وأضف الـDOI إن وُجد، وللموقع أضف تاريخ الاطلاع.',
-        lines: [], action: 'search',
+        en: `Not found in ${where}.${quiet.length ? ` ${list(quiet)} did not answer, so I'll try again in the background.` : ''}${triedLink ? ' Its link could not be confirmed from here.' : ''} If you have opened it yourself, mark it as checked. Otherwise check the spelling, add the DOI if it has one, and for a website add the date you opened it.`,
+        ar: `غير موجود في ${where}.${quiet.length ? ` لم يردّ ${list(quiet)}، فسأعيد المحاولة في الخلفية.` : ''}${triedLink ? ' تعذّر التأكد من رابطه من هنا.' : ''} إن فتحته بنفسك فعلّمه كمفحوص. وإلا فراجع الإملاء، وأضف الـDOI إن وُجد، وللموقع أضف تاريخ الاطلاع.`,
+        lines: [], action: 'search', mark: true,
       };
+    }
     case 'could-not-check':
-      return { tone: 'muted', en: 'Crossref did not answer for this one. Check it again.', ar: 'لم يردّ Crossref على هذا المرجع. افحصه مجددًا.', lines: [], action: 'recheck' };
+      return { tone: 'muted', en: 'The search services did not answer for this one. I keep trying again in the background.', ar: 'لم تردّ خدمات البحث على هذا المرجع. أعيد المحاولة في الخلفية.', lines: [], action: 'recheck', mark: true };
     default:
       return { tone: 'muted', en: 'Not checked yet.', ar: 'لم يُفحص بعد.', lines: [], action: 'recheck' };
   }

@@ -11,9 +11,9 @@ import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manu
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
-import { captureReferences, PAPER_TAG, refSuggestion } from '../lib/refs.js';
+import { captureReferences, PAPER_TAG, refSuggestion, verifiedNote } from '../lib/refs.js';
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
-import { parseReferenceList, verifyReference } from '../lib/verifier.js';
+import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
@@ -152,9 +152,12 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     state: r.state,
     record: r.record ? {
       title: r.record.title, authors: (r.record.authors || []).slice(0, 7), journal: r.record.journal, year: r.record.year,
-      volume: r.record.volume, issue: r.record.issue, pages: r.record.pages, doi: r.record.doi, titleMatched: Boolean(r.record.titleMatched),
+      volume: r.record.volume, issue: r.record.issue, pages: r.record.pages, doi: r.record.doi, titleMatched: Boolean(r.record.titleMatched), index: r.record.index || '',
     } : null,
     fields: (r.fields || []).filter((f) => f.result !== 'match'),
+    index: r.index || '', searched: r.searched || [], unanswered: r.unanswered || [], v: r.v || 1,
+    ...(r.source ? { source: r.source } : {}), ...(r.link ? { link: r.link } : {}), ...(r.archivedYear ? { archivedYear: r.archivedYear } : {}),
+    ...(r.note ? { note: r.note } : {}), ...(r.confirmedBy ? { confirmedBy: r.confirmedBy } : {}),
   });
 
   const noText = () => new Error(L('The text of your paper is not on this device. Upload it again.', 'نص ورقتك غير موجود على هذا الجهاز. ارفعه مجددًا.'));
@@ -271,6 +274,34 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     updateProject(project.id, { manuscript: { ...now, analysis: { ...now.analysis, references: list }, checks: checksNow } });
   };
 
+  /**
+   * References that no service answered for are asked again in the background,
+   * after a pause, up to three more rounds, so a busy moment does not leave them unchecked.
+   */
+  const alive = useRef(true);
+  const bgRunning = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  const retryUnanswered = async (first = []) => {
+    if (bgRunning.current) return;
+    bgRunning.current = true;
+    try {
+      let todo = first;
+      for (const gap of [0, 4000, 15000, 45000]) {
+        if (!alive.current) return;
+        if (!todo.length) todo = (latestMs().checks || []).map((c, i) => (c?.state === 'could-not-check' ? i : -1)).filter((i) => i >= 0);
+        if (!todo.length) return;
+        if (gap) await pause(gap);
+        for (let k = 0; k < todo.length; k += 1) {
+          if (!alive.current) return;
+          setChecking(L(`${k + 1} / ${todo.length} again`, `${k + 1} / ${todo.length} مجددًا`));
+          await checkOne(todo[k], undefined, true);
+        }
+        todo = [];
+      }
+    } finally { bgRunning.current = false; if (alive.current) setChecking(''); }
+  };
+
   const checkAll = async () => {
     setError('');
     const out = [];
@@ -281,17 +312,34 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     }
     setChecking('');
     updateProject(project.id, { manuscript: { ...latestMs(), checks: out } });
+    retryUnanswered();
   };
 
-  const checkOne = async (i, entry) => {
-    setRechecking(i);
+  // Checks made with the older, Crossref-only method are run again with every source, once, in the background.
+  const staleKey = (checks || []).map((c) => `${c?.state}:${c?.v || 1}`).join(',');
+  useEffect(() => {
+    const list = checks || [];
+    const stale = list.map((c, i) => (c && (c.state === 'could-not-check' || (c.state !== 'verified' && (c.v || 1) < VERIFIER_VERSION)) ? i : -1)).filter((i) => i >= 0);
+    if (stale.length && !checking) retryUnanswered(stale);
+  }, [project.id, staleKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** He opened the document himself: it counts as checked, marked as his own check. */
+  const markChecked = (i) => {
+    const now = latestMs();
+    const list = [...(now.checks || a.references.map(() => ({})))];
+    list[i] = { ...(list[i] || {}), state: 'verified', fields: [], source: 'you', v: VERIFIER_VERSION };
+    updateProject(project.id, { manuscript: { ...now, checks: list } });
+  };
+
+  const checkOne = async (i, entry, quiet = false) => {
+    if (!quiet) setRechecking(i);
     try {
       const r = await verifyReference(entry || a.references[i]);
       const now = latestMs();
       const list = [...(now.checks || a.references.map(() => ({})))];
       list[i] = keepRecord(r);
       updateProject(project.id, { manuscript: { ...now, checks: list } });
-    } finally { setRechecking(null); }
+    } finally { if (!quiet) setRechecking(null); }
   };
 
   /** His own wording of one reference: into the paper as a tracked change, then checked again. */
@@ -366,10 +414,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       ? L(`${done.length} references now use the published details, as tracked changes. ${missed} could not be found in your text, so edit those one by one.`, `${done.length} مراجع تستخدم الآن التفاصيل المنشورة. تعذّر العثور على ${missed} في نصك، فعدّلها واحدًا واحدًا.`)
       : L(`All ${done.length} now use the published details, as tracked changes.`, `كلها (${done.length}) تستخدم الآن التفاصيل المنشورة كتعديلات متتبَّعة.`));
   };
-  const recheckUnclear = async () => {
-    for (let k = 0; k < unclear.length; k += 1) { setChecking(`${k + 1} / ${unclear.length}`); await checkOne(unclear[k].idx); }
-    setChecking('');
-  };
+  const recheckUnclear = () => retryUnanswered(unclear.map((x) => x.idx));
   const shownRefs = refFilter === 'problems' ? problems
     : refFilter ? refs.filter((r) => r.state === refFilter)
       : [...problems, ...refs.filter((r) => !problems.includes(r))];
@@ -619,6 +664,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
                     ? <CheckCircle2 size={16} className="shrink-0 text-emerald-700" aria-label={L(st[1], st[2])} />
                     : <span className={`shrink-0 text-[12px] font-semibold ${st[3]}`}>{L(st[1], st[2])}</span>)}
                 </p>
+                {verifiedNote(r) && <p className="muted ms-8 text-[12px]">{L(verifiedNote(r).en, verifiedNote(r).ar)}</p>}
                 {editing?.idx === idx ? (
                   <div className="ms-8 space-y-2">
                     <textarea dir="auto" className="input min-h-[110px] text-[13px] leading-5" value={editing.text}
@@ -672,6 +718,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
                       <button type="button" onClick={() => setEditing({ idx, text: r.raw })} className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
                         <Pencil size={14} aria-hidden="true" /> {L('Edit', 'عدّل')}
                       </button>
+                      {tip.mark && (
+                        <button type="button" onClick={() => markChecked(idx)} className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
+                          <CheckCircle2 size={14} aria-hidden="true" /> {L('I opened it, it is right', 'فتحته، وهو صحيح')}
+                        </button>
+                      )}
                       <button type="button" disabled={rechecking !== null || Boolean(checking)} onClick={() => checkOne(idx)} className="btn-ghost inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
                         {rechecking === idx ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} {L('Check again', 'افحص مجددًا')}
                       </button>

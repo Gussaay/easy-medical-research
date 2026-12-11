@@ -45,6 +45,19 @@ export function extractFields(raw) {
 
 const normalise = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+/** "829-34" and "829–834" are the same pages. */
+export function samePages(a, b) {
+  const span = (p) => {
+    const m = String(p || '').match(/([a-z]?)(\d+)\s*[-–—]\s*[a-z]?(\d+)/i);
+    if (!m) return normalise(p);
+    const start = m[2];
+    let end = m[3];
+    if (end.length < start.length) end = start.slice(0, start.length - end.length) + end;
+    return `${m[1].toLowerCase()}${Number(start)}-${Number(end)}`;
+  };
+  return span(a) === span(b);
+}
+
 /** Field-by-field comparison. Returns one of the five states. */
 export function compareReference(entry, record) {
   if (!record) return { state: 'no-index-record', fields: [] };
@@ -60,7 +73,7 @@ export function compareReference(entry, record) {
   };
   check('Year', entry.year, record.year, entry.year === record.year);
   check('Pages', entry.pages, record.pages,
-    normalise(entry.pages) === normalise(record.pages));
+    samePages(entry.pages, record.pages));
   if (entry.titleGuess && record.title) {
     check('Title', entry.titleGuess, record.title,
       normalise(record.title).includes(normalise(entry.titleGuess).slice(0, 40))
@@ -82,13 +95,71 @@ export function compareReference(entry, record) {
 
 const people = (list) => (list || []).slice(0, 30).map((a) => ({ given: a.given || '', family: a.family || a.name || '' })).filter((a) => a.family);
 
-async function crossrefByDoi(doi) {
-  const res = await fetch(
-    `https://api.crossref.org/works/${encodeURIComponent(doi)}?mailto=easy-research@example.com`,
-  );
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Crossref ${res.status}`);
-  const work = (await res.json()).message;
+/** Version of the checking method; checks made by an older one are run again in the background. */
+export const VERIFIER_VERSION = 2;
+
+let wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+/** Tests make the waits instant. */
+export function setVerifierWait(fn) { wait = fn; }
+
+class NoAnswer extends Error {}
+
+/**
+ * GET JSON with a time limit and up to three tries: a busy or slow service
+ * (429, 5xx, timeout, dropped connection) is asked again after a pause.
+ * Returns null for 404. Throws NoAnswer when it never answered.
+ */
+async function getJson(url, { tries = 3, timeout = 15000 } = {}) {
+  let last = '';
+  for (let k = 0; k < tries; k += 1) {
+    if (k) await wait(Math.min(1000 * 3 ** (k - 1), 9000));
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeout) : null;
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (res.status === 404) return null;
+      if (res.ok) return await res.json();
+      last = `HTTP ${res.status}`;
+      if (res.status === 429 || res.status >= 500) {
+        const after = Number(res.headers?.get?.('retry-after'));
+        if (after > 0 && after <= 10) await wait(after * 1000);
+        continue;
+      }
+      throw new NoAnswer(last);
+    } catch (e) {
+      if (e instanceof NoAnswer) throw e;
+      last = e?.name === 'AbortError' ? 'timeout' : (e?.message || 'network');
+    } finally { if (timer) clearTimeout(timer); }
+  }
+  throw new NoAnswer(last);
+}
+
+const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'are', 'was', 'were', 'its', 'into', 'among', 'between', 'their', 'this', 'that', 'than', 'not', 'but', 'has', 'have', 'who', 'all']);
+const words = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+
+/** The title as well as plain text allows: the part after the authors, before the journal. */
+export function titleGuess(raw) {
+  const text = String(raw || '').replace(/\s+/g, ' ').replace(/^\s*\[?\d{1,3}[\].)]\s*/, '').replace(/\bAvailable\b.*$/i, '').replace(/https?:\/\/\S+/g, '').trim();
+  const bits = text.split(/\.\s+(?=[A-Z0-9"“(])/).map((b) => b.trim()).filter(Boolean);
+  const looksLikeAuthors = (b) => !/\b(19|20)\d{2}\b/.test(b) && (/,/.test(b) || /\bet al\b/i.test(b) || /^[A-Z][A-Za-z'’-]+\s+[A-Z]{1,3}$/.test(b) || /(organi[sz]ation|ministry|unicef|who\b|world health)/i.test(b));
+  const t = bits.length > 1 && looksLikeAuthors(bits[0]) ? bits[1] : bits[0] || text;
+  return t.replace(/[.?!]+$/, '').slice(0, 250);
+}
+
+/** How well a found title fits this reference (0 to 1), both ways round. */
+export function titleFit(found, raw, guess = titleGuess(raw)) {
+  const f = words(found);
+  const g = words(guess);
+  if (f.length < 2 || !g.length) return 0;
+  const inRaw = new Set(words(raw));
+  const fSet = new Set(f);
+  const a = f.filter((w) => inRaw.has(w)).length / f.length;
+  const b = g.filter((w) => fSet.has(w)).length / g.length;
+  return Math.min(a, b);
+}
+const fits = (found, entry) => titleFit(found, entry.raw) >= 0.75;
+
+function fromCrossref(work, doi) {
   return {
     doi: (work.DOI || doi || '').toLowerCase(),
     authors: people(work.author),
@@ -99,53 +170,195 @@ async function crossrefByDoi(doi) {
     volume: work.volume || '',
     pages: work.page || '',
     type: work.type || '',
-    titleMatched: true,
-    index: 'Crossref',
   };
 }
 
-async function crossrefSearch(raw) {
-  const res = await fetch(
-    `https://api.crossref.org/works?query.bibliographic=${encodeURIComponent(raw.slice(0, 300))}&rows=3&mailto=easy-research@example.com`,
-  );
-  if (!res.ok) throw new Error(`Crossref ${res.status}`);
-  const items = (await res.json()).message?.items || [];
-  const best = items[0];
-  if (!best || (best.score || 0) < 40) return null;
+async function crossrefByDoi(doi) {
+  const data = await getJson(`https://api.crossref.org/works/${encodeURIComponent(doi)}?mailto=easy-research@example.com`);
+  if (!data?.message) return null;
+  return { ...fromCrossref(data.message, doi), titleMatched: true, index: 'Crossref' };
+}
+
+async function crossrefSearch(entry) {
+  const data = await getJson(`https://api.crossref.org/works?query.bibliographic=${encodeURIComponent(entry.raw.slice(0, 300))}&rows=3&mailto=easy-research@example.com`);
+  const items = data?.message?.items || [];
+  const best = items.find((w) => fits((w.title || [])[0], entry)) || items[0];
+  if (!best || ((best.score || 0) < 40 && !fits((best.title || [])[0], entry))) return null;
+  return { ...fromCrossref(best), titleMatched: fits((best.title || [])[0], entry), index: 'Crossref' };
+}
+
+function fromEuropePmc(hit) {
+  const list = hit.authorList?.author || [];
   return {
-    authors: people(best.author),
-    issue: best.issue || '',
-    title: (best.title || [])[0] || '',
-    year: best.issued?.['date-parts']?.[0]?.[0] || null,
-    journal: (best['container-title'] || [])[0] || '',
-    volume: best.volume || '',
-    pages: best.page || '',
-    doi: (best.DOI || '').toLowerCase(),
-    titleMatched: normalise(raw).includes(normalise((best.title || [])[0]).slice(0, 40)),
-    index: 'Crossref (search)',
+    title: String(hit.title || '').replace(/\.$/, ''),
+    authors: list.map((a) => ({ family: a.lastName || a.collectiveName || '', given: a.initials || '' })).filter((a) => a.family).slice(0, 30),
+    year: Number(hit.pubYear) || null,
+    journal: hit.journalInfo?.journal?.isoabbreviation || hit.journalInfo?.journal?.title || hit.bookOrReportDetails?.publisher || '',
+    volume: hit.journalInfo?.volume || '',
+    issue: hit.journalInfo?.issue || '',
+    pages: hit.pageInfo || '',
+    doi: (hit.doi || '').toLowerCase(),
+    pmid: hit.pmid || '',
   };
 }
 
-/** Verify one parsed reference. Never throws: failure is a state. */
+/** Europe PMC holds all of PubMed, plus PMC, books and reports. */
+async function europePmc(entry) {
+  const t = titleGuess(entry.raw);
+  const queries = [];
+  if (entry.doi) queries.push(`DOI:"${entry.doi}"`);
+  if (words(t).length >= 2) queries.push(`TITLE:"${t.replace(/"/g, '')}"`, words(t).slice(0, 12).join(' '));
+  for (const q of queries) {
+    const data = await getJson(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&resultType=core&pageSize=5`);
+    const hits = data?.resultList?.result || [];
+    const hit = hits.find((h) => (entry.doi && (h.doi || '').toLowerCase() === entry.doi) || fits(h.title, entry));
+    if (hit) return { ...fromEuropePmc(hit), titleMatched: true, index: 'PubMed' };
+  }
+  return null;
+}
+
+/** OpenAlex covers journals, books, reports and theses. */
+async function openAlex(entry) {
+  const t = titleGuess(entry.raw);
+  if (words(t).length < 2) return null;
+  const data = await getJson(`https://api.openalex.org/works?search=${encodeURIComponent(t)}&per-page=5&select=title,publication_year,type,authorships,doi,biblio,primary_location`);
+  const hit = (data?.results || []).find((w) => fits(w.title, entry));
+  if (!hit) return null;
+  const b = hit.biblio || {};
+  return {
+    title: hit.title || '',
+    authors: (hit.authorships || []).map((x) => {
+      const name = String(x.author?.display_name || '').trim();
+      const parts = name.split(/\s+/);
+      return { family: parts.pop() || '', given: parts.map((p) => p[0]).join('') };
+    }).filter((a) => a.family).slice(0, 30),
+    year: hit.publication_year || null,
+    journal: hit.primary_location?.source?.display_name || '',
+    volume: b.volume || '',
+    issue: b.issue || '',
+    pages: b.first_page ? `${b.first_page}${b.last_page ? `-${b.last_page}` : ''}` : '',
+    doi: String(hit.doi || '').replace(/^https?:\/\/doi\.org\//i, '').toLowerCase(),
+    type: hit.type || '',
+    titleMatched: true,
+    index: 'OpenAlex',
+  };
+}
+
+/** Google Books, for books, manuals and reports. */
+async function googleBooks(entry) {
+  const t = titleGuess(entry.raw);
+  if (words(t).length < 2) return null;
+  const data = await getJson(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:${t}`)}&maxResults=5&printType=all`, { tries: 2 });
+  const hit = (data?.items || []).map((i) => i.volumeInfo || {})
+    .find((v) => fits(v.title, entry) || fits(`${v.title || ''} ${v.subtitle || ''}`, entry));
+  if (!hit) return null;
+  return {
+    title: [hit.title, hit.subtitle].filter(Boolean).join(': '),
+    authors: (hit.authors || []).map((n) => { const p = String(n).split(/\s+/); return { family: p.pop() || '', given: p.map((x) => x[0]).join('') }; }).filter((a) => a.family),
+    year: Number(String(hit.publishedDate || '').slice(0, 4)) || null,
+    journal: hit.publisher || '',
+    volume: '', issue: '', pages: '', doi: '', type: 'book',
+    titleMatched: true,
+    index: 'Google Books',
+  };
+}
+
+/** The web address written in the reference, if any. */
+export function linkIn(raw) {
+  const m = String(raw || '').match(/https?:\/\/[^\s<>"']+/i) || String(raw || '').match(/\bwww\.[^\s<>"']+/i);
+  if (!m) return '';
+  const url = m[0].replace(/[.,;)\]]+$/, '');
+  return /^https?:/i.test(url) ? url : `http://${url}`;
+}
+
+/**
+ * Does the reference's own link still lead to a document? In the phone app
+ * the link is opened directly; in a browser, which may not open other sites,
+ * the web archive is asked whether it holds a working copy.
+ */
+async function checkLink(url) {
+  const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+  if (cap?.isNativePlatform?.()) {
+    try {
+      const { CapacitorHttp } = await import('@capacitor/core');
+      for (const address of [...new Set([url.replace(/^http:/i, 'https:'), url])]) {
+        for (const method of ['HEAD', 'GET']) {
+          try {
+            const res = await CapacitorHttp.request({ url: address, method, headers: method === 'GET' ? { Range: 'bytes=0-2047' } : {}, connectTimeout: 15000, readTimeout: 15000 });
+            if (res.status >= 200 && res.status < 300) return { ok: true, how: 'opened' };
+          } catch { /* try the next way */ }
+        }
+      }
+    } catch { /* fall back to the archive */ }
+  }
+  const data = await getJson(`https://archive.org/wayback/available?url=${encodeURIComponent(url.replace(/^https?:\/\//i, ''))}`, { tries: 2 });
+  const snap = data?.archived_snapshots?.closest;
+  if (snap?.available && String(snap.status) === '200') {
+    const ts = String(snap.timestamp || '');
+    return { ok: true, how: 'archived', year: Number(ts.slice(0, 4)) || null };
+  }
+  return { ok: false };
+}
+
+/**
+ * Verify one parsed reference. Never throws: failure is a state.
+ * Crossref first; when it has nothing, did not answer, or its details
+ * differ, PubMed (Europe PMC), OpenAlex and Google Books are asked too,
+ * and for a website or report its own link is tried.
+ */
 export async function verifyReference(entry) {
   const checkedAt = new Date().toISOString();
-  try {
-    const record = entry.doi
-      ? await crossrefByDoi(entry.doi)
-      : await crossrefSearch(entry.raw);
-    if (!record) {
-      return { ...entry, state: 'no-index-record', fields: [], checkedAt, index: 'Crossref' };
-    }
-    const verdict = compareReference(
-      { ...entry, titleGuess: record.titleMatched ? record.title : '' }, record,
-    );
-    return { ...entry, ...verdict, record, checkedAt, index: record.index };
-  } catch (error) {
-    return {
-      ...entry, state: 'could-not-check', fields: [], checkedAt,
-      index: 'Crossref', error: error.message,
-    };
+  const searched = [];
+  const unanswered = [];
+  const ask = async (name, fn) => {
+    try { const r = await fn(); searched.push(name); return r; } catch { unanswered.push(name); return undefined; }
+  };
+  const judge = (record) => compareReference({ ...entry, titleGuess: record.titleMatched ? record.title : '' }, record);
+  const done = (record, verdict, extra = {}) => ({
+    ...entry, ...verdict, record, checkedAt, index: record?.index || '', searched, v: VERIFIER_VERSION, ...extra,
+  });
+
+  const cross = await ask('Crossref', () => (entry.doi ? crossrefByDoi(entry.doi) : crossrefSearch(entry)));
+  let first = null;
+  if (cross) {
+    const verdict = judge(cross);
+    if (verdict.state === 'verified') return done(cross, verdict);
+    first = { record: cross, verdict };
   }
+
+  // Ask the other indexes, one at a time, until one of them matches the list's details.
+  let best = first;
+  for (const [name, fn] of [['PubMed', europePmc], ['OpenAlex', openAlex], ['Google Books', googleBooks]]) {
+    const rec = await ask(name, () => fn(entry));
+    if (!rec) continue;
+    const verdict = judge(rec);
+    if (verdict.state === 'verified') {
+      const note = first?.record?.titleMatched ? `${first.record.index} gives different details, but ${name} matches yours.` : '';
+      return done(rec, verdict, note ? { note } : {});
+    }
+    if (first?.record?.titleMatched && rec.titleMatched && first.verdict.state === verdict.state) {
+      // A second index gives the same details as the first: the difference is real.
+      return done(first.record, first.verdict, { confirmedBy: name });
+    }
+    if (!best || (!best.record.titleMatched && rec.titleMatched)) best = { record: rec, verdict };
+  }
+  if (best?.record?.titleMatched) return done(best.record, best.verdict);
+
+  // A report, manual or website: its own link.
+  const url = linkIn(entry.raw);
+  if (url) {
+    const link = await ask('its link', () => checkLink(url));
+    if (link?.ok) {
+      return done(null, { state: 'verified', fields: [] }, {
+        source: link.how === 'opened' ? 'link' : 'archive', link: url, archivedYear: link.year || null,
+      });
+    }
+  }
+  if (best) return done(best.record, best.verdict);
+  if (!searched.some((name) => name !== 'its link')) {
+    return { ...entry, state: 'could-not-check', fields: [], checkedAt, index: '', searched, unanswered, v: VERIFIER_VERSION, error: 'no answer' };
+  }
+  return { ...entry, state: 'no-index-record', fields: [], checkedAt, index: '', searched, unanswered, v: VERIFIER_VERSION };
 }
 
 export async function verifyReferenceList(text, onProgress) {
