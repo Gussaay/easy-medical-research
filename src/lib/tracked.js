@@ -157,7 +157,7 @@ export function reject(doc, id) {
 
 // ---------- finding the right place ----------
 
-const PRE = '^(chapter\\s*\\(?\\s*[\\divx]+\\s*\\)?\\s*[:.\\-–]?\\s*|\\d+(\\.\\d+)*[.)]?\\s*)?';
+const PRE = '^(chapter\\s*\\(?\\s*([\\divx]+|one|two|three|four|five|six|seven|eight|nine|ten)\\s*\\)?\\s*[:.\\-–]?\\s*|\\d+(\\.\\d+)*[.)]?\\s*)?';
 const SECTION = {
   abstract: /^(abstract|summary|الملخص|المستخلص)\b/i,
   keywords: /^(key\s?words|مفتاحية|الكلمات المفتاحية)/i,
@@ -211,6 +211,22 @@ function findRange(doc, text) {
   return null;
 }
 
+// A line of a table of contents: a heading that ends in a page number
+// ("Chapter (4) Result 30", "3.1 Objectives ..... 25") next to another such
+// line, or anywhere under a Contents heading before the text starts.
+const PAGE_END = /(\.{3,}|\s)\s*\d{1,3}$/;
+const pageLine = (t) => PAGE_END.test(t) && /[A-Za-z\u0600-\u06FF]{3,}/.test(t.replace(/^chapter\b/i, '')) && t.length <= 120;
+function isContentsLine(doc, k) {
+  const t = current(doc.paras[k]).trim();
+  if (/\.{4,}\s*\d+$/.test(t)) return true;
+  if (!pageLine(t)) return false;
+  for (let d = -3; d <= 3; d += 1) {
+    const q = doc.paras[k + d];
+    if (d && q && pageLine(current(q).trim())) return true;
+  }
+  return false;
+}
+
 const wordsIn = (doc, a, b) => doc.paras.slice(a + 1, b + 1).reduce((n, p) => n + (current(p).match(/\S+/g) || []).length, 0);
 
 /**
@@ -224,7 +240,7 @@ export function findSection(doc, name) {
   let best = -1;
   let most = -1;
   doc.paras.forEach((p, k) => {
-    if (!isHeading(current(p)) || !re.test(current(p).trim())) return;
+    if (!isHeading(current(p)) || !re.test(current(p).trim()) || isContentsLine(doc, k)) return;
     const n = wordsIn(doc, k, endFrom(doc, k, name));
     if (n > most) { best = k; most = n; }
   });
@@ -338,8 +354,14 @@ export function applyFix(doc, fix) {
   }
   if (fix.kind === 'append') {
     const end = sectionEnd(doc, fix.section);
-    const r = insertAfter(doc, at(end), fix.text, meta);
-    return { ...r, where: end >= 0 ? fix.section : 'the end' };
+    if (end >= 0) return { ...insertAfter(doc, at(end), fix.text, meta), where: fix.section };
+    // No heading for that section: put it just before the next section the paper has.
+    const order = ['introduction', 'methods', 'results', 'discussion', 'conclusion', 'references'];
+    for (const next of order.slice(order.indexOf(fix.section) + 1)) {
+      const k = findSection(doc, next);
+      if (k > 0) return { ...insertAfter(doc, at(k - 1), fix.text, meta), where: `before the ${next}` };
+    }
+    throw new Error(`I could not find the ${fix.section} in the document. Open Your document and paste it where it belongs.`);
   }
   // statement: heading + text before the references
   const refs = findSection(doc, 'references');

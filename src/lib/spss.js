@@ -195,7 +195,8 @@ export function parseSav(buffer) {
         if (DATE_FORMATS.has(variable.formatType) && value > 0) {
           row[variable.name] = new Date(SPSS_EPOCH + value * 1000).toISOString().slice(0, 10);
         } else {
-          row[variable.name] = Number.isNaN(value) ? null : value;
+          // SPSS writes a system-missing value as the lowest double.
+          row[variable.name] = Number.isNaN(value) || value <= -1.79e308 ? null : value;
         }
       } else {
         const text = mySlots

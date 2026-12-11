@@ -141,3 +141,16 @@ test('An empty or missing dataset is safe', async () => {
   assert.equal(normalizeDataset(null), null);
   assert.deepEqual(normalizeDataset({ id: 'e' }).records, []);
 });
+
+test('answers saved under the original headings or labels still reach their variables', async () => {
+  const { normalizeDataset } = await import('./datacollection.js');
+  const fields = [{ name: 'age_start', label: 'Age at start', type: 'number' }, { name: 'sex', label: 'Sex', type: 'choice' }, { name: 'wfaz_15jan', label: 'WFA z', type: 'number' }];
+  const byHeading = normalizeDataset({ fields, records: [{ 'Age_Start': 3, Sex: 'Male', 'WFAz_15jan': -2.1 }, { 'Age_Start': 5, Sex: 'Female', 'WFAz_15jan': -1 }] });
+  assert.deepEqual(byHeading.records.map((r) => [r.values.age_start, r.values.sex, r.values.wfaz_15jan]), [[3, 'Male', -2.1], [5, 'Female', -1]]);
+  const byLabel = normalizeDataset({ fields, records: [{ values: { 'Age at start': 2, Sex: 'Male', 'WFA z': 0 } }] });
+  assert.equal(byLabel.records[0].values.age_start, 2);
+  const byOrder = normalizeDataset({ fields, records: [{ values: { A: 1, B: 'x', C: 2 } }] });
+  assert.deepEqual([byOrder.records[0].values.age_start, byOrder.records[0].values.sex], [1, 'x']);
+  const fine = normalizeDataset({ fields, records: [{ values: { age_start: 4, sex: 'M', wfaz_15jan: 1 } }] });
+  assert.equal(fine.records[0].values.age_start, 4);
+});

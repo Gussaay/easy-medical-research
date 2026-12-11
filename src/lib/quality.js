@@ -233,6 +233,7 @@ export function suggestPlan(fields, records) {
       const normal = d?.normality.normal;
       plan.push({
         step: `${outcome.label} by ${group.label}`,
+        run: { test: 'compare', a: outcome.name, b: group.name },
         detail: levels.size === 2
           ? (normal
             ? `${outcome.label} looks approximately normal (Jarque–Bera p = ${d.normality.p.toFixed(3)}): Welch's t-test, report mean difference with 95% CI and Cohen's d.`
@@ -248,6 +249,7 @@ export function suggestPlan(fields, records) {
     for (let j = i + 1; j < categorical.length; j += 1) {
       plan.push({
         step: `${categorical[i].label} × ${categorical[j].label}`,
+        run: { test: 'categorical', a: categorical[i].name, b: categorical[j].name },
         detail: 'Chi-square test of independence (Fisher exact if any expected count < 5); report Cramér\'s V, and odds/risk ratios for 2×2 tables.',
       });
     }
@@ -256,6 +258,7 @@ export function suggestPlan(fields, records) {
   if (numeric.length >= 2) {
     plan.push({
       step: 'Correlations',
+      run: { test: 'correlation', a: numeric[0].name, b: numeric[1].name },
       detail: `Pearson r where both variables are approximately normal, Spearman rho otherwise — ${numeric.slice(0, 4).map((f) => f.label).join(' × ')}. Report r with 95% CI, not p alone.`,
     });
   }
@@ -263,12 +266,14 @@ export function suggestPlan(fields, records) {
   if (binary.length && numeric.length) {
     plan.push({
       step: `Model ${binary[0].label}`,
+      run: { test: 'logistic', a: binary[0].name, predictors: numeric.slice(0, 4).map((f) => f.name) },
       detail: `Logistic regression with ${numeric.slice(0, 4).map((f) => f.label).join(', ')} as predictors; report adjusted odds ratios with 95% CIs, check events-per-variable ≥ 10.`,
     });
   }
   if (numeric.length >= 2) {
     plan.push({
       step: `Model ${numeric[0].label}`,
+      run: { test: 'linear', a: numeric[0].name, predictors: numeric.slice(1, 5).map((f) => f.name) },
       detail: `Multiple linear regression on ${numeric.slice(1, 5).map((f) => f.label).join(', ')}; report adjusted coefficients, R², and residual checks.`,
     });
   }

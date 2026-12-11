@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Undo2, Wand2,
@@ -16,8 +16,10 @@ import { normalizeDataset, summarize } from '../lib/datacollection.js';
 import { setStore, useStore } from '../lib/store.js';
 import { csvFileName, datasetCsv, jmvSupported, rCodeFor } from '../lib/rcode.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { markdownToDocx } from '../lib/docx.js';
 import { JournalExport } from '../components/JournalExport.jsx';
 import { AdvancedModelsSection } from '../components/round2.jsx';
+import ResultsCheck from '../components/ResultsCheck.jsx';
 
 const fmt = (v, digits = 3) => (typeof v === 'number'
   ? (Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(2) : Number(v.toFixed(digits)).toString())
@@ -82,6 +84,7 @@ export default function Analysis() {
   const [predictors, setPredictors] = useState(() => new Set());
   const [result, setResult] = useState(null);
   const [diag, setDiag] = useState({ tp: '', fp: '', fn: '', tn: '' });
+  const [pending, setPending] = useState(0);
 
   const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
   const storedSet = list.find((d) => d.id === activeId) || list[0] || null;
@@ -209,6 +212,13 @@ export default function Analysis() {
     }
   };
 
+  // A suggestion from the plan sets the test and its variables, then runs it.
+  const runSuggested = (r) => {
+    setTest(r.test); setVarA(r.a || ''); setVarB(r.b || ''); setPredictors(new Set(r.predictors || []));
+    setResult(null); setPending((x) => x + 1);
+  };
+  useEffect(() => { if (pending) run(); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const applyClean = (opId) => {
     const { records, log } = cleanData(dataset.fields, dataset.records, opId);
     setUndo(dataset.records);
@@ -264,7 +274,7 @@ export default function Analysis() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {[['plan', 'Analysis plan'], ['quality', 'Data quality'], ['clean', 'Clean data'], ['analyse', 'Analyse'], ['tables', 'Tables & figures']].map(([id, label]) => (
+        {[['plan', 'Analysis plan'], ['compare', 'Compare with my results'], ['quality', 'Data quality'], ['clean', 'Clean data'], ['analyse', 'Add new analysis'], ['tables', 'Tables & figures']].map(([id, label]) => (
           <button
             key={id}
             className={`chip ${tab === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
@@ -308,8 +318,15 @@ export default function Analysis() {
         </section>
       )}
 
+      {tab === 'compare' && <ResultsCheck dataset={dataset} plan={plan} />}
+
       {tab === 'quality' && audit && (
         <section className="card space-y-3">
+          {dataset.records.length > 0 && dataset.fields.length > 0 && dataset.fields.every((f) => dataset.records.every((r) => [null, undefined, ''].includes(r.values[f.name]))) && (
+            <p className="rounded-2xl bg-red-50 p-3.5 text-sm font-semibold leading-relaxed text-red-700">
+              Every value in {dataset.name || 'this dataset'} is empty, so nothing can be analysed. The file was probably read by an older version of the app: open <Link to="/data" className="underline">Data</Link>, delete this dataset and import the file again.
+            </p>
+          )}
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-lg font-extrabold">
               <ShieldCheck size={20} className="text-brand-700" /> Data quality
@@ -373,8 +390,22 @@ export default function Analysis() {
       {tab === 'analyse' && (
         <section className="card space-y-3">
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
-            <FlaskConical size={20} className="text-brand-700" /> Advanced statistics
+            <FlaskConical size={20} className="text-brand-700" /> Add new analysis
           </h2>
+          {plan.some((s) => s.run) && (
+            <div className="space-y-1.5">
+              <p className="eyebrow">Suggested from your analysis plan</p>
+              {plan.filter((s) => s.run).slice(0, 10).map((s) => (
+                <div key={s.step} className="flex items-center gap-2 rounded-2xl bg-slate-50 p-2.5">
+                  <p className="min-w-0 flex-1 text-sm leading-snug"><span className="font-semibold">{s.step}</span><span className="muted block text-xs">{s.detail.split(':')[0].split(';')[0]}</span></p>
+                  <button type="button" className="btn-soft shrink-0 !min-h-[36px] px-3 text-xs" onClick={() => runSuggested(s.run)}>
+                    <FlaskConical size={14} /> Run
+                  </button>
+                </div>
+              ))}
+              <p className="eyebrow pt-2">Or choose a test</p>
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {TESTS.map(([id, label]) => (
               <button
@@ -512,9 +543,9 @@ export default function Analysis() {
                 {!lines.length && <p className="muted text-sm font-semibold">No summarisable variables in this dataset.</p>}
                 <div className="flex flex-wrap gap-2">
                   <CopyButton label="Copy Table 1" text={lines.join('\n')} />
-                  <button className="btn-soft" onClick={() => downloadDocx(
+                  <button className="btn-soft" onClick={() => saveToDevice(
+                    markdownToDocx(`# Table 1. Baseline characteristics (n=${dataset.records.length})\n\n${lines.join('\n\n')}`, 'Table 1'),
                     'table-1.docx',
-                    `# Table 1. Baseline characteristics (n=${dataset.records.length})\n\n${lines.join('\n\n')}`,
                   )}>Download Word</button>
                 </div>
               </>

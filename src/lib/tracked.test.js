@@ -153,3 +153,22 @@ The real introduction starts here and is long enough.`;
   assert.equal(docText(out.doc), 'My study title\nBackground\nShort.\nResults\nGood.\nIntroduction\nThe real introduction starts here and is long enough.');
   assert.throws(() => applyFix(doc, { kind: 'section', section: 'abstract', text: 'x' }), /could not find the abstract/);
 });
+
+test('A results fix goes under the results chapter, not the contents page', () => {
+  const T = ['Failure to thrive in infants', 'Table of contents', '3.1 objectives 25', '3.2. MATERIAL AND METHODS 26',
+    'Chapter (4) Result 30', 'Chapter (5) Discussion 40', 'References 50',
+    'Chapter (4) Result', 'Table 1 shows the characteristics of the 70 infants.', 'Most were boys.',
+    'Chapter (5) Discussion', 'Our results agree with others.'].join('\n');
+  const doc = newDoc(T, { lines: true });
+  const out = applyFix(doc, { kind: 'append', section: 'results', text: 'All 70 infants were included.' });
+  const lines = docText(out.doc).split('\n');
+  assert.equal(lines[lines.indexOf('All 70 infants were included.') - 1], 'Most were boys.');
+  // Spelled-out chapter numbers, and a section with no heading goes before the next one.
+  const T2 = ['CHAPTER FOUR: RESULTS', 'Seventy infants took part.', 'Discussion', 'We found a lot.'].join('\n');
+  const o2 = applyFix(newDoc(T2, { lines: true }), { kind: 'append', section: 'results', text: 'New line.' });
+  assert.match(docText(o2.doc), /took part\.\nNew line\.\nDiscussion/);
+  const T3 = ['Methods', 'We did it.', 'Discussion', 'We found a lot.'].join('\n');
+  const o3 = applyFix(newDoc(T3, { lines: true }), { kind: 'append', section: 'results', text: 'New line.' });
+  assert.equal(o3.where, 'before the discussion');
+  assert.match(docText(o3.doc), /We did it\.\nNew line\.\nDiscussion/);
+});

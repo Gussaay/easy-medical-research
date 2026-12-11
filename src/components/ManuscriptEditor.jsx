@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, FileText, ListFilter, Pencil, Search, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, Search, X, XCircle } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { useStore } from '../lib/store.js';
 import { accept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject } from '../lib/tracked.js';
@@ -7,37 +7,95 @@ import { getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
 import { trackedDocx } from '../lib/docx.js';
 import { saveToDevice } from '../lib/saveFile.js';
 
+// What the page shows, as in Word's Review tab.
+const VIEWS = [
+  ['all', 'All markup', 'كل التعديلات'],
+  ['simple', 'Simple markup', 'تعديلات مبسّطة'],
+  ['final', 'No markup', 'بلا تعديلات'],
+  ['original', 'Original', 'الأصل'],
+];
+
+// One colour per author, as Word does: the app's changes in teal, yours in red.
+const tone = (by) => (/^(easy research|claude)$/i.test(by || 'Easy Research')
+  ? { ins: 'text-teal-700 underline decoration-teal-700', del: 'text-teal-700 line-through decoration-teal-700', bar: 'bg-teal-600', name: 'text-teal-700' }
+  : { ins: 'text-red-700 underline decoration-red-700', del: 'text-red-700 line-through decoration-red-700', bar: 'bg-red-600', name: 'text-red-700' });
+
+const kindOf = (p) => (p.o === '' ? 'inserted' : p.t === '' ? 'deleted' : 'changed');
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Text with the words being searched for marked. */
+function Marked({ text, q }) {
+  if (!q) return text;
+  const parts = String(text).split(new RegExp(`(${esc(q)})`, 'ig'));
+  return parts.map((s, i) => (i % 2 ? <mark key={i} className="rounded-[2px] bg-yellow-200 text-inherit">{s}</mark> : <Fragment key={i}>{s}</Fragment>));
+}
+
 /**
- * The paper, editable, with tracked changes. Every fix the app puts in, and
- * every edit typed here, shows as an insertion (green, underlined) or a
- * deletion (red, struck through) until it is accepted or rejected. Saved on
- * the device and, when signed in, in the account.
+ * The paper laid out like a Word page, editable, with tracked changes. The
+ * whole document always shows; every fix the app puts in and every edit typed
+ * here is marked in place until it is accepted or rejected. Accept keeps the
+ * new wording; Reject brings back the paper's own wording and removes only
+ * what was added. Saved on the device and, when signed in, in the account.
  */
 export default function ManuscriptEditor({ open, onClose, project, focusId, L }) {
   const stored = useDoc(project.id);
   const [account] = useStore('account', null);
   const doc = useMemo(() => stored || (open ? getDoc(project.id, project.manuscript?.name) : null), [stored, open, project.id, project.manuscript?.name]);
-  const [onlyChanges, setOnlyChanges] = useState(false);
+  const [view, setView] = useState('all');
   const [find, setFind] = useState('');
+  const [hit, setHit] = useState(-1);
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
-  const list = useRef(null);
+  const [picked, setPicked] = useState(null);
+  const page = useRef(null);
   const n = doc ? changeCount(doc) : 0;
+  const q = find.trim();
 
   const save = (next) => saveDoc(project.id, next);
 
-  useEffect(() => {
-    if (!open || !focusId) return;
-    const t = setTimeout(() => list.current?.querySelector(`[data-id="${focusId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
-    return () => clearTimeout(t);
-  }, [open, focusId]);
+  const goTo = (id, flash = true) => {
+    const el = page.current?.querySelector(`[data-id="${id}"]`);
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (flash) el?.animate?.([{ backgroundColor: 'rgb(254 243 199)' }, { backgroundColor: 'rgba(254, 243, 199, 0)' }], { duration: 1400 });
+  };
 
-  const shown = useMemo(() => {
-    if (!doc) return [];
-    const q = find.trim().toLowerCase();
-    return doc.paras.filter((p) => (!onlyChanges || changed(p))
-      && (!q || (p.t ?? p.o).toLowerCase().includes(q) || p.o.toLowerCase().includes(q)));
-  }, [doc, onlyChanges, find]);
+  useEffect(() => {
+    if (!open || !focusId) return undefined;
+    setPicked(focusId);
+    const t = setTimeout(() => goTo(focusId), 150);
+    return () => clearTimeout(t);
+  }, [open, focusId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changes = useMemo(() => (doc ? doc.paras.filter(changed).map((p) => p.id) : []), [doc]);
+  const hits = useMemo(() => {
+    if (!doc || !q) return [];
+    const low = q.toLowerCase();
+    return doc.paras.filter((p) => (view === 'original' ? p.o : (p.t ?? p.o)).toLowerCase().includes(low)
+      || (view === 'all' && p.o.toLowerCase().includes(low))).map((p) => p.id);
+  }, [doc, q, view]);
+
+  const step = (dir) => {
+    if (!changes.length) return;
+    const k = changes.indexOf(picked);
+    const next = changes[k < 0 ? (dir > 0 ? 0 : changes.length - 1) : (k + dir + changes.length) % changes.length];
+    setPicked(next);
+    if (view !== 'all') setView('all');
+    setTimeout(() => goTo(next), 30);
+  };
+  const nextHit = (dir = 1) => {
+    if (!hits.length) return;
+    const k = (hit + dir + hits.length) % hits.length;
+    setHit(k);
+    goTo(hits[k]);
+  };
+  const decide = (fn, id) => {
+    if (!id) return;
+    const k = changes.indexOf(id);
+    save(fn(doc, id));
+    // Move on to the next change, as Word does.
+    const rest = changes.filter((x) => x !== id);
+    setPicked(rest.length ? rest[Math.min(Math.max(k, 0), rest.length - 1)] : null);
+  };
 
   const download = (clean) => {
     const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '');
@@ -51,26 +109,18 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     saveToDevice(trackedDocx(paras, { title: name, author: 'Easy Research Assistant' }), `${name} ${clean ? 'clean' : 'tracked changes'}.docx`);
   };
 
-  const [at, setAt] = useState(-1);
-  const nextChange = () => {
-    const ids = doc.paras.filter(changed).map((p) => p.id);
-    if (!ids.length) return;
-    const k = (at + 1) % ids.length;
-    setAt(k);
-    const el = list.current?.querySelector(`[data-id="${ids[k]}"]`);
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    el?.animate?.([{ outline: '3px solid rgb(251 191 36)' }, { outline: '3px solid transparent' }], { duration: 1200 });
-  };
-
-  const startEdit = (p) => { setEditing(p.id); setDraft(p.t ?? p.o); };
+  const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setPicked(changed(p) ? p.id : null); };
   const finishEdit = (p) => {
     if (draft !== (p.t ?? p.o)) save(editPara(doc, p.id, draft, { by: account?.name || 'You', why: L('Your edit', 'تعديلك') }));
     setEditing(null);
   };
 
+  const words = doc ? docText(doc).split(/\s+/).filter(Boolean).length : 0;
   const footer = doc && (
     <div className="flex flex-wrap items-center gap-2">
       <p className="muted min-w-0 flex-1 text-[12px] leading-4">
+        {L(`${words.toLocaleString()} words · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة · ${n} تعديلات`)}
+        {' · '}
         {account ? L('Saved on this device and in your account.', 'محفوظ على هذا الجهاز وفي حسابك.') : L('Saved on this device. Sign in to keep it in your account too.', 'محفوظ على هذا الجهاز. سجّل الدخول لحفظه في حسابك أيضًا.')}
       </p>
       <button type="button" onClick={() => download(false)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
@@ -82,81 +132,134 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     </div>
   );
 
+  const tool = 'inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium hover:bg-slate-200/70 disabled:opacity-40 dark:hover:bg-slate-700';
+  const current = picked && changes.includes(picked) ? picked : null;
+  const pane = view === 'all' && n > 0;
+
+  const body = (p) => {
+    const now = p.t ?? p.o;
+    if (view === 'original') return <Marked text={p.o} q={q} />;
+    if (view !== 'all' || !changed(p)) return <Marked text={now} q={q} />;
+    const c = tone(p.by);
+    return paraDiff(p).map(([op, text], i) => (
+      op === '+' ? <ins key={i} className={c.ins}><Marked text={text} q={q} /></ins>
+        : op === '-' ? <del key={i} className={c.del}><Marked text={text} q={q} /></del>
+          : <span key={i}><Marked text={text} q={q} /></span>
+    ));
+  };
+
+  const balloon = (p) => {
+    const c = tone(p.by);
+    const kind = kindOf(p);
+    const label = kind === 'inserted' ? L('Inserted', 'إضافة') : kind === 'deleted' ? L('Deleted', 'حذف') : L('Replaced', 'استبدال');
+    const rejectTip = kind === 'inserted' ? L('Remove the added text', 'احذف النص المضاف') : L('Bring back your original wording', 'أعد صياغتك الأصلية');
+    return (
+      <div onClick={() => setPicked(p.id)} role="presentation"
+        className={`rounded-[6px] border bg-white px-2.5 py-2 text-[12px] leading-4 text-slate-800 shadow-sm ${current === p.id ? 'border-slate-500 ring-1 ring-slate-400' : 'border-slate-300'}`}>
+        <p><span className={`font-semibold ${c.name}`}>{p.by || 'Easy Research'}</span> <span className="text-slate-500">· {label}</span></p>
+        {p.why && <p className="mt-0.5 line-clamp-2 text-slate-600">{p.why}</p>}
+        <div className="mt-1.5 flex gap-1.5">
+          <button type="button" onClick={(e) => { e.stopPropagation(); decide(accept, p.id); }} title={L('Keep the new wording', 'احتفظ بالصياغة الجديدة')}
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-[6px] border border-slate-300 px-2 font-semibold hover:bg-slate-100"><Check size={13} aria-hidden="true" /> {L('Accept', 'اقبل')}</button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); decide(reject, p.id); }} title={rejectTip}
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-[6px] border border-slate-300 px-2 font-semibold hover:bg-slate-100"><X size={13} aria-hidden="true" /> {L('Reject', 'ارفض')}</button>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-500">
+          {kind === 'inserted' ? L('New text. Reject removes only what was added.', 'نص جديد. الرفض يحذف المضاف فقط.') : L('Reject brings back your original wording.', 'الرفض يعيد صياغتك الأصلية.')}
+        </p>
+      </div>
+    );
+  };
+
   return (
     <Sheet open={open} onClose={onClose} size="full" title={L('Your document', 'مستندك')} footer={footer}>
       {!doc ? (
         <p className="text-[14px]">{L('Upload the paper again to edit it here. The text was not kept on this device.', 'ارفع الورقة مرة أخرى لتعدّلها هنا. لم يُحفظ النص على هذا الجهاز.')}</p>
       ) : (
-        <div className="mx-auto max-w-3xl space-y-3">
-          <div className="sticky -top-4 z-10 -mx-4 space-y-2 border-b border-line bg-paper/95 px-4 pb-3 pt-1 backdrop-blur">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[14px] font-semibold">
-                {n ? L(`${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${n} تعديلات متتبَّعة`) : L('No changes waiting', 'لا تعديلات منتظرة')}
-              </p>
-              <span className="flex-1" />
-              {n > 0 && (
+        <div className="-mx-4 -mb-6 -mt-4 min-h-full bg-[#e9ebee] dark:bg-slate-900">
+          {/* The Review ribbon */}
+          <div className="sticky -top-4 z-10 border-b border-slate-300 bg-[#f3f3f3] px-2 py-1.5 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            <div className="flex items-center gap-1 overflow-x-auto">
+              <span className="shrink-0 px-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{L('Review', 'مراجعة')}</span>
+              <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
+              <button type="button" className={tool} disabled={!n} onClick={() => step(-1)}><ChevronUp size={16} aria-hidden="true" /> {L('Previous', 'السابق')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={() => step(1)}><ChevronDown size={16} aria-hidden="true" /> {L('Next', 'التالي')}</button>
+              <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
+              <button type="button" className={tool} disabled={!current} onClick={() => decide(accept, current)}><Check size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept', 'اقبل')}</button>
+              <button type="button" className={tool} disabled={!current} onClick={() => decide(reject, current)}><X size={16} className="text-red-700" aria-hidden="true" /> {L('Reject', 'ارفض')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={() => { save(accept(doc)); setPicked(null); }}><CheckCheck size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept all', 'اقبل الكل')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={() => { save(reject(doc)); setPicked(null); }}><XCircle size={16} className="text-red-700" aria-hidden="true" /> {L('Reject all', 'ارفض الكل')}</button>
+              <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
+              <label className="inline-flex shrink-0 items-center gap-1.5 text-[13px]">
+                <span className="sr-only">{L('Show', 'اعرض')}</span>
+                <select value={view} onChange={(e) => setView(e.target.value)} className="min-h-[36px] rounded-[6px] border border-slate-300 bg-white px-2 text-[13px] text-slate-800">
+                  {VIEWS.map(([v, en, ar]) => <option key={v} value={v}>{L(en, ar)}</option>)}
+                </select>
+              </label>
+              <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
+              <label className="relative shrink-0">
+                <Search size={14} className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <input value={find} onChange={(e) => { setFind(e.target.value); setHit(-1); }} onKeyDown={(e) => { if (e.key === 'Enter') nextHit(e.shiftKey ? -1 : 1); }}
+                  placeholder={L('Find', 'بحث')} dir="auto" className="min-h-[36px] w-40 rounded-[6px] border border-slate-300 bg-white pe-2 ps-7 text-[13px] text-slate-800" />
+              </label>
+              {q && (
                 <>
-                  <button type="button" onClick={nextChange} className="btn-soft min-h-[38px] px-3 text-[13px]">{L('Next change', 'التعديل التالي')}</button>
-                  <button type="button" onClick={() => save(accept(doc))} className="btn-soft min-h-[38px] px-3 text-[13px]"><Check size={15} aria-hidden="true" /> {L('Accept all', 'اقبل الكل')}</button>
-                  <button type="button" onClick={() => save(reject(doc))} className="btn-ghost min-h-[38px] px-3 text-[13px]"><X size={15} aria-hidden="true" /> {L('Reject all', 'ارفض الكل')}</button>
+                  <span className="shrink-0 px-1 text-[12px] text-slate-500">{hits.length ? `${hit < 0 ? 0 : hit + 1}/${hits.length}` : L('none', 'لا نتائج')}</span>
+                  <button type="button" className={tool} disabled={!hits.length} onClick={() => nextHit(1)} aria-label={L('Next match', 'النتيجة التالية')}><ChevronDown size={16} aria-hidden="true" /></button>
                 </>
               )}
+              <span className="flex-1" />
+              <span className="shrink-0 px-2 text-[12px] text-slate-500">{n ? L(`${n} ${n === 1 ? 'change' : 'changes'}`, `${n} تعديلات`) : L('No changes', 'لا تعديلات')}</span>
             </div>
-            <div className="flex gap-2">
-              <label className="relative min-w-0 flex-1">
-                <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-                <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={L('Find in the document', 'ابحث في المستند')} className="input min-h-[40px] w-full ps-9 text-[14px]" dir="auto" />
-              </label>
-              <button type="button" aria-pressed={onlyChanges} onClick={() => setOnlyChanges((v) => !v)}
-                className={`chip shrink-0 !min-h-[40px] ${onlyChanges ? 'chip-on' : ''}`}>
-                <ListFilter size={15} aria-hidden="true" /> {L('Changes only', 'التعديلات فقط')}
-              </button>
-            </div>
-            <p className="muted text-[12px] leading-4">{L('Tap a paragraph to edit it. Your edits are tracked too.', 'اضغط على فقرة لتعديلها. تعديلاتك تُتتبَّع أيضًا.')}</p>
           </div>
 
-          <div ref={list} className="space-y-1">
-            {shown.map((p) => {
-              const now = p.t ?? p.o;
-              const heading = isHeading(now || p.o);
-              const isChanged = changed(p);
-              if (editing === p.id) {
-                return (
-                  <div key={p.id} data-id={p.id} className="space-y-2 rounded-[14px] border border-brand-300 p-2">
-                    <textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto"
-                      rows={Math.min(14, Math.max(3, Math.ceil(draft.length / 80)))} className="input w-full text-[15px] leading-6" />
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => finishEdit(p)} className="btn-primary min-h-[40px] px-4 text-[14px]"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
-                      <button type="button" onClick={() => setEditing(null)} className="btn-ghost min-h-[40px] px-3 text-[14px]">{L('Cancel', 'إلغاء')}</button>
+          {/* The page, with the markup pane on the side on wide screens */}
+          <div className="px-2 py-4 sm:px-6 sm:py-8">
+            <div ref={page} className={`mx-auto flex bg-white text-[#1b1b1b] shadow-[0_1px_4px_rgba(0,0,0,.18)] ${pane ? 'max-w-[816px] lg:max-w-[1040px]' : 'max-w-[816px]'}`}
+              style={{ fontFamily: "Calibri, Carlito, 'Segoe UI', Arial, sans-serif" }}>
+              <div className="min-w-0 flex-1 px-5 py-8 sm:px-[72px] sm:py-[72px]">
+                {doc.paras.map((p) => {
+                  if (view === 'original' && p.o === '') return null;
+                  if ((view === 'final' || view === 'simple') && (p.t ?? p.o) === '') return null;
+                  const now = view === 'original' ? p.o : (p.t ?? p.o);
+                  const heading = isHeading(now || p.o);
+                  const marked = changed(p) && (view === 'all' || view === 'simple');
+                  if (editing === p.id) {
+                    return (
+                      <div key={p.id} data-id={p.id} className="my-2 space-y-2">
+                        <textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto"
+                          rows={Math.min(14, Math.max(3, Math.ceil(draft.length / 80)))}
+                          className="w-full rounded-[4px] border border-sky-500 bg-white p-2 text-[15px] leading-[1.6] text-[#1b1b1b] outline-none" style={{ fontFamily: 'inherit' }} />
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => finishEdit(p)} className="btn-primary min-h-[38px] px-4 text-[14px]"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
+                          <button type="button" onClick={() => setEditing(null)} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={p.id} data-id={p.id} className="relative rounded-[2px] lg:flex">
+                      {marked && <span aria-hidden="true" className={`absolute bottom-1 top-1 w-[2px] -start-3 sm:-start-9 ${view === 'simple' ? 'bg-red-600' : tone(p.by).bar}`} />}
+                      <div onClick={() => startEdit(p)} role="presentation" dir="auto" title={view === 'original' ? undefined : L('Click to edit', 'اضغط للتعديل')}
+                        className={`min-w-0 flex-1 cursor-text whitespace-pre-wrap ${heading ? 'mb-2 mt-5 text-[17px] font-bold' : 'mb-3 text-justify text-[15px] leading-[1.6]'} ${current === p.id ? 'bg-sky-50' : 'hover:bg-slate-50'}`}>
+                        {body(p)}
+                        {!now && !p.o && <span className="text-slate-400">…</span>}
+                      </div>
+                      {marked && view === 'all' && (
+                        <>
+                          {/* Wide screens: a balloon in the side pane, level with its paragraph. */}
+                          <div className="hidden w-[232px] shrink-0 lg:-me-[316px] lg:ms-[84px] lg:block">{balloon(p)}</div>
+                          <div className="mb-3 lg:hidden">{balloon(p)}</div>
+                        </>
+                      )}
                     </div>
-                  </div>
-                );
-              }
-              return (
-                <div key={p.id} data-id={p.id}
-                  className={`group relative rounded-[12px] px-2 py-1.5 ${isChanged ? 'border-s-4 border-amber-400 bg-amber-50/50 dark:bg-amber-900/10' : 'hover:bg-surface-wash'} ${p.id === focusId ? 'ring-2 ring-brand-300' : ''}`}>
-                  <button type="button" onClick={() => startEdit(p)} className={`block w-full text-start ${heading ? 'pt-2 text-[16px] font-semibold' : 'text-[15px] leading-7'}`} dir="auto">
-                    {paraDiff(p).map(([op, text], i) => (
-                      op === '+' ? <ins key={i} className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-100">{text}</ins>
-                        : op === '-' ? <del key={i} className="text-red-600 decoration-red-600">{text}</del>
-                          : <span key={i}>{text}</span>
-                    ))}
-                    {!now && !p.o && <span className="muted">…</span>}
-                  </button>
-                  {isChanged && (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px]">
-                      <span className="muted min-w-0 flex-1 truncate">{[p.by, p.why].filter(Boolean).join(' · ')}</span>
-                      <button type="button" onClick={() => save(accept(doc, p.id))} className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-emerald-600 px-3 font-semibold text-white"><Check size={14} aria-hidden="true" /> {L('Accept', 'اقبل')}</button>
-                      <button type="button" onClick={() => save(reject(doc, p.id))} className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-line px-3 font-semibold"><X size={14} aria-hidden="true" /> {L('Reject', 'ارفض')}</button>
-                    </div>
-                  )}
-                  {!isChanged && <Pencil size={14} className="absolute end-2 top-2 hidden text-slate-400 group-hover:block" aria-hidden="true" />}
-                </div>
-              );
-            })}
-            {!shown.length && <p className="muted p-4 text-center text-[14px]">{onlyChanges ? L('No changes yet. Use Fix on any item to put it in.', 'لا تعديلات بعد. استخدم «أصلح» على أي بند لإضافته.') : L('Nothing matches.', 'لا شيء يطابق.')}</p>}
+                  );
+                })}
+              </div>
+              {pane && <div className="hidden w-[256px] shrink-0 border-s border-slate-200 bg-[#f4f4f4] lg:block" aria-hidden="true" />}
+            </div>
+            <p className="pt-3 text-center text-[12px] text-slate-500">{L('Click any paragraph to edit it. Your edits are tracked too.', 'اضغط على أي فقرة لتعديلها. تعديلاتك تُتتبَّع أيضًا.')}</p>
           </div>
-          <p className="muted pt-2 text-center text-[12px]">{L(`${docText(doc).split(/\s+/).filter(Boolean).length.toLocaleString()} words`, `${docText(doc).split(/\s+/).filter(Boolean).length.toLocaleString()} كلمة`)}</p>
         </div>
       )}
     </Sheet>

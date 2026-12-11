@@ -39,10 +39,48 @@ export const normalizeFields = (fields) => (Array.isArray(fields) ? fields : [])
   .filter((f) => f && typeof f === 'object' && f.name !== undefined && f.name !== null && String(f.name) !== '')
   .map((f) => ({ ...f, name: String(f.name) }));
 
+const filledIn = (records, key) => records.some((r) => {
+  const v = r.values[key];
+  return v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length);
+});
+const loose = (s) => String(s ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * Line each variable up with the column that holds its answers. A file saved
+ * by an older version, or rows kept under the original column headings or
+ * labels, would otherwise read as 100% missing.
+ */
+export function reconcileRecords(fields, records) {
+  if (!fields.length || !records.length) return records;
+  const keys = [];
+  for (const r of records.slice(0, 300)) for (const k of Object.keys(r.values)) if (!keys.includes(k)) keys.push(k);
+  const used = new Set(fields.map((f) => f.name).filter((n) => keys.includes(n) && filledIn(records, n)));
+  const map = {};
+  for (const f of fields) {
+    if (used.has(f.name)) continue;
+    const want = [f.name, f.label].filter(Boolean).map(loose);
+    const k = keys.find((key) => !used.has(key) && filledIn(records, key)
+      && (want.includes(loose(key)) || slugify(key) === f.name || (f.label && slugify(key) === slugify(f.label))));
+    if (k !== undefined) { map[f.name] = k; used.add(k); }
+  }
+  // Nothing matched by name, but the columns line up one for one: take them in order.
+  const spare = keys.filter((k) => !used.has(k) && !['id', 'createdAt'].includes(k));
+  if (!Object.keys(map).length && !used.size && spare.length === fields.length) {
+    fields.forEach((f, i) => { map[f.name] = spare[i]; });
+  }
+  if (!Object.keys(map).length) return records;
+  return records.map((r) => ({
+    ...r,
+    values: { ...r.values, ...Object.fromEntries(Object.entries(map).map(([name, key]) => [name, r.values[key]])) },
+  }));
+}
+
 /** A dataset that is safe to show, whatever shape it was saved in. */
-export const normalizeDataset = (dataset) => (dataset
-  ? { ...dataset, fields: normalizeFields(dataset.fields), records: normalizeRecords(dataset.records) }
-  : null);
+export const normalizeDataset = (dataset) => {
+  if (!dataset) return null;
+  const fields = normalizeFields(dataset.fields);
+  return { ...dataset, fields, records: reconcileRecords(fields, normalizeRecords(dataset.records)) };
+};
 
 export const slugify = (name) =>
   String(name).trim().toLowerCase().replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'field';
