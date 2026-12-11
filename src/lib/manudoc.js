@@ -2,8 +2,10 @@
 // per project, kept on the device and in the person's account (synced like
 // projects and library). The first upload's plain text stays under
 // manuscriptText:<id> on the device as the starting point.
-import { getStore, setStore, useStore } from './store.js';
-import { docText, newDoc } from './tracked.js';
+import { getStore, setStore, useStore, uid } from './store.js';
+import { changed, docText, isHeading, newDoc, paraDiff } from './tracked.js';
+import { outline, topOf } from './outline.js';
+import { trackedDocx } from './docx.js';
 
 export const textKey = (id) => `manuscriptText:${id}`;
 
@@ -18,13 +20,155 @@ export function getDoc(projectId, name = '') {
   return newDoc(text, { lines: /\.docx$/i.test(name) || /\.txt$|\.md$/i.test(name) });
 }
 
-export function saveDoc(projectId, doc) {
-  const rest = all().filter((m) => m.id !== projectId);
-  setStore('manuscripts', [{ id: projectId, doc, updatedAt: Date.now() }, ...rest]);
+/** The whole saved entry for a project: { id, doc, history, review, updatedAt }. */
+export function getEntry(projectId) {
+  return all().find((m) => m.id === projectId) || null;
+}
+
+function putEntry(projectId, change) {
+  const list = all();
+  const old = list.find((m) => m.id === projectId) || { id: projectId };
+  const rest = list.filter((m) => m.id !== projectId);
+  setStore('manuscripts', [{ ...old, ...change, id: projectId, updatedAt: Date.now() }, ...rest]);
+}
+
+/** Make sure the editable copy is saved, so every later step can be undone. */
+export function ensureDoc(projectId, name = '') {
+  const found = getEntry(projectId);
+  if (found?.doc) return found.doc;
+  const doc = getDoc(projectId, name);
+  if (doc) putEntry(projectId, { doc, history: [] });
+  return doc;
+}
+
+// ---------- every step kept, so the last 10 in each section can be undone ----------
+
+const same = (a, b) => a && b && a.o === b.o && a.t === b.t;
+const lean = (p) => ({ id: p.id, o: p.o, ...(p.t !== undefined ? { t: p.t } : {}), ...(p.by ? { by: p.by } : {}), ...(p.why ? { why: p.why } : {}), ...(p.at ? { at: p.at } : {}) });
+const PER_SECTION = 10;
+const MAX_CHARS = 700000;
+
+/** What changed between two versions, as one undo step, or null when nothing did. */
+export function historyStep(before, after, label = '') {
+  if (!before || !after) return null;
+  const was = new Map(before.paras.map((p, i) => [p.id, { p, prev: i ? before.paras[i - 1].id : null }]));
+  const now = new Map(after.paras.map((p) => [p.id, p]));
+  const prior = [];
+  const next = [];
+  after.paras.forEach((p) => {
+    const old = was.get(p.id);
+    if (!old) next.push(lean(p));
+    else if (!same(old.p, p)) { next.push(lean(p)); prior.push({ p: lean(old.p), prev: old.prev }); }
+  });
+  before.paras.forEach((p, i) => { if (!now.has(p.id)) prior.push({ p: lean(p), prev: i ? before.paras[i - 1].id : null }); });
+  if (!prior.length && !next.length) return null;
+  const treeNow = outline(after);
+  const treeWas = outline(before);
+  const tops = [...new Set([
+    ...next.map((p) => topOf(treeNow, p.id)),
+    ...prior.filter((x) => !now.has(x.p.id)).map((x) => topOf(treeWas, x.p.id)),
+  ].filter(Boolean))];
+  return { id: uid(), at: Date.now(), label: String(label || '').slice(0, 140), tops, prior, next };
+}
+
+/** Keep the newest 10 steps of each section, and the whole list within a size the device can hold. */
+export function pruneHistory(list) {
+  const count = {};
+  const kept = [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const h = list[i];
+    const tops = h.tops.length ? h.tops : ['?'];
+    const wanted = tops.some((t) => (count[t] || 0) < PER_SECTION);
+    tops.forEach((t) => { count[t] = (count[t] || 0) + 1; });
+    if (wanted) kept.unshift(h);
+  }
+  while (kept.length > 1 && JSON.stringify(kept).length > MAX_CHARS) kept.shift();
+  return kept;
+}
+
+/**
+ * Put one undo step back: changed paragraphs get their earlier text, new
+ * ones go, removed ones return where they were. Throws when a paragraph has
+ * changed since, so a later step is never lost by undoing an earlier one.
+ */
+export function undoStep(doc, step) {
+  const priorIds = new Set(step.prior.map((x) => x.p.id));
+  const byId = new Map(doc.paras.map((p) => [p.id, p]));
+  for (const p of step.next) {
+    const nowP = byId.get(p.id);
+    if (nowP && !same(nowP, p)) throw new Error('That part has changed since. Undo the later step first.');
+  }
+  const back = new Map(step.prior.map((x) => [x.p.id, x]));
+  let paras = doc.paras
+    .filter((p) => !(step.next.some((n) => n.id === p.id) && !priorIds.has(p.id)))
+    .map((p) => (back.has(p.id) ? { ...back.get(p.id).p } : p));
+  for (const x of step.prior) {
+    if (paras.some((p) => p.id === x.p.id)) continue;
+    const i = x.prev ? paras.findIndex((p) => p.id === x.prev) : -1;
+    paras = [...paras.slice(0, i + 1), { ...x.p }, ...paras.slice(i + 1)];
+  }
+  return { ...doc, paras, at: Date.now() };
+}
+
+/** The undo steps of a section, newest first, at most 10. */
+export function sectionSteps(entry, top) {
+  return (entry?.history || []).filter((h) => h.tops.includes(top)).reverse().slice(0, PER_SECTION);
+}
+
+/** Undo the newest step of a section (or of the whole document when top is empty). */
+export function undoLast(projectId, top = '') {
+  const entry = getEntry(projectId);
+  const list = entry?.history || [];
+  const k = top ? list.map((h) => h.tops.includes(top)).lastIndexOf(true) : list.length - 1;
+  if (k < 0 || !entry?.doc) return null;
+  const step = list[k];
+  const doc = undoStep(entry.doc, step);
+  putEntry(projectId, { doc, history: list.filter((_, i) => i !== k) });
+  return step;
+}
+
+export function saveDoc(projectId, doc, { label = '', keep = true } = {}) {
+  const entry = getEntry(projectId);
+  const step = keep ? historyStep(entry?.doc, doc, label) : null;
+  const history = step ? pruneHistory([...(entry?.history || []), step]) : (entry?.history || []);
+  putEntry(projectId, { doc, history });
+  return step;
 }
 
 export function dropDoc(projectId) {
   setStore('manuscripts', all().filter((m) => m.id !== projectId));
+}
+
+// ---------- the full review's results, kept with the document ----------
+
+export function getReview(projectId) {
+  return getEntry(projectId)?.review || null;
+}
+
+/** Change the saved review: fn(review) returns the new one. */
+export function setReview(projectId, fn) {
+  const entry = getEntry(projectId);
+  const next = fn(entry?.review || null);
+  putEntry(projectId, { review: next });
+  return next;
+}
+
+/** The saved entry, live. */
+export function useEntry(projectId) {
+  const [list] = useStore('manuscripts', []);
+  return (list || []).find((m) => m.id === projectId) || null;
+}
+
+/** The document as a Word file: with its tracked changes, or clean with every change in. */
+export function docBlob(doc, { clean = false, title = 'Document' } = {}) {
+  const paras = doc.paras
+    .filter((p) => (clean ? (p.t ?? p.o) !== '' : true))
+    .map((p) => {
+      const now = p.t ?? p.o;
+      if (clean) return { ops: [['=', now]], heading: isHeading(now) };
+      return { ops: paraDiff(p), heading: isHeading(now || p.o), by: changed(p) ? p.by : '', inserted: p.o === '' && changed(p), deleted: p.t === '' && changed(p) };
+    });
+  return trackedDocx(paras, { title, author: 'Easy Research Assistant' });
 }
 
 /** The paper's text as it reads now: the edited copy if there is one, else the upload. */

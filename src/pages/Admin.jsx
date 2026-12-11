@@ -58,7 +58,7 @@ export default function Admin() {
 
   return (
     <Page title={L('Admin', 'الإدارة')} back="/settings">
-      <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist">
+      <div className="flex flex-wrap gap-1.5 pb-1" role="tablist">
         {TABS.filter((t) => (t.id === 'usage' ? perms.viewUsage : t.id === 'database' ? perms.manageDatabase : true)).map(({ id, icon: Icon, en, ar }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`chip shrink-0 ${tab === id ? 'chip-on' : ''}`}>
             <Icon size={15} aria-hidden="true" /> {L(en, ar)}
@@ -153,8 +153,8 @@ function PermissionsTab({ L, arabic, table, canEdit }) {
         {canEdit ? L('Tick what each role may do, then save.', 'حدّد ما يستطيعه كل دور ثم احفظ.') : L('Only a super user can change this table.', 'لا يعدّل هذا الجدول إلا المشرف العام.')}
         <Info title={L('Permissions', 'الصلاحيات')}>{L('A super user can always do everything, so the table can never lock everyone out. Pausing an account turns off everything that reaches the account; the person keeps their own device copy.', 'المشرف العام يستطيع كل شيء دائمًا، فلا يمكن أن يُغلق الجدول على الجميع. إيقاف الحساب يطفئ كل ما يصل إلى الحساب، ويبقى للشخص نسخة جهازه.')}</Info>
       </p>
-      <div className="overflow-x-auto rounded-[18px] border border-line bg-card">
-        <table className="w-full min-w-[520px] text-[13px]">
+      <div className="rounded-[18px] border border-line bg-card">
+        <table className="w-full table-fixed text-[13px]">
           <thead>
             <tr className="border-b border-line text-start">
               <th className="px-3 py-2 text-start font-semibold">{L('Permission', 'الصلاحية')}</th>
@@ -201,8 +201,8 @@ function UsageTab({ L, users }) {
           <div key={label} className="card !p-3 text-center"><p className="tabular text-[22px] font-bold">{n}</p><p className="muted text-[12px] leading-4">{label}</p></div>
         ))}
       </div>
-      <div className="overflow-x-auto rounded-[18px] border border-line bg-card">
-        <table className="w-full min-w-[460px] text-[13px]">
+      <div className="rounded-[18px] border border-line bg-card">
+        <table className="w-full table-fixed text-[13px]">
           <thead><tr className="border-b border-line"><th className="px-3 py-2 text-start">{L('Person', 'الشخص')}</th><th className="px-2 py-2 text-end">{L('AI answers', 'إجابات')}</th><th className="px-2 py-2 text-start">{L('Last AI use', 'آخر استخدام')}</th><th className="px-2 py-2 text-start">{L('Joined', 'انضم')}</th></tr></thead>
           <tbody>
             {rows.map((u, i) => (

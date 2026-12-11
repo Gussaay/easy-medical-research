@@ -1,0 +1,175 @@
+// Runs the full review in the background, one section after another. It is
+// not tied to any screen, so the person can use the rest of the app while it
+// works. Every finished section is saved at once (on the device, and in the
+// account when signed in), so a closed app or a switched-off phone loses at
+// most the section that was being read; the review carries on from there
+// the next time the app opens. When the AI's limit is reached it waits and
+// tries again by itself, a little longer each time.
+import { useSyncExternalStore } from 'react';
+import { ask, hasKey } from './ai.js';
+import { ensureDoc, getEntry, getReview, setReview } from './manudoc.js';
+import { getStore } from './store.js';
+import { flatten, outline } from './outline.js';
+import { canRetry, checkReply, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
+
+export const REVIEW_VERSION = 1;
+const TRIES = 8;
+const ROUNDS = 3;
+const GAP = 4000;
+
+// ---------- what is happening now (not saved: only while the app is open) ----------
+
+const live = new Map();
+const subs = new Set();
+const setLive = (id, value) => { if (value) live.set(id, value); else live.delete(id); subs.forEach((fn) => fn()); };
+const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
+
+/** { unit, wait: { until, reason, attempt } } while the review of this project runs, else null. */
+export function useReviewLive(projectId) {
+  const snap = () => live.get(projectId) || null;
+  return useSyncExternalStore(subscribe, snap, snap);
+}
+
+const sleepers = new Map();
+function sleep(projectId, ms) {
+  return new Promise((resolve) => {
+    const t = setTimeout(done, ms);
+    function done() { clearTimeout(t); sleepers.delete(projectId); resolve(); }
+    sleepers.set(projectId, done);
+  });
+}
+const wake = (projectId) => sleepers.get(projectId)?.();
+
+// ---------- the saved review ----------
+
+function factsOf(projectId) {
+  const project = (getStore('projects', []) || []).find((p) => p.id === projectId);
+  const a = project?.manuscript?.analysis || {};
+  const arabic = /[؀-ۿ]/.test(String(a.facts?.title || '')) && !/[A-Za-z]{4}/.test(String(a.facts?.title || ''));
+  return {
+    title: a.facts?.title || project?.name || '',
+    design: a.design ? `${a.design.en}${a.design.guideline ? ` (reporting guideline ${a.design.guideline})` : ''}` : '',
+    kind: a.kind === 'proposal' ? 'research proposal' : 'manuscript or thesis',
+    language: arabic ? 'Arabic' : 'English',
+  };
+}
+
+const patchUnit = (projectId, key, change) => setReview(projectId, (r) => (r ? {
+  ...r, units: r.units.map((u) => (u.key === key ? { ...u, ...(typeof change === 'function' ? change(u) : change) } : u)),
+} : r));
+
+/** A fresh plan of the review, from the document as it reads now. */
+function freshReview(doc) {
+  const units = reviewUnits(doc).map((u) => ({
+    key: u.key, top: u.top, title: u.title, kind: u.kind, part: u.part, parts: u.parts, ids: u.ids,
+    state: u.skip ? 'skipped' : 'waiting', skip: u.skip || '', summary: '', items: [], error: '', rounds: 0,
+  }));
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units };
+}
+
+/** Start the review, or carry on with it. fresh: start again from the first section. */
+export function startReview(projectId, { fresh = false, name = '' } = {}) {
+  const doc = ensureDoc(projectId, name);
+  if (!doc) return null;
+  const old = getReview(projectId);
+  if (fresh || !old || old.v !== REVIEW_VERSION) setReview(projectId, () => freshReview(doc));
+  else setReview(projectId, (r) => ({ ...r, status: 'running', units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)) }));
+  run(projectId);
+  return getReview(projectId);
+}
+
+export function pauseReview(projectId) {
+  setReview(projectId, (r) => (r ? { ...r, status: 'paused' } : r));
+  wake(projectId);
+}
+
+/** Skip the wait and try now. */
+export function tryNow(projectId) { wake(projectId); }
+
+/** Read one section again. */
+export function againUnit(projectId, key) {
+  patchUnit(projectId, key, { state: 'waiting', rounds: 0, error: '' });
+  setReview(projectId, (r) => ({ ...r, status: 'running' }));
+  run(projectId);
+}
+
+/** Change one suggestion: its status ('open', 'in', 'skipped', 'gone'), its edited words, where it went. */
+export function markItem(projectId, key, itemId, change) {
+  patchUnit(projectId, key, (u) => ({ items: u.items.map((it) => (it.id === itemId ? { ...it, ...change } : it)) }));
+}
+
+/** Carry on with every review that was running when the app closed. */
+export function resumeReviews() {
+  for (const entry of getStore('manuscripts', []) || []) {
+    if (entry?.review?.status === 'running') run(entry.id);
+  }
+}
+
+// ---------- the work ----------
+
+async function readUnit(projectId, unit) {
+  const doc = getEntry(projectId)?.doc;
+  if (!doc) return 'stop';
+  const text = unitText(doc, unit);
+  if ((text.match(/\S+/g) || []).length < 25) { patchUnit(projectId, unit.key, { state: 'skipped', skip: 'short' }); return 'next'; }
+  const tree = outline(doc);
+  const inside = flatten(tree).filter((n) => n.key !== unit.top && unit.ids.includes(n.key)).map((n) => n.title);
+  const path = inside.length && unit.parts > 1 ? [`covering ${inside[0]}${inside.length > 1 ? ` to ${inside[inside.length - 1]}` : ''}`] : [];
+  const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts: factsOf(projectId) }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
+  patchUnit(projectId, unit.key, { state: 'working', error: '' });
+  for (let n = 1; n <= TRIES; n += 1) {
+    if (getReview(projectId)?.status !== 'running') { patchUnit(projectId, unit.key, { state: 'waiting' }); return 'stop'; }
+    setLive(projectId, { unit: unit.key, wait: null });
+    try {
+      const reply = await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt);
+      const out = checkReply(reply, text, unit.key);
+      if (!out) throw new Error('The AI answer could not be read.');
+      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: Date.now() });
+      return 'next';
+    } catch (e) {
+      const reason = e?.message || String(e);
+      if (!canRetry(e)) {
+        patchUnit(projectId, unit.key, { state: 'waiting', error: reason });
+        setReview(projectId, (r) => ({ ...r, status: 'needs-key', error: reason }));
+        return 'stop';
+      }
+      if (n === TRIES) break;
+      const secs = waitFor(n);
+      setLive(projectId, { unit: unit.key, wait: { until: Date.now() + secs * 1000, reason, attempt: n } });
+      await sleep(projectId, secs * 1000);
+    }
+  }
+  patchUnit(projectId, unit.key, (u) => ({ state: 'failed', error: 'The AI stayed busy. I will try this part again by itself.', rounds: (u.rounds || 0) + 1 }));
+  return 'next';
+}
+
+const running = new Set();
+
+async function run(projectId) {
+  if (running.has(projectId)) return;
+  running.add(projectId);
+  try {
+    for (;;) {
+      const review = getReview(projectId);
+      if (!review || review.status !== 'running') break;
+      if (!hasKey()) { setReview(projectId, (r) => ({ ...r, status: 'needs-key' })); break; }
+      let unit = review.units.find((u) => u.state === 'waiting' || u.state === 'working');
+      if (!unit) {
+        // Parts that failed while the AI stayed busy get another round after a pause.
+        const again = review.units.filter((u) => u.state === 'failed' && (u.rounds || 0) < ROUNDS);
+        if (!again.length) { setReview(projectId, (r) => ({ ...r, status: 'done', doneAt: Date.now() })); break; }
+        setLive(projectId, { unit: again[0].key, wait: { until: Date.now() + 120000, reason: 'The AI was busy', attempt: 0 } });
+        await sleep(projectId, 120000);
+        if (getReview(projectId)?.status !== 'running') break;
+        again.forEach((u) => patchUnit(projectId, u.key, { state: 'waiting' }));
+        unit = getReview(projectId).units.find((u) => u.key === again[0].key);
+      }
+      const out = await readUnit(projectId, unit);
+      if (out === 'stop') break;
+      await sleep(projectId, GAP);
+    }
+  } finally {
+    running.delete(projectId);
+    setLive(projectId, null);
+  }
+}

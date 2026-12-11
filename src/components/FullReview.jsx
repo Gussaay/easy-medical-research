@@ -1,0 +1,467 @@
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
+import { ErrorNote } from './ui.jsx';
+import ResultsCheck from './ResultsCheck.jsx';
+import { useStore } from '../lib/store.js';
+import { hasKey } from '../lib/ai.js';
+import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoLast, useEntry } from '../lib/manudoc.js';
+import { changeCount, docText, wordDiff } from '../lib/tracked.js';
+import { allIds, flatten, nodeOf, outline } from '../lib/outline.js';
+import { SKIP, applySuggestion } from '../lib/fullreview.js';
+import { againUnit, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
+import { normalizeDataset } from '../lib/datacollection.js';
+import { suggestPlan } from '../lib/quality.js';
+import { saveToDevice, shareFile } from '../lib/saveFile.js';
+
+const cur = (p) => (p.t === undefined ? p.o : p.t);
+const plain = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
+
+const TYPE = {
+  accuracy: ['Accuracy', 'الدقة', 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-200'],
+  content: ['Missing content', 'محتوى ناقص', 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200'],
+  claim: ['Claim', 'ادعاء', 'bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-200'],
+  clarity: ['Clarity', 'الوضوح', 'bg-sky-50 text-sky-800 dark:bg-sky-900/30 dark:text-sky-200'],
+  language: ['Language', 'اللغة', 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200'],
+};
+const SKIP_AR = {
+  contents: 'المحتويات والقوائم تبقى كما هي.',
+  front: 'الشكر والإقرارات تبقى كما هي.',
+  references: 'المراجع تُفحص واحدًا واحدًا في فحص المراجع أدناه.',
+  appendix: 'الملاحق مثل الاستبيانات تبقى كما هي.',
+};
+
+/** Undo the newest step of a section (or of the document), and let the suggestions it put in wait again. */
+function undoAndReopen(projectId, top = '') {
+  const step = undoLast(projectId, top);
+  if (!step) return null;
+  for (const u of getEntry(projectId)?.review?.units || []) {
+    for (const it of u.items || []) if (it.step === step.id) markItem(projectId, u.key, it.id, { status: 'open', paraId: '', step: '' });
+  }
+  return step;
+}
+
+/** Where a suggestion sits now: its paragraph, and whether it is still waiting, in, or no longer fits. */
+function placeOf(doc, unit, item) {
+  const byId = new Map(doc.paras.map((p) => [p.id, p]));
+  const pool = unit.ids.map((id) => byId.get(id)).filter(Boolean);
+  const words = plain(item.edited ?? (item.kind === 'add' ? item.text : item.replace)).slice(0, 120);
+  if (item.status === 'in' && item.paraId && byId.has(item.paraId)) {
+    const here = plain(cur(byId.get(item.paraId)));
+    if (here.includes(words)) return { paraId: item.paraId, state: 'in' };
+  }
+  if (item.status === 'skipped') {
+    const p = item.kind === 'replace' ? pool.find((x) => plain(cur(x)).includes(plain(item.find).slice(0, 120))) : null;
+    return { paraId: p?.id || item.paraId || unit.ids[0], state: 'skipped' };
+  }
+  if (item.kind === 'replace') {
+    const p = pool.find((x) => plain(cur(x)).includes(plain(item.find).slice(0, 120)));
+    if (p) return { paraId: p.id, state: 'open' };
+    const done = pool.find((x) => plain(cur(x)).includes(words));
+    return done ? { paraId: done.id, state: 'in' } : { paraId: item.paraId || unit.ids[0], state: 'gone' };
+  }
+  const there = pool.find((x) => plain(cur(x)).includes(words));
+  if (there && item.status === 'in') return { paraId: there.id, state: 'in' };
+  const anchor = item.after ? pool.find((x) => plain(cur(x)).includes(plain(item.after).slice(0, 120))) : null;
+  return { paraId: (anchor || pool[pool.length - 1])?.id || unit.ids[0], state: 'open' };
+}
+
+/**
+ * The full review, section by section, in the document's own sections and
+ * subsections. Every suggestion goes in as a tracked change with one tap,
+ * and the last 10 steps of each section can be undone.
+ */
+export default function FullReview({ project, L, onShow, tools }) {
+  const entry = useEntry(project.id);
+  const doc = entry?.doc || null;
+  const review = entry?.review || null;
+  const live = useReviewLive(project.id);
+  const [open, setOpen] = useState(() => new Set());
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [confirmAgain, setConfirmAgain] = useState(false);
+  useEffect(() => {
+    if (!live?.wait) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [live?.wait]);
+
+  // A paper uploaded before this review existed is reviewed the first time it is opened.
+  useEffect(() => {
+    if (!review && hasKey()) startReview(project.id, { name: project.manuscript?.name || '' });
+    else if (review?.status === 'running' && !live) startReview(project.id, { name: project.manuscript?.name || '' });
+  }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tree = useMemo(() => (doc ? outline(doc) : []), [doc]);
+  const units = review?.units || [];
+  // Every suggestion, under the smallest section of the document that holds it.
+  const placed = useMemo(() => {
+    const map = new Map();
+    if (!doc) return map;
+    for (const unit of units) {
+      for (const item of unit.items || []) {
+        const where = placeOf(doc, unit, item);
+        const node = nodeOf(tree, where.paraId);
+        const key = node?.key || unit.top;
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push({ unit, item, ...where });
+      }
+    }
+    return map;
+  }, [doc, units, tree]);
+
+  if (!doc) return null;
+  const reviewable = units.filter((u) => u.state !== 'skipped');
+  const finished = reviewable.filter((u) => u.state === 'done').length;
+  const all = [...placed.values()].flat();
+  const waiting = all.filter((x) => x.state === 'open');
+  const inDoc = all.filter((x) => x.state === 'in').length;
+  const working = units.find((u) => u.key === live?.unit) || units.find((u) => u.state === 'working');
+  const secs = live?.wait ? Math.max(0, Math.ceil((live.wait.until - now) / 1000)) : 0;
+  const status = review?.status;
+
+  const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const typeName = (t) => L((TYPE[t] || TYPE.language)[0], (TYPE[t] || TYPE.language)[1]);
+
+  /** Put suggestions in, as one step that can be undone. */
+  const putIn = (rows) => {
+    setError(''); setMsg('');
+    let d = getEntry(project.id)?.doc || ensureDoc(project.id, project.manuscript?.name || '');
+    const done = [];
+    let failed = 0;
+    for (const r of rows) {
+      try { const out = applySuggestion(d, r.item, r.unit.ids); d = out.doc; done.push([r, out.id]); } catch { failed += 1; markItem(project.id, r.unit.key, r.item.id, { status: 'gone' }); }
+    }
+    if (!done.length) { setError(L('Your text here has changed, so these no longer fit.', 'تغيّر نصك هنا، فلم تعد هذه تناسبه.')); return; }
+    const label = done.length === 1 ? `${typeName(done[0][0].item.type)}: ${done[0][0].item.why}` : L(`${done.length} suggestions`, `${done.length} اقتراحات`);
+    const step = saveDoc(project.id, d, { label });
+    done.forEach(([r, id]) => markItem(project.id, r.unit.key, r.item.id, { status: 'in', paraId: id, step: step?.id || '' }));
+    setMsg(failed
+      ? L(`${done.length} put in as tracked changes. ${failed} no longer fit your text.`, `أُضيف ${done.length} كتعديلات متتبَّعة. ${failed} لم تعد تناسب نصك.`)
+      : L(done.length === 1 ? 'Put in as a tracked change.' : `${done.length} put in as tracked changes.`, done.length === 1 ? 'أُضيف كتعديل متتبَّع.' : `أُضيف ${done.length} كتعديلات متتبَّعة.`));
+  };
+
+  /** Undo the newest step in a section; suggestions it put in wait again. */
+  const undo = (top) => {
+    setError(''); setMsg('');
+    try {
+      const step = undoAndReopen(project.id, top);
+      if (step) setMsg(L(`Undone: ${step.label || 'the last change'}.`, `تراجعتُ عن: ${step.label || 'آخر تعديل'}.`));
+    } catch (e) { setError(e.message || String(e)); }
+  };
+
+  const headline = () => {
+    if (!review) return hasKey() ? L('Ready to read the whole document.', 'جاهز لقراءة المستند كله.') : L('Add your Gemini or Groq key in Settings, then come back here to start.', 'أضف مفتاح Gemini أو Groq في الإعدادات، ثم عد إلى هنا لتبدأ.');
+    if (status === 'needs-key') return L(`The review stopped: ${review.error || 'the AI key is missing or was refused'}. Fix it in Settings, then carry on here.`, `توقفت المراجعة: ${review.error || 'مفتاح الذكاء الاصطناعي مفقود أو مرفوض'}. أصلحه في الإعدادات ثم تابع هنا.`);
+    if (status === 'paused') return L(`Paused after ${finished} of ${reviewable.length} parts.`, `متوقفة بعد ${finished} من ${reviewable.length} أجزاء.`);
+    if (status === 'done') return L(`Done: all ${reviewable.length} parts read. ${waiting.length} suggestions wait for you, ${inDoc} are in your document.`, `اكتملت: قُرئت الأجزاء الـ${reviewable.length}. ${waiting.length} اقتراحات تنتظرك، و${inDoc} في مستندك.`);
+    if (live?.wait) {
+      return live.wait.attempt
+        ? L(`The AI limit was reached on ${working?.title || 'this part'}. I'll try again in ${secs} s (try ${live.wait.attempt + 1}).`, `بلغ الذكاء الاصطناعي حدّه في ${working?.title || 'هذا الجزء'}. سأحاول مجددًا بعد ${secs} ث (المحاولة ${live.wait.attempt + 1}).`)
+        : L(`Some parts could not be read while the AI was busy. I'll try them again in ${secs} s.`, `تعذّرت قراءة بعض الأجزاء لانشغال الذكاء الاصطناعي. سأعيد المحاولة بعد ${secs} ث.`);
+    }
+    return L(`Reading ${working?.title || 'the opening pages'}${working?.parts > 1 ? ` (part ${working.part} of ${working.parts})` : ''}: ${finished} of ${reviewable.length} parts done.`, `أقرأ ${working?.title || 'الصفحات الأولى'}: أُنجز ${finished} من ${reviewable.length} أجزاء.`);
+  };
+
+  const pct = reviewable.length ? Math.round((finished / reviewable.length) * 100) : 0;
+  return (
+    <div className="space-y-3">
+      <section className="rounded-[20px] border border-brand-200 bg-card p-4 shadow-card">
+        <div className="flex items-start gap-3">
+          <span className="mod-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px]">
+            {status === 'running' ? <Loader2 size={22} className="animate-spin" aria-hidden="true" /> : <Sparkles size={22} aria-hidden="true" />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[16px] font-bold">{L('Full review of your document', 'مراجعة كاملة لمستندك')}</p>
+            <p className="text-[13px] leading-5 [overflow-wrap:anywhere]" aria-live="polite">{headline()}</p>
+          </div>
+        </div>
+        {review && (
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${pct}%` }} />
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!review && hasKey() && (
+            <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Start the full review', 'ابدأ المراجعة الكاملة')}</button>
+          )}
+          {status === 'running' && <button type="button" onClick={() => pauseReview(project.id)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Pause size={16} aria-hidden="true" /> {L('Pause', 'إيقاف مؤقت')}</button>}
+          {status === 'running' && live?.wait && <button type="button" onClick={() => tryNow(project.id)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><RefreshCw size={16} aria-hidden="true" /> {L('Try now', 'حاول الآن')}</button>}
+          {(status === 'paused' || status === 'needs-key') && hasKey() && (
+            <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Carry on', 'تابع')}</button>
+          )}
+          {waiting.length > 1 && (
+            <button type="button" onClick={() => putIn(waiting)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(`Put all ${waiting.length} in`, `أضف الـ${waiting.length} كلها`)}</button>
+          )}
+          {review && hasKey() && (confirmAgain ? (
+            <span className="flex flex-wrap items-center gap-2 text-[13px]">
+              {L('Read the whole document again? What is already in your document stays.', 'أقرأ المستند كله مجددًا؟ ما أُضيف إلى مستندك يبقى.')}
+              <button type="button" onClick={() => { setConfirmAgain(false); startReview(project.id, { fresh: true, name: project.manuscript?.name || '' }); }} className="btn-soft min-h-[38px] px-3 text-[13px]">{L('Yes, again', 'نعم، مجددًا')}</button>
+              <button type="button" onClick={() => setConfirmAgain(false)} className="btn-ghost min-h-[38px] px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirmAgain(true)} className="btn-ghost inline-flex min-h-[44px] items-center gap-1.5 px-3 text-[13px]"><RefreshCw size={14} aria-hidden="true" /> {L('Review again from the start', 'راجع من البداية')}</button>
+          ))}
+        </div>
+        <p className="muted mt-2 text-[12px] leading-4">{L('Each part is saved as soon as it is read, on this device and in your account when you are signed in. You can use the rest of the app while it works.', 'يُحفظ كل جزء فور قراءته، على هذا الجهاز وفي حسابك عند تسجيل الدخول. يمكنك استخدام بقية التطبيق أثناء العمل.')}</p>
+        {msg && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{msg}</p>}
+        <ErrorNote error={error} />
+      </section>
+
+      {review && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[14px] font-semibold">{L('Your document, section by section', 'مستندك، قسمًا قسمًا')}</p>
+          <button type="button" onClick={() => setOpen((s) => (s.size ? new Set() : new Set(flatten(tree).map((n) => n.key))))} className="btn-ghost min-h-[36px] px-3 text-[13px]">
+            {open.size ? L('Close all', 'أغلق الكل') : L('Open all', 'افتح الكل')}
+          </button>
+        </div>
+      )}
+      {review && (
+        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, onShow, tools }}>
+          <div className="space-y-2">
+            {tree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
+          </div>
+        </ReviewCtx.Provider>
+      )}
+    </div>
+  );
+}
+
+const ReviewCtx = createContext(null);
+
+function SectionCard({ node, depth }) {
+  const { project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, onShow, tools } = useContext(ReviewCtx);
+    const isOpen = open.has(node.key);
+    const top = depth === 0;
+    const mine = placed.get(node.key) || [];
+    const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
+    const openCount = deep.filter((x) => x.state === 'open').length;
+    const parts = top ? units.filter((u) => u.top === node.key) : [];
+    const stateOf = parts.find((u) => u.state === 'working') ? 'working'
+      : parts.some((u) => u.state === 'waiting') ? 'waiting'
+        : parts.some((u) => u.state === 'failed') ? 'failed'
+          : parts.length && parts.every((u) => u.state === 'skipped') ? 'skipped'
+            : parts.some((u) => u.state === 'done') ? 'done' : '';
+    const steps = top ? sectionSteps(entry, node.key) : [];
+    const title = node.key === 'start' ? (tree.length > 1 ? L('Title page', 'صفحة العنوان') : L('Your text', 'نصك')) : node.title;
+    const extra = top && tools ? tools(node) : null;
+    const more = () => toggle(`more:${node.key}`);
+    return (
+      <section className={top ? 'rounded-[16px] border border-line bg-card' : 'border-s-2 border-line ps-3'}>
+        <button type="button" onClick={() => toggle(node.key)} aria-expanded={isOpen}
+          className={`flex w-full items-start gap-2 text-start ${top ? 'min-h-[52px] p-3' : 'min-h-[40px] py-1.5'}`}>
+          <ChevronRight size={16} className={`mt-1 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
+          <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${top ? 'text-[15px] font-semibold' : 'text-[14px] font-medium'}`} dir="auto">{title}</span>
+          {top && stateOf === 'working' && <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-brand-700" aria-label={L('Reading', 'أقرأ')} />}
+          {top && stateOf === 'waiting' && <CircleDashed size={16} className="mt-0.5 shrink-0 text-slate-400" aria-label={L('Waiting', 'ينتظر')} />}
+          {top && stateOf === 'failed' && <span className="shrink-0 text-[12px] font-semibold text-amber-700">{L('Will try again', 'ستُعاد')}</span>}
+          {openCount > 0 && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">{openCount}</span>}
+          {top && stateOf === 'done' && !openCount && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Done', 'تم')} />}
+        </button>
+        {isOpen && (
+          <div className={`space-y-3 ${top ? 'border-t border-line p-3' : 'pb-2'}`}>
+            {top && parts.map((u) => (
+              <div key={u.key} className="space-y-1">
+                {u.parts > 1 && <p className="muted text-[12px] font-semibold">{L(`Part ${u.part} of ${u.parts}`, `الجزء ${u.part} من ${u.parts}`)}</p>}
+                {u.state === 'skipped' && <p className="muted text-[13px] leading-5">{u.skip === 'short' ? L('Too short to review.', 'أقصر من أن يُراجع.') : L(SKIP[u.skip] || '', SKIP_AR[u.skip] || '')}</p>}
+                {u.state === 'waiting' && <p className="muted text-[13px]">{L('Waiting its turn.', 'ينتظر دوره.')}</p>}
+                {u.state === 'working' && <p className="muted text-[13px]">{L('Reading it now…', 'أقرؤه الآن…')}</p>}
+                {u.state === 'failed' && <p className="text-[13px] text-amber-700">{L('The AI stayed busy here. I will try this part again by itself.', 'ظل الذكاء الاصطناعي مشغولًا هنا. سأعيد هذا الجزء تلقائيًا.')}</p>}
+                {u.state === 'done' && u.summary && <p className="rounded-[12px] bg-slate-50 p-2.5 text-[13px] leading-5 dark:bg-slate-800/60" dir="auto"><Sparkles size={13} className="me-1 inline text-brand-700" aria-hidden="true" />{u.summary}</p>}
+                {u.state === 'done' && !(u.items || []).length && <p className="muted text-[13px]">{L('Nothing to change here.', 'لا شيء يحتاج تغييرًا هنا.')}</p>}
+              </div>
+            ))}
+            {mine.length > 0 && <ul className="space-y-2">{mine.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>}
+            {node.children.map((c) => <SectionCard key={c.key} node={c} depth={depth + 1} />)}
+            {top && (
+              <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                {openCount > 1 && (
+                  <button type="button" onClick={() => putIn(deep.filter((x) => x.state === 'open'))} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
+                    <Wand2 size={14} aria-hidden="true" /> {L(`Put all ${openCount} in`, `أضف الـ${openCount} كلها`)}
+                  </button>
+                )}
+                <button type="button" disabled={!steps.length} onClick={() => undo(node.key)} title={steps[0]?.label || ''}
+                  className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
+                  <Undo2 size={14} aria-hidden="true" /> {steps.length ? L(`Undo (${steps.length})`, `تراجع (${steps.length})`) : L('Undo', 'تراجع')}
+                </button>
+                <button type="button" onClick={() => onShow(allIds(node).find((id) => doc.paras.find((p) => p.id === id && p.t !== undefined && p.t !== p.o)) || node.key)}
+                  className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
+                  <FilePenLine size={14} aria-hidden="true" /> {L('See it in my document', 'اعرضه في مستندي')}
+                </button>
+                {parts.some((u) => u.state !== 'skipped') && hasKey() && (
+                  <button type="button" disabled={parts.some((u) => u.state === 'working')} onClick={() => parts.filter((u) => u.state !== 'skipped').forEach((u) => againUnit(project.id, u.key))}
+                    className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
+                    <RefreshCw size={14} aria-hidden="true" /> {L('Read it again', 'اقرأه مجددًا')}
+                  </button>
+                )}
+              </div>
+            )}
+            {top && steps.length > 0 && (
+              <p className="muted text-[12px] leading-4 [overflow-wrap:anywhere]">{L(`Last step: ${steps[0].label || 'a change in the document'}.`, `آخر خطوة: ${steps[0].label || 'تعديل في المستند'}.`)}</p>
+            )}
+            {extra && (
+              <div className="rounded-[14px] bg-slate-50 p-2.5 dark:bg-slate-800/40">
+                <button type="button" onClick={more} aria-expanded={open.has(`more:${node.key}`)} className="flex min-h-[40px] w-full items-center gap-2 text-start text-[13px] font-semibold">
+                  <ChevronRight size={15} className={`shrink-0 transition-transform ${open.has(`more:${node.key}`) ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">{L('More checks for this section', 'فحوص أخرى لهذا القسم')}</span>
+                </button>
+                {open.has(`more:${node.key}`) && <div className="mt-2 min-w-0">{extra}</div>}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+}
+
+function Suggestion({ row }) {
+    const { project, L, putIn, onShow } = useContext(ReviewCtx);
+    const { item, unit, state, paraId } = row;
+    const [editing, setEditing] = useState(false);
+    const [words, setWords] = useState(item.edited ?? (item.kind === 'add' ? item.text : item.replace));
+    const t = TYPE[item.type] || TYPE.language;
+    const after = item.edited ?? (item.kind === 'add' ? item.text : item.replace);
+    return (
+      <li className={`space-y-2 rounded-[12px] border p-2.5 text-[13px] leading-5 ${state === 'open' ? 'border-amber-200 bg-amber-50/40 dark:bg-amber-900/10' : 'border-line'}`}>
+        <p className="flex flex-wrap items-center gap-1.5">
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${t[2]}`}>{L(t[0], t[1])}</span>
+          {item.why && <span className="muted min-w-0 flex-1 [overflow-wrap:anywhere]" dir="auto">{item.why}</span>}
+        </p>
+        {item.kind === 'replace' ? (
+          <p className="[overflow-wrap:anywhere]" dir="auto">
+            {wordDiff(item.find, after).map(([op, text], k) => (
+              op === '+' ? <ins key={k} className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-100">{text}</ins>
+                : op === '-' ? <del key={k} className="text-red-600 decoration-red-600">{text}</del>
+                  : <span key={k}>{text}</span>
+            ))}
+          </p>
+        ) : (
+          <div className="space-y-1">
+            <p className="muted text-[12px] [overflow-wrap:anywhere]" dir="auto">{item.after ? L(`New sentence after “${item.after.slice(0, 90)}${item.after.length > 90 ? '…' : ''}”`, `جملة جديدة بعد «${item.after.slice(0, 90)}»`) : L('New sentence at the end of this part', 'جملة جديدة في آخر هذا الجزء')}</p>
+            <p className="[overflow-wrap:anywhere]" dir="auto"><ins className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-100">{after}</ins></p>
+          </div>
+        )}
+        {item.flag === 'numbers' && state === 'open' && <p className="text-[12px] font-semibold text-amber-700">{L('A number changes here. Check it against your data before you put it in.', 'يتغير رقم هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
+        {item.flag === 'fill' && state !== 'skipped' && <p className="text-[12px] font-semibold text-amber-700">{L('Fill in the [brackets] with your own details.', 'املأ ما بين [الأقواس] بتفاصيلك.')}</p>}
+        {editing && (
+          <div className="space-y-2">
+            <textarea value={words} onChange={(e) => setWords(e.target.value)} dir="auto" rows={Math.min(8, Math.max(3, Math.ceil(words.length / 70)))} className="input w-full text-[13px] leading-5" aria-label={L('Your wording', 'صياغتك')} />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={!words.trim()} onClick={() => { markItem(project.id, unit.key, item.id, { edited: words.trim() }); putIn([{ ...row, item: { ...item, edited: words.trim() } }]); setEditing(false); }}
+                className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L('Put my wording in', 'أضف صياغتي')}</button>
+              <button type="button" onClick={() => setEditing(false)} className="btn-ghost min-h-[38px] px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
+            </div>
+          </div>
+        )}
+        {!editing && state === 'open' && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => putIn([row])} className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L('Put it in', 'أضفه')}</button>
+            <button type="button" onClick={() => setEditing(true)} className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]"><Pencil size={14} aria-hidden="true" /> {L('Edit', 'عدّل')}</button>
+            <button type="button" onClick={() => markItem(project.id, unit.key, item.id, { status: 'skipped' })} className="btn-ghost inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]"><X size={14} aria-hidden="true" /> {L('Skip', 'تخطَّ')}</button>
+          </div>
+        )}
+        {state === 'in' && (
+          <p className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-emerald-700">
+            <CheckCircle2 size={15} aria-hidden="true" /> {L('In your document as a tracked change', 'في مستندك كتعديل متتبَّع')}
+            <button type="button" onClick={() => onShow(paraId)} className="btn-ghost min-h-[34px] px-2 text-[12px]">{L('Show', 'اعرض')}</button>
+          </p>
+        )}
+        {state === 'skipped' && (
+          <p className="muted flex flex-wrap items-center gap-2 text-[12px]">
+            {L('Skipped', 'تخطيتَه')}
+            <button type="button" onClick={() => markItem(project.id, unit.key, item.id, { status: 'open' })} className="btn-ghost min-h-[34px] px-2 text-[12px]">{L('Bring it back', 'أعده')}</button>
+          </p>
+        )}
+        {state === 'gone' && (
+          <p className="muted flex flex-wrap items-center gap-2 text-[12px]">
+            {L('Your text here has changed, so this no longer fits.', 'تغيّر نصك هنا، فلم يعد هذا يناسبه.')}
+            {item.status !== 'skipped' && <button type="button" onClick={() => markItem(project.id, unit.key, item.id, { status: 'skipped' })} className="btn-ghost min-h-[34px] px-2 text-[12px]">{L('Clear it', 'أزله')}</button>}
+          </p>
+        )}
+      </li>
+    );
+}
+
+
+/** The data compared with the results chapter, without leaving the page. */
+export function ResultsWithData() {
+  const [datasets] = useStore('datasets', []);
+  const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
+  const [id, setId] = useState('');
+  const [settings] = useStore('settings', {});
+  const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
+  const stored = list.find((d) => d.id === id) || list[0] || null;
+  const dataset = useMemo(() => normalizeDataset(stored), [stored]);
+  const plan = useMemo(() => (dataset ? suggestPlan(dataset.fields, dataset.records) : []), [dataset]);
+  if (!dataset) return <p className="muted text-[13px] leading-5">{L('Import your data in Data to compare this chapter with it.', 'استورد بياناتك في البيانات لتقارن هذا الفصل بها.')}</p>;
+  return (
+    <div className="space-y-2">
+      {list.length > 1 && (
+        <select value={stored?.id || ''} onChange={(e) => setId(e.target.value)} className="input min-h-[40px] w-full text-[13px]" aria-label={L('Data', 'البيانات')}>
+          {list.map((d) => <option key={d.id} value={d.id}>{d.name || d.title || d.id}</option>)}
+        </select>
+      )}
+      <ResultsCheck dataset={dataset} plan={plan} />
+    </div>
+  );
+}
+
+/**
+ * The whole enhanced document at the end of the page: download it with its
+ * tracked changes or clean, share it, read it all, or undo the last step.
+ */
+export function FinalDocument({ project, L, onShow }) {
+  const entry = useEntry(project.id);
+  const doc = entry?.doc;
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  if (!doc) return null;
+  const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '');
+  const n = changeCount(doc);
+  const words = (docText(doc).match(/\S+/g) || []).length;
+  const units = entry?.review?.units || [];
+  const left = units.filter((u) => ['waiting', 'working', 'failed'].includes(u.state)).length;
+  const history = entry?.history || [];
+  const file = (clean) => [docBlob(doc, { clean, title: name }), `${name} ${clean ? 'enhanced' : 'enhanced, tracked changes'}.docx`];
+  const run = async (fn) => {
+    setMsg(''); setError('');
+    try { const out = await fn(); if (out) setMsg(String(out)); } catch (e) { if (e?.name !== 'AbortError') setError(e.message || String(e)); }
+  };
+  return (
+    <section className="rounded-[20px] border-2 border-brand-300 bg-card p-4 shadow-card">
+      <div className="flex items-start gap-3">
+        <span className="mod-solid grid h-11 w-11 shrink-0 place-items-center rounded-[14px]"><FilePenLine size={22} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[16px] font-bold">{L('Your enhanced document', 'مستندك المحسَّن')}</p>
+          <p className="text-[13px] leading-5">
+            {L(`${words.toLocaleString()} words, ${n} tracked ${n === 1 ? 'change' : 'changes'} for you to keep or undo.`, `${words.toLocaleString()} كلمة، و${n} تعديلات متتبَّعة لتقبلها أو تتراجع عنها.`)}
+            {left > 0 && ` ${L(`The review is still reading ${left} ${left === 1 ? 'part' : 'parts'}; what is ready is in.`, `ما زالت المراجعة تقرأ ${left} أجزاء؛ ما جهز موجود.`)}`}
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <button type="button" onClick={() => run(() => saveToDevice(...file(false)))} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold">
+          <Download size={17} aria-hidden="true" /> {L('Word, with tracked changes', 'Word بالتعديلات المتتبَّعة')}
+        </button>
+        <button type="button" onClick={() => run(() => saveToDevice(...file(true)))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px] font-semibold">
+          <Download size={17} aria-hidden="true" /> {L('Clean copy, every change in', 'نسخة نظيفة بكل التعديلات')}
+        </button>
+        <button type="button" onClick={() => run(() => shareFile(...file(false), name))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
+          <Share2 size={17} aria-hidden="true" /> {L('Share', 'شارك')}
+        </button>
+        <button type="button" onClick={() => onShow('')} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
+          <FilePenLine size={17} aria-hidden="true" /> {L('Read and edit it all', 'اقرأه كله وعدّله')}
+        </button>
+      </div>
+      {history.length > 0 && (
+        <button type="button" onClick={() => run(() => { const s = undoAndReopen(project.id, ''); return s ? L(`Undone: ${s.label || 'the last change'}.`, `تراجعتُ عن: ${s.label || 'آخر تعديل'}.`) : ''; })}
+          className="btn-ghost mt-2 inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px] [overflow-wrap:anywhere]">
+          <Undo2 size={14} aria-hidden="true" /> {L(`Undo the last step: ${history[history.length - 1].label || 'a change'}`, `تراجع عن آخر خطوة: ${history[history.length - 1].label || 'تعديل'}`)}
+        </button>
+      )}
+      <p className="muted mt-2 text-[12px] leading-4">{L('Saved on this device as you work, and in your account when you are signed in.', 'يُحفظ على هذا الجهاز أثناء العمل، وفي حسابك عند تسجيل الدخول.')}</p>
+      {msg && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{msg}</p>}
+      <ErrorNote error={error} />
+    </section>
+  );
+}

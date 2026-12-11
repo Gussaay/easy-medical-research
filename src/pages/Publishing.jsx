@@ -244,9 +244,9 @@ export default function Publishing() {
           </section>
 
           {compared.length >= 2 && (
-            <section className="card overflow-x-auto">
+            <section className="card">
               <h3 className="mb-2 font-extrabold">Side by side</h3>
-              <table className="w-full text-left text-sm">
+              <table className="w-full table-fixed text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200">
                     <th className="py-2 pe-2" />

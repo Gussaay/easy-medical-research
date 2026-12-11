@@ -216,7 +216,7 @@ function findRange(doc, text) {
 // line, or anywhere under a Contents heading before the text starts.
 const PAGE_END = /(\.{3,}|\s)\s*\d{1,3}$/;
 const pageLine = (t) => PAGE_END.test(t) && /[A-Za-z\u0600-\u06FF]{3,}/.test(t.replace(/^chapter\b/i, '')) && t.length <= 120;
-function isContentsLine(doc, k) {
+export function isContentsLine(doc, k) {
   const t = current(doc.paras[k]).trim();
   if (/\.{4,}\s*\d+$/.test(t)) return true;
   if (!pageLine(t)) return false;
@@ -268,7 +268,10 @@ export function applyFix(doc, fix) {
   const at = (i) => (i >= 0 ? doc.paras[i].id : null);
   if (fix.kind === 'replace') {
     const needle = norm(fix.find);
-    const p = doc.paras.find((x) => norm(current(x)).includes(needle.slice(0, 120)));
+    // A review of one section names its paragraphs, so the same words elsewhere are left alone.
+    const hit = (x) => norm(current(x)).includes(needle.slice(0, 120));
+    const pool = fix.ids?.length ? doc.paras.filter((x) => fix.ids.includes(x.id)) : doc.paras;
+    const p = pool.find(hit) || (fix.ids?.length ? doc.paras.find(hit) : null);
     if (!p) throw new Error('That passage was not found in the document.');
     const here = current(p);
     let text = fix.text;

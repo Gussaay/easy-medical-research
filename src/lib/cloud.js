@@ -209,11 +209,32 @@ async function syncValue(key) {
   }
 }
 
+const pending = {};
 function later(name, fn, wait = 3000) {
   clearTimeout(timers[name]);
+  pending[name] = fn;
   timers[name] = setTimeout(() => {
+    delete pending[name];
     fn().then(() => status({ lastSync: Date.now(), error: '' })).catch((e) => status({ error: cloudMessage(e) }));
   }, wait);
+}
+
+/**
+ * Send whatever is waiting at once. Called when the app goes to the background
+ * or the page is closed, so a save made seconds before reaches the account too.
+ * Everything is already on the device; if this cannot finish, it goes up on the next start.
+ */
+export function flushNow() {
+  for (const name of Object.keys(pending)) {
+    clearTimeout(timers[name]);
+    const fn = pending[name];
+    delete pending[name];
+    fn().then(() => status({ lastSync: Date.now(), error: '' })).catch((e) => status({ error: cloudMessage(e) }));
+  }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
+  window.addEventListener('pagehide', flushNow);
 }
 
 function localChange(key, value, meta) {

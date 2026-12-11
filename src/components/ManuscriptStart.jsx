@@ -6,8 +6,11 @@ import GapFix, { fixKind } from './GapFix.jsx';
 import ManuscriptEditor from './ManuscriptEditor.jsx';
 import ReviewerReport from './ReviewerReport.jsx';
 import ClaudeReview from './ClaudeReview.jsx';
-import ChapterWalk from './ChapterWalk.jsx';
-import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
+import { ChapterTools } from './ChapterWalk.jsx';
+import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
+import { CHAPTERS } from '../lib/chapters.js';
+import { startReview } from '../lib/reviewrunner.js';
+import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
@@ -58,6 +61,9 @@ export function ManuscriptUpload({ project, L }) {
       manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
       guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
     });
+    // The full review starts at once, section by section, and carries on in the background.
+    ensureDoc(project.id, name);
+    if (hasKey()) startReview(project.id, { fresh: true, name });
   };
 
   const onFile = async (file) => {
@@ -131,7 +137,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [refFilter, setRefFilter] = useState('');
   const [batchMsg, setBatchMsg] = useState('');
   const [confirmAll, setConfirmAll] = useState(false);
+  const [showOrig, setShowOrig] = useState(false);
   const doc = useDoc(project.id);
+  // The editable copy is saved from the start, so every step can be undone.
+  useEffect(() => { ensureDoc(project.id, ms.name || ''); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const edits = changeCount(doc);
   const currentText = doc ? docText(doc) : getManuscriptText(project.id);
   const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
@@ -167,7 +176,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     const current = getDoc(project.id, ms.name);
     if (!current) throw noText();
     const out = applyFix(current, change);
-    saveDoc(project.id, out.doc);
+    saveDoc(project.id, out.doc, { label: change.why || '' });
     setFocus(out.id);
     return out.where;
   };
@@ -182,7 +191,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     changes.forEach((change, k) => {
       try { const out = applyFix(current, change); current = out.doc; ok += 1; placed.push(k); } catch { failed += 1; }
     });
-    if (ok) saveDoc(project.id, current);
+    if (ok) saveDoc(project.id, current, { label: ok === 1 ? (changes[placed[0]]?.why || '') : `${ok} fixes` });
     return { ok, failed, placed };
   };
 
@@ -499,6 +508,21 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     [L('Length', 'الطول'), L(`${a.words.toLocaleString()} words, ${a.sections.length} sections`, `${a.words.toLocaleString()} كلمة، ${a.sections.length} أقسام`)],
   ].filter(([, v]) => v);
 
+  // More checks inside each section of the full review: what the chapter needs,
+  // its citations, its language, and for the results the data.
+  const TOOL_FOR = { abstract: 'abstract', introduction: 'introduction', methods: 'methods', results: 'results', discussion: 'discussion', conclusion: 'conclusion', references: 'references' };
+  const toolFor = (node) => {
+    const id = TOOL_FOR[node.kind];
+    if (!id) return null;
+    return (
+      <div className="space-y-3">
+        {id === 'results' && <ResultsWithData />}
+        <ChapterTools id={id} chapter={CHAPTERS.find((c) => c.id === id)} project={project} analysis={a} text={currentText} L={L}
+          onApply={put} onApplyMany={putMany} onCite={citeIn} refsPanel={refSummary} />
+      </div>
+    );
+  };
+
   return (
     <PreviewContext.Provider value={preview}>
     <InsertedContext.Provider value={inserted}>
@@ -532,6 +556,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
         </button>
       </div>
 
+      <FullReview project={project} L={L} onShow={(id) => { setFocus(id || ''); setEditor(true); }} tools={toolFor} />
+
       <GuideBubble>
         {publish ? (
           <>
@@ -563,9 +589,13 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
         </ul>
           </>
         ) : (
-          <ChapterWalk project={project} analysis={a} text={currentText} L={L}
-            walk={ms.walk} onWalk={(done) => updateProject(project.id, { manuscript: { ...latestMs(), walk: { done } } })}
-            onApply={put} onApplyMany={putMany} onCite={citeIn} onShow={() => { setFocus(''); setEditor(true); }} refsPanel={refSummary} />
+          <div className="space-y-2">
+            <button type="button" onClick={() => setShowOrig((v) => !v)} aria-expanded={showOrig} className="flex min-h-[44px] w-full items-center gap-2 text-start text-[14px] font-semibold">
+              <ChevronRight size={16} className={`shrink-0 transition-transform ${showOrig ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
+              <span className="min-w-0 flex-1">{L('Originality check for the whole document', 'فحص الأصالة للمستند كله')}</span>
+            </button>
+            {showOrig && <ChapterTools id="originality" chapter={CHAPTERS.find((c) => c.id === 'originality')} project={project} analysis={a} text={currentText} L={L} onApply={put} onApplyMany={putMany} onCite={citeIn} refsPanel={refSummary} />}
+          </div>
         )}
         {plan.side.length > 0 && (
           <div className="mt-3 rounded-[14px] bg-slate-50 p-3">
@@ -604,10 +634,14 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
               setStore(textKey(project.id), text.slice(0, 400000));
               dropDoc(project.id);
               updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text, { name: file.name }), checks: null, ai: '' } });
+              ensureDoc(project.id, file.name);
+              if (hasKey()) startReview(project.id, { fresh: true, name: file.name });
             } catch (err) { setError(err.message || String(err)); }
           }} />
         </label>
       </div>
+
+      <FinalDocument project={project} L={L} onShow={(id) => { setFocus(id || ''); setEditor(true); }} />
 
       <Sheet open={sheet === 'refs'} onClose={() => setSheet('')} title={L('References', 'المراجع')}>
         <div className="flex flex-wrap gap-2">

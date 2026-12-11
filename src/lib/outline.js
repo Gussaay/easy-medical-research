@@ -1,0 +1,156 @@
+// The document's own sections and subsections, read from its headings, so
+// the review can follow the same structure: "Chapter Three: Methodology"
+// with "3.1 Study design", "3.2 Study area" and so on under it.
+// Pure functions, tested.
+import { isContentsLine, isHeading } from './tracked.js';
+
+const cur = (p) => (p.t === undefined ? p.o : p.t);
+
+const NUMBERED = /^(\d{1,2}(?:\.\d{1,2}){0,3})[.)]?\s+(\S.*)$/;
+const CHAPTER = /^chapter\s*\(?\s*([\divx]+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
+const CAPTION = /^(table|figure|fig\.?|chart|graph|map|box|appendix table)\s*\(?\d/i;
+const TOP_WORDS = /^(abstract|summary|executive summary|acknowledg|dedication|declaration|approval|certificate|table of contents|contents|list of (tables|figures|abbreviations|acronyms|annex)|abbreviations|acronyms|definitions? of terms|operational definitions|introduction|background|literature review|review of (the )?literature|justification|rationale|objectives|methods?|methodology|materials and methods|patients and methods|subjects and methods|results?|findings|discussion|conclusions?|recommendations|limitations|references|bibliography|appendi|annex|الملخص|المستخلص|المقدمة|المنهجية|النتائج|المناقشة|الخلاصة|التوصيات|المراجع|الملاحق)/i;
+
+const ABSTRACT_PART = /^(background|introduction|objectives?|aims?|methods?|materials and methods|patients and methods|results?|findings|conclusions?)\s*:?$/i;
+
+const KINDS = [
+  ['contents', /^(table of contents|contents|list of (tables|figures|abbreviations|acronyms|annex)|abbreviations|acronyms|المحتويات)/i],
+  ['front', /^(acknowledg|dedication|declaration|approval|certificate|الإهداء|الشكر)/i],
+  ['abstract', /^(abstract|summary|executive summary|الملخص|المستخلص)/i],
+  ['introduction', /^(introduction|background|المقدمة)/i],
+  ['literature', /^(literature review|review of (the )?literature)/i],
+  ['methods', /^(methods?|methodology|materials and methods|patients and methods|subjects and methods|research methodology|المنهجية|طرق البحث)/i],
+  ['results', /^(results?|findings|النتائج)/i],
+  ['discussion', /^(discussion|المناقشة)/i],
+  ['conclusion', /^(conclusions?|recommendations|conclusion and recommendations|الخلاصة|التوصيات)/i],
+  ['references', /^(references|bibliography|literature cited|المراجع)/i],
+  ['appendix', /^(appendi|annex|الملاحق)/i],
+];
+
+/** The heading's words without its number or "Chapter four:" in front. */
+export function headingName(text) {
+  return String(text || '').trim()
+    .replace(/^chapter\s*\(?\s*([\divx]+|one|two|three|four|five|six|seven|eight|nine|ten)\s*\)?\s*[:.\-–]?\s*/i, '')
+    .replace(/^\d{1,2}(\.\d{1,2}){0,3}[.)]?\s+/, '')
+    .trim();
+}
+
+/** Which part of a paper a heading names, or '' when it is another heading. */
+export function sectionKind(text) {
+  const name = headingName(text);
+  return (KINDS.find(([, re]) => re.test(name)) || [''])[0];
+}
+
+const lettersOf = (s) => s.replace(/[^A-Za-z]/g, '');
+const allCaps = (s) => { const l = lettersOf(s); return l.length >= 4 && l === l.toUpperCase(); };
+
+/**
+ * How deep a line sits as a heading: 1 for a chapter or a main section,
+ * 2 for "3.1 …", 3 for "3.1.2 …"; 0 when it is not a heading.
+ */
+export function headingLevel(text) {
+  const t = String(text || '').trim();
+  // "Chapter Three: Methodology" keeps its colon; any other "Label: text" line is a sentence.
+  if (!isHeading(t) || (/:\s+\S/.test(t) && !CHAPTER.test(t)) || CAPTION.test(t)) return 0;
+  const name = headingName(t);
+  // A row of a table read from a PDF: numbers and percentages, not a heading.
+  if (/%|\d+\s*\(\d/.test(name) || (name.match(/\d+(\.\d+)?/g) || []).length > 1) return 0;
+  if (!/[A-Za-z؀-ۿ]{2,}/.test(name)) return 0;
+  if (CHAPTER.test(t)) return 1;
+  const num = t.match(NUMBERED);
+  if (num) {
+    const depth = num[1].split('.').filter(Boolean).length;
+    if (depth > 1) return Math.min(depth, 3);
+    if (TOP_WORDS.test(num[2]) || allCaps(num[2])) return 1;
+    // "1. To assess …" is an objective in a list, not a heading.
+    if (/^to\s/i.test(num[2])) return 0;
+    return 1;
+  }
+  if (TOP_WORDS.test(t) || allCaps(t)) return 1;
+  return 2;
+}
+
+/**
+ * The document's sections as a tree.
+ * [{ key, title, level, kind, ids: [own paragraph ids], children: [...] }]
+ * key is the heading paragraph's id ('start' for the text before the first heading).
+ * Each node's ids are the heading and its own paragraphs up to the next heading.
+ */
+export function outline(doc) {
+  const paras = doc?.paras || [];
+  const top = [];
+  const stack = [];
+  let node = null;
+  const lone = (key, title, level) => ({ key, title, level, kind: sectionKind(title), ids: [], children: [] });
+  // Numbered first-level headings count as headings only when the paper numbers its sections that way.
+  const firsts = new Set();
+  paras.forEach((p) => { const m = cur(p).trim().match(/^(\d{1,2})\.\d/); if (m) firsts.add(m[1]); });
+  paras.forEach((p, k) => {
+    const text = cur(p).trim();
+    if (!text) { if (node) node.ids.push(p.id); return; }
+    let level = isContentsLine(doc, k) ? 0 : headingLevel(text);
+    if (level === 1) {
+      const m = text.match(/^(\d{1,2})[.)]?\s+(\S.*)$/);
+      if (m && !TOP_WORDS.test(m[2]) && !allCaps(m[2]) && !firsts.has(m[1]) && /\s/.test(m[2])) level = 2;
+    }
+    // Background, Methods, Results … inside a structured abstract are its parts, not new chapters.
+    const topNow = stack[0];
+    if (level === 1 && topNow?.kind === 'abstract' && ABSTRACT_PART.test(text)) {
+      const part = text.toLowerCase().replace(/[:\s]+$/, '');
+      if (!topNow.parts) topNow.parts = new Set();
+      if (!topNow.parts.has(part)) { topNow.parts.add(part); level = 2; }
+    }
+    if (!level) {
+      if (!node) { node = lone('start', '', 1); top.push(node); stack.length = 0; stack.push(node); }
+      node.ids.push(p.id);
+      return;
+    }
+    const fresh = lone(p.id, text, level);
+    fresh.ids.push(p.id);
+    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+    if (!stack.length || (stack.length === 1 && stack[0].key === 'start')) {
+      fresh.level = 1;
+      top.push(fresh);
+      stack.length = 0;
+    } else {
+      stack[stack.length - 1].children.push(fresh);
+    }
+    stack.push(fresh);
+    node = fresh;
+  });
+  const clean = (n) => { delete n.parts; n.children.forEach(clean); };
+  top.forEach(clean);
+  return top;
+}
+
+/** Every node of the tree, depth first. */
+export function flatten(nodes) {
+  const out = [];
+  const walk = (list, path) => list.forEach((n) => { out.push({ ...n, path }); walk(n.children, [...path, n]); });
+  walk(nodes, []);
+  return out;
+}
+
+/** All paragraph ids under a node, its children included, in order. */
+export function allIds(node) {
+  return [...node.ids, ...node.children.flatMap(allIds)];
+}
+
+/** The top-level section a paragraph belongs to: its key, or '' when not found. */
+export function topOf(tree, paraId) {
+  const found = tree.find((n) => allIds(n).includes(paraId));
+  return found ? found.key : '';
+}
+
+/** The smallest section holding a paragraph. */
+export function nodeOf(tree, paraId) {
+  let best = null;
+  for (const n of flatten(tree)) if (n.ids.includes(paraId)) best = n;
+  return best;
+}
+
+/** What a section is called on screen. */
+export function nodeTitle(n, tree = []) {
+  if (n.key !== 'start') return n.title;
+  return tree.length > 1 ? 'Title page' : 'Your text';
+}

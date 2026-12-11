@@ -30,9 +30,53 @@ export function getStore(key, fallback) {
   return read(key, fallback);
 }
 
+// When the device's small store is full (a long thesis with its review and
+// undo steps), the value goes to the browser's larger database instead, with
+// a marker, and is read back before the app starts (preloadStore).
+const BIG = (key) => `era:@big:${key}`;
+let idbOpen = null;
+function idb() {
+  if (!idbOpen) {
+    idbOpen = new Promise((resolve, reject) => {
+      const db = globalThis.indexedDB;
+      if (!db) { reject(new Error('no database')); return; }
+      const req = db.open('era-store', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  return idbOpen;
+}
+function idbPut(key, value) {
+  idb().then((db) => { db.transaction('kv', 'readwrite').objectStore('kv').put(value, key); }).catch(() => {});
+}
+
+/** Read back the values that were too big for the small store. Call once before the app starts. */
+export async function preloadStore() {
+  let keys = [];
+  try { keys = Object.keys(localStorage).filter((k) => k.startsWith('era:@big:')).map((k) => k.slice(9)); } catch { return; }
+  if (!keys.length) return;
+  try {
+    const db = await idb();
+    await Promise.all(keys.map((key) => new Promise((resolve) => {
+      const req = db.transaction('kv', 'readonly').objectStore('kv').get(key);
+      req.onsuccess = () => { if (req.result !== undefined && !cache.has(key)) cache.set(key, req.result); resolve(); };
+      req.onerror = () => resolve();
+    })));
+  } catch { /* the small store's copy, if any, is used */ }
+}
+
 export function setStore(key, value, meta = {}) {
   cache.set(key, value);
-  try { localStorage.setItem(`era:${key}`, JSON.stringify(value)); } catch { /* full/blocked */ }
+  try {
+    localStorage.setItem(`era:${key}`, JSON.stringify(value));
+    if (localStorage.getItem(BIG(key))) localStorage.removeItem(BIG(key));
+  } catch {
+    // Full: keep it in the larger database and mark where it is.
+    try { localStorage.removeItem(`era:${key}`); localStorage.setItem(BIG(key), '1'); } catch { /* blocked */ }
+    idbPut(key, value);
+  }
   (listeners.get(key) || []).forEach((fn) => fn(value));
   watchers.forEach((fn) => { try { fn(key, value, meta); } catch { /* a watcher never breaks a save */ } });
 }

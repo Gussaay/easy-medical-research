@@ -537,8 +537,8 @@ export default function Meta() {
                     <p key={entry.treatment}>{i + 1}. {entry.treatment} — P = {entry.pScore.toFixed(2)}</p>
                   ))}
                   <p className="eyebrow pt-1">League table (column vs row)</p>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-[13px]">
+                  <div>
+                    <table className="w-full table-fixed text-[13px]">
                       <thead><tr><th className="p-1.5 text-start" />
                         {result.treatments.map((t) => <th key={t} className="p-1.5 text-start">{t}</th>)}</tr></thead>
                       <tbody>
@@ -644,9 +644,9 @@ export default function Meta() {
               </div>
             ))}
             {rob.filter((r) => r.tool === robTool).length > 0 && (
-              <div className="overflow-x-auto">
+              <div>
                 <h3 className="mb-2 font-extrabold">Traffic-light summary</h3>
-                <table className="w-full text-sm">
+                <table className="w-full table-fixed text-sm">
                   <thead>
                     <tr><th className="text-left">Study</th>
                       {ROB_TOOLS[robTool].map((d, i) => <th key={d} title={d}>D{i + 1}</th>)}

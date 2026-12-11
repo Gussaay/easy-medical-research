@@ -632,7 +632,7 @@ function RCode({ spec, dataset }) {
           <button key={id} className={`chip ${dialect === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`} onClick={() => setDialect(id)}>{label}</button>
         ))}
       </div>
-      <pre className="overflow-x-auto rounded-xl bg-slate-900 p-3 text-[12px] leading-relaxed text-slate-100" dir="ltr"><code>{code}</code></pre>
+      <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl bg-slate-900 p-3 text-[12px] leading-relaxed text-slate-100" dir="ltr"><code>{code}</code></pre>
       <div className="flex flex-wrap gap-2">
         <CopyButton text={code} label="Copy R code" />
         {spec.test !== 'diagnostic' && dataset && (

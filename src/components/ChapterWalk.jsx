@@ -43,7 +43,7 @@ export default function ChapterWalk({ project, analysis, text, L, walk, onWalk, 
           <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${(done.length / CHAPTERS.length) * 100}%` }} />
         </div>
       </div>
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      <div className="flex flex-wrap gap-1.5 pb-1">
         {CHAPTERS.map((c, i) => (
           <button key={c.id} type="button" onClick={() => setAt(i)} aria-current={i === at}
             className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-3 text-[13px] ${i === at ? 'border-brand-700 bg-brand-100 font-semibold text-brand-800' : 'border-line'}`}>
@@ -51,7 +51,7 @@ export default function ChapterWalk({ project, analysis, text, L, walk, onWalk, 
           </button>
         ))}
       </div>
-      <Chapter key={chapter.id} id={chapter.id} chapter={chapter} project={project} analysis={analysis} text={text} L={L}
+      <ChapterTools key={chapter.id} id={chapter.id} chapter={chapter} project={project} analysis={analysis} text={text} L={L}
         onApply={onApply} onApplyMany={onApplyMany} onCite={onCite} refsPanel={refsPanel} />
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={next} className="mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold">
@@ -63,7 +63,7 @@ export default function ChapterWalk({ project, analysis, text, L, walk, onWalk, 
   );
 }
 
-function Chapter({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, refsPanel }) {
+export function ChapterTools({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, refsPanel }) {
   const ch = useMemo(() => (['originality'].includes(id) ? null : chapterChecks(id, text, analysis)), [id, text, analysis]);
   const [newer, setNewer] = useState(false);
   const inserted = useContext(InsertedContext);

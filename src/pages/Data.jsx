@@ -344,8 +344,8 @@ export default function Data() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search records…"
           />
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div>
+            <table className="w-full table-fixed text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200">
                   <th className="py-2 pe-2 font-extrabold">#</th>

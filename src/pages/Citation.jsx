@@ -106,7 +106,7 @@ export default function Citation() {
           ))}
           <div className="rounded-2xl bg-slate-50 p-3.5">
             <p className="eyebrow">BibTeX (LaTeX / Zotero)</p>
-            <pre className="mt-1 overflow-x-auto whitespace-pre-wrap text-[13px] leading-relaxed">{bibtex(paper)}</pre>
+            <pre className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] leading-relaxed">{bibtex(paper)}</pre>
             <div className="mt-2"><CopyButton text={bibtex(paper)} label="Copy BibTeX" /></div>
           </div>
           <button className="btn-primary w-full" onClick={() => addRef(paper)} disabled={refs.some((r) => r.id === paper.id)}>

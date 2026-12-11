@@ -51,7 +51,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const n = doc ? changeCount(doc) : 0;
   const q = find.trim();
 
-  const save = (next) => saveDoc(project.id, next);
+  const save = (next, label = '') => saveDoc(project.id, next, { label });
 
   const goTo = (id, flash = true) => {
     const el = page.current?.querySelector(`[data-id="${id}"]`);
@@ -91,7 +91,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const decide = (fn, id) => {
     if (!id) return;
     const k = changes.indexOf(id);
-    save(fn(doc, id));
+    save(fn(doc, id), fn === accept ? L('Accepted', 'قُبل') : L('Rejected', 'رُفض'));
     // Move on to the next change, as Word does.
     const rest = changes.filter((x) => x !== id);
     setPicked(rest.length ? rest[Math.min(Math.max(k, 0), rest.length - 1)] : null);
@@ -111,7 +111,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
 
   const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setPicked(changed(p) ? p.id : null); };
   const finishEdit = (p) => {
-    if (draft !== (p.t ?? p.o)) save(editPara(doc, p.id, draft, { by: account?.name || 'You', why: L('Your edit', 'تعديلك') }));
+    if (draft !== (p.t ?? p.o)) save(editPara(doc, p.id, draft, { by: account?.name || 'You', why: L('Your edit', 'تعديلك') }), L('Your edit', 'تعديلك'));
     setEditing(null);
   };
 
@@ -176,10 +176,10 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
       {!doc ? (
         <p className="text-[14px]">{L('Upload the paper again to edit it here. The text was not kept on this device.', 'ارفع الورقة مرة أخرى لتعدّلها هنا. لم يُحفظ النص على هذا الجهاز.')}</p>
       ) : (
-        <div className="-mx-4 -mb-6 -mt-4 min-h-full bg-[#e9ebee] dark:bg-slate-900">
+        <div className="-mx-4 -mb-6 -mt-4 min-h-full [overflow-x:clip] bg-[#e9ebee] dark:bg-slate-900">
           {/* The Review ribbon */}
           <div className="sticky -top-4 z-10 border-b border-slate-300 bg-[#f3f3f3] px-2 py-1.5 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-            <div className="flex items-center gap-1 overflow-x-auto">
+            <div className="flex flex-wrap items-center gap-1">
               <span className="shrink-0 px-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{L('Review', 'مراجعة')}</span>
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <button type="button" className={tool} disabled={!n} onClick={() => step(-1)}><ChevronUp size={16} aria-hidden="true" /> {L('Previous', 'السابق')}</button>
@@ -187,8 +187,8 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <button type="button" className={tool} disabled={!current} onClick={() => decide(accept, current)}><Check size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept', 'اقبل')}</button>
               <button type="button" className={tool} disabled={!current} onClick={() => decide(reject, current)}><X size={16} className="text-red-700" aria-hidden="true" /> {L('Reject', 'ارفض')}</button>
-              <button type="button" className={tool} disabled={!n} onClick={() => { save(accept(doc)); setPicked(null); }}><CheckCheck size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept all', 'اقبل الكل')}</button>
-              <button type="button" className={tool} disabled={!n} onClick={() => { save(reject(doc)); setPicked(null); }}><XCircle size={16} className="text-red-700" aria-hidden="true" /> {L('Reject all', 'ارفض الكل')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={() => { save(accept(doc), L('Accepted all', 'قبول الكل')); setPicked(null); }}><CheckCheck size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept all', 'اقبل الكل')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={() => { save(reject(doc), L('Rejected all', 'رفض الكل')); setPicked(null); }}><XCircle size={16} className="text-red-700" aria-hidden="true" /> {L('Reject all', 'ارفض الكل')}</button>
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <label className="inline-flex shrink-0 items-center gap-1.5 text-[13px]">
                 <span className="sr-only">{L('Show', 'اعرض')}</span>
@@ -241,7 +241,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                     <div key={p.id} data-id={p.id} className="relative rounded-[2px] lg:flex">
                       {marked && <span aria-hidden="true" className={`absolute bottom-1 top-1 w-[2px] -start-3 sm:-start-9 ${view === 'simple' ? 'bg-red-600' : tone(p.by).bar}`} />}
                       <div onClick={() => startEdit(p)} role="presentation" dir="auto" title={view === 'original' ? undefined : L('Click to edit', 'اضغط للتعديل')}
-                        className={`min-w-0 flex-1 cursor-text whitespace-pre-wrap ${heading ? 'mb-2 mt-5 text-[17px] font-bold' : 'mb-3 text-justify text-[15px] leading-[1.6]'} ${current === p.id ? 'bg-sky-50' : 'hover:bg-slate-50'}`}>
+                        className={`min-w-0 flex-1 cursor-text whitespace-pre-wrap [overflow-wrap:anywhere] ${heading ? 'mb-2 mt-5 text-[17px] font-bold' : 'mb-3 text-justify text-[15px] leading-[1.6]'} ${current === p.id ? 'bg-sky-50' : 'hover:bg-slate-50'}`}>
                         {body(p)}
                         {!now && !p.o && <span className="text-slate-400">…</span>}
                       </div>

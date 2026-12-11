@@ -11,6 +11,10 @@
 
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
+  /* Nothing scrolls sideways: long words, links and table cells wrap instead. */
+  html, body { overflow-x: clip; max-width: 100%; }
+  td, th, pre, code { overflow-wrap: anywhere; }
+  pre { white-space: pre-wrap; }
   body {
     @apply bg-paper text-ink font-sans antialiased;
     line-height: 1.6;

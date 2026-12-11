@@ -1,0 +1,188 @@
+// The full review that starts on upload: every section of the document,
+// one after the other, read by the AI as a senior editor would, with each
+// suggestion checked here before it is shown (it must quote the text
+// exactly and must not bring in numbers or sources the paper does not have).
+// Pure functions, tested; the runner that calls the AI is reviewrunner.js.
+import { applyFix, insertAfter, isHeading } from './tracked.js';
+import { allIds, flatten, outline, sectionKind } from './outline.js';
+import { parseJsonReply } from './fixes.js';
+
+const cur = (p) => (p.t === undefined ? p.o : p.t);
+const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const plain = (s) => squash(s).toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
+
+/** Sections left out of the AI review, with the reason shown to the person. */
+export const SKIP = {
+  contents: 'Contents and lists are left as they are.',
+  front: 'Acknowledgements and declarations are left as they are.',
+  references: 'References are checked one by one with the reference check below.',
+  appendix: 'Appendices such as questionnaires are left as they are.',
+};
+
+const LIMIT = 6500;
+
+/**
+ * The review's units, in document order: one per top-level section, split
+ * into parts of about 6,500 characters at subsection breaks when it is long.
+ * [{ key, top, title, kind, part, parts, ids, skip }]
+ */
+export function reviewUnits(doc, tree = outline(doc)) {
+  const byId = new Map((doc?.paras || []).map((p) => [p.id, p]));
+  const units = [];
+  for (const node of tree) {
+    const kind = node.kind || sectionKind(node.title);
+    const ids = allIds(node).filter((id) => byId.has(id));
+    const text = ids.map((id) => cur(byId.get(id))).join('\n');
+    const words = (text.match(/\S+/g) || []).length;
+    const skip = SKIP[kind] ? kind : (words < 25 ? 'short' : '');
+    // Parts break at the start of a subsection where they can, else at a paragraph.
+    const starts = new Set(flatten(node.children).map((n) => n.key));
+    const groups = [];
+    let group = [];
+    let size = 0;
+    for (const id of ids) {
+      const len = cur(byId.get(id)).length + 1;
+      const breakHere = group.length && size + len > LIMIT && (starts.has(id) || size + len > LIMIT * 1.4);
+      if (breakHere) { groups.push(group); group = []; size = 0; }
+      group.push(id);
+      size += len;
+    }
+    if (group.length) groups.push(group);
+    const parts = skip ? 1 : groups.length;
+    (skip ? [ids] : groups).forEach((g, i) => units.push({
+      key: `${node.key}:${i}`, top: node.key, title: node.title, kind, part: i + 1, parts, ids: g, skip,
+    }));
+  }
+  return units;
+}
+
+/** The text of a unit, as the AI reads it. */
+export function unitText(doc, unit) {
+  const byId = new Map((doc?.paras || []).map((p) => [p.id, p]));
+  return unit.ids.map((id) => byId.get(id)).filter(Boolean).map(cur).filter((t) => t.trim()).join('\n');
+}
+
+const FOCUS = {
+  abstract: 'An abstract: it should state the objective, design, setting, participants, main results with numbers, and the conclusion, in at most about 250 to 300 words, with no claim the results do not support and numbers that match the results chapter.',
+  introduction: 'An introduction: the problem and its size, what is known, the gap, why this study is needed here, and clear objectives. Statements of fact need a source.',
+  literature: 'A literature review: each claim tied to a cited source, studies compared rather than listed, and the gap this study fills made clear.',
+  methods: 'A methods section: design, setting, period, population, inclusion and exclusion, sampling and sample size with its calculation, variables and definitions, data collection tools and their testing, analysis with the tests named, and ethics and consent. Write in the past tense for a finished study.',
+  results: 'A results section: findings only, no interpretation; every percentage must match its count and total; tables and figures referred to; the response rate and missing data stated; test results with their p-values or confidence intervals as given.',
+  discussion: 'A discussion: the main finding first, compared with other studies with citations, possible explanations, strengths and limitations, and what it means for practice, without new results or claims beyond the data.',
+  conclusion: 'A conclusion and recommendations: answers each objective from the results only, and recommendations that follow from the findings and say who should act.',
+};
+
+/** The prompt for one unit. */
+export function unitPrompt({ text, unit, path = [], facts = {}, language = 'English' }) {
+  const where = [...path, unit.title].filter(Boolean).join(' > ') || 'The opening part of the document';
+  const focus = FOCUS[unit.kind] || 'A part of a research document: check that it is accurate, consistent with itself, clear and in good academic English.';
+  return `You are a senior academic editor and peer reviewer for medical and public health research. A paediatrician wrote this ${facts.kind || 'research document'}. Review one part of it closely and prepare edits the author can accept one by one, as tracked changes.
+
+Document title: ${facts.title || 'not stated'}
+Study design: ${facts.design || 'not stated'}
+This part: ${where}${unit.parts > 1 ? ` (part ${unit.part} of ${unit.parts})` : ''}
+What this part should do: ${focus}
+
+Check, most important first:
+1. Accuracy and consistency: numbers that disagree within the passage, percentages that do not match their counts, the same thing named in different ways, wrong tense.
+2. Content this part should have: where something is missing, add one short sentence with [square-bracket placeholders] for facts only the author knows, for example [number] or [name of hospital].
+3. Claims: overstatement, causal words for an association, statements of fact with no source (add [citation needed] rather than a source).
+4. Clarity and academic English: grammar, spelling, wordy or informal phrasing, very long sentences.
+
+Rules:
+- Never invent data, numbers, results, names or references. Keep every number, citation marker and reference as written, unless the passage itself shows it is wrong.
+- "find" must be copied exactly, character for character, from the passage: a sentence or a phrase within one paragraph, never a heading.
+- Keep the author's meaning, the document's language (${language}) and its spelling style.
+- Fewer, valuable edits are better than many small ones: at most 15. Do not change punctuation style only.
+- If the part is already good, say so and return few or no edits.
+
+Reply with JSON only, in this shape:
+{"summary":"two short sentences: what is good, and what most needs work","fixes":[{"find":"exact words from the passage","replace":"the improved words","type":"accuracy|content|claim|clarity|language","why":"a reason in under 15 words"}],"add":[{"after":"the exact sentence it should follow, or empty for the end of this part","text":"the new sentence","why":"a reason in under 15 words"}]}
+
+Passage:
+<<<
+${text}
+>>>`;
+}
+
+const TYPES = ['accuracy', 'content', 'claim', 'clarity', 'language'];
+const numbersIn = (s) => (String(s || '').replace(/\[[^\]]*\]/g, ' ').match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(',', '.'));
+const citesIn = (s) => String(s || '').match(/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]|\([A-Z][^()]{1,60}?\d{4}[a-z]?\)/g) || [];
+
+/** Where in the passage these words are, allowing for spaces, quotes and dashes. -1 if not there. */
+function locate(passage, find) {
+  return plain(passage).indexOf(plain(find));
+}
+
+/**
+ * Checks the AI's reply against the passage and keeps only the suggestions
+ * that are safe to show: { summary, items: [...], dropped }.
+ * An item: { id, kind: 'replace'|'add', find, replace, after, text, type, why, flag }
+ */
+export function checkReply(reply, passage, unitKey = '') {
+  const json = typeof reply === 'string' ? parseJsonReply(reply) : reply;
+  if (!json || (typeof json !== 'object')) return null;
+  const passageNumbers = new Set(numbersIn(passage));
+  const items = [];
+  const seen = new Set();
+  let dropped = 0;
+  const lines = String(passage).split('\n').map((l) => l.trim());
+  (Array.isArray(json.fixes) ? json.fixes : []).forEach((f) => {
+    const find = squash(f?.find);
+    const replace = squash(f?.replace);
+    const type = TYPES.includes(f?.type) ? f.type : 'language';
+    const why = squash(f?.why).slice(0, 160);
+    if (find.length < 6 || !replace || plain(find) === plain(replace) || seen.has(plain(find))) { dropped += 1; return; }
+    if (locate(passage, find) < 0 || lines.some((l) => plain(l) === plain(find) && isHeading(l))) { dropped += 1; return; }
+    if (replace.length > find.length * 3 + 300) { dropped += 1; return; }
+    // Every citation stays; a number that is in neither the passage nor a placeholder is invented.
+    if (citesIn(find).some((c) => !replace.includes(c))) { dropped += 1; return; }
+    const added = numbersIn(replace).filter((n) => !passageNumbers.has(n));
+    if (added.length) { dropped += 1; return; }
+    const lost = numbersIn(find).filter((n) => !numbersIn(replace).includes(n));
+    seen.add(plain(find));
+    items.push({ id: `${unitKey}#${items.length}`, kind: 'replace', find, replace, type, why, flag: lost.length ? 'numbers' : '' });
+  });
+  (Array.isArray(json.add) ? json.add : []).slice(0, 5).forEach((a) => {
+    const text = squash(a?.text);
+    const after = squash(a?.after);
+    const why = squash(a?.why).slice(0, 160);
+    if (text.length < 12 || locate(passage, text) >= 0) { dropped += 1; return; }
+    if (numbersIn(text).some((n) => !passageNumbers.has(n))) { dropped += 1; return; }
+    if (after && locate(passage, after) < 0) { dropped += 1; return; }
+    items.push({ id: `${unitKey}#${items.length}`, kind: 'add', after, text, type: 'content', why, flag: /\[[^\]]+\]/.test(text) ? 'fill' : '' });
+  });
+  return { summary: squash(json.summary).slice(0, 400), items, dropped };
+}
+
+/**
+ * Puts one suggestion into the document as a tracked change.
+ * Returns { doc, id } or throws when its words are no longer there.
+ */
+export function applySuggestion(doc, item, unitIds = []) {
+  const meta = { by: 'Easy Research', why: item.why || item.type || '' };
+  if (item.kind === 'replace') {
+    const text = item.edited ?? item.replace;
+    const out = applyFix(doc, { kind: 'replace', find: item.find, text, ids: unitIds, ...meta });
+    return { doc: out.doc, id: out.id };
+  }
+  const pool = (unitIds.length ? unitIds : doc.paras.map((p) => p.id)).map((id) => doc.paras.find((p) => p.id === id)).filter(Boolean);
+  let anchor = null;
+  if (item.after) anchor = pool.find((p) => plain(cur(p)).includes(plain(item.after).slice(0, 120)));
+  if (!anchor) anchor = [...pool].reverse().find((p) => cur(p).trim());
+  if (!anchor) throw new Error('That part of the document was not found.');
+  const out = insertAfter(doc, anchor.id, item.edited ?? item.text, meta);
+  return { doc: out.doc, id: out.id };
+}
+
+/** Is this error worth waiting and trying again (a limit, a busy service, the network)? */
+export function canRetry(error) {
+  const m = String(error?.message || error || '');
+  if (/key|Settings|switched on|rejected|permission/i.test(m)) return false;
+  return true;
+}
+
+/** How long to wait before try number n (from 1), in seconds: 15, 30, 45, 60, 90, 120 … */
+export function waitFor(n) {
+  return [15, 30, 45, 60, 90, 120, 150, 180][Math.min(n - 1, 7)];
+}
