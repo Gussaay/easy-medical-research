@@ -5,6 +5,7 @@ import { hasKey, podcastScript, podcastScriptFromText } from '../lib/ai.js';
 import { VOICES, generatePodcastAudio } from '../lib/podcast.js';
 import { EDGE_VOICES, generateEdgePodcast } from '../lib/edgeTts.js';
 import { KOKORO_VOICES, generateKokoroPodcast } from '../lib/kokoroTts.js';
+import { generateVoxcpmPodcast } from '../lib/voxcpmTts.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
 import { useStore, uid } from '../lib/store.js';
 
@@ -31,6 +32,9 @@ export default function Podcast() {
   const [busy, setBusy] = useState('');
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
+  const [refFile, setRefFile] = useState(null);
+  const [refText, setRefText] = useState('');
+  const [cloneConsent, setCloneConsent] = useState(false);
 
   const chosen = useMemo(() => library.filter((p) => picked.has(p.id)), [library, picked]);
   const episodeName = `${(topic.trim() || 'easy-research-podcast').replace(/[^\w-]+/g, '-').slice(0, 60)}.${audio?.ext || 'wav'}`;
@@ -59,7 +63,10 @@ export default function Podcast() {
       const onProgress = (done, total) => setProgress(
         typeof done === 'string' ? done : `Voicing part ${done} of ${total}…`,
       );
-      const result = engine === 'edge'
+      if (engine === 'voxcpm' && !cloneConsent) throw new Error('Confirm the consent box first: your clip and text go to the Hugging Face demo.');
+      const result = engine === 'voxcpm'
+        ? await generateVoxcpmPodcast(script, { refFile, promptText: refText.trim() }, onProgress)
+        : engine === 'edge'
         ? await generateEdgePodcast(script, [hostA, hostB], onProgress)
         : engine === 'kokoro'
           ? await generateKokoroPodcast(script, [hostA, hostB], onProgress)
@@ -206,19 +213,40 @@ export default function Podcast() {
             >
               Kokoro — on-device English, unlimited
             </button>
+            <button
+              className={`chip ${engine === 'voxcpm' ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
+              onClick={() => setEngine('voxcpm')}
+            >
+              VoxCPM — clone my voice (BETA)
+            </button>
           </div>
           <p className="muted text-[13px] font-semibold leading-relaxed">
             {engine === 'gemini'
               ? 'Both hosts voiced together as a real conversation on your key. Steer them with the direction below.'
               : engine === 'edge'
                 ? 'Microsoft neural voices, free and keyless — Salma and Shakir speak Egyptian Arabic. Unofficial endpoint: wonderful for personal use, can change without notice.'
-                : 'Open-weights model running on your phone: 54 English voices, no key, no limits, works offline after a one-time ~90 MB model download. English only — Arabic episodes belong to Edge or Gemini.'}
+                : engine === 'voxcpm'
+                  ? 'Your own voice from a 3–10 second clip, via the free OpenBMB VoxCPM2 demo on Hugging Face. Arabic supported. It is a public demo: it can be slow or queued, and your clip + text are sent to Hugging Face. Clone only your own voice or one you have clear permission for.'
+                  : 'Open-weights model running on your phone: 54 English voices, no key, no limits, works offline after a one-time ~90 MB model download. English only — Arabic episodes belong to Edge or Gemini.'}
             {engine === 'kokoro' && language === 'Arabic' && (
               <span className="mt-1 block font-bold text-amber-700">
                 ⚠ This episode is set to Arabic — Kokoro cannot speak it. Switch language to English or pick Edge/Gemini.
               </span>
             )}
           </p>
+          {engine === 'voxcpm' && (
+            <div className="space-y-2 rounded-2xl bg-[#FBF0DE] p-3">
+              <label className="block text-sm font-semibold">
+                Reference clip (3–10s, clean speech, no music)
+                <input type="file" accept="audio/*" className="input mt-1" onChange={(e) => setRefFile(e.target.files?.[0] || null)} />
+              </label>
+              <input className="input" value={refText} onChange={(e) => setRefText(e.target.value)} placeholder="Exact words spoken in the clip" />
+              <label className="flex items-start gap-2 text-[13px] font-semibold leading-relaxed">
+                <input type="checkbox" checked={cloneConsent} onChange={(e) => setCloneConsent(e.target.checked)} className="mt-1" />
+                <span>This is my own voice (or I have clear permission), and I agree the clip and episode text are sent to the Hugging Face demo to generate the audio.</span>
+              </label>
+            </div>
+          )}
           {engine === 'gemini' && (
             <>
               <input
