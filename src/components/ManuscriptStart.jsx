@@ -8,6 +8,7 @@ import ReviewerReport from './ReviewerReport.jsx';
 import ClaudeReview from './ClaudeReview.jsx';
 import { ChapterTools } from './ChapterWalk.jsx';
 import ExaminerPanel from './ExaminerPanel.jsx';
+import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { startReview } from '../lib/reviewrunner.js';
@@ -15,7 +16,7 @@ import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
-import { captureReferences, PAPER_TAG, refSuggestion, verifiedNote } from '../lib/refs.js';
+import { captureReferences, PAPER_TAG, refDetails, refSuggestion, verifiedNote } from '../lib/refs.js';
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
 import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
@@ -403,6 +404,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     saveToDevice(new Blob([body], { type }), `${base} references.${ext}`);
   };
 
+  const scopus = useScopusIndex();
+  const dropped = refs.filter((r) => scopusHit(scopus, r));
   const counts = checks ? STATES.map(([id, en, ar, tone]) => ({ id, en, ar, tone, n: checks.filter((c) => c.state === id).length })).filter((c) => c.n) : [];
   const problems = refs.filter((r) => r.state && r.state !== 'verified');
   const usable = refs.map((r, idx) => ({ r, idx, tip: r.state && r.state !== 'verified' ? refSuggestion(r) : null }))
@@ -426,6 +429,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   };
   const recheckUnclear = () => retryUnanswered(unclear.map((x) => x.idx));
   const shownRefs = refFilter === 'problems' ? problems
+    : refFilter === 'scopus' ? dropped
     : refFilter ? refs.filter((r) => r.state === refFilter)
       : [...problems, ...refs.filter((r) => !problems.includes(r))];
   const refSummary = (
@@ -449,6 +453,12 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
             </button>
           ))}
         </div>
+      )}
+      {dropped.length > 0 && (
+        <button type="button" onClick={() => openRefs('scopus')} className="flex w-full items-start gap-2 rounded-[14px] border border-red-200 bg-red-50 p-3 text-start text-[13px] font-semibold leading-5 text-red-800">
+          {L(`${dropped.length} of your references are from journals Scopus has stopped indexing. See which, and decide whether to keep or replace them.`,
+            `${dropped.length} من مراجعك من مجلات أوقفت Scopus فهرستها. اعرضها وقرر أن تبقيها أو تستبدلها.`)}
+        </button>
       )}
       {a.referenceStats.total > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -660,9 +670,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
         </p>
         {!checks && <p className="text-[14px]">{L('Check them all to see which match the published record.', 'افحصها كلها لترى أيها يطابق السجل المنشور.')}</p>}
         {problems.length > 0 && <p className="text-[14px] font-semibold">{L(`${problems.length} need a look`, `${problems.length} تحتاج مراجعة`)}</p>}
-        {checks && (
+        {(checks || dropped.length > 0) && (
           <div className="flex flex-wrap gap-1.5">
-            {[['', L('All', 'الكل'), refs.length], ['problems', L('Need a look', 'تحتاج مراجعة'), problems.length], ...counts.map((c) => [c.id, L(c.en, c.ar), c.n])].filter(([, , n]) => n).map(([id, label, n]) => (
+            {[['', L('All', 'الكل'), refs.length], ['problems', L('Need a look', 'تحتاج مراجعة'), problems.length], ['scopus', L('Dropped by Scopus', 'أوقفتها Scopus'), dropped.length], ...counts.map((c) => [c.id, L(c.en, c.ar), c.n])].filter(([, , n]) => n).map(([id, label, n]) => (
               <button key={id || 'all'} type="button" onClick={() => setRefFilter(id)} aria-pressed={refFilter === id}
                 className={`min-h-[34px] rounded-full border px-3 text-[13px] ${refFilter === id ? 'border-brand-700 bg-brand-100 font-semibold text-brand-800' : 'border-line'}`}>{label} {n}</button>
             ))}
@@ -683,6 +693,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
             </div>
           </div>
         )}
+        {refFilter === 'scopus' && <ScopusSource index={scopus} ar={arabic} />}
         {batchMsg && <p className="text-[13px] font-semibold text-emerald-700">{batchMsg}</p>}
         {refMsg && <p className="text-[13px] font-semibold text-emerald-700">{refMsg}</p>}
         <ol className="space-y-2">
@@ -702,6 +713,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
                     : <span className={`shrink-0 text-[12px] font-semibold ${st[3]}`}>{L(st[1], st[2])}</span>)}
                 </p>
                 {verifiedNote(r) && <p className="muted ms-8 text-[12px]">{L(verifiedNote(r).en, verifiedNote(r).ar)}</p>}
+                {scopusHit(scopus, r) && <div className="ms-8"><ScopusNote hit={scopusHit(scopus, r)} ar={arabic} paperYear={Number(refDetails(r).year) || null} /></div>}
                 {editing?.idx === idx ? (
                   <div className="ms-8 space-y-2">
                     <textarea dir="auto" className="input min-h-[110px] text-[13px] leading-5" value={editing.text}

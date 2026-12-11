@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ExternalLink, MapPin, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../lib/store.js';
+import { ScopusNote, useScopusIndex } from './ScopusWarning.jsx';
+import { findJournal } from '../lib/scopus.js';
 import { CHECKED_ON, FIELDS, LOCAL_JOURNALS, REGIONS, filterJournals, makeOwnJournal } from '../lib/localJournals.js';
 
 // Journals from Sudan, Egypt, the Arab region and Africa, plus any the person adds.
@@ -12,6 +14,7 @@ export function LocalJournals() {
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: '', country: '', field: 'general', url: '' });
   const [error, setError] = useState('');
+  const scopus = useScopusIndex();
   const list = filterJournals([...own, ...LOCAL_JOURNALS], { region: region === 'own' ? '' : region, field, query })
     .filter((j) => region !== 'own' || j.own);
 
@@ -55,6 +58,7 @@ export function LocalJournals() {
               </p>
               {j.seenIn.length > 0 && <p className="text-[12px] font-semibold text-green-800">Listed in {j.seenIn.join(', ')}</p>}
               {j.own && <p className="text-[12px] font-semibold text-slate-600">Added by you</p>}
+              {findJournal(scopus, { title: j.name, issns: j.issns || [] }) && <div className="mt-1"><ScopusNote hit={findJournal(scopus, { title: j.name, issns: j.issns || [] })} choosing /></div>}
             </div>
             {j.own && (
               <button className="btn-soft px-2" aria-label={`Remove ${j.name}`} onClick={() => setOwn(own.filter((x) => x.id !== j.id))}><Trash2 size={16} /></button>

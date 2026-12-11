@@ -20,6 +20,8 @@ import { downloadDocx } from '../lib/docx.js';
 import { ConferenceAbstractSection } from '../components/round2b.jsx';
 import { usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
+import { ScopusCheck, ScopusNote, useScopusIndex } from '../components/ScopusWarning.jsx';
+import { findJournal } from '../lib/scopus.js';
 
 // Publishing studio: journal matching with quality/price/waiver
 // sorting, manuscript readiness + editing, and submission tracking.
@@ -44,6 +46,8 @@ export default function Publishing() {
   const [anonOut, setAnonOut] = useState('');
   const [changes, setChanges] = useState('');
   const [submissions, setSubmissions] = useStore('submissions', []);
+  const scopus = useScopusIndex();
+  const droppedHit = (j) => findJournal(scopus, { issns: j?.issns || [], title: j?.title ?? j?.journal ?? '' });
   const [library] = useStore('library', []);
   const paper = usePaper();
   useFill(paper, keywords, setKeywords, searchTerms);
@@ -110,16 +114,20 @@ export default function Publishing() {
       id: uid(),
       title: keywords.trim() || 'Untitled manuscript',
       journal: journal.title,
+      issns: journal.issns || [],
       apc: journal.apcText,
       hasWaiver: journal.hasWaiver,
       status: 'Considering',
       date: new Date().toISOString().slice(0, 10),
     }, ...submissions]);
-    setNote(`Tracking ${journal.title} — see the Tracker tab.`);
+    setNote(droppedHit(journal)
+      ? `Tracking ${journal.title}. Scopus has stopped indexing it, so read the red warning in the Tracker before you submit or pay.`
+      : `Tracking ${journal.title} — see the Tracker tab.`);
   };
 
   const journalCard = (journal) => {
     const flags = cautionFlags(journal);
+    const dropped = droppedHit(journal);
     const inCompare = compare.has(journal.title);
     return (
       <article key={journal.title} className="card space-y-2">
@@ -146,6 +154,7 @@ export default function Publishing() {
             <span className="chip bg-brand-50 text-brand-800">Match {matchScore(abstract, journal)}%</span>
           )}
         </div>
+        {dropped && <ScopusNote hit={dropped} choosing />}
         {flags.map((flag) => (
           <p key={flag} className="text-[13px] font-semibold text-amber-700">⚠ {flag}</p>
         ))}
@@ -196,6 +205,7 @@ export default function Publishing() {
 
       {tab === 'journals' && (
         <>
+          <ScopusCheck index={scopus} />
           <section className="card space-y-3">
             <p className="muted text-sm leading-relaxed">
               Keywords from your title/abstract → open-access journals from DOAJ (vetted, so
@@ -495,6 +505,7 @@ export default function Publishing() {
 
           <section className="card space-y-3">
             <h3 className="font-extrabold">Letters</h3>
+            {submissions[0] && droppedHit(submissions[0]) && <ScopusNote hit={droppedHit(submissions[0])} choosing />}
             <div className="flex flex-wrap gap-2">
               <button
                 className="btn-soft px-4"
@@ -587,6 +598,7 @@ export default function Publishing() {
                   <Trash2 size={17} />
                 </button>
               </div>
+              {droppedHit(sub) && <ScopusNote hit={droppedHit(sub)} choosing />}
               {sub.status === 'Rejected' && (
                 <p className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">
                   Rejection is routing, not verdict. Take the reviewers' points, run the readiness

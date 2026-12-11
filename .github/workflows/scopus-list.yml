@@ -1,0 +1,45 @@
+name: Refresh Scopus discontinued list
+
+# Elsevier updates its list of titles discontinued from Scopus every month.
+# This looks for a new list each week; when it changed, it saves the list in
+# the app and runs the usual build and deploy.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: scopus-list
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/scopus-discontinued.mjs
+      - name: Save and deploy when the list changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- public/data/scopus-discontinued.json; then
+            echo "The list has not changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add public/data/scopus-discontinued.json
+          git commit -m "Update the Scopus discontinued list"
+          git push origin HEAD:main
+          gh workflow run deploy.yml --ref main
