@@ -32,6 +32,17 @@ jobs:
           channelId: live
           projectId: easy-medical-research
 
+      - name: Apply Firestore security rules
+        if: env.HAS_FIREBASE == 'true'
+        continue-on-error: true
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@15 deploy --only firestore:rules --project easy-medical-research --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
