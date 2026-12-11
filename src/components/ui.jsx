@@ -293,10 +293,19 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
 }
 
 export function NeedKeyNote() {
+  const [settings] = useStore('settings', {});
+  if (settings.lang === 'ar') {
+    return (
+      <p className="rounded-2xl bg-gold-100 p-3.5 text-sm font-semibold text-slate-700">
+        تعمل أدوات الذكاء الاصطناعي بمفتاح Gemini الخاص بك.{' '}
+        <Link to="/settings" className="font-extrabold text-brand-800 underline">أضفه في الإعدادات</Link>. البحث والاستشهاد يعملان بدونه.
+      </p>
+    );
+  }
   return (
     <p className="rounded-2xl bg-gold-100 p-3.5 text-sm font-semibold text-slate-700">
-      AI features use your own Gemini key in this personal version.{' '}
-      <Link to="/settings" className="font-extrabold text-brand-800 underline">Add it in Settings</Link> — search and citations work without it.
+      AI tools use your own Gemini key.{' '}
+      <Link to="/settings" className="font-extrabold text-brand-800 underline">Add it in Settings</Link>. Search and citations work without it.
     </p>
   );
 }

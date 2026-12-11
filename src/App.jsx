@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
 import { HashRouter, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom';
-import { BookMarked, FolderKanban, PenLine, Quote, ScanSearch } from 'lucide-react';
+import { BookMarked, FolderKanban, LayoutGrid, PenLine, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
@@ -37,13 +37,14 @@ const Supervisor = lazy(() => import('./pages/Supervisor.jsx'));
 const ArabicWriting = lazy(() => import('./pages/ArabicWriting.jsx'));
 const Plans = lazy(() => import('./pages/Plans.jsx'));
 const Trust = lazy(() => import('./pages/Trust.jsx'));
+const Tools = lazy(() => import('./pages/Tools.jsx'));
 
 const ITEMS = [
   { to: '/', icon: FolderKanban, label: 'Projects', ar: 'المشاريع', end: true },
   { to: '/literature', icon: ScanSearch, label: 'Search', ar: 'بحث' },
   { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة' },
-  { to: '/citation', icon: Quote, label: 'Cite', ar: 'استشهاد' },
   { to: '/studio', icon: PenLine, label: 'Write', ar: 'كتابة' },
+  { to: '/tools', icon: LayoutGrid, label: 'Tools', ar: 'الأدوات' },
 ];
 
 // Old guide links (/path/develop) now start a project on that pathway.
@@ -144,6 +145,7 @@ export default function App() {
         <Route path="/arabic-writing" element={<ArabicWriting />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="/trust" element={<Trust />} />
+        <Route path="/tools" element={<Tools />} />
         <Route path="/module/:id" element={<Module />} />
         <Route path="/project/new" element={<NewProject />} />
         <Route path="/project/:id" element={<Project />} />

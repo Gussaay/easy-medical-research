@@ -1,26 +1,24 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import {
-  ArrowRight, BellRing, CircleDashed, Plus, BookOpenCheck, ChevronRight, FolderPlus, Languages, Loader2, Mic, Moon, Settings,
-  Sparkles, Sun, SunMoon,
-} from 'lucide-react';
+import { BellRing, ChevronRight, Loader2, Mic, Plus, Settings } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { useNavigate } from 'react-router-dom';
 import { getStore, setStore, useStore } from '../lib/store.js';
-import { hasKey } from '../lib/ai.js';
 import { searchPubMed, searchSemanticScholar } from '../lib/sources.js';
 import { PaperCard } from '../components/ui.jsx';
-import { MODULES } from '../lib/modules.js';
 import { PATHWAYS, pathwayById, routeFor } from '../lib/pathways.js';
 import { migratePathwayProgress } from '../lib/projects.js';
+
+// Short pathway names for the chip on each project row.
+const SHORT = { develop: ['New study', 'دراسة جديدة'], enhance: ['Improve', 'تحسين'], publish: ['Publish', 'نشر'] };
 
 export default function Home() {
   const sharedText = new URLSearchParams(window.location.search).get('text')
     || new URLSearchParams(window.location.search).get('url') || '';
   const navigate = useNavigate();
-  const [settings, setSettings] = useStore('settings', {});
+  const [settings] = useStore('settings', {});
   const [listening, setListening] = useState(false);
-  const [library, setLibrary] = useStore('library', []);
+  const [library] = useStore('library', []);
   const [watches, setWatches] = useStore('watches', []);
   const [projects] = useStore('projects', []);
   const [fresh, setFresh] = useState([]);
@@ -69,14 +67,6 @@ export default function Home() {
     recognition.start();
   };
 
-  const loadDemo = () => {
-    const demo = [
-      { id: 'demo-1', title: 'Oral zinc for treating diarrhoea in children (example)', authors: [{ family: 'Lazzerini', given: 'M' }, { family: 'Wanzira', given: 'H' }], year: 2016, journal: 'Cochrane Database of Systematic Reviews', abstract: 'Example entry: zinc supplementation may shorten diarrhoea duration in children over six months. Replace with your own saved papers.', doi: '', tags: ['example'], note: 'Demo project — delete anytime.', savedAt: Date.now() },
-      { id: 'demo-2', title: 'Zinc supplementation in acute diarrhoea: a trial (example)', authors: [{ family: 'Example', given: 'A' }], year: 2021, journal: 'Example Journal of Paediatrics', abstract: 'Example entry showing how a saved paper looks in your library.', doi: '', tags: ['example'], note: '', savedAt: Date.now() },
-    ];
-    setLibrary([...demo, ...library.filter((p) => !String(p.id).startsWith('demo-'))]);
-  };
-
   useEffect(() => {
     try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ }
     migratePathwayProgress();
@@ -86,29 +76,16 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const theme = settings.theme || 'system';
-  const nextTheme = { system: 'light', light: 'dark', dark: 'system' }[theme] || 'light';
-  const themeLabel = arabic
-    ? { system: 'المظهر: حسب الجهاز', light: 'المظهر: فاتح', dark: 'المظهر: داكن' }[theme]
-    : { system: 'Theme: follow phone', light: 'Theme: light', dark: 'Theme: dark' }[theme];
-  const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : SunMoon;
-
-
-  const journey = MODULES.filter((m) => m.id !== 'learning');
-  const learning = MODULES.find((m) => m.id === 'learning');
-  const LearnIcon = learning.icon;
+  const sorted = [...projects].sort((a, b) => (b.updated || 0) - (a.updated || 0));
 
   return (
     <div className="min-h-screen pb-28">
       <header className="hero pt-safe">
-        <div className="mx-auto max-w-2xl space-y-5 px-4 pb-6 pt-5">
+        <div className="mx-auto max-w-2xl space-y-4 px-4 pb-5 pt-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <Logo size={44} variant="light" title={L('Easy Research Assistant', 'مساعد البحث السهل')} />
               <div className="min-w-0">
-                <p className="text-[13px] leading-5 text-white/80">
-                  {L('Welcome to', 'مرحبًا بك في')}
-                </p>
                 <h1 className="truncate text-[19px] font-semibold leading-7">{L('Easy Research Assistant', 'مساعد البحث السهل')}</h1>
               </div>
             </div>
@@ -130,7 +107,7 @@ export default function Home() {
       </header>
       <span className="er-band" aria-hidden="true" />
 
-      <div className="mx-auto max-w-2xl space-y-6 px-4 pt-6">
+      <div className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
         {sharedText && (
           <p className="card text-sm font-medium">
             {L('Shared with you:', 'تمت مشاركته معك:')} <span className="break-all">{sharedText}</span>
@@ -141,26 +118,11 @@ export default function Home() {
           </p>
         )}
 
-        {!hasKey() && (
-          <Link to="/settings" className="er-banner er-banner-warning">
-            <Sparkles aria-hidden="true" />
-            <span className="flex-1">
-              {L('Add your Gemini key in Settings to switch on the AI tools.', 'أضف مفتاح Gemini في الإعدادات لتشغيل أدوات الذكاء الاصطناعي.')}
-            </span>
-            <ChevronRight size={18} className="flip-rtl shrink-0" />
-          </Link>
-        )}
-
-        <section aria-labelledby="projects-title" className="space-y-4">
-          <div className="flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id="projects-title" className="text-[19px] font-semibold leading-[30px]">{L('Your projects', 'مشاريعك')}</h2>
-              <p className="muted text-[14px] leading-[22px]">
-                {projects.length
-                  ? L('Each project follows one pathway. Open one to carry on where you stopped.', 'كل مشروع يتبع مسارًا واحدًا. افتح مشروعًا لتكمل من حيث توقفت.')
-                  : L('Start a project on the pathway that fits where you are.', 'ابدأ مشروعًا على المسار الذي يناسب ما وصلت إليه.')}
-              </p>
-            </div>
+        <section aria-labelledby="projects-title" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="projects-title" className="text-[19px] font-semibold leading-[30px]">
+              {projects.length ? L('Your projects', 'مشاريعك') : L('Start your first project', 'ابدأ مشروعك الأول')}
+            </h2>
             {projects.length > 0 && (
               <Link to="/project/new" className="btn-primary min-h-[44px] shrink-0 px-4 text-[15px]">
                 <Plus size={18} aria-hidden="true" /> {L('New project', 'مشروع جديد')}
@@ -168,126 +130,73 @@ export default function Home() {
             )}
           </div>
 
-          {PATHWAYS.map((p) => {
-            const Icon = p.icon;
-            const mine = projects.filter((x) => x.pathway === p.id).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-            return (
-              <div key={p.id} className={`mod-${p.tone} overflow-hidden rounded-[20px] border border-line bg-card shadow-card`}>
-                <div className="mod-soft flex items-center gap-3 px-4 py-3">
-                  <span className="mod-solid grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><Icon size={20} aria-hidden="true" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-semibold leading-6">{L(p.title, p.ar)}</span>
-                    <span className="block text-[13px] leading-5 opacity-80">{L(p.tag, p.tagAr)}</span>
-                  </span>
-                  {mine.length > 0 && (
-                    <span className="mod-solid grid h-7 min-w-7 place-items-center rounded-full px-2 text-[13px] font-semibold tabular">{mine.length}</span>
-                  )}
-                </div>
-                <ul>
-                  {mine.map((x) => {
-                    const route = x.guide?.start ? routeFor(p, x.guide.start) : [];
-                    const at = x.guide?.index ?? 0;
-                    const step = route[at];
-                    const status = !route.length
-                      ? L('Not started: tell the guide where you are', 'لم يبدأ: أخبر المرشد أين أنت')
-                      : !step
-                        ? L('All steps covered', 'اكتملت كل الخطوات')
-                        : L(`Step ${at + 1} of ${route.length}: ${step.en}`, `الخطوة ${at + 1} من ${route.length}: ${step.ar}`);
-                    const pct = route.length ? Math.round((Math.min(at, route.length) / route.length) * 100) : 0;
-                    return (
-                      <li key={x.id} className="border-t border-line">
-                        <Link to={`/project/${x.id}`} className="flex min-h-[68px] items-center gap-3 px-4 py-3 hover:bg-surface-wash">
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[16px] font-semibold leading-6" dir="auto">{x.name}</span>
-                            <span className="muted block truncate text-[13px] leading-5">{status}</span>
-                            <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.15)]">
-                              <span className="mod-rule block h-full rounded-full" style={{ width: `${pct}%` }} />
-                            </span>
+          {projects.length > 0 ? (
+            <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
+              {sorted.map((x, i) => {
+                const p = pathwayById(x.pathway);
+                const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
+                const at = x.guide?.index ?? 0;
+                const step = route[at];
+                const status = !p
+                  ? L('Choose a pathway', 'اختر مسارًا')
+                  : !route.length
+                    ? L('Not started yet', 'لم يبدأ بعد')
+                    : !step
+                      ? L('All steps done', 'اكتملت كل الخطوات')
+                      : L(`Step ${at + 1} of ${route.length} · ${step.en}`, `الخطوة ${at + 1} من ${route.length} · ${step.ar}`);
+                const pct = route.length ? Math.round((Math.min(at, route.length) / route.length) * 100) : 0;
+                const untitled = !x.name || PATHWAYS.some((q) => q.title === x.name);
+                const short = p ? SHORT[p.id] : null;
+                return (
+                  <li key={x.id} className={`${p ? `mod-${p.tone}` : ''} ${i ? 'border-t border-line' : ''}`}>
+                    <Link to={`/project/${x.id}`} className="flex min-h-[64px] items-center gap-3 px-3.5 py-2.5 hover:bg-surface-wash">
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span className={`min-w-0 truncate text-[15px] font-semibold leading-6 ${untitled ? 'text-slate-500' : ''}`} dir="auto">
+                            {untitled ? L('Untitled project', 'مشروع بلا اسم') : x.name}
                           </span>
-                          <ChevronRight size={20} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-                        </Link>
-                      </li>
-                    );
-                  })}
-                  <li className="border-t border-line">
-                    <Link to={`/project/new?path=${p.id}`} className="mod-ink flex min-h-[52px] items-center gap-2 px-4 text-[15px] font-semibold hover:bg-surface-wash">
-                      <Plus size={18} aria-hidden="true" />
-                      {mine.length ? L('Add a project here', 'أضف مشروعًا هنا') : L('Start a project here', 'ابدأ مشروعًا هنا')}
-                    </Link>
-                  </li>
-                </ul>
-              </div>
-            );
-          })}
-
-          {projects.some((x) => !pathwayById(x.pathway)) && (
-            <div className="overflow-hidden rounded-[20px] border border-dashed border-line-strong bg-card">
-              <p className="flex items-center gap-2 px-4 pt-3 text-[15px] font-semibold">
-                <CircleDashed size={18} aria-hidden="true" /> {L('Not on a pathway yet', 'لم تُربط بمسار بعد')}
-              </p>
-              <ul>
-                {projects.filter((x) => !pathwayById(x.pathway)).map((x) => (
-                  <li key={x.id}>
-                    <Link to={`/project/${x.id}`} className="flex min-h-[52px] items-center gap-3 px-4 py-2 hover:bg-surface-wash">
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-medium" dir="auto">{x.name}</span>
-                      <span className="muted shrink-0 text-[13px]">{L('Choose a pathway', 'اختر مسارًا')}</span>
+                          {short && (
+                            <span className="mod-soft shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4">{L(short[0], short[1])}</span>
+                          )}
+                        </span>
+                        <span className="muted block truncate text-[12px] leading-5">{status}</span>
+                        {route.length > 0 && (
+                          <span className="mt-1 block h-1 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.15)]">
+                            <span className="mod-rule block h-full rounded-full" style={{ width: `${pct}%` }} />
+                          </span>
+                        )}
+                      </span>
                       <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
                     </Link>
                   </li>
-                ))}
+                );
+              })}
+            </ul>
+          ) : (
+            <>
+              <p className="muted text-[14px] leading-[22px]">
+                {L('Pick the pathway that fits where you are. You can add more projects later.', 'اختر المسار الذي يناسب ما وصلت إليه. يمكنك إضافة مشاريع أخرى لاحقًا.')}
+              </p>
+              <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
+                {PATHWAYS.map((p, i) => {
+                  const Icon = p.icon;
+                  return (
+                    <li key={p.id} className={`mod-${p.tone} ${i ? 'border-t border-line' : ''}`}>
+                      <Link to={`/project/new?path=${p.id}`} className="flex min-h-[60px] items-center gap-3 px-3.5 py-2 hover:bg-surface-wash">
+                        <span className="mod-solid grid h-9 w-9 shrink-0 place-items-center rounded-[11px]"><Icon size={18} aria-hidden="true" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-semibold leading-6">{L(p.title, p.ar)}</span>
+                          <span className="muted block truncate text-[12px] leading-4">{L(p.tag, p.tagAr)}</span>
+                        </span>
+                        <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
-            </div>
+            </>
           )}
         </section>
-
-        <section aria-labelledby="modules-title" className="space-y-3">
-          <div>
-            <h2 id="modules-title" className="text-[19px] font-semibold leading-[30px]">
-              {L('All tools by module', 'كل الأدوات حسب الوحدة')}
-            </h2>
-            <p className="muted text-[14px] leading-[22px]">
-              {L('Every tool, when you just need one of them.', 'كل الأدوات، عندما تحتاج إحداها فقط.')}
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {journey.map((m) => {
-              const Icon = m.icon;
-              return (
-                <Link key={m.id} to={`/module/${m.id}`} className={`mod-${m.id} mod-tile`}>
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="mod-solid grid h-11 w-11 place-items-center rounded-[14px]">
-                      <Icon size={22} aria-hidden="true" />
-                    </span>
-                    <span className="mod-soft grid h-7 min-w-7 place-items-center rounded-full px-2 text-[13px] font-semibold tabular" aria-hidden="true">
-                      {m.step}
-                    </span>
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[16px] font-semibold leading-6">{L(m.title, m.ar)}</span>
-                    <span className="muted mt-0.5 block text-[13px] leading-5">{L(m.tag, m.tagAr)}</span>
-                  </span>
-                  <span className="mod-ink mt-auto text-[13px] font-medium leading-5">
-                    {L(`${m.components.length} tools`, `${m.components.length} أدوات`)}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-
-          <Link to={`/module/${learning.id}`} className={`mod-${learning.id} mod-tile !min-h-0 !flex-row items-center`}>
-            <span className="mod-solid grid h-11 w-11 shrink-0 place-items-center rounded-[14px]">
-              <LearnIcon size={22} aria-hidden="true" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[16px] font-semibold leading-6">{L(learning.title, learning.ar)}</span>
-              <span className="muted block text-[13px] leading-5">
-                {L(`${learning.tag}, alongside every step`, `${learning.tagAr}، مع كل خطوة`)}
-              </span>
-            </span>
-            <ChevronRight size={20} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-          </Link>
-        </section>
-
 
         {watches.length > 0 && (
           <section className="card space-y-3">
@@ -324,26 +233,6 @@ export default function Home() {
           </section>
         )}
 
-        <footer className="space-y-3 border-t border-line pt-5">
-          <div className="flex flex-wrap gap-2">
-            <button className="chip" onClick={() => setSettings({ ...settings, lang: arabic ? 'en' : 'ar' })}>
-              <Languages size={16} /> {L('Switch to Arabic', 'التبديل إلى الإنجليزية')}
-            </button>
-            <button className="chip" onClick={() => setSettings({ ...settings, theme: nextTheme })} aria-label={themeLabel}>
-              <ThemeIcon size={16} /> {themeLabel}
-            </button>
-            {!library.some((p) => String(p.id).startsWith('demo-')) && (
-              <button className="chip" onClick={loadDemo}>
-                <FolderPlus size={16} /> {L('Load an example project', 'حمّل مشروعًا تجريبيًا')}
-              </button>
-            )}
-          </div>
-          <p className="muted flex gap-2 text-[13px] leading-5">
-            <BookOpenCheck size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-            {L('Only real papers it fetched, and only what their abstracts state. No invented references or numbers.',
-              'لا يستشهد إلا بأوراق حقيقية جلبها، ولا يذكر إلا ما في ملخصاتها. لا مراجع ولا أرقام مختلقة.')}
-          </p>
-        </footer>
       </div>
     </div>
   );

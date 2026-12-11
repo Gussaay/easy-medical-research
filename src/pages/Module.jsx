@@ -17,7 +17,7 @@ export default function Module() {
     }
   }, [mod]);
 
-  if (!mod) return <Navigate to="/" replace />;
+  if (!mod) return <Navigate to="/tools" replace />;
   const Icon = mod.icon;
   const next = MODULES.find((m) => m.step === mod.step + 1 && m.id !== 'learning');
   const L = (en, ar) => (arabic ? ar : en);
@@ -25,7 +25,7 @@ export default function Module() {
 
   return (
     <div className={`mod-${mod.id}`}>
-      <Page title={L(mod.title, mod.ar)} back="/">
+      <Page title={L(mod.title, mod.ar)} back="/tools">
         <section className="mod-soft flex items-center gap-4 rounded-[20px] p-4">
           <span className="mod-solid grid h-14 w-14 shrink-0 place-items-center rounded-[16px]">
             <Icon size={28} aria-hidden="true" />
