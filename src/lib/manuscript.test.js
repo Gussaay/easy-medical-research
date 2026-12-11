@@ -74,7 +74,7 @@ test('analysis finds the references and the gaps', () => {
   assert.equal(p.kind, 'proposal');
   assert.ok(p.gaps.some((g) => g.id === 'sample'));
   assert.ok(!p.gaps.some((g) => g.id === 'ready-results'));
-  assert.equal(suggestedStart('enhance', p), 'proposal');
+  assert.equal(suggestedStart('enhance', p), 'draft');
   assert.equal(suggestedStart('publish', p), 'choose');
 });
 

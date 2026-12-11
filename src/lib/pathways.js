@@ -1,15 +1,84 @@
 // The three main pathways. Each one is a guided route through the app's tools:
 // the guide asks where you are, then walks you through the steps in order.
+// The steps fall into the five stages of research. Developing a study goes through
+// all five; enhancing starts at writing the research; publishing starts at the paper.
 // Every string has an English and an Arabic form; a screen shows one of them.
 import { FlaskConical, PenLine, Send } from 'lucide-react';
 
 const tool = (to, en, ar) => ({ to, en, ar });
 
+// Steps more than one pathway shares. Each step carries the stage it belongs to.
+const WRITE = {
+  id: 'write', stage: 'research', en: 'Write the research', ar: 'اكتب البحث',
+  say: 'Write the thesis or research report. Keep the language natural, cite as you go, and check every reference is real.',
+  sayAr: 'اكتب الرسالة أو تقرير البحث. اجعل اللغة طبيعية، واستشهد أثناء الكتابة، وتأكد أن كل مرجع حقيقي.',
+  tips: ['Write methods and results first, introduction last.', 'Run the reference check before anyone reads the draft.'],
+  tipsAr: ['اكتب المنهجية والنتائج أولًا، والمقدمة أخيرًا.', 'افحص المراجع قبل أن يقرأ أحد المسودة.'],
+  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية'), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
+};
+
+const PAPER = {
+  id: 'paper', stage: 'paper', en: 'Write the paper from it', ar: 'اكتب الورقة العلمية منه',
+  say: 'Now turn the research into a journal paper: shorter, one main message, and in the format the journal asks for.',
+  sayAr: 'الآن حوّل البحث إلى ورقة لمجلة: أقصر، برسالة رئيسية واحدة، وبالشكل الذي تطلبه المجلة.',
+  tips: ['Keep to the word limit; most papers are 3000 to 4000 words.', 'Follow the reporting guideline for your design, such as STROBE or CONSORT.', 'One clear figure often says more than two tables.'],
+  tipsAr: ['التزم بحد الكلمات؛ معظم الأوراق من 3000 إلى 4000 كلمة.', 'اتبع دليل الإبلاغ الخاص بنوع دراستك، مثل STROBE أو CONSORT.', 'شكل واحد واضح يقول أحيانًا أكثر من جدولين.'],
+  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع')],
+};
+
+const MANUSCRIPT = {
+  id: 'manuscript', stage: 'paper', en: 'Prepare the manuscript', ar: 'جهّز المخطوطة',
+  say: 'Paste the manuscript to check it is ready, then prepare the cover letter.',
+  sayAr: 'الصق المخطوطة للتأكد من جاهزيتها، ثم جهّز خطاب التقديم.',
+  tips: ['Keep within the word limit of the journal.', 'A conference abstract can come from the same page.'],
+  tipsAr: ['التزم بحد الكلمات في المجلة.', 'يمكنك إعداد ملخص مؤتمر من الصفحة نفسها.'],
+  tools: [tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة'), tool('/figures?tab=abstract', 'Graphical abstract', 'الملخص المصور'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/trust', 'Trust report', 'تقرير الموثوقية')],
+};
+
+// The writing-the-paper stage, then the publishing stage, in that order.
+// LATER names them for a start that lists its steps.
+const TO_PAPER = [PAPER, MANUSCRIPT];
+const TO_PUBLISH = [
+  {
+    id: 'journal', stage: 'publish', en: 'Find the right journal', ar: 'اختر المجلة المناسبة',
+    say: 'Start with the journal. Compare fit, fees, waivers and how long they take to decide.',
+    sayAr: 'ابدأ بالمجلة. قارن الملاءمة، والرسوم، والإعفاءات، ومدة اتخاذ القرار.',
+    tips: ['Check for a fee waiver for authors from your country.', 'Avoid journals that are not indexed in PubMed or Scopus.'],
+    tipsAr: ['تحقق من الإعفاء من الرسوم لمؤلفي بلدك.', 'تجنب المجلات غير المفهرسة في PubMed أو Scopus.'],
+    tools: [tool('/publishing?tab=journals', 'Journal finder', 'اختيار المجلة')],
+  },
+  {
+    id: 'checks', stage: 'publish', en: 'Run the final checks', ar: 'أجرِ الفحوص النهائية',
+    say: 'Before you submit, check the references, the originality and the submission checklist.',
+    sayAr: 'قبل الإرسال، افحص المراجع والأصالة وقائمة تحقق الإرسال.',
+    tips: ['Match the reference style to the journal.', 'Follow the reporting guideline for your design.'],
+    tipsAr: ['طابق نمط المراجع مع المجلة.', 'اتبع دليل الإبلاغ الخاص بنوع دراستك.'],
+    tools: [tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'), tool('/learn?tab=checklists', 'Submission checklist', 'قائمة تحقق الإرسال')],
+  },
+  {
+    id: 'track', stage: 'publish', en: 'Track the submission', ar: 'تابع الإرسال',
+    say: 'Once it is sent, log it so you know where it stands and when to follow up.',
+    sayAr: 'بعد الإرسال، سجّله لتعرف أين وصل ومتى تتابع.',
+    tips: ['Answer reviewers point by point, politely.', 'If rejected, move to the next journal on your list within a week.'],
+    tipsAr: ['أجب المراجعين نقطة بنقطة وبأدب.', 'إن رُفض، انتقل إلى المجلة التالية في قائمتك خلال أسبوع.'],
+    tools: [tool('/publishing?tab=tracker', 'Submission tracker', 'متابعة الإرسال')],
+  },
+  {
+    id: 'portfolio', stage: 'publish', en: 'Add it to your portfolio', ar: 'أضفه إلى ملفك',
+    say: 'When it is published, add it to your ORCID and research portfolio.',
+    sayAr: 'عند النشر، أضفه إلى ORCID وملفك البحثي.',
+    tips: ['Share the paper with your team and in a journal club.'],
+    tipsAr: ['شارك الورقة مع فريقك وفي نادي المجلات.'],
+    tools: [tool('/portfolio', 'ORCID & portfolio', 'ملفك البحثي')],
+  },
+];
+const LATER = [...TO_PAPER, ...TO_PUBLISH].map((x) => x.id);
+
 export const PATHWAYS = [
   {
     id: 'develop', icon: FlaskConical, tone: 'literature',
     title: 'Develop research', ar: 'طوّر بحثًا جديدًا',
-    tag: 'From an idea to a finished study', tagAr: 'من الفكرة إلى دراسة مكتملة',
+    tag: 'From an idea to a published paper', tagAr: 'من الفكرة إلى ورقة منشورة',
     hello: "Let's build your study together, one step at a time. What do you have so far?",
     helloAr: 'لنبنِ دراستك معًا خطوة بخطوة. ماذا لديك حتى الآن؟',
     starts: [
@@ -19,7 +88,7 @@ export const PATHWAYS = [
     ],
     steps: [
       {
-        id: 'question', en: 'Sharpen your question', ar: 'حدّد سؤالك بدقة',
+        id: 'question', stage: 'idea', en: 'Sharpen your question', ar: 'حدّد سؤالك بدقة',
         say: 'First, turn the idea into one answerable question. Write it as PICO: who, what you compare, and the outcome.',
         sayAr: 'أولًا، حوّل الفكرة إلى سؤال واحد قابل للإجابة. اكتبه بصيغة PICO: الفئة، والمقارنة، والنتيجة.',
         tips: ['Keep it to one sentence.', 'Choose an outcome you can actually measure.', 'Let the research council suggest and critique hypotheses.'],
@@ -27,7 +96,7 @@ export const PATHWAYS = [
         tools: [tool('/council', 'Research council', 'مجلس البحث'), tool('/wizard', 'Start my research', 'ابدأ بحثي')],
       },
       {
-        id: 'known', en: 'See what is already known', ar: 'اعرف ما هو معروف',
+        id: 'known', stage: 'idea', en: 'See what is already known', ar: 'اعرف ما هو معروف',
         say: 'Next, search the literature so your study fills a real gap. Save the key papers to a project in your library.',
         sayAr: 'بعد ذلك، ابحث في الأدبيات حتى تسد دراستك فجوة حقيقية. احفظ الأوراق المهمة في مشروع داخل مكتبتك.',
         tips: ['Look for a recent systematic review first.', 'Note local studies from your country or region.', 'Ten to twenty strong papers are enough to start.'],
@@ -35,7 +104,7 @@ export const PATHWAYS = [
         tools: [tool('/literature', 'Literature search', 'البحث في الأدبيات'), tool('/library', 'Library & review', 'المكتبة والمراجعة')],
       },
       {
-        id: 'proposal', en: 'Write the proposal', ar: 'اكتب المقترح',
+        id: 'proposal', stage: 'proposal', en: 'Write the proposal', ar: 'اكتب المقترح',
         say: 'Now write the proposal: background, objectives, methods, and the sample size you need.',
         sayAr: 'الآن اكتب المقترح: الخلفية، والأهداف، والمنهجية، وحجم العينة الذي تحتاجه.',
         tips: ['Pick the template that fits: thesis, clinical study or review protocol.', 'Use the sample size calculator before you finalise methods.', 'Go through the proposal checklist before you submit it for approval.'],
@@ -43,7 +112,7 @@ export const PATHWAYS = [
         tools: [tool('/proposal', 'Proposal builder', 'بناء المقترح'), tool('/learn?tab=checklists', 'Proposal checklist', 'قائمة تحقق المقترح'), tool('/supervisor', 'Supervisor review', 'مراجعة المشرف')],
       },
       {
-        id: 'form', en: 'Build your data form', ar: 'صمّم نموذج البيانات',
+        id: 'form', stage: 'research', en: 'Build your data form', ar: 'صمّم نموذج البيانات',
         say: 'With the proposal approved, build the form you will collect data with. Your proposal variables can become its fields.',
         sayAr: 'بعد اعتماد المقترح، صمّم النموذج الذي ستجمع به البيانات. يمكن أن تصبح متغيرات المقترح حقوله.',
         tips: ['Use study IDs, never names or phone numbers.', 'Set ranges so typing mistakes are caught.', 'Test the form on two or three cases first.'],
@@ -51,7 +120,7 @@ export const PATHWAYS = [
         tools: [tool('/data', 'Forms & data entry', 'النماذج وإدخال البيانات')],
       },
       {
-        id: 'collect', en: 'Collect and check the data', ar: 'اجمع البيانات وراجعها',
+        id: 'collect', stage: 'research', en: 'Collect and check the data', ar: 'اجمع البيانات وراجعها',
         say: 'Collect your records. For children, the growth tool gives WHO z-scores as you measure.',
         sayAr: 'اجمع سجلاتك. وللأطفال، تعطيك أداة النمو مؤشرات WHO أثناء القياس.',
         tips: ['Check a few records each day.', 'Import from Excel or SPSS if you collected on paper or another app.'],
@@ -59,38 +128,33 @@ export const PATHWAYS = [
         tools: [tool('/data', 'Forms & data entry', 'النماذج وإدخال البيانات'), tool('/child-health', 'Child measurements', 'قياسات الطفل')],
       },
       {
-        id: 'analyse', en: 'Analyse the results', ar: 'حلّل النتائج',
+        id: 'analyse', stage: 'research', en: 'Analyse the results', ar: 'حلّل النتائج',
         say: 'Time to analyse: check data quality, clean it, run the tests from your plan, and build the tables.',
         sayAr: 'حان وقت التحليل: افحص جودة البيانات ونظّفها، وأجرِ الاختبارات حسب خطتك، وأنشئ الجداول.',
         tips: ['Follow the analysis plan from your proposal.', 'Report effect sizes with confidence intervals, not only p values.'],
         tipsAr: ['اتبع خطة التحليل في مقترحك.', 'اذكر حجم الأثر مع فترات الثقة، لا قيم p فقط.'],
         tools: [tool('/analysis', 'Statistical analysis', 'التحليل الإحصائي')],
       },
-      {
-        id: 'write', en: 'Write it up', ar: 'اكتب الورقة',
-        say: 'Write the paper or thesis. Keep the language natural, cite as you go, and check every reference is real.',
-        sayAr: 'اكتب الورقة أو الرسالة. اجعل اللغة طبيعية، واستشهد أثناء الكتابة، وتأكد أن كل مرجع حقيقي.',
-        tips: ['Write methods and results first, introduction last.', 'Run the reference check before anyone reads the draft.'],
-        tipsAr: ['اكتب المنهجية والنتائج أولًا، والمقدمة أخيرًا.', 'افحص المراجع قبل أن يقرأ أحد المسودة.'],
-        tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية'), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
-      },
+      WRITE,
+      ...TO_PAPER,
+      ...TO_PUBLISH,
     ],
-    next: 'publish',
   },
   {
     id: 'enhance', icon: PenLine, tone: 'writing',
     title: 'Enhance existing research', ar: 'حسّن بحثًا موجودًا',
-    tag: 'Strengthen a proposal, draft or dataset', tagAr: 'قوِّ مقترحًا أو مسودة أو بيانات',
+    tag: 'Strengthen a draft or dataset, then write the paper and publish', tagAr: 'قوِّ مسودة أو بيانات، ثم اكتب الورقة وانشر',
     hello: 'Let\'s make what you have stronger. What would you like to improve?',
     helloAr: 'لنجعل ما لديك أقوى. ماذا تريد أن تحسّن؟',
     starts: [
-      { id: 'proposal', en: 'A proposal', ar: 'مقترح', steps: ['evidence', 'strengthen', 'critique', 'checklist'] },
-      { id: 'draft', en: 'A manuscript or thesis draft', ar: 'مسودة ورقة أو رسالة', steps: ['references', 'claims', 'language', 'appraise', 'originality'] },
-      { id: 'data', en: 'Data I have collected', ar: 'بيانات جمعتها', steps: ['clean', 'reanalyse', 'pool'] },
+      { id: 'draft', en: 'A manuscript or thesis draft', ar: 'مسودة ورقة أو رسالة', steps: ['references', 'claims', 'language', 'appraise', 'originality', ...LATER] },
+      { id: 'data', en: 'Data I have collected', ar: 'بيانات جمعتها', steps: ['clean', 'reanalyse', 'pool', 'write', ...LATER] },
+      // Enhancing starts at the research stage now. Projects that began on a proposal keep their route.
+      { id: 'proposal', en: 'A proposal', ar: 'مقترح', hidden: true, steps: ['evidence', 'strengthen', 'critique', 'checklist'] },
     ],
     steps: [
       {
-        id: 'evidence', en: 'Update the evidence', ar: 'حدّث الأدلة',
+        id: 'evidence', stage: 'proposal', en: 'Update the evidence', ar: 'حدّث الأدلة',
         say: 'Start by checking the background is current. Search for anything published since you wrote it.',
         sayAr: 'ابدأ بالتأكد أن الخلفية حديثة. ابحث عن أي جديد نُشر منذ كتبتها.',
         tips: ['Filter to the last three years.', 'Make sure each claim in the background has its source.'],
@@ -98,7 +162,7 @@ export const PATHWAYS = [
         tools: [tool('/literature', 'Literature search', 'البحث في الأدبيات'), tool('/evidence', 'Claim → source', 'الادعاء ومصدره')],
       },
       {
-        id: 'strengthen', en: 'Strengthen the proposal', ar: 'قوِّ المقترح',
+        id: 'strengthen', stage: 'proposal', en: 'Strengthen the proposal', ar: 'قوِّ المقترح',
         say: 'Open your proposal and use Enhance. It points out weak objectives, vague methods and a missing sample size.',
         sayAr: 'افتح مقترحك واستخدم التحسين. يشير إلى الأهداف الضعيفة والمنهجية الغامضة وحجم العينة الناقص.',
         tips: ['Objectives should be specific and measurable.', 'Recheck the sample size with your real numbers.'],
@@ -106,7 +170,7 @@ export const PATHWAYS = [
         tools: [tool('/proposal', 'Proposal builder', 'بناء المقترح')],
       },
       {
-        id: 'critique', en: 'Get it critiqued', ar: 'اطلب نقده',
+        id: 'critique', stage: 'proposal', en: 'Get it critiqued', ar: 'اطلب نقده',
         say: 'Let the research council read it from four angles and tell you what a reviewer would question.',
         sayAr: 'دع مجلس البحث يقرؤه من أربع زوايا ويخبرك بما قد يعترض عليه المراجع.',
         tips: ['Answer each point in the proposal itself, not only in your head.'],
@@ -114,7 +178,7 @@ export const PATHWAYS = [
         tools: [tool('/council', 'Research council', 'مجلس البحث')],
       },
       {
-        id: 'checklist', en: 'Run the checklist', ar: 'راجع قائمة التحقق',
+        id: 'checklist', stage: 'proposal', en: 'Run the checklist', ar: 'راجع قائمة التحقق',
         say: 'Last, go through the proposal checklist so nothing the ethics committee asks for is missing.',
         sayAr: 'أخيرًا، راجع قائمة تحقق المقترح حتى لا ينقص شيء تطلبه لجنة الأخلاقيات.',
         tips: ['The consent form template is on the same page.'],
@@ -122,7 +186,7 @@ export const PATHWAYS = [
         tools: [tool('/learn?tab=checklists', 'Checklists & forms', 'قوائم التحقق والنماذج')],
       },
       {
-        id: 'references', en: 'Verify every reference', ar: 'تحقق من كل مرجع',
+        id: 'references', stage: 'research', en: 'Verify every reference', ar: 'تحقق من كل مرجع',
         say: 'First, check that every reference exists and says what you cite it for.',
         sayAr: 'أولًا، تأكد أن كل مرجع موجود ويقول ما تستشهد به.',
         tips: ['Paste the whole reference list at once.', 'Fix or remove anything marked not found.'],
@@ -130,7 +194,7 @@ export const PATHWAYS = [
         tools: [tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع')],
       },
       {
-        id: 'claims', en: 'Back each claim', ar: 'اسند كل ادعاء',
+        id: 'claims', stage: 'research', en: 'Back each claim', ar: 'اسند كل ادعاء',
         say: 'Next, match each important claim to the passage in the paper behind it.',
         sayAr: 'بعد ذلك، طابق كل ادعاء مهم مع النص الذي يسنده في الورقة.',
         tips: ['Soften a claim the source only partly supports.'],
@@ -138,7 +202,7 @@ export const PATHWAYS = [
         tools: [tool('/evidence', 'Claim → source', 'الادعاء ومصدره')],
       },
       {
-        id: 'language', en: 'Improve the language', ar: 'حسّن اللغة',
+        id: 'language', stage: 'research', en: 'Improve the language', ar: 'حسّن اللغة',
         say: 'Now make the English read naturally, section by section, without changing your meaning.',
         sayAr: 'الآن اجعل الإنجليزية طبيعية، قسمًا بعد قسم، دون تغيير المعنى.',
         tips: ['Work on one section at a time.', 'Read the result aloud before you keep it.'],
@@ -146,7 +210,7 @@ export const PATHWAYS = [
         tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية')],
       },
       {
-        id: 'appraise', en: 'Appraise the methods', ar: 'قيّم المنهجية',
+        id: 'appraise', stage: 'research', en: 'Appraise the methods', ar: 'قيّم المنهجية',
         say: 'Read your own methods the way a reviewer would. The appraisal points out bias and gaps.',
         sayAr: 'اقرأ منهجيتك كما يقرؤها المراجع. يكشف التقييم التحيز والثغرات.',
         tips: ['State limitations openly in the discussion.'],
@@ -154,7 +218,7 @@ export const PATHWAYS = [
         tools: [tool('/studio?tab=analysis', 'Critical appraisal', 'التقييم النقدي')],
       },
       {
-        id: 'originality', en: 'Check originality', ar: 'افحص الأصالة',
+        id: 'originality', stage: 'research', en: 'Check originality', ar: 'افحص الأصالة',
         say: 'Last, check the text for close overlap with your sources before anyone else does.',
         sayAr: 'أخيرًا، افحص النص بحثًا عن تشابه كبير مع مصادرك قبل أن يفعل غيرك.',
         tips: ['Rewrite overlapping sentences in your own words and cite them.'],
@@ -162,7 +226,7 @@ export const PATHWAYS = [
         tools: [tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
       },
       {
-        id: 'clean', en: 'Check and clean the data', ar: 'افحص البيانات ونظّفها',
+        id: 'clean', stage: 'research', en: 'Check and clean the data', ar: 'افحص البيانات ونظّفها',
         say: 'Start with quality: missing values, impossible numbers and duplicates.',
         sayAr: 'ابدأ بالجودة: القيم الناقصة، والأرقام المستحيلة، والتكرار.',
         tips: ['Import from Excel or SPSS first if your data is outside the app.', 'Keep a note of every change you make.'],
@@ -170,7 +234,7 @@ export const PATHWAYS = [
         tools: [tool('/data', 'Import & data entry', 'الاستيراد وإدخال البيانات'), tool('/analysis', 'Statistical analysis', 'التحليل الإحصائي')],
       },
       {
-        id: 'reanalyse', en: 'Run a stronger analysis', ar: 'أجرِ تحليلًا أقوى',
+        id: 'reanalyse', stage: 'research', en: 'Run a stronger analysis', ar: 'أجرِ تحليلًا أقوى',
         say: 'Then rerun the analysis with the right tests, adjusted models where needed, and clear tables.',
         sayAr: 'ثم أعد التحليل بالاختبارات الصحيحة، ونماذج معدّلة عند الحاجة، وجداول واضحة.',
         tips: ['Report effect sizes with confidence intervals.'],
@@ -178,73 +242,59 @@ export const PATHWAYS = [
         tools: [tool('/analysis', 'Statistical analysis', 'التحليل الإحصائي')],
       },
       {
-        id: 'pool', en: 'Compare with other studies', ar: 'قارن بالدراسات الأخرى',
+        id: 'pool', stage: 'research', en: 'Compare with other studies', ar: 'قارن بالدراسات الأخرى',
         say: 'Finally, if similar studies exist, pool them with yours in a meta-analysis to put your result in context.',
         sayAr: 'أخيرًا، إن وُجدت دراسات مشابهة، ادمجها مع دراستك في تحليل تلوي لتضع نتيجتك في سياقها.',
         tips: ['Only pool studies that measured the same outcome.'],
         tipsAr: ['لا تدمج إلا الدراسات التي قاست النتيجة نفسها.'],
         tools: [tool('/meta?tab=meta', 'Meta-analysis', 'التحليل التلوي')],
       },
+      WRITE,
+      ...TO_PAPER,
+      ...TO_PUBLISH,
     ],
-    next: 'publish',
   },
   {
     id: 'publish', icon: Send, tone: 'publishing',
     title: 'Publish existing research', ar: 'انشر بحثًا موجودًا',
-    tag: 'From a finished paper to publication', tagAr: 'من ورقة مكتملة إلى النشر',
+    tag: 'From finished research to a published paper', tagAr: 'من بحث مكتمل إلى ورقة منشورة',
     hello: "Let's get your work published. Where are you right now?",
     helloAr: 'لننشر عملك. أين أنت الآن؟',
     starts: [
+      { id: 'paper', en: 'Turning it into a paper', ar: 'أحوّله إلى ورقة', step: 'paper' },
       { id: 'choose', en: 'Choosing a journal', ar: 'أختار المجلة', step: 'journal' },
       { id: 'ready', en: 'Ready to submit', ar: 'جاهز للإرسال', step: 'checks' },
       { id: 'submitted', en: 'Already submitted', ar: 'أرسلته بالفعل', step: 'track' },
     ],
-    steps: [
-      {
-        id: 'journal', en: 'Find the right journal', ar: 'اختر المجلة المناسبة',
-        say: 'Start with the journal. Compare fit, fees, waivers and how long they take to decide.',
-        sayAr: 'ابدأ بالمجلة. قارن الملاءمة، والرسوم، والإعفاءات، ومدة اتخاذ القرار.',
-        tips: ['Check for a fee waiver for authors from your country.', 'Avoid journals that are not indexed in PubMed or Scopus.'],
-        tipsAr: ['تحقق من الإعفاء من الرسوم لمؤلفي بلدك.', 'تجنب المجلات غير المفهرسة في PubMed أو Scopus.'],
-        tools: [tool('/publishing?tab=journals', 'Journal finder', 'اختيار المجلة')],
-      },
-      {
-        id: 'checks', en: 'Run the final checks', ar: 'أجرِ الفحوص النهائية',
-        say: 'Before you submit, check the references, the originality and the submission checklist.',
-        sayAr: 'قبل الإرسال، افحص المراجع والأصالة وقائمة تحقق الإرسال.',
-        tips: ['Match the reference style to the journal.', 'Follow the reporting guideline for your design.'],
-        tipsAr: ['طابق نمط المراجع مع المجلة.', 'اتبع دليل الإبلاغ الخاص بنوع دراستك.'],
-        tools: [tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'), tool('/learn?tab=checklists', 'Submission checklist', 'قائمة تحقق الإرسال')],
-      },
-      {
-        id: 'manuscript', en: 'Prepare the manuscript', ar: 'جهّز المخطوطة',
-        say: 'Paste the manuscript to check it is ready, then prepare the cover letter.',
-        sayAr: 'الصق المخطوطة للتأكد من جاهزيتها، ثم جهّز خطاب التقديم.',
-        tips: ['Keep within the word limit of the journal.', 'A conference abstract can come from the same page.'],
-        tipsAr: ['التزم بحد الكلمات في المجلة.', 'يمكنك إعداد ملخص مؤتمر من الصفحة نفسها.'],
-        tools: [tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة'), tool('/figures?tab=abstract', 'Graphical abstract', 'الملخص المصور'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/trust', 'Trust report', 'تقرير الموثوقية')],
-      },
-      {
-        id: 'track', en: 'Track the submission', ar: 'تابع الإرسال',
-        say: 'Once it is sent, log it so you know where it stands and when to follow up.',
-        sayAr: 'بعد الإرسال، سجّله لتعرف أين وصل ومتى تتابع.',
-        tips: ['Answer reviewers point by point, politely.', 'If rejected, move to the next journal on your list within a week.'],
-        tipsAr: ['أجب المراجعين نقطة بنقطة وبأدب.', 'إن رُفض، انتقل إلى المجلة التالية في قائمتك خلال أسبوع.'],
-        tools: [tool('/publishing?tab=tracker', 'Submission tracker', 'متابعة الإرسال')],
-      },
-      {
-        id: 'portfolio', en: 'Add it to your portfolio', ar: 'أضفه إلى ملفك',
-        say: 'When it is published, add it to your ORCID and research portfolio.',
-        sayAr: 'عند النشر، أضفه إلى ORCID وملفك البحثي.',
-        tips: ['Share the paper with your team and in a journal club.'],
-        tipsAr: ['شارك الورقة مع فريقك وفي نادي المجلات.'],
-        tools: [tool('/portfolio', 'ORCID & portfolio', 'ملفك البحثي')],
-      },
-    ],
+    steps: [...TO_PAPER, ...TO_PUBLISH],
   },
 ];
 
 export const pathwayById = (id) => PATHWAYS.find((p) => p.id === id);
+
+// The five stages of research, in order.
+export const STAGES = [
+  { id: 'idea', n: 1, en: 'Research idea', ar: 'الفكرة البحثية' },
+  { id: 'proposal', n: 2, en: 'Research proposal', ar: 'مقترح البحث' },
+  { id: 'research', n: 3, en: 'Writing the research', ar: 'كتابة البحث' },
+  { id: 'paper', n: 4, en: 'Writing the paper', ar: 'كتابة الورقة العلمية' },
+  { id: 'publish', n: 5, en: 'Publishing', ar: 'نشر البحث' },
+];
+export const stageById = (id) => STAGES.find((x) => x.id === id);
+
+/** The stages a route passes through, in order. */
+export const stagesOf = (route) => STAGES.filter((x) => route.some((s) => s.stage === x.id));
+
+/** The stages a pathway covers across the starts it offers, e.g. stages 3, 4 and 5. */
+export const pathwayStages = (pathway) => stagesOf(pathway.starts.filter((s) => !s.hidden).flatMap((s) => routeFor(pathway, s.id)));
+
+/** Where the guide stands: the first step on the route not yet done or skipped.
+ *  Worked out from the log, so a route that gains or reorders steps keeps everyone's place. */
+export function positionIn(route, log = []) {
+  const seen = new Set(log.map((l) => l.step));
+  const at = route.findIndex((s) => !seen.has(s.id));
+  return at === -1 ? route.length : at;
+}
 
 // The ordered steps for a pathway, given the answer to the guide's first question.
 export function routeFor(pathway, startId) {

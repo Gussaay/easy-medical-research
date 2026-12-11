@@ -6,7 +6,8 @@ import { useNavigate } from 'react-router-dom';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { searchPubMed, searchSemanticScholar } from '../lib/sources.js';
 import { PaperCard } from '../components/ui.jsx';
-import { PATHWAYS, pathwayById, routeFor } from '../lib/pathways.js';
+import { PATHWAYS, pathwayById, positionIn, routeFor, stageById } from '../lib/pathways.js';
+import { StageRange } from '../components/Stages.jsx';
 import { migratePathwayProgress } from '../lib/projects.js';
 
 // Short pathway names for the chip on each project row.
@@ -135,7 +136,7 @@ export default function Home() {
               {sorted.map((x, i) => {
                 const p = pathwayById(x.pathway);
                 const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
-                const at = x.guide?.index ?? 0;
+                const at = positionIn(route, x.guide?.log);
                 const step = route[at];
                 const status = !p
                   ? L('Choose a pathway', 'اختر مسارًا')
@@ -143,7 +144,7 @@ export default function Home() {
                     ? L('Not started yet', 'لم يبدأ بعد')
                     : !step
                       ? L('All steps done', 'اكتملت كل الخطوات')
-                      : L(`Step ${at + 1} of ${route.length} · ${step.en}`, `الخطوة ${at + 1} من ${route.length} · ${step.ar}`);
+                      : L(`Stage ${stageById(step.stage)?.n} · Step ${at + 1} of ${route.length} · ${step.en}`, `المرحلة ${stageById(step.stage)?.n} · الخطوة ${at + 1} من ${route.length} · ${step.ar}`);
                 const pct = route.length ? Math.round((Math.min(at, route.length) / route.length) * 100) : 0;
                 const untitled = !x.name || PATHWAYS.some((q) => q.title === x.name);
                 const short = p ? SHORT[p.id] : null;
@@ -187,6 +188,7 @@ export default function Home() {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-semibold leading-6">{L(p.title, p.ar)}</span>
                           <span className="muted block truncate text-[12px] leading-4">{L(p.tag, p.tagAr)}</span>
+                          <StageRange pathway={p} L={L} />
                         </span>
                         <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
                       </Link>

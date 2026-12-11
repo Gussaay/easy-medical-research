@@ -401,7 +401,8 @@ const READINESS_AR = {
 
 /** The guide's first answer, worked out from the document. */
 export function suggestedStart(pathwayId, analysis) {
-  if (pathwayId === 'enhance') return analysis.kind === 'proposal' ? 'proposal' : 'draft';
+  // Enhancing starts at the research stage, so a proposal is checked as a draft too.
+  if (pathwayId === 'enhance') return 'draft';
   if (pathwayId === 'publish') {
     const ready = analysis.readiness.score >= 80 && !analysis.gaps.some((g) => g.severity === 'high');
     return ready ? 'ready' : 'choose';

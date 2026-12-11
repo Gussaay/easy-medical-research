@@ -3,7 +3,8 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, BookMarked, Check, ChevronRight, HelpCircle, Loader2, RotateCcw, Send, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import Logo from '../components/Logo.jsx';
-import { PATHWAYS, pathwayById, routeFor } from '../lib/pathways.js';
+import { PATHWAYS, pathwayById, positionIn, routeFor, stageById } from '../lib/pathways.js';
+import { StageRange, StageStrip } from '../components/Stages.jsx';
 import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
@@ -31,7 +32,7 @@ export default function Project() {
   const L = (en, ar) => (arabic ? ar : en);
 
   useEffect(() => { if (project) setActiveProject(project.id); }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [state.index, state.log.length, state.help.length, chat.length]);
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [state.log.length, state.help.length, chat.length]);
 
   if (!project) return <Navigate to="/" replace />;
   if (!path) return <ChoosePathway project={project} L={L} />;
@@ -39,7 +40,11 @@ export default function Project() {
   const save = (next) => updateProject(id, { guide: { ...state, ...next } });
   const papers = library.filter((p) => p.projectId === id).length;
   const route = state.start ? routeFor(path, state.start) : [];
-  const step = route[state.index];
+  // The place on the route comes from the log, so routes that gained steps keep everyone's place.
+  const index = positionIn(route, state.log);
+  const step = route[index];
+  const stage = stageById(step?.stage);
+  const newStage = step && route[index - 1]?.stage !== step.stage && state.log.length > 0;
   const finished = Boolean(state.start) && !step;
   const start = path.starts.find((s) => s.id === state.start);
   const nextPath = pathwayById(path.next);
@@ -47,7 +52,7 @@ export default function Project() {
 
   const answer = (kind) => {
     if (!step) return;
-    save({ index: state.index + 1, log: [...state.log, { step: step.id, kind }] });
+    save({ index: index + 1, log: [...state.log, { step: step.id, kind }] });
     setChat([]);
   };
   const toggleHelp = () => step && save({ help: state.help.includes(step.id) ? state.help : [...state.help, step.id] });
@@ -82,7 +87,7 @@ export default function Project() {
   };
 
   const done = state.log.filter((l) => l.kind === 'done').length;
-  const progress = route.length ? Math.round((state.index / route.length) * 100) : 0;
+  const progress = route.length ? Math.round((index / route.length) * 100) : 0;
 
   return (
     <div className={`mod-${path.tone}`}>
@@ -102,7 +107,7 @@ export default function Project() {
                 <span className="block text-[13px] leading-5 opacity-80">
                   {finished
                     ? L(`All ${route.length} steps covered`, `اكتملت الخطوات الـ${route.length}`)
-                    : L(`Step ${state.index + 1} of ${route.length}`, `الخطوة ${state.index + 1} من ${route.length}`)}
+                    : L(`Step ${index + 1} of ${route.length}`, `الخطوة ${index + 1} من ${route.length}`)}
                 </span>
                 <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.18)]" role="progressbar" aria-valuenow={finished ? 100 : progress} aria-valuemin={0} aria-valuemax={100}>
                   <span className="mod-rule block h-full rounded-full transition-all" style={{ width: `${finished ? 100 : progress}%` }} />
@@ -113,6 +118,8 @@ export default function Project() {
             )}
           </span>
         </section>
+
+        {state.start && route.length > 0 && <StageStrip route={route} at={index} L={L} />}
 
         <div className="space-y-3" aria-live="polite">
           {needsUpload(project) ? (
@@ -126,7 +133,7 @@ export default function Project() {
           {!state.start && project.manuscript?.analysis && <Guide>{L(path.hello, path.helloAr)}</Guide>}
           {!state.start && !needsUpload(project) && (
             <div className="flex flex-wrap justify-end gap-2">
-              {path.starts.map((s) => (
+              {path.starts.filter((s) => !s.hidden).map((s) => (
                 <button key={s.id} onClick={() => save({ start: s.id, index: 0, log: [], help: [] })} className="mod-soft min-h-[44px] rounded-full px-4 text-[15px] font-medium">
                   {L(s.en, s.ar)}
                 </button>
@@ -140,7 +147,7 @@ export default function Project() {
                 <Guide>
                   <p>{L(`From your paper, I picked the route for "${start.en.toLowerCase()}": ${route.length} steps.`, `من ورقتك، اخترت مسار "${start.ar}": ${route.length} خطوات.`)}</p>
                   <div className="mt-1 flex flex-wrap gap-x-3">
-                    {path.starts.filter((s) => s.id !== start.id).map((s) => (
+                    {path.starts.filter((s) => s.id !== start.id && !s.hidden).map((s) => (
                       <button key={s.id} type="button" onClick={() => { save({ start: s.id, index: 0, log: [], help: [] }); setChat([]); }} className="mod-ink text-[13px] font-semibold underline">
                         {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
                       </button>
@@ -152,11 +159,18 @@ export default function Project() {
                 <p>{L(`Here is your route, ${route.length} steps:`, `هذا مسارك، ${route.length} خطوات:`)}</p>
                 <ol className="mt-2 space-y-1">
                   {route.map((s, i) => (
-                    <li key={s.id} className="flex items-center gap-2 text-[14px] leading-5">
-                      <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${i < state.index ? 'mod-solid' : 'mod-soft'}`}>
-                        {i < state.index ? <Check size={12} aria-hidden="true" /> : i + 1}
+                    <li key={s.id} className="space-y-1">
+                      {s.stage !== route[i - 1]?.stage && stageById(s.stage) && (
+                        <p className={`mod-ink text-[12px] font-semibold leading-5 ${i ? 'pt-2' : ''}`}>
+                          {L(`Stage ${stageById(s.stage).n}: ${stageById(s.stage).en}`, `المرحلة ${stageById(s.stage).n}: ${stageById(s.stage).ar}`)}
+                        </p>
+                      )}
+                      <span className="flex items-center gap-2 text-[14px] leading-5">
+                        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${i < index ? 'mod-solid' : 'mod-soft'}`}>
+                          {i < index ? <Check size={12} aria-hidden="true" /> : i + 1}
+                        </span>
+                        <span className={i === index ? 'font-semibold' : 'muted'}>{L(s.en, s.ar)}</span>
                       </span>
-                      <span className={i === state.index ? 'font-semibold' : 'muted'}>{L(s.en, s.ar)}</span>
                     </li>
                   ))}
                 </ol>
@@ -165,11 +179,12 @@ export default function Project() {
           )}
 
           {state.log.map((l, i) => {
-            const s = route[i];
+            const at = route.findIndex((x) => x.id === l.step);
+            const s = route[at];
             if (!s) return null;
             return (
               <div key={`${l.step}-${i}`} className="space-y-3">
-                <Guide muted>{L(`Step ${i + 1}: ${s.en}`, `الخطوة ${i + 1}: ${s.ar}`)}</Guide>
+                <Guide muted>{L(`Step ${at + 1}: ${s.en}`, `الخطوة ${at + 1}: ${s.ar}`)}</Guide>
                 <Me>{l.kind === 'done' ? L('Done', 'تم') : L('Skipped for now', 'تخطيت مؤقتًا')}</Me>
               </div>
             );
@@ -180,11 +195,15 @@ export default function Project() {
               {returning && state.log.length > 0 && chat.length === 0 && (
                 <Guide>{L(`Welcome back. Last time you reached "${step.en}". Shall we carry on?`, `مرحبًا بعودتك. وصلت في المرة السابقة إلى "${step.ar}". هل نكمل؟`)}</Guide>
               )}
+              {newStage && stage && (
+                <Guide>{L(`That finishes a stage. Now stage ${stage.n}: ${stage.en}.`, `انتهت مرحلة. الآن المرحلة ${stage.n}: ${stage.ar}.`)}</Guide>
+              )}
               <div className="flex gap-2">
                 <Avatar />
                 <div className="min-w-0 flex-1 rounded-[20px] rounded-ss-md border border-line bg-card p-4 shadow-card">
                   <p className="mod-ink text-[13px] font-medium leading-5">
-                    {L(`Step ${state.index + 1} of ${route.length}`, `الخطوة ${state.index + 1} من ${route.length}`)}
+                    {L(`Step ${index + 1} of ${route.length}`, `الخطوة ${index + 1} من ${route.length}`)}
+                    {stage && <> · {L(`Stage ${stage.n}: ${stage.en}`, `المرحلة ${stage.n}: ${stage.ar}`)}</>}
                   </p>
                   <p className="text-[17px] font-semibold leading-7">{L(step.en, step.ar)}</p>
                   <p className="mt-1 text-[15px] leading-6">{L(step.say, step.sayAr)}</p>
@@ -246,7 +265,7 @@ export default function Project() {
           <div className="space-y-2 rounded-[20px] border border-line bg-card p-3 shadow-card">
             <div className="flex flex-wrap gap-2">
               <button onClick={() => answer('done')} className="mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold">
-                <Check size={18} aria-hidden="true" /> {state.index + 1 < route.length ? L('Done, next step', 'تم، الخطوة التالية') : L('Done, finish', 'تم، إنهاء')}
+                <Check size={18} aria-hidden="true" /> {index + 1 < route.length ? L('Done, next step', 'تم، الخطوة التالية') : L('Done, finish', 'تم، إنهاء')}
               </button>
               {!state.help.includes(step.id) && (
                 <button onClick={toggleHelp} className="btn-soft min-h-[44px] px-4 text-[15px]">
@@ -345,6 +364,7 @@ export function PathwayChoice({ L, value, onPick }) {
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-semibold leading-6">{L(p.title, p.ar)}</span>
               <span className="muted block text-[13px] leading-5">{L(p.tag, p.tagAr)}</span>
+              <StageRange pathway={p} L={L} />
             </span>
             {value === p.id && <Check size={20} className="mod-ink shrink-0" aria-hidden="true" />}
           </button>
