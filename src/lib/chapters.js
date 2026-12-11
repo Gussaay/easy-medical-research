@@ -50,7 +50,7 @@ export function citedNumbers(text) {
     for (const m of t.matchAll(/\(([\d,\s\-–]{1,20})\)/g)) {
       const before = t.slice(Math.max(0, m.index - 6), m.index);
       const after = t.slice(m.index + m[0].length, m.index + m[0].length + 2);
-      if (/[=<>]\s*$|n\s*$/i.test(before) || /^\s?%/.test(after)) continue;
+      if (/[=<>]\s*$|\bn\s*$/i.test(before) || /^\s?%/.test(after)) continue;
       take(m[1]);
     }
   }

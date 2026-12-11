@@ -153,6 +153,19 @@ export function setReview(projectId, fn) {
   return next;
 }
 
+// ---------- the examiner panel's questions and the author's answers ----------
+
+export function getPanel(projectId) {
+  return getEntry(projectId)?.panel || null;
+}
+
+/** Change the saved panel: fn(panel) returns the new one. */
+export function setPanel(projectId, fn) {
+  const next = fn(getPanel(projectId));
+  putEntry(projectId, { panel: next });
+  return next;
+}
+
 /** The saved entry, live. */
 export function useEntry(projectId) {
   const [list] = useStore('manuscripts', []);

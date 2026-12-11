@@ -119,7 +119,10 @@ export default function App() {
   // Someone who signed in before gets their account back; everyone else never loads Firebase.
   useEffect(() => { import('./lib/cloud.js').then((m) => m.resumeCloud()); }, []);
   // A full review that was running when the app closed carries on.
-  useEffect(() => { import('./lib/reviewrunner.js').then((m) => m.resumeReviews()); }, []);
+  useEffect(() => {
+    import('./lib/reviewrunner.js').then((m) => m.resumeReviews());
+    import('./lib/panelrunner.js').then((m) => m.resumePanels());
+  }, []);
   return (
     <HashRouter>
       <Suspense fallback={<div className="grid min-h-[60vh] place-items-center"><Logo size={56} animate /></div>}>

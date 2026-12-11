@@ -388,7 +388,7 @@ export function citationAudit(draft, referenceText) {
       // "(70)" after "n =" or before "%" is a count, not a citation.
       const before = draft.slice(Math.max(0, match.index - 6), match.index);
       const after = draft.slice(match.index + match[0].length, match.index + match[0].length + 2);
-      if (/[=<>]\s*$|n\s*$/i.test(before) || /^\s?%/.test(after)) continue;
+      if (/[=<>]\s*$|\bn\s*$/i.test(before) || /^\s?%/.test(after)) continue;
       for (const part of match[1].split(',')) {
         const range = part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
         if (range && Number(range[2]) - Number(range[1]) < 30) {

@@ -7,6 +7,7 @@ import ManuscriptEditor from './ManuscriptEditor.jsx';
 import ReviewerReport from './ReviewerReport.jsx';
 import ClaudeReview from './ClaudeReview.jsx';
 import { ChapterTools } from './ChapterWalk.jsx';
+import ExaminerPanel from './ExaminerPanel.jsx';
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { startReview } from '../lib/reviewrunner.js';
@@ -557,6 +558,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       </div>
 
       <FullReview project={project} L={L} onShow={(id) => { setFocus(id || ''); setEditor(true); }} tools={toolFor} />
+
+      <ExaminerPanel project={project} L={L} ar={arabic} onShow={(id) => { setFocus(id || ''); setEditor(true); }} />
 
       <GuideBubble>
         {publish ? (

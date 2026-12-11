@@ -42,7 +42,7 @@ const wake = (projectId) => sleepers.get(projectId)?.();
 
 // ---------- the saved review ----------
 
-function factsOf(projectId) {
+export function factsOf(projectId) {
   const project = (getStore('projects', []) || []).find((p) => p.id === projectId);
   const a = project?.manuscript?.analysis || {};
   const arabic = /[؀-ۿ]/.test(String(a.facts?.title || '')) && !/[A-Za-z]{4}/.test(String(a.facts?.title || ''));
