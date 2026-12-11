@@ -377,7 +377,7 @@ export default function Library() {
           <label className="flex cursor-pointer items-center gap-2 px-1 text-sm font-bold text-slate-600">
             <input
               type="checkbox"
-              className="h-5 w-5 accent-[#12294A]"
+              className="h-5 w-5 accent-[#233A8C]"
               checked={selected.has(paper.id)}
               onChange={() => toggle(paper.id)}
             />

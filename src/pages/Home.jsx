@@ -1,52 +1,16 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import {
-  Award, BellRing, BookMarked, BookOpenCheck, ChevronRight, FileSearch, Filter, GraduationCap,
-  BarChart3, Database, FilePenLine, FileText, Library, Loader2, MessageCircleQuestion, Mic,
-  Podcast, Quote, ScanSearch, Settings, ShieldCheck, Sparkles, Stethoscope, Users, Wand2,
+  BellRing, BookOpenCheck, ChevronRight, FolderPlus, Languages, Loader2, Mic, Moon, Settings,
+  Sparkles, Sun, SunMoon,
 } from 'lucide-react';
+import Logo from '../components/Logo.jsx';
 import { useNavigate } from 'react-router-dom';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { hasKey } from '../lib/ai.js';
 import { searchPubMed, searchSemanticScholar } from '../lib/sources.js';
 import { PaperCard } from '../components/ui.jsx';
-
-const SECTIONS = [
-  { to: '/literature', icon: ScanSearch, color: '#24497A', title: 'Literature', tag: 'Search PubMed & Semantic Scholar', ar: 'البحث في الأدبيات' },
-  { to: '/library', icon: Library, color: '#5E8C2A', title: 'Library & review', tag: 'Projects, evidence tables, drafts', ar: 'المكتبة والمراجعة' },
-  { to: '/citation', icon: Quote, color: '#C99A22', title: 'Citation studio', tag: 'DOI or PMID → any style', ar: 'الاستشهاد والمراجع' },
-  { to: '/studio?tab=voice', icon: Wand2, color: '#7A4A8C', title: 'Human voice', tag: 'Natural academic English', ar: 'الصياغة الطبيعية' },
-  { to: '/studio?tab=analysis', icon: FileSearch, color: '#B8436B', title: 'Analysis', tag: 'Critical appraisal, PICO', ar: 'التحليل النقدي' },
-  { to: '/studio?tab=originality', icon: ShieldCheck, color: '#2F7D4F', title: 'Originality', tag: 'Check yourself before submission', ar: 'فحص الأصالة' },
-  { to: '/screening', icon: Filter, color: '#0F766E', title: 'Screening', tag: 'Active-learning review screening', ar: 'فرز المراجعات المنهجية' },
-  { to: '/podcast', icon: Podcast, color: '#7C3AED', title: 'Podcast', tag: 'Two hosts discuss your papers', ar: 'بودكاست من أوراقك' },
-  { to: '/proposal', icon: FilePenLine, color: '#B45309', title: 'Proposal', tag: 'Build, enhance, then start', ar: 'مقترح البحث' },
-  { to: '/data', icon: Database, color: '#0369A1', title: 'Data', tag: 'Forms, entry, Excel & SPSS', ar: 'جمع البيانات' },
-  { to: '/analysis', icon: BarChart3, color: '#BE185D', title: 'Analysis', tag: 'Plan, clean, advanced stats', ar: 'التحليل الإحصائي' },
-  { to: '/publishing', icon: BookOpenCheck, color: '#15803D', title: 'Publishing', tag: 'Journals, APC, waivers, editing', ar: 'النشر العلمي' },
-  { to: '/meta', icon: BarChart3, color: '#1D4ED8', title: 'Meta-analysis & SR', tag: 'Forest plot, PRISMA, RoB, GRADE', ar: 'التحليل التلوي' },
-  { to: '/clinical', icon: Stethoscope, color: '#0E7490', title: 'Clinical Q&A', tag: 'Ask, get cited answers', ar: 'أسئلة سريرية' },
-  { to: '/case-report', icon: FileText, color: '#9333EA', title: 'Case report', tag: 'Guided CARE draft', ar: 'تقرير حالة' },
-  { to: '/pdf', icon: MessageCircleQuestion, color: '#B45309', title: 'Chat with PDF', tag: 'Upload a paper, ask it', ar: 'حاور ملف PDF' },
-  { to: '/thesis', icon: GraduationCap, color: '#334155', title: 'Thesis formatter', tag: 'Chapters → Word document', ar: 'تنسيق الرسالة' },
-  { to: '/child-health', icon: Stethoscope, color: '#DB2777', title: 'Child health tools', tag: 'WHO z-scores, MCH indicators', ar: 'صحة الطفل' },
-  { to: '/verify', icon: ShieldCheck, color: '#166534', title: 'Verify references', tag: 'Five honest states + citation audit', ar: 'التحقق من المراجع' },
-  { to: '/council', icon: Users, color: '#7A4A8C', title: 'Research council', tag: 'Four minds propose & critique', ar: 'مجلس البحث' },
-  { to: '/portfolio', icon: Award, color: '#A6CE39', title: 'ORCID & portfolio', tag: 'Your research CV', ar: 'ملفك البحثي' },
-  { to: '/gallery', icon: FileSearch, color: '#0E7490', title: 'Illustration gallery', tag: 'Research concepts as cards', ar: 'بطاقات تعليمية مصورة' },
-  { to: '/learn', icon: GraduationCap, color: '#065F46', title: 'Learn research writing', tag: 'Open books & free courses', ar: 'تعلم الكتابة البحثية' },
-  { to: '/evidence', icon: FileSearch, color: '#7C2D12', title: 'Claim → source', tag: 'Passages behind every claim', ar: 'الادعاء ومصدره' },
-];
-
-
-// Major modules grouped by the research journey, so Home reads as a map
-// of the lifecycle instead of one long tile wall.
-const GROUPS = [
-  ['Find & read', 'البحث والقراءة', ['/literature', '/library', '/screening', '/clinical', '/pdf', '/podcast']],
-  ['Analyse', 'التحليل', ['/proposal', '/data', '/analysis', '/meta', '/child-health']],
-  ['Write & check', 'الكتابة والفحص', ['/citation', '/studio?tab=voice', '/studio?tab=analysis', '/studio?tab=originality', '/verify', '/evidence', '/thesis', '/case-report']],
-  ['Publish & grow', 'النشر والتطور', ['/publishing', '/learn', '/gallery', '/council', '/portfolio']],
-];
+import { MODULES } from '../lib/modules.js';
 
 export default function Home() {
   const sharedText = new URLSearchParams(window.location.search).get('text')
@@ -55,8 +19,6 @@ export default function Home() {
   const [settings, setSettings] = useStore('settings', {});
   const [listening, setListening] = useState(false);
   const [library, setLibrary] = useStore('library', []);
-  const [projects] = useStore('projects', []);
-  const [refs] = useStore('refs', []);
   const [watches, setWatches] = useStore('watches', []);
   const [fresh, setFresh] = useState([]);
   const [checking, setChecking] = useState(false);
@@ -86,16 +48,13 @@ export default function Home() {
   };
 
   const arabic = settings.lang === 'ar';
-  useEffect(() => {
-    document.documentElement.dir = arabic ? 'rtl' : 'ltr';
-    document.documentElement.lang = arabic ? 'ar' : 'en';
-  }, [arabic]);
+  const L = (en, ar) => (arabic ? ar : en);
 
   const voiceAsk = () => {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) { navigate('/clinical'); return; }
     const recognition = new Recognition();
-    recognition.lang = 'ar-EG';
+    recognition.lang = arabic ? 'ar-EG' : 'en-GB';
     setListening(true);
     recognition.onresult = (event) => {
       sessionStorage.setItem('era:clinical-question', event.results[0][0].transcript);
@@ -122,141 +81,136 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const theme = settings.theme || 'system';
+  const nextTheme = { system: 'light', light: 'dark', dark: 'system' }[theme] || 'light';
+  const themeLabel = arabic
+    ? { system: 'المظهر: حسب الجهاز', light: 'المظهر: فاتح', dark: 'المظهر: داكن' }[theme]
+    : { system: 'Theme: follow phone', light: 'Theme: light', dark: 'Theme: dark' }[theme];
+  const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : SunMoon;
+
+
+  const journey = MODULES.filter((m) => m.id !== 'learning');
+  const learning = MODULES.find((m) => m.id === 'learning');
+  const LearnIcon = learning.icon;
+
   return (
-    <div className="mx-auto min-h-screen max-w-2xl px-4 pb-28">
-      <div className="pt-safe" />
-      <div className="space-y-4 pt-4">
+    <div className="min-h-screen pb-28">
+      <header className="hero pt-safe">
+        <div className="mx-auto max-w-2xl space-y-5 px-4 pb-6 pt-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Logo size={44} variant="light" title={L('Easy Research Assistant', 'مساعد البحث السهل')} />
+              <div className="min-w-0">
+                <p className="text-[13px] leading-5 text-white/80">
+                  {L('Welcome to', 'مرحبًا بك في')}
+                </p>
+                <h1 className="truncate text-[19px] font-semibold leading-7">{L('Easy Research Assistant', 'مساعد البحث السهل')}</h1>
+              </div>
+            </div>
+            <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
+              <Settings size={20} />
+            </Link>
+          </div>
+          <button type="button" className="er-voice" aria-pressed={listening} onClick={voiceAsk}>
+            <span className="er-voice-mic"><Mic aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1">
+              {listening ? L('Listening…', 'أسمعك… تكلم') : L('Ask a clinical question', 'اسأل سؤالك السريري')}
+              <span className="er-voice-hint">
+                {listening ? L('Speak now', 'تكلم الآن') : L('Speak it and get answers with their sources', 'تكلم واحصل على إجابات بمصادرها')}
+              </span>
+            </span>
+            {listening && <span className="er-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
+          </button>
+        </div>
+      </header>
+      <span className="er-band" aria-hidden="true" />
+
+      <div className="mx-auto max-w-2xl space-y-6 px-4 pt-6">
         {sharedText && (
-          <p className="card text-sm font-semibold">
-            Shared with Easy Research: <span className="break-all">{sharedText}</span>
+          <p className="card text-sm font-medium">
+            {L('Shared with you:', 'تمت مشاركته معك:')} <span className="break-all">{sharedText}</span>
             <span className="mt-2 flex gap-2">
-              <a className="btn-soft" href="#/citation">Cite it</a>
-              <a className="btn-ghost" href="#/literature">Search it</a>
+              <a className="btn-soft" href="#/citation">{L('Cite it', 'استشهد به')}</a>
+              <a className="btn-ghost" href="#/literature">{L('Search it', 'ابحث عنه')}</a>
             </span>
           </p>
         )}
-        <section className="hero relative overflow-hidden rounded-[1.6rem] p-5 text-white shadow-lg">
-          <div className="pointer-events-none absolute -end-10 -top-14 h-44 w-44 rounded-full bg-white/10" />
-          <div className="pointer-events-none absolute -bottom-16 end-16 h-32 w-32 rounded-full bg-gold-400/20" />
-          <div className="relative flex items-start gap-4">
-            <img src="logo.png" alt="Easy Research logo"
-              className="pop-in h-14 w-14 shrink-0 rounded-2xl ring-1 ring-white/25" />
-            <div className="min-w-0 flex-1">
-              <h1 className="text-[21px] font-extrabold leading-tight">Easy Research Assistant</h1>
-              <p className="mt-0.5 text-sm text-white/80">Literature · citation · analysis · originality · human voice</p>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold ring-1 ring-white/20">
-                  <BookMarked size={13} className="text-gold-300" /> {library.length} saved
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold ring-1 ring-white/20">
-                  <Library size={13} className="text-gold-300" /> {projects.length} projects
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold ring-1 ring-white/20">
-                  <Quote size={13} className="text-gold-300" /> {refs.length} references
-                </span>
-              </div>
-            </div>
-            <Link to="/settings" aria-label="Settings" className="relative shrink-0 rounded-full bg-white/10 p-2.5 ring-1 ring-white/20">
-              <Settings size={19} />
-            </Link>
-          </div>
-        </section>
-
-        <section className="card">
-          <p className="eyebrow">Research journey · رحلة البحث</p>
-          <div className="mt-3 flex items-center justify-between">
-            {[['1', 'Question', 'سؤال', '/wizard'], ['2', 'Literature', 'أدبيات', '/literature'],
-              ['3', 'Analyse', 'تحليل', '/analysis'], ['4', 'Write', 'كتابة', '/studio'],
-              ['5', 'Publish', 'نشر', '/publishing']].map(([num, en, ar, to], i, arr) => (
-              <div key={num} className="flex flex-1 items-center last:flex-none">
-                <Link to={to} className="flex flex-col items-center gap-1">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-sm font-extrabold text-gold-300 ring-2 ring-gold-400/50">{num}</span>
-                  <span className="text-[11px] font-bold leading-none">{en}</span>
-                  <span className="muted text-[11px] font-semibold leading-none">{ar}</span>
-                </Link>
-                {i < arr.length - 1 && <span className="mx-1 mb-6 h-0.5 flex-1 rounded bg-brand-100" />}
-              </div>
-            ))}
-          </div>
-        </section>
 
         {!hasKey() && (
-          <Link to="/settings" className="flex items-center gap-3 rounded-[1.4rem] bg-gold-100 p-4 shadow-sm">
-            <Sparkles className="shrink-0 text-gold-600" />
-            <span className="flex-1 text-sm font-semibold text-slate-700">
-              Add your Gemini key to switch on AI summaries, appraisal, review drafts and human-voice editing.
+          <Link to="/settings" className="er-banner er-banner-warning">
+            <Sparkles aria-hidden="true" />
+            <span className="flex-1">
+              {L('Add your Gemini key in Settings to switch on the AI tools.', 'أضف مفتاح Gemini في الإعدادات لتشغيل أدوات الذكاء الاصطناعي.')}
             </span>
-            <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-500" />
+            <ChevronRight size={18} className="flip-rtl shrink-0" />
           </Link>
         )}
 
-        <section className="grid grid-cols-2 gap-3">
-          <button
-            className={`card flex flex-col items-start gap-1 text-start ${listening ? 'voice-pulse ring-2 ring-red-400' : ''}`}
-            onClick={voiceAsk}
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-red-50 text-red-600">
-              <Mic size={24} />
+        <section aria-labelledby="modules-title" className="space-y-3">
+          <div>
+            <h2 id="modules-title" className="text-[19px] font-semibold leading-[30px]">
+              {L('Your research, step by step', 'بحثك خطوة بخطوة')}
+            </h2>
+            <p className="muted text-[14px] leading-[22px]">
+              {L('Six modules, from the first idea to the published paper.', 'ست وحدات، من الفكرة الأولى إلى الورقة المنشورة.')}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {journey.map((m) => {
+              const Icon = m.icon;
+              return (
+                <Link key={m.id} to={`/module/${m.id}`} className={`mod-${m.id} mod-tile`}>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="mod-solid grid h-11 w-11 place-items-center rounded-[14px]">
+                      <Icon size={22} aria-hidden="true" />
+                    </span>
+                    <span className="mod-soft grid h-7 min-w-7 place-items-center rounded-full px-2 text-[13px] font-semibold tabular" aria-hidden="true">
+                      {m.step}
+                    </span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[16px] font-semibold leading-6">{L(m.title, m.ar)}</span>
+                    <span className="muted mt-0.5 block text-[13px] leading-5">{L(m.tag, m.tagAr)}</span>
+                  </span>
+                  <span className="mod-ink mt-auto text-[13px] font-medium leading-5">
+                    {L(`${m.components.length} tools`, `${m.components.length} أدوات`)}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <Link to={`/module/${learning.id}`} className={`mod-${learning.id} mod-tile !min-h-0 !flex-row items-center`}>
+            <span className="mod-solid grid h-11 w-11 shrink-0 place-items-center rounded-[14px]">
+              <LearnIcon size={22} aria-hidden="true" />
             </span>
-            <span className="text-[17px] font-extrabold">{listening ? 'أسمعك… تكلم' : 'اسأل سؤالك'}</span>
-            <span className="muted text-[13px] font-semibold">Ask by voice, Arabic or English</span>
-          </button>
-          <Link to="/wizard" className="card flex flex-col items-start gap-1">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
-              <Sparkles size={24} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold leading-6">{L(learning.title, learning.ar)}</span>
+              <span className="muted block text-[13px] leading-5">
+                {L(`${learning.tag}, alongside every step`, `${learning.tagAr}، مع كل خطوة`)}
+              </span>
             </span>
-            <span className="text-[17px] font-extrabold">ابدأ بحثي</span>
-            <span className="muted text-[13px] font-semibold">Guided start, step by step</span>
+            <ChevronRight size={20} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
           </Link>
         </section>
 
-        <section className="flex flex-wrap gap-2">
-          <button
-            className="chip bg-slate-100 text-slate-700"
-            onClick={() => setSettings({ ...settings, lang: arabic ? 'en' : 'ar' })}
-          >
-            {arabic ? 'English interface' : 'الواجهة بالعربي'}
-          </button>
-          {!library.some((p) => String(p.id).startsWith('demo-')) && (
-            <button className="chip bg-slate-100 text-slate-700" onClick={loadDemo}>
-              Load example project · مشروع تجريبي
-            </button>
-          )}
-        </section>
-
-        <div className="space-y-6">
-          <h2 className="text-xl font-extrabold">{arabic ? 'وحدات البحث الرئيسية' : 'Major research modules'}</h2>
-          {GROUPS.map(([en, ar, routes]) => (
-            <section key={en}>
-              <h3 className="eyebrow mb-2">{arabic ? ar : `${en} · ${ar}`}</h3>
-              <div className="grid grid-cols-2 gap-3">
-                {SECTIONS.filter((x) => routes.includes(x.to)).map(({ to, icon: Icon, color, title, tag, ar: arTitle }) => (
-                  <Link key={to} to={to} className="relative rounded-2xl border border-[#E6DFD3] bg-white p-4 text-left shadow-sm transition active:scale-[0.98]">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${color}1F`, color }}>
-                      <Icon size={22} />
-                    </div>
-                    <p className="mt-2.5 text-[15px] font-extrabold leading-tight">
-                      {arabic ? arTitle : title}
-                      {!['/literature', '/library', '/citation', '/screening', '/analysis'].includes(to) && !to.startsWith('/studio') && (
-                        <span className="ms-1.5 rounded-full bg-[#FBF0DE] px-1.5 py-0.5 align-middle text-[10px] font-extrabold text-[#8F4A12]">BETA</span>
-                      )}
-                    </p>
-                    <p className="muted mt-0.5 text-[12.5px] leading-snug">{tag}</p>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+        <Link to="/wizard" className="flex items-center gap-3 rounded-[20px] border border-dashed border-line-strong p-4 transition-colors duration-quick hover:border-brand-800/50 hover:bg-surface-wash">
+          <Sparkles size={22} className="shrink-0 text-ochre" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold leading-6">{L('Not sure where to begin?', 'لا تعرف من أين تبدأ؟')}</span>
+            <span className="muted block text-[13px] leading-5">{L('Answer two questions and we take you to the right tool.', 'أجب عن سؤالين ونأخذك إلى الأداة المناسبة.')}</span>
+          </span>
+          <ChevronRight size={20} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+        </Link>
 
         {watches.length > 0 && (
           <section className="card space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-lg font-extrabold">
-                <BellRing size={20} className="text-brand-700" /> Watched searches ({watches.length})
+              <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+                <BellRing size={20} className="text-brand-700" /> {L(`Watched searches (${watches.length})`, `عمليات بحث متابعة (${watches.length})`)}
               </h2>
               <button className="btn-soft min-h-[38px] px-3 text-sm" disabled={checking} onClick={checkWatches}>
-                {checking ? <Loader2 size={15} className="animate-spin" /> : null} Check now
+                {checking ? <Loader2 size={15} className="animate-spin" /> : null} {L('Check now', 'تحقق الآن')}
               </button>
             </div>
             {watches.map((w) => (
@@ -266,16 +220,16 @@ export default function Home() {
                   className="shrink-0 font-bold text-red-500"
                   onClick={() => setWatches(watches.filter((x) => x.id !== w.id))}
                 >
-                  Stop
+                  {L('Stop', 'إيقاف')}
                 </button>
               </div>
             ))}
             {fresh.length > 0 && (
               <div className="space-y-3">
-                <p className="eyebrow">{fresh.length} new paper{fresh.length === 1 ? '' : 's'} since last check</p>
+                <p className="eyebrow">{L(`${fresh.length} new paper${fresh.length === 1 ? '' : 's'} since last check`, `${fresh.length} ورقة جديدة منذ آخر فحص`)}</p>
                 {fresh.slice(0, 6).map(({ paper, query }) => (
                   <div key={paper.id} className="space-y-1">
-                    <p className="px-1 text-[13px] font-bold text-slate-500">from “{query}”</p>
+                    <p className="px-1 text-[13px] font-bold text-slate-500">{L('from', 'من')} “{query}”</p>
                     <PaperCard paper={paper} saved={library.some((p) => p.id === paper.id)} hideRelated />
                   </div>
                 ))}
@@ -284,14 +238,26 @@ export default function Home() {
           </section>
         )}
 
-        <section className="card">
-          <p className="eyebrow">The ground rule</p>
-          <p className="mt-1.5 flex gap-2 text-sm leading-relaxed text-slate-600">
-            <BookOpenCheck size={18} className="mt-0.5 shrink-0 text-brand-600" />
-            This assistant only cites papers it actually fetched, and only claims what their abstracts state.
-            No invented references, no invented numbers — the failure mode of general chatbots, designed out.
+        <footer className="space-y-3 border-t border-line pt-5">
+          <div className="flex flex-wrap gap-2">
+            <button className="chip" onClick={() => setSettings({ ...settings, lang: arabic ? 'en' : 'ar' })}>
+              <Languages size={16} /> {L('Switch to Arabic', 'التبديل إلى الإنجليزية')}
+            </button>
+            <button className="chip" onClick={() => setSettings({ ...settings, theme: nextTheme })} aria-label={themeLabel}>
+              <ThemeIcon size={16} /> {themeLabel}
+            </button>
+            {!library.some((p) => String(p.id).startsWith('demo-')) && (
+              <button className="chip" onClick={loadDemo}>
+                <FolderPlus size={16} /> {L('Load an example project', 'حمّل مشروعًا تجريبيًا')}
+              </button>
+            )}
+          </div>
+          <p className="muted flex gap-2 text-[13px] leading-5">
+            <BookOpenCheck size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            {L('Only real papers it fetched, and only what their abstracts state. No invented references or numbers.',
+              'لا يستشهد إلا بأوراق حقيقية جلبها، ولا يذكر إلا ما في ملخصاتها. لا مراجع ولا أرقام مختلقة.')}
           </p>
-        </section>
+        </footer>
       </div>
     </div>
   );

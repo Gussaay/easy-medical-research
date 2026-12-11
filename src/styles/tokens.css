@@ -1,0 +1,294 @@
+/* Easy Research Assistant: design tokens, Nile and Nubia.
+   Generated from the design system's tokens.json. Each colour has a hex var (--brand) for plain CSS
+   and an RGB channel var (--c-brand) that the Tailwind preset uses so opacity modifiers work (bg-brand/20).
+   Light is the default; dark applies with <html data-theme="dark">, or follows the system when data-theme="system". */
+
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-arabic-300-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-arabic-400-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-arabic-500-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-arabic-600-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-arabic-700-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-latin-300-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Readex Pro';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/readex-pro-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root, [data-theme="light"] {
+  --surface: #FFFFFF;
+  --c-surface: 255 255 255;
+  --surface-wash: #EEF0F8;
+  --c-surface-wash: 238 240 248;
+  --surface-raised: #FFFFFF;
+  --c-surface-raised: 255 255 255;
+  --line: #D6DAEC;
+  --c-line: 214 218 236;
+  --line-strong: #8A90B0;
+  --c-line-strong: 138 144 176;
+  --ink: #1A1F3D;
+  --c-ink: 26 31 61;
+  --ink-secondary: #3A4166;
+  --c-ink-secondary: 58 65 102;
+  --ink-muted: #555B7A;
+  --c-ink-muted: 85 91 122;
+  --brand: #233A8C;
+  --c-brand: 35 58 140;
+  --brand-hover: #1C2F73;
+  --c-brand-hover: 28 47 115;
+  --on-brand: #FFFFFF;
+  --c-on-brand: 255 255 255;
+  --brand-ink: #233A8C;
+  --c-brand-ink: 35 58 140;
+  --brand-soft: #E4E8F5;
+  --c-brand-soft: 228 232 245;
+  --ochre: #B7791F;
+  --c-ochre: 183 121 31;
+  --ochre-soft: #F0C27B;
+  --c-ochre-soft: 240 194 123;
+  --palm: #2F6B4F;
+  --c-palm: 47 107 79;
+  --on-palm: #FFFFFF;
+  --c-on-palm: 255 255 255;
+  --success-bg: #E6F2EC;
+  --c-success-bg: 230 242 236;
+  --success-ink: #1F4A36;
+  --c-success-ink: 31 74 54;
+  --warning-bg: #FBF0DC;
+  --c-warning-bg: 251 240 220;
+  --warning-ink: #7A4E0F;
+  --c-warning-ink: 122 78 15;
+  --danger: #B3261E;
+  --c-danger: 179 38 30;
+  --on-danger: #FFFFFF;
+  --c-on-danger: 255 255 255;
+  --danger-bg: #FBE7E5;
+  --c-danger-bg: 251 231 229;
+  --danger-ink: #8C1D17;
+  --c-danger-ink: 140 29 23;
+  --focus: #B7791F;
+  --c-focus: 183 121 31;
+  --scrim: rgba(26,31,61,0.48);
+  --shadow-card: 0 1px 2px rgba(26,31,61,0.06), 0 4px 14px rgba(26,31,61,0.06);
+  --shadow-sheet: 0 -8px 32px rgba(26,31,61,0.16);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --surface: #14232F;
+  --c-surface: 20 35 47;
+  --surface-wash: #1E3242;
+  --c-surface-wash: 30 50 66;
+  --surface-raised: #1E3242;
+  --c-surface-raised: 30 50 66;
+  --line: #2E4658;
+  --c-line: 46 70 88;
+  --line-strong: #5F7889;
+  --c-line-strong: 95 120 137;
+  --ink: #E8EEF2;
+  --c-ink: 232 238 242;
+  --ink-secondary: #C9D4DC;
+  --c-ink-secondary: 201 212 220;
+  --ink-muted: #A9B8C3;
+  --c-ink-muted: 169 184 195;
+  --brand: #9FB0F0;
+  --c-brand: 159 176 240;
+  --brand-hover: #B6C3F5;
+  --c-brand-hover: 182 195 245;
+  --on-brand: #14232F;
+  --c-on-brand: 20 35 47;
+  --brand-ink: #9FB0F0;
+  --c-brand-ink: 159 176 240;
+  --brand-soft: #24345E;
+  --c-brand-soft: 36 52 94;
+  --ochre: #F2C46D;
+  --c-ochre: 242 196 109;
+  --ochre-soft: #F0C27B;
+  --c-ochre-soft: 240 194 123;
+  --palm: #6FD3B8;
+  --c-palm: 111 211 184;
+  --on-palm: #14232F;
+  --c-on-palm: 20 35 47;
+  --success-bg: #1C3B36;
+  --c-success-bg: 28 59 54;
+  --success-ink: #A8EBD8;
+  --c-success-ink: 168 235 216;
+  --warning-bg: #3A3220;
+  --c-warning-bg: 58 50 32;
+  --warning-ink: #F2C46D;
+  --c-warning-ink: 242 196 109;
+  --danger: #F2A69E;
+  --c-danger: 242 166 158;
+  --on-danger: #14232F;
+  --c-on-danger: 20 35 47;
+  --danger-bg: #3D2222;
+  --c-danger-bg: 61 34 34;
+  --danger-ink: #F6C1BB;
+  --c-danger-ink: 246 193 187;
+  --focus: #F2C46D;
+  --c-focus: 242 196 109;
+  --scrim: rgba(5,10,15,0.64);
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.4);
+  --shadow-sheet: 0 -8px 32px rgba(0,0,0,0.5);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] {
+    --surface: #14232F;
+    --c-surface: 20 35 47;
+    --surface-wash: #1E3242;
+    --c-surface-wash: 30 50 66;
+    --surface-raised: #1E3242;
+    --c-surface-raised: 30 50 66;
+    --line: #2E4658;
+    --c-line: 46 70 88;
+    --line-strong: #5F7889;
+    --c-line-strong: 95 120 137;
+    --ink: #E8EEF2;
+    --c-ink: 232 238 242;
+    --ink-secondary: #C9D4DC;
+    --c-ink-secondary: 201 212 220;
+    --ink-muted: #A9B8C3;
+    --c-ink-muted: 169 184 195;
+    --brand: #9FB0F0;
+    --c-brand: 159 176 240;
+    --brand-hover: #B6C3F5;
+    --c-brand-hover: 182 195 245;
+    --on-brand: #14232F;
+    --c-on-brand: 20 35 47;
+    --brand-ink: #9FB0F0;
+    --c-brand-ink: 159 176 240;
+    --brand-soft: #24345E;
+    --c-brand-soft: 36 52 94;
+    --ochre: #F2C46D;
+    --c-ochre: 242 196 109;
+    --ochre-soft: #F0C27B;
+    --c-ochre-soft: 240 194 123;
+    --palm: #6FD3B8;
+    --c-palm: 111 211 184;
+    --on-palm: #14232F;
+    --c-on-palm: 20 35 47;
+    --success-bg: #1C3B36;
+    --c-success-bg: 28 59 54;
+    --success-ink: #A8EBD8;
+    --c-success-ink: 168 235 216;
+    --warning-bg: #3A3220;
+    --c-warning-bg: 58 50 32;
+    --warning-ink: #F2C46D;
+    --c-warning-ink: 242 196 109;
+    --danger: #F2A69E;
+    --c-danger: 242 166 158;
+    --on-danger: #14232F;
+    --c-on-danger: 20 35 47;
+    --danger-bg: #3D2222;
+    --c-danger-bg: 61 34 34;
+    --danger-ink: #F6C1BB;
+    --c-danger-ink: 246 193 187;
+    --focus: #F2C46D;
+    --c-focus: 242 196 109;
+    --scrim: rgba(5,10,15,0.64);
+    --shadow-card: 0 1px 2px rgba(0,0,0,0.4);
+    --shadow-sheet: 0 -8px 32px rgba(0,0,0,0.5);
+    color-scheme: dark;
+  }
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-full: 999px;
+  --duration-instant: 100ms;
+  --duration-quick: 160ms;
+  --duration-base: 240ms;
+  --duration-slow: 400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-success: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --tap-min: 48px;
+  --control-height: 52px;
+  --phone-max: 480px;
+  --font-sans: "Readex Pro", "Noto Sans Arabic", system-ui, sans-serif;
+}
+
+html { font-family: var(--font-sans); background: var(--surface); color: var(--ink); -webkit-text-size-adjust: 100%; }

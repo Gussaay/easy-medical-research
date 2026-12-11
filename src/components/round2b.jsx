@@ -83,14 +83,14 @@ export function ArabicReferenceSection() {
         Transliterated author and title, English translation in square brackets —
         how APA wants Arabic sources cited.
       </p>
-      <input className="input" dir="rtl" placeholder="المؤلف" value={fields.author} onChange={set('author')} />
+      <input className="input" dir="rtl" placeholder="Author, in Arabic" value={fields.author} onChange={set('author')} />
       <div className="grid grid-cols-[90px_1fr] gap-2">
         <input className="input" placeholder="Year" value={fields.year} onChange={set('year')} />
-        <input className="input" dir="rtl" placeholder="العنوان" value={fields.title} onChange={set('title')} />
+        <input className="input" dir="rtl" placeholder="Title, in Arabic" value={fields.title} onChange={set('title')} />
       </div>
       <input className="input" placeholder="English translation of title"
         value={fields.translation} onChange={set('translation')} />
-      <input className="input" dir="rtl" placeholder="المجلة / المصدر" value={fields.source} onChange={set('source')} />
+      <input className="input" dir="rtl" placeholder="Journal or source, in Arabic" value={fields.source} onChange={set('source')} />
       {reference && (
         <div className="rounded-2xl bg-slate-50 p-3">
           <p className="text-sm font-semibold">{reference}</p>

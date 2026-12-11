@@ -1,0 +1,60 @@
+/* The seven research modules: one calm colour each, from the Nile and Nubia palette.
+   --mod-solid fills an icon tile (white icon on it), --mod-soft is the tint behind,
+   --mod-ink is text on the tint. Dark values follow <html data-theme>. */
+.mod-proposal   { --mod-solid: 183 121 31; --mod-soft: 251 240 220; --mod-ink: 122 78 15; }
+.mod-literature { --mod-solid: 35 58 140;  --mod-soft: 228 232 245; --mod-ink: 35 58 140; }
+.mod-data       { --mod-solid: 31 110 140; --mod-soft: 224 238 243; --mod-ink: 23 85 108; }
+.mod-analysis   { --mod-solid: 47 107 79;  --mod-soft: 230 242 236; --mod-ink: 31 74 54; }
+.mod-writing    { --mod-solid: 164 80 47;  --mod-soft: 248 231 223; --mod-ink: 126 58 32; }
+.mod-publishing { --mod-solid: 107 63 140; --mod-soft: 239 230 245; --mod-ink: 82 48 107; }
+.mod-learning   { --mod-solid: 58 65 102;  --mod-soft: 238 240 248; --mod-ink: 58 65 102; }
+
+[data-theme="dark"] .mod-proposal   { --mod-solid: 183 121 31; --mod-soft: 58 50 32;  --mod-ink: 242 196 109; }
+[data-theme="dark"] .mod-literature { --mod-solid: 63 87 174;  --mod-soft: 36 52 94;  --mod-ink: 159 176 240; }
+[data-theme="dark"] .mod-data       { --mod-solid: 31 110 140; --mod-soft: 27 61 74;  --mod-ink: 143 208 230; }
+[data-theme="dark"] .mod-analysis   { --mod-solid: 47 107 79;  --mod-soft: 28 59 54;  --mod-ink: 168 235 216; }
+[data-theme="dark"] .mod-writing    { --mod-solid: 164 80 47;  --mod-soft: 67 42 34;  --mod-ink: 240 180 155; }
+[data-theme="dark"] .mod-publishing { --mod-solid: 107 63 140; --mod-soft: 53 42 69;  --mod-ink: 210 182 236; }
+[data-theme="dark"] .mod-learning   { --mod-solid: 85 91 122;  --mod-soft: 34 56 74;  --mod-ink: 201 212 220; }
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] .mod-proposal   { --mod-solid: 183 121 31; --mod-soft: 58 50 32;  --mod-ink: 242 196 109; }
+  [data-theme="system"] .mod-literature { --mod-solid: 63 87 174;  --mod-soft: 36 52 94;  --mod-ink: 159 176 240; }
+  [data-theme="system"] .mod-data       { --mod-solid: 31 110 140; --mod-soft: 27 61 74;  --mod-ink: 143 208 230; }
+  [data-theme="system"] .mod-analysis   { --mod-solid: 47 107 79;  --mod-soft: 28 59 54;  --mod-ink: 168 235 216; }
+  [data-theme="system"] .mod-writing    { --mod-solid: 164 80 47;  --mod-soft: 67 42 34;  --mod-ink: 240 180 155; }
+  [data-theme="system"] .mod-publishing { --mod-solid: 107 63 140; --mod-soft: 53 42 69;  --mod-ink: 210 182 236; }
+  [data-theme="system"] .mod-learning   { --mod-solid: 85 91 122;  --mod-soft: 34 56 74;  --mod-ink: 201 212 220; }
+}
+
+.mod-solid { background-color: rgb(var(--mod-solid)); color: #fff; }
+.mod-soft  { background-color: rgb(var(--mod-soft)); color: rgb(var(--mod-ink)); }
+.mod-ink   { color: rgb(var(--mod-ink)); }
+.mod-rule  { background-color: rgb(var(--mod-solid)); }
+
+/* A module tile on Home: a card with a coloured edge on the reading side. */
+.mod-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 148px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid rgb(var(--c-line));
+  background-color: rgb(var(--c-surface));
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  text-align: start;
+  transition: transform var(--duration-quick) var(--ease-standard), border-color var(--duration-quick) var(--ease-standard);
+}
+.mod-tile::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background-color: rgb(var(--mod-solid));
+}
+.mod-tile:hover { border-color: rgb(var(--mod-solid) / 0.5); }
+.mod-tile:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) { .mod-tile:active { transform: none; } }

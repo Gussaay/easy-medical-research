@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
+import { tabFromUrl } from '../lib/modules.js';
 import { binaryEffect, continuousEffect, genericEffect, metaAnalyse } from '../lib/meta.js';
 import { poolPrevalence, subgroupAnalysis, metaRegression, hartungKnapp, trimAndFill } from '../lib/meta2.js';
 import { medianIqrToMeanSd, medianRangeToMeanSd, ciToSd, combineGroups, orToSmd } from '../lib/converters.js';
@@ -18,11 +19,11 @@ const ROB_TOOLS = {
   'Newcastle–Ottawa (cohort/case-control)': ['Selection', 'Comparability', 'Outcome / exposure'],
 };
 const JUDGEMENTS = ['Low', 'Some concerns', 'High'];
-const JCOLOR = { Low: '#16A34A', 'Some concerns': '#D97706', High: '#DC2626' };
+const JCOLOR = { Low: '#2F6B4F', 'Some concerns': '#B7791F', High: '#B3261E' };
 const EXTRACT_FIELDS = ['Design', 'Country/setting', 'Population', 'Sample size', 'Intervention', 'Comparator', 'Outcome', 'Effect estimate with CI', 'Follow-up'];
 
 export default function Meta() {
-  const [tab, setTab] = useState('meta');
+  const [tab, setTab] = useState(() => tabFromUrl(['meta', 'advanced', 'prisma', 'rob', 'extract'], 'meta'));
   const [measure, setMeasure] = useState('OR');
   const [rows, setRows] = useStore('metaStudies', [
     { id: uid(), label: 'Study A 2020', a: 10, n1: 100, c: 20, n2: 100, m1: '', sd1: '', m2: '', sd2: '', est: '', lo: '', hi: '' },
@@ -106,7 +107,7 @@ export default function Meta() {
     const scale = (v) => x0 + ((v - lo) / (hi - lo || 1)) * (x1 - x0);
     return (
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="Forest plot">
-        <line x1={scale(nullValue)} y1={8} x2={scale(nullValue)} y2={height - 30} stroke="#94A3B8" strokeDasharray="4 3" />
+        <line x1={scale(nullValue)} y1={8} x2={scale(nullValue)} y2={height - 30} stroke="var(--line-strong)" strokeDasharray="4 3" />
         {all.map((s, i) => {
           const y = 22 + i * rowH;
           const pooled = i === all.length - 1;
@@ -114,19 +115,19 @@ export default function Meta() {
           return (
             <g key={s.label + i}>
               <text x={4} y={y + 4} fontSize="12" fontWeight={pooled ? 800 : 600} fill="currentColor">{s.label.slice(0, 26)}</text>
-              <line x1={scale(s.lower)} y1={y} x2={scale(s.upper)} y2={y} stroke={pooled ? '#1D4ED8' : '#64748B'} strokeWidth={pooled ? 2.5 : 1.6} />
+              <line x1={scale(s.lower)} y1={y} x2={scale(s.upper)} y2={y} stroke={pooled ? 'var(--brand)' : 'var(--ink-muted)'} strokeWidth={pooled ? 2.5 : 1.6} />
               {pooled
-                ? <polygon points={`${scale(s.lower)},${y} ${scale(s.yi)},${y - 8} ${scale(s.upper)},${y} ${scale(s.yi)},${y + 8}`} fill="#1D4ED8" />
-                : <rect x={scale(s.yi) - size / 2} y={y - size / 2} width={size} height={size} fill="#1B2A4A" />}
+                ? <polygon points={`${scale(s.lower)},${y} ${scale(s.yi)},${y - 8} ${scale(s.upper)},${y} ${scale(s.yi)},${y + 8}`} fill="var(--brand)" />
+                : <rect x={scale(s.yi) - size / 2} y={y - size / 2} width={size} height={size} fill="var(--ink)" />}
               <text x={x1 + 10} y={y + 4} fontSize="12" fontWeight={pooled ? 800 : 500} fill="currentColor">
                 {fmt(s.yi)} ({fmt(s.lower)}–{fmt(s.upper)})
               </text>
             </g>
           );
         })}
-        <text x={x0} y={height - 8} fontSize="11" fill="#64748B">{fmt(lo)}</text>
-        <text x={scale(nullValue) - 8} y={height - 8} fontSize="11" fill="#64748B">{ratio || measure === 'GEN' ? '1' : '0'}</text>
-        <text x={x1 - 20} y={height - 8} fontSize="11" fill="#64748B">{fmt(hi)}</text>
+        <text x={x0} y={height - 8} fontSize="11" fill="var(--ink-muted)">{fmt(lo)}</text>
+        <text x={scale(nullValue) - 8} y={height - 8} fontSize="11" fill="var(--ink-muted)">{ratio || measure === 'GEN' ? '1' : '0'}</text>
+        <text x={x1 - 20} y={height - 8} fontSize="11" fill="var(--ink-muted)">{fmt(hi)}</text>
       </svg>
     );
   };
@@ -142,13 +143,13 @@ export default function Meta() {
     const y = (se) => 16 + (se / maxSe) * (height - 44);
     return (
       <svg viewBox={`0 0 ${width} ${height}`} className="mx-auto w-full max-w-sm" role="img" aria-label="Funnel plot">
-        <polygon points={`${x(centre)},16 ${x(centre - 1.96 * maxSe)},${height - 28} ${x(centre + 1.96 * maxSe)},${height - 28}`} fill="#E2E8F0" opacity="0.6" />
-        <line x1={x(centre)} y1={12} x2={x(centre)} y2={height - 28} stroke="#1D4ED8" strokeDasharray="4 3" />
+        <polygon points={`${x(centre)},16 ${x(centre - 1.96 * maxSe)},${height - 28} ${x(centre + 1.96 * maxSe)},${height - 28}`} fill="var(--surface-wash)" opacity="0.6" />
+        <line x1={x(centre)} y1={12} x2={x(centre)} y2={height - 28} stroke="var(--brand)" strokeDasharray="4 3" />
         {result.studies.map((s) => (
-          <circle key={s.label} cx={x(s.yi)} cy={y(s.se)} r="5" fill="#1B2A4A" />
+          <circle key={s.label} cx={x(s.yi)} cy={y(s.se)} r="5" fill="var(--ink)" />
         ))}
-        <text x={width / 2 - 30} y={height - 8} fontSize="11" fill="#64748B">Effect →</text>
-        <text x={4} y={20} fontSize="11" fill="#64748B">SE ↓</text>
+        <text x={width / 2 - 30} y={height - 8} fontSize="11" fill="var(--ink-muted)">Effect →</text>
+        <text x={4} y={20} fontSize="11" fill="var(--ink-muted)">SE ↓</text>
       </svg>
     );
   };
@@ -628,7 +629,7 @@ export default function Meta() {
                         <button
                           key={j}
                           className="chip text-white"
-                          style={{ background: assessment.domains[i] === j ? JCOLOR[j] : '#CBD5E1' }}
+                          style={{ background: assessment.domains[i] === j ? JCOLOR[j] : 'var(--line)' }}
                           onClick={() => setRob(rob.map((r) => (r.id === assessment.id
                             ? { ...r, domains: r.domains.map((d, di) => (di === i ? j : d)) } : r)))}
                         >

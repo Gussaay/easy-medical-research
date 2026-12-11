@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, CheckCircle2, Circle, ExternalLink, GraduationCap, PlayCircle } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
+import { tabFromUrl } from '../lib/modules.js';
 import { useStore } from '../lib/store.js';
 
 // Curated open resources. Licences checked Dec 2026: NC licences mean
@@ -180,7 +181,7 @@ const CHECKLISTS = {
 export default function Learn() {
   const [done, setDone] = useStore('learnDone', {});
   const [checks, setChecks] = useStore('learnChecks', {});
-  const [tab, setTab] = useState('path');
+  const [tab, setTab] = useState(() => tabFromUrl(['path', 'books', 'sprint', 'checklists', 'cards'], 'path'));
   const [consent, setConsent] = useState({ title: '', researcher: '', institution: '' });
   const toggle = (title) => setDone({ ...done, [title]: !done[title] });
   const total = BOOKS.length + COURSES.length;

@@ -51,7 +51,7 @@ export default function ChildHealth() {
       <section className="card space-y-3">
         <h3 className="font-extrabold">Growth z-scores (WHO 2006, 0–5 years)</h3>
         <div className="flex gap-2">
-          {[['male', 'Boy · ولد'], ['female', 'Girl · بنت']].map(([id, label]) => (
+          {[['male', 'Boy'], ['female', 'Girl']].map(([id, label]) => (
             <button key={id} className={`chip ${sex === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
               onClick={() => setSex(id)}>
               {label}

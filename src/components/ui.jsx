@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { moduleForPath } from '../lib/modules.js';
 import { AlertTriangle, BookMarked, Check, ChevronLeft, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
 import { formatReference } from '../lib/citations.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
@@ -8,27 +9,41 @@ import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../
 
 export function Page({ title, subtitle, back, action, children }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [settings] = useStore('settings', {});
+  // Every tool page leads back to the module it was opened from (or Home).
+  const home = moduleForPath(location.pathname, location.search);
+  const target = back ?? (location.pathname === '/' ? null : home ? `/module/${home.id}` : '/');
+  const backLabel = home
+    ? (settings.lang === 'ar' ? `رجوع إلى ${home.ar}` : `Back to ${home.title}`)
+    : (settings.lang === 'ar' ? 'رجوع' : 'Back');
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
-      <header className="pt-safe sticky top-0 z-20 bg-paper/95 backdrop-blur">
-        <div className="flex min-h-[56px] items-center gap-2 px-4">
-          {back && (
+      <header className="pt-safe sticky top-0 z-20 border-b border-line/70 bg-paper/95 backdrop-blur">
+        <div className="flex min-h-[60px] items-center gap-2 px-4">
+          {target && (
             <button
-              onClick={() => (typeof back === 'string' ? navigate(back) : navigate(-1))}
-              aria-label="Back"
-              className="-ms-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-black/5"
+              onClick={() => (typeof target === 'string' ? navigate(target) : navigate(-1))}
+              aria-label={backLabel}
+              title={backLabel}
+              className="-ms-2 flex h-12 w-12 items-center justify-center rounded-full text-brand-800 hover:bg-brand-100"
             >
               <ChevronLeft className="flip-rtl" />
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-xl font-extrabold">{title}</h1>
+            {home && !back && (
+              <p className="truncate text-[12px] font-medium leading-4 text-brand-800">
+                {settings.lang === 'ar' ? home.ar : home.title}
+              </p>
+            )}
+            <h1 className="truncate text-[19px] font-semibold leading-[30px]">{title}</h1>
             {subtitle && <p className="muted truncate text-sm">{subtitle}</p>}
           </div>
           {action}
         </div>
       </header>
-      <main className="space-y-4 px-4 pt-2">{children}</main>
+      <main className="space-y-4 px-4 pt-4">{children}</main>
     </div>
   );
 }
@@ -81,7 +96,11 @@ export function Spinner({ label = 'Working…' }) {
 
 export function ErrorNote({ error }) {
   if (!error) return null;
-  return <p className="rounded-2xl bg-red-50 p-3.5 text-sm font-semibold text-red-700">{error}</p>;
+  return (
+    <p role="alert" className="er-banner er-banner-danger">
+      <AlertTriangle aria-hidden="true" /> <span>{error}</span>
+    </p>
+  );
 }
 
 /** Light markdown: **bold** only, everything else plain. */

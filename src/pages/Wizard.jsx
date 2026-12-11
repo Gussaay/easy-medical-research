@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
+import { useArabic } from '../lib/lang.js';
 
 // Guided journey for doctors new to research/apps: one decision per
 // screen, defaults pre-chosen, ends inside the right module.
@@ -19,6 +20,8 @@ export default function Wizard() {
   const [goal, setGoal] = useState(null);
   const [topic, setTopic] = useState('');
   const navigate = useNavigate();
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
 
   const finish = () => {
     if (goal.id === 'clinical' && topic.trim()) {
@@ -28,7 +31,7 @@ export default function Wizard() {
   };
 
   return (
-    <Page title="ابدأ بحثي" subtitle="Start my research — step by step">
+    <Page title={L('Start my research', 'ابدأ بحثي')} subtitle={L('Step by step', 'خطوة بخطوة')}>
       <div className="flex gap-1.5">
         {[0, 1, 2].map((i) => (
           <span key={i} className={`h-2 flex-1 rounded-full ${i <= step ? 'bg-brand-700' : 'bg-slate-200'}`} />
@@ -37,15 +40,14 @@ export default function Wizard() {
 
       {step === 0 && (
         <section className="space-y-2.5">
-          <h2 className="text-lg font-extrabold">ما هدفك؟ · What is your goal?</h2>
+          <h2 className="text-lg font-extrabold">{L('What is your goal?', 'ما هدفك؟')}</h2>
           {GOALS.map((g) => (
             <button
               key={g.id}
               className={`card w-full text-start ${goal?.id === g.id ? 'ring-2 ring-brand-700' : ''}`}
               onClick={() => { setGoal(g); setStep(1); }}
             >
-              <span className="block text-[17px] font-extrabold">{g.ar}</span>
-              <span className="muted text-sm font-semibold">{g.en}</span>
+              <span className="block text-[17px] font-extrabold">{arabic ? g.ar : g.en}</span>
             </button>
           ))}
         </section>
@@ -53,23 +55,23 @@ export default function Wizard() {
 
       {step === 1 && goal && (
         <section className="card space-y-3">
-          <h2 className="text-lg font-extrabold">ما موضوعك؟ · Your topic</h2>
+          <h2 className="text-lg font-extrabold">{L('Your topic', 'ما موضوعك؟')}</h2>
           <p className="muted text-sm leading-relaxed">
-            اكتب بجملة واحدة، بالعربي أو الإنجليزي. مثال: «الزنك لعلاج الإسهال عند الأطفال»
-            — one sentence, Arabic or English.
+            {L('Write it in one sentence. For example: zinc for treating diarrhoea in children.',
+              'اكتب بجملة واحدة. مثال: «الزنك لعلاج الإسهال عند الأطفال»')}
           </p>
           <textarea
             className="input min-h-[90px] text-[17px]"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
-            placeholder="موضوعي هو… / My topic is…"
+            placeholder={L('My topic is…', 'موضوعي هو…')}
           />
           <div className="flex gap-2">
             <button className="btn-soft px-4" onClick={() => setStep(0)}>
-              <ArrowLeft size={17} /> رجوع
+              <ArrowLeft size={17} className="flip-rtl" /> {L('Back', 'رجوع')}
             </button>
             <button className="btn-primary flex-1" disabled={!topic.trim()} onClick={() => setStep(2)}>
-              التالي <ArrowRight size={17} />
+              {L('Next', 'التالي')} <ArrowRight size={17} className="flip-rtl" />
             </button>
           </div>
         </section>
@@ -77,21 +79,21 @@ export default function Wizard() {
 
       {step === 2 && goal && (
         <section className="card space-y-3">
-          <h2 className="text-lg font-extrabold">جاهز · Ready</h2>
+          <h2 className="text-lg font-extrabold">{L('Ready', 'جاهز')}</h2>
           <p className="text-[15px] leading-relaxed">
-            <b>{goal.ar}</b> — {goal.en}
+            <b>{arabic ? goal.ar : goal.en}</b>
             <br />«{topic}»
           </p>
           <p className="muted text-sm leading-relaxed">
-            سنأخذك الآن إلى الأداة المناسبة. كل خطوة مشروحة، ويمكنك الرجوع هنا في أي وقت.
-            We will take you to the right tool now; every step is explained there.
+            {L('We will take you to the right tool now. Every step is explained there, and you can come back here at any time.',
+              'سنأخذك الآن إلى الأداة المناسبة. كل خطوة مشروحة، ويمكنك الرجوع هنا في أي وقت.')}
           </p>
           <div className="flex gap-2">
             <button className="btn-soft px-4" onClick={() => setStep(1)}>
-              <ArrowLeft size={17} /> رجوع
+              <ArrowLeft size={17} className="flip-rtl" /> {L('Back', 'رجوع')}
             </button>
             <button className="btn-primary flex-1" onClick={finish}>
-              ابدأ · Start <ArrowRight size={17} />
+              {L('Start', 'ابدأ')} <ArrowRight size={17} className="flip-rtl" />
             </button>
           </div>
         </section>

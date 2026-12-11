@@ -196,7 +196,6 @@ export default function Proposal() {
               {TEMPLATES.map((t) => (
                 <button key={t.id} className="btn-soft justify-between px-4" onClick={() => newProposal(t.id)}>
                   <span>{t.name}</span>
-                  <span className="muted text-sm">{t.ar}</span>
                 </button>
               ))}
             </div>

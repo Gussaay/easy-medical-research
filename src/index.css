@@ -1,11 +1,9 @@
-@import '@fontsource/tajawal/arabic-400.css';
-@import '@fontsource/tajawal/arabic-500.css';
-@import '@fontsource/tajawal/arabic-700.css';
-@import '@fontsource/tajawal/arabic-800.css';
-@import '@fontsource/tajawal/latin-400.css';
-@import '@fontsource/tajawal/latin-500.css';
-@import '@fontsource/tajawal/latin-700.css';
-@import '@fontsource/tajawal/latin-800.css';
+/* Nile and Nubia: design tokens and Readex Pro (bundled, works offline), the app colour map, motion, components. */
+@import './styles/tokens.css';
+@import './styles/app-theme.css';
+@import './styles/motion.css';
+@import './styles/components.css';
+@import './styles/modules.css';
 
 @tailwind base;
 @tailwind components;
@@ -15,37 +13,36 @@
   html { -webkit-tap-highlight-color: transparent; }
   body {
     @apply bg-paper text-ink font-sans antialiased;
+    line-height: 1.6;
     font-size: 16px;
     overscroll-behavior-y: none;
   }
   h1, h2, h3 { text-wrap: balance; }
   button, a, input, select, textarea { @apply outline-none; }
-  :focus-visible { @apply ring-2 ring-gold-400 ring-offset-2 ring-offset-paper; }
+  :focus-visible { outline: 2px solid rgb(var(--c-focus)); outline-offset: 2px; }
 }
 
 @layer components {
-  .card { @apply rounded-2xl border border-[#E6DFD3] bg-white p-4 shadow-[0_1px_2px_rgba(18,41,74,0.05),0_14px_34px_-18px_rgba(18,41,74,0.30)]; }
-  .btn { @apply inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-[15px] font-bold transition active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100; }
-  .btn-primary { @apply btn bg-brand-800 text-white hover:bg-brand-700; }
-  .btn-soft { @apply btn bg-brand-50 text-brand-800 hover:bg-brand-100; }
-  .btn-ghost { @apply btn text-brand-800 hover:bg-brand-50; }
-  .input { @apply min-h-[46px] w-full rounded-2xl border border-brand-900/15 bg-white px-3.5 py-2.5 text-[16px] text-ink placeholder:text-slate-400 focus:border-brand-500; }
-  .label { @apply mb-1 block text-sm font-semibold text-slate-600; }
+  .card { @apply rounded-[20px] border border-line bg-card p-4 shadow-card; }
+  .btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-5 py-2.5 text-[15px] font-medium transition duration-quick ease-standard active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100; }
+  .btn-primary { @apply btn bg-brand-800 text-white hover:bg-brand-900; }
+  .btn-soft { @apply btn bg-brand-100 text-brand-800 hover:bg-brand-200/70; }
+  .btn-ghost { @apply btn text-brand-800 hover:bg-brand-100; }
+  .input { @apply min-h-[48px] w-full rounded-[14px] border border-line-strong/70 bg-card px-4 py-2.5 text-[16px] text-ink placeholder:text-slate-400 focus:border-brand-800; }
+  .label { @apply mb-1.5 block text-[15px] font-medium text-ink; }
   .muted { @apply text-slate-500; }
-  .chip { @apply inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-brand-900/10 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700; }
-  .chip-on { @apply border-brand-800 bg-brand-800 text-white; }
-  .eyebrow { @apply text-xs font-bold uppercase tracking-wider text-slate-500; }
-  .hero {
-    background:
-      radial-gradient(120% 90% at 85% 0%, rgba(233, 162, 59, 0.25), transparent 55%),
-      linear-gradient(160deg, #0E2E2B 0%, #0F5A52 55%, #14786C 100%);
-  }
+  .chip { @apply inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong/60 bg-card px-3 py-1.5 text-sm font-medium text-slate-700; }
+  .chip-on { @apply border-brand-800 bg-brand-100 text-brand-800; }
+  .eyebrow { @apply text-[13px] font-medium text-slate-500; }
+  .hero { background: #233A8C; color: #fff; }
+  [data-theme="dark"] .hero { background: #1E3242; }
+  @media (prefers-color-scheme: dark) { [data-theme="system"] .hero { background: #1E3242; } }
   .tabular { font-variant-numeric: tabular-nums; }
   .pt-safe { padding-top: env(safe-area-inset-top); }
   .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
   /* Rendered AI text: light markdown, readable measure. */
   .ai-text { @apply whitespace-pre-wrap text-[15px] leading-relaxed; }
-  .ai-text strong { @apply font-extrabold text-brand-900; }
+  .ai-text strong { @apply font-semibold text-brand-900; }
 }
 [dir='rtl'] .flip-rtl { transform: scaleX(-1); }
 
@@ -55,8 +52,8 @@
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes voice-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 168, 106, 0.55); }
-  50% { box-shadow: 0 0 0 14px rgba(201, 168, 106, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(183, 121, 31, 0.5); }
+  50% { box-shadow: 0 0 0 14px rgba(183, 121, 31, 0); }
 }
 @keyframes shimmer {
   from { background-position: 200% 0; }
@@ -67,7 +64,7 @@
   70% { transform: scale(1.03); }
   100% { opacity: 1; transform: scale(1); }
 }
-main > * { animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+main > * { animation: fade-up var(--duration-slow) var(--ease-standard) both; }
 main > *:nth-child(2) { animation-delay: 0.05s; }
 main > *:nth-child(3) { animation-delay: 0.1s; }
 main > *:nth-child(4) { animation-delay: 0.15s; }
@@ -75,7 +72,7 @@ main > *:nth-child(n+5) { animation-delay: 0.2s; }
 .voice-pulse { animation: voice-pulse 1.6s ease-in-out infinite; }
 .pop-in { animation: pop-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .skeleton {
-  background: linear-gradient(100deg, #eef1f6 40%, #f7f9fc 50%, #eef1f6 60%);
+  background: linear-gradient(100deg, rgb(var(--c-app-slate-100)) 40%, rgb(var(--c-app-slate-50)) 50%, rgb(var(--c-app-slate-100)) 60%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
   border-radius: 1rem;

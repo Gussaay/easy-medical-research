@@ -90,14 +90,14 @@ export default function PdfChat() {
           The PDF is read on your device; only its text goes to your own AI key with your question.
         </p>
       </section>
-      <section className="card space-y-3" dir="rtl">
-        <h2 className="text-lg font-extrabold">اقرأ الورقة بالعربية</h2>
-        <p className="muted text-sm">الصق جملة أو فقرة أو جدولاً من أي ورقة، وسيشرحها لك بالعربية البسيطة.</p>
-        <textarea className="input min-h-24" dir="ltr" value={explainText}
+      <section className="card space-y-3">
+        <h2 className="text-lg font-extrabold">Explain it in Arabic</h2>
+        <p className="muted text-sm">Paste a sentence, paragraph or table from any paper and get a plain explanation in Arabic.</p>
+        <textarea className="input min-h-24" value={explainText}
           placeholder="Paste a sentence, paragraph or table from the paper…"
           onChange={(e) => setExplainText(e.target.value)} />
         <button className="btn-primary w-full" disabled={explainBusy || !explainText.trim()} onClick={explainArabic}>
-          {explainBusy ? <Loader2 size={18} className="animate-spin" /> : null} اشرح بالعربية
+          {explainBusy ? <Loader2 size={18} className="animate-spin" /> : null} Explain in Arabic
         </button>
         {explainOut && <div className="rounded-2xl bg-brand-50 p-3.5"><AiText text={explainOut} /></div>}
       </section>

@@ -60,7 +60,7 @@ export default function Clinical() {
   };
 
   return (
-    <Page title="Clinical Q&A" subtitle="اسأل سؤالك السريري — cited answers from the literature">
+    <Page title="Clinical Q&A" subtitle="Ask a clinical question, get cited answers from the literature">
       {!hasKey() && <NeedKeyNote />}
       <ErrorNote error={error} />
       <section className="card space-y-3">

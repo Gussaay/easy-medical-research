@@ -177,7 +177,7 @@ export default function Podcast() {
               className={`chip ${language === l ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
               onClick={() => setLanguage(l)}
             >
-              {l === 'Arabic' ? 'العربية' : 'English'}
+              {l}
             </button>
           ))}
           <span className="eyebrow ms-2">Length</span>
@@ -235,7 +235,7 @@ export default function Podcast() {
             )}
           </p>
           {engine === 'voxcpm' && (
-            <div className="space-y-2 rounded-2xl bg-[#FBF0DE] p-3">
+            <div className="space-y-2 rounded-2xl bg-amber-50 p-3">
               <label className="block text-sm font-semibold">
                 Reference clip (3–10s, clean speech, no music)
                 <input type="file" accept="audio/*" className="input mt-1" onChange={(e) => setRefFile(e.target.files?.[0] || null)} />

@@ -4,6 +4,7 @@ import {
   Search, Send, Trash2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
+import { tabFromUrl } from '../lib/modules.js';
 import { cautionFlags, searchJournals, sortJournals } from '../lib/publishing.js';
 import { extractDois, readinessScan, uncitedClaims } from '../lib/readiness.js';
 import { consistencyCheck } from '../lib/consistency.js';
@@ -20,7 +21,7 @@ import { ConferenceAbstractSection } from '../components/round2b.jsx';
 // Publishing studio: journal matching with quality/price/waiver
 // sorting, manuscript readiness + editing, and submission tracking.
 export default function Publishing() {
-  const [tab, setTab] = useState('journals');
+  const [tab, setTab] = useState(() => tabFromUrl(['journals', 'manuscript', 'tracker'], 'journals'));
   const [keywords, setKeywords] = useState('');
   const [journals, setJournals] = useState(null);
   const [sort, setSort] = useState('quality');

@@ -3,8 +3,8 @@
   "short_name": "Easy Research",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F7F3EA",
-  "theme_color": "#12294A",
+  "background_color": "#F2F3F9",
+  "theme_color": "#233A8C",
   "share_target": {
     "action": "/",
     "method": "GET",

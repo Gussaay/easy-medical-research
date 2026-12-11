@@ -1,6 +1,8 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
+import { useStore } from './lib/store.js';
+import Logo from './components/Logo.jsx';
 import { HashRouter, NavLink, Route, Routes } from 'react-router-dom';
-import { BookMarked, Home as HomeIcon, Quote, ScanSearch, Wand2 } from 'lucide-react';
+import { BookMarked, Home as HomeIcon, PenLine, Quote, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
@@ -27,34 +29,40 @@ const Learn = lazy(() => import('./pages/Learn.jsx'));
 const Gallery = lazy(() => import('./pages/Gallery.jsx'));
 const Council = lazy(() => import('./pages/Council.jsx'));
 const Portfolio = lazy(() => import('./pages/Portfolio.jsx'));
+const Module = lazy(() => import('./pages/Module.jsx'));
 
 const ITEMS = [
-  { to: '/', icon: HomeIcon, label: 'Home', end: true },
-  { to: '/literature', icon: ScanSearch, label: 'Literature' },
-  { to: '/library', icon: BookMarked, label: 'Library' },
-  { to: '/citation', icon: Quote, label: 'Citation' },
-  { to: '/studio', icon: Wand2, label: 'Studio' },
+  { to: '/', icon: HomeIcon, label: 'Home', ar: 'الرئيسية', end: true },
+  { to: '/literature', icon: ScanSearch, label: 'Search', ar: 'بحث' },
+  { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة' },
+  { to: '/citation', icon: Quote, label: 'Cite', ar: 'استشهاد' },
+  { to: '/studio', icon: PenLine, label: 'Write', ar: 'كتابة' },
 ];
 
 function BottomNav() {
+  const [settings] = useStore('settings', {});
+  const arabic = settings.lang === 'ar';
+  // Nile and Nubia bottom bar: full width, a soft pill behind the current section.
   return (
-    <nav className="pb-safe pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4">
-      <div className="pointer-events-auto mx-auto mb-3 grid max-w-md grid-cols-5 gap-1 rounded-full border border-brand-900/10 bg-white/95 p-1.5 shadow-[0_16px_40px_-14px_rgba(18,41,74,0.45)] backdrop-blur">
-        {ITEMS.map(({ to, icon: Icon, label, end }) => (
+    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" aria-label="Main">
+      <div className="mx-auto grid max-w-2xl grid-cols-5 gap-1 px-2 pb-1.5 pt-1.5">
+        {ITEMS.map(({ to, icon: Icon, label, ar, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
             className={({ isActive }) =>
-              `flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-[11px] font-bold transition ${
-                isActive ? 'bg-brand-800 text-white shadow-md' : 'text-slate-500 hover:text-brand-800'
+              `flex min-h-tap flex-col items-center justify-center gap-0.5 rounded-[14px] text-[12px] leading-[18px] transition-colors duration-quick ease-standard ${
+                isActive ? 'font-semibold text-brand-800' : 'text-slate-500 hover:text-brand-800'
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <Icon size={20} strokeWidth={isActive ? 2.4 : 2} />
-                <span className="max-w-full truncate">{label}</span>
+                <span className={`grid place-items-center rounded-full px-4 py-0.5 transition-colors duration-quick ease-standard ${isActive ? 'bg-brand-100' : ''}`}>
+                  <Icon size={22} strokeWidth={isActive ? 2.2 : 1.8} />
+                </span>
+                <span className="max-w-full truncate">{arabic ? ar : label}</span>
               </>
             )}
           </NavLink>
@@ -64,10 +72,33 @@ function BottomNav() {
   );
 }
 
+// Light, dark or follow the phone. Kept in settings.theme; the design tokens read <html data-theme>.
+function useTheme() {
+  const [settings] = useStore('settings', {});
+  const theme = settings.theme || 'system';
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    const dark = theme === 'dark' || (theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#14232F' : '#233A8C');
+  }, [theme]);
+}
+
+// English is the main language; Arabic turns the whole interface right to left.
+function useLanguage() {
+  const [settings] = useStore('settings', {});
+  const arabic = settings.lang === 'ar';
+  useEffect(() => {
+    document.documentElement.dir = arabic ? 'rtl' : 'ltr';
+    document.documentElement.lang = arabic ? 'ar' : 'en';
+  }, [arabic]);
+}
+
 export default function App() {
+  useTheme();
+  useLanguage();
   return (
     <HashRouter>
-      <Suspense fallback={<p className="p-8 text-center text-sm font-semibold text-slate-500">Loading…</p>}>
+      <Suspense fallback={<div className="grid min-h-[60vh] place-items-center"><Logo size={56} animate /></div>}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/literature" element={<Literature />} />
@@ -95,6 +126,7 @@ export default function App() {
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/council" element={<Council />} />
         <Route path="/portfolio" element={<Portfolio />} />
+        <Route path="/module/:id" element={<Module />} />
         <Route path="*" element={<Home />} />
       </Routes>
       </Suspense>

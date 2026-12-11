@@ -371,7 +371,7 @@ function Originality() {
         <section className="card space-y-2">
           <div className="flex items-baseline justify-between">
             <h3 className="font-extrabold">Overlap with pasted source</h3>
-            <p className="tabular text-2xl font-extrabold" style={{ color: vsSource.percent < 10 ? '#2F7D4F' : vsSource.percent < 25 ? '#B97F10' : '#BC3B30' }}>
+            <p className="tabular text-2xl font-extrabold" style={{ color: vsSource.percent < 10 ? 'var(--palm)' : vsSource.percent < 25 ? 'var(--ochre)' : 'var(--danger)' }}>
               {vsSource.percent}%
             </p>
           </div>

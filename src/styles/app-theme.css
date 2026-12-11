@@ -1,0 +1,176 @@
+/* Easy Research Assistant: the app's own colour names (brand, gold, slate, red, green, amber, paper, ink)
+   pointed at the Nile and Nubia palette, light and dark, so every screen takes the new look without its classes changing.
+   Dark follows <html data-theme="dark">, or the phone's setting with data-theme="system". */
+:root, [data-theme="light"] {
+  --c-app-brand-50: 238 240 248;
+  --c-app-brand-100: 228 232 245;
+  --c-app-brand-200: 195 203 234;
+  --c-app-brand-300: 159 174 221;
+  --c-app-brand-400: 111 130 196;
+  --c-app-brand-500: 74 96 174;
+  --c-app-brand-600: 46 71 150;
+  --c-app-brand-700: 35 58 140;
+  --c-app-brand-800: 35 58 140;
+  --c-app-brand-900: 28 47 115;
+  --c-app-gold-100: 251 240 220;
+  --c-app-gold-300: 240 194 123;
+  --c-app-gold-400: 183 121 31;
+  --c-app-gold-500: 156 101 24;
+  --c-app-gold-600: 122 78 15;
+  --c-app-slate-50: 245 246 251;
+  --c-app-slate-100: 238 240 248;
+  --c-app-slate-200: 214 218 236;
+  --c-app-slate-300: 180 186 214;
+  --c-app-slate-400: 138 144 176;
+  --c-app-slate-500: 85 91 122;
+  --c-app-slate-600: 58 65 102;
+  --c-app-slate-700: 44 50 84;
+  --c-app-slate-800: 34 40 74;
+  --c-app-slate-900: 26 31 61;
+  --c-app-red-50: 251 231 229;
+  --c-app-red-100: 247 212 208;
+  --c-app-red-200: 239 178 171;
+  --c-app-red-400: 217 98 90;
+  --c-app-red-500: 179 38 30;
+  --c-app-red-600: 179 38 30;
+  --c-app-red-700: 140 29 23;
+  --c-app-red-800: 110 23 18;
+  --c-app-green-50: 230 242 236;
+  --c-app-green-100: 211 233 222;
+  --c-app-green-200: 169 211 190;
+  --c-app-green-600: 47 107 79;
+  --c-app-green-700: 47 107 79;
+  --c-app-green-800: 31 74 54;
+  --c-app-amber-50: 251 240 220;
+  --c-app-amber-100: 246 226 188;
+  --c-app-amber-700: 156 101 24;
+  --c-app-amber-800: 122 78 15;
+  --c-app-amber-900: 94 60 11;
+  --c-app-paper: 242 243 249;
+  --c-app-card: 255 255 255;
+  --c-app-ink: 26 31 61;
+  --c-app-success: 47 107 79;
+  --c-app-warning: 156 101 24;
+  --c-app-danger: 179 38 30;
+}
+[data-theme="dark"] {
+  --c-app-brand-50: 36 52 94;
+  --c-app-brand-100: 43 60 107;
+  --c-app-brand-200: 58 78 133;
+  --c-app-brand-300: 90 111 181;
+  --c-app-brand-400: 127 147 214;
+  --c-app-brand-500: 159 176 240;
+  --c-app-brand-600: 74 96 174;
+  --c-app-brand-700: 63 87 174;
+  --c-app-brand-800: 63 87 174;
+  --c-app-brand-900: 52 74 156;
+  --c-app-gold-100: 58 50 32;
+  --c-app-gold-300: 242 196 109;
+  --c-app-gold-400: 242 196 109;
+  --c-app-gold-500: 224 179 92;
+  --c-app-gold-600: 242 196 109;
+  --c-app-slate-50: 26 44 58;
+  --c-app-slate-100: 34 56 74;
+  --c-app-slate-200: 46 70 88;
+  --c-app-slate-300: 95 120 137;
+  --c-app-slate-400: 127 149 165;
+  --c-app-slate-500: 169 184 195;
+  --c-app-slate-600: 201 212 220;
+  --c-app-slate-700: 215 224 230;
+  --c-app-slate-800: 232 238 242;
+  --c-app-slate-900: 242 245 247;
+  --c-app-red-50: 61 34 34;
+  --c-app-red-100: 74 40 40;
+  --c-app-red-200: 92 48 48;
+  --c-app-red-400: 242 166 158;
+  --c-app-red-500: 242 166 158;
+  --c-app-red-600: 242 166 158;
+  --c-app-red-700: 246 193 187;
+  --c-app-red-800: 246 193 187;
+  --c-app-green-50: 28 59 54;
+  --c-app-green-100: 34 71 64;
+  --c-app-green-200: 44 90 80;
+  --c-app-green-600: 111 211 184;
+  --c-app-green-700: 111 211 184;
+  --c-app-green-800: 168 235 216;
+  --c-app-amber-50: 58 50 32;
+  --c-app-amber-100: 74 63 38;
+  --c-app-amber-700: 242 196 109;
+  --c-app-amber-800: 242 196 109;
+  --c-app-amber-900: 246 213 146;
+  --c-app-paper: 20 35 47;
+  --c-app-card: 30 50 66;
+  --c-app-ink: 232 238 242;
+  --c-app-success: 111 211 184;
+  --c-app-warning: 242 196 109;
+  --c-app-danger: 242 166 158;
+}
+/* In dark, text in the brand colour needs the light indigo, while the same shade as a fill stays mid indigo. */
+[data-theme="dark"] .text-brand-500, [data-theme="dark"] .text-brand-600, [data-theme="dark"] .text-brand-700, [data-theme="dark"] .text-brand-800, [data-theme="dark"] .text-brand-900, [data-theme="dark"] .hover\:text-brand-800:hover { color: #9FB0F0; }
+[data-theme="dark"] .ai-text strong { color: #B6C3F5; }
+[data-theme="dark"] .bg-green-600, [data-theme="dark"] .bg-green-700 { background-color: #2F6B4F; }
+[data-theme="dark"] .bg-red-500, [data-theme="dark"] .bg-red-600 { background-color: #B3261E; }
+[data-theme="dark"] .border-brand-700, [data-theme="dark"] .border-brand-800 { border-color: #9FB0F0; }
+[data-theme="dark"] .bg-white { background-color: rgb(var(--c-app-card)); }
+[data-theme="dark"] .hover\:bg-black\/5:hover { background-color: rgb(255 255 255 / 0.08); }
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] {
+  --c-app-brand-50: 36 52 94;
+  --c-app-brand-100: 43 60 107;
+  --c-app-brand-200: 58 78 133;
+  --c-app-brand-300: 90 111 181;
+  --c-app-brand-400: 127 147 214;
+  --c-app-brand-500: 159 176 240;
+  --c-app-brand-600: 74 96 174;
+  --c-app-brand-700: 63 87 174;
+  --c-app-brand-800: 63 87 174;
+  --c-app-brand-900: 52 74 156;
+  --c-app-gold-100: 58 50 32;
+  --c-app-gold-300: 242 196 109;
+  --c-app-gold-400: 242 196 109;
+  --c-app-gold-500: 224 179 92;
+  --c-app-gold-600: 242 196 109;
+  --c-app-slate-50: 26 44 58;
+  --c-app-slate-100: 34 56 74;
+  --c-app-slate-200: 46 70 88;
+  --c-app-slate-300: 95 120 137;
+  --c-app-slate-400: 127 149 165;
+  --c-app-slate-500: 169 184 195;
+  --c-app-slate-600: 201 212 220;
+  --c-app-slate-700: 215 224 230;
+  --c-app-slate-800: 232 238 242;
+  --c-app-slate-900: 242 245 247;
+  --c-app-red-50: 61 34 34;
+  --c-app-red-100: 74 40 40;
+  --c-app-red-200: 92 48 48;
+  --c-app-red-400: 242 166 158;
+  --c-app-red-500: 242 166 158;
+  --c-app-red-600: 242 166 158;
+  --c-app-red-700: 246 193 187;
+  --c-app-red-800: 246 193 187;
+  --c-app-green-50: 28 59 54;
+  --c-app-green-100: 34 71 64;
+  --c-app-green-200: 44 90 80;
+  --c-app-green-600: 111 211 184;
+  --c-app-green-700: 111 211 184;
+  --c-app-green-800: 168 235 216;
+  --c-app-amber-50: 58 50 32;
+  --c-app-amber-100: 74 63 38;
+  --c-app-amber-700: 242 196 109;
+  --c-app-amber-800: 242 196 109;
+  --c-app-amber-900: 246 213 146;
+  --c-app-paper: 20 35 47;
+  --c-app-card: 30 50 66;
+  --c-app-ink: 232 238 242;
+  --c-app-success: 111 211 184;
+  --c-app-warning: 242 196 109;
+  --c-app-danger: 242 166 158;
+  }
+  [data-theme="system"] .text-brand-500, [data-theme="system"] .text-brand-600, [data-theme="system"] .text-brand-700, [data-theme="system"] .text-brand-800, [data-theme="system"] .text-brand-900, [data-theme="system"] .hover\:text-brand-800:hover { color: #9FB0F0; }
+  [data-theme="system"] .ai-text strong { color: #B6C3F5; }
+  [data-theme="system"] .bg-green-600, [data-theme="system"] .bg-green-700 { background-color: #2F6B4F; }
+  [data-theme="system"] .bg-red-500, [data-theme="system"] .bg-red-600 { background-color: #B3261E; }
+  [data-theme="system"] .border-brand-700, [data-theme="system"] .border-brand-800 { border-color: #9FB0F0; }
+  [data-theme="system"] .bg-white { background-color: rgb(var(--c-app-card)); }
+  [data-theme="system"] .hover\:bg-black\/5:hover { background-color: rgb(255 255 255 / 0.08); }
+}
