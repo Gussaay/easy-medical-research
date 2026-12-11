@@ -1,0 +1,158 @@
+// Checks a reference list in the background, so closing the Verify pop-up or
+// moving to another page does not stop it. The progress and each result are
+// saved as they come ('verifyJobs', one job per project), and every checked
+// reference is kept ('refChecks', by its text), so a reference already
+// checked is not checked again, in this paper or another.
+import { getStore, setStore } from './store.js';
+import { citationAudit, parseReferenceList, verifyReference, VERIFIER_VERSION } from './verifier.js';
+import { paperOf } from './paper.js';
+
+const JOBS = 'verifyJobs';
+const CACHE = 'refChecks';
+const CACHE_MAX = 3000;
+const AT_ONCE = 3;
+// A result that could not reach the indexes is not kept, so it is tried again.
+const KEEP = (r) => r && r.state !== 'could-not-check';
+
+const running = new Set();
+const stopped = new Set();
+
+export const scopeOf = (paper) => (paper?.projectId ? `project:${paper.projectId}` : 'free');
+const keyOf = (entry) => `${VERIFIER_VERSION}|${String(entry.raw || '').toLowerCase().replace(/\s+/g, ' ').trim()}`;
+
+export const jobOf = (scope) => (getStore(JOBS, {}) || {})[scope] || null;
+export const isRunning = (scope) => running.has(scope);
+
+function patchJob(scope, fn) {
+  const all = getStore(JOBS, {}) || {};
+  const next = fn(all[scope] || null);
+  setStore(JOBS, { ...all, [scope]: next });
+  return next;
+}
+
+function remember(entry, result) {
+  if (!KEEP(result)) return;
+  const all = getStore(CACHE, {}) || {};
+  all[keyOf(entry)] = { ...result, number: undefined };
+  const keys = Object.keys(all);
+  if (keys.length > CACHE_MAX) {
+    keys.sort((a, b) => String(all[a].checkedAt).localeCompare(String(all[b].checkedAt)));
+    for (const k of keys.slice(0, keys.length - CACHE_MAX)) delete all[k];
+  }
+  setStore(CACHE, all);
+}
+
+const countsOf = (results) => {
+  const counts = {};
+  for (const r of results) if (r) counts[r.state] = (counts[r.state] || 0) + 1;
+  return counts;
+};
+
+// A check left running when the app was closed waits to be continued.
+{
+  const all = getStore(JOBS, {}) || {};
+  let changed = false;
+  for (const [scope, job] of Object.entries(all)) {
+    if (job?.state === 'running') { all[scope] = { ...job, state: 'paused' }; changed = true; }
+  }
+  if (changed) setStore(JOBS, all);
+}
+
+/**
+ * Starts (or continues) checking a reference list. audit is the citation check
+ * to keep with it. Returns at once; the job is saved as it goes.
+ */
+export function startVerify(scope, references, { draft = '', audit = null, paperAt = null } = {}) {
+  const text = String(references || '').trim();
+  if (!text || running.has(scope)) return jobOf(scope);
+  const entries = parseReferenceList(text);
+  const old = jobOf(scope);
+  const same = old && old.references === text;
+  const cache = getStore(CACHE, {}) || {};
+  const results = entries.map((entry, i) => {
+    const kept = same && KEEP(old.results?.[i]) ? old.results[i] : cache[keyOf(entry)];
+    return KEEP(kept) ? { ...kept, ...entry, state: kept.state, fields: kept.fields } : null;
+  });
+  const job = patchJob(scope, () => ({
+    scope, references: text, draftLength: draft.length, audit, paperAt: paperAt ?? old?.paperAt ?? null, userPaused: false,
+    total: entries.length, done: results.filter(Boolean).length, results,
+    counts: countsOf(results), state: 'running', startedAt: Date.now(), finishedAt: null,
+  }));
+  running.add(scope);
+  stopped.delete(scope);
+  run(scope, entries).finally(() => running.delete(scope));
+  return job;
+}
+
+export function stopVerify(scope) {
+  stopped.add(scope);
+  patchJob(scope, (job) => (job ? { ...job, userPaused: true } : job));
+}
+
+/**
+ * Part of reading an uploaded paper: checks its reference list in the
+ * background. Starts once for each upload, and carries on a check that was
+ * cut off when the app closed, unless the researcher paused it.
+ */
+export function autoVerify(project) {
+  const paper = paperOf(project);
+  if (!paper?.references) return;
+  const scope = `project:${project.id}`;
+  if (running.has(scope)) return;
+  const at = project.manuscript?.at || null;
+  const job = jobOf(scope);
+  const fresh = !job || (at && job.paperAt !== at);
+  const resume = job && !fresh && job.state === 'paused' && !job.userPaused && job.references === paper.references.trim();
+  if (!fresh && !resume) return;
+  const draft = paper.body || '';
+  startVerify(scope, resume ? job.references : paper.references, {
+    draft, audit: draft ? citationAudit(draft, paper.references) : null, paperAt: at,
+  });
+}
+
+async function run(scope, entries) {
+  const todo = entries.map((entry, i) => ({ entry, i })).filter(({ i }) => !jobOf(scope)?.results?.[i]);
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length && !stopped.has(scope)) {
+      const { entry, i } = todo[next];
+      next += 1;
+      let result;
+      try { result = await verifyReference(entry); } catch (e) {
+        result = { ...entry, state: 'could-not-check', fields: [], checkedAt: new Date().toISOString(), index: '', searched: [], error: e.message || 'no answer' };
+      }
+      remember(entry, result);
+      patchJob(scope, (job) => {
+        if (!job) return job;
+        const results = [...job.results];
+        results[i] = result;
+        return { ...job, results, done: results.filter(Boolean).length, counts: countsOf(results) };
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, todo.length) }, worker));
+  const finished = patchJob(scope, (job) => (job ? {
+    ...job,
+    state: stopped.has(scope) ? 'paused' : 'done',
+    finishedAt: stopped.has(scope) ? null : Date.now(),
+  } : job));
+  if (finished?.state === 'done') saveRun(finished);
+}
+
+// The append-only record of check runs, compared run to run on the Verify page.
+function saveRun(job) {
+  const labels = {
+    verified: 'Verified', 'partially-verified': 'Partially verified', mismatch: 'Mismatch',
+    'no-index-record': 'No index record', 'could-not-check': 'Could not check',
+  };
+  const findings = [
+    ...(job.audit?.findings || []).map((f) => ({ key: `audit:${f.kind}:${f.detail}`, label: f.detail })),
+    ...job.results.filter((r) => r && r.state !== 'verified')
+      .map((r) => ({ key: `ref:${r.number}:${r.state}`, label: `Reference ${r.number}: ${labels[r.state] || r.state}` })),
+  ];
+  const runs = getStore('checkRuns', []) || [];
+  setStore('checkRuns', [...runs, {
+    id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
+    at: new Date().toISOString(), scope: job.scope, draftHash: job.draftLength, findings, counts: job.counts,
+  }].slice(-20));
+}

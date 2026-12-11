@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Undo2, Wand2,
 } from 'lucide-react';
@@ -70,7 +70,9 @@ function resultLines(result) {
 
 export default function Analysis() {
   const [datasets, setDatasets] = useStore('datasets', []);
-  const [activeId, setActiveId] = useState(null);
+  const [params] = useSearchParams();
+  // A project's "Analyse it from the start" opens here with its data chosen.
+  const [activeId, setActiveId] = useState(() => params.get('data'));
   const [tab, setTab] = useState('plan');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');

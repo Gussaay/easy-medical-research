@@ -8,6 +8,7 @@ import ReviewerReport from './ReviewerReport.jsx';
 import ClaudeReview from './ClaudeReview.jsx';
 import { ChapterTools } from './ChapterWalk.jsx';
 import ExaminerPanel from './ExaminerPanel.jsx';
+import ProjectData from './ProjectData.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
@@ -44,7 +45,7 @@ export function needsUpload(project) {
 }
 
 /** Upload step, shown before the guide's first question. */
-export function ManuscriptUpload({ project, L }) {
+export function ManuscriptUpload({ project, L, onOpen }) {
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -58,7 +59,7 @@ export function ManuscriptUpload({ project, L }) {
     const analysis = analyseManuscript(clean, { name });
     setStore(textKey(project.id), clean.slice(0, 400000));
     dropDoc(project.id);
-    const start = suggestedStart(project.pathway, analysis);
+    const start = suggestedStart(project.pathway, analysis, Boolean(project.dataId));
     updateProject(project.id, {
       manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
       guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
@@ -84,6 +85,7 @@ export function ManuscriptUpload({ project, L }) {
         {publish
           ? L('First, upload the paper you want to publish. I will read it, answer what I can from it, and show you what to fix before you submit.', 'أولًا، ارفع الورقة التي تريد نشرها. سأقرؤها وأجيب عما أستطيع منها، وأريك ما يجب إصلاحه قبل الإرسال.')
           : L('First, upload your research: a proposal, a manuscript or a thesis. I will read it, answer what I can from it, and show you the gaps.', 'أولًا، ارفع بحثك: مقترحًا أو مخطوطة أو رسالة. سأقرؤه وأجيب عما أستطيع منه، وأريك الثغرات.')}
+        {' '}{L('If you have the data behind it, add that too, below.', 'وإن كانت لديك بياناته، أضفها أيضًا في الأسفل.')}
       </GuideBubble>
       <div className="rounded-[20px] border border-line bg-card p-4 shadow-card">
         <input ref={input} type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden"
@@ -92,7 +94,7 @@ export function ManuscriptUpload({ project, L }) {
           {busy ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> : <FileUp size={20} aria-hidden="true" />}
           {busy ? L('Reading your document…', 'أقرأ المستند…') : L('Upload PDF or Word file', 'ارفع ملف PDF أو Word')}
         </button>
-        <p className="muted mt-2 text-center text-[13px] leading-5">{L('It is read on this device. Nothing is sent anywhere unless you check references or ask for an AI review.', 'يُقرأ على هذا الجهاز. لا يُرسل شيء إلا إذا فحصت المراجع أو طلبت مراجعة بالذكاء الاصطناعي.')}</p>
+        <p className="muted mt-2 text-center text-[13px] leading-5">{L('It is read on this device. Only its reference list is sent out, to the public indexes (Crossref, PubMed, OpenAlex) to check each reference. The text goes nowhere unless you ask for an AI review.', 'يُقرأ على هذا الجهاز. لا تُرسل منه إلا قائمة المراجع، إلى الفهارس العامة (Crossref وPubMed وOpenAlex) لفحص كل مرجع. لا يُرسل النص إلا إذا طلبت مراجعة بالذكاء الاصطناعي.')}</p>
         {pasting ? (
           <div className="mt-3 space-y-2">
             <textarea className="input min-h-[160px] w-full" dir="auto" value={pasted} onChange={(e) => setPasted(e.target.value)}
@@ -111,6 +113,7 @@ export function ManuscriptUpload({ project, L }) {
         )}
         <ErrorNote error={error} />
       </div>
+      <ProjectData project={project} L={L} onOpen={onOpen} compact />
     </>
   );
 }
@@ -539,7 +542,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     if (!id) return null;
     return (
       <div className="space-y-3">
-        {id === 'results' && <ResultsWithData />}
+        {id === 'results' && <ResultsWithData prefer={project.dataId} />}
         <ChapterTools id={id} chapter={CHAPTERS.find((c) => c.id === id)} project={project} analysis={a} text={currentText} L={L}
           onApply={put} onApplyMany={putMany} onCite={citeIn} refsPanel={refSummary} />
       </div>

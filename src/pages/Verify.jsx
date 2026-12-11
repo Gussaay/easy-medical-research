@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Loader2 } from 'lucide-react';
-import { Page, ErrorNote, CopyButton, Info } from '../components/ui.jsx';
+import { Page, CopyButton, Info } from '../components/ui.jsx';
 import { CitationStance } from '../components/CitationStance.jsx';
 import { useArabic } from '../lib/lang.js';
-import { citationAudit, verifyReferenceList } from '../lib/verifier.js';
+import { citationAudit } from '../lib/verifier.js';
+import { isRunning, scopeOf, startVerify, stopVerify } from '../lib/verifyrunner.js';
+import { renumberDoc, renumberPasted } from '../lib/renumber.js';
+import { getDoc, saveDoc } from '../lib/manudoc.js';
 import { diffRuns } from '../lib/evidence.js';
-import { useStore, uid } from '../lib/store.js';
+import { useStore } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 
@@ -20,58 +23,52 @@ const STATE_UI = {
   'could-not-check': ['? Could not check', 'bg-slate-100 text-slate-600'],
 };
 
-export default function Verify() {
+export default function Verify({ embedded = false, scope: scopeIn = '' }) {
   const [draft, setDraft] = useState('');
   const [references, setReferences] = useState('');
-  const [results, setResults] = useState(null);
-  const [audit, setAudit] = useState(null);
-  const [progress, setProgress] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [runs, setRuns] = useStore('checkRuns', []);
+  const [runs] = useStore('checkRuns', []);
+  const [jobs] = useStore('verifyJobs', {});
   const [citedDoi, setCitedDoi] = useState('');
   const [citedRows, setCitedRows] = useState(null);
+  const [auditNow, setAuditNow] = useState(null);
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const paper = usePaper();
   useFill(paper, draft, setDraft, 'body');
   useFill(paper, references, setReferences, 'references');
 
-  const runChecks = async () => {
-    setBusy(true); setError(''); setResults(null); setAudit(null);
-    try {
-      const auditResult = draft.trim() && references.trim()
-        ? citationAudit(draft, references) : null;
-      setAudit(auditResult);
-      const verification = references.trim()
-        ? await verifyReferenceList(references, (done, total) => setProgress(`Verifying ${done}/${total}…`))
-        : null;
-      setResults(verification);
-      setProgress('');
-      const findings = [
-        ...(auditResult?.findings || []).map((f) => ({ key: `audit:${f.kind}:${f.detail}`, label: f.detail })),
-        ...(verification?.results || [])
-          .filter((r) => r.state !== 'verified')
-          .map((r) => ({
-            key: `ref:${r.number}:${r.state}`,
-            label: `Reference ${r.number}: ${STATE_UI[r.state][0]}`,
-          })),
-      ];
-      setRuns([...runs, {
-        id: uid(), at: new Date().toISOString(),
-        draftHash: draft.length, findings,
-        counts: verification?.counts || {},
-      }].slice(-20));
-    } catch (e) { setError(e.message); }
-    setBusy(false);
+  // The check runs in the background and is kept with the paper, so closing
+  // this page does not lose it, and opening it again shows where it got to.
+  const scope = scopeIn || scopeOf(paper);
+  const job = (jobs || {})[scope] || null;
+  const busy = job?.state === 'running' && isRunning(scope);
+  const paused = job && !busy && job.state !== 'done';
+  const sameList = job && job.references === references.trim();
+  const shownResults = job?.results?.filter(Boolean) || [];
+  const results = shownResults.length ? { results: shownResults, counts: job.counts || {} } : null;
+  const audit = auditNow || (sameList ? job?.audit : null) || null;
+
+  const runChecks = () => {
+    const auditResult = draft.trim() && references.trim() ? citationAudit(draft, references) : null;
+    setAuditNow(auditResult);
+    startVerify(scope, references, { draft, audit: auditResult });
   };
+  const setAudit = (a) => setAuditNow(a);
+  const label = busy
+    ? L(`Checking ${job.done} of ${job.total}. You can close this, it keeps going.`, `جارٍ فحص ${job.done} من ${job.total}. يمكنك الإغلاق، سيستمر الفحص.`)
+    : paused && sameList
+      ? L(`Continue (${job.done} of ${job.total} checked)`, `أكمل (فُحص ${job.done} من ${job.total})`)
+      : job?.state === 'done' && sameList
+        ? L('Check again', 'افحص مرة أخرى')
+        : L('Verify + audit', 'تحقق ودقق');
 
   const lastTwo = runs.slice(-2);
   const diff = lastTwo.length === 2 ? diffRuns(lastTwo[0], lastTwo[1]) : null;
 
+  // In a project it opens as a pop-up over the page, so it has no page frame of its own.
+  const Frame = embedded ? EmbeddedFrame : Page;
   return (
-    <Page title="Verify references" subtitle="Every reference checked against the index — five honest states">
-      <ErrorNote error={error} />
+    <Frame title="Verify references" subtitle="Every reference checked against the index — five honest states">
       <section className="card space-y-3">
         <FromPaper paper={paper} value={draft} set={setDraft} pick="body" what="text" whatAr="النص" />
         <textarea className="input min-h-[140px]" value={draft}
@@ -83,8 +80,22 @@ export default function Verify() {
           placeholder={'Paste your reference list, one per line:\n1. Smith J. Zinc for diarrhoea. Lancet. 2020;395:100-110. doi:10.1016/…'} />
         <button className="btn-primary w-full" disabled={busy || !references.trim()} onClick={runChecks}>
           {busy ? <Loader2 size={18} className="animate-spin" /> : <BadgeCheck size={18} />}
-          {progress || 'Verify + audit'}
+          {label}
         </button>
+        {busy && (
+          <button type="button" className="btn-soft w-full min-h-[44px]" onClick={() => stopVerify(scope)}>
+            {L('Pause the check', 'أوقف الفحص مؤقتًا')}
+          </button>
+        )}
+        {job?.state === 'done' && sameList && (
+          <p className="text-sm font-semibold text-green-700">
+            {L(`All ${job.total} references checked${job.finishedAt ? ` on ${new Date(job.finishedAt).toLocaleString()}` : ''}. References checked before are remembered and not checked again.`,
+              `فُحصت المراجع الـ${job.total} كلها${job.finishedAt ? ` في ${new Date(job.finishedAt).toLocaleString()}` : ''}. المراجع التي فُحصت من قبل محفوظة ولا تُفحص مرة أخرى.`)}
+          </p>
+        )}
+        {job && !sameList && references.trim() && (
+          <p className="muted text-[13px]">{L('The list changed since the last check. Only the new or changed references will be checked.', 'تغيرت القائمة منذ آخر فحص. ستُفحص المراجع الجديدة أو المعدلة فقط.')}</p>
+        )}
         <p className="muted text-[13px] leading-relaxed">
           Coverage: references checked against Crossref (DOI first, then bibliographic search).
           Not searched: Google Scholar (no API), publisher sites, print-only sources.
@@ -94,16 +105,28 @@ export default function Verify() {
       </section>
 
       {audit && (
-        <section className="card space-y-2">
-          <h3 className="font-extrabold">Citation audit</h3>
-          <p className="muted text-sm">{audit.citationGroups} citation groups · {audit.entries} list entries · deterministic, offline</p>
+        <section className="card space-y-3">
+          <h3 className="font-extrabold">{L('Citation check', 'فحص الاستشهادات')}</h3>
+          <p className="muted text-sm">{L(`${audit.citationGroups} citations in the text, ${audit.entries} references in the list.`, `${audit.citationGroups} استشهادًا في النص، و${audit.entries} مرجعًا في القائمة.`)}</p>
           {audit.findings.length === 0
-            ? <p className="font-semibold text-green-700">✓ No defects: every citation listed, every entry cited, numbering in order.</p>
-            : audit.findings.map((finding) => (
-              <p key={finding.detail} className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
-                {finding.detail}
-              </p>
-            ))}
+            ? <p className="font-semibold text-green-700">{L('Every citation is in the list, every reference is cited, and the numbers are in order.', 'كل استشهاد في القائمة، وكل مرجع مستشهد به، والأرقام بالترتيب.')}</p>
+            : (
+              <>
+                <ul className="space-y-2">
+                  {audit.findings.map((finding) => (
+                    <li key={finding.detail} className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-950">
+                      <p className="font-semibold">{findingTitle(finding, L)}</p>
+                      <p className="mt-1">{findingFix(finding, L)}</p>
+                    </li>
+                  ))}
+                </ul>
+                {audit.findings.some((f) => ['order', 'gap', 'listed-not-cited'].includes(f.kind)) && (
+                  <RenumberFix paper={paper} draft={draft} references={references} audit={audit} L={L}
+                    onPasted={(text, list) => { setDraft(text); setReferences(list); setAudit(citationAudit(text, list)); }}
+                    onPaper={(body, list) => setAudit(citationAudit(body, list))} />
+                )}
+              </>
+            )}
         </section>
       )}
 
@@ -189,6 +212,90 @@ export default function Verify() {
           )}
         </section>
       )}
-    </Page>
+    </Frame>
   );
+}
+
+/** The problem in plain words. */
+function findingTitle(f, L) {
+  if (f.kind === 'order') return L('The reference numbers are not in the order they are first cited.', 'أرقام المراجع ليست بترتيب أول استشهاد بها.');
+  if (f.kind === 'listed-not-cited') return L(`Reference ${f.n} is in the list but never cited in the text.`, `المرجع ${f.n} في القائمة لكنه لم يُستشهد به في النص.`);
+  if (f.kind === 'cited-not-listed') return L(`Citation [${f.n}] in the text has no reference in the list.`, `الاستشهاد [${f.n}] في النص ليس له مرجع في القائمة.`);
+  if (f.kind === 'duplicate-number') return L(`Two references in the list have the number ${f.n}.`, `مرجعان في القائمة لهما الرقم ${f.n}.`);
+  if (f.kind === 'gap') return L(`Number ${f.n} is missing from the reference list.`, `الرقم ${f.n} غير موجود في قائمة المراجع.`);
+  return f.detail;
+}
+
+/** What to do about it. */
+function findingFix(f, L) {
+  if (f.kind === 'order') return L('Fix: renumber them below. The first source cited becomes 1, the next new one 2, and the list is put in the same order.', 'الحل: أعد الترقيم في الأسفل. يصبح أول مصدر مستشهد به 1، والجديد بعده 2، وتُرتب القائمة بالترتيب نفسه.');
+  if (f.kind === 'listed-not-cited') return L(`Fix: if it supports a sentence, add [${f.n}] after that sentence. If not, take it out of the list when you renumber below.`, `الحل: إن كان يدعم جملة، أضف [${f.n}] بعدها. وإلا فأزله من القائمة عند إعادة الترقيم في الأسفل.`);
+  if (f.kind === 'cited-not-listed') return L(`Fix: add the source for [${f.n}] to the list, or correct the number if it is a typing slip. In your project's review, the References section can find and add the source.`, `الحل: أضف مصدر [${f.n}] إلى القائمة، أو صحح الرقم إن كان خطأ كتابة. في مراجعة مشروعك يمكن لقسم المراجع أن يجد المصدر ويضيفه.`);
+  if (f.kind === 'duplicate-number') return L(`Fix: give one of the two its own number, then renumber.`, `الحل: أعطِ أحدهما رقمًا خاصًا به، ثم أعد الترقيم.`);
+  if (f.kind === 'gap') return L('Fix: renumbering below closes the gap.', 'الحل: إعادة الترقيم في الأسفل تسد الفجوة.');
+  return '';
+}
+
+/**
+ * Renumbers the citations and the list in order of first appearance: in the
+ * project's paper as tracked changes, or in the pasted text to copy back.
+ */
+function RenumberFix({ paper, draft, references, audit, L, onPasted, onPaper }) {
+  const [drop, setDrop] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const [copy, setCopy] = useState(null);
+  const uncited = audit.findings.filter((f) => f.kind === 'listed-not-cited').length;
+  const inPaper = Boolean(paper?.projectId && getDoc(paper.projectId, paper.name));
+  const run = () => {
+    setMsg(''); setError(''); setCopy(null);
+    if (inPaper) {
+      const doc = getDoc(paper.projectId, paper.name);
+      const out = renumberDoc(doc, { dropUncited: drop });
+      if (!out.ok) { setError(whyNot(out, L)); return; }
+      saveDoc(paper.projectId, out.doc, { label: 'Citations renumbered in order of first appearance' });
+      const after = out.doc.paras;
+      const text = (p) => (p.t === undefined ? p.o : p.t);
+      onPaper(after.slice(0, out.head).map(text).join('\n'), after.slice(out.head + 1).map(text).filter(Boolean).join('\n'));
+      setMsg(L(`Done, as tracked changes: ${out.paragraphs} ${out.paragraphs === 1 ? 'paragraph' : 'paragraphs'} of text and the reference list. You can keep or undo them in your document.`,
+        `تم كتعديلات متتبَّعة: ${out.paragraphs} فقرات من النص وقائمة المراجع. يمكنك قبولها أو التراجع عنها في مستندك.`));
+      return;
+    }
+    const out = renumberPasted(draft, references, { dropUncited: drop });
+    if (!out.ok) { setError(whyNot(out, L)); return; }
+    onPasted(out.text, out.list);
+    setCopy(out);
+    setMsg(L('Renumbered. Copy the text and the list back into your paper.', 'أُعيد الترقيم. انسخ النص والقائمة إلى ورقتك.'));
+  };
+  return (
+    <div className="space-y-2 rounded-2xl border border-line p-3">
+      {uncited > 0 && (
+        <label className="flex min-h-[40px] items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={drop} onChange={(e) => setDrop(e.target.checked)} />
+          <span>{L(`Also take out the ${uncited} ${uncited === 1 ? 'reference' : 'references'} never cited (otherwise they go to the end of the list)`, `أزل أيضًا ${uncited} مراجع غير مستشهد بها (وإلا توضع في آخر القائمة)`)}</span>
+        </label>
+      )}
+      <button type="button" className="btn-primary w-full" disabled={!inPaper && (!draft.trim() || !references.trim())} onClick={run}>
+        {inPaper ? L('Renumber in my paper', 'أعد الترقيم في ورقتي') : L('Renumber the text and the list', 'أعد ترقيم النص والقائمة')}
+      </button>
+      {error && <p className="text-sm font-semibold text-amber-800">{error}</p>}
+      {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+      {copy && (
+        <div className="flex flex-wrap gap-2">
+          <CopyButton label={L('Copy the text', 'انسخ النص')} text={copy.text} />
+          <CopyButton label={L('Copy the list', 'انسخ القائمة')} text={copy.list} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function whyNot(out, L) {
+  if (out.reason === 'duplicate' || out.duplicate != null) return L(`Two references share the number ${out.duplicate}. Give one its own number first.`, `مرجعان يشتركان في الرقم ${out.duplicate}. أعطِ أحدهما رقمًا خاصًا أولًا.`);
+  if (out.reason === 'no-list') return L('I could not find a numbered reference list under a References heading in your paper.', 'لم أجد قائمة مراجع مرقمة تحت عنوان المراجع في ورقتك.');
+  return L('I found no numbered citations to renumber.', 'لم أجد استشهادات مرقمة لإعادة ترقيمها.');
+}
+
+function EmbeddedFrame({ children }) {
+  return <div className="space-y-4">{children}</div>;
 }

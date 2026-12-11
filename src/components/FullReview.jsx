@@ -10,6 +10,7 @@ import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByTe
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
 import { allIds, flatten, outline, topOf } from '../lib/outline.js';
 import { SKIP, applySuggestion, fillFromReply, fillPrompt, paperFacts } from '../lib/fullreview.js';
+import { withDataFacts } from '../lib/projectdata.js';
 import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
@@ -347,7 +348,7 @@ function Suggestion({ row }) {
       setFilling(true); setFilled('');
       try {
         const doc = getEntry(project.id)?.doc;
-        const known = paperFacts(doc ? docText(doc) : '', factsOf(project.id));
+        const known = withDataFacts(paperFacts(doc ? docText(doc) : '', factsOf(project.id)), project);
         const text = fillFromReply(parseJsonReply(await ask(fillPrompt(after, known))), after, known);
         if (!text || text === after) { setFilled(L('Your paper does not state these details, so they stay for you to fill in.', 'ورقتك لا تذكر هذه التفاصيل، فتبقى لتملأها أنت.')); return; }
         markItem(project.id, unit.key, item.id, { edited: text, flag: /\[[^\]]+\]/.test(text) ? 'fill' : '' });
@@ -429,13 +430,13 @@ function Suggestion({ row }) {
 
 
 /** The data compared with the results chapter, without leaving the page. */
-export function ResultsWithData() {
+export function ResultsWithData({ prefer } = {}) {
   const [datasets] = useStore('datasets', []);
   const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
   const [id, setId] = useState('');
   const [settings] = useStore('settings', {});
   const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
-  const stored = list.find((d) => d.id === id) || list[0] || null;
+  const stored = list.find((d) => d.id === id) || list.find((d) => d.id === prefer) || list[0] || null;
   const dataset = useMemo(() => normalizeDataset(stored), [stored]);
   const plan = useMemo(() => (dataset ? suggestPlan(dataset.fields, dataset.records) : []), [dataset]);
   if (!dataset) return <p className="muted text-[13px] leading-5">{L('Import your data in Data to compare this chapter with it.', 'استورد بياناتك في البيانات لتقارن هذا الفصل بها.')}</p>;

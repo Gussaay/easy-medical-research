@@ -1,0 +1,105 @@
+import { useRef, useState } from 'react';
+import { BarChart3, Database, FileSpreadsheet, Loader2, RefreshCw, X } from 'lucide-react';
+import { ErrorNote } from './ui.jsx';
+import { useStore } from '../lib/store.js';
+import { attachData, detachData, projectDataset, readDataFile } from '../lib/projectdata.js';
+
+/**
+ * The data file that goes with the draft, for Enhance and Publish projects.
+ * It can be added with the draft or later. With it, the analysis can be run
+ * again from the start, and the review fills and checks the results from it.
+ */
+export default function ProjectData({ project, L, onOpen, compact = false }) {
+  const [datasets] = useStore('datasets', []);
+  const dataset = projectDataset(project, datasets);
+  const input = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+
+  const onFile = async (file) => {
+    if (!file) return;
+    setBusy(true); setError(''); setNote('');
+    try {
+      const read = await readDataFile(file);
+      if (!read.records.length) throw new Error(L('That file has no rows of data.', 'لا يحتوي الملف على صفوف بيانات.'));
+      const { moved } = attachData(project, read);
+      setNote(moved
+        ? L('Your data is in. I added two steps to your route: check the data, then rerun the analysis.', 'أُضيفت بياناتك. أضفت خطوتين إلى مسارك: فحص البيانات، ثم إعادة التحليل.')
+        : L('Your data is in.', 'أُضيفت بياناتك.'));
+    } catch (e) {
+      setError(e.message || L('I could not read that file.', 'لم أستطع قراءة الملف.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const picker = (
+    <input ref={input} type="file" accept=".xlsx,.xls,.csv,.sav" className="hidden"
+      onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+  );
+
+  if (!dataset) {
+    return (
+      <div className="rounded-[20px] border border-dashed border-line bg-card p-4">
+        {picker}
+        <div className="flex items-start gap-3">
+          <span className="mod-soft grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><Database size={20} aria-hidden="true" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold leading-6">{compact ? L('Add the data too', 'أضف البيانات أيضًا') : L('Add your data file', 'أضف ملف بياناتك')}</p>
+            <p className="muted text-[13px] leading-5">
+              {L('Excel, CSV or SPSS. With your data, the analysis can be run again from the start, and the results are filled and checked against the real numbers.',
+                'Excel أو CSV أو SPSS. مع بياناتك يمكن إعادة التحليل من البداية، وتُملأ النتائج وتُراجع على الأرقام الحقيقية.')}
+            </p>
+          </div>
+        </div>
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="btn-soft mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-[15px] font-semibold">
+          {busy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={18} aria-hidden="true" />}
+          {busy ? L('Reading your data…', 'أقرأ بياناتك…') : L('Choose the data file', 'اختر ملف البيانات')}
+        </button>
+        <p className="muted mt-2 text-[12px] leading-4">{L('Keep names and phone numbers out of the file; use study IDs. The data stays on this device.', 'أبقِ الأسماء وأرقام الهواتف خارج الملف؛ استخدم أرقام الدراسة. تبقى البيانات على هذا الجهاز.')}</p>
+        {note && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{note}</p>}
+        <ErrorNote error={error} />
+      </div>
+    );
+  }
+
+  const records = dataset.records?.length || 0;
+  const vars = dataset.fields?.length || 0;
+  return (
+    <div className="rounded-[20px] border border-line bg-card p-4 shadow-card">
+      {picker}
+      <div className="flex items-start gap-3">
+        <span className="mod-solid grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><Database size={20} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold leading-6 [overflow-wrap:anywhere]">{L('Your data', 'بياناتك')}: {dataset.name}</p>
+          <p className="muted text-[13px] leading-5">{L(`${records} records, ${vars} variables`, `${records} سجلًا، ${vars} متغيرًا`)}</p>
+        </div>
+      </div>
+      {onOpen && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <button type="button" onClick={() => onOpen(`/analysis?data=${encodeURIComponent(dataset.id)}`)} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold">
+            <BarChart3 size={17} aria-hidden="true" /> {L('Analyse it from the start', 'حلّلها من البداية')}
+          </button>
+          <button type="button" onClick={() => onOpen('/data')} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
+            <Database size={17} aria-hidden="true" /> {L('Check and clean it', 'افحصها ونظّفها')}
+          </button>
+        </div>
+      )}
+      <p className="muted mt-2 text-[12px] leading-4">
+        {L('The review uses its counts, means and percentages to fill and check your results. Only these summaries are sent to the AI, never the rows.',
+          'تستخدم المراجعة أعدادها ومتوسطاتها ونسبها لملء نتائجك ومراجعتها. تُرسل هذه الملخصات فقط إلى الذكاء الاصطناعي، لا الصفوف.')}
+      </p>
+      <div className="mt-1 flex flex-wrap gap-x-3">
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-0 text-[13px]">
+          {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} {L('Use another file', 'استخدم ملفًا آخر')}
+        </button>
+        <button type="button" onClick={() => { detachData(project); setNote(''); }} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-0 text-[13px]">
+          <X size={14} aria-hidden="true" /> {L('Take it off this project', 'أزلها من المشروع')}
+        </button>
+      </div>
+      {note && <p className="mt-1 text-[13px] font-semibold text-emerald-700">{note}</p>}
+      <ErrorNote error={error} />
+    </div>
+  );
+}

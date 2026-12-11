@@ -428,7 +428,10 @@ const READINESS_AR = {
 };
 
 /** The guide's first answer, worked out from the document. */
-export function suggestedStart(pathwayId, analysis) {
+export function suggestedStart(pathwayId, analysis, hasData = false) {
+  // With the data attached, the route reruns the analysis before the draft is improved.
+  if (hasData && pathwayId === 'enhance') return 'both';
+  if (hasData && pathwayId === 'publish') return 'data';
   // Enhancing starts at the research stage, so a proposal is checked as a draft too.
   if (pathwayId === 'enhance') return 'draft';
   if (pathwayId === 'publish') {

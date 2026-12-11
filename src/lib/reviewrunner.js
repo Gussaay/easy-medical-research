@@ -10,6 +10,7 @@ import { ask, hasKey } from './ai.js';
 import { ensureDoc, getEntry, getReview, setReview } from './manudoc.js';
 import { getStore } from './store.js';
 import { flatten, outline } from './outline.js';
+import { withDataFacts } from './projectdata.js';
 import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
 
@@ -121,7 +122,8 @@ async function readUnit(projectId, unit) {
   const inside = flatten(tree).filter((n) => n.key !== unit.top && unit.ids.includes(n.key)).map((n) => n.title);
   const path = inside.length && unit.parts > 1 ? [`covering ${inside[0]}${inside.length > 1 ? ` to ${inside[inside.length - 1]}` : ''}`] : [];
   const facts = factsOf(projectId);
-  const known = paperFacts(docText(doc), facts);
+  const project = (getStore('projects', []) || []).find((p) => p.id === projectId);
+  const known = withDataFacts(paperFacts(docText(doc), facts), project);
   const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' });
   for (let n = 1; n <= TRIES; n += 1) {

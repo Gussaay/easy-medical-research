@@ -35,6 +35,16 @@ const MANUSCRIPT = {
   tools: [tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة'), tool('/figures?tab=abstract', 'Graphical abstract', 'الملخص المصور'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/trust', 'Trust report', 'تقرير الموثوقية')],
 };
 
+// With the paper's data attached, publishing first reruns the analysis from the data.
+const DATACHECK = {
+  id: 'datacheck', stage: 'paper', en: 'Rerun the analysis from your data', ar: 'أعد التحليل من بياناتك',
+  say: 'Your data is attached. Run the analysis again from the start, then make sure every number in the results matches it.',
+  sayAr: 'بياناتك مرفقة. أعد التحليل من البداية، ثم تأكد أن كل رقم في النتائج يطابقها.',
+  tips: ['Check the sample size in the abstract, methods and tables is the same.', 'Report effect sizes with confidence intervals, not only p values.'],
+  tipsAr: ['تأكد أن حجم العينة واحد في الملخص والمنهجية والجداول.', 'اذكر حجم الأثر مع فترات الثقة، لا قيمة p وحدها.'],
+  tools: [tool('/analysis', 'Statistical analysis', 'التحليل الإحصائي'), tool('/data', 'Import & data entry', 'الاستيراد وإدخال البيانات')],
+};
+
 // The writing-the-paper stage, then the publishing stage, in that order.
 // LATER names them for a start that lists its steps.
 const TO_PAPER = [PAPER, MANUSCRIPT];
@@ -49,6 +59,7 @@ const TO_PUBLISH = [
   },
   {
     id: 'checks', stage: 'publish', en: 'Run the final checks', ar: 'أجرِ الفحوص النهائية',
+    mustVerify: true,
     say: 'Before you submit, check the references, the originality and the submission checklist.',
     sayAr: 'قبل الإرسال، افحص المراجع والأصالة وقائمة تحقق الإرسال.',
     tips: ['Match the reference style to the journal.', 'Follow the reporting guideline for your design.'],
@@ -149,6 +160,8 @@ export const PATHWAYS = [
     starts: [
       { id: 'draft', en: 'A manuscript or thesis draft', ar: 'مسودة ورقة أو رسالة', steps: ['references', 'claims', 'language', 'appraise', 'originality', ...LATER] },
       { id: 'data', en: 'Data I have collected', ar: 'بيانات جمعتها', steps: ['clean', 'reanalyse', 'pool', 'write', ...LATER] },
+      // A draft with its data: check and rerun the analysis first, then improve the draft with the new results.
+      { id: 'both', en: 'A draft and its data', ar: 'مسودة وبياناتها', steps: ['clean', 'reanalyse', 'references', 'claims', 'language', 'appraise', 'originality', ...LATER] },
       // Enhancing starts at the research stage now. Projects that began on a proposal keep their route.
       { id: 'proposal', en: 'A proposal', ar: 'مقترح', hidden: true, steps: ['evidence', 'strengthen', 'critique', 'checklist'] },
     ],
@@ -187,6 +200,7 @@ export const PATHWAYS = [
       },
       {
         id: 'references', stage: 'research', en: 'Verify every reference', ar: 'تحقق من كل مرجع',
+        mustVerify: true,
         say: 'First, check that every reference exists and says what you cite it for.',
         sayAr: 'أولًا، تأكد أن كل مرجع موجود ويقول ما تستشهد به.',
         tips: ['Paste the whole reference list at once.', 'Fix or remove anything marked not found.'],
@@ -265,8 +279,10 @@ export const PATHWAYS = [
       { id: 'choose', en: 'Choosing a journal', ar: 'أختار المجلة', step: 'journal' },
       { id: 'ready', en: 'Ready to submit', ar: 'جاهز للإرسال', step: 'checks' },
       { id: 'submitted', en: 'Already submitted', ar: 'أرسلته بالفعل', step: 'track' },
+      // The paper with its data: rerun the analysis and match the results to it before choosing a journal.
+      { id: 'data', en: 'My paper and its data', ar: 'ورقتي وبياناتها', steps: ['datacheck', 'manuscript', 'journal', 'checks', 'track', 'portfolio'] },
     ],
-    steps: [...TO_PAPER, ...TO_PUBLISH],
+    steps: [DATACHECK, ...TO_PAPER, ...TO_PUBLISH],
   },
 ];
 

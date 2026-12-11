@@ -5,10 +5,10 @@ import {
 } from 'lucide-react';
 import { Page, ErrorNote } from '../components/ui.jsx';
 import {
-  FIELD_TYPES, inferField, normalizeDataset, normalizeRecords, rowValues, slugify, summarize, toCsv,
+  FIELD_TYPES, normalizeDataset, rowValues, slugify, summarize, toCsv,
   toSpssSyntax, validateRecord,
 } from '../lib/datacollection.js';
-import { parseSav } from '../lib/spss.js';
+import { readDataFile } from '../lib/projectdata.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { getStore, useStore, uid } from '../lib/store.js';
 import { KoboDeidSection } from '../components/round2.jsx';
@@ -59,44 +59,11 @@ export default function Data() {
     if (!file) return;
     setBusy('import'); setError(''); setNote('');
     try {
-      const name = file.name.replace(/\.[^.]+$/, '');
-      if (/\.sav$/i.test(file.name)) {
-        const { variables, rows } = parseSav(await file.arrayBuffer());
-        const fields = variables.map((v) => {
-          const field = inferField(v.name, rows.map((r) => r[v.name]), v.valueLabels);
-          return { ...field, name: slugify(v.name), label: v.label || v.name, type: v.isDate ? 'date' : field.type };
-        });
-        const records = rows.map((row) => ({
-          id: uid(),
-          createdAt: Date.now(),
-          values: Object.fromEntries(variables.map((v, i) => {
-            const raw = row[v.name];
-            const labelled = v.valueLabels.find((l) => l.value === raw);
-            return [fields[i].name, labelled ? labelled.label : raw];
-          })),
-        }));
-        newDataset(name, fields, records);
-        setNote(`Imported ${records.length} records and ${fields.length} variables from SPSS, value labels kept as choices.`);
-      } else {
-        const XLSX = await import('xlsx');
-        const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-        const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(sheet, { defval: null });
-        if (!rows.length) throw new Error('No rows found in the first sheet.');
-        const headers = Object.keys(rows[0]);
-        const fields = headers.map((h) => inferField(h, rows.map((r) => r[h])));
-        const records = rows.map((row) => ({
-          id: uid(),
-          createdAt: Date.now(),
-          values: Object.fromEntries(headers.map((h, i) => {
-            let value = row[h];
-            if (value instanceof Date) value = value.toISOString().slice(0, 10);
-            return [fields[i].name, value];
-          })),
-        }));
-        newDataset(name, fields, records);
-        setNote(`Imported ${records.length} records and ${fields.length} columns from ${file.name}.`);
-      }
+      const created = await readDataFile(file);
+      newDataset(created.name, created.fields, created.records);
+      setNote(/\.sav$/i.test(file.name)
+        ? `Imported ${created.records.length} records and ${created.fields.length} variables from SPSS, value labels kept as choices.`
+        : `Imported ${created.records.length} records and ${created.fields.length} columns from ${file.name}.`);
     } catch (e) {
       setError(e.message || 'Import failed — check the file and try again.');
     }

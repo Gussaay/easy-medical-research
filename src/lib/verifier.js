@@ -376,38 +376,56 @@ export async function verifyReferenceList(text, onProgress) {
 }
 
 /** F2: deterministic citation-to-list audit. No model, offline. */
+/** Numbers inside one citation group's brackets: "1, 3-5" gives 1, 3, 4, 5. */
+export function groupNumbers(inner) {
+  const out = [];
+  for (const part of String(inner).split(',')) {
+    const range = part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    if (range && Number(range[2]) - Number(range[1]) < 30) {
+      for (let n = Number(range[1]); n <= Number(range[2]); n += 1) out.push(n);
+    } else if (/^\d+$/.test(part.trim())) {
+      out.push(Number(part.trim()));
+    }
+  }
+  return out;
+}
+
+/** Is the bracket at this place a count, like "n = (70)" or "(70)%", and not a citation? */
+export const isCount = (text, at, len) => /[=<>]\s*$|\bn\s*$/i.test(text.slice(Math.max(0, at - 6), at))
+  || /^\s?%/.test(text.slice(at + len, at + len + 2));
+
+export const BRACKET_CITE = /\[([\d,\s\-–]+)\]/g;
+export const PAREN_CITE = /\(([\d,\s\-–]{1,20})\)/g;
+
+/**
+ * Citation numbers in the order they appear: [1], [1,2], [1-3], and (1) or (1,2)
+ * when the text does not use square brackets. paren says which form was read.
+ */
+export function citedNumbers(draft, maxListed = 0) {
+  const collect = (pattern) => {
+    const out = [];
+    for (const match of String(draft).matchAll(pattern)) {
+      if (isCount(draft, match.index, match[0].length)) continue;
+      out.push(...groupNumbers(match[1]));
+    }
+    return out;
+  };
+  let order = collect(BRACKET_CITE);
+  let paren = false;
+  if (order.length < 3) {
+    const more = collect(PAREN_CITE).filter((n) => n >= 1 && (!maxListed || n <= maxListed));
+    if (more.length >= 3) { order = [...order, ...more]; paren = true; }
+  }
+  return { order, numeric: order.length > 0, paren };
+}
+
 export function citationAudit(draft, referenceText) {
   const entries = parseReferenceList(referenceText);
   const listedNumbers = entries.map((e) => e.number);
   const findings = [];
 
-  // Numeric citations: [1], [1,2], [1-3], and (1) or (1,2) when the text does not use square brackets.
   const maxListed = listedNumbers.length ? Math.max(...listedNumbers) : 0;
-  const collect = (pattern) => {
-    const out = [];
-    let match;
-    while ((match = pattern.exec(draft)) !== null) {
-      // "(70)" after "n =" or before "%" is a count, not a citation.
-      const before = draft.slice(Math.max(0, match.index - 6), match.index);
-      const after = draft.slice(match.index + match[0].length, match.index + match[0].length + 2);
-      if (/[=<>]\s*$|\bn\s*$/i.test(before) || /^\s?%/.test(after)) continue;
-      for (const part of match[1].split(',')) {
-        const range = part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
-        if (range && Number(range[2]) - Number(range[1]) < 30) {
-          for (let n = Number(range[1]); n <= Number(range[2]); n += 1) out.push(n);
-        } else if (/^\d+$/.test(part.trim())) {
-          out.push(Number(part.trim()));
-        }
-      }
-    }
-    return out;
-  };
-  let citedOrder = collect(/\[([\d,\s\-–]+)\]/g);
-  let numeric = citedOrder.length > 0;
-  if (citedOrder.length < 3) {
-    const paren = collect(/\(([\d,\s\-–]{1,20})\)/g).filter((n) => n >= 1 && (!maxListed || n <= maxListed));
-    if (paren.length >= 3) { citedOrder = [...citedOrder, ...paren]; numeric = true; }
-  }
+  const { order: citedOrder, numeric } = citedNumbers(draft, maxListed);
   const citedSet = new Set(citedOrder);
   const listedSet = new Set(listedNumbers);
 
