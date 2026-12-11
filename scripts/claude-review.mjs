@@ -61,6 +61,13 @@ async function update(name, change, since) {
   return call('PATCH', `https://firestore.googleapis.com/v1/${name}?${mask}${pre}`, { fields: Object.fromEntries(Object.entries(change).map(([k, v]) => [k, write(v)])) })
 }
 
+// A check that this account can write the queue (run by hand from the test branch).
+if (process.env.SELF_TEST === '1') {
+  const w = await call('PATCH', `${BASE}/claudeJobs/selftest`, { fields: { status: write('test') } })
+  const d = await call('DELETE', `${BASE}/claudeJobs/selftest`)
+  console.log(`Self test: write ${w.ok ? 'ok' : w.status}, delete ${d.ok ? 'ok' : d.status}, Claude token ${process.env.CLAUDE_CODE_OAUTH_TOKEN ? 'set' : 'not set'}`)
+}
+
 // 1. What is waiting.
 const q = await call('POST', `${BASE}:runQuery`, {
   structuredQuery: {
