@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import {
-  BellRing, BookMarked, BookOpenCheck, ChevronRight, FileSearch, Filter, GraduationCap,
+  Award, BellRing, BookMarked, BookOpenCheck, ChevronRight, FileSearch, Filter, GraduationCap,
   BarChart3, Database, FilePenLine, FileText, Library, Loader2, MessageCircleQuestion, Mic,
   Podcast, Quote, ScanSearch, Settings, ShieldCheck, Sparkles, Stethoscope, Users, Wand2,
 } from 'lucide-react';
