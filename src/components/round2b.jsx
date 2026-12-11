@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { FileUp, Loader2, Presentation } from 'lucide-react';
-import { AiText, CopyButton } from './ui.jsx';
+import { AiText, CopyButton, Info } from './ui.jsx';
 import { conferenceAbstract, extractStudy, hasKey, journalClubOutline } from '../lib/ai.js';
 import { fundingFinder, preprintStatus } from '../lib/sources.js';
 import { arabicReference } from '../lib/round2.js';
@@ -17,8 +17,7 @@ export function FundingPreprintSection() {
 
   return (
     <section className="card space-y-3">
-      <h3 className="font-extrabold">Funding & collaborators</h3>
-      <p className="muted text-sm">Who funds this topic, and who publishes on it (OpenAlex, CC0).</p>
+      <h3 className="flex items-center gap-1 font-extrabold">Funding & collaborators<Info title="Funding & collaborators">Who funds this topic, and who publishes on it (OpenAlex, CC0).</Info></h3>
       <div className="flex gap-2">
         <input className="input flex-1" placeholder="Topic" value={topic}
           onChange={(e) => setTopic(e.target.value)} />
@@ -78,11 +77,8 @@ export function ArabicReferenceSection() {
   const reference = fields.author && fields.title ? arabicReference(fields) : '';
   return (
     <section className="card space-y-3">
-      <h3 className="font-extrabold">Arabic reference (APA style)</h3>
-      <p className="muted text-sm">
-        Transliterated author and title, English translation in square brackets —
-        how APA wants Arabic sources cited.
-      </p>
+      <h3 className="flex items-center gap-1 font-extrabold">Arabic reference (APA style)<Info title="Arabic reference (APA style)">Transliterated author and title, English translation in square brackets —
+        how APA wants Arabic sources cited.</Info></h3>
       <input className="input" dir="rtl" placeholder="Author, in Arabic" value={fields.author} onChange={set('author')} />
       <div className="grid grid-cols-[90px_1fr] gap-2">
         <input className="input" placeholder="Year" value={fields.year} onChange={set('year')} />
@@ -228,11 +224,8 @@ export function PdfExtractionSection() {
 
   return (
     <section className="card space-y-3">
-      <h3 className="font-extrabold">Extract from PDF (page-linked quotes)</h3>
-      <p className="muted text-sm">
-        Sample sizes, arms, events and outcomes pulled from the PDF, each with
-        its quote and page number for you to confirm.
-      </p>
+      <h3 className="flex items-center gap-1 font-extrabold">Extract from PDF (page-linked quotes)<Info title="Extract from PDF (page-linked quotes)">Sample sizes, arms, events and outcomes pulled from the PDF, each with
+        its quote and page number for you to confirm.</Info></h3>
       <input ref={fileRef} type="file" accept="application/pdf" className="hidden"
         onChange={(e) => handle(e.target.files[0])} />
       <button className="btn-primary w-full" disabled={busy || !hasKey()}
@@ -249,14 +242,11 @@ export function PdfExtractionSection() {
 export function LivingReviewSection() {
   return (
     <section className="card space-y-2">
-      <h3 className="font-extrabold">Living review mode</h3>
-      <p className="muted text-sm leading-relaxed">
-        Watch a search in Literature — new records appear as Home alerts.
+      <h3 className="flex items-center gap-1 font-extrabold">Living review mode<Info title="Living review mode">Watch a search in Literature — new records appear as Home alerts.
         Load them here for ranked screening; when you include a new study,
         add it in Meta-analysis and compare the pooled result with the
         previous one (leave-one-out shows its influence). This keeps a
-        review or guideline evidence base current with little extra work.
-      </p>
+        review or guideline evidence base current with little extra work.</Info></h3>
     </section>
   );
 }

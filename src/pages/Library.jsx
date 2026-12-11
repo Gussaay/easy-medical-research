@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FolderPlus, ListTree, Loader2, MessagesSquare, Network, Search, ShieldAlert, Sparkles, Swords, Table2, Trash2, Upload } from 'lucide-react';
-import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote } from '../components/ui.jsx';
+import { FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Search, ShieldAlert, SlidersHorizontal, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
+import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
 import { getStore, useStore, uid } from '../lib/store.js';
 import { askLibrary, contradictions, evidenceTable, literatureReview, reviewOutline, verifyAgainstSources, hasKey } from '../lib/ai.js';
 import { checkRetractionsAndAccess, citationNetwork } from '../lib/sources.js';
@@ -126,313 +126,289 @@ export default function Library() {
     setBusy('');
   };
 
+  const filtered = activeProject !== 'all' || tagFilter;
+  const projectName = activeProject === 'all' ? 'All papers'
+    : activeProject === 'none' ? 'Unfiled' : (projects.find((p) => p.id === activeProject)?.name || 'Project');
+  const allTicked = visible.length > 0 && visible.every((p) => selected.has(p.id));
+  const tickAll = () => setSelected(allTicked ? new Set() : new Set(visible.map((p) => p.id)));
+  const [sheet, setSheet] = useState(''); // which pop-up is open: filter, actions, result, paper:<id>
+  const openPaper = sheet.startsWith('paper:') ? library.find((p) => p.id === sheet.slice(6)) : null;
+  const run = async (kind) => { setSheet('result'); await runAi(kind); };
+  const moveChosen = (projectId) => {
+    const ids = new Set(chosen.map((p) => p.id));
+    setLibrary(library.map((p) => (ids.has(p.id) ? { ...p, projectId: projectId || null } : p)));
+  };
+  const removeChosen = () => {
+    const ids = new Set(chosen.map((p) => p.id));
+    setLibrary(library.filter((p) => !ids.has(p.id)));
+    setSelected(new Set());
+    setSheet('');
+  };
+  const ACTIONS = [
+    { id: 'review', icon: Sparkles, title: 'Draft literature review', min: 2 },
+    { id: 'table', icon: Table2, title: 'Synthesis matrix', min: 2 },
+    { id: 'outline', icon: ListTree, title: 'Review outline', min: 2 },
+    { id: 'clash', icon: Swords, title: 'Find contradictions', min: 2 },
+  ];
+
   return (
-    <Page title="Library & review" subtitle="Your saved papers, organised into projects">
-      <div className="flex flex-wrap gap-2">
-        <button className={`chip ${activeProject === 'all' ? 'chip-on' : ''}`} onClick={() => setActiveProject('all')}>
-          All ({library.length})
+    <Page title="Library" subtitle={`Your saved papers. Tick papers to draft a review, a synthesis matrix or an outline from them. Drafts cite only the ticked papers, in ${styleName} style.`}>
+      <div className="flex gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Search your library</span>
+          <Search size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input className="input !ps-10" type="search" value={searchText}
+            onChange={(e) => { setSearchText(e.target.value); setSemanticIds(null); }}
+            placeholder="Search your papers" />
+        </label>
+        <button type="button" onClick={() => setSheet('filter')} aria-label="Filter"
+          className={`btn-soft relative shrink-0 px-3 ${filtered ? 'ring-2 ring-brand-700' : ''}`}>
+          <SlidersHorizontal size={18} />
         </button>
-        {projects.map((p) => (
-          <button key={p.id} className={`chip ${activeProject === p.id ? 'chip-on' : ''}`} onClick={() => setActiveProject(p.id)}>
-            {p.name} ({library.filter((x) => x.projectId === p.id).length})
-          </button>
-        ))}
-        <button className={`chip ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => setActiveProject('none')}>
-          Unfiled ({library.filter((x) => !x.projectId).length})
+        <button type="button" onClick={() => setSheet('more')} aria-label="More" className="btn-soft shrink-0 px-3">
+          <MoreHorizontal size={18} />
         </button>
       </div>
-
-      {allTags.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          <button className={`chip ${!tagFilter ? 'chip-on' : ''}`} onClick={() => setTagFilter('')}>All tags</button>
-          {allTags.map((t) => (
-            <button key={t} className={`chip ${tagFilter === t ? 'chip-on' : ''}`} onClick={() => setTagFilter(t)}>
-              #{t}
-            </button>
-          ))}
-        </div>
+      {searchText.trim() && library.length > 3 && (
+        <button className="chip" disabled={Boolean(busy)} onClick={semanticSearch}>
+          {busy === 'search' ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Search by meaning instead
+        </button>
       )}
 
-      <div className="card flex gap-2">
-        <input
-          className="input flex-1"
-          value={newProject}
-          onChange={(e) => setNewProject(e.target.value)}
-          placeholder="New project — e.g. Zinc in diarrhoea thesis"
-          onKeyDown={(e) => e.key === 'Enter' && addProject()}
-        />
-        <button className="btn-soft shrink-0 px-3" onClick={addProject} disabled={!newProject.trim()}>
-          <FolderPlus size={18} /> Add
-        </button>
-      </div>
-
-      {!library.length && (
+      {!library.length ? (
         <p className="card muted text-sm font-semibold">
           Nothing saved yet. Search in <Link to="/literature" className="font-extrabold text-brand-800 underline">Literature</Link> and tap Save on the papers that matter.
         </p>
+      ) : (
+        <div className="overflow-hidden rounded-[18px] border border-line bg-card">
+          <div className="flex min-h-[44px] items-center gap-3 border-b border-line bg-surface-wash px-3.5">
+            <input type="checkbox" className="h-5 w-5 accent-[#233A8C]" checked={allTicked} onChange={tickAll}
+              aria-label="Tick all shown papers" disabled={!visible.length} />
+            <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-600">
+              {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {visible.length}
+            </p>
+            {filtered && (
+              <button className="text-[13px] font-semibold text-brand-800" onClick={() => { setActiveProject('all'); setTagFilter(''); }}>Clear filter</button>
+            )}
+          </div>
+          {!visible.length && <p className="muted px-3.5 py-4 text-sm">No papers match.</p>}
+          <ul>
+            {visible.map((paper, i) => (
+              <li key={paper.id} className={`flex items-start gap-3 px-3.5 py-2.5 ${i ? 'border-t border-line' : ''} ${selected.has(paper.id) ? 'bg-brand-50/60' : ''}`}>
+                <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[#233A8C]" checked={selected.has(paper.id)}
+                  onChange={() => toggle(paper.id)} aria-label={`Tick ${paper.title}`} />
+                <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setSheet(`paper:${paper.id}`)}>
+                  <span className="line-clamp-2 text-[14px] font-semibold leading-5">
+                    {paper.retracted && <span className="me-1 rounded bg-red-100 px-1 text-[11px] font-bold text-red-700">Retracted</span>}
+                    {paper.title}
+                  </span>
+                  <span className="muted mt-0.5 block truncate text-[12px] leading-4">
+                    {[authorLine(paper), paper.year, paper.journal].filter(Boolean).join(' · ')}
+                  </span>
+                  {(paper.tags || []).length > 0 && (
+                    <span className="mt-0.5 block truncate text-[11px] font-semibold text-brand-700">{paper.tags.map((t) => `#${t}`).join(' ')}</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
-      {visible.length > 0 && (
-        <section className="card space-y-3">
-          <p className="eyebrow">Build from selected papers ({chosen.length} chosen)</p>
-          {!hasKey() && <NeedKeyNote />}
-          <input
-            className="input"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            placeholder="Review topic — e.g. zinc supplementation in childhood diarrhoea"
-          />
+      {chosen.length > 0 && (
+        <div className="sticky bottom-[88px] z-20 flex items-center gap-2 rounded-full border border-line bg-paper/95 p-1.5 ps-4 shadow-card backdrop-blur">
+          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{chosen.length} ticked</p>
+          <button className="btn-ghost min-h-[40px] px-3 text-sm" onClick={() => setSelected(new Set())}>Clear</button>
+          <button className="btn-primary min-h-[40px] px-4 text-sm" onClick={() => setSheet('actions')}>Use them</button>
+        </div>
+      )}
+
+      <Sheet open={sheet === 'filter'} onClose={() => setSheet('')} title="Show">
+        <p className="eyebrow">Project</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={`chip ${activeProject === 'all' ? 'chip-on' : ''}`} onClick={() => setActiveProject('all')}>All ({library.length})</button>
+          {projects.map((p) => (
+            <button key={p.id} className={`chip ${activeProject === p.id ? 'chip-on' : ''}`} onClick={() => setActiveProject(p.id)}>
+              {p.name} ({library.filter((x) => x.projectId === p.id).length})
+            </button>
+          ))}
+          <button className={`chip ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => setActiveProject('none')}>
+            Unfiled ({library.filter((x) => !x.projectId).length})
+          </button>
+        </div>
+        {allTags.length > 0 && (<>
+          <p className="eyebrow">Tag</p>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-primary px-4" disabled={chosen.length < 2 || Boolean(busy)} onClick={() => runAi('review')}>
-              {busy === 'review' ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
-              Draft literature review
+            <button className={`chip ${!tagFilter ? 'chip-on' : ''}`} onClick={() => setTagFilter('')}>All tags</button>
+            {allTags.map((t) => (
+              <button key={t} className={`chip ${tagFilter === t ? 'chip-on' : ''}`} onClick={() => setTagFilter(t)}>#{t}</button>
+            ))}
+          </div>
+        </>)}
+        <p className="eyebrow">New folder</p>
+        <div className="flex gap-2">
+          <input className="input flex-1" value={newProject} onChange={(e) => setNewProject(e.target.value)}
+            placeholder="Folder name" onKeyDown={(e) => e.key === 'Enter' && addProject()} />
+          <button className="btn-soft shrink-0 px-3" onClick={addProject} disabled={!newProject.trim()}><FolderPlus size={18} /> Add</button>
+        </div>
+        <button className="btn-primary w-full" onClick={() => setSheet('')}>Show {visible.length} papers</button>
+      </Sheet>
+
+      <Sheet open={sheet === 'actions'} onClose={() => setSheet('')} title={`${chosen.length} ticked papers`}
+        info={`Drafts and tables cite only the ticked papers, in ${styleName} style. You can change the style in Settings.`}>
+        {!hasKey() && <NeedKeyNote />}
+        <input className="input" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Review topic (optional)" />
+        <div className="overflow-hidden rounded-[18px] border border-line bg-card">
+          {ACTIONS.map(({ id, icon: Icon, title, min }, i) => (
+            <button key={id} type="button" disabled={chosen.length < min || Boolean(busy)} onClick={() => run(id)}
+              className={`flex min-h-[52px] w-full items-center gap-3 px-3.5 text-start hover:bg-surface-wash disabled:opacity-50 ${i ? 'border-t border-line' : ''}`}>
+              <Icon size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
+              <span className="flex-1 text-[15px] font-semibold">{title}</span>
+              {chosen.length < min && <span className="muted text-[12px]">Tick {min}+</span>}
             </button>
-            <button className="btn-soft px-4" disabled={chosen.length < 2 || Boolean(busy)} onClick={() => runAi('table')}>
-              {busy === 'table' ? <Loader2 size={18} className="animate-spin" /> : <Table2 size={18} />}
-              Synthesis matrix
+          ))}
+          <button type="button" disabled={Boolean(busy)} className="flex min-h-[52px] w-full items-center gap-3 border-t border-line px-3.5 text-start hover:bg-surface-wash disabled:opacity-50"
+            onClick={async () => {
+              setSheet('result'); setBusy('network'); setError(''); setNetwork(null); setOutput(''); setOutputTitle('Papers missing from your set');
+              try { setNetwork(await citationNetwork(chosen)); } catch (e) { setError(e.message); }
+              setBusy('');
+            }}>
+            <Network size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
+            <span className="flex-1 text-[15px] font-semibold">Citation network</span>
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <input className="input flex-1" value={question} onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Ask these papers a question" onKeyDown={(e) => e.key === 'Enter' && question.trim() && run('ask')} />
+          <button className="btn-soft shrink-0 px-3" disabled={!question.trim() || Boolean(busy)} onClick={() => run('ask')}><MessagesSquare size={18} /> Ask</button>
+        </div>
+        <p className="eyebrow">Organise</p>
+        <div className="flex gap-2">
+          <select className="input min-w-0 flex-1" defaultValue="" onChange={(e) => { if (e.target.value !== '') { moveChosen(e.target.value === 'none' ? null : e.target.value); e.target.value = ''; } }} aria-label="Move to folder">
+            <option value="" disabled>Move to folder…</option>
+            <option value="none">Unfiled</option>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <CopyButton text={chosen.map(bibtex).join('\n\n')} label="BibTeX" />
+        </div>
+        <button className="btn-ghost w-full text-red-600" onClick={removeChosen}><Trash2 size={16} /> Remove {chosen.length} from library</button>
+      </Sheet>
+
+      <Sheet open={sheet === 'result'} onClose={() => setSheet('')} title={outputTitle || 'Result'}>
+        {busy && <p className="flex items-center gap-2 text-sm font-semibold text-brand-800"><Loader2 size={16} className="animate-spin" /> Working…</p>}
+        <ErrorNote error={error} />
+        {output && (
+          <div className="rounded-2xl bg-brand-50 p-3.5">
+            <AiText text={output} />
+            <div className="mt-2 flex flex-wrap gap-2">
+              <CopyButton text={output} label="Copy" />
+              <ListenButton text={output} label="Listen" />
+            </div>
+          </div>
+        )}
+        {network && !network.length && <p className="muted text-sm font-semibold">No connected papers found. Your set may already cover its neighbourhood.</p>}
+        {network && network.map(({ paper: np, links }) => (
+          <div key={np.id} className="space-y-1">
+            <p className="px-1 text-[13px] font-extrabold text-brand-800">Linked to {links} of your paper{links === 1 ? '' : 's'}</p>
+            <PaperCard paper={np} saved={library.some((p) => p.id === np.id)} hideRelated />
+          </div>
+        ))}
+      </Sheet>
+
+      <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title="Library tools">
+        <FeatureList>
+          <Feature icon={Upload} title="Import from Zotero">
+            <ZoteroImport library={library}
+              projectId={activeProject !== 'all' && activeProject !== 'none' ? activeProject : null}
+              onImport={(papers) => setLibrary([...papers, ...(getStore('library') || [])])} />
+          </Feature>
+          <Feature icon={FileUp} title="Import a file, export BibTeX"
+            info="In Zotero or Mendeley, export a collection as BibTeX or RIS and paste the file's text here. Papers go into the folder you are viewing.">
+            <textarea className="input min-h-[110px] text-sm leading-relaxed" value={importText}
+              onChange={(e) => setImportText(e.target.value)} placeholder="@article{...}  or  TY  - JOUR ..." />
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary px-4" disabled={!importText.trim()} onClick={() => {
+                const papers = parseImport(importText);
+                if (!papers.length) { setImportNote('Nothing recognised. Paste a BibTeX or RIS export.'); return; }
+                const projectId = activeProject !== 'all' && activeProject !== 'none' ? activeProject : null;
+                setLibrary([...papers.map((x) => ({ ...x, projectId, savedAt: Date.now() })), ...library]);
+                setImportText('');
+                setImportNote(`Imported ${papers.length} paper${papers.length === 1 ? '' : 's'}.`);
+              }}>Import papers</button>
+              {visible.length > 0 && <CopyButton text={visible.map(bibtex).join('\n\n')} label="Copy shown as BibTeX" />}
+            </div>
+            {importNote && <p className="text-sm font-semibold text-brand-800">{importNote}</p>}
+          </Feature>
+          <Feature icon={ShieldAlert} title="Check retractions and references"
+            info="Checks the papers shown against OpenAlex: flags retracted papers, adds free legal PDFs where they exist, and lists any DOI that could not be found.">
+            <button className="btn-primary w-full" disabled={!visible.some((p) => p.doi) || Boolean(busy)} onClick={async () => {
+              setBusy('retract'); setError('');
+              const withDoi = visible.filter((p) => p.doi);
+              const found = await checkRetractionsAndAccess(withDoi);
+              setLibrary(library.map((p) => {
+                const hit = p.doi && found.get(p.doi.toLowerCase());
+                return hit ? { ...p, retracted: hit.retracted, oaPdf: hit.oaPdf } : p;
+              }));
+              const bad = [...found.values()].filter((x) => x.retracted).length;
+              const missing = withDoi.filter((p) => !found.has(p.doi.toLowerCase()));
+              setImportNote([
+                bad ? `${bad} retracted paper${bad === 1 ? '' : 's'} found and marked. Do not cite them.` : 'No retracted papers among those shown.',
+                missing.length ? `${missing.length} DOI(s) could not be found; check them by hand: ${missing.map((p) => p.doi).join(', ')}` : `All ${withDoi.length} DOIs found.`,
+              ].join(' '));
+              setBusy('');
+            }}>
+              {busy === 'retract' ? <Loader2 size={16} className="animate-spin" /> : <ShieldAlert size={16} />} Check {visible.filter((p) => p.doi).length} papers
             </button>
-            <button className="btn-soft px-4" disabled={chosen.length < 2 || Boolean(busy)} onClick={() => runAi('outline')}>
-              {busy === 'outline' ? <Loader2 size={18} className="animate-spin" /> : <ListTree size={18} />}
-              Review outline
-            </button>
-            <button className="btn-soft px-4" disabled={chosen.length < 2 || Boolean(busy)} onClick={() => runAi('clash')}>
-              {busy === 'clash' ? <Loader2 size={18} className="animate-spin" /> : <Swords size={18} />}
-              Find contradictions
-            </button>
-            <button
-              className="btn-soft px-4"
-              disabled={chosen.length < 1 || Boolean(busy)}
-              onClick={async () => {
-                setBusy('network'); setError(''); setNetwork(null);
-                try { setNetwork(await citationNetwork(chosen)); }
-                catch (e) { setError(e.message); }
-                setBusy('');
-              }}
-            >
-              {busy === 'network' ? <Loader2 size={18} className="animate-spin" /> : <Network size={18} />}
-              Citation network
-            </button>
-            <button
-              className="btn-soft px-4"
-              disabled={!visible.some((p) => p.doi) || Boolean(busy)}
-              onClick={async () => {
-                setBusy('retract'); setError('');
-                const found = await checkRetractionsAndAccess(visible);
-                setLibrary(library.map((p) => {
-                  const hit = p.doi && found.get(p.doi.toLowerCase());
-                  return hit ? { ...p, retracted: hit.retracted, oaPdf: hit.oaPdf } : p;
-                }));
-                const bad = [...found.values()].filter((x) => x.retracted).length;
-                setOutputTitle('Retraction check');
-                setOutput(bad
-                  ? `⚠ ${bad} retracted paper${bad === 1 ? '' : 's'} found among those shown — flagged in red below. Do not cite.`
-                  : 'No retracted papers among those shown (checked against OpenAlex). Free legal PDFs, where they exist, now appear on each paper.');
-                setBusy('');
-              }}
-            >
-              {busy === 'retract' ? <Loader2 size={18} className="animate-spin" /> : <ShieldAlert size={18} />}
-              Check retractions
-            </button>
-            <button
-              className="btn-soft px-4"
-              disabled={!visible.some((p) => p.doi) || Boolean(busy)}
-              onClick={async () => {
-                setBusy('verify'); setError('');
-                const withDoi = visible.filter((p) => p.doi);
-                const found = await checkRetractionsAndAccess(withDoi);
-                const missing = withDoi.filter((p) => !found.has(p.doi.toLowerCase()));
-                setOutputTitle('Reference existence check');
-                setOutput(missing.length
-                  ? `⚠ ${missing.length} reference(s) could not be verified against OpenAlex — check these DOIs by hand before citing: ${missing.map((p) => p.doi).join(', ')}`
-                  : `✓ All ${withDoi.length} DOI references verified as real publications.`);
-                setBusy('');
-              }}
-            >
-              {busy === 'verify' ? <Loader2 size={18} className="animate-spin" /> : <ShieldAlert size={18} />}
-              Verify references exist
-            </button>
-            <button
-              className="btn-soft px-4"
-              onClick={async () => {
+            {importNote && <p className="text-sm font-semibold text-brand-800">{importNote}</p>}
+          </Feature>
+          <Feature icon={HardDrive} title="Back up or restore"
+            info="Keeps a copy of your library on this device that survives clearing browser data and works offline.">
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-soft" onClick={async () => {
                 await backupLibrary(library);
-                setOutputTitle('Offline backup');
-                setOutput(`Library backed up on this device (${library.length} papers). It survives browser-data clearing and works offline.`);
-              }}
-            >
-              Back up library offline
-            </button>
-            <button
-              className="btn-soft px-4"
-              onClick={async () => {
+                setImportNote(`Backed up ${library.length} papers on this device.`);
+              }}>Back up now</button>
+              <button className="btn-soft" onClick={async () => {
                 const backup = await restoreLibrary();
-                if (!backup?.library?.length) {
-                  setOutputTitle('Offline backup');
-                  setOutput('No offline backup found on this device yet.');
-                  return;
-                }
+                if (!backup?.library?.length) { setImportNote('No backup found on this device yet.'); return; }
                 const known = new Set(library.map((p) => p.id));
                 const restored = backup.library.filter((p) => !known.has(p.id));
                 setLibrary([...restored, ...library]);
-                setOutputTitle('Offline backup');
-                setOutput(`Restored ${restored.length} paper(s) from the offline backup of ${new Date(backup.savedAt).toLocaleDateString()}.`);
-              }}
-            >
-              Restore from backup
-            </button>
-          </div>
-          {network && (
-            <div className="space-y-3 rounded-2xl bg-brand-50/60 p-3">
-              <p className="eyebrow">Missing from your set — ranked by links to your papers</p>
-              {!network.length && <p className="muted text-sm font-semibold">No connected papers traced — your set may already cover its neighbourhood.</p>}
-              {network.map(({ paper: np, links }) => (
-                <div key={np.id} className="space-y-1">
-                  <p className="px-1 text-[13px] font-extrabold text-brand-800">Connects to {links} of your paper{links === 1 ? '' : 's'}</p>
-                  <PaperCard paper={np} saved={library.some((p) => p.id === np.id)} hideRelated />
-                </div>
-              ))}
+                setImportNote(`Restored ${restored.length} paper(s) from the backup of ${new Date(backup.savedAt).toLocaleDateString()}.`);
+              }}>Restore</button>
             </div>
-          )}
-          <div className="flex gap-2">
-            <input
-              className="input flex-1"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask your sources — e.g. Where do the findings disagree?"
-              onKeyDown={(e) => e.key === 'Enter' && question.trim() && runAi('ask')}
-            />
-            <button className="btn-soft shrink-0 px-4" disabled={!question.trim() || Boolean(busy)} onClick={() => runAi('ask')}>
-              {busy === 'ask' ? <Loader2 size={18} className="animate-spin" /> : <MessagesSquare size={18} />}
-              Ask
-            </button>
-          </div>
-          <p className="muted text-[13px]">
-            Answers come only from {chosen.length ? 'the ticked papers' : 'the papers shown'}, each claim cited (Author, Year) so you can verify it — the NotebookLM discipline, on your own library.
-          </p>
-          <p className="muted text-[13px]">
-            Tick papers below first. Drafts cite only the papers you selected, in {styleName} style — change it in Settings.
-          </p>
-          <ErrorNote error={error} />
-          {output && (
-            <div className="rounded-2xl bg-brand-50 p-3.5">
-              <p className="eyebrow mb-1.5">{outputTitle}</p>
-              <AiText text={output} />
-              <div className="mt-2 flex flex-wrap gap-2">
-                <CopyButton text={output} label="Copy" />
-                <ListenButton text={output} label="Listen" />
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+            {importNote && <p className="text-sm font-semibold text-brand-800">{importNote}</p>}
+          </Feature>
+          <Feature icon={Users} title="Journal club">
+            <JournalClubSection />
+          </Feature>
+        </FeatureList>
+      </Sheet>
 
-      {library.length > 3 && (
-        <div className="card flex gap-2">
-          <input
-            className="input flex-1"
-            value={searchText}
-            onChange={(e) => { setSearchText(e.target.value); setSemanticIds(null); }}
-            placeholder="Search your library — keywords filter instantly"
-          />
-          <button className="btn-soft shrink-0 px-3" disabled={!searchText.trim() || Boolean(busy)} onClick={semanticSearch}>
-            {busy === 'search' ? <Loader2 size={17} className="animate-spin" /> : <Search size={17} />}
-            By meaning
-          </button>
-        </div>
-      )}
-
-      <ZoteroImport
-        library={library}
-        projectId={activeProject !== 'all' && activeProject !== 'none' ? activeProject : null}
-        onImport={(papers) => setLibrary([...papers, ...(getStore('library') || [])])}
-      />
-
-      <details className="card">
-        <summary className="flex cursor-pointer items-center gap-2 text-[15px] font-extrabold">
-          <Upload size={18} className="text-brand-700" /> Import a file (Zotero, Mendeley) · Export BibTeX
-        </summary>
-        <p className="muted mt-2 text-sm leading-relaxed">
-          In Zotero: select a collection → right-click → Export Collection → BibTeX or RIS.
-          Paste the file's text here; papers land in the project you are viewing.
-          Organise projects by review theme, not by author.
-        </p>
-        <textarea
-          className="input mt-3 min-h-[110px] text-sm leading-relaxed"
-          value={importText}
-          onChange={(e) => setImportText(e.target.value)}
-          placeholder="@article{...}  or  TY  - JOUR ..."
-        />
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          <button
-            className="btn-primary px-4"
-            disabled={!importText.trim()}
-            onClick={() => {
-              const papers = parseImport(importText);
-              if (!papers.length) { setImportNote('Nothing recognised — paste a BibTeX or RIS export.'); return; }
-              const projectId = activeProject !== 'all' && activeProject !== 'none' ? activeProject : null;
-              setLibrary([...papers.map((p) => ({ ...p, projectId, savedAt: Date.now() })), ...library]);
-              setImportText('');
-              setImportNote(`Imported ${papers.length} paper${papers.length === 1 ? '' : 's'}.`);
-            }}
-          >
-            Import papers
-          </button>
-          {visible.length > 0 && (
-            <CopyButton text={visible.map(bibtex).join('\n\n')} label="Copy shown papers as BibTeX" />
-          )}
-        </div>
-        {importNote && <p className="mt-2 text-sm font-semibold text-brand-800">{importNote}</p>}
-      </details>
-
-      {visible.map((paper) => (
-        <div key={paper.id} className="space-y-2">
-          <label className="flex cursor-pointer items-center gap-2 px-1 text-sm font-bold text-slate-600">
-            <input
-              type="checkbox"
-              className="h-5 w-5 accent-[#233A8C]"
-              checked={selected.has(paper.id)}
-              onChange={() => toggle(paper.id)}
-            />
-            Use in review / table
-          </label>
-          <PaperCard paper={paper} saved>
-            <select
-              className="input min-h-[40px] w-auto px-2 text-sm"
-              value={paper.projectId || ''}
-              onChange={(e) => setLibrary(library.map((p) => (p.id === paper.id ? { ...p, projectId: e.target.value || null } : p)))}
-              aria-label="Project"
-            >
-              <option value="">Unfiled</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <button
-              className="btn-ghost min-h-[40px] px-3 text-sm text-red-600"
-              onClick={() => setLibrary(library.filter((p) => p.id !== paper.id))}
-            >
-              <Trash2 size={16} /> Remove
-            </button>
-          </PaperCard>
-          <details className="card !p-3.5">
-            <summary className="cursor-pointer text-sm font-extrabold text-slate-600">
-              Tags & note{(paper.tags || []).length ? ` — ${(paper.tags || []).map((t) => `#${t}`).join(' ')}` : ''}
-            </summary>
-            <input
-              className="input mt-2.5 text-sm"
-              defaultValue={(paper.tags || []).join(', ')}
-              placeholder="Tags, comma-separated — e.g. RCT, under-five, Sudan"
-              onBlur={(e) => setLibrary(library.map((p) => (p.id === paper.id
-                ? { ...p, tags: e.target.value.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean) }
-                : p)))}
-            />
-            <textarea
-              className="input mt-2.5 min-h-[70px] text-sm leading-relaxed"
-              defaultValue={paper.note || ''}
-              placeholder="Your note — why this paper matters, what to check in the full text…"
-              onBlur={(e) => setLibrary(library.map((p) => (p.id === paper.id ? { ...p, note: e.target.value } : p)))}
-            />
-          </details>
-        </div>
-      ))}
-          <JournalClubSection />
+      <Sheet open={Boolean(openPaper)} onClose={() => setSheet('')} title="Paper">
+        {openPaper && (
+          <>
+            <PaperCard key={openPaper.id} paper={openPaper} saved>
+              <select className="input min-h-[40px] w-auto px-2 text-sm" value={openPaper.projectId || ''} aria-label="Folder"
+                onChange={(e) => setLibrary(library.map((p) => (p.id === openPaper.id ? { ...p, projectId: e.target.value || null } : p)))}>
+                <option value="">Unfiled</option>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <button className="btn-ghost min-h-[40px] px-3 text-sm text-red-600"
+                onClick={() => { setLibrary(library.filter((p) => p.id !== openPaper.id)); setSheet(''); }}>
+                <Trash2 size={16} /> Remove
+              </button>
+            </PaperCard>
+            <input key={`t${openPaper.id}`} className="input text-sm" defaultValue={(openPaper.tags || []).join(', ')}
+              placeholder="Tags, comma-separated, e.g. RCT, under-five, Sudan"
+              onBlur={(e) => setLibrary(library.map((p) => (p.id === openPaper.id
+                ? { ...p, tags: e.target.value.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean) } : p)))} />
+            <textarea key={`n${openPaper.id}`} className="input min-h-[70px] text-sm leading-relaxed" defaultValue={openPaper.note || ''}
+              placeholder="Your note on this paper"
+              onBlur={(e) => setLibrary(library.map((p) => (p.id === openPaper.id ? { ...p, note: e.target.value } : p)))} />
+          </>
+        )}
+      </Sheet>
     </Page>
   );
 }
@@ -486,14 +462,14 @@ function ZoteroImport({ library, projectId, onImport }) {
   };
 
   return (
-    <details className="card">
-      <summary className="flex cursor-pointer items-center gap-2 text-[15px] font-extrabold">
-        <Upload size={18} className="text-brand-700" /> Import from your Zotero library
-      </summary>
-      <p className="muted mt-2 text-sm leading-relaxed">
-        Brings in papers with their tags, notes and collections. Make a read-only key at
-        zotero.org: Settings, then Security, then Create new private key, with only
-        "Allow library access" ticked. The key stays on this device. Nothing is changed in Zotero.
+    <div className="space-y-3">
+      <p className="flex items-center gap-1 text-sm font-semibold">
+        Connect with a read-only Zotero key
+        <Info title="Zotero key">
+          Brings in papers with their tags, notes and collections. Make a read-only key at zotero.org:
+          Settings, then Security, then Create new private key, with only "Allow library access" ticked.
+          The key stays on this device. Nothing is changed in Zotero.
+        </Info>
       </p>
       {!account ? (
         <div className="mt-3 flex gap-2">
@@ -525,6 +501,6 @@ function ZoteroImport({ library, projectId, onImport }) {
         </div>
       )}
       {note && <p className="mt-2 text-sm font-semibold text-brand-800">{note}</p>}
-    </details>
+    </div>
   );
 }

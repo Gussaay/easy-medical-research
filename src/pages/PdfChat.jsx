@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FileUp, Loader2, MessageCircleQuestion } from 'lucide-react';
-import { Page, AiText, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
+import { Page, AiText, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import { askPdf, hasKey } from '../lib/ai.js';
 
 // Chat with an uploaded PDF: text extracted on-device (pdf.js,
@@ -91,8 +91,7 @@ export default function PdfChat() {
         </p>
       </section>
       <section className="card space-y-3">
-        <h2 className="text-lg font-extrabold">Explain it in Arabic</h2>
-        <p className="muted text-sm">Paste a sentence, paragraph or table from any paper and get a plain explanation in Arabic.</p>
+        <h2 className="flex items-center gap-1 text-lg font-extrabold">Explain it in Arabic<Info title="Explain it in Arabic">Paste a sentence, paragraph or table from any paper and get a plain explanation in Arabic.</Info></h2>
         <textarea className="input min-h-24" value={explainText}
           placeholder="Paste a sentence, paragraph or table from the paper…"
           onChange={(e) => setExplainText(e.target.value)} />

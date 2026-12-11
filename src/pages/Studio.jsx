@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, FileSearch, Loader2, ShieldCheck, Wand2 } from 'lucide-react';
-import { Page, CopyButton, AiText, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
+import { Page, CopyButton, AiText, ErrorNote, NeedKeyNote, Info, Feature, FeatureList } from '../components/ui.jsx';
 import { similarity, distinctivePhrases } from '../lib/originality.js';
 import { similarityReport, reportToText } from '../lib/similarityReport.js';
 import { downloadDocx } from '../lib/docx.js';
@@ -60,18 +60,10 @@ function Voice() {
 
   return (
     <div className="space-y-4">
-      <p className="card muted text-sm leading-relaxed">
-        Your ideas, your citations, natural English. The editor keeps every fact and reference,
-        varies the sentence rhythm, and strips the stock phrases that make writing read machine-made.
-      </p>
-      {!hasKey() && <NeedKeyNote />}
       <div className="card space-y-3">
-        <h3 className="font-extrabold">My voice — style profile</h3>
-        <p className="muted text-sm leading-relaxed">
-          Paste two or three things you wrote yourself. The app learns your rhythm and
+        <h3 className="flex items-center gap-1 font-extrabold">My voice — style profile<Info title="My voice — style profile">Paste two or three things you wrote yourself. The app learns your rhythm and
           vocabulary, then edits new text to sound like you — with a change list you
-          accept or reject.
-        </p>
+          accept or reject.</Info></h3>
         <textarea
           className="input min-h-[110px]"
           value={samples}
@@ -175,11 +167,6 @@ function Analysis() {
 
   return (
     <div className="space-y-4">
-      <p className="card muted text-sm leading-relaxed">
-        Paste an abstract or a section and get a structured critical appraisal: PICO, bias risks,
-        validity verdict, and applicability to a paediatric clinic in Egypt or Sudan.
-      </p>
-      {!hasKey() && <NeedKeyNote />}
       <div className="card space-y-3">
         {library.some((p) => p.abstract) && (
           <select
@@ -274,12 +261,6 @@ function Originality() {
 
   return (
     <div className="space-y-4">
-      <p className="card muted text-sm leading-relaxed">
-        An honest self-check before submission. It measures word-for-word overlap against your saved
-        library and any source you paste, shows the exact passages, and gives you one-tap quoted
-        searches for the open web. It is not Turnitin — no app without its corpus can be — but it
-        catches what you can fix.
-      </p>
       <div className="card space-y-3">
         <label className="label" htmlFor="draft">Your draft</label>
         <textarea
@@ -311,10 +292,8 @@ function Originality() {
             </div>
             <div>
               <h3 className="text-lg font-extrabold">Similarity screen report</h3>
-              <p className="muted text-sm">
-                {report.matchedWords} of {report.totalWords} words match your sources.
-                Every point of this percentage is expandable below.
-              </p>
+              <p className="muted text-sm">{report.matchedWords} of {report.totalWords} words match your sources.
+                Every point of this percentage is expandable below.</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -399,8 +378,7 @@ function Originality() {
 
       {phrases.length > 0 && (
         <section className="card space-y-2">
-          <h3 className="font-extrabold">Check the open web</h3>
-          <p className="muted text-sm">Your most distinctive phrases, as exact-match searches. If a phrase finds its source, paraphrase and cite it.</p>
+          <h3 className="flex items-center gap-1 font-extrabold">Check the open web<Info title="Check the open web">Your most distinctive phrases, as exact-match searches. If a phrase finds its source, paraphrase and cite it.</Info></h3>
           {phrases.map(({ phrase, scholar, web }) => (
             <div key={phrase} className="flex items-center gap-2 rounded-2xl bg-slate-50 p-3">
               <p className="flex-1 text-sm font-semibold">“{phrase}”</p>
@@ -417,11 +395,8 @@ function Originality() {
 
       {patchFlags.length > 0 && (
         <section className="card space-y-2">
-          <h3 className="font-extrabold text-amber-700">Patchwriting alerts</h3>
-          <p className="muted text-sm">
-            Sentences sharing long word-runs with your sources — paraphrase properly
-            in your own structure and cite, don't just swap words.
-          </p>
+          <h3 className="flex items-center gap-1 font-extrabold text-amber-700">Patchwriting alerts<Info title="Patchwriting alerts">Sentences sharing long word-runs with your sources — paraphrase properly
+            in your own structure and cite, don't just swap words.</Info></h3>
           {patchFlags.map((flag) => (
             <p key={flag.sentence} className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
               {flag.sharedWords} shared words: “{flag.sentence}”
@@ -432,12 +407,9 @@ function Originality() {
 
       {draft.trim().length > 200 && library.some((p) => p.abstract) && (
         <section className="card space-y-3">
-          <h3 className="font-extrabold">Meaning-level check</h3>
-          <p className="muted text-sm leading-relaxed">
-            Word matching misses reworded copying. This compares the <b>meaning</b> of each draft
+          <h3 className="flex items-center gap-1 font-extrabold">Meaning-level check<Info title="Meaning-level check">Word matching misses reworded copying. This compares the <b>meaning</b> of each draft
             sentence against your library's abstracts and flags near-identical meaning — the
-            paraphrase that still needs a citation. Needs your Gemini key.
-          </p>
+            paraphrase that still needs a citation. Needs your Gemini key.</Info></h3>
           <button
             className="btn-soft w-full"
             disabled={semanticBusy}
@@ -467,7 +439,6 @@ function Originality() {
 
       {allPassages.length > 0 && (
         <section className="card space-y-3">
-          {!hasKey() && <NeedKeyNote />}
           <button className="btn-primary w-full" disabled={busy} onClick={runAdvice}>
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Wand2 size={18} />}
             Help me paraphrase the matched passages
@@ -480,25 +451,28 @@ function Originality() {
   );
 }
 
+const TOOL_INFO = {
+  voice: 'Your ideas, your citations, natural English. The editor keeps every fact and reference, varies the sentence rhythm, and removes the stock phrases that make writing read machine-made.',
+  analysis: 'Paste an abstract or a section and get a structured critical appraisal: PICO, bias risks, a validity verdict, and how it applies to a paediatric clinic in Egypt or Sudan.',
+  originality: 'A self-check before submission. It measures word-for-word overlap against your saved library and any source you paste, shows the exact passages, and gives you quoted searches for the open web. It is not Turnitin, but it catches what you can fix.',
+};
+const TOOL_TITLE = { voice: 'Human voice editor', analysis: 'Critical appraisal', originality: 'Originality check' };
+
 export default function Studio() {
-  const [params, setParams] = useSearchParams();
-  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'voice';
+  const [params] = useSearchParams();
+  const asked = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : '';
   return (
-    <Page title="Writing studio" subtitle="Voice, analysis and originality">
-      <div className="flex gap-2">
-        {TABS.map(({ id, name, icon: Icon }) => (
-          <button
-            key={id}
-            className={`chip ${tab === id ? 'chip-on' : ''}`}
-            onClick={() => setParams({ tab: id })}
-          >
-            <Icon size={16} /> {name}
-          </button>
+    <Page title="Writing studio" subtitle="Tools that edit your writing in your own voice, appraise a paper, and check originality before you submit.">
+      {!hasKey() && <NeedKeyNote />}
+      <FeatureList>
+        {TABS.map(({ id, icon }) => (
+          <Feature key={id} icon={icon} title={TOOL_TITLE[id]} info={TOOL_INFO[id]} defaultOpen={asked === id}>
+            {id === 'voice' && <Voice />}
+            {id === 'analysis' && <Analysis />}
+            {id === 'originality' && <Originality />}
+          </Feature>
         ))}
-      </div>
-      {tab === 'voice' && <Voice />}
-      {tab === 'analysis' && <Analysis />}
-      {tab === 'originality' && <Originality />}
+      </FeatureList>
     </Page>
   );
 }

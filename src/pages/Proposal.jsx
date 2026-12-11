@@ -4,7 +4,7 @@ import {
   Calculator, ClipboardCheck, FileText, Loader2, Play, Plus, Rocket,
   Save, Sparkles, Trash2,
 } from 'lucide-react';
-import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
+import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
   TEMPLATES, DEFAULT_PHASES, assembleDocument, buildTimeline, detectSections,
   sampleSizePrevalence, sampleSizeTwoMeans, sampleSizeTwoProportions, wordCount,
@@ -226,12 +226,9 @@ export default function Proposal() {
 
       {mode === 'enhance' && (
         <section className="card space-y-3">
-          <h2 className="text-lg font-extrabold">Enhance an existing proposal</h2>
-          <p className="muted text-sm leading-relaxed">
-            Paste it. First see which sections a reviewer expects are present or missing, then get
+          <h2 className="flex items-center gap-1 text-lg font-extrabold">Enhance an existing proposal<Info title="Enhance an existing proposal">Paste it. First see which sections a reviewer expects are present or missing, then get
             a peer-reviewer critique with section scores, then a strengthened rewrite that keeps
-            every fact and marks decisions only you can make.
-          </p>
+            every fact and marks decisions only you can make.</Info></h2>
           <select className="input" value={pasteTemplate} onChange={(e) => setPasteTemplate(e.target.value)}>
             {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
@@ -432,8 +429,7 @@ export default function Proposal() {
           </section>
 
           <section className="card space-y-2">
-            <h3 className="font-extrabold">Registration export (PROSPERO / PACTR)</h3>
-            <p className="muted text-sm">Fields registries ask for, assembled from this proposal. Paste into the registry form.</p>
+            <h3 className="flex items-center gap-1 font-extrabold">Registration export (PROSPERO / PACTR)<Info title="Registration export (PROSPERO / PACTR)">Fields registries ask for, assembled from this proposal. Paste into the registry form.</Info></h3>
             <CopyButton label="Copy registration fields" text={[
               `Title: ${current.title || ''}`,
               `Research question: ${current.question || ''}`,
@@ -514,8 +510,7 @@ export default function Proposal() {
           </section>
 
           <section className="card space-y-3">
-            <h3 className="font-extrabold">Variables for data collection</h3>
-            <p className="muted text-sm font-semibold">One per line — becomes your data-collection sheet when you start.</p>
+            <h3 className="flex items-center gap-1 font-extrabold">Variables for data collection<Info title="Variables for data collection">One per line — becomes your data-collection sheet when you start.</Info></h3>
             <textarea
               className="input min-h-[90px] font-mono text-sm"
               value={current.variables}

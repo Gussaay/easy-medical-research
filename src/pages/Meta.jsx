@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
+import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { binaryEffect, continuousEffect, genericEffect, metaAnalyse } from '../lib/meta.js';
 import { poolPrevalence, subgroupAnalysis, metaRegression, hartungKnapp, trimAndFill } from '../lib/meta2.js';
@@ -364,8 +364,7 @@ export default function Meta() {
           )}
 
           <section className="card space-y-3">
-            <h3 className="font-extrabold">Data converters</h3>
-            <p className="muted text-sm">For studies reporting medians or CIs instead of mean ± SD (Wan 2014 formulas).</p>
+            <h3 className="flex items-center gap-1 font-extrabold">Data converters<Info title="Data converters">For studies reporting medians or CIs instead of mean ± SD (Wan 2014 formulas).</Info></h3>
             <div className="grid grid-cols-4 gap-2">
               {[['q1', 'Q1'], ['median', 'Median'], ['q3', 'Q3'], ['n', 'N']].map(([key, label]) => (
                 <label key={key}><span className="muted text-[11px] font-bold">{label}</span>
@@ -391,11 +390,8 @@ export default function Meta() {
           </section>
 
           <section className="card space-y-3">
-            <h3 className="font-extrabold">Graph data extractor</h3>
-            <p className="muted text-sm">
-              Upload a published chart, set the axis values at the image edges, then tap points
-              to read their values (WebPlotDigitizer idea, our own code).
-            </p>
+            <h3 className="flex items-center gap-1 font-extrabold">Graph data extractor<Info title="Graph data extractor">Upload a published chart, set the axis values at the image edges, then tap points
+              to read their values (WebPlotDigitizer idea, our own code).</Info></h3>
             <input type="file" accept="image/*" className="text-sm"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -484,8 +480,7 @@ export default function Meta() {
           </section>
 
           <section className="card space-y-2">
-            <h3 className="font-extrabold">Trial sequential analysis</h3>
-            <p className="muted text-sm">Uses the studies in the Meta-analysis tab, in entry order.</p>
+            <h3 className="flex items-center gap-1 font-extrabold">Trial sequential analysis<Info title="Trial sequential analysis">Uses the studies in the Meta-analysis tab, in entry order.</Info></h3>
             {studiesForExtras.length >= 2 ? (() => {
               const tsa = trialSequential(studiesForExtras);
               return (
@@ -506,11 +501,8 @@ export default function Meta() {
           </section>
 
           <section className="card space-y-3">
-            <h3 className="font-extrabold">Network meta-analysis (frequentist)</h3>
-            <p className="muted text-sm">
-              Enter pairwise contrasts (effect of treatment 2 vs treatment 1, with SE).
-              Higher effect is ranked better in P-scores — check your outcome direction.
-            </p>
+            <h3 className="flex items-center gap-1 font-extrabold">Network meta-analysis (frequentist)<Info title="Network meta-analysis (frequentist)">Enter pairwise contrasts (effect of treatment 2 vs treatment 1, with SE).
+              Higher effect is ranked better in P-scores — check your outcome direction.</Info></h3>
             {contrasts.map((row) => (
               <div key={row.id} className="grid grid-cols-[1fr_1fr_70px_70px_36px] items-end gap-2">
                 <label><span className="muted text-[11px] font-bold">Treatment 1</span>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Info } from './ui.jsx';
 import { Download, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import {
   deidentify, fieldsToXlsform, findIdentifiers, kAnonymity, xlsformToFields,
@@ -86,12 +87,9 @@ export function KoboDeidSection({ dataset, onNewDataset }) {
   return (
     <>
       <section className="card space-y-3">
-        <h3 className="font-extrabold">KoBoToolbox / ODK</h3>
-        <p className="muted text-sm">
-          Import an XLSForm into the builder, export this form as XLSForm for
+        <h3 className="flex items-center gap-1 font-extrabold">KoBoToolbox / ODK<Info title="KoBoToolbox / ODK">Import an XLSForm into the builder, export this form as XLSForm for
           KoBo/ODK, or pull submissions with your own KoBo API token
-          (used once, never stored).
-        </p>
+          (used once, never stored).</Info></h3>
         <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden"
           onChange={(e) => importXlsform(e.target.files[0])} />
         <div className="grid grid-cols-2 gap-2">

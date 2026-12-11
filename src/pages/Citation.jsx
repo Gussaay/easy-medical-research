@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BookPlus, Loader2, Quote, Trash2 } from 'lucide-react';
-import { Page, CopyButton, ErrorNote, Spinner, authorLine } from '../components/ui.jsx';
+import { Page, CopyButton, ErrorNote, Spinner, authorLine, Info } from '../components/ui.jsx';
 import { lookupIdentifier } from '../lib/sources.js';
 import { STYLES, formatReference, inText, bibtex, bibliography } from '../lib/citations.js';
 import { useStore, uid } from '../lib/store.js';
@@ -171,12 +171,9 @@ export default function Citation() {
       </section>
 
       <section className="card space-y-3">
-        <h2 className="text-lg font-extrabold">Journal styles (CSL)</h2>
-        <p className="muted text-sm leading-relaxed">
-          The exact house style of your target journal, from the CSL repository Zotero uses —
+        <h2 className="flex items-center gap-1 text-lg font-extrabold">Journal styles (CSL)<Info title="Journal styles (CSL)">The exact house style of your target journal, from the CSL repository Zotero uses —
           thousands exist; these are the medical essentials. Applies to the paper above, or your
-          whole bibliography.
-        </p>
+          whole bibliography.</Info></h2>
         <div className="flex gap-2">
           <select className="input flex-1" value={journalStyle} onChange={(e) => setJournalStyle(e.target.value)}>
             {JOURNAL_STYLES.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { moduleForPath } from '../lib/modules.js';
 import { projectForPath } from '../lib/projects.js';
-import { AlertTriangle, BookMarked, Check, ChevronLeft, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
+import { AlertTriangle, BookMarked, Check, ChevronLeft, ChevronRight, Info as InfoIcon, KeyRound, X, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
 import { formatReference } from '../lib/citations.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
 import { summarizePaper } from '../lib/ai.js';
@@ -44,8 +44,10 @@ export function Page({ title, subtitle, back, action, children }) {
                   : (settings.lang === 'ar' ? home.ar : home.title)}
               </p>
             )}
-            <h1 className="truncate text-[19px] font-semibold leading-[30px]">{title}</h1>
-            {subtitle && <p className="muted truncate text-sm">{subtitle}</p>}
+            <h1 className="flex min-w-0 items-center gap-1 text-[19px] font-semibold leading-[30px]">
+              <span className="truncate">{title}</span>
+              {subtitle && <Info title={title}>{subtitle}</Info>}
+            </h1>
           </div>
           {action}
         </div>
@@ -292,21 +294,102 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
   );
 }
 
+// One short line, so the key prompt never takes over a page.
 export function NeedKeyNote() {
   const [settings] = useStore('settings', {});
-  if (settings.lang === 'ar') {
-    return (
-      <p className="rounded-2xl bg-gold-100 p-3.5 text-sm font-semibold text-slate-700">
-        تعمل أدوات الذكاء الاصطناعي بمفتاح Gemini الخاص بك.{' '}
-        <Link to="/settings" className="font-extrabold text-brand-800 underline">أضفه في الإعدادات</Link>. البحث والاستشهاد يعملان بدونه.
-      </p>
-    );
-  }
+  const ar = settings.lang === 'ar';
   return (
-    <p className="rounded-2xl bg-gold-100 p-3.5 text-sm font-semibold text-slate-700">
-      AI tools use your own Gemini key.{' '}
-      <Link to="/settings" className="font-extrabold text-brand-800 underline">Add it in Settings</Link>. Search and citations work without it.
-    </p>
+    <Link to="/settings" className="flex min-h-[40px] items-center gap-2 rounded-full bg-gold-100 px-3.5 text-[13px] font-semibold text-slate-700">
+      <KeyRound size={15} className="shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{ar ? 'أدوات الذكاء الاصطناعي تحتاج مفتاحك' : 'AI tools need your key'}</span>
+      <span className="shrink-0 text-brand-800 underline">{ar ? 'الإعدادات' : 'Settings'}</span>
+    </Link>
+  );
+}
+
+// A pop-up panel that slides up from the bottom. Its content stays mounted while
+// closed, so anything typed or found inside is still there when it opens again.
+export function Sheet({ open, onClose, title, info, children }) {
+  const [settings] = useStore('settings', {});
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  return (
+    <div className={open ? '' : 'hidden'} aria-hidden={!open}>
+      <div className="fixed inset-0 z-40 bg-slate-900/40" onClick={onClose} />
+      <section role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
+        className="sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88vh] max-w-2xl flex-col rounded-t-[24px] bg-paper shadow-2xl">
+        <header className="flex min-h-[56px] shrink-0 items-center gap-2 border-b border-line px-4">
+          <h2 className="flex min-w-0 flex-1 items-center gap-1 text-[17px] font-semibold">
+            <span className="truncate">{title}</span>
+            {info && <Info title={title}>{info}</Info>}
+          </h2>
+          <button type="button" onClick={onClose} aria-label={settings.lang === 'ar' ? 'إغلاق' : 'Close'}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-surface-wash">
+            <X size={20} />
+          </button>
+        </header>
+        <div className="pb-safe min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-6 pt-4">{children}</div>
+      </section>
+    </div>
+  );
+}
+
+// A small (i) button. The explanation shows only when it is tapped.
+export function Info({ title, children }) {
+  const [open, setOpen] = useState(false);
+  const [settings] = useStore('settings', {});
+  const ar = settings.lang === 'ar';
+  return (
+    <>
+      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
+        aria-label={ar ? 'شرح' : 'What is this?'}
+        className="inline-grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-surface-wash hover:text-brand-800">
+        <InfoIcon size={17} />
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 sm:items-center" onClick={() => setOpen(false)}>
+          <div role="dialog" aria-modal="true" className="m-3 w-full max-w-md rounded-[20px] bg-paper p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2">
+              <InfoIcon size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
+              <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</p>
+              <button type="button" onClick={() => setOpen(false)} aria-label={ar ? 'إغلاق' : 'Close'} className="grid h-9 w-9 place-items-center rounded-full hover:bg-surface-wash"><X size={18} /></button>
+            </div>
+            <div className="text-[14px] font-normal leading-[22px] text-slate-700">{children}</div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// A feature as one row in a list; tapping it opens the feature in a pop-up.
+// Put several inside <FeatureList> to show them as one table of rows.
+export function Feature({ icon: Icon, title, meta, info, defaultOpen = false, children }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="feature-row">
+      <button type="button" onClick={() => setOpen(true)}
+        className="flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash">
+        {Icon && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-brand-100 text-brand-800"><Icon size={18} aria-hidden="true" /></span>}
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-6">{title}</span>
+        {meta != null && meta !== '' && <span className="muted shrink-0 text-[12px] tabular">{meta}</span>}
+        <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={title} info={info}>{children}</Sheet>
+    </div>
+  );
+}
+
+export function FeatureList({ title, children }) {
+  return (
+    <section className="space-y-1.5">
+      {title && <p className="eyebrow px-1">{title}</p>}
+      <div className="feature-list overflow-hidden rounded-[18px] border border-line bg-card">{children}</div>
+    </section>
   );
 }
 

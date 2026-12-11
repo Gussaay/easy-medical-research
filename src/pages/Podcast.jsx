@@ -111,12 +111,7 @@ export default function Podcast() {
   );
 
   return (
-    <Page title="Podcast" subtitle="Two hosts discuss your papers — listen while you walk">
-      <p className="card muted text-[13px] leading-relaxed">
-        For personal listening. Use open-access papers or your own files; turning a
-        paywalled article into shared audio can break copyright, so do not redistribute
-        episodes made from paywalled text.
-      </p>
+    <Page title="Podcast" subtitle="Two hosts discuss your papers, to listen while you walk. For personal listening: use open-access papers or your own files. Turning a paywalled article into shared audio can break copyright, so do not share episodes made from paywalled text.">
       {!hasKey() && <NeedKeyNote />}
 
       <section className="card space-y-3">

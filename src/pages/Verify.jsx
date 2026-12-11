@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Loader2 } from 'lucide-react';
-import { Page, ErrorNote, CopyButton } from '../components/ui.jsx';
+import { Page, ErrorNote, CopyButton, Info } from '../components/ui.jsx';
 import { citationContexts } from '../lib/sources.js';
 import { citationAudit, verifyReferenceList } from '../lib/verifier.js';
 import { diffRuns } from '../lib/evidence.js';
@@ -87,9 +87,7 @@ export default function Verify() {
       {audit && (
         <section className="card space-y-2">
           <h3 className="font-extrabold">Citation audit</h3>
-          <p className="muted text-sm font-semibold">
-            {audit.citationGroups} citation groups · {audit.entries} list entries · deterministic, offline
-          </p>
+          <p className="muted text-sm">{audit.citationGroups} citation groups · {audit.entries} list entries · deterministic, offline</p>
           {audit.findings.length === 0
             ? <p className="font-semibold text-green-700">✓ No defects: every citation listed, every entry cited, numbering in order.</p>
             : audit.findings.map((finding) => (
@@ -142,11 +140,8 @@ export default function Verify() {
 
       {results && (
         <section className="card space-y-2">
-          <h3 className="font-extrabold">Cleaned reference list</h3>
-          <p className="muted text-sm">
-            Verified records reformatted from the index; unverified entries kept as typed
-            and marked. Review before use — nothing was silently changed.
-          </p>
+          <h3 className="flex items-center gap-1 font-extrabold">Cleaned reference list<Info title="Cleaned reference list">Verified records reformatted from the index; unverified entries kept as typed
+            and marked. Review before use — nothing was silently changed.</Info></h3>
           <CopyButton label="Copy cleaned list" text={results.results.map((r) => (
             r.record?.title
               ? `${r.number}. ${r.record.title}. ${r.record.journal || ''} ${r.record.year || ''}.${r.record.doi ? ` doi:${r.record.doi}` : ''}`
@@ -156,11 +151,8 @@ export default function Verify() {
       )}
 
       <section className="card space-y-3">
-        <h3 className="font-extrabold">How was this paper cited?</h3>
-        <p className="muted text-sm">
-          Sentences in later papers that cite it, with citation intent
-          (Semantic Scholar, shown with attribution; not resold).
-        </p>
+        <h3 className="flex items-center gap-1 font-extrabold">How was this paper cited?<Info title="How was this paper cited?">Sentences in later papers that cite it, with citation intent
+          (Semantic Scholar, shown with attribution; not resold).</Info></h3>
         <div className="flex gap-2">
           <input className="input flex-1" value={citedDoi} placeholder="DOI, e.g. 10.1136/bmj.332.7553.1352"
             onChange={(e) => setCitedDoi(e.target.value)} />

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Undo2, Wand2,
 } from 'lucide-react';
-import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
+import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
   anova, chiSquare, correlation, cronbachAlpha, describe, diagnosticAccuracy,
   fisherExact, kaplanMeier, kruskalWallis, linearRegression, logRank,
@@ -482,11 +482,8 @@ export default function Analysis() {
 
       {tab === 'tables' && dataset && (
         <section className="card space-y-3">
-          <h2 className="text-lg font-extrabold">Publication-ready Table 1</h2>
-          <p className="muted text-sm">
-            Baseline characteristics: mean ± SD for symmetric variables,
-            median (IQR) for skewed, n (%) for categories — chosen per variable.
-          </p>
+          <h2 className="flex items-center gap-1 text-lg font-extrabold">Publication-ready Table 1<Info title="Publication-ready Table 1">Baseline characteristics: mean ± SD for symmetric variables,
+            median (IQR) for skewed, n (%) for categories — chosen per variable.</Info></h2>
           {(() => {
             const lines = [];
             for (const field of numericFields) {

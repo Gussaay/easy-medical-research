@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, CheckCircle2, Circle, ExternalLink, GraduationCap, PlayCircle } from 'lucide-react';
-import { Page, CopyButton } from '../components/ui.jsx';
+import { Page, CopyButton, Info } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { useStore } from '../lib/store.js';
 
@@ -259,10 +259,10 @@ export default function Learn() {
 
       {tab === 'sprint' && (
         <>
-          <p className="card muted text-sm leading-relaxed">
-            A practical systematic-review sprint: graded tasks done inside this app,
-            ending with a portfolio you can show a research team. Tick each task only
-            when the work itself is done.
+          <p className="flex items-center gap-1 px-1 text-[13px] font-semibold text-slate-500">
+            How the sprint works
+            <Info title="Systematic-review sprint">A practical systematic-review sprint: graded tasks done inside this app,
+              ending with a portfolio you can show a research team. Tick each task only when the work itself is done.</Info>
           </p>
           {SPRINT.map((group) => (
             <section key={group.level} className="card space-y-2">
@@ -271,10 +271,7 @@ export default function Learn() {
             </section>
           ))}
           <section className="card space-y-2">
-            <h3 className="font-extrabold">Your portfolio</h3>
-            <p className="muted text-sm">
-              When the sprint is done, copy this summary for a team application.
-            </p>
+            <h3 className="flex items-center gap-1 font-extrabold">Your portfolio<Info title="Your portfolio">When the sprint is done, copy this summary for a team application.</Info></h3>
             <CopyButton label="Copy portfolio summary" text={[
               'Systematic review skills portfolio',
               ...SPRINT.flatMap((g) => g.tasks
@@ -295,8 +292,7 @@ export default function Learn() {
             </section>
           ))}
           <section className="card space-y-3">
-            <h3 className="font-extrabold">Informed consent form (template)</h3>
-            <p className="muted text-sm">Our own wording — adapt to your institution and ethics committee.</p>
+            <h3 className="flex items-center gap-1 font-extrabold">Informed consent form (template)<Info title="Informed consent form (template)">Our own wording — adapt to your institution and ethics committee.</Info></h3>
             <input className="input" placeholder="Study title" value={consent.title}
               onChange={(e) => setConsent({ ...consent, title: e.target.value })} />
             <input className="input" placeholder="Researcher name" value={consent.researcher}
@@ -321,11 +317,8 @@ export default function Learn() {
 
       {tab === 'cards' && (
         <section className="card space-y-3">
-          <h3 className="font-extrabold">Illustration gallery</h3>
-          <p className="muted text-sm">
-            Eight original teaching cards — mean vs median, p-values, confidence
-            intervals, bias and more. Download and share with attribution.
-          </p>
+          <h3 className="flex items-center gap-1 font-extrabold">Illustration gallery<Info title="Illustration gallery">Eight original teaching cards — mean vs median, p-values, confidence
+            intervals, bias and more. Download and share with attribution.</Info></h3>
           <Link className="btn-primary w-full" to="/gallery">Open the gallery</Link>
           <p className="muted text-sm">
             Tip: turn any card into a one-minute reel or podcast episode from the
