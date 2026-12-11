@@ -97,3 +97,59 @@ test('Thesis chapter headings are found', async () => {
   assert.ok(fs(doc, 'discussion') > 0);
   assert.ok(fs(doc, 'references') > 0);
 });
+
+test('A thesis abstract with its own Background, Methods, Results and Conclusion lines is found and replaced whole', async () => {
+  const { splitSections } = await import('./manuscript.js');
+  const THESIS = `Failure to thrive in infants less than 6 months
+Table of contents
+Abstract ii
+Chapter (1) Introduction 1
+Chapter (2) Methods 8
+
+Abstract
+Background
+Failure to thrive is common among infants in institutional care in Sudan.
+Methods
+A descriptive cross-sectional study of 70 infants was done in Mygoma orphanage.
+Results
+FTT was found in 40 infants (57.1%), and it was associated with age and formula type.
+Conclusion
+Several factors were associated with failure to thrive in this sample.
+Keywords: failure to thrive, infants, orphanage
+
+Chapter (1) Introduction
+Failure to thrive is a common problem in early infancy worldwide [1].
+Chapter (2) Methods
+This was a cross-sectional study done in Khartoum.
+Results
+Seventy infants were studied in total.
+References
+1. Black RE. Maternal and child undernutrition. Lancet. 2013;382:427-51.`;
+  const s = splitSections(THESIS);
+  assert.match(s.abstract, /57\.1%/);
+  assert.match(s.abstract, /Several factors/);
+  assert.doesNotMatch(s.introduction, /institutional care in Sudan/);
+  assert.match(s.methods, /done in Khartoum/);
+  assert.doesNotMatch(s.methods, /Mygoma/);
+  const doc = newDoc(THESIS);
+  const out = applyFix(doc, { kind: 'section', section: 'abstract', text: 'A shorter abstract.' });
+  const text = docText(out.doc);
+  assert.match(text, /A shorter abstract\./);
+  assert.doesNotMatch(text, /57\.1%/);
+  assert.match(text, /Keywords: failure to thrive/);
+  assert.match(text, /Abstract ii/);
+  assert.match(text, /Chapter \(1\) Introduction\nFailure to thrive is a common problem/);
+});
+
+test('A section with no heading is found by its own words, and a new abstract keeps its lines', () => {
+  const T = `My study title
+This abstract has no heading of its own at all, and it ends here with numbers 57.1%.
+It goes on for a second line that closes the summary of the work.
+Introduction
+The real introduction starts here and is long enough.`;
+  const doc = newDoc(T);
+  const old = 'This abstract has no heading of its own at all, and it ends here with numbers 57.1%.\nIt goes on for a second line that closes the summary of the work.';
+  const out = applyFix(doc, { kind: 'section', section: 'abstract', old, text: 'Background\nShort.\nResults\nGood.' });
+  assert.equal(docText(out.doc), 'My study title\nBackground\nShort.\nResults\nGood.\nIntroduction\nThe real introduction starts here and is long enough.');
+  assert.throws(() => applyFix(doc, { kind: 'section', section: 'abstract', text: 'x' }), /could not find the abstract/);
+});

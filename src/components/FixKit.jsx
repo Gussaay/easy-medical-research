@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { searchRecent } from '../lib/sources.js';
 import { bestSentences } from '../lib/cite.js';
 import { claimQuery, parseJsonReply } from '../lib/fixes.js';
+import { wordDiff } from '../lib/tracked.js';
 
 // Small pieces every review item uses, so each one ends in a tracked
 // change in the paper instead of a link to another page.
@@ -20,17 +21,76 @@ export function draftFix(item, text) {
 }
 
 /** Puts one change in, quietly, and says where it went. */
+/** Which drafted items are already in the paper: { has(key), mark([[key, text]]) }. Set by the review screen. */
+export const InsertedContext = createContext(null);
+
+/** Works out what a fix would change in the paper, without saving it. Set by the review screen. */
+export const PreviewContext = createContext(null);
+
+/** Before and after, word by word: removed words struck through in red, new words in green. */
+export function ChangePreview({ changes, where, L }) {
+  if (!changes?.length) return null;
+  return (
+    <div className="space-y-2 rounded-[12px] border border-amber-300 bg-amber-50/60 p-2.5 dark:bg-amber-900/10">
+      <p className="text-[12px] font-semibold text-amber-800 dark:text-amber-200">
+        {where && where !== 'replaced' ? L(`This changes your ${where}:`, `هذا يغيّر ${where}:`) : L('This changes your document:', 'هذا يغيّر مستندك:')}
+      </p>
+      <div className="max-h-[50vh] space-y-2 overflow-y-auto">
+        {changes.map((c, i) => (
+          <p key={i} className="break-words rounded-[8px] bg-white/70 p-2 text-[13px] leading-6 dark:bg-black/20" dir="auto">
+            {!c.after && <span className="me-1 rounded bg-red-100 px-1 text-[11px] font-semibold text-red-700">{L('Removed', 'يُحذف')}</span>}
+            {!c.before && <span className="me-1 rounded bg-emerald-100 px-1 text-[11px] font-semibold text-emerald-800">{L('Added', 'يُضاف')}</span>}
+            {wordDiff(c.before, c.after).map(([op, text], k) => (
+              op === '+' ? <ins key={k} className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-100">{text}</ins>
+                : op === '-' ? <del key={k} className="text-red-600 decoration-red-600">{text}</del>
+                  : <span key={k}>{text}</span>
+            ))}
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Puts one change in and says where it went. When the change replaces or
+ * removes any of the paper's own words, it first shows exactly which words,
+ * and goes in only on a second tap.
+ */
 export function InsertButton({ fix, onApply, L, label, disabled, small }) {
+  const preview = useContext(PreviewContext);
   const [done, setDone] = useState('');
   const [error, setError] = useState('');
+  const [shown, setShown] = useState(null);
   if (!onApply) return null;
+  const apply = () => { setError(''); try { setDone(onApply(fix) || 'your document'); setShown(null); } catch (e) { setError(e.message || String(e)); } };
+  const tap = () => {
+    setError('');
+    if (!preview) { apply(); return; }
+    let p;
+    try { p = preview.fix(fix); } catch (e) { setError(e.message || String(e)); return; }
+    if (p?.changes?.some((c) => c.before)) setShown(p); else apply();
+  };
+  const size = small ? 'min-h-[36px] px-3 text-[13px]' : 'min-h-[40px] px-4 text-[14px]';
   return (
-    <span className="inline-flex flex-col gap-1">
-      <button type="button" disabled={disabled || Boolean(done)} onClick={() => { setError(''); try { setDone(onApply(fix) || 'your document'); } catch (e) { setError(e.message || String(e)); } }}
-        className={`${done ? 'btn-soft' : 'mod-solid'} inline-flex ${small ? 'min-h-[36px] px-3 text-[13px]' : 'min-h-[40px] px-4 text-[14px]'} items-center gap-1.5 rounded-full font-semibold`}>
-        {done ? <Check size={14} aria-hidden="true" /> : <FilePenLine size={14} aria-hidden="true" />}
-        {done ? L(`Added to ${done}`, `أُضيف إلى ${done}`) : label || L('Insert into my document', 'أضفه إلى مستندي')}
-      </button>
+    <span className={`inline-flex flex-col gap-1 ${shown ? 'w-full' : ''}`}>
+      {shown && !done ? (
+        <>
+          <ChangePreview changes={shown.changes} where={shown.where} L={L} />
+          <span className="flex flex-wrap gap-2">
+            <button type="button" onClick={apply} className={`mod-solid inline-flex ${size} items-center gap-1.5 rounded-full font-semibold`}>
+              <FilePenLine size={14} aria-hidden="true" /> {L('Make this change', 'نفّذ هذا التعديل')}
+            </button>
+            <button type="button" onClick={() => setShown(null)} className={`btn-ghost ${size}`}>{L('Cancel', 'إلغاء')}</button>
+          </span>
+        </>
+      ) : (
+        <button type="button" disabled={disabled || Boolean(done)} onClick={tap}
+          className={`${done ? 'btn-soft' : 'mod-solid'} inline-flex ${size} items-center gap-1.5 rounded-full font-semibold`}>
+          {done ? <Check size={14} aria-hidden="true" /> : <FilePenLine size={14} aria-hidden="true" />}
+          {done ? L(`Added to ${done}`, `أُضيف إلى ${done}`) : label || L('Insert into my document', 'أضفه إلى مستندي')}
+        </button>
+      )}
       <ErrorNote error={error} />
     </span>
   );
@@ -70,8 +130,27 @@ ${String(text || '').slice(0, 24000)}`;
       });
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
+  const preview = useContext(PreviewContext);
+  const inserted = useContext(InsertedContext);
+  const [shownAll, setShownAll] = useState(null);
+  const added = (i) => Boolean(inserted?.has(i.key));
+  const open = items.filter((i) => !added(i) && String(drafts[i.key] || '').trim());
+  const fixesNow = () => open.map((i) => draftFix(i, drafts[i.key]));
+  const applyOne = (i) => (fix) => { const where = onApply(fix); inserted?.mark([[i.key, fix.text]]); return where; };
+  // When any of them replaces words already in the paper, all the changes are shown first.
+  const askAll = () => {
+    setError('');
+    if (!preview?.many) { all(); return; }
+    try {
+      const p = preview.many(fixesNow());
+      if (p.changes.some((c) => c.before)) setShownAll(p); else all();
+    } catch (e) { setError(e.message || String(e)); }
+  };
   const all = () => {
-    const out = onApplyMany(items.map((i) => draftFix(i, drafts[i.key])).filter((f) => f.text.trim()));
+    setShownAll(null);
+    const list = open;
+    const out = onApplyMany(list.map((i) => draftFix(i, drafts[i.key])));
+    if (out.placed) inserted?.mark(out.placed.map((k) => [list[k].key, drafts[list[k].key]]));
     setMsg(out.failed
       ? L(`Added ${out.ok}. ${out.failed} could not be placed, so copy those in the editor.`, `أُضيف ${out.ok}. تعذّر وضع ${out.failed}، فانسخها في المحرر.`)
       : L(`Added all ${out.ok} as tracked changes.`, `أُضيفت كلها (${out.ok}) كتعديلات متتبَّعة.`));
@@ -80,9 +159,9 @@ ${String(text || '').slice(0, 24000)}`;
     <section className="space-y-3">
       {title && <p className="text-[14px] font-semibold">{title}</p>}
       <div className="flex flex-wrap gap-2">
-        {onApplyMany && items.length > 1 && (
-          <button type="button" onClick={all} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
-            <FilePenLine size={14} aria-hidden="true" /> {L(`Insert all ${items.length}`, `أضف الكل (${items.length})`)}
+        {onApplyMany && open.length > 1 && (
+          <button type="button" onClick={askAll} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
+            <FilePenLine size={14} aria-hidden="true" /> {L(`Insert all ${open.length}`, `أضف الكل (${open.length})`)}
           </button>
         )}
         {hasKey() && (
@@ -92,15 +171,29 @@ ${String(text || '').slice(0, 24000)}`;
           </button>
         )}
       </div>
+      {shownAll && (
+        <div className="space-y-2">
+          <ChangePreview changes={shownAll.changes} L={L} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={all} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><FilePenLine size={14} aria-hidden="true" /> {L('Make these changes', 'نفّذ هذه التعديلات')}</button>
+            <button type="button" onClick={() => setShownAll(null)} className="btn-ghost min-h-[40px] px-3 text-[14px]">{L('Cancel', 'إلغاء')}</button>
+          </div>
+        </div>
+      )}
       {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
       <ErrorNote error={error} />
       <ol className="space-y-3">
         {items.map((i) => (
           <li key={i.key} className="space-y-2 rounded-[14px] border border-line p-3">
-            <p className="text-[13px] font-semibold leading-5">{i.n ? `${i.n}. ` : ''}{L(i.en, i.ar || i.en)} <span className="muted font-normal">· {L(`goes in ${i.section === 'statement' ? 'the statements' : i.section}`, `يوضع في ${i.section}`)}</span></p>
+            <p className="flex items-start gap-1.5 text-[13px] font-semibold leading-5">
+              {added(i) && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Added', 'أُضيف')} />}
+              <span className="min-w-0 flex-1">{i.n ? `${i.n}. ` : ''}{L(i.en, i.ar || i.en)} <span className="muted font-normal">· {added(i) ? L('added to your document', 'أُضيف إلى مستندك') : L(`goes in ${i.section === 'statement' ? 'the statements' : i.section}`, `يوضع في ${i.section}`)}</span></span>
+            </p>
+            {!added(i) && <>
             <textarea value={drafts[i.key] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [i.key]: e.target.value }))} rows={3} dir="auto"
               className="input w-full text-[13px] leading-5" aria-label={i.en} />
-            <InsertButton small fix={draftFix(i, drafts[i.key] || '')} onApply={onApply} L={L} disabled={!String(drafts[i.key] || '').trim()} />
+            <InsertButton small fix={draftFix(i, drafts[i.key] || '')} onApply={applyOne(i)} L={L} disabled={!String(drafts[i.key] || '').trim()} />
+            </>}
           </li>
         ))}
       </ol>
@@ -217,7 +310,15 @@ function CiteRow({ paper, body, onCite, L, fixed, section }) {
   const [error, setError] = useState('');
   const [writing, setWriting] = useState(false);
   const [own, setOwn] = useState('');
-  const cite = (sentence, opts) => { setError(''); try { setDone(onCite(paper, sentence, opts) || 'your document'); } catch (e) { setError(e.message || String(e)); } };
+  const preview = useContext(PreviewContext);
+  const [shown, setShown] = useState(null);
+  const go = (sentence, opts) => { setError(''); try { setDone(onCite(paper, sentence, opts) || 'your document'); setShown(null); } catch (e) { setError(e.message || String(e)); } };
+  // The change is shown first, word by word, and goes in on a second tap.
+  const cite = (sentence, opts) => {
+    setError('');
+    if (!preview) { go(sentence, opts); return; }
+    try { setShown({ ...preview.cite(paper, sentence, opts), sentence, opts }); } catch (e) { setError(e.message || String(e)); }
+  };
   const write = async () => {
     setWriting(true); setError('');
     try {
@@ -229,7 +330,16 @@ function CiteRow({ paper, body, onCite, L, fixed, section }) {
     <li className="space-y-2 p-3">
       <a href={paper.url} target="_blank" rel="noreferrer" className="text-[14px] font-semibold leading-5 hover:underline" dir="ltr">{paper.title}</a>
       <p className="muted text-[12px]">{[paper.journal, paper.year, paper.source].filter(Boolean).join(' · ')}</p>
-      {done ? <p className="text-[13px] font-semibold text-emerald-700">{L(`Cited in ${done}, and added to the reference list, as tracked changes.`, `استُشهد به في ${done} وأُضيف إلى قائمة المراجع كتعديلات متتبَّعة.`)}</p> : (
+      {done ? <p className="text-[13px] font-semibold text-emerald-700">{L(`Cited in ${done}, and added to the reference list, as tracked changes.`, `استُشهد به في ${done} وأُضيف إلى قائمة المراجع كتعديلات متتبَّعة.`)}</p>  : shown ? (
+        <div className="space-y-2">
+          <ChangePreview changes={shown.changes} where={shown.where} L={L} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => go(shown.sentence, shown.opts)} className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"><FilePenLine size={14} aria-hidden="true" /> {L('Make this change', 'نفّذ هذا التعديل')}</button>
+            <button type="button" onClick={() => setShown(null)} className="btn-ghost min-h-[38px] px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
+          </div>
+          <ErrorNote error={error} />
+        </div>
+      ) : (
         <>
           {spots.length > 0 && (
             <>

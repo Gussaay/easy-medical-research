@@ -63,21 +63,9 @@ export default function GapFix({ gap, analysis, text, L, onOpen, project, onAppl
 
 const HEADINGS = { funding: 'Funding', ethics: 'Ethical approval', consent: 'Informed consent', conflicts: 'Conflicts of interest', data: 'Data availability', contributions: 'Author contributions', acknowledgements: 'Acknowledgements', registration: 'Registration' };
 
-/** Puts the fix into the document as a tracked change, and says where. */
+/** Puts the fix into the document as a tracked change, and says where; a replacement is shown first. */
 function ApplyButton({ fix, onApply, L, disabled }) {
-  const [done, setDone] = useState('');
-  const [error, setError] = useState('');
-  if (!onApply) return null;
-  return (
-    <div className="space-y-1">
-      <button type="button" disabled={disabled} onClick={() => { setError(''); try { setDone(onApply(fix)); } catch (e) { setError(e.message || String(e)); } }}
-        className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
-        <FilePenLine size={16} aria-hidden="true" /> {done ? L('Put it in again', 'أضفه مرة أخرى') : L('Put it in my document', 'أضفه إلى مستندي')}
-      </button>
-      {done && <p className="text-[13px] font-semibold text-emerald-700">{L(`Added to ${done} as a tracked change. You can accept or change it in the editor.`, `أُضيف إلى ${done} كتعديل متتبَّع. يمكنك قبوله أو تعديله في المحرر.`)}</p>}
-      <ErrorNote error={error} />
-    </div>
-  );
+  return <InsertButton fix={fix} onApply={onApply} L={L} disabled={disabled} label={L('Put it in my document', 'أضفه إلى مستندي')} />;
 }
 
 function Chips({ options, value, onPick }) {
@@ -177,7 +165,7 @@ export function ChecklistFix({ analysis, text, L, onApply, onApplyMany }) {
   const name = checklistFor(analysis.design?.guideline);
   const items = useMemo(() => runChecklist(name, text, splitSections), [name, text]);
   const missing = items.filter((i) => !i.found);
-  const drafts = missing.map((i) => ({ key: String(i.n), n: i.n, en: i.en, ...checklistDraft(i) }));
+  const drafts = missing.map((i) => ({ key: `${name}:${i.n}`, n: i.n, en: i.en, ...checklistDraft(i) }));
   return (
     <>
       <p className="font-semibold">{L(`${name}: ${items.length - missing.length} of ${items.length} items found in your document.`, `${name}: وُجد ${items.length - missing.length} من ${items.length} بندًا في مستندك.`)}</p>
@@ -387,7 +375,7 @@ function AbstractFix({ sections, L, project, onApply }) {
         if (project) keepAi(project.id, 'gap:abstract', text);
       }} />
       {!hasKey() && <p className="muted text-[13px]">{L('Add a Gemini or Groq key in Settings to shorten it here.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتختصره هنا.')}</p>}
-      {out && <><AiText text={out} /><ApplyButton fix={{ kind: 'section', section: 'abstract', text: out.replace(/\*\*/g, ''), why: 'Shorter abstract' }} onApply={onApply} L={L} /><CopyButton text={out} label={L('Copy', 'نسخ')} /></>}
+      {out && <><AiText text={out} /><ApplyButton fix={{ kind: 'section', section: 'abstract', text: out.replace(/\*\*/g, ''), old: sections.abstract, why: 'Shorter abstract' }} onApply={onApply} L={L} /><CopyButton text={out} label={L('Copy', 'نسخ')} /></>}
     </>
   );
 }

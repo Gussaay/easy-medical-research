@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { ChangePreview, PreviewContext } from './FixKit.jsx';
 import { Check, FilePenLine, Loader2, Quote, RefreshCw, Sparkles } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { ask, hasKey } from '../lib/ai.js';
@@ -132,19 +133,28 @@ function Passage({ passage, body, source, text, L, onApply, onCite }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
   const [error, setError] = useState('');
+  const preview = useContext(PreviewContext);
+  const [shown, setShown] = useState(null);
+  // The change this rewrite makes: a reworded sentence with its citation.
+  const plan = (newText) => {
+    if (source.number) {
+      const marker = citeMarker(citeStyle(text), source.number, {});
+      const has = sentence.includes(marker);
+      return { fix: { kind: 'replace', find: sentence, text: has ? newText : withCitation(newText, marker), why: `Originality: overlap with reference ${source.number}` } };
+    }
+    if (source.paper && onCite) return { cite: [source.paper, sentence, { rewrite: newText }] };
+    return { fix: { kind: 'replace', find: sentence, text: newText, why: 'Originality: reworded' } };
+  };
+  const go = (p) => {
+    setError('');
+    try { setDone(p.fix ? onApply(p.fix) : onCite(...p.cite)); setShown(null); } catch (e) { setError(e.message || String(e)); }
+  };
+  // Shown first, word by word; it goes in on a second tap.
   const put = (newText) => {
     setError('');
-    try {
-      if (source.number) {
-        const marker = citeMarker(citeStyle(text), source.number, {});
-        const has = sentence.includes(marker);
-        setDone(onApply({ kind: 'replace', find: sentence, text: has ? newText : withCitation(newText, marker), why: `Originality: overlap with reference ${source.number}` }));
-      } else if (source.paper && onCite) {
-        setDone(onCite(source.paper, sentence, { rewrite: newText }));
-      } else {
-        setDone(onApply({ kind: 'replace', find: sentence, text: newText, why: 'Originality: reworded' }));
-      }
-    } catch (e) { setError(e.message || String(e)); }
+    const p = plan(newText);
+    if (!preview) { go(p); return; }
+    try { setShown({ ...(p.fix ? preview.fix(p.fix) : preview.cite(...p.cite)), p }); } catch (e) { setError(e.message || String(e)); }
   };
   const rewrite = async () => {
     setBusy(true); setError('');
@@ -157,7 +167,15 @@ function Passage({ passage, body, source, text, L, onApply, onCite }) {
     <div className="space-y-1.5 rounded-[12px] bg-surface-wash p-2.5 text-[13px] leading-5">
       <p dir="auto">{sentence || passage}</p>
       {done ? <p className="flex items-center gap-1.5 font-semibold text-emerald-700"><Check size={14} aria-hidden="true" /> {L(`Changed in ${done} as a tracked change.`, `عُدّل في ${done} كتعديل متتبَّع.`)}</p> : sentence && (
-        <>
+        shown ? (
+          <div className="space-y-2">
+            <ChangePreview changes={shown.changes} where={shown.where} L={L} />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => go(shown.p)} className="mod-solid inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"><FilePenLine size={14} aria-hidden="true" /> {L('Make this change', 'نفّذ هذا التعديل')}</button>
+              <button type="button" onClick={() => setShown(null)} className="btn-ghost min-h-[36px] px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
+            </div>
+          </div>
+        ) : <>
           {draft && <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} dir="auto" className="input w-full text-[13px] leading-5" />}
           <div className="flex flex-wrap gap-2">
             {draft ? (

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronRight, CircleDashed, FilePenLine, Loader2, Search, Sparkles } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
-import { AiEdits, DraftList, InsertButton, NewerPapers, SourceForClaim } from './FixKit.jsx';
+import { AiEdits, DraftList, InsertButton, InsertedContext, NewerPapers, SourceForClaim } from './FixKit.jsx';
 import { AuditFix } from './GapFix.jsx';
 import Originality from './Originality.jsx';
 import { CHAPTERS, chapterChecks } from '../lib/chapters.js';
@@ -66,6 +66,7 @@ export default function ChapterWalk({ project, analysis, text, L, walk, onWalk, 
 function Chapter({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, refsPanel }) {
   const ch = useMemo(() => (['originality'].includes(id) ? null : chapterChecks(id, text, analysis)), [id, text, analysis]);
   const [newer, setNewer] = useState(false);
+  const inserted = useContext(InsertedContext);
   if (id === 'originality') {
     return (
       <section className="space-y-2 rounded-[16px] border border-line p-3">
@@ -90,13 +91,14 @@ function Chapter({ id, chapter, project, analysis, text, L, onApply, onApplyMany
   const missingItems = ch.checklist.filter((i) => !i.found);
   const keywordsMissing = id === 'abstract' && ch.items.some((i) => i.id === 'keywords' && !i.ok);
   const drafts = [
-    ...missingParts.map((i) => ({ key: i.id, en: i.en, ar: i.ar, section: i.section, text: i.draft })),
-    ...missingItems.map((i) => ({ key: String(i.n), n: i.n, en: i.en, ...checklistDraft(i) })),
+    ...missingParts.map((i) => ({ key: `part:${id}:${i.id}`, en: i.en, ar: i.ar, section: i.section, text: i.draft })),
+    ...missingItems.map((i) => ({ key: `${ch.guideline}:${i.n}`, n: i.n, en: i.en, ...checklistDraft(i) })),
   ];
   if (keywordsMissing) {
     const kw = suggestKeywords({ title: analysis.facts?.title, abstract: ch.text, text, design: analysis.design, places: analysis.facts?.places || [] });
-    drafts.push({ key: 'keywords', en: 'Keywords', ar: 'الكلمات المفتاحية', section: 'abstract', kind: 'keywords', text: `Keywords: ${kw.slice(0, 6).join('; ')}` });
+    drafts.push({ key: 'part:abstract:keywords', en: 'Keywords', ar: 'الكلمات المفتاحية', section: 'abstract', kind: 'keywords', text: `Keywords: ${kw.slice(0, 6).join('; ')}` });
   }
+  const left = drafts.filter((d) => !inserted?.has(d.key)).length;
   const since = new Date().getFullYear() - 5;
   const cites = ['introduction', 'discussion'].includes(id);
   return (
@@ -110,17 +112,19 @@ function Chapter({ id, chapter, project, analysis, text, L, onApply, onApplyMany
       <div className="space-y-2">
         <p className="text-[14px] font-semibold">{L('What this section needs', 'ما يحتاجه هذا القسم')}</p>
         <ul className="space-y-1.5">
-          {[...ch.items.map((i) => ({ k: i.id, ok: i.ok, en: i.id === 'length' && i.words ? `${i.en} (now ${i.words})` : i.en, ar: i.ar })),
-            ...ch.checklist.map((i) => ({ k: `s${i.n}`, ok: i.found, en: `${ch.guideline} ${i.n}: ${i.en}`, ar: `${ch.guideline} ${i.n}: ${i.en}` }))].map((r) => (
+          {[...ch.items.map((i) => ({ k: `part:${id}:${i.id}`, ok: i.ok, en: i.id === 'length' && i.words ? `${i.en} (now ${i.words})` : i.en, ar: i.ar })),
+            ...ch.checklist.map((i) => ({ k: `${ch.guideline}:${i.n}`, ok: i.found, en: `${ch.guideline} ${i.n}: ${i.en}`, ar: `${ch.guideline} ${i.n}: ${i.en}` }))].map((r) => (
             <li key={r.k} className="flex items-start gap-2 text-[13px] leading-5">
-              {r.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Done', 'موجود')} /> : <CircleDashed size={16} className="mt-0.5 shrink-0 text-amber-600" aria-label={L('Missing', 'ناقص')} />}
-              <span className="min-w-0 flex-1">{L(r.en, r.ar)}</span>
+              {r.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Done', 'موجود')} />
+                : inserted?.has(r.k) ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Added', 'أُضيف')} />
+                  : <CircleDashed size={16} className="mt-0.5 shrink-0 text-amber-600" aria-label={L('Missing', 'ناقص')} />}
+              <span className="min-w-0 flex-1">{L(r.en, r.ar)}{!r.ok && inserted?.has(r.k) && <span className="ms-1 text-[12px] font-semibold text-emerald-700">· {L('added', 'أُضيف')}</span>}</span>
             </li>
           ))}
         </ul>
         {id === 'abstract' && <AbstractTools ch={ch} L={L} onApply={onApply} />}
         {drafts.length > 0 && <DraftList items={drafts} text={text} guideline={ch.guideline} onApply={onApply} onApplyMany={onApplyMany} L={L}
-          title={L(`${drafts.length} to add, each drafted for the right place`, `${drafts.length} للإضافة، كل منها مكتوب لمكانه`)} />}
+          title={left ? L(`${left} to add, each drafted for the right place`, `${left} للإضافة، كل منها مكتوب لمكانه`) : L('All added to your document', 'أُضيفت كلها إلى مستندك')} />}
       </div>
 
       {(cites || ch.cites.count > 0) && (
@@ -177,7 +181,7 @@ function AbstractTools({ ch, L, onApply }) {
       {out && (
         <>
           <textarea value={out} onChange={(e) => setOut(e.target.value)} rows={8} dir="auto" className="input w-full text-[13px] leading-5" />
-          <InsertButton fix={{ kind: 'section', section: 'abstract', text: out, why: 'Abstract rewritten' }} onApply={onApply} L={L} label={L('Replace the abstract', 'استبدل الملخص')} />
+          <InsertButton fix={{ kind: 'section', section: 'abstract', text: out, old: ch.text, why: 'Abstract rewritten' }} onApply={onApply} L={L} label={L('Replace the abstract', 'استبدل الملخص')} />
         </>
       )}
     </div>

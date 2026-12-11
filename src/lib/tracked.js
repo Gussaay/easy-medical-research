@@ -169,20 +169,73 @@ const SECTION = {
   references: new RegExp(`${PRE}(references|bibliography|literature cited|المراجع)\\b`, 'i'),
 };
 
-/** Index of the heading paragraph of a section, or -1. */
+const isSectionHead = (p) => isHeading(current(p)) && Object.values(SECTION).some((re) => re.test(current(p).trim()));
+const ABSTRACT_SUB = /^(background|introduction|objectives?|aims?|methods?|materials and methods|patients and methods|results?|findings|conclusions?)\s*:?$/i;
+
+/** The last paragraph of the section whose heading is at `start`. */
+function endFrom(doc, start, name) {
+  let i = start + 1;
+  if (name === 'abstract') {
+    // A structured abstract keeps its own Background, Methods, Results and
+    // Conclusion lines; it ends at Keywords, at a numbered or chapter heading,
+    // at a part used twice, or at any heading after its conclusion.
+    const seen = new Set();
+    let words = 0;
+    for (; i < doc.paras.length; i += 1) {
+      const t = current(doc.paras[i]).trim();
+      if (SECTION.keywords.test(t)) break;
+      if (isHeading(t) && !/:\s+\S/.test(t)) {
+        const part = t.match(ABSTRACT_SUB)?.[1].toLowerCase().replace(/s$/, '').replace(/^(aim|objective)$/, 'objective');
+        const first = !seen.size && i === start + 1;
+        if (!part || /^(chapter\b|\d)/i.test(t) || seen.has(part) || seen.has('conclusion') || (!seen.size && !first) || words > 700) break;
+        seen.add(part);
+        continue;
+      }
+      words += (t.match(/\S+/g) || []).length;
+    }
+    return i - 1;
+  }
+  while (i < doc.paras.length && !isSectionHead(doc.paras[i])) i += 1;
+  return i - 1;
+}
+
+/** The paragraphs from the one holding the first words of `text` to the one holding its last words. */
+function findRange(doc, text) {
+  const w = norm(text).split(' ').filter(Boolean);
+  if (w.length < 6) return null;
+  const head = w.slice(0, 6).join(' ');
+  const tail = w.slice(-6).join(' ');
+  const a = doc.paras.findIndex((p) => norm(current(p)).includes(head));
+  if (a < 0) return null;
+  for (let b = a; b < doc.paras.length; b += 1) if (norm(current(doc.paras[b])).includes(tail)) return [a, b];
+  return null;
+}
+
+const wordsIn = (doc, a, b) => doc.paras.slice(a + 1, b + 1).reduce((n, p) => n + (current(p).match(/\S+/g) || []).length, 0);
+
+/**
+ * Index of the heading paragraph of a section, or -1. When the heading shows
+ * up more than once (a table of contents, an abstract's own Methods line),
+ * the one with the most text under it wins.
+ */
 export function findSection(doc, name) {
   const re = SECTION[name];
   if (!re) return -1;
-  return doc.paras.findIndex((p) => isHeading(current(p)) && re.test(current(p).trim()));
+  let best = -1;
+  let most = -1;
+  doc.paras.forEach((p, k) => {
+    if (!isHeading(current(p)) || !re.test(current(p).trim())) return;
+    const n = wordsIn(doc, k, endFrom(doc, k, name));
+    if (n > most) { best = k; most = n; }
+  });
+  return best;
 }
 
 /** The last paragraph of a section (before the next heading). */
 export function sectionEnd(doc, name) {
   const start = findSection(doc, name);
   if (start < 0) return -1;
-  let i = start + 1;
-  while (i < doc.paras.length && !Object.values(SECTION).some((re) => isHeading(current(doc.paras[i])) && re.test(current(doc.paras[i]).trim()))) i += 1;
-  return i - 1;
+  return endFrom(doc, start, name);
 }
 
 /**
@@ -267,12 +320,20 @@ export function applyFix(doc, fix) {
     return { ...r, where: 'the end' };
   }
   if (fix.kind === 'section') {
-    const start = findSection(doc, fix.section);
-    const end = sectionEnd(doc, fix.section);
-    if (start < 0 || end <= start) throw new Error(`I could not find the ${fix.section} heading in the document.`);
-    const ids = doc.paras.slice(start + 1, end + 1).map((p) => p.id);
+    let first = findSection(doc, fix.section) + 1;
+    let last = sectionEnd(doc, fix.section);
+    if (first < 1 || last < first) {
+      // No heading found: find the section by its own first and last words.
+      const range = findRange(doc, fix.old);
+      if (!range) throw new Error(`I could not find the ${fix.section} in the document. Open the editor and paste it there.`);
+      [first, last] = range;
+    }
+    const ids = doc.paras.slice(first, last + 1).map((p) => p.id);
+    const lines = String(fix.text || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
     let d = doc;
-    ids.forEach((id, i) => { d = editPara(d, id, i === 0 ? fix.text : '', meta); });
+    ids.forEach((id, i) => { d = editPara(d, id, i < lines.length ? lines[i] : '', meta); });
+    let after = ids[ids.length - 1];
+    for (const line of lines.slice(ids.length)) { const r = insertAfter(d, after, line, meta); d = r.doc; after = r.id; }
     return { doc: d, id: ids[0], where: fix.section };
   }
   if (fix.kind === 'append') {
@@ -293,3 +354,24 @@ export function applyFix(doc, fix) {
 }
 
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** The paragraphs that differ between two versions of a document: [{ before, after }], in order. */
+export function docChanges(from, to) {
+  const was = new Map((from?.paras || []).map((p) => [p.id, current(p)]));
+  const changes = [];
+  for (const p of to?.paras || []) {
+    const before = was.has(p.id) ? was.get(p.id) : '';
+    const after = current(p);
+    if (before !== after) changes.push({ before, after });
+  }
+  return changes;
+}
+
+/**
+ * What a fix would change, without saving it: { where, changes: [{ before, after }] }
+ * with one entry per paragraph changed, added or removed, in document order.
+ */
+export function previewFix(doc, fix) {
+  const out = applyFix(doc, fix);
+  return { where: out.where, changes: docChanges(doc, out.doc) };
+}

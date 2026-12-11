@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookMarked, CheckCircle2, ChevronRight, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileUp, Loader2, RefreshCw, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Logo from './Logo.jsx';
@@ -8,7 +8,8 @@ import ReviewerReport from './ReviewerReport.jsx';
 import ClaudeReview from './ClaudeReview.jsx';
 import ChapterWalk from './ChapterWalk.jsx';
 import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
-import { applyFix, changeCount, docText } from '../lib/tracked.js';
+import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
+import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
 import { captureReferences, PAPER_TAG, refSuggestion } from '../lib/refs.js';
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
@@ -129,6 +130,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [editing, setEditing] = useState(null); // { idx, text }
   const [refFilter, setRefFilter] = useState('');
   const [batchMsg, setBatchMsg] = useState('');
+  const [confirmAll, setConfirmAll] = useState(false);
   const doc = useDoc(project.id);
   const edits = changeCount(doc);
   const currentText = doc ? docText(doc) : getManuscriptText(project.id);
@@ -173,20 +175,20 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     if (!current) throw noText();
     let ok = 0;
     let failed = 0;
-    for (const change of changes) {
-      try { const out = applyFix(current, change); current = out.doc; ok += 1; } catch { failed += 1; }
-    }
+    const placed = [];
+    changes.forEach((change, k) => {
+      try { const out = applyFix(current, change); current = out.doc; ok += 1; placed.push(k); } catch { failed += 1; }
+    });
     if (ok) saveDoc(project.id, current);
-    return { ok, failed };
+    return { ok, failed, placed };
   };
 
   /**
    * Cite a paper in a sentence (or in a new sentence, or a reworded one),
    * and add it to the reference list, both as tracked changes.
    */
-  const citeIn = (paper, sentence, opts = {}) => {
-    let current = getDoc(project.id, ms.name);
-    if (!current) throw noText();
+  const citeChange = (base, paper, sentence, opts = {}) => {
+    let current = base;
     const now = docText(current);
     const style = citeStyle(now);
     const listed = parseReferenceList(splitSections(now).references || '');
@@ -205,8 +207,56 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       current = out.doc; where = out.where === 'replaced' ? L('your text', 'نصك') : out.where;
     }
     if (!same) current = applyFix(current, { kind: 'add-reference', number: style === 'author-year' ? undefined : n, text: refEntry(style, n, paper), why: 'New reference' }).doc;
-    saveDoc(project.id, current);
-    return where;
+    return { doc: current, where };
+  };
+  const citeIn = (paper, sentence, opts = {}) => {
+    const base = getDoc(project.id, ms.name);
+    if (!base) throw noText();
+    const out = citeChange(base, paper, sentence, opts);
+    saveDoc(project.id, out.doc);
+    return out.where;
+  };
+  // Drafted items put into the paper, by key, with the words that went in.
+  // An item reads as added while those words are still in the document.
+  const [insertedRec, setInsertedRec] = useState(() => getStore(`inserted:${project.id}`, {}));
+  const flatNow = useMemo(() => String(currentText || '').replace(/\s+/g, ' ').toLowerCase(), [currentText]);
+  const inserted = {
+    has: (key) => {
+      const t = insertedRec[key];
+      if (!t) return false;
+      const probe = String(t).replace(/\s+/g, ' ').toLowerCase().trim().slice(0, 60);
+      return Boolean(probe) && flatNow.includes(probe);
+    },
+    mark: (pairs) => {
+      setInsertedRec((rec) => {
+        const next = { ...rec };
+        for (const [key, text] of pairs) next[key] = String(text || '').slice(0, 200);
+        setStore(`inserted:${project.id}`, next);
+        return next;
+      });
+    },
+  };
+
+  /** What a fix or a citation would change, shown before it goes in. */
+  const preview = {
+    fix: (change) => {
+      const base = getDoc(project.id, ms.name);
+      if (!base) throw noText();
+      return previewFix(base, change);
+    },
+    cite: (paper, sentence, opts) => {
+      const base = getDoc(project.id, ms.name);
+      if (!base) throw noText();
+      const out = citeChange(base, paper, sentence, opts);
+      return { where: out.where, changes: docChanges(base, out.doc) };
+    },
+    many: (changes) => {
+      const base = getDoc(project.id, ms.name);
+      if (!base) throw noText();
+      let d = base;
+      for (const change of changes) { try { d = applyFix(d, change).doc; } catch { /* left out, as when they go in */ } }
+      return { changes: docChanges(base, d) };
+    },
   };
 
   /** After the published version is used, the reference reads as verified. */
@@ -303,6 +353,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const openRefs = (filter) => { setRefFilter(filter); setSheet('refs'); };
   /** Every reference whose published version was found, corrected in one go. */
   const useAll = () => {
+    setConfirmAll(false);
     let current = getDoc(project.id, ms.name);
     if (!current) { setBatchMsg(noText().message); return; }
     const done = [];
@@ -360,8 +411,17 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
           </button>
         </div>
       )}
-      {usable.length > 0 && (
-        <button type="button" onClick={useAll} className="btn-soft inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-[14px] font-semibold">
+      {confirmAll && usable.length > 0 && (
+        <div className="space-y-2">
+          <ChangePreview changes={usable.map(({ r, tip }) => ({ before: r.raw, after: tip.corrected }))} where={L(`${usable.length} references`, `${usable.length} مراجع`)} L={L} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={useAll} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L(`Make these ${usable.length} changes`, `نفّذ هذه التعديلات الـ${usable.length}`)}</button>
+            <button type="button" onClick={() => setConfirmAll(false)} className="btn-ghost min-h-[40px] px-3 text-[14px]">{L('Cancel', 'إلغاء')}</button>
+          </div>
+        </div>
+      )}
+      {usable.length > 0 && !confirmAll && (
+        <button type="button" onClick={() => setConfirmAll(true)} className="btn-soft inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-[14px] font-semibold">
           <Wand2 size={16} aria-hidden="true" /> {L(`Use the published version for all ${usable.length}`, `استخدم النسخة المنشورة للمراجع الـ${usable.length}`)}
         </button>
       )}
@@ -395,7 +455,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   ].filter(([, v]) => v);
 
   return (
-    <>
+    <PreviewContext.Provider value={preview}>
+    <InsertedContext.Provider value={inserted}>
       <MeBubble>{L(`Uploaded ${ms.name}`, `رفعت ${ms.name}`)}</MeBubble>
       <GuideBubble>
         <p>{L('I read it. Here is what it already answers:', 'قرأته. هذا ما يجيب عنه بالفعل:')}</p>
@@ -527,8 +588,17 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
         )}
         {(usable.length > 0 || unclear.length > 0) && (
           <div className="flex flex-wrap gap-2">
-            {usable.length > 0 && <button type="button" onClick={useAll} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L(`Use the published version for all ${usable.length}`, `استخدم النسخة المنشورة للـ${usable.length}`)}</button>}
+            {usable.length > 0 && !confirmAll && <button type="button" onClick={() => setConfirmAll(true)} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L(`Use the published version for all ${usable.length}`, `استخدم النسخة المنشورة للـ${usable.length}`)}</button>}
             {unclear.length > 0 && <button type="button" disabled={Boolean(checking)} onClick={recheckUnclear} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">{checking ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} {L(`Check the ${unclear.length} unchecked again`, `أعد فحص الـ${unclear.length}`)}</button>}
+          </div>
+        )}
+        {confirmAll && usable.length > 0 && (
+          <div className="space-y-2">
+            <ChangePreview changes={usable.map(({ r, tip }) => ({ before: r.raw, after: tip.corrected }))} where={L(`${usable.length} references`, `${usable.length} مراجع`)} L={L} />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={useAll} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L(`Make these ${usable.length} changes`, `نفّذ هذه التعديلات الـ${usable.length}`)}</button>
+              <button type="button" onClick={() => setConfirmAll(false)} className="btn-ghost min-h-[40px] px-3 text-[14px]">{L('Cancel', 'إلغاء')}</button>
+            </div>
           </div>
         )}
         {batchMsg && <p className="text-[13px] font-semibold text-emerald-700">{batchMsg}</p>}
@@ -581,12 +651,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
                         {tip.lines.map((line) => <li key={line} className="text-[12px] font-semibold text-red-700" dir="ltr">{line}</li>)}
                       </ul>
                     )}
-                    {tip.corrected && (
-                      <div className="rounded-[12px] bg-surface-wash p-2.5">
-                        <p className="muted text-[11px] font-semibold uppercase tracking-wide">{L('Published version', 'النسخة المنشورة')}</p>
-                        <p className="break-words text-[13px]" dir="ltr">{tip.corrected}</p>
-                      </div>
-                    )}
+                    {tip.corrected && <ChangePreview changes={[{ before: r.raw, after: tip.corrected }]} where={L(`reference ${r.number}`, `المرجع ${r.number}`)} L={L} />}
                     <div className="flex flex-wrap gap-2">
                       {tip.action === 'use' && tip.corrected && (
                         <button type="button" onClick={() => { try { put({ kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }); markUsed([[idx, tip.corrected]]); setRefMsg(L(`Reference ${r.number} now uses the published details, as a tracked change.`, `المرجع ${r.number} يستخدم الآن التفاصيل المنشورة كتعديل متتبَّع.`)); } catch (e) { setRefMsg(e.message || String(e)); } }}
@@ -628,7 +693,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       </Sheet>
 
       <ManuscriptEditor open={editor} onClose={() => setEditor(false)} project={project} focusId={focus} L={L} />
-    </>
+    </InsertedContext.Provider>
+    </PreviewContext.Provider>
   );
 }
 

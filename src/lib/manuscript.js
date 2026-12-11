@@ -121,16 +121,41 @@ const cleanHeading = (line) => line.toLowerCase()
   .replace(/^(\d+(\.\d+)*[.)]?|[ivx]+[.)])\s+/, '')
   .replace(/[:.]$/, '').trim();
 
+const ABSTRACT_PARTS = ['introduction', 'problem', 'objectives', 'methods', 'results', 'conclusion'];
+
+/**
+ * Is this heading one of the abstract's own parts? Only when it is not numbered,
+ * not used yet in the abstract, comes before the abstract's conclusion, and the
+ * first one sits right under the Abstract heading.
+ */
+export function abstractPart(id, line, seen, bodyLines) {
+  if (!ABSTRACT_PARTS.includes(id)) return false;
+  if (/^(chapter\b|\d|[ivx]+[.)]\s)/i.test(String(line).trim())) return false;
+  if (seen.has(id) || seen.has('conclusion')) return false;
+  const body = bodyLines.join(' ').trim();
+  if (!seen.size && body) return false;
+  return (body.match(/\S+/g) || []).length < 700;
+}
+
 /** Split a document into its sections, keyed by a standard name. */
 export function splitSections(text) {
   const lines = String(text || '').replace(/\r/g, '').split('\n');
   const sections = [];
   let current = { id: 'front', heading: '', lines: [] };
+  // A structured abstract has its own Background, Methods, Results and
+  // Conclusion lines: those stay inside the abstract.
+  let inAbstract = null;
   for (const raw of lines) {
     const line = raw.trim();
     const words = line.split(/\s+/).length;
     const head = line && words <= 6 ? cleanHeading(line) : '';
     const match = head && HEADINGS.find(([, re]) => re.test(head));
+    if (match && current.id === 'abstract' && inAbstract && abstractPart(match[0], line, inAbstract, current.lines)) {
+      inAbstract.add(match[0]);
+      current.lines.push(raw);
+      continue;
+    }
+    inAbstract = match && match[0] === 'abstract' ? new Set() : (match ? null : inAbstract);
     // "Abstract: text…" and "Keywords: a, b" sit on one line.
     const inline = !match && line.match(/^(abstract|key\s*words?)\s*[:—-]\s*(.+)$/i);
     if (match) {
