@@ -352,3 +352,42 @@ export async function readConfig() {
   const snap = await F.getDocs(F.collection(db, 'config'));
   return Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
 }
+
+// ---------- Claude review (owner only) ----------
+// The owner's paper goes to claudeJobs/{id}; a GitHub Actions job with the
+// owner's own Claude token picks it up, and writes the review and fixes back
+// to the same document. Only the super user can add a job (firestore.rules),
+// and the token stays in GitHub: the app never holds it.
+
+/** Queue a Claude review of this paper. Returns the job id. */
+export async function queueClaudeReview({ projectId, title, text, language }) {
+  const { F, db, auth } = await fb();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in first.');
+  const ref = F.doc(F.collection(db, 'claudeJobs'));
+  try {
+    await F.setDoc(ref, {
+      uid: user.uid, projectId, title: String(title || '').slice(0, 300),
+      text: String(text || '').slice(0, 300000), language: language || 'English',
+      status: 'queued', at: F.serverTimestamp(),
+    });
+  } catch (e) { throw new Error(cloudMessage(e)); }
+  return ref.id;
+}
+
+/** Read a Claude review job: { status, report, fixes, error } or null. */
+export async function readClaudeJob(id) {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDoc(F.doc(db, 'claudeJobs', id));
+    if (!snap.exists()) return null;
+    const x = snap.data();
+    return { status: x.status, report: x.report || '', fixes: Array.isArray(x.fixes) ? x.fixes : [], error: x.error || '' };
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** Remove a finished job, so the paper does not stay in the queue. */
+export async function dropClaudeJob(id) {
+  const { F, db } = await fb();
+  try { await F.deleteDoc(F.doc(db, 'claudeJobs', id)); } catch { /* already gone */ }
+}

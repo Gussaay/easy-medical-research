@@ -194,7 +194,7 @@ export function sectionEnd(doc, name) {
  * Returns { doc, id, where } or throws with a reason a person can act on.
  */
 export function applyFix(doc, fix) {
-  const meta = { by: 'Easy Research', why: fix.why || '' };
+  const meta = { by: fix.by || 'Easy Research', why: fix.why || '' };
   const at = (i) => (i >= 0 ? doc.paras[i].id : null);
   if (fix.kind === 'replace') {
     const needle = norm(fix.find);

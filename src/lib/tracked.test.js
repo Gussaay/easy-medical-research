@@ -62,3 +62,13 @@ test('tracked Word file holds insertions and deletions', async () => {
   assert.match(xml, /<w:ins [^>]*><w:r><w:t xml:space="preserve">new<\/w:t>/);
   assert.match(xml, /<w:del [^>]*><w:r><w:delText xml:space="preserve">old<\/w:delText>/);
 });
+
+test('Two fixes in one paragraph both land, marked as by Claude', () => {
+  let doc = newDoc('Title\n\nThe childs were enrolled in 2023 and was followed for six month.');
+  for (const [find, text] of [['The childs were enrolled', 'The children were enrolled'], ['and was followed for six month', 'and were followed for six months']]) {
+    doc = applyFix(doc, { kind: 'replace', find, text, why: 'grammar', by: 'Claude' }).doc;
+  }
+  const p = doc.paras.find((x) => x.t !== undefined);
+  assert.equal(p.t, 'The children were enrolled in 2023 and were followed for six months.');
+  assert.equal(p.by, 'Claude');
+});

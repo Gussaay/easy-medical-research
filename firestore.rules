@@ -91,6 +91,18 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_user';
     }
 
+    // Claude reviews: only the super user may queue their own paper. A GitHub
+    // Actions job (service account, outside these rules) reads the queue,
+    // runs the review with the owner's own Claude token and writes it back.
+    match /claudeJobs/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSuper() && active()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at'])
+        && request.resource.data.status == 'queued'
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300000;
+    }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;

@@ -5,6 +5,7 @@ import Logo from './Logo.jsx';
 import GapFix, { fixKind } from './GapFix.jsx';
 import ManuscriptEditor from './ManuscriptEditor.jsx';
 import ReviewerReport from './ReviewerReport.jsx';
+import ClaudeReview from './ClaudeReview.jsx';
 import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
 import { applyFix, changeCount } from '../lib/tracked.js';
 import { captureReferences, PAPER_TAG, refSuggestion } from '../lib/refs.js';
@@ -341,6 +342,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
             <Sparkles size={16} aria-hidden="true" /> {ms.ai ? L('Open the reviewer\'s report', 'افتح تقرير المراجع') : L('Get a reviewer\'s report with AI', 'احصل على تقرير مراجع بالذكاء الاصطناعي')}
           </button>
         )}
+        <ClaudeReview project={project} L={L} arabic={arabic} onShow={(id) => { setFocus(id || ''); setEditor(true); }} />
       </GuideBubble>
 
       <GuideBubble>
