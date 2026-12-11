@@ -7,14 +7,15 @@ module.exports = {
       colors: {
         // Deep academic navy with gold — the Easy Pedia family, tuned for
         // long reading: calm, serious, and warm at the edges.
+        // Design system v1.0 tokens (section 2): teal brand, amber decision.
         brand: {
-          50: '#EEF3F9', 100: '#D9E4F2', 200: '#B3C7E4', 300: '#84A3CF',
-          400: '#557DB4', 500: '#355E94', 600: '#24497A', 700: '#1A3862',
-          800: '#12294A', 900: '#0B1C33',
+          50: '#E3EFEC', 100: '#CBE0D6', 200: '#9FC6BC', 300: '#6FA99D',
+          400: '#3E8A7D', 500: '#14786C', 600: '#0F5A52', 700: '#0D4E47',
+          800: '#0F5A52', 900: '#0E2E2B',
         },
-        gold: { 100: '#FBF0D0', 300: '#EBCB73', 400: '#E0B84A', 500: '#C99A22', 600: '#A67C12' },
-        success: '#2F7D4F', warning: '#B97F10', danger: '#BC3B30',
-        paper: '#F6F3EC', ink: '#0E1622',
+        gold: { 100: '#FBF0DE', 300: '#FBE7C4', 400: '#E9A23B', 500: '#D98A2B', 600: '#8F4A12' },
+        success: '#2A7358', warning: '#B4661C', danger: '#A3463A',
+        paper: '#F6F3ED', ink: '#0E2E2B',
       },
       fontFamily: {
         sans: ['Tajawal', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
