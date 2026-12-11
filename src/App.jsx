@@ -24,6 +24,8 @@ const Wizard = lazy(() => import('./pages/Wizard.jsx'));
 const ChildHealth = lazy(() => import('./pages/ChildHealth.jsx'));
 const Verify = lazy(() => import('./pages/Verify.jsx'));
 const Evidence = lazy(() => import('./pages/Evidence.jsx'));
+const Read = lazy(() => import('./pages/Read.jsx'));
+const Pipeline = lazy(() => import('./pages/Pipeline.jsx'));
 const Limits = lazy(() => import('./pages/Limits.jsx'));
 const Learn = lazy(() => import('./pages/Learn.jsx'));
 const Gallery = lazy(() => import('./pages/Gallery.jsx'));
@@ -122,6 +124,8 @@ export default function App() {
   useEffect(() => {
     import('./lib/reviewrunner.js').then((m) => m.resumeReviews());
     import('./lib/panelrunner.js').then((m) => m.resumePanels());
+    import('./lib/readingrunner.js').then((m) => m.resumeReading());
+    import('./lib/pipelinerunner.js').then((m) => m.resumePipelines());
   }, []);
   return (
     <HashRouter>
@@ -151,6 +155,8 @@ export default function App() {
         <Route path="/child-health" element={<ChildHealth />} />
         <Route path="/verify" element={<Verify />} />
         <Route path="/evidence" element={<Evidence />} />
+        <Route path="/read" element={<Read />} />
+        <Route path="/pipeline" element={<Pipeline />} />
         <Route path="/limits" element={<Limits />} />
         <Route path="/learn" element={<Learn />} />
         <Route path="/gallery" element={<Gallery />} />

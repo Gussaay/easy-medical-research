@@ -115,28 +115,37 @@ export function setPngDpi(png, dpi) {
 // ---- A one-page PDF that holds one JPEG at its exact size in millimetres ----
 
 export function jpegPdf(jpeg, pxWidth, pxHeight, mmWidth, mmHeight) {
+  return jpegPagesPdf([{ jpeg, width: pxWidth, height: pxHeight }], mmWidth, mmHeight);
+}
+
+/** A PDF of several pages, each one JPEG filling a page of the given size in millimetres. */
+export function jpegPagesPdf(pages, mmWidth, mmHeight) {
   const w = mmToPt(mmWidth).toFixed(2);
   const h = mmToPt(mmHeight).toFixed(2);
   const enc = new TextEncoder();
   const content = `q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`;
+  // Objects: 1 catalog, 2 page tree, then for each page: page, image, contents.
+  const pageId = (i) => 3 + i * 3;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`,
-    null, // the image stream
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageId(i)} 0 R`).join(' ')}] /Count ${pages.length} >>`,
   ];
+  pages.forEach((pg, i) => {
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${pageId(i) + 1} 0 R >> >> /Contents ${pageId(i) + 2} 0 R >>`);
+    objects.push(pg);
+    objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  });
   const chunks = [];
   let length = 0;
   const push = (part) => { const b = typeof part === 'string' ? enc.encode(part) : part; chunks.push(b); length += b.length; };
   const offsets = [];
-  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'.replace(/[\u0080-ÿ]/g, 'x'));
+  push('%PDF-1.4\n%xxxx\n');
   objects.forEach((body, i) => {
     offsets.push(length);
     push(`${i + 1} 0 obj\n`);
-    if (body === null) {
-      push(`<< /Type /XObject /Subtype /Image /Width ${pxWidth} /Height ${pxHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
-      push(jpeg);
+    if (typeof body === 'object') {
+      push(`<< /Type /XObject /Subtype /Image /Width ${body.width} /Height ${body.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${body.jpeg.length} >>\nstream\n`);
+      push(body.jpeg);
       push('\nendstream');
     } else {
       push(body);

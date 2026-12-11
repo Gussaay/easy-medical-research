@@ -142,7 +142,7 @@ ${text}
 """`;
 }
 
-export function refPrompt({ paper, sentences, language = 'English' }) {
+export function refPrompt({ paper, sentences, contrasting = [], language = 'English' }) {
   return `An author cites the paper below. Hold what the author's draft says against what the paper itself reports.
 Find where the draft contradicts the paper, oversimplifies it, overstates it, or misreads it. Judge only from the paper text given here; if it is too short to judge a claim, say so rather than guess.
 
@@ -154,10 +154,14 @@ ${String(paper.abstract || '').slice(0, 6000)}
 
 The draft's sentences that cite it:
 ${sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}
-
+${contrasting.length ? `
+Later papers that report findings against this paper, in their own words (labelled contrasting; quoted from the later papers):
+${contrasting.map((c, i) => `C${i + 1}. ${c}`).join('\n')}
+If the draft leans on this paper for a claim that these later findings dispute, and the draft does not mention them, raise it with problem "ignores-contrary": in "paper_says" give what the later paper reports, naming it.
+` : ''}
 ${RULES(language)}
 - "quote" must come from the draft's sentences above.
-- "problem" is one of: contradicts, oversimplifies, overstates, misreads, unclear.
+- "problem" is one of: contradicts, oversimplifies, overstates, misreads, ignores-contrary, unclear.
 - verdict is "faithful" when the draft reports the paper fairly, "issues" when it does not, "cannot-tell" when the paper text is too short.
 
 JSON: {"verdict":"faithful|issues|cannot-tell","summary":"one sentence","issues":[{"quote":"exact words from a draft sentence","problem":"…","paper_says":"what the paper reports, one sentence, from the text above only","question":"the question"}]}`;
@@ -218,7 +222,7 @@ export function checkWeak(reply, text, doc = null) {
     .map((p, i) => item('weak', i, { quote: p.quote, head: p.weakness, detail: p.attack, q: p.question }, text, doc));
 }
 
-const PROBLEMS = ['contradicts', 'oversimplifies', 'overstates', 'misreads', 'unclear'];
+const PROBLEMS = ['contradicts', 'oversimplifies', 'overstates', 'misreads', 'ignores-contrary', 'unclear'];
 
 /** Round 2, one paper: { verdict, summary, items }. Quotes must come from the citing sentences. */
 export function checkRef(reply, sentences, ref, doc = null) {

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import ResultsCheck from './ResultsCheck.jsx';
+import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
 import { hasKey } from '../lib/ai.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoLast, useEntry } from '../lib/manudoc.js';
@@ -207,6 +208,8 @@ export default function FullReview({ project, L, onShow, tools }) {
         {msg && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{msg}</p>}
         <ErrorNote error={error} />
       </section>
+
+      <WritingCheck project={project} doc={doc} L={L} onShow={onShow} />
 
       {review && (
         <div className="flex flex-wrap items-center justify-between gap-2">

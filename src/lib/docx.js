@@ -5,11 +5,15 @@ import { zipSync, strToU8 } from 'fflate';
 const escapeXml = (s) => s
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function runs(text) {
+// A line with Arabic letters is laid out right to left in Word.
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+function runs(text, rtl = false) {
   return text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((part) => {
     const bold = part.startsWith('**') && part.endsWith('**');
     const content = bold ? part.slice(2, -2) : part;
-    return `<w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t xml:space="preserve">${escapeXml(content)}</w:t></w:r>`;
+    const props = `${bold ? '<w:b/><w:bCs/>' : ''}${rtl ? '<w:rtl/>' : ''}`;
+    return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${escapeXml(content)}</w:t></w:r>`;
   }).join('');
 }
 
@@ -17,17 +21,19 @@ function paragraph(line) {
   if (line.trim() === '[pagebreak]') {
     return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
   }
+  const rtl = ARABIC.test(line);
+  const bidi = rtl ? '<w:bidi/>' : '';
   const heading = line.match(/^(#{1,3})\s+(.*)$/);
   if (heading) {
     const level = heading[1].length;
-    return `<w:p><w:pPr><w:pStyle w:val="Heading${level}"/></w:pPr>${runs(heading[2])}</w:p>`;
+    return `<w:p><w:pPr><w:pStyle w:val="Heading${level}"/>${bidi}</w:pPr>${runs(heading[2], rtl)}</w:p>`;
   }
   const bullet = line.match(/^\s*[-•]\s+(.*)$/);
   if (bullet) {
-    return `<w:p><w:pPr><w:pStyle w:val="ListBullet"/></w:pPr>${runs(bullet[1])}</w:p>`;
+    return `<w:p><w:pPr><w:pStyle w:val="ListBullet"/>${bidi}</w:pPr>${runs(bullet[1], rtl)}</w:p>`;
   }
   if (!line.trim()) return '<w:p/>';
-  return `<w:p><w:pPr><w:spacing w:after="120"/><w:jc w:val="both"/></w:pPr>${runs(line)}</w:p>`;
+  return `<w:p><w:pPr>${bidi}<w:spacing w:after="120"/><w:jc w:val="both"/></w:pPr>${runs(line, rtl)}</w:p>`;
 }
 
 export function markdownToDocx(markdown, title = 'Document') {

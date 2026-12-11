@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Search, ShieldAlert, SlidersHorizontal, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { BookOpenCheck, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
-import { getStore, useStore, uid } from '../lib/store.js';
+import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { askLibrary, contradictions, evidenceTable, literatureReview, reviewOutline, verifyAgainstSources, hasKey } from '../lib/ai.js';
 import { checkRetractionsAndAccess, citationNetwork } from '../lib/sources.js';
+import { CitationStance } from '../components/CitationStance.jsx';
 import { backupLibrary, restoreLibrary } from '../lib/idb.js';
 import { embedTexts, cosine } from '../lib/embeddings.js';
 import { parseImport } from '../lib/importers.js';
@@ -14,6 +15,7 @@ import { STYLES } from '../lib/citations.js';
 import { JournalClubSection } from '../components/round2b.jsx';
 
 export default function Library() {
+  const navigate = useNavigate();
   const [library, setLibrary] = useStore('library', []);
   const [projects, setProjects] = useStore('projects', []);
   const [settings] = useStore('settings', {});
@@ -276,6 +278,16 @@ export default function Library() {
             <Network size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
             <span className="flex-1 text-[15px] font-semibold">Citation network</span>
           </button>
+          <button type="button" className="flex min-h-[52px] w-full items-center gap-3 border-t border-line px-3.5 text-start hover:bg-surface-wash"
+            onClick={() => setSheet('stance')}>
+            <Quote size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
+            <span className="flex-1 text-[15px] font-semibold">How later papers cite them: supporting, contrasting, mentioning</span>
+          </button>
+          <button type="button" className="flex min-h-[52px] w-full items-center gap-3 border-t border-line px-3.5 text-start hover:bg-surface-wash"
+            onClick={() => { setStore('readingPick', chosen.map((p) => p.id)); navigate('/read?open=table'); }}>
+            <BookOpenCheck size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
+            <span className="flex-1 text-[15px] font-semibold">Extraction table, summaries, compare</span>
+          </button>
         </div>
         <div className="flex gap-2">
           <input className="input flex-1" value={question} onChange={(e) => setQuestion(e.target.value)}
@@ -292,6 +304,18 @@ export default function Library() {
           <CopyButton text={chosen.map(bibtex).join('\n\n')} label="BibTeX" />
         </div>
         <button className="btn-ghost w-full text-red-600" onClick={removeChosen}><Trash2 size={16} /> Remove {chosen.length} from library</button>
+      </Sheet>
+
+      <Sheet open={sheet === 'stance'} onClose={() => setSheet('')} title="How later papers cite them"
+        info="Each sentence in a later paper that cites your paper, labelled supporting, contrasting or mentioning. The AI suggests the label from the sentence alone; you can change it. No label is shown without its sentence.">
+        {chosen.filter((p) => p.doi).length === 0 && <p className="muted text-sm font-semibold">None of the ticked papers has a DOI, so their citing sentences cannot be looked up.</p>}
+        {chosen.filter((p) => p.doi).slice(0, 10).map((p) => (
+          <div key={p.id} className="space-y-1.5 rounded-[16px] border border-line p-3">
+            <p className="text-[14px] font-bold [overflow-wrap:anywhere]" dir="auto">{p.title}{p.year ? ` (${p.year})` : ''}</p>
+            <CitationStance doi={p.doi} title={p.title} year={p.year} L={(en) => en} />
+          </div>
+        ))}
+        {chosen.filter((p) => p.doi).length > 10 && <p className="muted text-[12px]">Showing the first 10 ticked papers with a DOI.</p>}
       </Sheet>
 
       <Sheet open={sheet === 'result'} onClose={() => setSheet('')} title={outputTitle || 'Result'}>
@@ -311,6 +335,7 @@ export default function Library() {
           <div key={np.id} className="space-y-1">
             <p className="px-1 text-[13px] font-extrabold text-brand-800">Linked to {links} of your paper{links === 1 ? '' : 's'}</p>
             <PaperCard paper={np} saved={library.some((p) => p.id === np.id)} hideRelated />
+            {np.doi && <div className="px-1"><CitationStance doi={np.doi} title={np.title} year={np.year} L={(en) => en} /></div>}
           </div>
         ))}
       </Sheet>

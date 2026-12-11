@@ -3,7 +3,7 @@
 // Nothing is written into the paper. The questions and answers are saved and
 // can be downloaded as a record that the thinking is the author's own.
 import { createContext, useContext, useEffect, useState } from 'react';
-import { BookOpenCheck, CheckCircle2, ChevronRight, CircleDashed, Download, Gavel, Loader2, Pause, Play, RefreshCw, Scale, Share2, ShieldQuestion } from 'lucide-react';
+import { BookOpenCheck, CheckCircle2, ChevronRight, CircleDashed, Download, Gavel, History, Loader2, Pause, Play, RefreshCw, Scale, Share2, ShieldQuestion } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { getStore, setStore } from '../lib/store.js';
 import { hasKey } from '../lib/ai.js';
@@ -14,6 +14,7 @@ import {
   againStage, answerItem, choosePapers, paperChoices, panelTryNow, paperText, pausePanel, pressFurther, setItemState, startPanel, usePanelLive,
 } from '../lib/panelrunner.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
+import WritingHistory from './WritingHistory.jsx';
 
 const Ctx = createContext(null);
 
@@ -22,6 +23,7 @@ const PROBLEM = {
   oversimplifies: ['Oversimplifies it', 'يبسّطها أكثر من اللازم'],
   overstates: ['Says more than it shows', 'يحمّلها أكثر مما تقول'],
   misreads: ['Misreads it', 'يسيء فهمها'],
+  'ignores-contrary': ['Leaves out later contrasting findings', 'يغفل نتائج لاحقة معارضة'],
   unclear: ['Worth checking', 'تستحق المراجعة'],
 };
 
@@ -33,6 +35,7 @@ export default function ExaminerPanel({ project, L, ar, onShow }) {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [again, setAgain] = useState(false);
+  const [history, setHistory] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!live?.wait) return undefined;
@@ -102,6 +105,8 @@ export default function ExaminerPanel({ project, L, ar, onShow }) {
           <>
             <button type="button" onClick={() => act(() => saveToDevice(...record().slice(0, 2)))} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Download size={16} aria-hidden="true" /> {L('Download the record', 'نزّل السجل')}</button>
             <button type="button" onClick={() => act(() => shareFile(...record()))} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Share2 size={16} aria-hidden="true" /> {L('Share', 'شارك')}</button>
+            <button type="button" onClick={() => setHistory(true)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><History size={16} aria-hidden="true" /> {L('With the writing history', 'مع سجل الكتابة')}</button>
+            {history && <WritingHistory open={history} onClose={() => setHistory(false)} project={project} L={L} />}
           </>
         )}
         {panel && status !== 'running' && hasKey() && (again ? (
@@ -258,6 +263,7 @@ function PaperCard({ paper }) {
         <div className="space-y-2 border-t border-line p-2.5">
           {paper.count > 0 && <p className="muted text-[12px]">{L(`Your draft cites it in ${paper.count} ${paper.count === 1 ? 'sentence' : 'sentences'}.`, `تستشهد به مسودتك في ${paper.count} جمل.`)}{paper.source && paper.source !== 'you' ? ` ${L(`Its abstract came from ${paper.source}.`, `جاء ملخصها من ${paper.source}.`)}` : ''}</p>}
           {paper.summary && <p className="text-[13px] leading-5 [overflow-wrap:anywhere]">{paper.summary}</p>}
+          {paper.contrasting > 0 && <p className="muted text-[12px] leading-4">{L(`${paper.contrasting} later papers that report contrasting findings were weighed too. See them in Library, How later papers cite them.`, `وُزنت أيضًا ${paper.contrasting} أوراق لاحقة تعرض نتائج معارضة. تجدها في المكتبة، كيف تستشهد بها الأوراق اللاحقة.`)}</p>}
           {(paper.state === 'no-text' || paper.state === 'done') && (
             <div className="space-y-1.5">
               <label className="block text-[12px] font-semibold" htmlFor={`pt-${paper.number}`}>

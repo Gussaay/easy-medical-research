@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { FileUp, Loader2, MessageCircleQuestion } from 'lucide-react';
 import { Page, AiText, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import { askPdf, hasKey } from '../lib/ai.js';
+import { addPdf, runCited } from '../lib/readingrunner.js';
+import { CitedAnswer } from '../components/ReadingParts.jsx';
+import { Link } from 'react-router-dom';
 
 // Chat with an uploaded PDF: text extracted on-device (pdf.js,
 // lazy-loaded), answers grounded in the document with quotes.
@@ -32,32 +35,22 @@ export default function PdfChat() {
     if (!file) return;
     setBusy('load'); setError(''); setChat([]);
     try {
-      const pdfjs = await import('pdfjs-dist');
-      const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-      const data = await file.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data }).promise;
-      let text = '';
-      for (let pageNo = 1; pageNo <= pdf.numPages; pageNo += 1) {
-        const page = await pdf.getPage(pageNo);
-        const content = await page.getTextContent();
-        text += `\n--- Page ${pageNo} ---\n${content.items.map((item) => item.str).join(' ')}`;
-      }
-      if (text.trim().length < 200) {
-        throw new Error('Almost no text found — this may be a scanned PDF (image only).');
-      }
-      setDoc({ name: file.name, pages: pdf.numPages, text });
-    } catch (e) { setError(e.message); }
+      const d = await addPdf(file);
+      setDoc({ id: d.id, name: d.name, pages: d.pages.length });
+    } catch (e) {
+      setError(e.message === 'scanned' ? 'Almost no text found — this may be a scanned PDF (image only).' : e.message);
+    }
     setBusy('');
   };
 
+  // Every answer names the page, and the app checks the quoted words are on it.
   const ask = async () => {
     if (!doc || !question.trim()) return;
     const q = question.trim();
     setQuestion(''); setBusy('ask'); setError('');
     try {
-      const answer = await askPdf(q, doc.text);
-      setChat([...chat, { q, answer }]);
+      const answer = await runCited({ question: q, keys: [`doc:${doc.id}`] });
+      setChat([...chat, answer]);
     } catch (e) { setError(e.message); }
     setBusy('');
   };
@@ -87,7 +80,7 @@ export default function PdfChat() {
           </div>
         )}
         <p className="muted text-[13px]">
-          The PDF is read on your device; only its text goes to your own AI key with your question.
+          The PDF is read on your device; only its text goes to your own AI key with your question. Every answer names the page, and the app checks the quoted words are on it. To ask several PDFs at once, or build a table from them, use <Link to="/read" className="font-semibold text-brand-800 underline">Read papers with AI</Link>.
         </p>
       </section>
       <section className="card space-y-3">
@@ -100,10 +93,9 @@ export default function PdfChat() {
         </button>
         {explainOut && <div className="rounded-2xl bg-brand-50 p-3.5"><AiText text={explainOut} /></div>}
       </section>
-      {[...chat].reverse().map((entry, i) => (
-        <section key={i} className="card">
-          <p className="font-extrabold">{entry.q}</p>
-          <div className="mt-1.5"><AiText text={entry.answer} /></div>
+      {[...chat].reverse().map((entry) => (
+        <section key={entry.id} className="card">
+          <CitedAnswer answer={entry} L={(en) => en} />
         </section>
       ))}
     </Page>

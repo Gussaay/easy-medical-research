@@ -11,8 +11,15 @@
 
 const STOP = new Set(('the of and a an in to is are was were be been being for with on at by from as it its this that these those or not no but if then than so such into over under between within without about after before during per via et al').split(' '));
 
+// Arabic is compared without its short vowels and with its letter variants
+// folded together, so that the same words written two ways still match.
+const foldArabic = (text) => text
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+  .replace(/[إأآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+
 export const wordsOf = (text = '') =>
-  text.toLowerCase().replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+  foldArabic(String(text).toLowerCase().normalize('NFKC'))
+    .replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter(Boolean);
 
 /** Word shingles (n-grams) with their starting positions. */
 export function shingles(words, n = 8) {

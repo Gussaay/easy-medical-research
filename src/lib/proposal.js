@@ -166,6 +166,13 @@ export function buildTimeline(phases, startDate = new Date()) {
 export const wordCount = (text = '') => String(text).trim().split(/\s+/).filter(Boolean).length;
 
 /** Assemble the full proposal document as markdown. */
+/** The section a template uses for the literature review (its own name for it). */
+export function litSectionOf(template) {
+  const ids = ['litreview', 'background', 'rationale', 'need'];
+  for (const id of ids) { const sec = template?.sections?.find((x) => x.id === id); if (sec) return sec; }
+  return null;
+}
+
 export function assembleDocument(proposal, references = []) {
   const template = TEMPLATES.find((t) => t.id === proposal.templateId) || TEMPLATES[0];
   const lines = [`# ${proposal.title || 'Research Proposal'}`, ''];
@@ -196,7 +203,12 @@ export function assembleDocument(proposal, references = []) {
     }
     lines.push(`- **Total: ${total.toLocaleString()}**`, '');
   }
-  if (references.length) {
+  // The literature review drafted from real papers brings its own numbered list:
+  // only the papers its sentences cite. Library papers cited by name elsewhere follow it.
+  if (proposal.litRefs?.length) {
+    lines.push('## References', '', ...proposal.litRefs, '');
+    if (references.length) lines.push('## Other sources from your Library', '', ...references.map((r) => `- ${r}`), '');
+  } else if (references.length) {
     lines.push('## References', '', ...references.map((r, i) => `${i + 1}. ${r}`), '');
   }
   return lines.join('\n');

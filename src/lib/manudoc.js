@@ -3,7 +3,8 @@
 // projects and library). The first upload's plain text stays under
 // manuscriptText:<id> on the device as the starting point.
 import { getStore, setStore, useStore, uid } from './store.js';
-import { changed, docText, isHeading, newDoc, paraDiff } from './tracked.js';
+import { changed, docChanges, docText, isHeading, newDoc, paraDiff } from './tracked.js';
+import { MAX_DRAFTS, fingerprint, logEntry, pruneLog } from './writingHistory.js';
 import { outline, topOf } from './outline.js';
 import { trackedDocx } from './docx.js';
 
@@ -37,8 +38,67 @@ export function ensureDoc(projectId, name = '') {
   const found = getEntry(projectId);
   if (found?.doc) return found.doc;
   const doc = getDoc(projectId, name);
-  if (doc) putEntry(projectId, { doc, history: [] });
+  if (doc) {
+    putEntry(projectId, { doc, history: [], log: found?.log?.length ? found.log : [] });
+    if (!found?.log?.length) startLog(projectId, doc);
+  }
   return doc;
+}
+
+// ---------- the writing history: every saved step, and full drafts at chosen stages ----------
+
+export const draftsKey = (id) => `drafts:${id}`;
+
+function patchLog(projectId, at, change) {
+  const entry = getEntry(projectId);
+  if (!entry?.log) return;
+  putEntry(projectId, { log: entry.log.map((e) => (e.at === at ? { ...e, ...change } : e)) });
+}
+
+function startLog(projectId, doc) {
+  const text = docText(doc);
+  const e = logEntry({ stage: 'start', label: 'Uploaded', words: text.split(/\s+/).filter(Boolean).length });
+  putEntry(projectId, { log: [e] });
+  fingerprint(text).then((hash) => patchLog(projectId, e.at, { hash })).catch(() => {});
+  keepDraft(projectId, 'Uploaded', text);
+}
+
+/** Save the whole text as a draft at a stage (e.g. "Sent to supervisor"). The oldest automatic drafts go first. */
+export async function keepDraft(projectId, stage, text = getManuscriptText(projectId)) {
+  if (!text) return null;
+  const hash = await fingerprint(text);
+  const list = getStore(draftsKey(projectId), []) || [];
+  if (list.length && list[list.length - 1].hash === hash && stage === 'Automatic save') return null;
+  const d = { at: Date.now(), stage: String(stage || 'Draft').slice(0, 80), words: text.split(/\s+/).filter(Boolean).length, hash, text };
+  let next = [...list, d];
+  while (next.length > MAX_DRAFTS) {
+    const k = next.findIndex((x, i) => i > 0 && x.stage === 'Automatic save');
+    next = next.filter((_, i) => i !== (k > 0 ? k : 1));
+  }
+  setStore(draftsKey(projectId), next);
+  return d;
+}
+
+const AUTO_DRAFT_GAP = 6 * 3600 * 1000;
+
+function logStep(projectId, before, after, label, by) {
+  const changes = docChanges(before, after);
+  const touched = after.paras.filter((p) => {
+    const old = before?.paras.find((q) => q.id === p.id);
+    return !old || old.t !== p.t || old.o !== p.o;
+  });
+  if (!changes.length && !touched.length) return;
+  // A tracked change is the work of whoever made it; accepting or rejecting is the author's decision.
+  const tracked = touched.find((p) => changed(p));
+  const who = by || (tracked ? tracked.by : 'You');
+  const text = docText(after);
+  const entry = getEntry(projectId);
+  const log = entry?.log || [];
+  const e = logEntry({ label: label || (changes.length ? '' : 'Decision on a tracked change'), by: who, changes, words: text.split(/\s+/).filter(Boolean).length });
+  putEntry(projectId, { log: pruneLog([...log, e]) });
+  fingerprint(text).then((hash) => patchLog(projectId, e.at, { hash })).catch(() => {});
+  const drafts = getStore(draftsKey(projectId), []) || [];
+  if (!drafts.length || Date.now() - drafts[drafts.length - 1].at > AUTO_DRAFT_GAP) keepDraft(projectId, 'Automatic save', text).catch(() => {});
 }
 
 // ---------- every step kept, so the last 10 in each section can be undone ----------
@@ -127,11 +187,15 @@ export function undoLast(projectId, top = '') {
   return step;
 }
 
-export function saveDoc(projectId, doc, { label = '', keep = true } = {}) {
+export function saveDoc(projectId, doc, { label = '', keep = true, by = '' } = {}) {
   const entry = getEntry(projectId);
   const step = keep ? historyStep(entry?.doc, doc, label) : null;
   const history = step ? pruneHistory([...(entry?.history || []), step]) : (entry?.history || []);
   putEntry(projectId, { doc, history });
+  if (entry?.doc) {
+    if (!entry.log?.length) startLog(projectId, entry.doc);
+    try { logStep(projectId, entry.doc, doc, label, by); } catch { /* the record never stops a save */ }
+  }
   return step;
 }
 

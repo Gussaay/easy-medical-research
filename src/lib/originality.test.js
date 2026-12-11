@@ -26,3 +26,23 @@ test('ai likeness flags uniform stock-phrase text, spares varied human text', ()
   assert.ok(aiLikeness(human).score < aiLikeness(machine).score);
   assert.equal(aiLikeness('Too short.').score, null);
 });
+
+test('Arabic text is compared too, with its spelling variants folded', async () => {
+  const { similarity, wordsOf } = await import('./originality.js');
+  assert.deepEqual(wordsOf('أُجريت الدراسة'), wordsOf('اجريت الدراسه'));
+  const src = 'أجريت هذه الدراسة الوصفية في مستشفى الخرطوم التعليمي للأطفال خلال الفترة من يناير إلى يونيو';
+  const draft = 'أُجريت هذه الدراسة الوصفية في مستشفى الخرطوم التعليمي للأطفال خلال الفترة المذكورة';
+  assert.ok(similarity(draft, src).percent > 50);
+});
+
+const { similarityReport, methodsMask } = await import('./similarityReport.js');
+const { wordsOf } = await import('./originality.js');
+test('methods wording can be left out', () => {
+  const src = 'Data were analysed using the statistical package for the social sciences version 26 and a p value of less than 0.05 was considered statistically significant in all tests run here.';
+  const draft = 'Data were analysed using the statistical package for the social sciences version 26 and a p value of less than 0.05 was considered statistically significant in all tests run here.';
+  const on = similarityReport(draft, [{ title: 's', text: src }], { excludeMethods: false });
+  const off = similarityReport(draft, [{ title: 's', text: src }], { excludeMethods: true });
+  assert.ok(off.index < on.index, `${off.index} vs ${on.index}`);
+  assert.ok(off.exemptWords > 10);
+  assert.equal(methodsMask(wordsOf('ethical approval was obtained from the board')).filter(Boolean).length, 5);
+});

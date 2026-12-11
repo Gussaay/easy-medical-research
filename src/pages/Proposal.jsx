@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Calculator, ClipboardCheck, FileText, Loader2, Play, Plus, Rocket,
+  BookOpenCheck, Calculator, ClipboardCheck, FileDown, FileText, Gavel, Loader2, Play, Plus, Rocket,
   Save, Sparkles, Trash2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
-  TEMPLATES, DEFAULT_PHASES, assembleDocument, buildTimeline, detectSections,
+  TEMPLATES, DEFAULT_PHASES, assembleDocument, buildTimeline, detectSections, litSectionOf,
   sampleSizePrevalence, sampleSizeTwoMeans, sampleSizeTwoProportions, wordCount,
 } from '../lib/proposal.js';
 import { sampleCorrelation, sampleDiagnostic, clusterInflate, sampleNonInferiority, sampleSurvival } from '../lib/samplesize2.js';
@@ -19,6 +19,14 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
+import { RunPlan } from '../components/ReadingParts.jsx';
+import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
+import { pauseItem } from '../lib/readingrunner.js';
+import { markdownToDocx } from '../lib/docx.js';
+import { createProject, updateProject } from '../lib/projects.js';
+import { dropDoc, ensureDoc, textKey } from '../lib/manudoc.js';
+import { analyseManuscript } from '../lib/manuscript.js';
+import { startPanel } from '../lib/panelrunner.js';
 
 // Proposal studio: build from a template with grounded AI drafting,
 // enhance an existing proposal under peer-reviewer critique, then
@@ -38,6 +46,9 @@ export default function Proposal() {
   const [pasteTemplate, setPasteTemplate] = useState('thesis');
   const [calc, setCalc] = useState({ kind: 'prevalence', p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: 20, icc: 0.05, marginNI: 5, hr: 0.7, eventProb: 30 });
   const [note, setNote] = useState('');
+  const navigate = useNavigate();
+  const [litStep, setLitStep] = useState('');
+  const litLive = usePipelineLive(current ? `proposal:${current.id}` : '-');
 
   const template = TEMPLATES.find((t) => t.id === current?.templateId) || TEMPLATES[0];
   const references = useMemo(
@@ -45,6 +56,61 @@ export default function Proposal() {
     [library],
   );
   const document_ = current ? assembleDocument(current, references) : '';
+  const litSection = litSectionOf(template);
+  const fileBase = (current?.title || 'proposal').replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'proposal';
+
+  /** The literature review from real papers only: found by the title in PubMed and Europe PMC, every sentence checked against its paper. */
+  const draftFromPapers = async (section) => {
+    if (!current.title.trim()) { setError('Write the proposal title first: the papers are found by it.'); return; }
+    setBusy(`lit-${section.id}`); setError(''); setLitStep('search');
+    try {
+      const out = await proposalReview({ liveId: `proposal:${current.id}`, title: current.title.trim(), words: section.words, onStep: setLitStep });
+      persist({
+        ...current,
+        sections: { ...current.sections, [section.id]: out.text },
+        litRefs: out.refLines,
+        litInfo: { found: out.found, rejected: out.rejected, papers: out.papers, cited: out.refLines.length, checked: out.checked, dropped: out.dropped, at: Date.now() },
+      });
+      setLitStep('done');
+    } catch (e) {
+      setLitStep('');
+      setError(e.message === 'no-papers'
+        ? 'PubMed and Europe PMC found no papers with a DOI or PubMed ID and an abstract for this title. Try a shorter title with the key terms.'
+        : e.message === 'stopped' ? '' : e.message);
+    }
+    setBusy('');
+  };
+
+  const saveWord = async () => {
+    try { setNote(await saveToDevice(markdownToDocx(document_, current.title || 'Research proposal'), `${fileBase}.docx`)); }
+    catch (e) { setError(e.message); }
+  };
+  const savePdf = async () => {
+    setBusy('pdf'); setError('');
+    try {
+      const { markdownPdf } = await import('../lib/docPdf.js');
+      setNote(await saveToDevice(await markdownPdf(document_), `${fileBase}.pdf`));
+    } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+
+  /** The proposal goes in front of the examiner panel, as a project of its own. */
+  const facePanel = () => {
+    const text = document_.trim();
+    if (text.split(/\s+/).length < 80) { setError('Write a little more first: the panel needs at least 80 words.'); return; }
+    let projectId = current.panelProjectId;
+    if (!projectId || !getStore('projects', []).some((p) => p.id === projectId)) {
+      projectId = createProject(current.title || 'Research proposal', 'enhance').id;
+      persist({ ...current, panelProjectId: projectId });
+    }
+    const name = `${fileBase}.md`;
+    setStore(textKey(projectId), text.slice(0, 400000));
+    dropDoc(projectId);
+    updateProject(projectId, { manuscript: { name, at: Date.now(), analysis: analyseManuscript(text, { name }), checks: null, ai: '' } });
+    ensureDoc(projectId, name);
+    startPanel(projectId, { fresh: true });
+    navigate(`/project/${projectId}`);
+  };
 
   const persist = (proposal) => {
     setCurrent(proposal);
@@ -361,6 +427,45 @@ export default function Proposal() {
                   {busy === `sec-${section.id}` ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                   {body ? 'Redraft with AI' : 'Draft with AI'}
                 </button>
+                {section.id === litSection?.id && (
+                  <div className="space-y-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
+                    <button className="btn-primary px-3 text-sm" disabled={Boolean(busy) || !hasKey()} onClick={() => draftFromPapers(section)}>
+                      {busy === `lit-${section.id}` ? <Loader2 size={15} className="animate-spin" /> : <BookOpenCheck size={15} />}
+                      Draft it from real papers (PubMed and Europe PMC)
+                    </button>
+                    <p className="muted text-[13px] font-semibold leading-relaxed">
+                      Finds papers by your title, keeps only those with a DOI or PubMed ID, and writes from their abstracts.
+                      Every sentence must quote its paper; a sentence whose words are not found in the paper is left out.
+                      The references list holds only the papers the text cites.
+                    </p>
+                    {(busy === `lit-${section.id}` || litStep === 'done') && (
+                      <RunPlan
+                        title="The plan, step by step"
+                        L={(en) => en}
+                        live={litLive}
+                        liveId={`proposal:${current.id}`}
+                        onStop={busy === `lit-${section.id}` ? () => pauseItem(`proposal:${current.id}`) : null}
+                        steps={[
+                          { id: 'search', label: 'Search PubMed and Europe PMC by the title', state: litStep === 'search' ? 'working' : 'done' },
+                          { id: 'keep', label: 'Keep papers with a DOI or PubMed ID and an abstract', state: litStep === 'search' ? 'waiting' : 'done', detail: current.litInfo && litStep === 'done' ? `${current.litInfo.found} found, ${current.litInfo.rejected} set aside for having no DOI or PubMed ID` : '' },
+                          { id: 'write', label: 'Write the review, each sentence quoting its paper', state: litStep === 'write' ? 'working' : litStep === 'done' ? 'done' : 'waiting' },
+                          { id: 'check', label: 'Check every quote against its paper', state: litStep === 'done' ? 'done' : 'waiting', detail: current.litInfo && litStep === 'done' ? `${current.litInfo.checked} sentences found in their papers, ${current.litInfo.dropped} left out` : '' },
+                        ]}
+                      />
+                    )}
+                    {current.litInfo && (
+                      <p className="text-[13px] font-semibold text-green-800">
+                        {current.litInfo.cited} papers cited, from {current.litInfo.papers} read. {current.litInfo.rejected} search results had no DOI or PubMed ID and were not used.
+                        {current.litInfo.dropped ? ` ${current.litInfo.dropped} sentences were left out because their words were not found in the paper.` : ''}
+                      </p>
+                    )}
+                    {current.litInfo && litStep === 'done' && (
+                      <button className="btn-soft px-3 text-sm" disabled={Boolean(busy)} onClick={facePanel}>
+                        <Gavel size={15} /> Now face the examiner panel with the whole proposal
+                      </button>
+                    )}
+                  </div>
+                )}
               </section>
             );
           })}
@@ -542,6 +647,12 @@ export default function Proposal() {
               >
                 <Save size={16} /> Save to device
               </button>
+              <button className="btn-soft px-4" onClick={saveWord}>
+                <FileText size={16} /> Word
+              </button>
+              <button className="btn-soft px-4" disabled={Boolean(busy)} onClick={savePdf}>
+                {busy === 'pdf' ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />} PDF
+              </button>
               <button
                 className="btn-soft px-4"
                 disabled={Boolean(busy)}
@@ -551,6 +662,13 @@ export default function Proposal() {
                 Critique it
               </button>
             </div>
+            <button className="btn-soft w-full" disabled={Boolean(busy) || !hasKey()} onClick={facePanel}>
+              <Gavel size={18} /> Face the examiner panel
+            </button>
+            <p className="muted text-[13px] font-semibold leading-relaxed">
+              Three examiners question the proposal: weak points, how it reads its key papers (including later papers that
+              disagree with them), and its assumptions. The PDF is for reading and printing; edit in the Word file.
+            </p>
             <button className="btn-primary w-full" disabled={Boolean(busy)} onClick={startResearch}>
               {busy === 'start' ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />}
               Start the research from this proposal

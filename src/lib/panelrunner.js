@@ -11,6 +11,8 @@ import { docText } from './tracked.js';
 import { canRetry, waitFor } from './fullreview.js';
 import { titleFit, titleGuess } from './verifier.js';
 import { factsOf } from './reviewrunner.js';
+import { runStance, stanceEntry } from './stancerunner.js';
+import { contrastingLines } from './stance.js';
 import {
   PANEL_VERSION, assumePrompt, checkAssume, checkFollow, checkRef, checkWeak, focusText,
   followPrompt, keyReferences, panelItems, refPrompt, weakPrompt,
@@ -281,14 +283,22 @@ async function paperRound(projectId, paper) {
   if (!abstract) return;
   if (!paper.sentences.length) { patchPaper(projectId, paper.number, { state: 'done', verdict: 'cannot-tell', summary: '', items: [] }); return; }
   patchPaper(projectId, paper.number, { state: 'working', error: '' });
+  // Later papers that disagree with it, each with its own citing sentence (labels the researcher set are kept).
+  let contrasting = [];
+  if (paper.doi) {
+    try {
+      const entry = stanceEntry(paper.doi) || await runStance(paper.doi, { title: paper.title, year: paper.year, max: 60, labelMax: 40 });
+      contrasting = contrastingLines(entry?.rows || []);
+    } catch { /* the round goes on without them */ }
+  }
   const doc = getEntry(projectId)?.doc;
   let out = null;
   for (let n = 0; n < 2 && !out; n += 1) {
-    const reply = await askWithRetry(projectId, refPrompt({ paper: { ...paper, abstract }, sentences: paper.sentences, language: facts.language }), `paper:${paper.number}`);
+    const reply = await askWithRetry(projectId, refPrompt({ paper: { ...paper, abstract }, sentences: paper.sentences, contrasting, language: facts.language }), `paper:${paper.number}`);
     out = checkRef(reply, paper.sentences, paper, doc);
   }
   if (!out) throw new Error('The AI answer could not be read.');
-  patchPaper(projectId, paper.number, { state: 'done', verdict: out.verdict, summary: out.summary, items: out.items, at: Date.now() });
+  patchPaper(projectId, paper.number, { state: 'done', verdict: out.verdict, summary: out.summary, items: out.items, contrasting: contrasting.length, at: Date.now() });
 }
 
 const running = new Set();

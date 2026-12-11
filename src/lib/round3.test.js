@@ -121,3 +121,14 @@ test('text wraps to the box', () => {
   assert.deepEqual(wrapText('one two three four', 60, 20), ['one', 'two', 'three', 'four']);
   assert.deepEqual(wrapText('a b\nc', 400, 20), ['a b', 'c']);
 });
+
+test('a PDF of several pages points at every object correctly', async () => {
+  const { jpegPagesPdf } = await import('./figureExport.js');
+  const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
+  const pdf = Buffer.from(jpegPagesPdf([{ jpeg, width: 10, height: 14 }, { jpeg, width: 10, height: 14 }, { jpeg, width: 10, height: 14 }], 210, 297)).toString('latin1');
+  assert.match(pdf, /\/Count 3/);
+  const xref = Number(pdf.match(/startxref\n(\d+)/)[1]);
+  const offsets = pdf.slice(xref).match(/(\d{10}) 00000 n/g).map((x) => Number(x.slice(0, 10)));
+  assert.equal(offsets.length, 11);
+  offsets.forEach((o, i) => assert.ok(pdf.startsWith(`${i + 1} 0 obj`, o), `object ${i + 1}`));
+});

@@ -1,11 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, Search, X, XCircle } from 'lucide-react';
+import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, History, Loader2, Search, Sparkles, X, XCircle } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { useStore } from '../lib/store.js';
 import { accept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject } from '../lib/tracked.js';
 import { getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
 import { trackedDocx } from '../lib/docx.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { hasKey } from '../lib/ai.js';
+import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
+import WritingHistory from './WritingHistory.jsx';
 
 // What the page shows, as in Word's Review tab.
 const VIEWS = [
@@ -47,6 +50,10 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
   const [picked, setPicked] = useState(null);
+  const [reworded, setReworded] = useState(null);
+  const [rewordBusy, setRewordBusy] = useState(false);
+  const [rewordError, setRewordError] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const page = useRef(null);
   const n = doc ? changeCount(doc) : 0;
   const q = find.trim();
@@ -109,10 +116,25 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     saveToDevice(trackedDocx(paras, { title: name, author: 'Easy Research Assistant' }), `${name} ${clean ? 'clean' : 'tracked changes'}.docx`);
   };
 
-  const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setPicked(changed(p) ? p.id : null); };
+  const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
   const finishEdit = (p) => {
-    if (draft !== (p.t ?? p.o)) save(editPara(doc, p.id, draft, { by: account?.name || 'You', why: L('Your edit', 'تعديلك') }), L('Your edit', 'تعديلك'));
+    if (draft !== (p.t ?? p.o)) {
+      // An AI rewording is marked as the app's change, so the record shows who wrote what.
+      const meta = reworded
+        ? { by: 'Easy Research', why: draft === reworded.text ? L('Reworded, citations and numbers kept', 'أُعيدت صياغته مع حفظ الاستشهادات والأرقام') : L('Reworded, then edited by you', 'أُعيدت صياغته ثم عدّلته أنت') }
+        : { by: account?.name || 'You', why: L('Your edit', 'تعديلك') };
+      save(editPara(doc, p.id, draft, meta), meta.why);
+    }
     setEditing(null);
+    setReworded(null);
+  };
+  const reword = async (p) => {
+    setRewordBusy(true); setRewordError('');
+    try {
+      const out = await safeParaphrase(p.t ?? p.o, L);
+      setReworded({ from: p.t ?? p.o, text: out.text });
+      setDraft(out.text);
+    } catch (e) { setRewordError(e.message || String(e)); } finally { setRewordBusy(false); }
   };
 
   const words = doc ? docText(doc).split(/\s+/).filter(Boolean).length : 0;
@@ -129,6 +151,10 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
       <button type="button" onClick={() => download(true)} className="btn-soft min-h-[44px] px-3 text-[14px]">
         <FileText size={16} aria-hidden="true" /> {L('Clean copy', 'نسخة نظيفة')}
       </button>
+      <button type="button" onClick={() => setHistoryOpen(true)} className="btn-soft min-h-[44px] px-3 text-[14px]">
+        <History size={16} aria-hidden="true" /> {L('Writing history', 'سجل الكتابة')}
+      </button>
+      {historyOpen && <WritingHistory open={historyOpen} onClose={() => setHistoryOpen(false)} project={project} L={L} />}
     </div>
   );
 
@@ -230,9 +256,16 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                         <textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto"
                           rows={Math.min(14, Math.max(3, Math.ceil(draft.length / 80)))}
                           className="w-full rounded-[4px] border border-sky-500 bg-white p-2 text-[15px] leading-[1.6] text-[#1b1b1b] outline-none" style={{ fontFamily: 'inherit' }} />
-                        <div className="flex gap-2">
-                          <button type="button" onClick={() => finishEdit(p)} className="btn-primary min-h-[38px] px-4 text-[14px]"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
-                          <button type="button" onClick={() => setEditing(null)} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
+                        {reworded && <BeforeAfter before={reworded.from} after={draft} L={L} />}
+                        {rewordError && <p className="text-[12px] leading-4 text-red-700">{rewordError}</p>}
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={Boolean(reworded) && lostTokens(reworded.from, draft).length > 0} onClick={() => finishEdit(p)} className="btn-primary min-h-[38px] px-4 text-[14px] disabled:opacity-50"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
+                          <button type="button" onClick={() => { setEditing(null); setReworded(null); }} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
+                          {hasKey() && !isHeading(p.t ?? p.o) && (p.t ?? p.o).split(/\s+/).length > 6 && (
+                            <button type="button" disabled={rewordBusy} onClick={() => reword(p)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[14px] text-teal-800 hover:bg-teal-50">
+                              {rewordBusy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />} {L('Reword it, keeping citations and numbers', 'أعد صياغتها مع حفظ الاستشهادات والأرقام')}
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Loader2 } from 'lucide-react';
 import { Page, ErrorNote, CopyButton, Info } from '../components/ui.jsx';
-import { citationContexts } from '../lib/sources.js';
+import { CitationStance } from '../components/CitationStance.jsx';
+import { useArabic } from '../lib/lang.js';
 import { citationAudit, verifyReferenceList } from '../lib/verifier.js';
 import { diffRuns } from '../lib/evidence.js';
 import { useStore, uid } from '../lib/store.js';
@@ -30,7 +31,8 @@ export default function Verify() {
   const [runs, setRuns] = useStore('checkRuns', []);
   const [citedDoi, setCitedDoi] = useState('');
   const [citedRows, setCitedRows] = useState(null);
-  const [citedBusy, setCitedBusy] = useState(false);
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
   const paper = usePaper();
   useFill(paper, draft, setDraft, 'body');
   useFill(paper, references, setReferences, 'references');
@@ -158,36 +160,15 @@ export default function Verify() {
       )}
 
       <section className="card space-y-3">
-        <h3 className="flex items-center gap-1 font-extrabold">How was this paper cited?<Info title="How was this paper cited?">Sentences in later papers that cite it, with citation intent
-          (Semantic Scholar, shown with attribution; not resold).</Info></h3>
+        <h3 className="flex items-center gap-1 font-extrabold">How was this paper cited?<Info title="How was this paper cited?">Each sentence in a later paper that cites it, labelled
+          supporting, contrasting or mentioning. The AI suggests the label from the sentence alone and you can change it. No label is shown without its sentence.
+          Sentences from Semantic Scholar, shown with attribution.</Info></h3>
         <div className="flex gap-2">
           <input className="input flex-1" value={citedDoi} placeholder="DOI, e.g. 10.1136/bmj.332.7553.1352"
-            onChange={(e) => setCitedDoi(e.target.value)} />
-          <button className="btn-primary shrink-0 px-4" disabled={citedBusy || !citedDoi.trim()}
-            onClick={async () => {
-              setCitedBusy(true); setError('');
-              try { setCitedRows(await citationContexts(citedDoi.trim())); }
-              catch (e) { setError(e.message); }
-              setCitedBusy(false);
-            }}>
-            {citedBusy ? <Loader2 size={17} className="animate-spin" /> : 'Check'}
-          </button>
+            onChange={(e) => { setCitedDoi(e.target.value); setCitedRows(null); }} onKeyDown={(e) => e.key === 'Enter' && citedDoi.trim() && setCitedRows(citedDoi.trim())} />
+          <button className="btn-primary shrink-0 px-4" disabled={!citedDoi.trim()} onClick={() => setCitedRows(citedDoi.trim())}>Check</button>
         </div>
-        {citedRows && (
-          <div className="space-y-2">
-            <p className="eyebrow">{citedRows.length} citing sentences</p>
-            {citedRows.slice(0, 30).map((row, i) => (
-              <p key={i} className="rounded-2xl bg-slate-50 p-3 text-sm leading-relaxed">
-                “{row.context}”
-                <span className="muted block text-[12px] font-bold">
-                  {row.citingTitle}{row.year ? ` (${row.year})` : ''}
-                  {row.intents.length ? ` · intent: ${row.intents.join(', ')}` : ''}
-                </span>
-              </p>
-            ))}
-            {!citedRows.length && <p className="muted text-sm font-semibold">No citing sentences found in Semantic Scholar.</p>}
-          </div>
-        )}
+        {citedRows && <CitationStance key={citedRows} doi={citedRows} L={L} startOpen />}
       </section>
 
       {runs.length > 0 && (

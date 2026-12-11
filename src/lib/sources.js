@@ -530,3 +530,222 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 60, 
   const sources = [...found.values()].filter((s) => s.text && s.text.split(/\s+/).length > 30);
   return { sources, missing: list.filter((r) => !sources.some((s) => s.number === r.number)).map((r) => r.number), total: refs.length, looked: list.length };
 }
+
+// ---------- bulk harvest for the literature pipeline ----------
+// Each one pages through a database up to `max` records, calls
+// onPage(countSoFar) as it goes, and returns the records found before
+// an error together with that error, so one slow service never loses
+// what was already found.
+
+async function patient(url, tries = 5) {
+  for (let i = 0; ; i += 1) {
+    try {
+      const res = await fetch(url);
+      if ((res.status === 429 || res.status >= 500) && i < tries - 1) { await wait(2000 * (i + 1)); continue; }
+      return res;
+    } catch (e) {
+      if (i >= tries - 1) throw e;
+      await wait(2000 * (i + 1));
+    }
+  }
+}
+
+export async function harvestPubMed(query, max = 300, onPage = () => {}) {
+  const out = [];
+  try {
+    const search = await ncbi(`${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=${Math.min(max, 2000)}&retmode=json&sort=relevance`);
+    if (!search.ok) throw new Error(`PubMed (${search.status})`);
+    const found = await search.json();
+    const ids = found?.esearchresult?.idlist || [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100);
+      await wait(400);
+      const summaryRes = await ncbi(`${EUTILS}/esummary.fcgi?db=pubmed&id=${batch.join(',')}&retmode=json`);
+      if (!summaryRes.ok) throw new Error(`PubMed (${summaryRes.status})`);
+      const summary = (await summaryRes.json())?.result || {};
+      await wait(400);
+      const fetchRes = await ncbi(`${EUTILS}/efetch.fcgi?db=pubmed&id=${batch.join(',')}&retmode=xml`).catch(() => null);
+      const abstracts = fetchRes && fetchRes.ok ? parsePubMedAbstracts(await fetchRes.text()) : {};
+      for (const id of batch) {
+        const s = summary[id] || {};
+        const ids2 = s.articleids || [];
+        out.push({
+          title: (s.title || '').replace(/\.$/, ''),
+          authors: (s.authors || []).map((a) => splitName(a.name)),
+          year: s.pubdate ? Number(s.pubdate.slice(0, 4)) : null,
+          journal: s.fulljournalname || s.source || '',
+          volume: s.volume || '', issue: s.issue || '', pages: s.pages || '',
+          doi: ids2.find((x) => x.idtype === 'doi')?.value || '',
+          pmid: id,
+          pmcid: ids2.find((x) => x.idtype === 'pmc')?.value || '',
+          abstract: abstracts[id] || '',
+        });
+      }
+      onPage(out.length, Number(found?.esearchresult?.count) || ids.length);
+    }
+    return { records: out, total: Number(found?.esearchresult?.count) || out.length };
+  } catch (error) {
+    return { records: out, error: error.message || String(error) };
+  }
+}
+
+export async function harvestEuropePmc(query, max = 300, onPage = () => {}) {
+  const out = [];
+  let cursor = '*';
+  let total = 0;
+  try {
+    while (out.length < max) {
+      const size = Math.min(100, max - out.length);
+      const res = await patient(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core&pageSize=${size}&cursorMark=${encodeURIComponent(cursor)}`);
+      if (!res.ok) throw new Error(`Europe PMC (${res.status})`);
+      const data = await res.json();
+      total = data.hitCount || total;
+      const list = data.resultList?.result || [];
+      for (const r of list) {
+        const pdf = (r.fullTextUrlList?.fullTextUrl || []).find((u) => u.documentStyle === 'pdf' && ['OA', 'Free'].includes(u.availabilityCode));
+        out.push({
+          title: String(r.title || '').replace(/\.$/, ''),
+          authors: (r.authorList?.author || []).map((a) => ({ family: a.lastName || a.collectiveName || '', given: (a.initials || '').split('').join(' ') })).filter((a) => a.family),
+          year: r.pubYear ? Number(r.pubYear) : null,
+          journal: r.journalInfo?.journal?.title || r.journalTitle || '',
+          volume: r.journalInfo?.volume || '', issue: r.journalInfo?.issue || '', pages: r.pageInfo || '',
+          doi: r.doi || '', pmid: r.pmid || '',
+          pmcid: r.isOpenAccess === 'Y' ? r.pmcid || '' : '',
+          oaPdf: pdf?.url || '',
+          abstract: String(r.abstractText || '').replace(/<[^>]+>/g, ''),
+        });
+      }
+      onPage(out.length, total);
+      if (!list.length || !data.nextCursorMark || data.nextCursorMark === cursor) break;
+      cursor = data.nextCursorMark;
+      await wait(250);
+    }
+    return { records: out, total };
+  } catch (error) {
+    return { records: out, error: error.message || String(error) };
+  }
+}
+
+export async function harvestOpenAlex(query, max = 300, onPage = () => {}, { filter = '' } = {}) {
+  const out = [];
+  let cursor = '*';
+  let total = 0;
+  const select = 'id,doi,title,publication_year,primary_location,authorships,biblio,ids,abstract_inverted_index,open_access,best_oa_location';
+  try {
+    while (out.length < max) {
+      const size = Math.min(200, max - out.length);
+      const res = await patient(`https://api.openalex.org/works?search=${encodeURIComponent(query)}${filter ? `&filter=${filter}` : ''}&per-page=${size}&cursor=${encodeURIComponent(cursor)}&select=${select}`);
+      if (!res.ok) throw new Error(`OpenAlex (${res.status})`);
+      const data = await res.json();
+      total = data.meta?.count || total;
+      const list = data.results || [];
+      for (const w of list) {
+        out.push({
+          title: w.title || '',
+          authors: (w.authorships || []).map((a) => splitName(a.author?.display_name || '')),
+          year: w.publication_year || null,
+          journal: w.primary_location?.source?.display_name || '',
+          volume: w.biblio?.volume || '', issue: w.biblio?.issue || '',
+          pages: [w.biblio?.first_page, w.biblio?.last_page].filter(Boolean).join('-'),
+          doi: (w.doi || '').replace(/^https?:\/\/doi\.org\//, ''),
+          pmid: (w.ids?.pmid || '').replace(/\D/g, ''),
+          pmcid: (w.ids?.pmcid || '').split('/').pop().replace(/^(PMC)?/i, 'PMC').replace(/^PMC$/, ''),
+          oaPdf: w.best_oa_location?.pdf_url || '',
+          oaUrl: w.open_access?.is_oa ? w.best_oa_location?.landing_page_url || w.open_access?.oa_url || '' : '',
+          abstract: abstractOf(w.abstract_inverted_index),
+        });
+      }
+      onPage(out.length, total);
+      if (!list.length || !data.meta?.next_cursor) break;
+      cursor = data.meta.next_cursor;
+      await wait(150);
+    }
+    return { records: out, total };
+  } catch (error) {
+    return { records: out, error: error.message || String(error) };
+  }
+}
+
+export async function harvestSemanticScholar(query, max = 300, onPage = () => {}) {
+  const out = [];
+  let total = 0;
+  try {
+    // Semantic Scholar's keyword search gives at most 1,000 results.
+    for (let offset = 0; out.length < Math.min(max, 1000); offset += 100) {
+      const size = Math.min(100, max - out.length, 1000 - offset);
+      if (size <= 0) break;
+      const res = await patient(`https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query)}&offset=${offset}&limit=${size}&fields=${S2_FIELDS},openAccessPdf`, 6);
+      if (!res.ok) throw new Error(res.status === 429 ? 'Semantic Scholar is busy (too many requests)' : `Semantic Scholar (${res.status})`);
+      const data = await res.json();
+      total = data.total || total;
+      const list = data.data || [];
+      for (const p of list) out.push({ ...fromSemanticScholar(p), oaPdf: p.openAccessPdf?.url || '' });
+      onPage(out.length, total);
+      if (!list.length || data.next == null) break;
+      await wait(1100);
+    }
+    return { records: out, total };
+  } catch (error) {
+    return { records: out, error: error.message || String(error) };
+  }
+}
+
+/** Where a legal open copy of one paper is: OpenAlex's best open location, then Europe PMC. */
+export async function openCopyOf(record) {
+  const doi = String(record.doi || '').trim();
+  if (doi) {
+    try {
+      const res = await patient(`https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?select=open_access,best_oa_location,ids`, 3);
+      if (res.ok) {
+        const w = await res.json();
+        const pmcid = (w.ids?.pmcid || '').split('/').pop();
+        if (w.best_oa_location?.pdf_url) return { pdf: w.best_oa_location.pdf_url, page: w.best_oa_location.landing_page_url || '', pmcid };
+        if (w.open_access?.is_oa) return { pdf: '', page: w.best_oa_location?.landing_page_url || w.open_access.oa_url || '', pmcid };
+        if (pmcid) return { pdf: '', page: '', pmcid };
+      }
+    } catch { /* try Europe PMC */ }
+  }
+  const q = record.pmid ? `EXT_ID:${record.pmid} AND SRC:MED` : doi ? `DOI:"${doi}"` : '';
+  if (!q) return null;
+  try {
+    const res = await patient(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&resultType=core`, 3);
+    if (!res.ok) return null;
+    const hit = (await res.json())?.resultList?.result?.[0];
+    if (!hit) return null;
+    const pdf = (hit.fullTextUrlList?.fullTextUrl || []).find((u) => u.documentStyle === 'pdf' && ['OA', 'Free'].includes(u.availabilityCode));
+    if (pdf || hit.isOpenAccess === 'Y') return { pdf: pdf?.url || '', page: '', pmcid: hit.isOpenAccess === 'Y' ? hit.pmcid || '' : '' };
+  } catch { /* none */ }
+  return null;
+}
+
+/**
+ * The sentences in later papers that cite this DOI (Semantic Scholar's
+ * citation contexts), with the citing paper's title, year and DOI. Pages
+ * through up to `max` citing papers; returns what it found before any error.
+ */
+export async function citingSentences(doi, max = 300, onPage = () => {}) {
+  const out = [];
+  let total = 0;
+  try {
+    for (let offset = 0; offset < max; offset += 100) {
+      const res = await patient(`https://api.semanticscholar.org/graph/v1/paper/DOI:${encodeURIComponent(doi)}/citations?fields=contexts,intents,title,year,externalIds&offset=${offset}&limit=100`);
+      if (res.status === 404) return { entries: [], total: 0, error: 'not-found' };
+      if (!res.ok) throw new Error(`Semantic Scholar (${res.status})`);
+      const data = await res.json();
+      const list = data.data || [];
+      total += list.length;
+      for (const entry of list) {
+        const c = entry.citingPaper || {};
+        for (const text of entry.contexts || []) {
+          out.push({ text, intents: entry.intents || [], citingId: c.paperId || '', citingTitle: c.title || '', citingYear: c.year || null, citingDoi: c.externalIds?.DOI || '', source: 'Semantic Scholar' });
+        }
+      }
+      onPage(total, out.length);
+      if (!data.next || list.length < 100) break;
+      await wait(1100);
+    }
+    return { entries: out, total };
+  } catch (error) {
+    return { entries: out, total, error: error.message || String(error) };
+  }
+}

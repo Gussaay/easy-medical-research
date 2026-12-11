@@ -26,11 +26,13 @@ export const MODULES = [
     title: 'Literature review', ar: 'مراجعة الأدبيات',
     tag: 'Find, screen and read the evidence', tagAr: 'البحث عن الأدلة وفرزها وقراءتها',
     components: [
+      { to: '/pipeline', icon: Workflow, title: 'Literature pipeline', ar: 'مسار الأدبيات', tag: 'Gather from 4 databases and Arabic studies, screen, PRISMA, open PDFs, the review chapter', tagAr: 'اجمع من 4 قواعد ومن الدراسات العربية، وافرز، وPRISMA، والملفات المفتوحة، وفصل الدراسات السابقة' },
       { to: '/literature', icon: ScanSearch, title: 'Literature search', ar: 'البحث في الأدبيات', tag: 'PubMed and Semantic Scholar, never invented', tagAr: 'من PubMed وSemantic Scholar مباشرة' },
       { to: '/library', icon: Library, title: 'Library & review', ar: 'المكتبة والمراجعة', tag: 'Saved papers, projects, evidence tables', tagAr: 'الأوراق المحفوظة والمشاريع وجداول الأدلة' },
       { to: '/screening', icon: Filter, title: 'Screening', ar: 'فرز الدراسات', tag: 'Screening that learns, with a second reviewer', tagAr: 'فرز يتعلم، مع مراجع ثانٍ' },
       { to: '/meta?tab=prisma', icon: ListChecks, title: 'PRISMA & extraction', ar: 'مخطط PRISMA والاستخلاص', tag: 'Flow diagram and data extraction', tagAr: 'مخطط التدفق واستخلاص البيانات' },
       { to: '/meta?tab=rob', icon: Scale, title: 'Risk of bias & GRADE', ar: 'خطر التحيز وGRADE', tag: 'Judge each study and the certainty', tagAr: 'تقييم كل دراسة ودرجة اليقين' },
+      { to: '/read', icon: BookOpenCheck, title: 'Read papers with AI', ar: 'اقرأ الأوراق بالذكاء الاصطناعي', tag: 'Extraction table, summaries, answers with the page', tagAr: 'جدول استخلاص وملخصات وإجابات بالصفحة' },
       { to: '/pdf', icon: MessageCircleQuestion, title: 'Chat with PDF', ar: 'حاور ملف PDF', tag: 'Upload a paper and ask it', tagAr: 'ارفع ورقة واسألها' },
       { to: '/ask', icon: Scale, title: 'Ask the evidence', ar: 'اسأل الأدلة', tag: 'What the papers agree on, strongest first', tagAr: 'ما تتفق عليه الأوراق، الأقوى أولًا' },
       { to: '/ask?mode=clinical', icon: Stethoscope, title: 'Clinical answers', ar: 'إجابات سريرية', tag: 'Guidelines and reviews first, cited', tagAr: 'الأدلة الإرشادية والمراجعات أولًا، موثقة' },
