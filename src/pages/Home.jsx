@@ -38,6 +38,16 @@ const SECTIONS = [
   { to: '/evidence', icon: FileSearch, color: '#7C2D12', title: 'Claim → source', tag: 'Passages behind every claim', ar: 'الادعاء ومصدره' },
 ];
 
+
+// Major modules grouped by the research journey, so Home reads as a map
+// of the lifecycle instead of one long tile wall.
+const GROUPS = [
+  ['Find & read', 'البحث والقراءة', ['/literature', '/library', '/screening', '/clinical', '/pdf', '/podcast']],
+  ['Analyse', 'التحليل', ['/proposal', '/data', '/analysis', '/meta', '/child-health']],
+  ['Write & check', 'الكتابة والفحص', ['/citation', '/studio?tab=voice', '/studio?tab=analysis', '/studio?tab=originality', '/verify', '/evidence', '/thesis', '/case-report']],
+  ['Publish & grow', 'النشر والتطور', ['/publishing', '/learn', '/gallery', '/council', '/portfolio']],
+];
+
 export default function Home() {
   const sharedText = new URLSearchParams(window.location.search).get('text')
     || new URLSearchParams(window.location.search).get('url') || '';
@@ -214,30 +224,29 @@ export default function Home() {
           )}
         </section>
 
-        <div>
-          <h2 className="mb-3 text-xl font-extrabold">{arabic ? 'ماذا تريد أن تفعل؟' : 'What would you like to do?'}</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {SECTIONS.map(({ to, icon: Icon, color, title, tag, ar }) => (
-              <Link
-                key={to}
-                to={to}
-                className="relative rounded-[1.4rem] border border-slate-100 bg-white p-5 text-left shadow-[0_1px_2px_rgba(18,41,74,0.05),0_14px_34px_-18px_rgba(18,41,74,0.30)] transition hover:shadow-lg active:scale-[0.98]"
-              >
-                <div className="flex h-[52px] w-[52px] items-center justify-center rounded-[1.1rem]" style={{ background: `${color}1F`, color }}>
-                  <Icon size={26} />
-                </div>
-                <p className="mt-3 text-[17px] font-extrabold leading-tight">
-                  {arabic ? ar : title}
-                  {!['/literature', '/library', '/citation', '/screening', '/analysis'].includes(to)
-                    && !to.startsWith('/studio') && (
-                    <span className="ms-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-extrabold text-amber-800">BETA</span>
-                  )}
-                </p>
-                <p className="muted mt-0.5 text-[13px] leading-snug">{tag}</p>
-                <p className="mt-1 text-[12px] font-semibold text-slate-400">{arabic ? title : ar}</p>
-              </Link>
-            ))}
-          </div>
+        <div className="space-y-6">
+          <h2 className="text-xl font-extrabold">{arabic ? 'وحدات البحث الرئيسية' : 'Major research modules'}</h2>
+          {GROUPS.map(([en, ar, routes]) => (
+            <section key={en}>
+              <h3 className="eyebrow mb-2">{arabic ? ar : `${en} · ${ar}`}</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {SECTIONS.filter((x) => routes.includes(x.to)).map(({ to, icon: Icon, color, title, tag, ar: arTitle }) => (
+                  <Link key={to} to={to} className="relative rounded-2xl border border-[#E6DFD3] bg-white p-4 text-left shadow-sm transition active:scale-[0.98]">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${color}1F`, color }}>
+                      <Icon size={22} />
+                    </div>
+                    <p className="mt-2.5 text-[15px] font-extrabold leading-tight">
+                      {arabic ? arTitle : title}
+                      {!['/literature', '/library', '/citation', '/screening', '/analysis'].includes(to) && !to.startsWith('/studio') && (
+                        <span className="ms-1.5 rounded-full bg-[#FBF0DE] px-1.5 py-0.5 align-middle text-[10px] font-extrabold text-[#8F4A12]">BETA</span>
+                      )}
+                    </p>
+                    <p className="muted mt-0.5 text-[12.5px] leading-snug">{tag}</p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
 
         {watches.length > 0 && (
