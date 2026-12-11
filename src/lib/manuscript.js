@@ -1,0 +1,390 @@
+// Read an uploaded paper or proposal and work out what it already answers.
+// Used by the Improve and Publish pathways: the guide's first step is
+// "upload your research". Everything here runs on the device; only the
+// optional citation check (Crossref) and the optional AI review go online.
+// Pure parts are tested in manuscript.test.js.
+import { readinessScan, uncitedClaims } from './readiness.js';
+import { citationAudit, parseReferenceList } from './verifier.js';
+
+// ---------------------------------------------------------------- reading files
+
+/** Text from a PDF, Word (.docx) or plain-text file. */
+export async function readManuscriptFile(file) {
+  const name = (file.name || '').toLowerCase();
+  if (name.endsWith('.pdf') || file.type === 'application/pdf') return readPdf(file);
+  if (name.endsWith('.docx')) return docxText(new Uint8Array(await file.arrayBuffer()));
+  if (name.endsWith('.doc')) throw new Error('Old .doc files cannot be read. Save it as .docx or PDF and try again.');
+  return file.text();
+}
+
+async function readPdf(file) {
+  const pdfjs = await import('pdfjs-dist');
+  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let n = 1; n <= pdf.numPages; n += 1) {
+    const content = await (await pdf.getPage(n)).getTextContent();
+    let line = '';
+    const lines = [];
+    let lastY = null;
+    for (const item of content.items) {
+      const y = item.transform?.[5];
+      if (lastY !== null && y !== undefined && Math.abs(y - lastY) > 2) { lines.push(line); line = ''; }
+      line += item.str;
+      if (item.hasEOL) { lines.push(line); line = ''; }
+      lastY = y ?? lastY;
+    }
+    if (line) lines.push(line);
+    pages.push(lines.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'));
+  }
+  return pages.join('\n');
+}
+
+/** The text of a .docx file (a zip holding word/document.xml). No library needed. */
+export async function docxText(bytes) {
+  const xml = await unzipEntry(bytes, 'word/document.xml');
+  if (!xml) throw new Error('This Word file has no readable text.');
+  return docxXmlToText(xml);
+}
+
+export function docxXmlToText(xml) {
+  const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  return xml
+    .split(/<\/w:p>/)
+    .map((para) => decode([...para
+      .replace(/<w:tab\/>/g, '<w:t>\t</w:t>')
+      .replace(/<w:br[^>]*\/>/g, '<w:t>\n</w:t>')
+      .matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('')).trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function unzipEntry(bytes, wanted) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i -= 1) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('This file is not a Word document.');
+  const count = view.getUint16(eocd + 10, true);
+  let at = view.getUint32(eocd + 16, true);
+  const text = new TextDecoder();
+  for (let n = 0; n < count; n += 1) {
+    if (view.getUint32(at, true) !== 0x02014b50) break;
+    const method = view.getUint16(at + 10, true);
+    const size = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const extraLength = view.getUint16(at + 30, true);
+    const commentLength = view.getUint16(at + 32, true);
+    const local = view.getUint32(at + 42, true);
+    const name = text.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    if (name === wanted) {
+      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      const data = bytes.subarray(start, start + size);
+      if (method === 0) return text.decode(data);
+      if (method !== 8) throw new Error('This Word file uses a compression the app cannot read.');
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Response(stream).text();
+    }
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- sections
+
+const HEADINGS = [
+  ['abstract', /^(structured\s+)?abstract$|^summary$/],
+  ['keywords', /^key\s*words?$/],
+  ['introduction', /^(introduction|background)$/],
+  ['problem', /^(problem statement|statement of the problem)$/],
+  ['rationale', /^(rationale|justification)/],
+  ['objectives', /^(aims?|objectives?|research objectives|study objectives|aims and objectives)$/],
+  ['methods', /^(methods?|materials and methods|methodology|patients and methods|subjects and methods|study design)$/],
+  ['results', /^(results?|findings)$/],
+  ['discussion', /^discussion$/],
+  ['limitations', /^(limitations|strengths and limitations)/],
+  ['conclusion', /^(conclusions?|recommendations?|conclusion and recommendations?)$/],
+  ['workplan', /^(work ?plan|time ?line|timetable|gantt chart)$/],
+  ['budget', /^budget$/],
+  ['ethics', /^(ethical considerations?|ethics( approval| statement)?)$/],
+  ['acknowledgements', /^acknowledge?ments?$/],
+  ['references', /^(references?|bibliography|literature cited|works cited)$/],
+  ['appendix', /^(appendix|appendices|annex(es)?|supplementary)/],
+];
+
+const cleanHeading = (line) => line.toLowerCase().replace(/^[\divx]+[.)]?\s+/, '').replace(/[:.]$/, '').trim();
+
+/** Split a document into its sections, keyed by a standard name. */
+export function splitSections(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  const sections = [];
+  let current = { id: 'front', heading: '', lines: [] };
+  for (const raw of lines) {
+    const line = raw.trim();
+    const words = line.split(/\s+/).length;
+    const head = line && words <= 6 ? cleanHeading(line) : '';
+    const match = head && HEADINGS.find(([, re]) => re.test(head));
+    // "Abstract: text…" and "Keywords: a, b" sit on one line.
+    const inline = !match && line.match(/^(abstract|key\s*words?)\s*[:—-]\s*(.+)$/i);
+    if (match) {
+      sections.push(current);
+      current = { id: match[0], heading: line, lines: [] };
+    } else if (inline) {
+      sections.push(current);
+      const id = HEADINGS.find(([, re]) => re.test(cleanHeading(inline[1])))[0];
+      current = { id, heading: inline[1], lines: [inline[2]] };
+    } else {
+      current.lines.push(raw);
+    }
+  }
+  sections.push(current);
+  const out = {};
+  for (const s of sections) {
+    const body = s.lines.join('\n').trim();
+    if (!body && s.id === 'front') continue;
+    out[s.id] = out[s.id] ? `${out[s.id]}\n${body}` : body;
+  }
+  return out;
+}
+
+const countWords = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
+
+// ---------------------------------------------------------------- what it is
+
+const DESIGNS = [
+  { id: 'sr', re: /systematic review|meta-?analysis|prisma/i, en: 'Systematic review or meta-analysis', ar: 'مراجعة منهجية أو تحليل تلوي', guideline: 'PRISMA 2020' },
+  { id: 'rct', re: /randomi[sz]ed (controlled )?trial|randomly (assigned|allocated)|\brct\b/i, en: 'Randomised controlled trial', ar: 'تجربة معشاة ذات شواهد', guideline: 'CONSORT 2010' },
+  { id: 'case-report', re: /case report|we (report|present|describe) (a|an|the case)/i, en: 'Case report', ar: 'تقرير حالة', guideline: 'CARE' },
+  { id: 'qualitative', re: /qualitative|focus group|in-depth interviews?|thematic analysis/i, en: 'Qualitative study', ar: 'دراسة نوعية', guideline: 'COREQ / SRQR' },
+  { id: 'diagnostic', re: /sensitivity and specificity|diagnostic accuracy|receiver operating|\broc\b/i, en: 'Diagnostic accuracy study', ar: 'دراسة دقة تشخيصية', guideline: 'STARD 2015' },
+  { id: 'cohort', re: /cohort|followed up|prospective(ly)? (study|observational)|retrospective(ly)? (study|review)/i, en: 'Cohort study', ar: 'دراسة أترابية', guideline: 'STROBE' },
+  { id: 'case-control', re: /case-?control/i, en: 'Case-control study', ar: 'دراسة حالات وشواهد', guideline: 'STROBE' },
+  { id: 'cross-sectional', re: /cross-?sectional|descriptive (study|survey)|survey|prevalence study/i, en: 'Cross-sectional study', ar: 'دراسة مقطعية', guideline: 'STROBE' },
+  { id: 'quality', re: /quality improvement|audit cycle|pdsa/i, en: 'Quality improvement or audit', ar: 'تحسين الجودة أو تدقيق', guideline: 'SQUIRE 2.0' },
+];
+
+export function detectDesign(text) {
+  const hit = DESIGNS.find((d) => d.re.test(text));
+  return hit ? { id: hit.id, en: hit.en, ar: hit.ar, guideline: hit.guideline } : null;
+}
+
+const COUNTRIES = ['Sudan', 'South Sudan', 'Egypt', 'Saudi Arabia', 'Ethiopia', 'Kenya', 'Uganda', 'Nigeria', 'Yemen', 'Jordan', 'Iraq', 'Syria', 'Libya', 'Chad', 'Eritrea', 'Somalia', 'Oman', 'Qatar', 'Kuwait', 'United Arab Emirates', 'Morocco', 'Tunisia', 'Algeria', 'Pakistan', 'India', 'Bangladesh', 'Tanzania', 'Ghana', 'United Kingdom', 'United States'];
+const CITIES = ['Khartoum', 'Omdurman', 'Port Sudan', 'Wad Madani', 'Kassala', 'Gezira', 'El Obeid', 'Atbara', 'Cairo', 'Alexandria', 'Riyadh', 'Jeddah'];
+const PEOPLE = 'children|patients|participants|infants|neonates|newborns|mothers|women|men|adolescents|students|caregivers|cases|subjects|households|respondents|doctors|nurses|families';
+
+/** Plain facts the paper states: who, where, how many, when. */
+export function keyFacts(text, sections = splitSections(text)) {
+  const body = [sections.abstract, sections.methods, sections.front, text.slice(0, 20000)].filter(Boolean).join('\n');
+  const title = (sections.front || text).split('\n').map((l) => l.trim()).find((l) => countWords(l) >= 4 && countWords(l) <= 40 && !/^(original|research) article/i.test(l)) || '';
+  const n = body.match(new RegExp(`(?:total of |\\bn\\s*=\\s*)?(\\d{1,3}(?:,\\d{3})*|\\d+)\\s+(?:eligible |consecutive |enrolled |hospitalised |hospitalized |under-five |)(${PEOPLE})`, 'i'))
+    || body.match(/\bn\s*=\s*(\d{2,6})/i);
+  const sample = n ? { count: Number(String(n[1]).replace(/,/g, '')), who: n[2] || '' } : null;
+  const places = [...new Set([...CITIES, ...COUNTRIES].filter((p) => new RegExp(`\\b${p}\\b`).test(body)))].slice(0, 3);
+  const period = body.match(/(?:from|between)\s+((?:january|february|march|april|may|june|july|august|september|october|november|december)?\s*(?:19|20)\d{2})\s+(?:to|and|until|through)\s+((?:january|february|march|april|may|june|july|august|september|october|november|december)?\s*(?:19|20)\d{2})/i);
+  const keywordLine = sections.keywords || (text.match(/key\s*words?\s*[:—-]\s*(.+)/i) || [])[1] || '';
+  return {
+    title: title.slice(0, 250),
+    sample,
+    places,
+    period: period ? `${period[1].trim()} to ${period[2].trim()}` : '',
+    keywords: keywordLine.split(/[;,·]/).map((k) => k.trim()).filter((k) => k && countWords(k) <= 5).slice(0, 8),
+  };
+}
+
+/** Is this a proposal (no results yet) or a written-up study? */
+export function documentKind(text, sections = splitSections(text)) {
+  const future = (text.match(/\bwill be\b/gi) || []).length;
+  const past = (text.match(/\b(was|were) (found|observed|enrolled|included|recruited)\b/gi) || []).length;
+  const proposalWords = /research proposal|study proposal|\bproposal\b|work ?plan|budget|gantt|expected outcomes?/i.test(text);
+  if (!sections.results && (proposalWords || future > past + 3)) return 'proposal';
+  return 'draft';
+}
+
+// ---------------------------------------------------------------- the review
+
+const tool = (to, en, ar) => ({ to, en, ar });
+const T = {
+  verify: tool('/verify', 'Verify references', 'التحقق من المراجع'),
+  literature: tool('/literature', 'Literature search', 'البحث في الأدبيات'),
+  evidence: tool('/evidence', 'Claim → source', 'الادعاء ومصدره'),
+  appraise: tool('/studio?tab=analysis', 'Critical appraisal', 'التقييم النقدي'),
+  voice: tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'),
+  originality: tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'),
+  checklists: tool('/learn?tab=checklists', 'Checklists', 'قوائم التحقق'),
+  manuscript: tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة'),
+  journals: tool('/publishing?tab=journals', 'Journal finder', 'اختيار المجلة'),
+  proposal: tool('/proposal', 'Proposal builder', 'بناء المقترح'),
+  analysis: tool('/analysis', 'Statistical analysis', 'التحليل الإحصائي'),
+  citation: tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'),
+  council: tool('/council', 'Research council', 'مجلس البحث'),
+};
+
+const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
+
+/** Everything the app can tell from the text alone. */
+export function analyseManuscript(text, { now = new Date() } = {}) {
+  const clean = String(text || '').replace(/\r/g, '');
+  const sections = splitSections(clean);
+  const kind = documentKind(clean, sections);
+  const design = detectDesign([sections.abstract, sections.methods, sections.front].filter(Boolean).join('\n') || clean);
+  const facts = keyFacts(clean, sections);
+  const words = countWords(clean.split(/\n\s*(references?|bibliography)\s*\n/i)[0]);
+  const abstractWords = countWords(sections.abstract);
+  const referenceText = sections.references || '';
+  const references = referenceText ? parseReferenceList(referenceText).filter((r) => r.raw.length > 20) : [];
+  const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
+  const audit = references.length ? citationAudit(body, referenceText) : { citationGroups: 0, entries: 0, findings: [] };
+  const readiness = readinessScan(clean);
+  const claims = uncitedClaims(body);
+  const year = now.getFullYear();
+  const years = references.map((r) => r.year).filter(Boolean);
+  const recent = years.filter((y) => y >= year - 5).length;
+  const withDoi = references.filter((r) => r.doi).length;
+  const has = (re) => re.test(clean);
+
+  const gaps = [];
+  const add = (...g) => gaps.push(gap(...g));
+  if (kind === 'proposal') {
+    if (!sections.objectives && !has(/\bobjectives?\b/i)) add('objectives', 'high', 'No clear objectives section. State a general objective and two or three specific, measurable ones.', 'لا يوجد قسم واضح للأهداف. اكتب هدفًا عامًا واثنين أو ثلاثة أهداف محددة قابلة للقياس.', T.proposal);
+    if (!has(/sample size|power calculation|calculated using/i)) add('sample', 'high', 'The sample size is not justified. Show the formula, the numbers you assumed, and the result.', 'حجم العينة غير مبرر. اذكر المعادلة والأرقام المفترضة والنتيجة.', T.proposal);
+    if (!has(/analy[sz]ed using|statistical analysis|spss|stata|\br software\b|chi-?square|t-?test|regression/i)) add('analysis-plan', 'medium', 'There is no data analysis plan. Name the tests you will run for each objective.', 'لا توجد خطة لتحليل البيانات. اذكر الاختبارات التي ستجريها لكل هدف.', T.analysis);
+    if (!sections.workplan && !has(/work ?plan|time ?line|gantt/i)) add('workplan', 'low', 'Add a work plan or timeline.', 'أضف خطة عمل أو جدولًا زمنيًا.', T.proposal);
+    if (!sections.budget && !has(/\bbudget\b/i)) add('budget', 'low', 'Add a budget, even a short one.', 'أضف ميزانية ولو مختصرة.', T.proposal);
+  }
+  for (const check of readiness.checks) {
+    if (check.pass) continue;
+    if (check.id === 'registration' && !['rct', 'sr'].includes(design?.id)) continue;
+    if (kind === 'proposal' && ['results', 'discussion', 'limitations', 'contributions', 'data', 'acknowledgements', 'abstract', 'keywords'].includes(check.id)) continue;
+    const high = ['abstract', 'ethics', 'methods', 'results', 'references'].includes(check.id);
+    const to = { ethics: T.checklists, consent: T.checklists, methods: T.appraise, results: T.analysis, discussion: T.appraise, limitations: T.appraise, references: T.citation, registration: T.checklists }[check.id] || T.manuscript;
+    add(`ready-${check.id}`, high ? 'high' : 'medium', `${check.name} is missing. ${check.fix}`, `${READINESS_AR[check.id] || check.name}: غير موجود.`, to);
+  }
+  if (kind === 'draft' && abstractWords > 300) add('abstract-long', 'medium', `The abstract is ${abstractWords} words. Most journals allow 250 to 300.`, `الملخص ${abstractWords} كلمة. تسمح معظم المجلات بـ250 إلى 300.`, T.manuscript);
+  if (design && !new RegExp(design.guideline.split(/[ /]/)[0], 'i').test(clean)) add('guideline', 'medium', `This reads as a ${design.en.toLowerCase()}. Follow ${design.guideline} and say so in the methods.`, `تبدو هذه ${design.ar}. اتبع دليل ${design.guideline} واذكر ذلك في المنهجية.`, T.checklists);
+  if (!design) add('design', 'medium', 'The study design is not named clearly. Say it in the title or the first line of the methods.', 'نوع الدراسة غير مذكور بوضوح. اذكره في العنوان أو أول سطر في المنهجية.', T.appraise);
+  if (kind === 'draft' && !has(/confidence interval|95\s?%\s?ci|\bci\b/i)) add('ci', 'medium', 'No confidence intervals found. Report effect sizes with 95% CIs, not only p values.', 'لا توجد فترات ثقة. اذكر حجم الأثر مع فترة ثقة 95٪، لا قيم p فقط.', T.analysis);
+  if (!references.length) add('no-refs', 'high', 'No reference list was found at the end of the document.', 'لم يُعثر على قائمة مراجع في نهاية المستند.', T.citation);
+  else {
+    if (references.length < (kind === 'proposal' ? 10 : 15)) add('few-refs', 'medium', `Only ${references.length} references. Most reviewers expect more for this kind of paper.`, `${references.length} مراجع فقط. يتوقع معظم المراجعين عددًا أكبر لهذا النوع من الأوراق.`, T.literature);
+    if (years.length >= 3 && recent / years.length < 0.3) add('old-refs', 'medium', `Only ${recent} of ${years.length} references are from the last five years. Search for newer evidence.`, `${recent} فقط من ${years.length} مراجع من آخر خمس سنوات. ابحث عن أدلة أحدث.`, T.literature);
+    if (audit.findings.length) add('cite-audit', 'medium', `${audit.findings.length} problems between in-text citations and the reference list, such as numbers cited but not listed.`, `${audit.findings.length} مشكلات بين الاستشهادات في النص وقائمة المراجع، مثل أرقام مستشهد بها وغير موجودة في القائمة.`, T.verify);
+  }
+  if (claims.length >= 3) add('uncited', 'medium', `${claims.length} sentences make claims with no citation.`, `${claims.length} جمل فيها ادعاءات بلا استشهاد.`, T.evidence);
+  add('originality', 'low', 'Check originality against your sources before you submit.', 'افحص الأصالة مقابل مصادرك قبل الإرسال.', T.originality);
+
+  const order = { high: 0, medium: 1, low: 2 };
+  gaps.sort((a, b) => order[a.severity] - order[b.severity] || Number(a.id.startsWith('ready-')) - Number(b.id.startsWith('ready-')));
+
+  const passed = readiness.checks.filter((c) => c.pass).length;
+  return {
+    kind,
+    design,
+    facts,
+    words,
+    abstractWords,
+    sections: Object.keys(sections).filter((s) => s !== 'front'),
+    readiness: { score: readiness.score, passed, total: readiness.checks.length },
+    references: references.map(({ number, raw, doi, year: y, pages }) => ({ number, raw: raw.slice(0, 600), doi, year: y, pages })),
+    referenceStats: { total: references.length, withDoi, recent, dated: years.length, oldest: years.length ? Math.min(...years) : null },
+    auditFindings: audit.findings.slice(0, 20).map((f) => f.detail),
+    uncited: claims.slice(0, 8),
+    gaps,
+  };
+}
+
+const READINESS_AR = {
+  abstract: 'الملخص', keywords: 'الكلمات المفتاحية', ethics: 'بيان الموافقة الأخلاقية', consent: 'بيان الموافقة المستنيرة',
+  funding: 'بيان التمويل', conflicts: 'إقرار تضارب المصالح', contributions: 'مساهمات المؤلفين', data: 'بيان إتاحة البيانات',
+  registration: 'تسجيل التجربة أو البروتوكول', methods: 'قسم المنهجية', results: 'قسم النتائج', discussion: 'قسم المناقشة',
+  limitations: 'حدود الدراسة', references: 'قائمة المراجع', acknowledgements: 'الشكر والتقدير',
+};
+
+/** The guide's first answer, worked out from the document. */
+export function suggestedStart(pathwayId, analysis) {
+  if (pathwayId === 'enhance') return analysis.kind === 'proposal' ? 'proposal' : 'draft';
+  if (pathwayId === 'publish') {
+    const ready = analysis.readiness.score >= 80 && !analysis.gaps.some((g) => g.severity === 'high');
+    return ready ? 'ready' : 'choose';
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- citations out
+
+const ris = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+/** RIS for Zotero, Mendeley and EndNote. Uses the checked record where there is one. */
+export function referencesToRis(refs) {
+  return refs.map((r) => {
+    const rec = r.record || {};
+    const lines = ['TY  - JOUR'];
+    lines.push(`TI  - ${ris(rec.title || guessTitle(r.raw))}`);
+    for (const a of guessAuthors(r.raw)) lines.push(`AU  - ${a}`);
+    if (rec.journal) lines.push(`JO  - ${ris(rec.journal)}`);
+    if (rec.year || r.year) lines.push(`PY  - ${rec.year || r.year}`);
+    if (rec.volume) lines.push(`VL  - ${rec.volume}`);
+    const pages = rec.pages || r.pages;
+    if (pages) { const [sp, ep] = String(pages).split(/[-–]/); lines.push(`SP  - ${sp}`); if (ep) lines.push(`EP  - ${ep}`); }
+    if (r.doi || rec.doi) lines.push(`DO  - ${r.doi || rec.doi}`);
+    lines.push(`N1  - ${ris(r.raw)}`);
+    lines.push('ER  - ');
+    return lines.join('\n');
+  }).join('\n\n');
+}
+
+export function referencesToBibtex(refs) {
+  return refs.map((r, i) => {
+    const rec = r.record || {};
+    const authors = guessAuthors(r.raw);
+    const key = `${(authors[0] || 'ref').split(',')[0].replace(/[^A-Za-z]/g, '') || 'ref'}${rec.year || r.year || ''}${String.fromCharCode(97 + (i % 26))}`;
+    const fields = [
+      ['author', authors.join(' and ')],
+      ['title', rec.title || guessTitle(r.raw)],
+      ['journal', rec.journal],
+      ['year', rec.year || r.year],
+      ['volume', rec.volume],
+      ['pages', String(rec.pages || r.pages || '').replace(/[-–]/, '--')],
+      ['doi', r.doi || rec.doi],
+      ['note', ris(r.raw).replace(/[{}]/g, '')],
+    ].filter(([, v]) => v);
+    return `@article{${key},\n${fields.map(([k, v]) => `  ${k} = {${v}}`).join(',\n')}\n}`;
+  }).join('\n\n');
+}
+
+export function referencesToText(refs) {
+  return refs.map((r, i) => `${r.number || i + 1}. ${ris(r.raw)}`).join('\n');
+}
+
+/** Vancouver-style "Surname AB, Surname CD." → ["Surname, AB", …]; author-year "Surname, A. B.," too. */
+export function guessAuthors(raw) {
+  const head = String(raw).split(/\.\s|\(\d{4}\)|\b(19|20)\d{2}\b/)[0] || '';
+  const vancouver = [...head.matchAll(/([A-Z][A-Za-z'’-]+(?:\s[A-Z][a-z'’-]+)?)\s([A-Z]{1,3})(?=,|\.|$|\set al)/g)].map((m) => `${m[1]}, ${m[2]}`);
+  if (vancouver.length) return vancouver.slice(0, 10);
+  const apa = [...head.matchAll(/([A-Z][A-Za-z'’-]+),\s((?:[A-Z]\.\s?){1,3})/g)].map((m) => `${m[1]}, ${m[2].replace(/\s/g, '')}`);
+  return apa.slice(0, 10);
+}
+
+/** The title is usually the sentence after the authors. */
+export function guessTitle(raw) {
+  const text = String(raw).replace(/\s+/g, ' ');
+  const afterYear = text.match(/\((?:19|20)\d{2}[a-z]?\)\.?\s*([^.?!]+[.?!])/);
+  if (afterYear) return afterYear[1].trim();
+  const parts = text.split(/\.\s+/);
+  return (parts.find((p, i) => i > 0 && countWords(p) >= 4) || parts[0] || '').trim();
+}
+
+/** A short prompt for the optional AI review, built from the analysis. */
+export function aiReviewPrompt(text, analysis, language = 'English') {
+  return `You are a senior peer reviewer for a medical journal, helping a doctor improve their ${analysis.kind === 'proposal' ? 'research proposal' : 'manuscript'} before it goes further.
+Rule-based checks already found these gaps: ${analysis.gaps.map((g) => g.en).join(' | ')}
+Read the document below and reply in ${language}, in plain words, with:
+1. One paragraph: what the study asks and how (PICO if it fits).
+2. The five most important problems a reviewer would raise, most serious first, each with the fix.
+3. What is strong and should stay.
+Do not invent references, numbers or facts that are not in the document.
+
+DOCUMENT:
+${String(text).slice(0, 60000)}`;
+}

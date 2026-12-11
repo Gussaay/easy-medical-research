@@ -8,6 +8,8 @@ import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { ask, hasKey } from '../lib/ai.js';
+import { suggestedStart } from '../lib/manuscript.js';
+import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
 
 // One research project. It follows one pathway, and its guide is a
 // conversation: it asks where you are, then takes you one step at a time.
@@ -51,7 +53,11 @@ export default function Project() {
   const toggleHelp = () => step && save({ help: state.help.includes(step.id) ? state.help : [...state.help, step.id] });
   const restart = () => { save({ ...EMPTY_GUIDE }); setChat([]); };
   const open = (to) => { setActiveProject(id); navigate(to); };
-  const moveTo = (next) => { updateProject(id, { pathway: next, guide: { ...EMPTY_GUIDE } }); setChat([]); };
+  const moveTo = (next) => {
+    const a = project.manuscript?.analysis;
+    updateProject(id, { pathway: next, guide: { ...EMPTY_GUIDE, start: a ? suggestedStart(next, a) : null } });
+    setChat([]);
+  };
 
   const askGuide = async (e) => {
     e.preventDefault();
@@ -109,9 +115,16 @@ export default function Project() {
         </section>
 
         <div className="space-y-3" aria-live="polite">
-          <Guide>{L(path.hello, path.helloAr)}</Guide>
+          {needsUpload(project) ? (
+            <ManuscriptUpload project={project} L={L} />
+          ) : project.manuscript?.analysis ? (
+            <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={open} />
+          ) : (
+            <Guide>{L(path.hello, path.helloAr)}</Guide>
+          )}
 
-          {!state.start && (
+          {!state.start && project.manuscript?.analysis && <Guide>{L(path.hello, path.helloAr)}</Guide>}
+          {!state.start && !needsUpload(project) && (
             <div className="flex flex-wrap justify-end gap-2">
               {path.starts.map((s) => (
                 <button key={s.id} onClick={() => save({ start: s.id, index: 0, log: [], help: [] })} className="mod-soft min-h-[44px] rounded-full px-4 text-[15px] font-medium">
@@ -123,9 +136,20 @@ export default function Project() {
 
           {start && (
             <>
-              <Me>{L(start.en, start.ar)}</Me>
+              {project.manuscript?.analysis ? (
+                <Guide>
+                  <p>{L(`From your paper, I picked the route for "${start.en.toLowerCase()}": ${route.length} steps.`, `من ورقتك، اخترت مسار "${start.ar}": ${route.length} خطوات.`)}</p>
+                  <div className="mt-1 flex flex-wrap gap-x-3">
+                    {path.starts.filter((s) => s.id !== start.id).map((s) => (
+                      <button key={s.id} type="button" onClick={() => { save({ start: s.id, index: 0, log: [], help: [] }); setChat([]); }} className="mod-ink text-[13px] font-semibold underline">
+                        {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
+                      </button>
+                    ))}
+                  </div>
+                </Guide>
+              ) : <Me>{L(start.en, start.ar)}</Me>}
               <Guide>
-                <p>{L(`Good. Here is your route, ${route.length} steps:`, `حسنًا. هذا مسارك، ${route.length} خطوات:`)}</p>
+                <p>{L(`Here is your route, ${route.length} steps:`, `هذا مسارك، ${route.length} خطوات:`)}</p>
                 <ol className="mt-2 space-y-1">
                   {route.map((s, i) => (
                     <li key={s.id} className="flex items-center gap-2 text-[14px] leading-5">
@@ -164,6 +188,7 @@ export default function Project() {
                   </p>
                   <p className="text-[17px] font-semibold leading-7">{L(step.en, step.ar)}</p>
                   <p className="mt-1 text-[15px] leading-6">{L(step.say, step.sayAr)}</p>
+                  <StepFromPaper project={project} stepId={step.id} L={L} />
                   <div className="mt-3 flex flex-wrap gap-2">
                     {step.tools.map((t) => (
                       <button key={t.to + t.en} onClick={() => open(t.to)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-medium">

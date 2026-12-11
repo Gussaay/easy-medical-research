@@ -1,0 +1,354 @@
+import { useRef, useState } from 'react';
+import { CheckCircle2, ClipboardPaste, Download, FileUp, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { AiText, CopyButton, ErrorNote, Sheet } from './ui.jsx';
+import Logo from './Logo.jsx';
+import { analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, suggestedStart } from '../lib/manuscript.js';
+import { verifyReference } from '../lib/verifier.js';
+import { ask, hasKey } from '../lib/ai.js';
+import { getStore, setStore } from '../lib/store.js';
+import { updateProject } from '../lib/projects.js';
+import { saveToDevice } from '../lib/saveFile.js';
+
+// The first step of the Improve and Publish pathways: upload the paper,
+// let the app read it, then show what it already answers, the gaps, and
+// the references (to check and download). The text itself is kept on the
+// device under its own key, so the project list stays small.
+export const textKey = (id) => `manuscriptText:${id}`;
+
+const STATES = [
+  ['verified', 'Verified', 'موثّق', 'text-emerald-700'],
+  ['partially-verified', 'Partly verified', 'موثّق جزئيًا', 'text-amber-700'],
+  ['mismatch', 'Details differ', 'تفاصيل مختلفة', 'text-red-600'],
+  ['no-index-record', 'Not found', 'غير موجود', 'text-red-600'],
+  ['could-not-check', 'Could not check', 'تعذّر الفحص', 'text-slate-500'],
+];
+
+export function needsUpload(project) {
+  return ['enhance', 'publish'].includes(project.pathway) && !project.manuscript;
+}
+
+/** Upload step, shown before the guide's first question. */
+export function ManuscriptUpload({ project, L }) {
+  const input = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState('');
+  const publish = project.pathway === 'publish';
+
+  const take = async (name, text) => {
+    const clean = String(text || '').trim();
+    if (clean.split(/\s+/).length < 80) throw new Error(L('That is too short to review. Upload the whole document.', 'النص قصير جدًا للمراجعة. ارفع المستند كاملًا.'));
+    const analysis = analyseManuscript(clean);
+    setStore(textKey(project.id), clean.slice(0, 400000));
+    const start = suggestedStart(project.pathway, analysis);
+    updateProject(project.id, {
+      manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
+      guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
+    });
+  };
+
+  const onFile = async (file) => {
+    if (!file) return;
+    setBusy(true); setError('');
+    try { await take(file.name, await readManuscriptFile(file)); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+  };
+  const onPaste = async () => {
+    setBusy(true); setError('');
+    try { await take(L('Pasted text', 'نص ملصوق'), pasted); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+  };
+
+  return (
+    <>
+      <GuideBubble>
+        {publish
+          ? L('First, upload the paper you want to publish. I will read it, answer what I can from it, and show you what to fix before you submit.', 'أولًا، ارفع الورقة التي تريد نشرها. سأقرؤها وأجيب عما أستطيع منها، وأريك ما يجب إصلاحه قبل الإرسال.')
+          : L('First, upload your research: a proposal, a manuscript or a thesis. I will read it, answer what I can from it, and show you the gaps.', 'أولًا، ارفع بحثك: مقترحًا أو مخطوطة أو رسالة. سأقرؤه وأجيب عما أستطيع منه، وأريك الثغرات.')}
+      </GuideBubble>
+      <div className="rounded-[20px] border border-line bg-card p-4 shadow-card">
+        <input ref={input} type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden"
+          onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="mod-solid flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[16px] font-semibold">
+          {busy ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> : <FileUp size={20} aria-hidden="true" />}
+          {busy ? L('Reading your document…', 'أقرأ المستند…') : L('Upload PDF or Word file', 'ارفع ملف PDF أو Word')}
+        </button>
+        <p className="muted mt-2 text-center text-[13px] leading-5">{L('It is read on this device. Nothing is sent anywhere unless you check references or ask for an AI review.', 'يُقرأ على هذا الجهاز. لا يُرسل شيء إلا إذا فحصت المراجع أو طلبت مراجعة بالذكاء الاصطناعي.')}</p>
+        {pasting ? (
+          <div className="mt-3 space-y-2">
+            <textarea className="input min-h-[160px] w-full" dir="auto" value={pasted} onChange={(e) => setPasted(e.target.value)}
+              placeholder={L('Paste the whole document, including the reference list', 'الصق المستند كاملًا مع قائمة المراجع')} />
+            <button type="button" disabled={busy || !pasted.trim()} onClick={onPaste} className="btn-primary min-h-[48px] w-full">{L('Read this text', 'اقرأ هذا النص')}</button>
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={() => setPasting(true)} className="btn-ghost min-h-[44px] px-3 text-[14px]">
+              <ClipboardPaste size={16} aria-hidden="true" /> {L('Paste text instead', 'الصق النص بدلًا من ذلك')}
+            </button>
+            <button type="button" onClick={() => updateProject(project.id, { manuscript: { skipped: true } })} className="btn-ghost min-h-[44px] px-3 text-[14px]">
+              {L('Skip, I will answer the questions', 'تخطَّ، سأجيب عن الأسئلة')}
+            </button>
+          </div>
+        )}
+        <ErrorNote error={error} />
+      </div>
+    </>
+  );
+}
+
+/** What the document already answers, the gaps, and the references. */
+export function ManuscriptReview({ project, L, arabic, onOpen }) {
+  const ms = project.manuscript;
+  const a = ms.analysis;
+  const [sheet, setSheet] = useState('');
+  const [allGaps, setAllGaps] = useState(false);
+  const [checking, setChecking] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
+  const checks = ms.checks || null;
+  const refs = (a.references || []).map((r, i) => ({ ...r, ...(checks?.[i] || {}) }));
+
+  const checkAll = async () => {
+    setError('');
+    const out = [];
+    for (let i = 0; i < a.references.length; i += 1) {
+      setChecking(`${i + 1} / ${a.references.length}`);
+      const r = await verifyReference(a.references[i]);
+      out.push({ state: r.state, record: r.record ? { title: r.record.title, journal: r.record.journal, year: r.record.year, volume: r.record.volume, pages: r.record.pages, doi: r.record.doi } : null, fields: (r.fields || []).filter((f) => f.result === 'differ').map((f) => `${f.name}: ${f.draft} → ${f.index}`) });
+    }
+    setChecking('');
+    updateProject(project.id, { manuscript: { ...getStore('projects', []).find((p) => p.id === project.id)?.manuscript, checks: out } });
+  };
+
+  const aiReview = async () => {
+    setAiBusy(true); setError(''); setSheet('ai');
+    try {
+      const text = getStore(textKey(project.id), '');
+      const out = await ask(aiReviewPrompt(text, a, arabic ? 'Arabic' : 'English'));
+      save({ ai: String(out).trim() });
+    } catch (e) { setError(e.message || String(e)); } finally { setAiBusy(false); }
+  };
+
+  const download = (kind) => {
+    const base = (a.facts.title || project.name).replace(/[^\w؀-ۿ -]/g, '').slice(0, 40).trim() || 'references';
+    const files = {
+      ris: [referencesToRis(refs), 'application/x-research-info-systems', 'ris'],
+      bib: [referencesToBibtex(refs), 'application/x-bibtex', 'bib'],
+      txt: [referencesToText(refs), 'text/plain', 'txt'],
+    };
+    const [body, type, ext] = files[kind];
+    saveToDevice(new Blob([body], { type }), `${base} references.${ext}`);
+  };
+
+  const counts = checks ? STATES.map(([id, en, ar, tone]) => ({ id, en, ar, tone, n: checks.filter((c) => c.state === id).length })).filter((c) => c.n) : [];
+  const problems = refs.filter((r) => r.state && r.state !== 'verified');
+  const high = a.gaps.filter((g) => g.severity === 'high').length;
+  const shown = allGaps ? a.gaps : a.gaps.slice(0, 5);
+  const kindName = a.kind === 'proposal' ? L('Research proposal', 'مقترح بحثي') : L('Manuscript or thesis', 'مخطوطة أو رسالة');
+  const facts = [
+    [L('Document', 'المستند'), kindName],
+    [L('Title', 'العنوان'), a.facts.title],
+    [L('Design', 'التصميم'), a.design ? `${L(a.design.en, a.design.ar)} · ${a.design.guideline}` : L('Not stated', 'غير مذكور')],
+    [L('Sample', 'العينة'), a.facts.sample ? `${a.facts.sample.count} ${a.facts.sample.who}`.trim() : ''],
+    [L('Setting', 'المكان'), a.facts.places.join(', ')],
+    [L('Period', 'الفترة'), a.facts.period],
+    [L('Keywords', 'الكلمات المفتاحية'), a.facts.keywords.join(', ')],
+    [L('Length', 'الطول'), L(`${a.words.toLocaleString()} words, ${a.sections.length} sections`, `${a.words.toLocaleString()} كلمة، ${a.sections.length} أقسام`)],
+  ].filter(([, v]) => v);
+
+  return (
+    <>
+      <MeBubble>{L(`Uploaded ${ms.name}`, `رفعت ${ms.name}`)}</MeBubble>
+      <GuideBubble>
+        <p>{L('I read it. Here is what it already answers:', 'قرأته. هذا ما يجيب عنه بالفعل:')}</p>
+        <dl className="mt-2 divide-y divide-line">
+          {facts.map(([k, v]) => (
+            <div key={k} className="flex gap-3 py-1.5 text-[14px] leading-5">
+              <dt className="muted w-24 shrink-0">{k}</dt>
+              <dd className="min-w-0 flex-1 break-words" dir="auto">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </GuideBubble>
+
+      <GuideBubble>
+        <p className="font-semibold">
+          {high
+            ? L(`${a.gaps.length} things to improve, ${high} important.`, `${a.gaps.length} نقاط للتحسين، منها ${high} مهمة.`)
+            : L(`${a.gaps.length} things to improve. Nothing blocks it.`, `${a.gaps.length} نقاط للتحسين. لا شيء يمنعه.`)}
+        </p>
+        <ul className="mt-2 space-y-2">
+          {shown.map((g) => (
+            <li key={g.id} className="flex items-start gap-2 text-[14px] leading-5">
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${g.severity === 'high' ? 'bg-red-500' : g.severity === 'medium' ? 'bg-amber-500' : 'bg-slate-300'}`} aria-hidden="true" />
+              <span className="min-w-0 flex-1">{L(g.en, g.ar)}</span>
+              {g.to && (
+                <button type="button" onClick={() => onOpen(g.to.to)} className="mod-ink shrink-0 text-[13px] font-semibold underline">
+                  {L(g.to.en, g.to.ar)}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {a.gaps.length > 5 && (
+          <button type="button" onClick={() => setAllGaps((v) => !v)} className="mod-ink mt-2 text-[13px] font-semibold">
+            {allGaps ? L('Show fewer', 'اعرض أقل') : L(`Show all ${a.gaps.length}`, `اعرض كل الـ${a.gaps.length}`)}
+          </button>
+        )}
+        {hasKey() && (
+          <button type="button" onClick={() => (ms.ai ? setSheet('ai') : aiReview())} className="btn-soft mt-3 min-h-[44px] w-full text-[14px]">
+            <Sparkles size={16} aria-hidden="true" /> {ms.ai ? L('Open the reviewer\'s report', 'افتح تقرير المراجع') : L('Get a reviewer\'s report with AI', 'احصل على تقرير مراجع بالذكاء الاصطناعي')}
+          </button>
+        )}
+      </GuideBubble>
+
+      <GuideBubble>
+        <p className="font-semibold">
+          {a.referenceStats.total
+            ? L(`${a.referenceStats.total} references found.`, `عدد المراجع: ${a.referenceStats.total}.`)
+            : L('I found no reference list.', 'لم أجد قائمة مراجع.')}
+        </p>
+        {a.referenceStats.total > 0 && (
+          <p className="muted text-[14px] leading-5">
+            {L(`With a DOI: ${a.referenceStats.withDoi}. From the last five years: ${a.referenceStats.recent} of ${a.referenceStats.dated}.`,
+              `لها DOI: ${a.referenceStats.withDoi}. من آخر خمس سنوات: ${a.referenceStats.recent} من ${a.referenceStats.dated}.`)}
+          </p>
+        )}
+        {counts.length > 0 && (
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-semibold">
+            {counts.map((c) => <span key={c.id} className={c.tone}>{c.n} {L(c.en, c.ar)}</span>)}
+          </p>
+        )}
+        {a.referenceStats.total > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={Boolean(checking)} onClick={checkAll} className="mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold">
+              {checking ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
+              {checking ? L(`Checking ${checking}`, `أفحص ${checking}`) : checks ? L('Check again', 'افحص مجددًا') : L('Check them all', 'افحصها كلها')}
+            </button>
+            <button type="button" onClick={() => setSheet('refs')} className="btn-soft min-h-[44px] px-4 text-[14px]">
+              <Download size={16} aria-hidden="true" /> {L('See and download', 'اعرض ونزّل')}
+            </button>
+          </div>
+        )}
+        <ErrorNote error={error} />
+      </GuideBubble>
+
+      <div className="flex justify-end">
+        <label className="btn-ghost min-h-[40px] cursor-pointer px-3 text-[13px]">
+          <RefreshCw size={14} aria-hidden="true" /> {L('Upload a new version', 'ارفع نسخة جديدة')}
+          <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden" onChange={async (e) => {
+            const file = e.target.files?.[0]; e.target.value = '';
+            if (!file) return;
+            try {
+              const text = await readManuscriptFile(file);
+              setStore(textKey(project.id), text.slice(0, 400000));
+              updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text), checks: null, ai: '' } });
+            } catch (err) { setError(err.message || String(err)); }
+          }} />
+        </label>
+      </div>
+
+      <Sheet open={sheet === 'refs'} onClose={() => setSheet('')} title={L('References', 'المراجع')}>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => download('ris')} className="btn-primary min-h-[44px] px-4 text-[14px]"><Download size={16} aria-hidden="true" /> RIS</button>
+          <button type="button" onClick={() => download('bib')} className="btn-soft min-h-[44px] px-4 text-[14px]">BibTeX</button>
+          <button type="button" onClick={() => download('txt')} className="btn-soft min-h-[44px] px-4 text-[14px]">{L('Text', 'نص')}</button>
+          <CopyButton text={referencesToText(refs)} label={L('Copy', 'نسخ')} />
+        </div>
+        <p className="muted text-[13px] leading-5">{L('RIS opens in Zotero, Mendeley and EndNote. Checked references carry the details found in Crossref.', 'يُفتح RIS في Zotero وMendeley وEndNote. تحمل المراجع المفحوصة التفاصيل الموجودة في Crossref.')}</p>
+        {problems.length > 0 && <p className="text-[14px] font-semibold">{L(`${problems.length} need a look`, `${problems.length} تحتاج مراجعة`)}</p>}
+        <ol className="divide-y divide-line rounded-[16px] border border-line">
+          {[...problems, ...refs.filter((r) => !problems.includes(r))].map((r) => {
+            const s = STATES.find(([id]) => id === r.state);
+            return (
+              <li key={r.number} className="space-y-1 p-3 text-[13px] leading-5">
+                <p className="flex items-start gap-2">
+                  <span className="muted w-6 shrink-0 text-end">{r.number}.</span>
+                  <span className="min-w-0 flex-1 break-words" dir="auto">{r.raw}</span>
+                  {s && (s[0] === 'verified'
+                    ? <CheckCircle2 size={16} className="shrink-0 text-emerald-700" aria-label={L(s[1], s[2])} />
+                    : <span className={`shrink-0 text-[12px] font-semibold ${s[3]}`}>{L(s[1], s[2])}</span>)}
+                </p>
+                {r.fields?.length > 0 && <p className="ms-8 text-red-600">{r.fields.join(' · ')}</p>}
+              </li>
+            );
+          })}
+        </ol>
+      </Sheet>
+
+      <Sheet open={sheet === 'ai'} onClose={() => setSheet('')} title={L('Reviewer\'s report', 'تقرير المراجع')}>
+        {aiBusy ? <p className="flex items-center gap-2"><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {L('Reading as a reviewer would…', 'أقرأ كما يقرأ المراجع…')}</p>
+          : ms.ai ? (<><AiText text={ms.ai} /><div className="flex gap-2"><CopyButton text={ms.ai} label={L('Copy', 'نسخ')} /><button type="button" onClick={aiReview} className="btn-ghost min-h-[44px] px-3">{L('Write it again', 'أعد كتابته')}</button></div></>)
+            : <ErrorNote error={error} />}
+      </Sheet>
+    </>
+  );
+}
+
+/** Which gaps belong to which guide step, so each step says what the paper needs there. */
+const STEP_GAPS = {
+  evidence: ['old-refs', 'few-refs', 'uncited'],
+  strengthen: ['objectives', 'sample', 'analysis-plan', 'workplan', 'budget'],
+  critique: ['design'],
+  checklist: ['ready-ethics', 'ready-consent', 'guideline'],
+  references: ['no-refs', 'cite-audit', 'few-refs', 'old-refs'],
+  claims: ['uncited'],
+  appraise: ['design', 'guideline', 'ci', 'ready-limitations'],
+  originality: ['originality'],
+  journal: [],
+  checks: ['cite-audit', 'guideline', 'ready-ethics', 'ready-consent', 'ready-registration'],
+  manuscript: ['abstract-long', 'ready-funding', 'ready-conflicts', 'ready-contributions', 'ready-data', 'ready-keywords', 'ready-acknowledgements'],
+};
+
+export function stepGaps(project, stepId) {
+  const gaps = project.manuscript?.analysis?.gaps || [];
+  const ids = STEP_GAPS[stepId] || [];
+  return gaps.filter((g) => ids.includes(g.id));
+}
+
+export function StepFromPaper({ project, stepId, L }) {
+  const ms = project.manuscript;
+  if (!ms?.analysis) return null;
+  const gaps = stepGaps(project, stepId);
+  const checks = ms.checks;
+  const lines = gaps.map((g) => L(g.en, g.ar));
+  if (stepId === 'references' || stepId === 'checks') {
+    if (checks) {
+      const bad = checks.filter((c) => c.state !== 'verified').length;
+      lines.unshift(bad ? L(`${bad} of ${checks.length} references need a look.`, `${bad} من ${checks.length} مراجع تحتاج مراجعة.`) : L(`All ${checks.length} references checked out.`, `كل المراجع الـ${checks.length} سليمة.`));
+    } else if (ms.analysis.referenceStats.total) {
+      lines.unshift(L('Your references are not checked yet. Use "Check them all" above.', 'لم تُفحص مراجعك بعد. استخدم "افحصها كلها" في الأعلى.'));
+    }
+  }
+  if (stepId === 'journal' && ms.analysis.facts.keywords.length) {
+    lines.push(L(`Search journals with your keywords: ${ms.analysis.facts.keywords.join(', ')}.`, `ابحث عن المجلات بكلماتك المفتاحية: ${ms.analysis.facts.keywords.join(', ')}.`));
+  }
+  if (!lines.length) return null;
+  return (
+    <div className="mod-soft mt-3 rounded-[14px] p-3">
+      <p className="text-[13px] font-semibold">{L('From your paper', 'من ورقتك')}</p>
+      <ul className="mt-1 space-y-1">
+        {lines.slice(0, 4).map((line) => <li key={line} className="text-[14px] leading-5">{line}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function GuideBubble({ children }) {
+  return (
+    <div className="flex gap-2">
+      <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-card"><Logo size={28} /></span>
+      <div className="min-w-0 max-w-[85%] flex-1 rounded-[20px] rounded-ss-md border border-line bg-card px-4 py-3 text-[15px] leading-6 shadow-card">{children}</div>
+    </div>
+  );
+}
+
+function MeBubble({ children }) {
+  return (
+    <div className="flex justify-end">
+      <div className="mod-soft max-w-[80%] break-words rounded-[20px] rounded-se-md px-4 py-2.5 text-[15px] font-medium leading-6">{children}</div>
+    </div>
+  );
+}
+
+
