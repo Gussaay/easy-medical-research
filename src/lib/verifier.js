@@ -159,38 +159,52 @@ export function citationAudit(draft, referenceText) {
   const listedNumbers = entries.map((e) => e.number);
   const findings = [];
 
-  // Numeric citations: [1], [1,2], [1-3], (1)
-  const citedOrder = [];
-  const citationPattern = /\[([\d,\s\-–]+)\]|\((\d{1,3})\)/g;
-  let match;
-  while ((match = citationPattern.exec(draft)) !== null) {
-    const group = match[1] || match[2];
-    for (const part of group.split(',')) {
-      const range = part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
-      if (range) {
-        for (let n = Number(range[1]); n <= Number(range[2]); n += 1) citedOrder.push(n);
-      } else if (/^\d+$/.test(part.trim())) {
-        citedOrder.push(Number(part.trim()));
+  // Numeric citations: [1], [1,2], [1-3], and (1) or (1,2) when the text does not use square brackets.
+  const maxListed = listedNumbers.length ? Math.max(...listedNumbers) : 0;
+  const collect = (pattern) => {
+    const out = [];
+    let match;
+    while ((match = pattern.exec(draft)) !== null) {
+      // "(70)" after "n =" or before "%" is a count, not a citation.
+      const before = draft.slice(Math.max(0, match.index - 6), match.index);
+      const after = draft.slice(match.index + match[0].length, match.index + match[0].length + 2);
+      if (/[=<>]\s*$|n\s*$/i.test(before) || /^\s?%/.test(after)) continue;
+      for (const part of match[1].split(',')) {
+        const range = part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
+        if (range && Number(range[2]) - Number(range[1]) < 30) {
+          for (let n = Number(range[1]); n <= Number(range[2]); n += 1) out.push(n);
+        } else if (/^\d+$/.test(part.trim())) {
+          out.push(Number(part.trim()));
+        }
       }
     }
+    return out;
+  };
+  let citedOrder = collect(/\[([\d,\s\-–]+)\]/g);
+  let numeric = citedOrder.length > 0;
+  if (citedOrder.length < 3) {
+    const paren = collect(/\(([\d,\s\-–]{1,20})\)/g).filter((n) => n >= 1 && (!maxListed || n <= maxListed));
+    if (paren.length >= 3) { citedOrder = [...citedOrder, ...paren]; numeric = true; }
   }
   const citedSet = new Set(citedOrder);
   const listedSet = new Set(listedNumbers);
 
-  for (const n of citedSet) {
-    if (!listedSet.has(n)) findings.push({ kind: 'cited-not-listed', detail: `Citation [${n}] has no reference-list entry` });
-  }
-  for (const n of listedSet) {
-    if (!citedSet.has(n)) findings.push({ kind: 'listed-not-cited', detail: `Reference ${n} is never cited in the text` });
+  if (numeric) {
+    for (const n of citedSet) {
+      if (!listedSet.has(n)) findings.push({ kind: 'cited-not-listed', n, detail: `Citation [${n}] has no reference-list entry` });
+    }
+    for (const n of listedSet) {
+      if (!citedSet.has(n)) findings.push({ kind: 'listed-not-cited', n, detail: `Reference ${n} is never cited in the text` });
+    }
   }
   const seen = new Set();
   for (const n of listedNumbers) {
-    if (seen.has(n)) findings.push({ kind: 'duplicate-number', detail: `Reference number ${n} appears more than once in the list` });
+    if (seen.has(n)) findings.push({ kind: 'duplicate-number', n, detail: `Reference number ${n} appears more than once in the list` });
     seen.add(n);
   }
   if (listedNumbers.length) {
     for (let n = Math.min(...listedNumbers); n <= Math.max(...listedNumbers); n += 1) {
-      if (!listedSet.has(n)) findings.push({ kind: 'gap', detail: `Reference number ${n} is missing from the list sequence` });
+      if (!listedSet.has(n)) findings.push({ kind: 'gap', n, detail: `Reference number ${n} is missing from the list sequence` });
     }
   }
   const firstAppearance = [];
@@ -198,7 +212,7 @@ export function citationAudit(draft, referenceText) {
     if (!firstAppearance.includes(n)) firstAppearance.push(n);
   }
   const sortedFirst = [...firstAppearance].sort((a, b) => a - b);
-  if (JSON.stringify(firstAppearance) !== JSON.stringify(sortedFirst)) {
+  if (numeric && JSON.stringify(firstAppearance) !== JSON.stringify(sortedFirst)) {
     findings.push({
       kind: 'order',
       detail: `Numbering does not follow first appearance (first cited in order: ${firstAppearance.join(', ')})`,
@@ -217,6 +231,9 @@ export function citationAudit(draft, referenceText) {
         detail: `Citation (${citation.author}, ${citation.year}) has no matching reference-list entry`,
       });
     }
+  }
+  if (!numeric && !authorYear.length && entries.length) {
+    findings.push({ kind: 'none-found', detail: 'No in-text citations were recognised. If you used superscript numbers, they may have been lost when the PDF was read; upload the Word file to check them.' });
   }
 
   return {

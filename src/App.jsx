@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
-import { HashRouter, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { BookMarked, FolderKanban, LayoutGrid, PenLine, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
@@ -58,6 +58,9 @@ function PathRedirect() {
 function BottomNav() {
   const [settings] = useStore('settings', {});
   const arabic = settings.lang === 'ar';
+  const { pathname } = useLocation();
+  // A project page has its own back button and guide buttons, so the tab bar would only stack on top of them.
+  if (/^\/project\/(?!new)/.test(pathname)) return null;
   // Nile and Nubia bottom bar: full width, a soft pill behind the current section.
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" aria-label="Main">

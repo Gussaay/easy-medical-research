@@ -243,7 +243,7 @@ export default function Project() {
         </div>
 
         {step && (
-          <div className="sticky bottom-24 z-10 space-y-2 rounded-[20px] border border-line bg-paper/95 p-3 shadow-card backdrop-blur">
+          <div className="space-y-2 rounded-[20px] border border-line bg-card p-3 shadow-card">
             <div className="flex flex-wrap gap-2">
               <button onClick={() => answer('done')} className="mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold">
                 <Check size={18} aria-hidden="true" /> {state.index + 1 < route.length ? L('Done, next step', 'تم، الخطوة التالية') : L('Done, finish', 'تم، إنهاء')}

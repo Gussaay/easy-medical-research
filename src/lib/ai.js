@@ -67,8 +67,10 @@ async function askGemini(prompt, key) {
 
 async function askGroq(prompt, key, preferred) {
   const models = [...new Set([preferred, ...GROQ_MODELS].filter(Boolean))];
+  const tried429 = new Set();
   let lastError = null;
-  for (const model of models) {
+  for (let i = 0; i < models.length; i += 1) {
+    const model = models[i];
     try {
       const res = await fetch(`${GROQ}/chat/completions`, {
         method: 'POST',
@@ -80,6 +82,13 @@ async function askGroq(prompt, key, preferred) {
       }
       if (res.status === 404 || res.status === 400) { lastError = new Error(`Groq model ${model} is not available.`); continue; }
       if (res.status === 413) throw new Error('That is too long for Groq in one go. Try a shorter text, or use Gemini.');
+      if (res.status === 429) {
+        // Groq's free tier counts words per minute for each model: wait a little once, else try the next model.
+        const wait = Math.min(Number(res.headers.get('retry-after')) || 8, 20);
+        if (!tried429.has(model)) { tried429.add(model); await new Promise((r) => setTimeout(r, wait * 1000)); models.splice(models.indexOf(model) + 1, 0, model); }
+        lastError = new Error('Groq is busy for a moment. Try again in a minute.');
+        continue;
+      }
       if (!res.ok) { lastError = new Error(`Groq error ${res.status}.`); continue; }
       const data = await res.json();
       const text = (data?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
@@ -108,7 +117,7 @@ export async function pickGroqModel(key) {
   }
 }
 
-export async function ask(prompt, { provider } = {}) {
+export async function ask(prompt, { provider, model } = {}) {
   const settings = settingsNow();
   const account = getStore('account', null);
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
@@ -120,7 +129,7 @@ export async function ask(prompt, { provider } = {}) {
   for (const p of order) {
     try {
       const text = p === 'groq'
-        ? await askGroq(prompt, settings.groqKey, settings.groqModel)
+        ? await askGroq(prompt, settings.groqKey, model || settings.groqModel)
         : await askGemini(prompt, settings.geminiKey);
       setStore('aiUsage', { ...bumpUsage(getStore('aiUsage', {})), last: p });
       return text;
@@ -131,6 +140,46 @@ export async function ask(prompt, { provider } = {}) {
     }
   }
   throw lastError || new Error('Could not reach the AI service. Check your connection.');
+}
+
+/** Splits a long text into parts of about `size` characters, at paragraph breaks where it can. */
+export function splitForAi(text, size = 9000) {
+  const parts = [];
+  let current = '';
+  for (const para of String(text || '').split(/\n+/)) {
+    if (current && current.length + para.length + 1 > size) { parts.push(current); current = ''; }
+    if (para.length > size) {
+      for (let i = 0; i < para.length; i += size) parts.push(para.slice(i, i + size));
+      continue;
+    }
+    current = current ? `${current}\n${para}` : para;
+  }
+  if (current.trim()) parts.push(current);
+  return parts;
+}
+
+const tooLong = (e) => /too long|413|context|maximum/i.test(String(e?.message || e));
+
+/**
+ * Asks about a long document. Gemini reads it whole. Groq, whose free tier takes
+ * small requests, reads it in parts, makes notes on each, then answers from the notes.
+ * whole(text) builds the one-go prompt; part(chunk, i, n) the notes prompt; combine(notes) the final prompt.
+ */
+export async function askLong({ text, whole, part, combine, onProgress = () => {}, limit = 14000 }) {
+  const order = providerOrder(settingsNow());
+  if (!order.length) throw new Error('Add your Gemini or Groq key in Settings first. AI features use your own key.');
+  if (order[0] === 'gemini' || String(text).length <= limit) {
+    try { return await ask(whole(text)); } catch (e) { if (!tooLong(e) || !order.includes('groq')) throw e; }
+  }
+  const parts = splitForAi(text, 9000);
+  const notes = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    onProgress(i + 1, parts.length);
+    notes.push(await ask(part(parts[i], i + 1, parts.length), { provider: 'groq', model: GROQ_MODELS[i % 4] }));
+  }
+  onProgress(parts.length, parts.length, true);
+  const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n').slice(0, limit);
+  return ask(combine(joined), { provider: 'groq' });
 }
 
 const paperBlock = (p) =>

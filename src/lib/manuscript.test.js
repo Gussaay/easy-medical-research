@@ -115,3 +115,46 @@ function zip(name, data) {
   end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(cdStart, 16);
   return Buffer.concat([local, nameBytes, packed, cd, end]);
 }
+
+const THESIS = `Sudan Medical Specialization Board
+Council of Pediatrics and Child Health
+Prevalence of Failure to Thrive among Infants less than 6 Months
+in Mygoma Orphanage Center, Khartoum, Sudan
+A thesis submitted in partial fulfilment of the requirements for the degree of Clinical MD in Pediatrics and Child Health
+By:
+Dr. Ahmed Ali Mohamed
+Supervisor:
+Dr. Sara Osman
+January 2023
+Dedication
+To my family.
+Abstract
+Background: Failure to thrive is common in institutional care.
+Methods: A descriptive cross-sectional facility-based study of 70 infants in Mygoma orphanage, Khartoum, Sudan. Qualitative variables were presented as frequencies and percentages. Caregivers had in-depth interview about feeding.
+Results: The prevalence of failure to thrive was 41%.
+Introduction
+Failure to thrive is a sign of undernutrition.
+Methods
+Study design: descriptive cross-sectional study. Qualitative variables were compared with chi-square.
+Results
+A total of 70 infants were included.
+References
+1. Smith J. Growth in orphanages. BMJ. 2020;1:1-5.
+`;
+
+test('a thesis cover: skips the council line and names the design', () => {
+  const a = analyseManuscript(THESIS, { name: 'Prevelance of Failure to Thrive among infant less than 6 month in mygoma orphange center - sudan January 2023.pdf' });
+  assert.match(a.facts.title, /^Prevalence of Failure to Thrive among Infants less than 6 Months in Mygoma Orphanage Center/);
+  assert.equal(a.design.id, 'cross-sectional');
+  assert.equal(a.design.guideline, 'STROBE');
+  assert.equal(a.v, 2);
+  assert.match(analyseManuscript(THESIS.replace('\nin Mygoma', '\nIn Mygoma')).facts.title, /Months In Mygoma Orphanage/);
+  // one-line cover, no file name
+  const one = THESIS.replace('Months\nin Mygoma', 'Months in Mygoma');
+  assert.match(analyseManuscript(one).facts.title, /^Prevalence of Failure to Thrive/);
+});
+
+test('design: real qualitative studies still read as qualitative, a stray word does not', () => {
+  assert.equal(detectDesign('x', ['Mothers views on breastfeeding', 'We used a qualitative design with focus group discussions and thematic analysis.']).id, 'qualitative');
+  assert.equal(detectDesign('Qualitative variables were summarised. 300 children were surveyed.').id, 'cross-sectional');
+});

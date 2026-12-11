@@ -1,0 +1,292 @@
+// Fixes for the gaps found in an uploaded manuscript: pure helpers, tested in fixes.test.js.
+
+const count = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
+
+// ---------------------------------------------------------------- keywords
+
+// Common MeSH headings in child and public health research, with the wording that points to them.
+const MESH = [
+  ['Failure to Thrive', /failure to thrive|faltering growth|growth faltering/i],
+  ['Malnutrition', /malnutrition|undernutrition|undernourish/i],
+  ['Severe Acute Malnutrition', /severe acute malnutrition|\bsam\b/i],
+  ['Growth Disorders', /stunting|stunted|wasting|underweight/i],
+  ['Child, Institutionalized', /orphanage|institutional care|institutionali[sz]ed|children'?s home/i],
+  ['Orphanages', /orphanage/i],
+  ['Infant Nutritional Physiological Phenomena', /infant feeding|feeding practices/i],
+  ['Breast Feeding', /breast ?feeding|breastfed|breast milk/i],
+  ['Infant Formula', /infant formula|formula feeding|formula[- ]fed/i],
+  ['Anemia', /an(a)?emia/i],
+  ['Anemia, Iron-Deficiency', /iron[- ]deficiency/i],
+  ['Diarrhea, Infantile', /diarrh(o)?ea/i],
+  ['Pneumonia', /pneumonia/i],
+  ['Malaria', /malaria/i],
+  ['Sepsis', /sepsis|septic/i],
+  ['Neonatal Sepsis', /neonatal sepsis/i],
+  ['Infant, Premature', /preterm|premature/i],
+  ['Infant, Low Birth Weight', /low birth ?weight|\blbw\b/i],
+  ['Jaundice, Neonatal', /neonatal jaundice|hyperbilirubin/i],
+  ['Asphyxia Neonatorum', /birth asphyxia|perinatal asphyxia/i],
+  ['Infant Mortality', /infant mortality|infant deaths?/i],
+  ['Child Mortality', /child mortality|under-?five mortality/i],
+  ['Immunization', /immuni[sz]ation|vaccination|vaccine/i],
+  ['Vaccination Coverage', /vaccination coverage|immuni[sz]ation coverage/i],
+  ['Tuberculosis', /tuberculosis|\btb\b/i],
+  ['HIV Infections', /\bhiv\b/i],
+  ['Sickle Cell Disease', /sickle cell/i],
+  ['Hemophilia A', /h(a)?emophilia/i],
+  ['Epilepsy', /epilep/i],
+  ['Asthma', /asthma/i],
+  ['Diabetes Mellitus, Type 1', /type 1 diabetes|t1dm/i],
+  ['Cerebral Palsy', /cerebral palsy/i],
+  ['Autism Spectrum Disorder', /autis/i],
+  ['Child Development', /child development|developmental milestones/i],
+  ['Developmental Disabilities', /developmental delay|developmental disabilit/i],
+  ['Kangaroo-Mother Care Method', /kangaroo/i],
+  ['Intensive Care Units, Neonatal', /\bnicu\b|neonatal intensive care|newborn unit/i],
+  ['Intensive Care Units, Pediatric', /\bpicu\b|paediatric intensive care|pediatric intensive care/i],
+  ['Health Knowledge, Attitudes, Practice', /knowledge,? attitudes?|\bkap\b/i],
+  ['Mothers', /\bmothers?\b|maternal/i],
+  ['Caregivers', /caregivers?/i],
+  ['Risk Factors', /risk factors?|associated factors|determinants/i],
+  ['Prevalence', /prevalence/i],
+  ['Incidence', /incidence/i],
+  ['Anthropometry', /anthropometr|weight-for-age|z-?score/i],
+  ['Body Weight', /body weight|weight gain/i],
+  ['Socioeconomic Factors', /socio-?economic|income|poverty/i],
+  ['Refugees', /refugee|displaced/i],
+  ['Armed Conflicts', /armed conflict|\bwar\b/i],
+  ['Hospitals, Pediatric', /children'?s hospital|paediatric hospital|pediatric hospital/i],
+];
+
+const DESIGN_MESH = { 'cross-sectional': 'Cross-Sectional Studies', cohort: 'Cohort Studies', 'case-control': 'Case-Control Studies', rct: 'Randomized Controlled Trial', sr: 'Systematic Review', qualitative: 'Qualitative Research', diagnostic: 'Sensitivity and Specificity', quality: 'Quality Improvement' };
+
+/** MeSH-style keywords from the title and abstract, best first. */
+export function suggestKeywords({ title = '', abstract = '', text = '', design = null, places = [] } = {}) {
+  const focus = `${title}\n${abstract}`;
+  const wide = `${focus}\n${String(text).slice(0, 20000)}`;
+  const out = [];
+  for (const [term, re] of MESH) if (re.test(focus)) out.push(term);
+  for (const [term, re] of MESH) if (out.length < 5 && !out.includes(term) && re.test(wide)) out.push(term);
+  if (/\binfants?\b|newborns?|neonat/i.test(focus)) out.push(/newborn|neonat/i.test(focus) ? 'Infant, Newborn' : 'Infant');
+  else if (/\bchild(ren)?\b|under-?five|paediatric|pediatric/i.test(focus)) out.push('Child');
+  if (design && DESIGN_MESH[design.id]) out.push(DESIGN_MESH[design.id]);
+  for (const p of places) if (['Sudan', 'Egypt', 'Saudi Arabia', 'Ethiopia', 'Yemen', 'South Sudan'].includes(p)) out.push(p);
+  return [...new Set(out)].slice(0, 8);
+}
+
+// ---------------------------------------------------------------- statements
+
+/** Ready-to-edit statements for the parts a journal or a board expects. [Brackets] are for the author to fill. */
+export function statementDrafts(id, { thesis = false } = {}) {
+  const work = thesis ? 'this thesis' : 'this study';
+  const D = {
+    funding: [
+      ['No funding', `This research received no specific grant from any funding agency in the public, commercial, or not-for-profit sectors.`],
+      ['Self-funded', `This study was funded by the author${thesis ? ' as part of the requirements of the clinical MD degree' : 's'}. No external funding was received.`],
+      ['Funded', `This study was funded by [name of funder] (grant number [number]). The funder had no role in the study design, data collection, analysis, interpretation, or the decision to publish.`],
+    ],
+    ethics: [
+      ['Approved', `Ethical approval for ${work} was obtained from the [name of ethics committee] (approval number [number], dated [date]). Permission was also obtained from the administration of [study site].`],
+      ['Not required', `Ethical approval was not required for ${work} because [reason, for example it used anonymised routine data], as confirmed by [name of committee].`],
+    ],
+    consent: [
+      ['Written consent', 'Written informed consent was obtained from the parents or legal guardians of all participants before enrolment. Participation was voluntary, and data were kept confidential.'],
+      ['Guardian of institution', 'For children without parents, consent was obtained from the legal guardian appointed by [institution], in line with national regulations.'],
+      ['Waived', 'The need for informed consent was waived by [name of committee] because [reason].'],
+    ],
+    conflicts: [['None', 'The authors declare that they have no competing interests.']],
+    data: [
+      ['On request', 'The data that support the findings of this study are available from the corresponding author on reasonable request.'],
+      ['Shared', 'The anonymised dataset is available at [repository name and link].'],
+    ],
+    contributions: [['CRediT', '[Author 1]: conceptualisation, methodology, data collection, formal analysis, writing (original draft). [Author 2]: supervision, methodology, writing (review and editing). All authors read and approved the final manuscript.']],
+    acknowledgements: [['Standard', `I thank [supervisor's name] for supervision and guidance, the staff of [study site] for their help with data collection, and the families who took part in ${work}.`]],
+    registration: [['Not applicable', `${thesis ? 'This study' : 'This study'} is observational and was not registered in a trial registry.`]],
+    limitations: [
+      ['Cross-sectional', 'This study has limitations. Its cross-sectional design shows associations at one point in time and cannot show cause and effect. It was done in a single centre, so the findings may not apply to other settings. Some information relied on records or recall, which may be incomplete.'],
+    ],
+    design: [
+      ['Cross-sectional', 'This was a descriptive, cross-sectional, facility-based study conducted at [site], [city], from [month year] to [month year].'],
+      ['Cohort', 'This was a prospective cohort study conducted at [site], [city], from [month year] to [month year].'],
+    ],
+  };
+  return D[id] || [];
+}
+
+// ---------------------------------------------------------------- numbers
+
+/** 95% confidence interval for a proportion (Wilson score), as percentages with one decimal. */
+export function wilsonCI(events, total, z = 1.96) {
+  const x = Number(events); const n = Number(total);
+  if (!(n > 0) || !(x >= 0) || x > n) return null;
+  const p = x / n;
+  const denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  const r = (v) => Math.round(v * 1000) / 10;
+  return { p: r(p), low: r(Math.max(0, centre - half)), high: r(Math.min(1, centre + half)) };
+}
+
+/** Sample size to estimate a proportion: n = z²p(1−p)/d², with an optional finite population. */
+export function sampleSizeProportion(pPercent, dPercent, population = 0, z = 1.96) {
+  const p = Number(pPercent) / 100; const d = Number(dPercent) / 100;
+  if (!(p > 0 && p < 1) || !(d > 0)) return null;
+  let n = (z * z * p * (1 - p)) / (d * d);
+  if (population > 0) n = n / (1 + (n - 1) / population);
+  return Math.ceil(n);
+}
+
+// ---------------------------------------------------------------- citations
+
+const FIX = {
+  'cited-not-listed': 'Add the missing reference to the list, or correct the number in the text.',
+  'listed-not-cited': 'Cite it where it supports a sentence, or remove it from the list.',
+  'duplicate-number': 'Two entries share this number. Renumber the list.',
+  gap: 'This number is skipped in the list. Renumber the list without gaps.',
+  order: 'Number references in the order they are first cited.',
+  'none-found': 'Check how citations appear in the text.',
+};
+const TITLE = {
+  'cited-not-listed': 'Cited in the text, missing from the list',
+  'listed-not-cited': 'In the list, never cited in the text',
+  'duplicate-number': 'Number used twice in the list',
+  gap: 'Numbers skipped in the list',
+  order: 'Out of order',
+  'none-found': 'No citations recognised',
+};
+
+/** Groups citation problems so each kind is listed once, with its fix and the numbers it affects. */
+export function groupAudit(findings = []) {
+  const groups = [];
+  for (const f of findings) {
+    let g = groups.find((x) => x.kind === f.kind);
+    if (!g) { g = { kind: f.kind, title: TITLE[f.kind] || f.kind, fix: FIX[f.kind] || '', items: [] }; groups.push(g); }
+    g.items.push(f);
+  }
+  const order = Object.keys(TITLE);
+  return groups.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+}
+
+/** The sentence in which a citation number first appears, to show where it is. */
+export function citationContext(text, n) {
+  const re = new RegExp(`[^.\\n]{0,160}\\[(?:[\\d,\\s–-]*\\b)?${n}(?:\\b[\\d,\\s–-]*)?\\][^.\\n]{0,80}`);
+  const m = String(text).match(re);
+  return m ? m[0].trim() : '';
+}
+
+// ---------------------------------------------------------------- searches
+
+const STOP = new Set('a an the of in on at to for and or with among from by during between less than more under over study studies prevalence assessment evaluation patterns factors associated its their this that these those month months year years old'.split(' '));
+
+/** A PubMed query for newer evidence on the topic of the title. */
+export function topicQuery(title, sinceYear) {
+  const words = String(title || '').replace(/[^\w\s-]/g, ' ').split(/\s+/)
+    .filter((w) => w.length > 2 && !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w));
+  const core = [...new Set(words.map((w) => w.toLowerCase()))].slice(0, 6).join(' ');
+  return sinceYear ? `${core} AND ("${sinceYear}"[dp] : "3000"[dp])` : core;
+}
+
+/** A short query from one sentence, to find a source for a claim. */
+export function claimQuery(sentence) {
+  return String(sentence || '').replace(/[^\w\s-]/g, ' ').split(/\s+/)
+    .filter((w) => w.length > 3 && !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w))
+    .slice(0, 7).join(' ');
+}
+
+// ---------------------------------------------------------------- reporting checklists
+
+const ITEM = (n, en, re) => ({ n, en, re });
+export const CHECKLISTS = {
+  STROBE: [
+    ITEM('1a', 'Title or abstract names the study design', /cross-?sectional|cohort|case-?control/i),
+    ITEM('1b', 'Abstract gives a balanced summary of what was done and found', /\babstract\b[\s\S]{0,3000}(results?|findings)/i),
+    ITEM('2', 'Background and rationale', /\b(introduction|background|rationale|justification)\b/i),
+    ITEM('3', 'Objectives, with any hypotheses', /\bobjectives?\b|\baims?\b|we aimed|this study aimed/i),
+    ITEM('4', 'Study design presented early in the methods', /study design|this was an? [\w\s,-]{0,40}(study|survey)/i),
+    ITEM('5', 'Setting, locations and dates of recruitment and data collection', /(study (area|setting|site))|conducted (at|in)|from (january|february|march|april|may|june|july|august|september|october|november|december)/i),
+    ITEM('6', 'Eligibility criteria and how participants were selected', /inclusion criteria|exclusion criteria|eligib/i),
+    ITEM('7', 'All outcomes, exposures and variables defined', /variables?|defined as|definition/i),
+    ITEM('8', 'Sources of data and how each was measured', /data (were|was) collected|questionnaire|data collection tool|measured (using|with|by)|checklist/i),
+    ITEM('9', 'Efforts to address bias', /\bbias\b/i),
+    ITEM('10', 'How the sample size was reached', /sample size|calculated using|total coverage|all (eligible )?(infants|children|patients) (were|who)/i),
+    ITEM('11', 'How quantitative variables were handled', /categori[sz]ed|grouped|z-?score|cut-?off/i),
+    ITEM('12', 'Statistical methods, including for confounding and missing data', /statistical (analysis|methods)|spss|stata|\br software\b|chi-?square|t-?test|regression/i),
+    ITEM('13', 'Numbers of participants at each stage', /(were|was) (enrolled|included|recruited|excluded)|response rate|flow (chart|diagram)/i),
+    ITEM('14', 'Characteristics of participants', /characteristics|socio-?demographic|baseline/i),
+    ITEM('15', 'Numbers of outcome events or summary measures', /\d+(\.\d+)?\s?%/),
+    ITEM('16', 'Unadjusted and adjusted estimates with their precision (95% CI)', /95\s?%\s?(ci|confidence)|confidence interval|odds ratio|\bor\b\s?=|adjusted/i),
+    ITEM('17', 'Other analyses, such as subgroups or sensitivity analyses', /subgroup|sensitivity analys|stratif/i),
+    ITEM('18', 'Key results summarised with reference to the objectives', /\bdiscussion\b/i),
+    ITEM('19', 'Limitations, including sources of bias', /limitation/i),
+    ITEM('20', 'Cautious overall interpretation', /\bconclusions?\b/i),
+    ITEM('21', 'Generalisability of the results', /generali[sz]|external validity|other settings/i),
+    ITEM('22', 'Funding and the role of funders', /funding|funded by|financial support/i),
+  ],
+  CONSORT: [
+    ITEM('1a', 'Identified as a randomised trial in the title', /randomi[sz]ed/i),
+    ITEM('2', 'Background and objectives', /\bobjectives?\b/i),
+    ITEM('3', 'Trial design and allocation ratio', /allocation ratio|parallel|crossover/i),
+    ITEM('4', 'Eligibility criteria and settings', /eligib|inclusion criteria/i),
+    ITEM('5', 'Interventions in enough detail to repeat them', /intervention/i),
+    ITEM('6', 'Pre-specified primary and secondary outcomes', /primary outcome/i),
+    ITEM('7', 'How the sample size was determined', /sample size|power/i),
+    ITEM('8', 'How the random sequence was generated', /random(isation|ization)? sequence|computer-generated|block/i),
+    ITEM('9', 'Allocation concealment', /conceal/i),
+    ITEM('11', 'Blinding', /blind|mask/i),
+    ITEM('13', 'Participant flow with a diagram', /flow (chart|diagram)|consort diagram/i),
+    ITEM('17', 'Effect sizes with 95% CI', /95\s?%\s?(ci|confidence)/i),
+    ITEM('19', 'Harms or side effects', /adverse|harms?|side effects?/i),
+    ITEM('23', 'Trial registration number', /registered|registration|pactr|clinicaltrials/i),
+    ITEM('25', 'Funding', /funding|funded by/i),
+  ],
+  'PRISMA 2020': [
+    ITEM('1', 'Identified as a systematic review', /systematic review|meta-?analys/i),
+    ITEM('5', 'Eligibility criteria', /eligib|inclusion criteria/i),
+    ITEM('6', 'All sources searched, with dates', /pubmed|medline|embase|scopus|cochrane|web of science/i),
+    ITEM('7', 'Full search strategy', /search strategy|search terms/i),
+    ITEM('8', 'Selection process', /screen(ed|ing)|two reviewers|independently/i),
+    ITEM('11', 'Risk of bias assessment', /risk of bias|rob ?2|newcastle|quality assessment/i),
+    ITEM('13', 'Synthesis methods', /random[- ]effects|fixed[- ]effect|pooled|synthesis/i),
+    ITEM('16', 'Study selection with a flow diagram', /prisma (flow|diagram)|flow diagram/i),
+    ITEM('24', 'Registration (PROSPERO)', /prospero|registered/i),
+  ],
+  CARE: [
+    ITEM('1', 'The words "case report" in the title', /case report/i),
+    ITEM('4', 'Introduction on why the case matters', /\b(introduction|background)\b/i),
+    ITEM('5', 'Patient information', /year-old|month-old|presented with/i),
+    ITEM('6', 'Clinical findings', /examination|on examination/i),
+    ITEM('8', 'Diagnostic assessment', /investigation|diagnos/i),
+    ITEM('9', 'Therapeutic intervention', /treated with|treatment|managed with/i),
+    ITEM('10', 'Follow-up and outcomes', /follow-?up|outcome/i),
+    ITEM('13', 'Patient perspective', /perspective|parents? (said|reported)/i),
+    ITEM('14', 'Informed consent', /consent/i),
+  ],
+  'COREQ / SRQR': [
+    ITEM('1', 'Who did the interviews and their training', /interviewer|research team/i),
+    ITEM('9', 'Methodological approach (for example grounded theory)', /grounded theory|phenomenolog|thematic analysis|content analysis/i),
+    ITEM('10', 'How participants were sampled', /purposive|snowball|convenience sampling/i),
+    ITEM('14', 'Setting of data collection', /focus group|in-depth interview/i),
+    ITEM('17', 'Interview guide', /interview guide|topic guide/i),
+    ITEM('22', 'Data saturation', /saturation/i),
+    ITEM('24', 'Number of coders', /coded|coders?|independently/i),
+    ITEM('29', 'Quotations shown', /quot/i),
+  ],
+};
+
+/** Each checklist item, marked found or not, with the words that showed it. */
+export function runChecklist(name, text) {
+  const items = CHECKLISTS[name] || CHECKLISTS.STROBE;
+  const t = String(text || '');
+  return items.map((it) => {
+    const m = t.match(it.re);
+    const where = m ? t.slice(Math.max(0, m.index - 50), m.index + m[0].length + 70).replace(/\s+/g, ' ').trim() : '';
+    return { ...it, found: Boolean(m), where };
+  });
+}
+
+/** Which checklist fits a design guideline name such as "STROBE" or "COREQ / SRQR". */
+export function checklistFor(guideline = 'STROBE') {
+  return Object.keys(CHECKLISTS).find((k) => k.split(/[ /]/)[0] === String(guideline).split(/[ /]/)[0]) || 'STROBE';
+}
+
+export { count as countWords };

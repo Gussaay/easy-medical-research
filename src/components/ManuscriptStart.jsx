@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ClipboardPaste, Download, FileUp, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { AiText, CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Logo from './Logo.jsx';
-import { analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, suggestedStart } from '../lib/manuscript.js';
+import GapFix, { fixKind } from './GapFix.jsx';
+import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, suggestedStart } from '../lib/manuscript.js';
 import { verifyReference } from '../lib/verifier.js';
-import { ask, hasKey } from '../lib/ai.js';
+import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -39,7 +40,7 @@ export function ManuscriptUpload({ project, L }) {
   const take = async (name, text) => {
     const clean = String(text || '').trim();
     if (clean.split(/\s+/).length < 80) throw new Error(L('That is too short to review. Upload the whole document.', 'النص قصير جدًا للمراجعة. ارفع المستند كاملًا.'));
-    const analysis = analyseManuscript(clean);
+    const analysis = analyseManuscript(clean, { name });
     setStore(textKey(project.id), clean.slice(0, 400000));
     const start = suggestedStart(project.pathway, analysis);
     updateProject(project.id, {
@@ -95,6 +96,9 @@ export function ManuscriptUpload({ project, L }) {
   );
 }
 
+const GAP_TITLES = { statement: 'Ready to paste', keywords: 'Keywords', checklist: 'Reporting checklist', audit: 'Citation problems', search: 'Newer evidence', uncited: 'Claims without a source', ci: 'Confidence interval', sample: 'Sample size', abstract: 'Shorter abstract', open: 'Next step' };
+const GAP_TITLES_AR = { statement: 'جاهز للصق', keywords: 'الكلمات المفتاحية', checklist: 'قائمة التحقق', audit: 'مشكلات الاستشهاد', search: 'أدلة أحدث', uncited: 'ادعاءات بلا مصدر', ci: 'فترة الثقة', sample: 'حجم العينة', abstract: 'ملخص أقصر', open: 'الخطوة التالية' };
+
 /** What the document already answers, the gaps, and the references. */
 export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const ms = project.manuscript;
@@ -104,7 +108,16 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [checking, setChecking] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState('');
+  const [aiError, setAiError] = useState('');
+  const [aiStep, setAiStep] = useState('');
+  const [fix, setFix] = useState(null);
   const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
+  // A review made by an older version is read again with the current one, from the saved text.
+  useEffect(() => {
+    if (a?.v === ANALYSIS_VERSION) return;
+    const text = getStore(textKey(project.id), '');
+    if (text) save({ analysis: analyseManuscript(text, { name: ms.name || '' }) });
+  }, [project.id, a?.v]); // eslint-disable-line react-hooks/exhaustive-deps
   const checks = ms.checks || null;
   const refs = (a.references || []).map((r, i) => ({ ...r, ...(checks?.[i] || {}) }));
 
@@ -121,12 +134,19 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   };
 
   const aiReview = async () => {
-    setAiBusy(true); setError(''); setSheet('ai');
+    setAiBusy(true); setAiError(''); setAiStep(''); setSheet('ai');
     try {
       const text = getStore(textKey(project.id), '');
-      const out = await ask(aiReviewPrompt(text, a, arabic ? 'Arabic' : 'English'));
+      const language = arabic ? 'Arabic' : 'English';
+      const out = await askLong({
+        text,
+        whole: (t) => aiReviewPrompt(t, a, language),
+        part: aiReviewPartPrompt,
+        combine: (notes) => aiReviewFromNotes(notes, a, language),
+        onProgress: (i, n, last) => setAiStep(last ? L('Writing the report…', 'أكتب التقرير…') : L(`Reading part ${i} of ${n}…`, `أقرأ الجزء ${i} من ${n}…`)),
+      });
       save({ ai: String(out).trim() });
-    } catch (e) { setError(e.message || String(e)); } finally { setAiBusy(false); }
+    } catch (e) { setAiError(e.message || String(e)); } finally { setAiBusy(false); }
   };
 
   const download = (kind) => {
@@ -182,11 +202,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
             <li key={g.id} className="flex items-start gap-2 text-[14px] leading-5">
               <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${g.severity === 'high' ? 'bg-red-500' : g.severity === 'medium' ? 'bg-amber-500' : 'bg-slate-300'}`} aria-hidden="true" />
               <span className="min-w-0 flex-1">{L(g.en, g.ar)}</span>
-              {g.to && (
-                <button type="button" onClick={() => onOpen(g.to.to)} className="mod-ink shrink-0 text-[13px] font-semibold underline">
-                  {L(g.to.en, g.to.ar)}
-                </button>
-              )}
+              <button type="button" onClick={() => setFix(g)} className="btn-soft min-h-[36px] shrink-0 px-3 text-[13px] font-semibold">
+                {fixKind(g.id) === 'audit' || fixKind(g.id) === 'checklist' ? L('Show', 'اعرض') : fixKind(g.id) === 'open' ? L('Open', 'افتح') : L('Fix', 'أصلح')}
+              </button>
             </li>
           ))}
         </ul>
@@ -242,7 +260,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
             try {
               const text = await readManuscriptFile(file);
               setStore(textKey(project.id), text.slice(0, 400000));
-              updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text), checks: null, ai: '' } });
+              updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text, { name: file.name }), checks: null, ai: '' } });
             } catch (err) { setError(err.message || String(err)); }
           }} />
         </label>
@@ -276,10 +294,14 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
         </ol>
       </Sheet>
 
+      <Sheet open={Boolean(fix)} onClose={() => setFix(null)} title={fix ? L(GAP_TITLES[fixKind(fix.id)] || 'Fix it', GAP_TITLES_AR[fixKind(fix.id)] || 'أصلحه') : ''}>
+        {fix && <GapFix gap={fix} analysis={a} text={getStore(textKey(project.id), '')} L={L} onOpen={(to) => { setFix(null); onOpen(to); }} />}
+      </Sheet>
+
       <Sheet open={sheet === 'ai'} onClose={() => setSheet('')} title={L('Reviewer\'s report', 'تقرير المراجع')}>
-        {aiBusy ? <p className="flex items-center gap-2"><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {L('Reading as a reviewer would…', 'أقرأ كما يقرأ المراجع…')}</p>
+        {aiBusy ? <p className="flex items-center gap-2"><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {aiStep || L('Reading as a reviewer would…', 'أقرأ كما يقرأ المراجع…')}</p>
           : ms.ai ? (<><AiText text={ms.ai} /><div className="flex gap-2"><CopyButton text={ms.ai} label={L('Copy', 'نسخ')} /><button type="button" onClick={aiReview} className="btn-ghost min-h-[44px] px-3">{L('Write it again', 'أعد كتابته')}</button></div></>)
-            : <ErrorNote error={error} />}
+            : <ErrorNote error={aiError} />}
       </Sheet>
     </>
   );

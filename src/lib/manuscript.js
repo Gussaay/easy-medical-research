@@ -165,19 +165,80 @@ const DESIGNS = [
   { id: 'quality', re: /quality improvement|audit cycle|pdsa/i, en: 'Quality improvement or audit', ar: 'تحسين الجودة أو تدقيق', guideline: 'SQUIRE 2.0' },
 ];
 
-export function detectDesign(text) {
-  const hit = DESIGNS.find((d) => d.re.test(text));
-  return hit ? { id: hit.id, en: hit.en, ar: hit.ar, guideline: hit.guideline } : null;
+// Names a design outright. Checked zone by zone: title, abstract, methods, then the rest.
+const STRONG = {
+  sr: /systematic review|meta-?analys[ie]s/gi,
+  rct: /randomi[sz]ed (controlled |clinical )?trial|randomly (assigned|allocated)/gi,
+  'case-report': /\bcase report\b/gi,
+  'case-control': /case-?control (study|design)|unmatched case-?control|matched case-?control/gi,
+  cohort: /cohort (study|design)|prospective cohort|retrospective cohort/gi,
+  'cross-sectional': /cross-?sectional|prevalence (study|survey)|\bprevalence of\b|descriptive,? (hospital|facility|community)-based|(hospital|facility|community|institution)-based,? descriptive|descriptive study/gi,
+  qualitative: /qualitative (study|research|design|approach|methods?|exploratory)|thematic analysis|focus group discussions?|in-depth interviews? (were|was) (conducted|held|carried out)/gi,
+  diagnostic: /diagnostic accuracy|sensitivity and specificity of/gi,
+  quality: /quality improvement (project|initiative|study)|audit cycle|\bpdsa\b|clinical audit/gi,
+};
+
+const pick = (id) => {
+  const d = DESIGNS.find((x) => x.id === id);
+  return { id: d.id, en: d.en, ar: d.ar, guideline: d.guideline };
+};
+
+export function detectDesign(text, zones = null) {
+  const parts = (zones || [text]).filter(Boolean);
+  for (const zone of parts) {
+    let best = null;
+    for (const [id, re] of Object.entries(STRONG)) {
+      const hits = [...String(zone).matchAll(re)];
+      if (!hits.length) continue;
+      const score = hits.length * 10 - hits[0].index / 100000;
+      if (!best || score > best.score) best = { id, score };
+    }
+    if (best) return pick(best.id);
+  }
+  // Nothing named outright: fall back to softer wording, ignoring "qualitative variables/data".
+  const all = parts.join('\n').replace(/qualitative (variables?|data)/gi, '');
+  const hit = DESIGNS.find((d) => d.re.test(all));
+  return hit ? pick(hit.id) : null;
 }
 
 const COUNTRIES = ['Sudan', 'South Sudan', 'Egypt', 'Saudi Arabia', 'Ethiopia', 'Kenya', 'Uganda', 'Nigeria', 'Yemen', 'Jordan', 'Iraq', 'Syria', 'Libya', 'Chad', 'Eritrea', 'Somalia', 'Oman', 'Qatar', 'Kuwait', 'United Arab Emirates', 'Morocco', 'Tunisia', 'Algeria', 'Pakistan', 'India', 'Bangladesh', 'Tanzania', 'Ghana', 'United Kingdom', 'United States'];
 const CITIES = ['Khartoum', 'Omdurman', 'Port Sudan', 'Wad Madani', 'Kassala', 'Gezira', 'El Obeid', 'Atbara', 'Cairo', 'Alexandria', 'Riyadh', 'Jeddah'];
 const PEOPLE = 'children|patients|participants|infants|neonates|newborns|mothers|women|men|adolescents|students|caregivers|cases|subjects|households|respondents|doctors|nurses|families';
 
+// Cover-page lines that are never the title of a thesis or paper.
+const NOT_TITLE = /^(the\s+)?(republic of|ministry of|federal ministry|university of|faculty of|college of|school of|department of|institute of|council of|board of|sudan medical specialization board|medical specialization board|academy of|graduate college|postgraduate)|specialization board|thesis|dissertation|submitted|in partial|fulfil|requirements?|degree of|clinical md|\bm\.?d\.?\b.*\b(pediatrics|paediatrics)|doctor of medicine|master of|by:?$|^by\s|supervis|prepared by|presented by|candidate|declaration|dedication|acknowledg|copyright|all rights|table of contents|^contents$|@|https?:|^(dr|prof)\.?\s|^\(?\d{4}\)?$|^(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4}$|^(original|research) article|^page\s+\d/i;
+const TITLE_WORDS = /\b(prevalence|incidence|among|factors?|associated|association|outcomes?|effects?|assessment|knowledge|attitudes?|practices?|determinants|predictors|patterns?|evaluation|characteristics|study|risk|impact|role|frequency|profile|versus|vs\.?|children|infants?|neonates?|patients|women|mothers)\b/gi;
+
+/** The title of the document: the longest heading-like line before the abstract, skipping institution lines. */
+export function guessDocTitle(front, name = '') {
+  const lines = String(front || '').split('\n').map((l) => l.trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 60);
+  const fileWords = new Set(String(name).replace(/\.[a-z0-9]+$/i, '').toLowerCase().match(/[a-z]{4,}/g) || []);
+  const cands = [];
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    if (NOT_TITLE.test(line)) continue;
+    if (/\b(council|board|ministry|university|faculty|college|department|institute|academy|hospital)\b/i.test(line) && countWords(line) <= 8 && !(line.match(TITLE_WORDS) || []).length) continue;
+    // A title broken over two lines.
+    const next = lines[i + 1];
+    if (next && !NOT_TITLE.test(next) && !/[.:;]$/.test(line) && countWords(line) + countWords(next) <= 40
+      && (/^[a-z(]/.test(next) || /^(in|at|among|of|and|for|with|from|during|attending|admitted)\b/i.test(next) || /\b(of|in|among|and|the|to|for|with|at|on|a|an)$/i.test(line))) line = `${line} ${next}`;
+    const w = countWords(line);
+    if (w < 4 || w > 40) continue;
+    const overlap = fileWords.size ? (line.toLowerCase().match(/[a-z]{4,}/g) || []).filter((x) => fileWords.has(x)).length : 0;
+    const score = Math.min(w, 25) + (line.match(TITLE_WORDS) || []).length * 4 + overlap * 3 - i * 0.2 - (/[.]$/.test(line) && w > 25 ? 8 : 0);
+    cands.push({ line, score });
+  }
+  cands.sort((a, b) => b.score - a.score);
+  if (cands[0] && cands[0].score >= 10) return cands[0].line.replace(/[.:]$/, '');
+  const fromName = String(name).replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g, ' ').trim();
+  if (countWords(fromName) >= 4) return fromName;
+  return cands[0]?.line || '';
+}
+
 /** Plain facts the paper states: who, where, how many, when. */
-export function keyFacts(text, sections = splitSections(text)) {
+export function keyFacts(text, sections = splitSections(text), name = '') {
   const body = [sections.abstract, sections.methods, sections.front, text.slice(0, 20000)].filter(Boolean).join('\n');
-  const title = (sections.front || text).split('\n').map((l) => l.trim()).find((l) => countWords(l) >= 4 && countWords(l) <= 40 && !/^(original|research) article/i.test(l)) || '';
+  const title = guessDocTitle(sections.front || text.slice(0, 4000), name);
   const n = body.match(new RegExp(`(?:total of |\\bn\\s*=\\s*)?(\\d{1,3}(?:,\\d{3})*|\\d+)\\s+(?:eligible |consecutive |enrolled |hospitalised |hospitalized |under-five |)(${PEOPLE})`, 'i'))
     || body.match(/\bn\s*=\s*(\d{2,6})/i);
   const sample = n ? { count: Number(String(n[1]).replace(/,/g, '')), who: n[2] || '' } : null;
@@ -223,13 +284,17 @@ const T = {
 
 const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
 
+export const ANALYSIS_VERSION = 2;
+
+const MISSING = { keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
+
 /** Everything the app can tell from the text alone. */
-export function analyseManuscript(text, { now = new Date() } = {}) {
+export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   const clean = String(text || '').replace(/\r/g, '');
   const sections = splitSections(clean);
   const kind = documentKind(clean, sections);
-  const design = detectDesign([sections.abstract, sections.methods, sections.front].filter(Boolean).join('\n') || clean);
-  const facts = keyFacts(clean, sections);
+  const facts = keyFacts(clean, sections, name);
+  const design = detectDesign(clean, [facts.title, sections.abstract, sections.methods, sections.front, clean]);
   const words = countWords(clean.split(/\n\s*(references?|bibliography)\s*\n/i)[0]);
   const abstractWords = countWords(sections.abstract);
   const referenceText = sections.references || '';
@@ -259,7 +324,7 @@ export function analyseManuscript(text, { now = new Date() } = {}) {
     if (kind === 'proposal' && ['results', 'discussion', 'limitations', 'contributions', 'data', 'acknowledgements', 'abstract', 'keywords'].includes(check.id)) continue;
     const high = ['abstract', 'ethics', 'methods', 'results', 'references'].includes(check.id);
     const to = { ethics: T.checklists, consent: T.checklists, methods: T.appraise, results: T.analysis, discussion: T.appraise, limitations: T.appraise, references: T.citation, registration: T.checklists }[check.id] || T.manuscript;
-    add(`ready-${check.id}`, high ? 'high' : 'medium', `${check.name} is missing. ${check.fix}`, `${READINESS_AR[check.id] || check.name}: غير موجود.`, to);
+    add(`ready-${check.id}`, high ? 'high' : 'medium', `${MISSING[check.id] || `${check.name} is missing.`} ${check.fix}`, `${READINESS_AR[check.id] || check.name}: غير موجود.`, to);
   }
   if (kind === 'draft' && abstractWords > 300) add('abstract-long', 'medium', `The abstract is ${abstractWords} words. Most journals allow 250 to 300.`, `الملخص ${abstractWords} كلمة. تسمح معظم المجلات بـ250 إلى 300.`, T.manuscript);
   if (design && !new RegExp(design.guideline.split(/[ /]/)[0], 'i').test(clean)) add('guideline', 'medium', `This reads as a ${design.en.toLowerCase()}. Follow ${design.guideline} and say so in the methods.`, `تبدو هذه ${design.ar}. اتبع دليل ${design.guideline} واذكر ذلك في المنهجية.`, T.checklists);
@@ -279,6 +344,7 @@ export function analyseManuscript(text, { now = new Date() } = {}) {
 
   const passed = readiness.checks.filter((c) => c.pass).length;
   return {
+    v: ANALYSIS_VERSION,
     kind,
     design,
     facts,
@@ -387,4 +453,30 @@ Do not invent references, numbers or facts that are not in the document.
 
 DOCUMENT:
 ${String(text).slice(0, 60000)}`;
+}
+
+/** Notes on one part of a long document, for AI services that take small requests. */
+export function aiReviewPartPrompt(chunk, i, n) {
+  return `You are a senior peer reviewer reading part ${i} of ${n} of a medical manuscript or thesis.
+Write short notes, at most 180 words, in English:
+- What this part says: aims, design, setting, sample, key numbers (copy numbers exactly).
+- Problems a reviewer would raise about this part, each in one line.
+Do not invent anything that is not in the text.
+
+PART ${i}:
+${chunk}`;
+}
+
+/** The reviewer's report built from part notes. */
+export function aiReviewFromNotes(notes, analysis, language = 'English') {
+  return `You are a senior peer reviewer for a medical journal, helping a doctor improve their ${analysis.kind === 'proposal' ? 'research proposal' : 'manuscript'} before it goes further.
+Rule-based checks already found these gaps: ${analysis.gaps.map((g) => g.en).join(' | ')}
+Below are your own notes from reading the whole document part by part. Reply in ${language}, in plain words, with:
+1. One paragraph: what the study asks and how (PICO if it fits).
+2. The five most important problems a reviewer would raise, most serious first, each with the fix.
+3. What is strong and should stay.
+Do not invent references, numbers or facts that are not in the notes.
+
+NOTES:
+${notes}`;
 }
