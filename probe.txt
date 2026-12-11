@@ -1,0 +1,54 @@
+Page: 340813 characters; 1 Excel links
+List file: ext_list_Nov_2026.xlsx
+Sheets: Scopus Sources Nov. 2026 | Accepted Titles Nov. 2026 | Discontinued Titles Nov. 2026 | Serial Conf. Proc. with Profile | All Conf. Proceedings Jun. 2026 | More Info. Medline | ASJC Classification Codes
+--- Scopus Sources Nov. 2026 (49443 rows)
+["Sourcerecord ID","Source Title","ISSN","EISSN","Active or Inactive","Coverage","Titles Discontinued by Scopus","Article Language in Source (Three-Letter ISO Language Codes)","Medline-sourced Title? (See additional details under separate tab.)","Open Access Status","Articles in Press Included?","Added to List November 2026","Source Type","Title History Indication"]
+["21101170611","@GRH","20349130","22959149","Active","2026; 2023-2024","","ENG; FRE","","","","","Journal",""]
+["21100902951","[Hifu] Skin research","00181390","","Inactive","1959-2001","","JPN","","","","","Journal","Continued as"]
+["26063","[Rinsho ketsueki] The Japanese journal of clinical hematology","04851439","18820824","Inactive","1972-2016","","","","","","","Journal",""]
+["40160","[Zasshi] [Journal]. Nihon Kyobu Geka Gakkai","03694739","","Inactive","1972-1997","","JPN","","","","","Journal","Continued as"]
+["21100832755","1700-tal: Nordic Journal for Eighteenth-Century Studies","16524772","20019866","Active","2019-2025; 2016-2017","","DAN; FIN; GER; NOR","","Unpaywall Open Access","","","Journal",""]
+--- Accepted Titles Nov. 2026 (977 rows)
+["Status: November 2026","Accepted titles in the process of being added to Scopus","","",""]
+["Notice: Scopus is owned by Elsevier B.V. and Elsevier is solely responsible for the content selection policy of Scopus. In order to come to a decision to accept or reject a title for Scopus, Elsevier follows the independent advice from the Scopus Content Selection & Advisory Board (CSAB). However, Elsevier in consultation with the CSAB reserve the right to change decisions, adjust the selection criteria, or re-evaluate titles that are accepted for Scopus without prior notice. Decisions made by the CSAB do not guarantee inclusion into Scopus due to not being able to come to terms with the publisher on a licensing agreement. In no event shall Elsevier be liable for any indirect, incidental, special, consequential or punitive damages arising out of or in connection with any advice disclosed or any selection decision made.\r\n","","","",""]
+["Source Title","ISSN","EISSN","Date of Acceptance","Publisher"]
+["Wroclawski Rocznik Historii Mowionej","20840578","27197522","Nov-2026","Ośrodek \"Pamięć i Przyszłość\" (the \"Remembrance and Future\" Centre)"]
+["Advances in Historical Linguistics","29430550","2943064X","Nov-2026","Language Science Press"]
+["African Language Grammars and Dictionaries","25124862","","Nov-2026","Language Science Press"]
+--- Discontinued Titles Nov. 2026 (1203 rows)
+["Status (recently discontinued titles in bold): November 2026 (more information on Scopus Re-evaluation)","","","","","","FINAL COVERAGE\r\nDisclaimer: Final coverage indicates the last complete volume/issue covered in Scopus.com. After this, no content will be added. No gap fill will be done unless it can be proven that the article was published in one of the issues before the indicated final coverage vol/issue and it was available online before the title was put on hold.","","",""]
+["Sourcerecord ID","Source Title (newly added titles are highlighted in red)","ISSN","EISSN","Publisher","Indexation Change","Year","Volume","Issue","Page Range"]
+["18665","ABB Review","10133119","","A B B Corporate Management Services AG","Discontinuation","2018","","4","76-77"]
+["19700182619","Academic Journal of Cancer Research","19958943","","International Digital Organization for Scientific Information (IDOSI)","Discontinuation","2013","6","2","84-89"]
+["21100897507","Academic Journal of Interdisciplinary Studies","22813993","22814612","Richtmann Publishing Ltd","Discontinuation","2024","13","1","402-410"]
+["19300157018","Academy of Accounting and Financial Studies Journal","10963685","","Allied Business Academies","Discontinuation","2021","25","6","001-020"]
+--- Serial Conf. Proc. with Profile (1031 rows)
+["Sourcerecord ID","Source Title","ISSN","EISSN","Titles Discontinued by Scopus","Coverage","All Science Journal Classification Codes (ASJC)"]
+["93910","1990 IEEE Nuclear Science Symposium Conference Record, NSS/MIC 1990","07347510","","","2024; 2019; 2007-2015; 1995-2005; 1993; 1989-1991; 1980-1987","3108; 3106; 2741"]
+["21100225802","3DTV-Conference","21612021","2161203X","","2018; 2012-2016","2208; 1709; 1707; 1705; 1704"]
+["21101331994","AAAI Spring Symposium - Technical Report","","","","2024-2025","1702"]
+["50013","AACE International Transactions","15287106","","","2002-2013; 1996-1999; 1994; 1991-1992; 1989; 1987; 1976-1985","2200"]
+["21100773213","Abel Symposia","21932808","21978549","","2024-2025; 2022; 2020; 2018; 2015-2016; 2013","2600"]
+--- All Conf. Proceedings Jun. 2026 (180589 rows)
+["Source Title","Proceedinds Title","ISBN","Year","Volume","EID","Publisher","ASJC"]
+["100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","9781604238464","2007","7","84935468465","Air and Waste Management Association","2310; 2311; 2312"]
+["100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","9781604238464","2007","3","84935469535","Air and Waste Management Association","2310; 2311; 2312"]
+["100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","9781604238464","2007","6","84935414629","Air and Waste Management Association","2310; 2311; 2312"]
+["100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","9781604238464","2007","4","84935452380","Air and Waste Management Association","2310; 2311; 2312"]
+["100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","100th Annual Conference and Exhibition of the Air and Waste Management Association 2007, ACE 2007","9781604238464","2007","5","84935512219","Air and Waste Management Association","2310; 2311; 2312"]
+--- More Info. Medline (23 rows)
+["Display Rules and Regulations",""]
+["",""]
+["The Scopus Source List contains over 40,000 serial titles, however, there are actually in total more than 50,000 unique serial titles in Scopus. ",""]
+["The Reasons for leaving circa 10,000 serial titles out of the list and out of the Scopus Source Browse section (note that these titles ARE available through the Scopus Basic Search functionality) are listed below.",""]
+["",""]
+["Not shown are:",""]
+--- ASJC Classification Codes (499 rows)
+["Regarding **00 and **01:","","","","",""]
+["When the scope of a journal covers all or most of the sub-codes belonging to a main code the **00 code can be assigned. E.g. the American Journal of Medicine, a general medicine title which can cover all 27** subjects, has code 2700.","","","","",""]
+["Normally, journals with code **00 should not get additional sub-codes within this main code range but exceptions can occur.","","","","",""]
+["The code 1000 should be reserved for “all science” titles like Nature or Science, covering all or most main subject fields.","","","","",""]
+["","","","","",""]
+["If a journal has a specific scope but this specific scope does not match with any of the existing sub-codes within a main subject field, the **01 code can be assigned. E.g. the Journal of Parapsychology has code 3201.","","","","",""]
+Sheet used: Discontinued Titles Nov. 2026 | columns: {"title":"Source Title (newly added titles are highlighted in red)","issn":"ISSN","eissn":"EISSN","publisher":"Publisher","when":"Year","reason":""} | titles: 1200
+Written public/data/scopus-discontinued.json
