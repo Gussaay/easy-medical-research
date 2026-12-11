@@ -4,7 +4,7 @@ import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Logo from './Logo.jsx';
 import GapFix, { fixKind } from './GapFix.jsx';
 import ManuscriptEditor from './ManuscriptEditor.jsx';
-import ReviewerReport, { reportDocx, reportFileName } from './ReviewerReport.jsx';
+import ReviewerReport from './ReviewerReport.jsx';
 import { dropDoc, getDoc, getManuscriptText, saveDoc, useDoc } from '../lib/manudoc.js';
 import { applyFix, changeCount } from '../lib/tracked.js';
 import { captureReferences, PAPER_TAG, refSuggestion } from '../lib/refs.js';
@@ -116,7 +116,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [error, setError] = useState('');
   const [aiError, setAiError] = useState('');
   const [aiStep, setAiStep] = useState('');
-  const [aiSaved, setAiSaved] = useState('');
   const [fix, setFix] = useState(null);
   const [editor, setEditor] = useState(false);
   const [focus, setFocus] = useState('');
@@ -197,8 +196,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       });
       const report = String(out).trim();
       updateProject(project.id, { manuscript: { ...latestMs(), ai: report, aiAt: Date.now() } });
-      // A copy goes to the device straight away (on an iPhone, Downloads in iCloud Drive).
-      try { setAiSaved(await saveToDevice(reportDocx(report, a.facts.title), reportFileName(a.facts.title || project.name))); } catch { /* the report is still kept with the project */ }
     } catch (e) { setAiError(e.message || String(e)); } finally { setAiBusy(false); }
   };
 
@@ -416,8 +413,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       </Sheet>
 
       <Sheet open={sheet === 'ai'} onClose={() => setSheet('')} title={L('Reviewer\'s report', 'تقرير المراجع')}>
-        <ReviewerReport report={ms.ai} at={ms.aiAt} title={a.facts.title || project.name} busy={aiBusy} step={aiStep} error={aiError} onAgain={aiReview}
-          savedNote={aiSaved ? L(`${aiSaved}. Also kept with this project on this device and in your account.`, `${aiSaved}. ومحفوظ أيضًا مع هذا المشروع على الجهاز وفي حسابك.`) : ''} L={L} />
+        <ReviewerReport report={ms.ai} at={ms.aiAt} title={a.facts.title || project.name} busy={aiBusy} step={aiStep} error={aiError} onAgain={aiReview} L={L} />
       </Sheet>
 
       <ManuscriptEditor open={editor} onClose={() => setEditor(false)} project={project} focusId={focus} L={L} />

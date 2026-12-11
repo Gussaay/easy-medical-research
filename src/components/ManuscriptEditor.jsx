@@ -51,6 +51,17 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     saveToDevice(trackedDocx(paras, { title: name, author: 'Easy Research Assistant' }), `${name} ${clean ? 'clean' : 'tracked changes'}.docx`);
   };
 
+  const [at, setAt] = useState(-1);
+  const nextChange = () => {
+    const ids = doc.paras.filter(changed).map((p) => p.id);
+    if (!ids.length) return;
+    const k = (at + 1) % ids.length;
+    setAt(k);
+    const el = list.current?.querySelector(`[data-id="${ids[k]}"]`);
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el?.animate?.([{ outline: '3px solid rgb(251 191 36)' }, { outline: '3px solid transparent' }], { duration: 1200 });
+  };
+
   const startEdit = (p) => { setEditing(p.id); setDraft(p.t ?? p.o); };
   const finishEdit = (p) => {
     if (draft !== (p.t ?? p.o)) save(editPara(doc, p.id, draft, { by: account?.name || 'You', why: L('Your edit', 'تعديلك') }));
@@ -85,6 +96,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
               <span className="flex-1" />
               {n > 0 && (
                 <>
+                  <button type="button" onClick={nextChange} className="btn-soft min-h-[38px] px-3 text-[13px]">{L('Next change', 'التعديل التالي')}</button>
                   <button type="button" onClick={() => save(accept(doc))} className="btn-soft min-h-[38px] px-3 text-[13px]"><Check size={15} aria-hidden="true" /> {L('Accept all', 'اقبل الكل')}</button>
                   <button type="button" onClick={() => save(reject(doc))} className="btn-ghost min-h-[38px] px-3 text-[13px]"><X size={15} aria-hidden="true" /> {L('Reject all', 'ارفض الكل')}</button>
                 </>

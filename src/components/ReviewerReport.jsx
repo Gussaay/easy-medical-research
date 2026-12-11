@@ -49,7 +49,7 @@ export default function ReviewerReport({ report, at, title, busy, step, error, o
       <div className="mod-soft flex items-start gap-2 rounded-[14px] p-3 text-[13px] leading-5">
         <Cloud size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
         <p className="min-w-0 flex-1">
-          {savedNote || L('Kept with this project on this device and in your account. It opens again without being written again.', 'محفوظ مع هذا المشروع على الجهاز وفي حسابك. يُفتح مجددًا دون إعادة كتابته.')}
+          {savedNote || L('Saved in the app with this project, on this phone and in your account. It opens again without being written again. A file is made only when you press Word file.', 'محفوظ في التطبيق مع هذا المشروع، على هذا الهاتف وفي حسابك. يُفتح مجددًا دون إعادة كتابته. لا يُنشأ ملف إلا عند الضغط على ملف Word.')}
           {when && <span className="muted block">{L(`Written ${when}`, `كُتب ${when}`)}</span>}
         </p>
       </div>
