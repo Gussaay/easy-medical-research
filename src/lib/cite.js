@@ -75,3 +75,81 @@ export function bestSentences(body, source, k = 3) {
     .slice(0, k)
     .map((x) => x.s);
 }
+
+// ---------- where a source says what the sentence claims ----------
+
+const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+/** The sentences of an abstract that best match a claim, in the abstract's own words, most likely first. */
+export function supportSentences(abstract, claim, k = 2) {
+  // Word stems, so "orphanages" meets "orphanage" and "institutional" meets "institutionalised".
+  const stems = (t) => [...new Set(words(t).map((w) => w.slice(0, 6)))];
+  const want = stems(claim);
+  if (!want.length) return [];
+  return flat(abstract).split(/(?<=[.!?])\s+(?=[A-Z0-9(])/)
+    .map((s) => s.trim()).filter((s) => s.length >= 25)
+    .map((s) => {
+      const have = stems(s);
+      const hits = have.filter((w) => want.includes(w)).length;
+      return { s, hits, score: hits / Math.sqrt(have.length + 4) };
+    })
+    .filter((x) => x.hits >= 2 && x.score > 0.2)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, k)
+    .map((x) => x.s);
+}
+
+const loose = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * The quote exactly as the abstract has it, or '' when the abstract does not
+ * hold those words: a quote that is not in the source is never shown as one.
+ */
+export function quoteIn(abstract, quote) {
+  const text = flat(abstract);
+  const q = flat(quote).replace(/^["“'‘]+|["”'’]+$/g, '');
+  if (q.length < 15) return '';
+  const at = text.toLowerCase().indexOf(q.toLowerCase());
+  if (at >= 0) return text.slice(at, at + q.length);
+  // Same words, other spacing or punctuation: give back the abstract's own sentence.
+  const want = loose(q);
+  return text.split(/(?<=[.!?])\s+/).find((s) => loose(s).includes(want)) || '';
+}
+
+/** The abstract cut into pieces, with the given sentences marked, for showing. */
+export function markedPieces(abstract, marks = []) {
+  const text = flat(abstract);
+  const spans = marks.map((m) => flat(m)).filter(Boolean)
+    .map((m) => { const at = text.indexOf(m); return at < 0 ? null : [at, at + m.length]; })
+    .filter(Boolean).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let i = 0;
+  for (const [a, b] of spans) {
+    if (a < i) continue;
+    if (a > i) out.push({ text: text.slice(i, a), mark: false });
+    out.push({ text: text.slice(a, b), mark: true });
+    i = b;
+  }
+  if (i < text.length) out.push({ text: text.slice(i), mark: false });
+  return out;
+}
+
+/** Asks whether the abstract backs the sentence, with the exact words that do. */
+export function supportPrompt(claim, abstract) {
+  return `A medical author wants to cite this paper after the sentence below. Read the abstract and say whether it backs the sentence.
+Reply with JSON only: {"verdict":"supports" | "partly" | "no","quote":"the exact words from the abstract that back it, copied letter for letter, or empty"}.
+Use "supports" only when the abstract states the same thing, "partly" when it backs part of it or a related point, and "no" when it does not. Copy the quote exactly; do not reword it.
+
+Sentence: ${flat(claim).slice(0, 800)}
+
+Abstract: ${flat(abstract).slice(0, 5000)}`;
+}
+
+/** The reply, kept only when its quote is really in the abstract (no verdict without the words behind it). */
+export function supportFromReply(json, abstract) {
+  const verdict = ['supports', 'partly', 'no'].includes(json?.verdict) ? json.verdict : '';
+  if (!verdict) return null;
+  const quote = quoteIn(abstract, json.quote);
+  if (verdict !== 'no' && !quote) return null;
+  return { verdict, quote };
+}

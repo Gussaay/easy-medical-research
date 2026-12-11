@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { searchRecent } from '../lib/sources.js';
-import { bestSentences } from '../lib/cite.js';
+import { bestSentences, markedPieces, supportFromReply, supportPrompt, supportSentences } from '../lib/cite.js';
+import { findAbstract } from '../lib/panelrunner.js';
 import { claimQuery, parseJsonReply } from '../lib/fixes.js';
 import { DRAFT_SIZES, draftContext } from '../lib/draftcontext.js';
 import { wordDiff } from '../lib/tracked.js';
@@ -308,6 +309,81 @@ ${parts[i]}`);
   );
 }
 
+const VERDICT = {
+  supports: ['The abstract backs your sentence.', 'الملخص يدعم جملتك.', 'text-emerald-700'],
+  partly: ['The abstract backs part of your sentence.', 'الملخص يدعم جزءًا من جملتك.', 'text-amber-700'],
+  no: ['The abstract does not back your sentence. Pick another source or change the sentence.', 'الملخص لا يدعم جملتك. اختر مصدرًا آخر أو عدّل الجملة.', 'text-red-700'],
+};
+
+/** Where the paper says what the sentence claims: the matching words of its abstract, and the abstract itself. */
+export function WhereItSays({ paper, claim, L }) {
+  const [abstract, setAbstract] = useState(paper.abstract || '');
+  const [looked, setLooked] = useState(Boolean(paper.abstract));
+  const [getting, setGetting] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [check, setCheck] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => { setCheck(null); }, [claim]);
+  const found = useMemo(() => (abstract && claim ? supportSentences(abstract, claim, 2) : []), [abstract, claim]);
+  const marks = check?.quote ? [check.quote] : found;
+  const get = async () => {
+    setGetting(true); setError('');
+    try { const out = await findAbstract(paper); setAbstract(out.abstract || ''); } catch (e) { setError(e.message || String(e)); } finally { setGetting(false); setLooked(true); }
+  };
+  const verify = async () => {
+    setChecking(true); setError('');
+    try {
+      const out = supportFromReply(parseJsonReply(await ask(supportPrompt(claim, abstract))), abstract);
+      if (!out) throw new Error(L('The AI could not point to words in the abstract. Read it yourself before you cite.', 'لم يستطع الذكاء الاصطناعي الإشارة إلى كلمات في الملخص. اقرأه بنفسك قبل الاستشهاد.'));
+      setCheck(out);
+    } catch (e) { setError(e.message || String(e)); } finally { setChecking(false); }
+  };
+  if (!abstract) {
+    return (
+      <div className="space-y-1.5">
+        {looked
+          ? <p className="muted text-[12px]">{L('No open abstract for this paper. Open it to check what it says before you cite it.', 'لا يوجد ملخص متاح لهذه الورقة. افتحها لتتأكد مما تقوله قبل الاستشهاد بها.')}</p>
+          : (
+            <button type="button" disabled={getting} onClick={get} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]">
+              {getting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <BookOpen size={14} aria-hidden="true" />} {L('Get the abstract', 'اجلب الملخص')}
+            </button>
+          )}
+        <ErrorNote error={error} />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      {claim && (
+        <>
+          <p className="muted text-[12px]">{L('Where the paper says it:', 'أين تقول الورقة ذلك:')}</p>
+          {marks.length
+            ? marks.map((m, i) => <blockquote key={i} dir="ltr" className="rounded-[10px] border-s-4 border-amber-400 bg-amber-50 p-2 text-[12px] leading-5">{m}</blockquote>)
+            : <p className="text-[12px] text-amber-800">{L('No sentence in the abstract says this in the same words. Read it before you cite.', 'لا توجد جملة في الملخص تقول هذا بالكلمات نفسها. اقرأه قبل الاستشهاد.')}</p>}
+          {check && <p className={`text-[12px] font-semibold ${VERDICT[check.verdict][2]}`}>{L(VERDICT[check.verdict][0], VERDICT[check.verdict][1])}</p>}
+        </>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]">
+          <BookOpen size={14} aria-hidden="true" /> {open ? L('Hide the abstract', 'أخفِ الملخص') : L('Read the abstract', 'اقرأ الملخص')}
+        </button>
+        {claim && hasKey() && !check && (
+          <button type="button" disabled={checking} onClick={verify} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]">
+            {checking ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />} {L('Check it backs my sentence', 'تحقّق أنه يدعم جملتي')}
+          </button>
+        )}
+      </div>
+      {open && (
+        <p dir="ltr" className="rounded-[12px] border border-line p-2 text-[12px] leading-5">
+          {markedPieces(abstract, marks).map((x, i) => (x.mark ? <mark key={i} className="rounded bg-amber-200 px-0.5">{x.text}</mark> : <span key={i}>{x.text}</span>))}
+        </p>
+      )}
+      <ErrorNote error={error} />
+    </div>
+  );
+}
+
 /** One paper, with where in the text to cite it, and one tap to do it. */
 function CiteRow({ paper, body, onCite, L, fixed, section }) {
   const spots = useMemo(() => (fixed ? [fixed] : bestSentences(body, `${paper.title} ${paper.abstract || ''}`, 3)), [paper, body, fixed]);
@@ -336,6 +412,7 @@ function CiteRow({ paper, body, onCite, L, fixed, section }) {
     <li className="space-y-2 p-3">
       <a href={paper.url} target="_blank" rel="noreferrer" className="text-[14px] font-semibold leading-5 hover:underline" dir="ltr">{paper.title}</a>
       <p className="muted text-[12px]">{[paper.journal, paper.year, paper.source].filter(Boolean).join(' · ')}</p>
+      {!done && !shown && <WhereItSays paper={paper} claim={fixed || spots[pick] || ''} L={L} />}
       {done ? <p className="text-[13px] font-semibold text-emerald-700">{L(`Cited in ${done}, and added to the reference list, as tracked changes.`, `استُشهد به في ${done} وأُضيف إلى قائمة المراجع كتعديلات متتبَّعة.`)}</p>  : shown ? (
         <div className="space-y-2">
           <ChangePreview changes={shown.changes} where={shown.where} L={L} />
