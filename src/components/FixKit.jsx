@@ -5,6 +5,7 @@ import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { searchRecent } from '../lib/sources.js';
 import { bestSentences } from '../lib/cite.js';
 import { claimQuery, parseJsonReply } from '../lib/fixes.js';
+import { DRAFT_SIZES, draftContext } from '../lib/draftcontext.js';
 import { wordDiff } from '../lib/tracked.js';
 
 // Small pieces every review item uses, so each one ends in a tracked
@@ -111,7 +112,7 @@ export function DraftList({ items, text, guideline = 'the reporting guideline', 
   const writeAll = async () => {
     setBusy(true); setError('');
     try {
-      const prompt = `You help a medical author complete the paper below (${guideline}).
+      const write = (size) => ask(`You help a medical author complete the paper below (${guideline}).
 For each missing item, write the sentence or short paragraph that should be added, in plain academic English, using ONLY facts in the paper.
 Where a fact is not in the paper, put a short placeholder in [square brackets]. Do not invent numbers, dates, names or references.
 Reply with JSON only, as {"items":[{"n":"item key","text":"the sentence(s) to add"}]}.
@@ -120,8 +121,13 @@ Missing items:
 ${items.map((i) => `${i.key}. ${i.en} (goes in: ${i.section})`).join('\n')}
 
 Paper:
-${String(text || '').slice(0, 24000)}`;
-      const json = parseJsonReply(await ask(prompt));
+${draftContext(text, items, size)}`);
+      // Groq's free tier takes a smaller piece at a time: send less of the paper until it fits.
+      let reply = '';
+      for (const size of DRAFT_SIZES) {
+        try { reply = await write(size); break; } catch (e) { if (!/too long/i.test(e.message || '') || size === DRAFT_SIZES[DRAFT_SIZES.length - 1]) throw e; }
+      }
+      const json = parseJsonReply(reply);
       if (!json?.items?.length) throw new Error(L('The AI reply could not be read. Try again.', 'تعذّرت قراءة رد الذكاء الاصطناعي. حاول مجددًا.'));
       setDrafts((d) => {
         const next = { ...d };
