@@ -1,0 +1,7 @@
+Page: 340813 characters; 1 Excel links
+List file: ext_list_Nov_2026.xlsx
+Sheets: Scopus Sources Nov. 2026 | Accepted Titles Nov. 2026 | Discontinued Titles Nov. 2026 | Serial Conf. Proc. with Profile | All Conf. Proceedings Jun. 2026 | More Info. Medline | ASJC Classification Codes
+Sheet used: Discontinued Titles Nov. 2026 | columns: {"title":"Source Title (newly added titles are highlighted in red)","issn":"ISSN","eissn":"EISSN","publisher":"Publisher","when":"Year","change":"Indexation Change","volume":"Volume","issue":"Issue"} | titles: 1200
+Older list: 1184 titles
+New this month: Advanced Journal of Chemistry, Section A | Applied Chemical Engineering | Asian Journal of Periodontics and Orthodontics | Bibliotecas, Anales de Investigación | Cardiovascular Therapy and Prevention | Chemical Methodologies | Dentistry 3000 | Experimental and Theoretical Nanotechnology | International Research Journal of Multidisciplinary Scope | Journal of Advanced Pharmacy Education and Research | Journal of Applied Organometallic Chemistry | Journal of Chemical Reviews | Journal of Engineering and Technology for Industrial Applications | Journal of Internet Services and Information Security | Oxidation Communications | Sudebno-Meditsinskaya Ekspertisa | Tropical Journal of Natural Product Research
+Written public/data/scopus-discontinued.json
