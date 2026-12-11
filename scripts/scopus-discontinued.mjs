@@ -13,9 +13,12 @@ const UA = { 'user-agent': 'Mozilla/5.0 (compatible; easy-research-list-refresh)
 
 const pageRes = await fetch(PAGE, { headers: UA });
 if (!pageRes.ok) throw new Error(`Content policy page: HTTP ${pageRes.status}`);
-const html = await pageRes.text();
-const links = [...html.matchAll(/https:\/\/[a-z.]*ctfassets\.net\/[^"'\s<>]+?\.xlsx/gi)].map((m) => m[0].replace(/&amp;/g, '&'));
+// The page may write its links inside script data, with escaped slashes.
+const html = (await pageRes.text()).replace(/\\u002F/gi, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+const links = [...new Set([...html.matchAll(/(?:https:)?\/\/[a-z.]*ctfassets\.net\/[^"'\s<>\\]+?\.xlsx/gi)].map((m) => (m[0].startsWith('//') ? `https:${m[0]}` : m[0])))];
+console.log('Page:', html.length, 'characters;', links.length, 'Excel links');
 const link = links.find((u) => /ext_list|discontinu/i.test(u)) || links[0];
+if (!link) console.log('Title:', (html.match(/<title>[^<]*/i) || [''])[0], '| xlsx mentions:', (html.match(/xlsx/gi) || []).length, '| discontinu mentions:', (html.match(/discontinu/gi) || []).length);
 if (!link) throw new Error('No Excel link found on the content policy page');
 console.log('List file:', link.split('/').pop());
 
