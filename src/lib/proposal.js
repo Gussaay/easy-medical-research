@@ -1,0 +1,203 @@
+// Research proposal engine: templates with word targets, section
+// completeness detection, real sample-size formulas, timeline and
+// document assembly. Pure functions — tested.
+
+export const TEMPLATES = [
+  {
+    id: 'thesis',
+    name: 'Thesis proposal (MSc / PhD)',
+    ar: 'مقترح رسالة',
+    sections: [
+      { id: 'title', name: 'Title', hint: 'Specific, searchable, names population and outcome', words: 25 },
+      { id: 'background', name: 'Background & rationale', hint: 'The problem, its size, why now, why here', words: 400 },
+      { id: 'gap', name: 'Research gap', hint: 'What is not known — the sentence your study exists for', words: 120 },
+      { id: 'question', name: 'Research question & objectives', hint: 'One primary question (PICO), specific objectives under it', words: 150 },
+      { id: 'litreview', name: 'Literature review', hint: 'Thematic synthesis of what is known, ending at the gap', words: 800 },
+      { id: 'methods', name: 'Methodology', hint: 'Design, setting, population, sampling, variables, tools, analysis', words: 700 },
+      { id: 'ethics', name: 'Ethical considerations', hint: 'Consent, confidentiality, approvals, vulnerable groups', words: 150 },
+      { id: 'significance', name: 'Expected significance', hint: 'Who benefits and how practice or policy changes', words: 120 },
+    ],
+  },
+  {
+    id: 'sr',
+    name: 'Systematic review protocol (PRISMA-P)',
+    ar: 'بروتوكول مراجعة منهجية',
+    sections: [
+      { id: 'title', name: 'Title', hint: 'Identify it as a systematic review protocol', words: 25 },
+      { id: 'rationale', name: 'Rationale', hint: 'Why this review, why now, what previous reviews missed', words: 300 },
+      { id: 'question', name: 'Review question (PICO)', hint: 'Population, intervention/exposure, comparator, outcomes', words: 120 },
+      { id: 'eligibility', name: 'Eligibility criteria', hint: 'Designs, populations, interventions, outcomes, languages, dates', words: 250 },
+      { id: 'sources', name: 'Information sources & search', hint: 'Databases, grey literature, draft strategy for one database', words: 250 },
+      { id: 'selection', name: 'Selection & data extraction', hint: 'Dual screening, conflict resolution, extraction fields', words: 250 },
+      { id: 'rob', name: 'Risk of bias & certainty', hint: 'RoB 2 / ROBINS-I / Newcastle-Ottawa; GRADE', words: 150 },
+      { id: 'synthesis', name: 'Synthesis plan', hint: 'Narrative vs meta-analysis, subgroups, sensitivity analyses', words: 250 },
+      { id: 'registration', name: 'Registration & amendments', hint: 'PROSPERO/OSF before screening; how amendments are logged', words: 80 },
+    ],
+  },
+  {
+    id: 'clinical',
+    name: 'Clinical study protocol (SPIRIT-lite)',
+    ar: 'بروتوكول دراسة سريرية',
+    sections: [
+      { id: 'title', name: 'Title', hint: 'Design, intervention, population in one line', words: 25 },
+      { id: 'background', name: 'Background & justification', hint: 'Burden, current practice, equipoise', words: 400 },
+      { id: 'objectives', name: 'Objectives & outcomes', hint: 'Primary outcome first, measured how and when', words: 200 },
+      { id: 'design', name: 'Trial design & setting', hint: 'Parallel/crossover, sites, recruitment period', words: 200 },
+      { id: 'participants', name: 'Participants', hint: 'Inclusion/exclusion, recruitment, consent', words: 250 },
+      { id: 'intervention', name: 'Intervention & comparator', hint: 'Exact dose, duration, adherence, co-interventions', words: 250 },
+      { id: 'samplesize', name: 'Sample size', hint: 'Assumptions stated so a reviewer can reproduce the number', words: 120 },
+      { id: 'analysis', name: 'Statistical analysis', hint: 'Populations, models, missing data, interim analyses', words: 250 },
+      { id: 'ethics', name: 'Ethics & safety', hint: 'Approvals, adverse events, stopping rules', words: 200 },
+    ],
+  },
+  {
+    id: 'grant',
+    name: 'Grant proposal',
+    ar: 'مقترح تمويل',
+    sections: [
+      { id: 'title', name: 'Title', hint: 'Memorable and precise', words: 20 },
+      { id: 'summary', name: 'Lay summary', hint: 'For a non-specialist reviewer: problem, plan, payoff', words: 250 },
+      { id: 'need', name: 'Need & context', hint: 'Evidence of the problem and who it affects', words: 400 },
+      { id: 'aims', name: 'Aims & work packages', hint: 'Numbered aims, each with deliverables', words: 400 },
+      { id: 'methods', name: 'Approach', hint: 'Methods per work package, risks and mitigations', words: 600 },
+      { id: 'impact', name: 'Impact & dissemination', hint: 'Pathways to practice, policy, and the community', words: 250 },
+      { id: 'team', name: 'Team & feasibility', hint: 'Why this team, why now, track record', words: 200 },
+    ],
+  },
+];
+
+const SECTION_SIGNALS = {
+  title: ['title'],
+  background: ['background', 'introduction', 'rationale', 'burden'],
+  gap: ['gap', 'not known', 'unknown', 'limited evidence', 'no studies'],
+  question: ['research question', 'objective', 'aim', 'pico', 'hypothesis'],
+  litreview: ['literature review', 'previous studies', 'evidence'],
+  methods: ['methodology', 'methods', 'study design', 'sampling', 'data collection'],
+  ethics: ['ethic', 'consent', 'confidential', 'approval'],
+  significance: ['significance', 'impact', 'benefit'],
+  eligibility: ['eligibility', 'inclusion criteria', 'exclusion'],
+  sources: ['database', 'pubmed', 'search strategy', 'information sources'],
+  selection: ['screening', 'data extraction', 'selection'],
+  rob: ['risk of bias', 'grade', 'quality assessment'],
+  synthesis: ['meta-analysis', 'synthesis', 'heterogeneity'],
+  registration: ['prospero', 'registration', 'osf'],
+  objectives: ['objective', 'primary outcome'],
+  design: ['trial design', 'randomi', 'setting'],
+  participants: ['participants', 'inclusion', 'recruitment'],
+  intervention: ['intervention', 'comparator', 'control group'],
+  samplesize: ['sample size', 'power', 'alpha'],
+  analysis: ['statistical analysis', 'analysis plan', 'regression'],
+  summary: ['summary', 'abstract'],
+  need: ['need', 'context', 'problem'],
+  aims: ['aims', 'work package', 'deliverable'],
+  impact: ['impact', 'dissemination'],
+  team: ['team', 'investigator', 'feasibility'],
+  rationale: ['rationale', 'background'],
+};
+
+/** Which template sections a pasted proposal already covers. */
+export function detectSections(text, template) {
+  const lower = ` ${String(text).toLowerCase()} `;
+  return template.sections.map((section) => {
+    const signals = SECTION_SIGNALS[section.id] || [section.name.toLowerCase()];
+    return { ...section, present: signals.some((s) => lower.includes(s)) };
+  });
+}
+
+const Z_ALPHA = { 90: 1.645, 95: 1.96, 99: 2.576 };
+const Z_BETA = { 80: 0.842, 90: 1.282 };
+
+/** Cochran prevalence sample size. p and margin as proportions. */
+export function sampleSizePrevalence({ p = 0.5, margin = 0.05, confidence = 95, dropout = 0 } = {}) {
+  const z = Z_ALPHA[confidence] || 1.96;
+  const n = Math.ceil((z * z * p * (1 - p)) / (margin * margin));
+  return { n, withDropout: Math.ceil(n / (1 - dropout)), formula: `n = Z²·p(1−p)/d² = ${z}²·${p}·${(1 - p).toFixed(2)}/${margin}²` };
+}
+
+/** Two independent proportions, per group. */
+export function sampleSizeTwoProportions({ p1, p2, confidence = 95, power = 80, dropout = 0 } = {}) {
+  const za = Z_ALPHA[confidence] || 1.96;
+  const zb = Z_BETA[power] || 0.842;
+  const pbar = (p1 + p2) / 2;
+  const numerator = (za * Math.sqrt(2 * pbar * (1 - pbar)) + zb * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2;
+  const perGroup = Math.ceil(numerator / ((p1 - p2) ** 2));
+  return {
+    perGroup,
+    total: perGroup * 2,
+    withDropout: Math.ceil((perGroup * 2) / (1 - dropout)),
+    formula: `per group = [Zα/2√(2p̄q̄) + Zβ√(p₁q₁+p₂q₂)]²/(p₁−p₂)², α=${100 - confidence}%, power=${power}%`,
+  };
+}
+
+/** Two independent means, per group. */
+export function sampleSizeTwoMeans({ delta, sd, confidence = 95, power = 80, dropout = 0 } = {}) {
+  const za = Z_ALPHA[confidence] || 1.96;
+  const zb = Z_BETA[power] || 0.842;
+  const perGroup = Math.ceil((2 * sd * sd * (za + zb) ** 2) / (delta * delta));
+  return {
+    perGroup,
+    total: perGroup * 2,
+    withDropout: Math.ceil((perGroup * 2) / (1 - dropout)),
+    formula: `per group = 2σ²(Zα/2+Zβ)²/Δ², σ=${sd}, Δ=${delta}, power=${power}%`,
+  };
+}
+
+export const DEFAULT_PHASES = [
+  { name: 'Literature & protocol finalisation', months: 1 },
+  { name: 'Ethics approval', months: 1 },
+  { name: 'Recruitment & data collection', months: 4 },
+  { name: 'Data entry & cleaning', months: 1 },
+  { name: 'Analysis', months: 1 },
+  { name: 'Writing & dissemination', months: 2 },
+];
+
+/** Sequential phases → dated tasks from a start date. */
+export function buildTimeline(phases, startDate = new Date()) {
+  let cursor = new Date(startDate);
+  return phases.map((phase) => {
+    const start = new Date(cursor);
+    const end = new Date(cursor);
+    end.setMonth(end.getMonth() + phase.months);
+    cursor = new Date(end);
+    return { ...phase, start, end };
+  });
+}
+
+export const wordCount = (text = '') => String(text).trim().split(/\s+/).filter(Boolean).length;
+
+/** Assemble the full proposal document as markdown. */
+export function assembleDocument(proposal, references = []) {
+  const template = TEMPLATES.find((t) => t.id === proposal.templateId) || TEMPLATES[0];
+  const lines = [`# ${proposal.title || 'Research Proposal'}`, ''];
+  if (proposal.pico?.population) {
+    const { population, intervention, comparator, outcome } = proposal.pico;
+    lines.push(`**PICO** — Population: ${population}; Intervention/Exposure: ${intervention || '—'}; Comparator: ${comparator || '—'}; Outcome: ${outcome || '—'}`, '');
+  }
+  for (const section of template.sections) {
+    const body = proposal.sections?.[section.id]?.trim();
+    if (!body) continue;
+    lines.push(`## ${section.name}`, '', body, '');
+  }
+  if (proposal.sampleSizeText) lines.push('## Sample size calculation', '', proposal.sampleSizeText, '');
+  if (proposal.timeline?.length) {
+    lines.push('## Timeline', '');
+    for (const phase of proposal.timeline) {
+      lines.push(`- ${phase.name}: ${phase.months} month${phase.months === 1 ? '' : 's'} (${new Date(phase.start).toLocaleDateString()} – ${new Date(phase.end).toLocaleDateString()})`);
+    }
+    lines.push('');
+  }
+  if (proposal.budget?.length) {
+    lines.push('## Budget', '');
+    let total = 0;
+    for (const item of proposal.budget) {
+      const lineTotal = (Number(item.qty) || 1) * (Number(item.cost) || 0);
+      total += lineTotal;
+      lines.push(`- ${item.name}: ${item.qty} × ${item.cost} = ${lineTotal.toLocaleString()}`);
+    }
+    lines.push(`- **Total: ${total.toLocaleString()}**`, '');
+  }
+  if (references.length) {
+    lines.push('## References', '', ...references.map((r, i) => `${i + 1}. ${r}`), '');
+  }
+  return lines.join('\n');
+}

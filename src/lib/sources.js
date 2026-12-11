@@ -1,0 +1,380 @@
+// Literature sources, all free and keyless from the browser:
+// Semantic Scholar (every field), PubMed (medicine), Crossref (DOI
+// lookup). Everything normalises to one paper shape for the citation
+// engine and the library.
+
+const splitName = (name = '') => {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return { family: parts[0], given: '' };
+  // PubMed style "Eltayeb QA" — trailing initials.
+  if (/^[A-Z]{1,3}$/.test(parts[parts.length - 1])) {
+    return { family: parts.slice(0, -1).join(' '), given: parts[parts.length - 1].split('').join(' ') };
+  }
+  return { family: parts[parts.length - 1], given: parts.slice(0, -1).join(' ') };
+};
+
+const S2_FIELDS = 'title,authors,year,venue,abstract,externalIds,citationCount,publicationTypes,url';
+
+function fromSemanticScholar(p) {
+  return {
+    id: p.paperId,
+    title: p.title || '',
+    authors: (p.authors || []).map((a) => splitName(a.name)),
+    year: p.year || null,
+    journal: p.venue || '',
+    volume: '', issue: '', pages: '',
+    doi: p.externalIds?.DOI || '',
+    pmid: p.externalIds?.PubMed || '',
+    abstract: p.abstract || '',
+    citations: p.citationCount ?? null,
+    types: p.publicationTypes || [],
+    url: p.url || (p.externalIds?.DOI ? `https://doi.org/${p.externalIds.DOI}` : ''),
+    source: 'Semantic Scholar',
+  };
+}
+
+export async function searchSemanticScholar(query, limit = 20) {
+  const res = await fetch(
+    `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query)}&limit=${limit}&fields=${S2_FIELDS}`,
+  );
+  if (res.status === 429) throw new Error('Semantic Scholar is rate-limiting right now — wait a few seconds and try again, or switch to PubMed.');
+  if (!res.ok) throw new Error(`Semantic Scholar search failed (${res.status}).`);
+  const data = await res.json();
+  return (data.data || []).map(fromSemanticScholar);
+}
+
+/**
+ * Citation-network expansion (the ResearchRabbit move): from one seed
+ * paper, the papers Semantic Scholar recommends around it — the
+ * studies keyword search misses. Works from an S2 id, a DOI or a PMID.
+ */
+export async function relatedPapers(paper, limit = 10) {
+  const seed = paper.source === 'Semantic Scholar'
+    ? paper.id
+    : paper.doi
+      ? `DOI:${paper.doi}`
+      : paper.pmid
+        ? `PMID:${paper.pmid}`
+        : null;
+  if (!seed) throw new Error('This paper has no DOI or PubMed ID, so its citation network cannot be traced.');
+  const res = await fetch(
+    `https://api.semanticscholar.org/recommendations/v1/papers/forpaper/${encodeURIComponent(seed)}?fields=${S2_FIELDS}&limit=${limit}`,
+  );
+  if (res.status === 429) throw new Error('Semantic Scholar is rate-limiting right now — wait a few seconds and try again.');
+  if (!res.ok) throw new Error(`Could not trace related papers (${res.status}).`);
+  const data = await res.json();
+  return (data.recommendedPapers || []).map(fromSemanticScholar);
+}
+
+const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
+
+export async function searchPubMed(query, limit = 20) {
+  const search = await fetch(
+    `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=${limit}&retmode=json&sort=relevance`,
+  );
+  if (!search.ok) throw new Error(`PubMed search failed (${search.status}).`);
+  const ids = (await search.json())?.esearchresult?.idlist || [];
+  if (!ids.length) return [];
+  const [summaryRes, fetchRes] = await Promise.all([
+    fetch(`${EUTILS}/esummary.fcgi?db=pubmed&id=${ids.join(',')}&retmode=json`),
+    fetch(`${EUTILS}/efetch.fcgi?db=pubmed&id=${ids.join(',')}&retmode=xml`),
+  ]);
+  const summary = (await summaryRes.json())?.result || {};
+  const abstracts = parsePubMedAbstracts(await fetchRes.text());
+  return ids.map((id) => {
+    const s = summary[id] || {};
+    const doi = (s.articleids || []).find((x) => x.idtype === 'doi')?.value || '';
+    return {
+      id: `pmid-${id}`,
+      title: (s.title || '').replace(/\.$/, ''),
+      authors: (s.authors || []).map((a) => splitName(a.name)),
+      year: s.pubdate ? Number(s.pubdate.slice(0, 4)) : null,
+      journal: s.fulljournalname || s.source || '',
+      volume: s.volume || '',
+      issue: s.issue || '',
+      pages: s.pages || '',
+      doi,
+      pmid: id,
+      abstract: abstracts[id] || '',
+      citations: null,
+      types: s.pubtype || [],
+      url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`,
+      source: 'PubMed',
+    };
+  });
+}
+
+function parsePubMedAbstracts(xml) {
+  const out = {};
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'text/xml');
+    doc.querySelectorAll('PubmedArticle').forEach((article) => {
+      const pmid = article.querySelector('PMID')?.textContent;
+      const parts = [...article.querySelectorAll('AbstractText')].map((el) => {
+        const label = el.getAttribute('Label');
+        return label ? `${label}: ${el.textContent}` : el.textContent;
+      });
+      if (pmid) out[pmid] = parts.join(' ');
+    });
+  } catch { /* abstracts are a bonus; metadata already loaded */ }
+  return out;
+}
+
+/** One paper by DOI (Crossref) or PMID (PubMed), for the citation studio. */
+export async function lookupIdentifier(raw) {
+  const text = raw.trim();
+  const doiMatch = text.match(/10\.\d{4,9}\/\S+/);
+  if (doiMatch) {
+    const doi = doiMatch[0].replace(/[.,;)\]]+$/, '');
+    const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
+    if (!res.ok) throw new Error(`Crossref could not find that DOI (${res.status}). Check it and try again.`);
+    const m = (await res.json()).message;
+    return {
+      id: `doi-${doi}`,
+      title: (m.title?.[0] || '').replace(/\.$/, ''),
+      authors: (m.author || []).map((a) => ({ family: a.family || a.name || '', given: a.given || '' })),
+      year: m.issued?.['date-parts']?.[0]?.[0] || m.published?.['date-parts']?.[0]?.[0] || null,
+      journal: m['container-title']?.[0] || '',
+      volume: m.volume || '',
+      issue: m.issue || '',
+      pages: m.page || '',
+      doi,
+      pmid: '',
+      abstract: (m.abstract || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+      citations: m['is-referenced-by-count'] ?? null,
+      types: m.type ? [m.type] : [],
+      url: `https://doi.org/${doi}`,
+      source: 'Crossref',
+    };
+  }
+  const pmidMatch = text.match(/\b(\d{6,9})\b/);
+  if (pmidMatch) {
+    const [paper] = await searchPubMed(`${pmidMatch[1]}[pmid]`, 1);
+    if (paper) return paper;
+    throw new Error('PubMed could not find that ID.');
+  }
+  throw new Error('Paste a DOI (10.xxxx/…) or a PubMed ID (numbers only).');
+}
+
+/**
+ * Retraction + legal open-access copy, from OpenAlex (CC0, keyless
+ * for personal use). One call per batch of DOIs. Fails soft: a paper
+ * we cannot check simply keeps no flag — never a false alarm.
+ */
+export async function checkRetractionsAndAccess(papers) {
+  const withDoi = papers.filter((p) => p.doi);
+  const out = new Map();
+  for (let i = 0; i < withDoi.length; i += 25) {
+    const batch = withDoi.slice(i, i + 25);
+    const filter = batch.map((p) => p.doi.toLowerCase()).join('|');
+    try {
+      const res = await fetch(
+        `https://api.openalex.org/works?filter=doi:${encodeURIComponent(filter)}&select=doi,is_retracted,is_pulled,open_access,best_oa_location&per-page=25&include_pulled=true`,
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      for (const work of data.results || []) {
+        const doi = (work.doi || '').replace(/^https?:\/\/doi\.org\//i, '').toLowerCase();
+        out.set(doi, {
+          retracted: Boolean(work.is_retracted || work.is_pulled),
+          oaPdf: work.best_oa_location?.pdf_url || work.open_access?.oa_url || '',
+          oaStatus: work.open_access?.oa_status || '',
+        });
+      }
+    } catch { /* offline or rate-limited: no flags, no harm */ }
+  }
+  return out;
+}
+
+/**
+ * Full text from Europe PMC's open-access subset (biomedical).
+ * Returns plain text with section headings, or null when no lawful
+ * open copy exists — the honest answer, never a pirated one.
+ */
+export async function europePmcFullText(paper) {
+  const query = paper.pmid
+    ? `EXT_ID:${paper.pmid} AND SRC:MED`
+    : paper.doi
+      ? `DOI:"${paper.doi}"`
+      : null;
+  if (!query) return null;
+  const search = await fetch(
+    `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core`,
+  );
+  if (!search.ok) return null;
+  const hit = (await search.json())?.resultList?.result?.[0];
+  if (!hit?.pmcid || hit.isOpenAccess !== 'Y') return null;
+  const res = await fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/${hit.pmcid}/fullTextXML`);
+  if (!res.ok) return null;
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/xml');
+  const sections = [...doc.querySelectorAll('body sec')].map((sec) => {
+    const title = sec.querySelector(':scope > title')?.textContent?.trim();
+    const paras = [...sec.querySelectorAll(':scope > p')].map((p) => p.textContent.trim()).filter(Boolean);
+    return [title, ...paras].filter(Boolean).join('\n');
+  }).filter(Boolean);
+  const text = sections.join('\n\n').slice(0, 90000);
+  return text.length > 500 ? text : null;
+}
+
+/**
+ * Multi-seed citation network (the Local Citation Network move):
+ * walk references + citers of every seed paper, rank the papers
+ * missing from your set by how many seeds they connect to
+ * (co-citation strength), then by citation count.
+ */
+export async function citationNetwork(seeds, limit = 15) {
+  const seedIds = new Set(seeds.map((p) => p.id));
+  const seedDois = new Set(seeds.map((p) => (p.doi || '').toLowerCase()).filter(Boolean));
+  const candidates = new Map();
+  const fields = 'title,authors,year,venue,abstract,externalIds,citationCount,url';
+  const walk = async (paper, direction) => {
+    const seed = paper.source === 'Semantic Scholar' ? paper.id
+      : paper.doi ? `DOI:${paper.doi}`
+        : paper.pmid ? `PMID:${paper.pmid}` : null;
+    if (!seed) return;
+    try {
+      const res = await fetch(
+        `https://api.semanticscholar.org/graph/v1/paper/${encodeURIComponent(seed)}/${direction}?fields=${fields}&limit=100`,
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      for (const row of data.data || []) {
+        const p = row.citedPaper || row.citingPaper;
+        if (!p?.paperId || seedIds.has(p.paperId)) continue;
+        const doi = (p.externalIds?.DOI || '').toLowerCase();
+        if (doi && seedDois.has(doi)) continue;
+        const existing = candidates.get(p.paperId);
+        if (existing) existing.links += 1;
+        else candidates.set(p.paperId, { paper: fromSemanticScholar(p), links: 1 });
+      }
+    } catch { /* one seed failing must not sink the network */ }
+  };
+  for (const seed of seeds.slice(0, 8)) {
+    await walk(seed, 'references');
+    await walk(seed, 'citations');
+  }
+  return [...candidates.values()]
+    .sort((a, b) => b.links - a.links || (b.paper.citations || 0) - (a.paper.citations || 0))
+    .slice(0, limit);
+}
+
+// --- Local evidence, trials, trends, citation contexts ---
+export async function localEvidence(topic, countries = ['SD', 'EG']) {
+  const filter = `authorships.institutions.country_code:${countries.join('|')}`;
+  const url = `https://api.openalex.org/works?search=${encodeURIComponent(topic)}&filter=${filter}&per-page=25&sort=cited_by_count:desc&select=id,title,authorships,publication_year,primary_location,doi,cited_by_count,abstract_inverted_index`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('OpenAlex search failed');
+  const data = await response.json();
+  return (data.results || []).map((work) => ({
+    id: work.id,
+    title: work.title || 'Untitled',
+    authors: (work.authorships || []).map((a) => {
+      const name = a.author?.display_name || '';
+      const parts = name.split(' ');
+      return { family: parts.slice(-1)[0], given: parts.slice(0, -1).join(' ') };
+    }),
+    year: work.publication_year,
+    journal: work.primary_location?.source?.display_name || '',
+    doi: (work.doi || '').replace('https://doi.org/', ''),
+    citations: work.cited_by_count,
+    abstract: '',
+    source: 'OpenAlex (local authors)',
+  }));
+}
+
+export async function searchTrials(query) {
+  const url = `https://clinicaltrials.gov/api/v2/studies?query.term=${encodeURIComponent(query)}&pageSize=20&format=json`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('ClinicalTrials.gov search failed');
+  const data = await response.json();
+  return (data.studies || []).map((study) => {
+    const protocol = study.protocolSection || {};
+    return {
+      nctId: protocol.identificationModule?.nctId,
+      title: protocol.identificationModule?.briefTitle,
+      status: protocol.statusModule?.overallStatus,
+      phase: (protocol.designModule?.phases || []).join(', '),
+      conditions: (protocol.conditionsModule?.conditions || []).join(', '),
+      sponsor: protocol.sponsorCollaboratorsModule?.leadSponsor?.name,
+      startDate: protocol.statusModule?.startDateStruct?.date,
+    };
+  });
+}
+
+export async function topicTrend(topic) {
+  const url = `https://api.openalex.org/works?search=${encodeURIComponent(topic)}&group_by=publication_year`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Trend lookup failed');
+  const data = await response.json();
+  return (data.group_by || [])
+    .map((group) => ({ year: Number(group.key), count: group.count }))
+    .filter((row) => row.year >= 2000 && row.year <= new Date().getFullYear())
+    .sort((a, b) => a.year - b.year);
+}
+
+export async function citationContexts(doi) {
+  const url = `https://api.semanticscholar.org/graph/v1/paper/DOI:${encodeURIComponent(doi)}/citations?fields=contexts,intents,title,year&limit=100`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Semantic Scholar lookup failed');
+  const data = await response.json();
+  const rows = [];
+  for (const entry of data.data || []) {
+    for (const context of entry.contexts || []) {
+      rows.push({
+        context,
+        intents: entry.intents || [],
+        citingTitle: entry.citingPaper?.title,
+        year: entry.citingPaper?.year,
+      });
+    }
+  }
+  return rows;
+}
+
+/** Funding + collaborators for a topic (OpenAlex awards, CC0). */
+export async function fundingFinder(topic) {
+  const [awardsRes, worksRes] = await Promise.all([
+    fetch(`https://api.openalex.org/awards?search=${encodeURIComponent(topic)}&per-page=10`),
+    fetch(`https://api.openalex.org/works?search=${encodeURIComponent(topic)}&per-page=25&select=authorships,publication_year`),
+  ]);
+  const awards = awardsRes.ok ? (await awardsRes.json()).results || [] : [];
+  const works = worksRes.ok ? (await worksRes.json()).results || [] : [];
+  const authorCounts = new Map();
+  for (const work of works) {
+    for (const authorship of work.authorships || []) {
+      const name = authorship.author?.display_name;
+      const country = authorship.institutions?.[0]?.country_code;
+      if (name) {
+        const entry = authorCounts.get(name) || { name, country, papers: 0 };
+        entry.papers += 1;
+        authorCounts.set(name, entry);
+      }
+    }
+  }
+  return {
+    awards: awards.map((a) => ({
+      title: a.display_name || a.title || 'Award',
+      funder: a.funder?.display_name || '',
+      amount: a.amount ? `${a.amount} ${a.currency || ''}` : '',
+      years: [a.start_year, a.end_year].filter(Boolean).join('–'),
+    })),
+    collaborators: [...authorCounts.values()].sort((a, b) => b.papers - a.papers).slice(0, 10),
+  };
+}
+
+/** Preprint status + public peer reviews via Europe PMC. */
+export async function preprintStatus(doi) {
+  const query = encodeURIComponent(`DOI:"${doi}"`);
+  const res = await fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${query}&format=json&resultType=core`);
+  if (!res.ok) return null;
+  const data = await res.json();
+  const result = data.resultList?.result?.[0];
+  if (!result) return null;
+  return {
+    isPreprint: /preprint/i.test(result.pubType || '') || result.source === 'PPR',
+    journal: result.journalInfo?.journal?.title || '',
+    publishedDoi: result.doi || '',
+    reviews: result.hasReviews === 'Y' || Boolean(result.reviewCount),
+    europePmcUrl: `https://europepmc.org/article/${result.source}/${result.id}`,
+  };
+}

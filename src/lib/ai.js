@@ -1,0 +1,273 @@
+// AI layer: the researcher's own Gemini key (Settings), called
+// straight from the device — the Phase 0/1 personal pattern. Phase 2
+// moves this behind a cloud function with quotas; the prompt
+// functions below stay exactly as they are.
+//
+// Ground rule baked into every prompt: never invent a reference,
+// a number, or a finding. Work only from what was fetched or pasted.
+import { getStore } from './store.js';
+
+const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+
+export function hasKey() {
+  return Boolean(getStore('settings', {}).geminiKey);
+}
+
+export async function ask(prompt) {
+  const key = getStore('settings', {}).geminiKey;
+  if (!key) throw new Error('Add your Gemini API key in Settings first — AI features use your own key in this personal version.');
+  let lastError = null;
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.4 },
+          }),
+        },
+      );
+      if (res.status === 400 || res.status === 403) {
+        throw new Error('Gemini rejected the key. Check it in Settings (it should start with "AIza").');
+      }
+      if (!res.ok) { lastError = new Error(`Gemini error ${res.status} — trying the backup model.`); continue; }
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
+      if (!text.trim()) { lastError = new Error('Gemini returned an empty answer. Try again.'); continue; }
+      return text.trim();
+    } catch (e) {
+      if (/rejected the key/.test(e.message)) throw e;
+      lastError = e;
+    }
+  }
+  throw lastError || new Error('Could not reach Gemini. Check your connection.');
+}
+
+const paperBlock = (p) =>
+  `Title: ${p.title}\nAuthors: ${(p.authors || []).map((a) => `${a.given} ${a.family}`).join(', ')}\nJournal: ${p.journal || 'not stated'} (${p.year || 'year not stated'})\nAbstract: ${p.abstract || '(no abstract available)'}`;
+
+export const summarizePaper = (paper) => ask(
+  `You are a research assistant for a paediatric specialist. Summarise this paper for a busy clinician-researcher, using ONLY the information given. If something is not stated, write "not stated" — never invent numbers or findings.\n\n${paperBlock(paper)}\n\nUse exactly these headings, each 1-3 short lines:\n**Question** — what they asked\n**Design** — study type and setting\n**Population** — who was studied, how many\n**Key findings** — the results that matter, with numbers as given\n**Limitations** — stated or obvious from the abstract\n**Bottom line** — what this changes in practice or research`,
+);
+
+export const appraiseText = (text) => ask(
+  `You are a critical-appraisal tutor. Appraise the study described below. Use only what is written; where information is missing, say what you would look for in the full text. Never invent results.\n\n---\n${text.slice(0, 12000)}\n---\n\nFor every judgement, quote the exact supporting words from the text in "quotation marks" — no quote, no judgement; if the text is silent, write 'not reported'.\n\nStructure:\n**PICO** — Population, Intervention/Exposure, Comparison, Outcome\n**Design & bias risks** — selection, measurement, confounding, attrition\n**Results in plain words**\n**Validity verdict** — how much to trust it, and why\n**Applicability** — to a paediatric clinic in Egypt/Sudan\n**Questions for the authors** — 3 sharp ones`,
+);
+
+export const evidenceTable = (papers) => ask(
+  `Build a synthesis matrix from these papers. Use ONLY their abstracts; write "not stated" where the abstract is silent. Never invent data.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}\n\nFirst, a Markdown table with columns: Author/Year | Theory / framework | Methodology | Findings | Limitations.\n\nThen answer, briefly and only from these papers:\n**Common themes**\n**Where findings agree**\n**Where findings disagree**\n**Methodological differences that may explain the disagreement**\n**Neglected aspects**\n**Research gap** — stated as one evidence-backed sentence a thesis could defend`,
+);
+
+export const askLibrary = (papers, question) => ask(
+  `Answer the question using ONLY the papers below — your sources. Cite every claim with (First author, Year) so the reader can verify it. If the papers do not answer the question, say exactly that and name what is missing. Never use outside knowledge and never invent findings.\n\nQuestion: ${question}\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+export const reviewOutline = (papers, topic) => ask(
+  `Build an outline for a literature review on "${topic}" from the papers below — and ONLY these papers. First, under **Questions this review must answer**, list 5-7 sharp questions from different expert perspectives (clinician, methodologist, policymaker, parent/patient, sceptic). Then organise the outline by theme, not by author, so each section answers one or more of those questions. For each section: a heading, the 2-4 points it must make, and which papers support each point as (First author, Year). End with: the research gap these papers leave, and the 3 strongest papers to anchor the review. Do not invent references or findings.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+export const literatureReview = (papers, topic, styleName) => ask(
+  `Draft a literature-review section on "${topic}" from the papers below — and ONLY these papers. Cite every claim in ${styleName} in-text style using the real authors and years given. Do not invent references, findings, or numbers; if the papers do not cover something, say so.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}\n\nStructure: opening paragraph framing the topic; thematic paragraphs synthesising (not one paragraph per paper); a paragraph on disagreements and gaps; closing paragraph on what remains unknown. Academic tone, 600-900 words. End with "References used:" listing the papers you cited, author–year only.`,
+);
+
+export const humanize = (text, tone) => ask(
+  `Rewrite the text below so it reads as natural, human academic writing (${tone}). Rules:\n- Keep every fact, number, and citation exactly as written. Do not add or remove claims.\n- Vary sentence length the way a person does: some short, some longer.\n- Remove stock AI phrases (delve, furthermore, moreover, in conclusion, it is important to note, plays a crucial role, landscape, tapestry, comprehensive, robust, leverage, utilize).\n- Prefer plain verbs and concrete words. Keep the author's meaning and voice; this is editing, not ghost-writing new content.\n- Return ONLY the rewritten text, no preamble.\n\n---\n${text.slice(0, 12000)}`,
+);
+
+export const paraphraseHelp = (passages) => ask(
+  `These passages from a draft match source texts word-for-word. For each, give: (1) a genuine paraphrase in the writer's own structure — not synonym-swapping — keeping the meaning, and (2) a reminder of how to cite it. If a passage is a definition or standard phrasing that should stay quoted, say so instead.\n\n${passages.map((p, i) => `${i + 1}. "${p}"`).join('\n')}`,
+);
+
+export const searchStrategy = (topic) => ask(
+  `You are a medical librarian building a literature search strategy. Topic: "${topic}".\n\nReturn EXACTLY these four lines, nothing else:\nPUBMED: <a PubMed query using MeSH terms where they exist, synonyms joined with OR inside parentheses, concepts joined with AND, and [tiab] tags where useful>\nSCHOLAR: <a Google Scholar / Semantic Scholar query: the strongest keywords and quoted phrases>\nKEYWORDS: <8-12 keywords and synonyms, comma-separated, including British and American spellings>\nWATCH: <one line: the landmark or most-cited paper a searcher should make sure not to miss, if you are confident it exists — otherwise write "check the most-cited results first">`,
+);
+
+export const contradictions = (papers) => ask(
+  `Find where these papers genuinely disagree. Use ONLY their abstracts; never invent findings.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}\n\nFor each real disagreement: **The clash** — claim vs claim, each cited (First author, Year) with the numbers as given. **Why they may differ** — population, dose, design, setting, outcome definition. **What would settle it** — the study that resolves it. If the papers do not actually disagree, say so plainly and name the closest tension instead.`,
+);
+
+/**
+ * OpenScholar's self-feedback loop: a second pass that checks every
+ * claim and citation in a draft against the source papers and
+ * returns a corrected draft. Unsupported claims are removed or
+ * softened and marked [removed: unsupported] in a change list.
+ */
+export const verifyAgainstSources = (draft, papers) => ask(
+  `You are a citation verifier. Below is a draft and the ONLY papers it may cite. Check every claim and every citation against the papers' abstracts.\n\nReturn exactly two parts:\n**Verified draft** — the draft corrected: unsupported claims removed or softened to what the abstracts support, wrong citations fixed, numbers exactly as in the abstracts. Keep the structure and tone.\n**Changes made** — a short bullet list of what you removed or fixed and why; write "None — every claim checked out" if clean.\n\n--- DRAFT ---\n${draft}\n\n--- PAPERS ---\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+export const deepReviewPlan = (topic) => ask(
+  `You are planning a deep literature review on: "${topic}".\n\nReturn EXACTLY these lines, nothing else:\nSUBQ1: <sub-question 1, specific and searchable>\nSUBQ2: <sub-question 2>\nSUBQ3: <sub-question 3>\nSUBQ4: <sub-question 4>\nQUERY1: <PubMed query for sub-question 1>\nQUERY2: <PubMed query for sub-question 2>\nQUERY3: <PubMed query for sub-question 3>\nQUERY4: <PubMed query for sub-question 4>`,
+);
+
+/**
+ * Two-host podcast script grounded in the selected papers (the Open
+ * Notebook move). Speaker labels stay Latin so the TTS engine can
+ * match voices even when the dialogue is Arabic.
+ */
+export const podcastScript = (papers, { language = 'English', minutes = 5, hostA = 'Sara', hostB = 'Omar', topic = '' } = {}) => ask(
+  `Write a ${minutes}-minute podcast conversation between two hosts, ${hostA} and ${hostB}, about ${topic || 'the papers below'}. Language of the dialogue: ${language}${language === 'Arabic' ? ' (clear Modern Standard Arabic, warm and simple, medical terms explained)' : ''}.\n\nGround rules: every fact, number and claim must come from the papers below — invent nothing. Name the study or authors naturally when citing a finding ("the trial by Smith and colleagues found..."). Where papers disagree or evidence is weak, the hosts say so. Structure: hook opening, what the question is and why it matters, what the studies did, what they found, what it means in clinic, limitations, one-sentence takeaway, warm sign-off.\n\nFormat EXACTLY like this, one turn per line, no stage directions, no markdown:\n${hostA}: ...\n${hostB}: ...\n\nAim for about ${minutes * 140} words total. Short spoken sentences. Occasional natural reactions ("interesting", "wait, really?") but stay professional.\n\nPapers:\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+export const podcastScriptFromText = (text, { language = 'English', minutes = 5, hostA = 'Sara', hostB = 'Omar' } = {}) => ask(
+  `Turn the text below into a ${minutes}-minute podcast conversation between two hosts, ${hostA} and ${hostB}. Language of the dialogue: ${language}. Every fact must come from the text — invent nothing, add no numbers that are not there. Format EXACTLY one turn per line, no stage directions, no markdown:\n${hostA}: ...\n${hostB}: ...\n\nAim for about ${minutes * 140} words. Short spoken sentences, warm and clear.\n\n--- TEXT ---\n${text.slice(0, 24000)}`,
+);
+
+/** Draft one proposal section, grounded in the researcher's papers. */
+export const proposalSection = ({ sectionName, hint, words, proposalTitle, pico, existing, papers, language = 'English' }) => ask(
+  `Draft the "${sectionName}" section of a research proposal titled "${proposalTitle}". Purpose of this section: ${hint}. Target about ${words} words. Language: ${language}.\n\n${pico?.population ? `PICO — Population: ${pico.population}; Intervention/Exposure: ${pico.intervention || '—'}; Comparator: ${pico.comparator || '—'}; Outcome: ${pico.outcome || '—'}.\n` : ''}${existing ? `The researcher's own notes for this section (keep every fact in them, build around them):\n${existing}\n` : ''}${papers?.length ? `Ground every factual claim in these papers and cite (First author, Year); invent no numbers, no references:\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}` : 'No papers supplied: write with [cite] placeholders where evidence is needed rather than inventing references or statistics.'}\n\nWrite only the section text, ready to paste. Where a decision belongs to the researcher (site, dates, exact tool), write [DECIDE: ...] inline.`,
+);
+
+/** ResearchPal's refiner + FINER, in one pass. */
+export const refineQuestion = (rawQuestion, pico) => ask(
+  `Refine this research question like a demanding supervisor.\n\nDraft question: "${rawQuestion}"\n${pico?.population ? `PICO so far — P: ${pico.population}; I/E: ${pico.intervention || '?'}; C: ${pico.comparator || '?'}; O: ${pico.outcome || '?'}` : ''}\n\nReturn:\n**Refined question** — one precise, answerable sentence.\n**PICO** — the four elements, sharpened; flag any that is still vague.\n**FINER check** — Feasible, Interesting, Novel, Ethical, Relevant: one honest line each, with the weakest point named.\n**Objectives** — 3-5 specific objectives that exactly answer the question, each measurable.\n**Watch out** — the two design traps most likely to sink this study.`,
+);
+
+/** SysRevAI's peer-reviewer assessment, for any proposal. */
+export const critiqueProposal = (text, templateName) => ask(
+  `You are a demanding peer reviewer assessing a ${templateName}. Read the proposal below and return:\n\n**Overall verdict** — fundable as-is / fundable after major revision / not yet fundable, one sentence why.\n**Section scores** — each major section present: name, score /10, the single most important fix.\n**Missing or weak** — what a reviewer would reject it for: unclear question, unmeasurable outcome, unjustified sample size, bias risks, ethics gaps, infeasible timeline or budget.\n**Strengths to keep** — what already works.\n**Fix order** — the five changes that raise the score most, in order.\n\nJudge only what is written; do not invent content the proposal does not contain.\n\n--- PROPOSAL ---\n${text.slice(0, 30000)}`,
+);
+
+/** Enhance an existing proposal: stronger, same facts. */
+export const enhanceProposal = (text, language = 'English') => ask(
+  `Rewrite and strengthen the research proposal below in ${language}. Rules: keep every fact, number, site, and decision exactly as given — invent nothing; where something essential is missing, insert [DECIDE: ...] instead of guessing. Sharpen the research question, make objectives measurable, tighten methodology (design named, population defined, outcomes operationalised, analysis matched to objectives), and cut repetition. Keep the original section order and headings. Return only the improved proposal.\n\n--- PROPOSAL ---\n${text.slice(0, 30000)}`,
+);
+
+/** Methodology advisor: design choice with honest trade-offs. */
+export const methodologyAdvice = (question, constraints) => ask(
+  `Advise on study design for this research question: "${question}"\n${constraints ? `Constraints: ${constraints}\n` : ''}\nReturn:\n**Recommended design** — name it and say why it fits the question.\n**Alternatives** — two other defensible designs with their trade-offs.\n**Population & sampling** — who exactly, how sampled, what to avoid.\n**Variables** — primary outcome operationalised; key exposures and confounders to measure.\n**Analysis sketch** — tests/models matched to the outcome type; how missing data and confounding are handled.\n**Bias watch** — the three biases most likely here and the design feature that counters each.`,
+);
+
+/** Gap finder from the researcher's own library. */
+export const gapFinder = (topic, papers) => ask(
+  `From the papers below on "${topic}", find the research gaps a new study could fill. Use ONLY these papers; cite (First author, Year) for every claim about what is known.\n\nReturn 3-5 candidate gaps, each as:\n**Gap** — one sentence.\n**Evidence it is a gap** — what the papers show and where they stop.\n**A study that fills it** — design, population, primary outcome in two lines.\n**Feasibility** — honest note for a single researcher in Egypt/Sudan.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+/** AI analysis plan grounded in the dataset's actual shape. */
+export const analysisPlan = ({ datasetName, fieldsSummary, planSteps, proposalTitle }) => ask(
+  `Write a statistical analysis plan for the dataset "${datasetName}"${proposalTitle ? ` from the proposal "${proposalTitle}"` : ''}.\n\nVariables:\n${fieldsSummary}\n\nA rule-based draft plan:\n${planSteps.map((s, i) => `${i + 1}. ${s.step}: ${s.detail}`).join('\n')}\n\nImprove and complete it as a methods-section-ready plan: primary analysis first (one, pre-specified), secondary analyses, assumption checks and fallbacks, handling of missing data and outliers, multiplicity, subgroup/sensitivity analyses, and exactly what will be reported (effect sizes, 95% CIs). Flag any analysis the sample size cannot support. Do not invent variables that are not listed.`,
+);
+
+/** Plain-language interpretation of a statistical result. */
+export const interpretResult = (resultText, context) => ask(
+  `Interpret this statistical result for a clinician-researcher${context ? ` studying ${context}` : ''}. Two short paragraphs: what it means in plain language (effect size first, then uncertainty, then p), and what it does NOT prove plus the one follow-up analysis you would run. No invented numbers.\n\n${resultText}`,
+);
+
+/** Structural + language edit of a manuscript, facts untouched. */
+export const editManuscript = (text, mode) => ask(
+  mode === 'structure'
+    ? `Review this manuscript like a journal editor before peer review. Return:\n**Verdict** — ready / minor fixes / major restructuring, one sentence.\n**Structure** — IMRaD flow, section by section: what works, what to move, cut, or expand.\n**Logic** — do conclusions match results? Any claim stronger than the data?\n**Desk-reject risks** — the specific things an editor would reject on first read.\n**Fix order** — five changes, most important first.\n\n--- MANUSCRIPT ---\n${text.slice(0, 30000)}`
+    : `Polish the academic English of this manuscript text. Keep every fact, number, citation and technical term exactly; improve grammar, clarity, and flow; vary sentence length naturally; remove stock AI phrasing. Return only the polished text.\n\n${text.slice(0, 30000)}`,
+);
+
+export const abstractAndTitles = (text) => ask(
+  `From this manuscript, produce:\n**Structured abstract** (Background, Methods, Results with the actual numbers, Conclusions) — 250 words maximum, only facts present in the text.\n**Three title options** — precise, searchable, no abbreviations.\n**Keywords** — 5 MeSH terms.\n**One-sentence summary** for a cover letter.\n\n--- MANUSCRIPT ---\n${text.slice(0, 30000)}`,
+);
+
+export const coverLetter = ({ title, journal, summary, authorName }) => ask(
+  `Write a submission cover letter for the manuscript "${title}" to ${journal}. Author: ${authorName || 'the corresponding author'}. Summary: ${summary || '(see title)'}. Professional, one page: what the study did, why it matters, why this journal, declarations (not under consideration elsewhere, all authors approved, conflicts/funding as placeholders [STATE: ...] where unknown). Return only the letter.`,
+);
+
+export const waiverLetter = ({ title, journal, country }) => ask(
+  `Write a polite APC fee-waiver request letter for the manuscript "${title}" submitted to ${journal}. The author is based in ${country || 'Egypt'}, research unfunded, no institutional APC support. Ask for a full waiver or maximum discount, offer to provide documentation, thank the editors. Professional and brief. Return only the letter with [Name, affiliation, manuscript ID] placeholders.`,
+);
+
+export const reviewerResponse = (comments, changes) => ask(
+  `Draft a point-by-point response to reviewers. For each comment: thank the reviewer, state the change made (or respectful rebuttal with reasoning), and give the location placeholder [page/line]. Never invent results or analyses not mentioned in the changes.\n\n--- REVIEWER COMMENTS ---\n${comments.slice(0, 12000)}\n\n--- CHANGES WE MADE ---\n${changes.slice(0, 6000)}`,
+);
+
+export const checklistReview = (text, design) => ask(
+  `Check this manuscript against the ${design} reporting guideline. List each key item as ✓ reported / ✗ missing / unclear, quoting the supporting words where present. End with the five most important gaps to fix before submission.\n\n--- MANUSCRIPT ---\n${text.slice(0, 30000)}`,
+);
+
+export const highlightsAndDisclosure = (text) => ask(
+  `From this manuscript produce:\n**Highlights** — 3–5 bullet points, each under 85 characters, the findings a busy editor must not miss.\n**Graphical abstract brief** — describe the single visual (population → intervention → outcome with numbers) a designer should draw.\n**AI-use disclosure** — a standard declaration sentence for AI assistance in language editing, with [tool name] placeholder, following ICMJE/COPE guidance.\n**Social post** — one plain-language post announcing the paper, no hype beyond the data.\n\n--- MANUSCRIPT ---\n${text.slice(0, 30000)}`,
+);
+
+export const guidelinesCheck = (guidelines, manuscript) => ask(
+  `Check this manuscript against the journal's author guidelines below. For each requirement: ✓ met / ✗ not met / unclear, with the manuscript evidence or the exact fix. End with a submission package checklist (files, declarations, forms) derived from the guidelines.\n\n--- AUTHOR GUIDELINES ---\n${guidelines.slice(0, 12000)}\n\n--- MANUSCRIPT ---\n${manuscript.slice(0, 24000)}`,
+);
+
+/** Clinical Q&A grounded in fetched papers (OpenEvidence-style). */
+export const clinicalAnswer = (question, papers) => ask(
+  `A clinician asks: "${question}"\n\nAnswer ONLY from the papers below. Structure:\n**Bottom line** — one or two sentences a busy doctor can act on.\n**Evidence** — what the papers show, every claim cited (First author, Year), with numbers where given.\n**Strength** — strong / moderate / weak, and why (design, consistency, size).\n**Cautions** — who this may not apply to; what the papers do not answer.\nIf the papers do not answer the question, say so plainly. Never invent a dose, number, or guideline.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
+/** CARE case-report manuscript from guided form fields. */
+export const caseReportDraft = (fields) => ask(
+  `Draft a publishable case report following the CARE guideline, from these facts only. Sections: Title (with "case report"), Abstract, Introduction (why this case matters), Case presentation (timeline), Diagnostic assessment, Therapeutic intervention, Follow-up and outcomes, Discussion (lessons, comparison with literature — mark [cite] where references are needed, never invent them), Patient perspective placeholder, Informed consent statement placeholder. Keep every fact exactly; mark missing information as [ADD: ...].\n\n${Object.entries(fields).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
+);
+
+/** Structured extraction pre-fill from an abstract/full text. */
+export const extractStudy = (text, fields) => ask(
+  `Extract these fields from the study text below: ${fields.join(', ')}.\nReturn one line per field as "Field: value". Write "Not reported" when absent — never guess a number.\n\n--- STUDY TEXT ---\n${text.slice(0, 20000)}`,
+);
+
+/** Chat with an uploaded PDF, grounded in its text. */
+export const askPdf = (question, pdfText) => ask(
+  `Answer the question using ONLY this document. Quote the supporting sentence for each claim. If the document does not contain the answer, say so.\n\nQuestion: ${question}\n\n--- DOCUMENT ---\n${pdfText.slice(0, 60000)}`,
+);
+
+/** Style profile from the user's own writing samples. */
+export const styleProfile = (samples) => ask(
+  `Analyse this author's own writing and produce a compact style profile an editor can follow: sentence rhythm, vocabulary level, tone, paragraph habits, typical transitions, quirks to preserve. End with five concrete editing rules for making new text sound like this author. Do not rewrite anything.\n\n--- AUTHOR'S OWN WRITING ---\n${samples.slice(0, 20000)}`,
+);
+
+/** Edit toward the author's style profile (tracked-change style list). */
+export const editToStyle = (text, profile) => ask(
+  `Edit the text below so it sounds like the author described in the style profile, keeping every fact and citation exact. Return:\n**Edited text** — the full edited version.\n**Changes** — short bullet list of what you changed and why, so the author can accept or reject each.\n\n--- STYLE PROFILE ---\n${profile.slice(0, 4000)}\n\n--- TEXT ---\n${text.slice(0, 20000)}`,
+);
+
+/** Research council (ASCollab-inspired): diverse personas propose,
+ *  critique each other, then a synthesis ranks. Grounded in papers. */
+export const councilPropose = (persona, topic, papers) => ask(
+  `You are ${persona.name}, ${persona.role}. Your research behaviour: ${persona.behaviour}\n`
+  + `Topic: "${topic}"\n\nPropose ONE research hypothesis worth testing, from your distinct angle. `
+  + 'Structure: **Hypothesis** (one sentence) · **Why it matters** · **How to test it** '
+  + '(design, population, outcome — feasible for a doctor in Egypt/Sudan) · **What would prove it wrong**. '
+  + 'Ground every factual claim in the papers below, cited (First author, Year); '
+  + 'where papers are silent, say "no direct evidence yet". Never invent a reference or number.\n\n'
+  + (papers.length
+    ? papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')
+    : '(No papers supplied — propose from the topic and mark evidence as absent.)'),
+);
+
+export const councilCritique = (persona, proposals) => ask(
+  `You are ${persona.name}, ${persona.role}. Peer-review these competing hypotheses `
+  + 'as a tough but fair reviewer. For each: one strength, one serious weakness '
+  + '(bias, feasibility, ethics, or already answered), and a score /10 for novelty '
+  + 'and /10 for testability. Do not favour your own style of idea.\n\n'
+  + proposals.map((p, i) => `--- Hypothesis ${i + 1} (${p.persona}) ---\n${p.text}`).join('\n\n'),
+);
+
+export const councilSynthesize = (topic, proposals, critiques) => ask(
+  `Topic: "${topic}"\n\nA research council proposed hypotheses and critiqued each other. `
+  + 'Synthesise: rank the hypotheses by novelty × testability × local importance, '
+  + 'name the winner and the strongest objection to it, suggest one combined or '
+  + 'refined hypothesis that answers the critiques, and end with the single next '
+  + 'step the human researcher should take this week. Hypotheses are proposals, '
+  + 'not findings — say so.\n\n'
+  + proposals.map((p, i) => `--- Hypothesis ${i + 1} (${p.persona}) ---\n${p.text}`).join('\n\n')
+  + '\n\n--- CRITIQUES ---\n' + critiques.join('\n\n'),
+);
+
+/** Journal club slide outline from a paper + appraisal. */
+export const journalClubOutline = (paper, appraisal) => ask(
+  'Build a journal club presentation outline from this paper'
+  + (appraisal ? ' and the presenter\'s appraisal' : '')
+  + '. Slides: Title · Why this paper · Question (PICO) · Methods · '
+  + 'Results (numbers exactly as given) · Critical appraisal · '
+  + 'Discussion questions (4) · Take-home. One line per slide as '
+  + '"Slide title | bullet | bullet". Never invent a number.\n\n'
+  + paperBlock(paper) + (appraisal ? `\n\n--- APPRAISAL ---\n${appraisal.slice(0, 6000)}` : ''),
+);
+
+/** Conference abstract within a word limit from own results. */
+export const conferenceAbstract = (text, wordLimit) => ask(
+  `Rewrite these study results as a conference abstract of at most ${wordLimit} words: `
+  + 'Background · Methods · Results · Conclusions. Keep every number exact; '
+  + 'add nothing not present.\n\n' + text.slice(0, 12000),
+);

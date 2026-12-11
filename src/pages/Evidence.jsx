@@ -1,0 +1,153 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Download, Scale } from 'lucide-react';
+import { Page, ErrorNote } from '../components/ui.jsx';
+import { FIVE_CHECKS, buildEvidenceRows, extractClaims } from '../lib/evidence.js';
+import { saveToDevice } from '../lib/saveFile.js';
+import { useStore } from '../lib/store.js';
+
+// F3 Claim-to-source table: the app proposes passages behind a quote
+// gate; only the researcher decides Supports / Contradicts /
+// Insufficient. Rejection binds the exact claim-passage pair.
+const STATUS_UI = {
+  suggested: ['Suggested evidence', 'bg-brand-50 text-brand-800'],
+  supports: ['✓ Supports', 'bg-green-100 text-green-800'],
+  contradicts: ['✗ Contradicts', 'bg-red-50 text-red-600'],
+  insufficient: ['◐ Insufficient', 'bg-amber-100 text-amber-800'],
+  rejected: ['Rejected pair', 'bg-slate-100 text-slate-500'],
+  'no-passage': ['No passage found', 'bg-amber-100 text-amber-800'],
+  'cannot-access': ['Cannot access', 'bg-slate-100 text-slate-600'],
+};
+
+export default function Evidence() {
+  const [draft, setDraft] = useState('');
+  const [extraSource, setExtraSource] = useState('');
+  const [library] = useStore('library', []);
+  const [decisions, setDecisions] = useStore('evidenceDecisions', {});
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+
+  const sources = useMemo(() => [
+    ...library.filter((p) => p.abstract).map((p) => ({
+      id: p.id,
+      label: `${p.authors?.[0]?.family || 'Unknown'} ${p.year || ''} — ${p.title}`,
+      text: p.abstract,
+    })),
+    ...(extraSource.trim().length >= 80
+      ? [{ id: 'pasted', label: 'Pasted full text', text: extraSource }] : []),
+  ], [library, extraSource]);
+
+  const build = () => {
+    const claims = extractClaims(draft);
+    if (!claims.length) {
+      setError('No factual claims detected — paste draft sentences with numbers, comparisons, or citations.');
+      return;
+    }
+    setError('');
+    setRows(buildEvidenceRows(claims, sources, decisions));
+  };
+
+  const decide = (row, status) => {
+    const next = {
+      ...decisions,
+      [row.id]: { status, note: row.note || '', decidedAt: new Date().toISOString() },
+    };
+    setDecisions(next);
+    setRows(rows.map((r) => (r.id === row.id ? { ...r, status } : r)));
+  };
+
+  const exportCsv = async () => {
+    const escape = (value) => `"${String(value || '').replace(/"/g, '""')}"`;
+    const csv = [
+      'row_id,claim,source,passage,offsets,status,note',
+      ...rows.map((row) => [
+        row.id, escape(row.claim), escape(row.sourceLabel), escape(row.passage),
+        row.start !== undefined ? `${row.start}-${row.end}` : '', row.status, escape(row.note),
+      ].join(',')),
+      `# exported ${new Date().toISOString()} · Easy Research Assistant · coverage: ${sources.length} readable sources`,
+    ].join('\n');
+    await saveToDevice(new Blob([csv], { type: 'text/csv' }), 'evidence-table.csv');
+  };
+
+  return (
+    <Page title="Claim → source" subtitle="Every claim beside its passage. You decide if it supports it">
+      <ErrorNote error={error} />
+      <section className="card space-y-3">
+        <textarea className="input min-h-[150px]" value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Paste your draft — factual sentences (numbers, comparisons, citations) become claims…" />
+        <textarea className="input min-h-[90px]" value={extraSource}
+          onChange={(e) => setExtraSource(e.target.value)}
+          placeholder="Optional: paste a source's full text (from PDF chat or Europe PMC) for deeper matching…" />
+        <p className="muted text-[13px] leading-relaxed">
+          Coverage: {sources.length} readable source(s) — library abstracts
+          {extraSource.trim().length >= 80 ? ' + pasted full text' : ''}.
+          Paywalled papers without uploaded text cannot be checked and will say so.
+          An exact quote proves provenance, not support — support is your judgement.
+          {' '}<Link to="/limits" className="font-bold text-brand-700">What this cannot see</Link>
+        </p>
+        <button className="btn-primary w-full" disabled={draft.trim().length < 60} onClick={build}>
+          <Scale size={18} /> Build claim-to-source table
+        </button>
+      </section>
+
+      {rows && (
+        <>
+          <div className="card flex flex-wrap items-center gap-1.5">
+            {Object.entries(STATUS_UI).map(([status, [label, classes]]) => {
+              const count = rows.filter((r) => r.status === status).length;
+              return count ? <span key={status} className={`chip ${classes}`}>{label}: {count}</span> : null;
+            })}
+            <button className="btn-soft ms-auto min-h-[38px] px-3 text-sm" onClick={exportCsv}>
+              <Download size={15} /> Export CSV
+            </button>
+          </div>
+          {rows.map((row) => (
+            <article key={row.id} className="card space-y-2.5">
+              <div>
+                <p className="eyebrow">Claim</p>
+                <p className="font-semibold leading-relaxed">{row.claim}</p>
+              </div>
+              {row.passage ? (
+                <div className="rounded-2xl bg-slate-50 p-3">
+                  <p className="eyebrow">{row.sourceLabel}</p>
+                  <p className="mt-1 leading-relaxed">
+                    <mark className="rounded bg-gold-300/60 px-0.5">{row.passage}</mark>
+                  </p>
+                  <p className="muted mt-1 text-[12px]">
+                    Verbatim from source text · characters {row.start}–{row.end} · quote gate passed
+                  </p>
+                </div>
+              ) : (
+                <p className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+                  {row.reason}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`chip ${STATUS_UI[row.status][1]}`}>{STATUS_UI[row.status][0]}</span>
+                {row.passage && (
+                  <>
+                    {[['supports', '✓ Supports'], ['contradicts', '✗ Contradicts'], ['insufficient', '◐ Insufficient'], ['rejected', 'Reject pair']].map(([status, label]) => (
+                      <button key={status} className="chip bg-slate-100 text-slate-700"
+                        onClick={() => decide(row, status)}>
+                        {label}
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+              {row.passage && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-bold text-brand-700">Five checks before you decide</summary>
+                  {FIVE_CHECKS.map(([name, question]) => (
+                    <p key={name} className="mt-1"><b>{name}:</b> {question}</p>
+                  ))}
+                </details>
+              )}
+            </article>
+          ))}
+        </>
+      )}
+    </Page>
+  );
+}

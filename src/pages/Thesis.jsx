@@ -1,0 +1,131 @@
+import { useMemo, useState } from 'react';
+import { Download, Plus, Trash2 } from 'lucide-react';
+import { Page, CopyButton } from '../components/ui.jsx';
+import { downloadDocx } from '../lib/docx.js';
+import { useStore, uid } from '../lib/store.js';
+
+// Thesis formatter: title page, abstract, contents, chapters,
+// references → one formatted Word document.
+const DEFAULT_CHAPTERS = [
+  'Chapter 1: Introduction', 'Chapter 2: Literature Review',
+  'Chapter 3: Materials and Methods', 'Chapter 4: Results',
+  'Chapter 5: Discussion', 'Chapter 6: Conclusion and Recommendations',
+];
+
+export default function Thesis() {
+  const [meta, setMeta] = useStore('thesisMeta', {
+    university: '', faculty: '', degree: 'MSc', title: '', author: '', supervisor: '', year: '2026',
+  });
+  const [abstract, setAbstract] = useStore('thesisAbstract', '');
+  const [chapters, setChapters] = useStore('thesisChapters',
+    DEFAULT_CHAPTERS.map((title) => ({ id: uid(), title, body: '' })));
+  const [references, setReferences] = useStore('thesisReferences', '');
+  const [preview, setPreview] = useState(false);
+
+  const documentText = useMemo(() => {
+    const parts = [
+      `# ${meta.university || '[University]'}`,
+      `## ${meta.faculty || '[Faculty]'}`,
+      '',
+      `# ${meta.title || '[Thesis title]'}`,
+      '',
+      `A thesis submitted in partial fulfilment of the requirements for the degree of ${meta.degree}`,
+      '',
+      `By: ${meta.author || '[Author name]'}`,
+      `Supervisor: ${meta.supervisor || '[Supervisor name]'}`,
+      '',
+      meta.year,
+      '[pagebreak]',
+      '# Abstract',
+      abstract || '[Abstract]',
+      '[pagebreak]',
+      '# Table of Contents',
+      ...chapters.map((c) => `- ${c.title}`),
+      '- References',
+    ];
+    for (const chapter of chapters) {
+      parts.push('[pagebreak]', `# ${chapter.title}`, chapter.body || '[Chapter text]');
+    }
+    parts.push('[pagebreak]', '# References', references || '[Reference list]');
+    return parts.join('\n');
+  }, [meta, abstract, chapters, references]);
+
+  const field = (label, key) => (
+    <label className="block">
+      <span className="muted text-[12px] font-bold">{label}</span>
+      <input className="input mt-0.5" value={meta[key]}
+        onChange={(e) => setMeta({ ...meta, [key]: e.target.value })} />
+    </label>
+  );
+
+  return (
+    <Page title="Thesis formatter" subtitle="Title page to references, out as Word">
+      <section className="card grid grid-cols-2 gap-3">
+        {field('University', 'university')}
+        {field('Faculty / institute', 'faculty')}
+        {field('Degree (MSc, MD, PhD…)', 'degree')}
+        {field('Year', 'year')}
+        <div className="col-span-2">{field('Thesis title', 'title')}</div>
+        {field('Author', 'author')}
+        {field('Supervisor', 'supervisor')}
+      </section>
+      <section className="card space-y-3">
+        <label className="block">
+          <span className="text-sm font-bold">Abstract</span>
+          <textarea className="input mt-1 min-h-[110px]" value={abstract}
+            onChange={(e) => setAbstract(e.target.value)}
+            placeholder="Background, objectives, methods, results, conclusion…" />
+        </label>
+        {chapters.map((chapter) => (
+          <div key={chapter.id} className="rounded-2xl bg-slate-50 p-3">
+            <div className="flex gap-2">
+              <input className="input flex-1 font-bold" value={chapter.title}
+                onChange={(e) => setChapters(chapters.map((c) => (c.id === chapter.id ? { ...c, title: e.target.value } : c)))} />
+              <button className="btn-ghost px-2 text-red-500" aria-label="Remove chapter"
+                onClick={() => setChapters(chapters.filter((c) => c.id !== chapter.id))}><Trash2 size={17} /></button>
+            </div>
+            <textarea
+              className="input mt-2 min-h-[120px]" value={chapter.body}
+              placeholder="Paste the chapter text. Use ## for subheadings, - for bullets, **bold**."
+              onChange={(e) => setChapters(chapters.map((c) => (c.id === chapter.id ? { ...c, body: e.target.value } : c)))}
+            />
+            <p className="muted mt-1 text-[12px] font-semibold">
+              {chapter.body.trim() ? `${chapter.body.trim().split(/\s+/).length.toLocaleString()} words` : 'Empty'}
+            </p>
+          </div>
+        ))}
+        <button className="btn-soft w-full"
+          onClick={() => setChapters([...chapters, { id: uid(), title: `Chapter ${chapters.length + 1}: `, body: '' }])}>
+          <Plus size={17} /> Add chapter
+        </button>
+        <label className="block">
+          <span className="text-sm font-bold">References</span>
+          <textarea className="input mt-1 min-h-[110px]" value={references}
+            onChange={(e) => setReferences(e.target.value)}
+            placeholder="One reference per line, in your university's style (build them in Citation studio)" />
+        </label>
+      </section>
+      <section className="card space-y-2">
+        <button className="btn-primary w-full"
+          onClick={() => downloadDocx(documentText, 'thesis', meta.title || 'Thesis')}>
+          <Download size={18} /> Download thesis as Word (.docx)
+        </button>
+        <div className="flex gap-2">
+          <CopyButton text={documentText} label="Copy full text" />
+          <button className="btn-soft min-h-[38px] px-3 text-sm" onClick={() => setPreview(!preview)}>
+            {preview ? 'Hide' : 'Show'} structure preview
+          </button>
+        </div>
+        {preview && (
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-2xl bg-slate-50 p-3 text-[13px]">
+            {documentText.slice(0, 4000)}
+          </pre>
+        )}
+        <p className="muted text-[13px] leading-relaxed">
+          Formatting: A4, justified text, styled headings, contents page. Check your
+          university's exact requirements (margins, font, reference style) before printing.
+        </p>
+      </section>
+    </Page>
+  );
+}

@@ -1,0 +1,282 @@
+// Data quality audit, cleaning operations, and a rule-based
+// suggested analysis plan. Pure functions over a dataset.
+import { describe } from './stats.js';
+
+const isEmpty = (v) => v === null || v === undefined || v === ''
+  || (Array.isArray(v) && !v.length);
+
+/** Full quality audit: missingness, duplicates, outliers, ranges,
+ *  straight-lining, constant columns, type violations. */
+export function auditData(fields, records) {
+  const issues = [];
+  const n = records.length;
+
+  for (const field of fields) {
+    const values = records.map((r) => r.values[field.name]);
+    const missing = values.filter(isEmpty).length;
+    if (missing) {
+      issues.push({
+        severity: missing / Math.max(1, n) > 0.2 ? 'high' : 'medium',
+        field: field.name,
+        message: `${field.label}: ${missing} missing (${Math.round((missing / Math.max(1, n)) * 100)}%)`,
+      });
+    }
+    const present = values.filter((v) => !isEmpty(v));
+    if (present.length && new Set(present.map(String)).size === 1) {
+      issues.push({ severity: 'medium', field: field.name, message: `${field.label}: constant value "${present[0]}" — carries no information` });
+    }
+    if (field.type === 'number' || field.type === 'scale') {
+      const nums = present.map(Number).filter((v) => !Number.isNaN(v));
+      const nonNumeric = present.length - nums.length;
+      if (nonNumeric) {
+        issues.push({ severity: 'high', field: field.name, message: `${field.label}: ${nonNumeric} non-numeric values in a number field` });
+      }
+      if (nums.length >= 8) {
+        const d = describe(nums);
+        const lo = d.q1 - 1.5 * d.iqr;
+        const hi = d.q3 + 1.5 * d.iqr;
+        const outliers = nums.filter((v) => v < lo || v > hi);
+        if (outliers.length) {
+          issues.push({
+            severity: 'medium', field: field.name,
+            message: `${field.label}: ${outliers.length} outlier${outliers.length === 1 ? '' : 's'} beyond 1.5×IQR (${outliers.slice(0, 5).join(', ')}${outliers.length > 5 ? '…' : ''})`,
+          });
+        }
+      }
+      if (field.min !== '' && field.min != null) {
+        const below = nums.filter((v) => v < Number(field.min)).length;
+        if (below) issues.push({ severity: 'high', field: field.name, message: `${field.label}: ${below} values below the allowed minimum ${field.min}` });
+      }
+      if (field.max !== '' && field.max != null) {
+        const above = nums.filter((v) => v > Number(field.max)).length;
+        if (above) issues.push({ severity: 'high', field: field.name, message: `${field.label}: ${above} values above the allowed maximum ${field.max}` });
+      }
+    }
+    if ((field.type === 'choice') && field.options?.length) {
+      const invalid = present.filter((v) => !field.options.includes(String(v)));
+      if (invalid.length) {
+        issues.push({
+          severity: 'high', field: field.name,
+          message: `${field.label}: ${invalid.length} values outside the option list (${[...new Set(invalid.map(String))].slice(0, 4).join(', ')})`,
+        });
+      }
+    }
+  }
+
+  // Exact duplicate records
+  const seen = new Map();
+  let duplicates = 0;
+  for (const record of records) {
+    const key = fields.map((f) => String(record.values[f.name] ?? '')).join('|');
+    if (seen.has(key)) duplicates += 1;
+    seen.set(key, true);
+  }
+  if (duplicates) {
+    issues.push({ severity: 'high', field: null, message: `${duplicates} exact duplicate record${duplicates === 1 ? '' : 's'}` });
+  }
+
+  // Duplicate IDs on the first field when it looks like an identifier
+  const idField = fields.find((f) => /id|code|number/i.test(f.name));
+  if (idField) {
+    const ids = records.map((r) => String(r.values[idField.name] ?? '')).filter(Boolean);
+    const dupIds = ids.length - new Set(ids).size;
+    if (dupIds) {
+      issues.push({ severity: 'high', field: idField.name, message: `${idField.label}: ${dupIds} duplicated identifier${dupIds === 1 ? '' : 's'}` });
+    }
+  }
+
+  // Straight-lining across scale items
+  const scaleFields = fields.filter((f) => f.type === 'scale');
+  if (scaleFields.length >= 4) {
+    const straight = records.filter((r) => {
+      const vals = scaleFields.map((f) => r.values[f.name]).filter((v) => !isEmpty(v));
+      return vals.length >= 4 && new Set(vals.map(String)).size === 1;
+    }).length;
+    if (straight) {
+      issues.push({ severity: 'medium', field: null, message: `${straight} record${straight === 1 ? '' : 's'} straight-line all scale items (same answer throughout)` });
+    }
+  }
+
+  const score = Math.max(0, 100
+    - issues.filter((i) => i.severity === 'high').length * 12
+    - issues.filter((i) => i.severity === 'medium').length * 5);
+  return { issues, score, records: n };
+}
+
+/** Cleaning operations — each returns {records, log}. */
+export const CLEAN_OPS = [
+  { id: 'dedupe', name: 'Remove exact duplicate records' },
+  { id: 'trim', name: 'Trim spaces & normalise text case in choices' },
+  { id: 'impute-median', name: 'Impute missing numbers with the median' },
+  { id: 'impute-mode', name: 'Impute missing choices with the mode' },
+  { id: 'winsorize', name: 'Winsorise outliers to 1.5×IQR fences' },
+  { id: 'drop-outliers', name: 'Drop records with numeric outliers' },
+  { id: 'drop-missing', name: 'Drop records missing any required field' },
+];
+
+export function cleanData(fields, records, opId) {
+  const log = [];
+  let out = records.map((r) => ({ ...r, values: { ...r.values } }));
+
+  if (opId === 'dedupe') {
+    const seen = new Set();
+    out = out.filter((r) => {
+      const key = fields.map((f) => String(r.values[f.name] ?? '')).join('|');
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    log.push(`Removed ${records.length - out.length} duplicate records`);
+  }
+
+  if (opId === 'trim') {
+    let changed = 0;
+    for (const record of out) {
+      for (const field of fields) {
+        const value = record.values[field.name];
+        if (typeof value !== 'string') continue;
+        let next = value.trim().replace(/\s+/g, ' ');
+        if (field.type === 'choice' && field.options?.length) {
+          const match = field.options.find((o) => o.toLowerCase() === next.toLowerCase());
+          if (match) next = match;
+        }
+        if (next !== value) { record.values[field.name] = next || null; changed += 1; }
+      }
+    }
+    log.push(`Normalised ${changed} text values`);
+  }
+
+  if (opId === 'impute-median' || opId === 'impute-mode') {
+    let filled = 0;
+    for (const field of fields) {
+      const present = out.map((r) => r.values[field.name]).filter((v) => !isEmpty(v));
+      if (!present.length) continue;
+      let fill;
+      if (opId === 'impute-median') {
+        if (field.type !== 'number' && field.type !== 'scale') continue;
+        fill = describe(present.map(Number)).median;
+      } else {
+        if (field.type === 'number' || field.type === 'scale') continue;
+        const counts = new Map();
+        present.forEach((v) => counts.set(String(v), (counts.get(String(v)) || 0) + 1));
+        fill = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      }
+      for (const record of out) {
+        if (isEmpty(record.values[field.name])) { record.values[field.name] = fill; filled += 1; }
+      }
+    }
+    log.push(`Imputed ${filled} missing values (${opId === 'impute-median' ? 'median' : 'mode'}) — report this in your methods`);
+  }
+
+  if (opId === 'winsorize' || opId === 'drop-outliers') {
+    const fences = new Map();
+    for (const field of fields) {
+      if (field.type !== 'number' && field.type !== 'scale') continue;
+      const nums = out.map((r) => Number(r.values[field.name])).filter((v) => !Number.isNaN(v));
+      if (nums.length < 8) continue;
+      const d = describe(nums);
+      fences.set(field.name, [d.q1 - 1.5 * d.iqr, d.q3 + 1.5 * d.iqr]);
+    }
+    if (opId === 'winsorize') {
+      let changed = 0;
+      for (const record of out) {
+        for (const [name, [lo, hi]] of fences) {
+          const value = Number(record.values[name]);
+          if (Number.isNaN(value)) continue;
+          const next = Math.min(hi, Math.max(lo, value));
+          if (next !== value) { record.values[name] = next; changed += 1; }
+        }
+      }
+      log.push(`Winsorised ${changed} outlying values`);
+    } else {
+      const before = out.length;
+      out = out.filter((record) => [...fences.entries()].every(([name, [lo, hi]]) => {
+        const value = Number(record.values[name]);
+        return Number.isNaN(value) || (value >= lo && value <= hi);
+      }));
+      log.push(`Dropped ${before - out.length} records with outliers`);
+    }
+  }
+
+  if (opId === 'drop-missing') {
+    const required = fields.filter((f) => f.required);
+    const before = out.length;
+    out = out.filter((r) => required.every((f) => !isEmpty(r.values[f.name])));
+    log.push(`Dropped ${before - out.length} records missing required fields`);
+  }
+
+  return { records: out, log };
+}
+
+/**
+ * Rule-based suggested analysis plan from variable types, with
+ * normality checks choosing parametric vs non-parametric routes.
+ */
+export function suggestPlan(fields, records) {
+  const numeric = fields.filter((f) => f.type === 'number' || f.type === 'scale');
+  const categorical = fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type));
+  const binary = categorical.filter((f) => {
+    const values = new Set(records.map((r) => String(r.values[f.name] ?? '')).filter(Boolean));
+    return values.size === 2;
+  });
+  const plan = [];
+
+  plan.push({
+    step: 'Describe the sample',
+    detail: `Table 1: ${numeric.map((f) => f.label).join(', ') || 'numeric variables'} as mean ± SD or median (IQR) after normality checks; ${categorical.map((f) => f.label).join(', ') || 'categorical variables'} as n (%). Report missingness per variable.`,
+  });
+
+  for (const outcome of numeric.slice(0, 3)) {
+    const d = describe(records.map((r) => r.values[outcome.name]));
+    for (const group of categorical.slice(0, 2)) {
+      const levels = new Set(records.map((r) => String(r.values[group.name] ?? '')).filter(Boolean));
+      const normal = d?.normality.normal;
+      plan.push({
+        step: `${outcome.label} by ${group.label}`,
+        detail: levels.size === 2
+          ? (normal
+            ? `${outcome.label} looks approximately normal (Jarque–Bera p = ${d.normality.p.toFixed(3)}): Welch's t-test, report mean difference with 95% CI and Cohen's d.`
+            : `${outcome.label} departs from normality (Jarque–Bera p = ${d?.normality.p.toFixed(3)}): Mann–Whitney U, report medians and rank-biserial correlation.`)
+          : (normal
+            ? `One-way ANOVA across ${levels.size} groups with η²; post-hoc pairwise tests with multiplicity correction.`
+            : `Kruskal–Wallis across ${levels.size} groups; Dunn-style pairwise follow-up.`),
+      });
+    }
+  }
+
+  for (let i = 0; i < categorical.length; i += 1) {
+    for (let j = i + 1; j < categorical.length; j += 1) {
+      plan.push({
+        step: `${categorical[i].label} × ${categorical[j].label}`,
+        detail: 'Chi-square test of independence (Fisher exact if any expected count < 5); report Cramér\'s V, and odds/risk ratios for 2×2 tables.',
+      });
+    }
+  }
+
+  if (numeric.length >= 2) {
+    plan.push({
+      step: 'Correlations',
+      detail: `Pearson r where both variables are approximately normal, Spearman rho otherwise — ${numeric.slice(0, 4).map((f) => f.label).join(' × ')}. Report r with 95% CI, not p alone.`,
+    });
+  }
+
+  if (binary.length && numeric.length) {
+    plan.push({
+      step: `Model ${binary[0].label}`,
+      detail: `Logistic regression with ${numeric.slice(0, 4).map((f) => f.label).join(', ')} as predictors; report adjusted odds ratios with 95% CIs, check events-per-variable ≥ 10.`,
+    });
+  }
+  if (numeric.length >= 2) {
+    plan.push({
+      step: `Model ${numeric[0].label}`,
+      detail: `Multiple linear regression on ${numeric.slice(1, 5).map((f) => f.label).join(', ')}; report adjusted coefficients, R², and residual checks.`,
+    });
+  }
+
+  plan.push({
+    step: 'Sensitivity & reporting',
+    detail: 'Repeat key analyses after cleaning decisions (outliers, imputation) to show robustness. Report effect sizes with 95% CIs everywhere; state the significance level and any multiplicity correction before looking at p-values.',
+  });
+
+  return plan;
+}
