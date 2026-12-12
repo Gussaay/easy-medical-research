@@ -52,4 +52,9 @@ else {
   const up = await call('PATCH', `${ID}?updateMask=signIn.email.enabled,signIn.email.passwordRequired`, { signIn: { email: { enabled: true, passwordRequired: true } } })
   console.log('Sign-in: email/password', up.ok ? 'switched on' : `not switched on: ${up.status} ${up.msg}`)
 }
+
+// 4. Is there an owner (super user) yet? The app needs sign-in now, and the
+// admin page is run by the owner. Only says yes or no: this log is public.
+const owner = await call('GET', `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/config/owner`)
+console.log('Owner:', owner.ok ? 'set' : owner.status === 404 ? 'not set yet. Sign in to the app and press "Make me the owner" in Settings.' : `could not check: ${owner.status} ${owner.msg}`)
 if (failed) process.exit(1)

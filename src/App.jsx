@@ -1,9 +1,9 @@
 import { Suspense, lazy, useEffect } from 'react';
 import DocButton from './components/DocButton.jsx';
-import { useStore } from './lib/store.js';
+import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { BookMarked, FolderKanban, LayoutGrid, PenLine, ScanSearch } from 'lucide-react';
+import { BookMarked, FolderKanban, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
@@ -43,6 +43,40 @@ const Tools = lazy(() => import('./pages/Tools.jsx'));
 const Ask = lazy(() => import('./pages/Ask.jsx'));
 const SignIn = lazy(() => import('./pages/SignIn.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
+
+// Until Firebase says who is here, the app does not know whether to show the
+// sign-in page; an account kept on the device from last time lets them straight in.
+setStore('cloud', { ...getStore('cloud', {}), authChecked: false });
+
+const Splash = () => <div className="grid min-h-[60vh] place-items-center"><Logo size={56} animate /></div>;
+
+function Paused() {
+  const [settings] = useStore('settings', {});
+  const [account] = useStore('account', null);
+  const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
+  return (
+    <main className="pt-safe mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+      <PauseCircle size={48} className="text-amber-600" aria-hidden="true" />
+      <h1 className="text-[22px] font-bold">{L('This account is paused', 'هذا الحساب موقوف')}</h1>
+      <p className="muted text-[15px] leading-6">
+        {L('An administrator has paused it. Contact the person who runs the app to switch it back on.', 'أوقفه أحد المديرين. تواصل مع المسؤول عن التطبيق لإعادة تفعيله.')}
+      </p>
+      <p className="muted text-sm" dir="ltr">{account?.email}</p>
+      <button type="button" className="btn-soft justify-center" onClick={() => import('./lib/cloud.js').then((m) => m.signOutHere())}>
+        <LogOut size={17} aria-hidden="true" /> {L('Sign out', 'خروج')}
+      </button>
+    </main>
+  );
+}
+
+/** No page of the app opens without an account: the sign-in page stands in for all of them. */
+function AuthGate({ children }) {
+  const [account] = useStore('account', null);
+  const [cloud] = useStore('cloud', {});
+  if (account?.uid) return account.status === 'blocked' ? <Paused /> : children;
+  if (!cloud.authChecked) return <Splash />;
+  return <SignIn />;
+}
 
 const ITEMS = [
   { to: '/', icon: FolderKanban, label: 'Projects', ar: 'المشاريع', end: true },
@@ -118,7 +152,7 @@ function useLanguage() {
 export default function App() {
   useTheme();
   useLanguage();
-  // Someone who signed in before gets their account back; everyone else never loads Firebase.
+  // Firebase starts on every launch: the app needs to know who is signed in.
   useEffect(() => { import('./lib/cloud.js').then((m) => m.resumeCloud()); }, []);
   // A full review that was running when the app closed carries on.
   useEffect(() => {
@@ -129,7 +163,8 @@ export default function App() {
   }, []);
   return (
     <HashRouter>
-      <Suspense fallback={<div className="grid min-h-[60vh] place-items-center"><Logo size={56} animate /></div>}>
+      <Suspense fallback={<Splash />}>
+      <AuthGate>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/literature" element={<Literature />} />
@@ -174,9 +209,10 @@ export default function App() {
         <Route path="/path/:id" element={<PathRedirect />} />
         <Route path="*" element={<Home />} />
       </Routes>
-      </Suspense>
       <DocButton />
       <BottomNav />
+      </AuthGate>
+      </Suspense>
     </HashRouter>
   );
 }

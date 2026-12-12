@@ -63,6 +63,15 @@ test('super users can make admins and edit config', async () => {
   await assertSucceeds(getDoc(doc(as('u1'), 'config/permissions')));
 });
 
+test('only a super user sets one person\'s own permissions', async () => {
+  await assertFails(updateDoc(doc(as('u2'), 'users/u2'), { permissions: { supervise: true } }));
+  await assertFails(updateDoc(doc(as('admin1', 'a@x.org'), 'users/u2'), { permissions: { supervise: true } }));
+  await assertFails(updateDoc(doc(as('super1', 's@x.org'), 'users/u2'), { permissions: { viewAdmin: true } }));
+  await assertSucceeds(updateDoc(doc(as('super1', 's@x.org'), 'users/u2'), { permissions: { supervise: true, useAi: false } }));
+  await assertSucceeds(updateDoc(doc(as('u2'), 'users/u2'), { platform: 'android', appVersion: '1.0.4 (12)' }));
+  await assertFails(setDoc(doc(as('u3'), 'users/u3'), profile({ email: 'u3@x.org', permissions: { useAi: true } })));
+});
+
 test('keys and data are private to their owner', async () => {
   await assertFails(getDoc(doc(as('admin1', 'a@x.org'), 'users/u2/private/keys')));
   await assertFails(getDoc(doc(as('super1', 's@x.org'), 'users/u2/private/keys')));
