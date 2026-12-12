@@ -1,0 +1,124 @@
+// The enhance flow, worked out from what is saved: how far the one-time
+// analysis of the research has gone (references, every section's review,
+// originality), which chapters are ready to open, how far each of the five
+// stages is, and the reference checks kept with the paper so they travel
+// with the account. Pure functions, tested.
+import { STAGES } from './pathways.js';
+
+/** Units of the full review that are read by the AI (not left out on purpose). */
+const readUnits = (units = []) => units.filter((u) => u.state !== 'skipped');
+/** A unit counts as finished once read, or once the AI gave up on it for good. */
+const unitFinished = (u, rounds = 3) => u.state === 'done' || (u.state === 'failed' && (u.rounds || 0) >= rounds);
+
+/**
+ * The analysis as one counter. Each reference, each section of the review
+ * and the originality check are one check each.
+ * { done, total, pct, finished, parts: [{ id, done, total }], needsKey }
+ */
+export function analysisCounts({ refsTotal = 0, refsDone = 0, units = [], hasKey = true, originality = 'waiting' } = {}) {
+  const read = hasKey ? readUnits(units) : [];
+  const parts = [
+    { id: 'references', done: Math.min(refsDone, refsTotal), total: refsTotal },
+    { id: 'sections', done: read.filter((u) => unitFinished(u)).length, total: read.length },
+    { id: 'originality', done: originality === 'done' ? 1 : 0, total: 1 },
+  ].filter((p) => p.total > 0);
+  const total = parts.reduce((n, p) => n + p.total, 0);
+  const done = parts.reduce((n, p) => n + p.done, 0);
+  return {
+    done, total,
+    pct: total ? Math.round((done / total) * 100) : 0,
+    finished: total > 0 && done >= total,
+    parts,
+    needsKey: !hasKey,
+  };
+}
+
+/**
+ * Whether a chapter can be opened: its review is finished. The reference
+ * list opens once every reference is checked; parts the review leaves out
+ * (contents, appendices) open at once. Without an AI key the review cannot
+ * run, so chapters open with the app's own checks.
+ */
+export function chapterReady(units = [], { refsChecked = false, hasKey = true, kind = '' } = {}) {
+  if (kind === 'references') return refsChecked;
+  if (!hasKey) return true;
+  const read = readUnits(units);
+  if (!read.length) return true;
+  return read.every((u) => unitFinished(u));
+}
+
+/** How far the enhancing is: the analysis, then each suggestion dealt with (put in or set aside). */
+export function enhanceProgress(counts, items = []) {
+  const handled = items.filter((i) => i.status && i.status !== 'open').length;
+  const total = (counts?.total || 0) + items.length;
+  if (!total) return 0;
+  return Math.min(100, Math.round((((counts?.done || 0) + handled) / total) * 100));
+}
+
+/**
+ * The five stages with how far each one is.
+ * route and log come from the project's guide. research, when given, is the
+ * enhance progress (0-100) and stands for the writing-the-research stage
+ * until its steps are marked done.
+ * [{ ...stage, steps, done, pct, state }] where state is
+ * 'done', 'now', 'next' (on the route, not reached), or 'before' (the route starts after it).
+ */
+export function stageProgress(route = [], log = [], { research = null } = {}) {
+  const seen = new Set((log || []).map((l) => l.step));
+  const first = route.findIndex((s) => !seen.has(s.id));
+  const nowStage = first === -1 ? null : route[first].stage;
+  const firstStageN = route.length ? Math.min(...route.map((s) => STAGES.find((x) => x.id === s.stage)?.n || 9)) : 9;
+  return STAGES.map((stage) => {
+    const steps = route.filter((s) => s.stage === stage.id);
+    if (!steps.length) {
+      return { ...stage, steps: [], done: 0, pct: null, state: stage.n < firstStageN ? 'before' : 'next' };
+    }
+    const done = steps.filter((s) => seen.has(s.id)).length;
+    let pct = Math.round((done / steps.length) * 100);
+    if (stage.id === 'research' && research != null && done < steps.length) pct = Math.max(pct, Math.min(99, research));
+    const state = done === steps.length ? 'done' : stage.id === nowStage ? 'now' : 'next';
+    return { ...stage, steps, done, pct: state === 'done' ? 100 : pct, state };
+  });
+}
+
+/** One reference check, kept small enough to save with the paper. */
+export function keepCheck(r) {
+  if (!r) return null;
+  return {
+    state: r.state,
+    record: r.record ? {
+      title: r.record.title, authors: (r.record.authors || []).slice(0, 7), journal: r.record.journal, year: r.record.year,
+      volume: r.record.volume, issue: r.record.issue, pages: r.record.pages, doi: r.record.doi, titleMatched: Boolean(r.record.titleMatched), index: r.record.index || '',
+    } : null,
+    fields: (r.fields || []).filter((f) => f.result !== 'match'),
+    index: r.index || '', searched: r.searched || [], unanswered: r.unanswered || [], v: r.v || 1,
+    ...(r.source ? { source: r.source } : {}), ...(r.link ? { link: r.link } : {}), ...(r.archivedYear ? { archivedYear: r.archivedYear } : {}),
+    ...(r.note ? { note: r.note } : {}), ...(r.confirmedBy ? { confirmedBy: r.confirmedBy } : {}),
+  };
+}
+
+const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * The background check's results lined up with the paper's own reference
+ * list, by number, else by the start of the reference. A reference with no
+ * result gets null, so the list stays in step.
+ */
+export function checksFromJob(references = [], results = []) {
+  const got = (results || []).filter(Boolean);
+  if (!references.length || !got.length) return null;
+  const out = references.map((ref, i) => {
+    const byNumber = ref.number != null ? got.find((r) => r.number === ref.number) : null;
+    const start = squash(ref.raw).slice(0, 60);
+    const byText = byNumber || got.find((r) => start && squash(r.raw).startsWith(start));
+    const same = results.length === references.length && results[i] && results[i].number == null ? results[i] : null;
+    const hit = byText || same;
+    return hit ? keepCheck(hit) : null;
+  });
+  return out.some(Boolean) ? out : null;
+}
+
+/** How many of the paper's references have a usable check. */
+export function checkedCount(checks = []) {
+  return (checks || []).filter((c) => c?.state && c.state !== 'could-not-check').length;
+}

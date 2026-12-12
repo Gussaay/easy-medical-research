@@ -26,6 +26,8 @@ export function isHeading(line) {
  * a line. PDF text comes one printed line a line, so lines are joined until a
  * sentence ends, a heading or a numbered item starts.
  */
+const KEYWORDS_LINE = /^key\s?words?\s*[:：]/i;
+
 export function toParagraphs(text, { lines = false } = {}) {
   const raw = String(text || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim());
   if (lines) return raw.filter(Boolean);
@@ -38,8 +40,9 @@ export function toParagraphs(text, { lines = false } = {}) {
     if (isTableRow(line)) { if (cur) out.push(cur); out.push(line); cur = ''; curHeading = false; return; }
     const next = raw[i + 1] || '';
     const heading = isHeading(line) && !/:\s+\S/.test(line) && !/^[a-z]/.test(next)
-      && (!cur || SENTENCE_END.test(cur) || curHeading);
-    const starts = heading || LIST_START.test(line) || curHeading || !cur || SENTENCE_END.test(cur);
+      && (!cur || SENTENCE_END.test(cur) || curHeading || KEYWORDS_LINE.test(cur));
+    // A keywords line ends without a full stop, but it ends its paragraph.
+    const starts = heading || LIST_START.test(line) || curHeading || !cur || SENTENCE_END.test(cur) || KEYWORDS_LINE.test(cur);
     if (starts) {
       if (cur) out.push(cur);
       cur = line;

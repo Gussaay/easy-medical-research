@@ -105,12 +105,14 @@ export function outline(doc) {
     // "Results" right under "Chapter Four: Results" is the same chapter, not a new one.
     if (level === 1 && topNow?.kind && topNow.kind !== 'abstract' && sectionKind(text) === topNow.kind && !CHAPTER.test(text)) level = 2;
     // Background, Methods, Results … inside a structured abstract are its parts, not new chapters.
-    if (level === 1 && topNow?.kind === 'abstract' && ABSTRACT_PART.test(text)) {
+    // Once the abstract has its keywords, or was written as one block with its parts inline, it is over.
+    if (level === 1 && topNow?.kind === 'abstract' && !topNow.closed && ABSTRACT_PART.test(text)) {
       const part = text.toLowerCase().replace(/[:\s]+$/, '');
       if (!topNow.parts) topNow.parts = new Set();
       if (!topNow.parts.has(part)) { topNow.parts.add(part); level = 2; }
     }
     if (!level) {
+      if (stack[0]?.kind === 'abstract' && (/^key\s?words?\s*[:：]/i.test(text) || (!stack[0].parts && text.split(/\s+/).length > 60))) stack[0].closed = true;
       if (!node) { node = lone('start', '', 1); top.push(node); stack.length = 0; stack.push(node); }
       node.ids.push(p.id);
       return;
@@ -128,7 +130,7 @@ export function outline(doc) {
     stack.push(fresh);
     node = fresh;
   });
-  const clean = (n) => { delete n.parts; n.children.forEach(clean); };
+  const clean = (n) => { delete n.parts; delete n.closed; n.children.forEach(clean); };
   top.forEach(clean);
   return top;
 }

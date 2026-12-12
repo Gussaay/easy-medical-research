@@ -144,3 +144,26 @@ test('limits and busy services are retried; a wrong key is not', () => {
   assert.equal(canRetry(new Error('Gemini rejected the key. Check it in Settings')), false);
   assert.deepEqual([1, 2, 3, 9].map(waitFor), [15, 30, 45, 180]);
 });
+
+test('an abstract written as one block ends at its keywords, so Introduction and Methods are chapters', () => {
+  const lines = [
+    'Growth of infants in orphanages',
+    'Abstract',
+    'Background: Failure to thrive is common. Methods: A cross-sectional study of 120 infants. Results: The prevalence was 34.5%. Conclusion: It is high.',
+    'Keywords: failure to thrive; infants',
+    'Introduction',
+    'Failure to thrive is a major public health problem in low-income countries and in institutions.',
+    'Methods',
+    'This was a cross-sectional study conducted at the orphanage in 2023.',
+    'Results',
+    'A total of 120 infants were studied.',
+  ];
+  const tree = outline(newDoc(lines.join('\n'), { lines: true }));
+  assert.deepEqual(tree.map((n) => n.kind).filter(Boolean), ['abstract', 'introduction', 'methods', 'results']);
+});
+
+test('a keywords line with no full stop still ends its paragraph, so the next heading stands', () => {
+  const text = ['Abstract', 'Background: Growth is poor. Methods: A survey. Results: It was 34%. Conclusion: It is high.', 'Keywords: growth; infants', 'Introduction', 'Failure to thrive is a major problem.', 'Methods', 'This was a survey.'].join('\n');
+  const tree = outline(newDoc(text));
+  assert.deepEqual(tree.map((n) => n.kind).filter(Boolean), ['abstract', 'introduction', 'methods']);
+});
