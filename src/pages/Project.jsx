@@ -11,6 +11,8 @@ import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { STEP_PANEL, openPanel, toolsOutside } from '../lib/panels.js';
 import ProjectAssistant from '../components/ProjectAssistant.jsx';
+import { track, trackStep } from '../lib/analytics.js';
+import UsageMeter from '../components/UsageMeter.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
 import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
 
@@ -101,9 +103,19 @@ export default function Project() {
     if (!step) return;
     if (step.mustVerify && (kind === 'skip' || !refsChecked)) return;
     save({ index: index + 1, log: [...state.log, { step: step.id, kind }] });
-   
+    const where = { pathway: path.id, start: state.start, total: route.length };
+    trackStep(kind === 'skip' ? 'step_skipped' : 'step_done', { ...where, step: step.id, index });
+    const nextStep = route[positionIn(route, [...state.log, { step: step.id, kind }])];
+    if (nextStep) trackStep('step_reached', { ...where, step: nextStep.id, index: route.indexOf(nextStep) });
+    else track('route_finished', { pathway: path.id, start: state.start, steps: route.length });
   };
-  const restart = () => { save({ ...EMPTY_GUIDE }); };
+  const choose = (startId) => {
+    save({ start: startId, index: 0, log: [], help: [] });
+    const first = routeFor(path, startId);
+    track('route_chosen', { pathway: path.id, start: startId, steps: first.length });
+    if (first[0]) trackStep('step_reached', { pathway: path.id, start: startId, step: first[0].id, index: 0, total: first.length });
+  };
+  const restart = () => { save({ ...EMPTY_GUIDE }); track('route_restarted', { pathway: path.id, start: state.start || '' }); };
   const open = (to) => {
     setActiveProject(id);
     // Verify references opens over the project as a pop-up, with the paper's reference list in it.
@@ -156,7 +168,7 @@ export default function Project() {
         <div className="border-t border-line pt-2 text-[12px] leading-5">
           <span className="muted">{L(`Route: ${start.en.toLowerCase()}, ${route.length} steps.`, `المسار: ${start.ar}، ${route.length} خطوات.`)} </span>
           {path.starts.filter((s) => s.id !== start.id && !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
-            <button key={s.id} type="button" onClick={() => save({ start: s.id, index: 0, log: [], help: [] })} className="mod-ink me-2 font-semibold underline">
+            <button key={s.id} type="button" onClick={() => choose(s.id)} className="mod-ink me-2 font-semibold underline">
               {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
             </button>
           ))}
@@ -202,7 +214,7 @@ export default function Project() {
               {!needsUpload(project) && (
                 <div className="flex flex-wrap gap-2">
                   {path.starts.filter((s) => !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
-                    <button key={s.id} onClick={() => save({ start: s.id, index: 0, log: [], help: [] })} className="mod-soft min-h-[44px] rounded-full px-4 text-[15px] font-medium">
+                    <button key={s.id} onClick={() => choose(s.id)} className="mod-soft min-h-[44px] rounded-full px-4 text-[15px] font-medium">
                       {L(s.en, s.ar)}
                     </button>
                   ))}
@@ -224,7 +236,7 @@ export default function Project() {
                   {!stepPanel && <StepFromPaper project={project} stepId={step.id} L={L} />}
                   {step.mustVerify && (
                     <p className={`mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[13px] leading-5 ${refsChecked ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' : 'bg-amber-50 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100'}`}>
-                      {refsChecked ? <Check size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Loader2 size={16} className={`mt-0.5 shrink-0 ${refJob && refJob.state !== 'done' ? 'animate-spin' : 'hidden'}`} aria-hidden="true" />}
+                      {refsChecked ? <Check size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Loader2 size={16} className={`mt-0.5 shrink-0 ${refJob && refJob.state !== 'done' && refJob.state !== 'limit' ? 'animate-spin' : 'hidden'}`} aria-hidden="true" />}
                       <span>
                         {refsChecked
                           ? L(`All ${refsTotal} references are checked. Fix any that need a look, then go on.`, `فُحصت المراجع الـ${refsTotal} كلها. أصلح ما يحتاج مراجعة ثم تابع.`)
@@ -234,6 +246,7 @@ export default function Project() {
                       </span>
                     </p>
                   )}
+                  {step.mustVerify && !refsChecked && <UsageMeter id="refChecks" className="mt-2" />}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {stepPanel && (
                       <button type="button" onClick={() => openPanel(stepPanel)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">

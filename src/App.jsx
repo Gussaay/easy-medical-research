@@ -115,6 +115,13 @@ function useLanguage() {
   }, [arabic]);
 }
 
+// Each page opened is one page view in the usage analytics (Settings can turn it off).
+function PageViews() {
+  const { pathname } = useLocation();
+  useEffect(() => { import('./lib/analytics.js').then((m) => m.trackPage(pathname)).catch(() => {}); }, [pathname]);
+  return null;
+}
+
 export default function App() {
   useTheme();
   useLanguage();
@@ -177,6 +184,7 @@ export default function App() {
       </Suspense>
       <DocButton />
       <BottomNav />
+      <PageViews />
     </HashRouter>
   );
 }

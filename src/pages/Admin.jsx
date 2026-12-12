@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Activity, Check, Database, Download, KeyRound, Loader2, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
+import { Activity, Check, Database, Gauge, TrendingDown, Download, KeyRound, Loader2, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
 import { Page, ErrorNote, Info } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, ROLES, assignableRoles, canManage, permissionsFor, roleLabel } from '../lib/permissions.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { DropOffTab, LimitsTab } from '../components/AdminInsights.jsx';
 
 // Admin, in the course monitor's shape: Users and roles, Permissions,
 // Usage, Database. Only people whose role allows it see this page, and
@@ -14,6 +15,8 @@ const TABS = [
   { id: 'users', icon: Users, en: 'Users', ar: 'المستخدمون' },
   { id: 'permissions', icon: KeyRound, en: 'Permissions', ar: 'الصلاحيات' },
   { id: 'usage', icon: Activity, en: 'Usage', ar: 'الاستخدام' },
+  { id: 'dropoff', icon: TrendingDown, en: 'Drop-off', ar: 'التسرّب' },
+  { id: 'limits', icon: Gauge, en: 'Limits', ar: 'الحدود' },
   { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات' },
 ];
 
@@ -59,7 +62,7 @@ export default function Admin() {
   return (
     <Page title={L('Admin', 'الإدارة')} back="/settings">
       <div className="flex flex-wrap gap-1.5 pb-1" role="tablist">
-        {TABS.filter((t) => (t.id === 'usage' ? perms.viewUsage : t.id === 'database' ? perms.manageDatabase : true)).map(({ id, icon: Icon, en, ar }) => (
+        {TABS.filter((t) => (t.id === 'usage' || t.id === 'dropoff' ? perms.viewUsage : t.id === 'database' ? perms.manageDatabase : true)).map(({ id, icon: Icon, en, ar }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`chip shrink-0 ${tab === id ? 'chip-on' : ''}`}>
             <Icon size={15} aria-hidden="true" /> {L(en, ar)}
           </button>
@@ -73,6 +76,8 @@ export default function Admin() {
       {users && tab === 'users' && <UsersTab L={L} arabic={arabic} users={users} me={account} perms={perms} busy={busy} onChange={change} />}
       {tab === 'permissions' && <PermissionsTab L={L} arabic={arabic} table={permTable} canEdit={perms.managePermissions} />}
       {users && tab === 'usage' && <UsageTab L={L} users={users} />}
+      {tab === 'dropoff' && perms.viewUsage && <DropOffTab L={L} arabic={arabic} />}
+      {tab === 'limits' && <LimitsTab L={L} canEdit={account.role === 'super_user'} />}
       {users && tab === 'database' && <DatabaseTab L={L} arabic={arabic} users={users} />}
     </Page>
   );
@@ -197,7 +202,7 @@ function UsageTab({ L, users }) {
   return (
     <section className="space-y-2">
       <div className="grid grid-cols-3 gap-2">
-        {[[L('Accounts', 'الحسابات'), users.length], [L('Active this month', 'نشط هذا الشهر'), active], [L('AI answers', 'إجابات الذكاء'), total]].map(([label, n]) => (
+        {[[L('Accounts', 'الحسابات'), users.length], [L('Active this month', 'نشط هذا الشهر'), active], [L('AI answers', 'إجابات الذكاء'), total], [L('Reference checks', 'فحوص المراجع'), rows.reduce((n, u) => n + (u.usage?.refChecks || 0), 0)], [L('Originality checks', 'فحوص الأصالة'), rows.reduce((n, u) => n + (u.usage?.originality || 0), 0)], [L('Full reviews', 'مراجعات كاملة'), rows.reduce((n, u) => n + (u.usage?.fullReview || 0), 0)]].map(([label, n]) => (
           <div key={label} className="card !p-3 text-center"><p className="tabular text-[22px] font-bold">{n}</p><p className="muted text-[12px] leading-4">{label}</p></div>
         ))}
       </div>

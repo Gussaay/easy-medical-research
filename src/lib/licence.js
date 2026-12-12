@@ -12,7 +12,7 @@ export const PLANS = [
       ['Literature search', 'البحث في الأدبيات'],
       ['20 saved items', '20 عنصرًا محفوظًا'],
       ['Citation studio', 'استوديو الاستشهاد'],
-      ['5 AI actions a day', '5 عمليات ذكاء اصطناعي يوميًا'],
+      ['AI on your own key', 'الذكاء الاصطناعي بمفتاحك'],
     ],
     limits: FREE_LIMITS,
   },
@@ -21,7 +21,7 @@ export const PLANS = [
     features: [
       ['Everything in Free', 'كل ما في المجاني'],
       ['Unlimited saved items', 'عناصر محفوظة بلا حد'],
-      ['Unlimited AI actions', 'عمليات ذكاء اصطناعي بلا حد'],
+      ['Unlimited reference, originality and full-review checks', 'فحوص مراجع وأصالة ومراجعات كاملة بلا حد'],
       ['Supervisor reviews and dual screening', 'مراجعة المشرف والفرز المزدوج'],
     ],
     limits: { savedItems: Infinity, aiPerDay: Infinity },
