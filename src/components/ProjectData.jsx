@@ -79,7 +79,7 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
           {busy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={18} aria-hidden="true" />}
           {busy ? L('Reading your data…', 'أقرأ بياناتك…') : L('Choose the data file', 'اختر ملف البيانات')}
         </button>
-        <p className="muted mt-2 text-[12px] leading-4">{L('Keep names and phone numbers out of the file; use study IDs. The data stays on this device.', 'أبقِ الأسماء وأرقام الهواتف خارج الملف؛ استخدم أرقام الدراسة. تبقى البيانات على هذا الجهاز.')}</p>
+        <p className="muted mt-2 text-[12px] leading-4">{L('Keep names and phone numbers out of the file; use study IDs. The data is saved on this device and, when you are signed in, privately in your account so your other devices have it too.', 'أبقِ الأسماء وأرقام الهواتف خارج الملف؛ استخدم أرقام الدراسة. تُحفظ البيانات على هذا الجهاز، وفي حسابك بشكل خاص عند تسجيل الدخول لتصل إلى أجهزتك الأخرى.')}</p>
         {note && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{note}</p>}
         <ErrorNote error={error} />
       </div>

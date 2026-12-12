@@ -16,11 +16,10 @@ import { permissionsFor } from './permissions.js';
 
 // Everything a person would miss on their other device: projects, the paper's
 // editable copy and its first upload, proposals, figures, the thesis builder,
-// the library and reading lists. Data files ('datasets') are left out on
-// purpose: the app promises they stay on this device.
+// the library, reading lists and data files.
 export const SYNCED = [
   'projects', 'library', 'manuscripts', 'reading', 'pipelines',
-  'proposals', 'figures', 'watches',
+  'datasets', 'proposals', 'figures', 'watches',
   'thesisMeta', 'thesisAbstract', 'thesisChapters', 'thesisReferences',
 ];
 // One value per project, named <prefix><project id>.
