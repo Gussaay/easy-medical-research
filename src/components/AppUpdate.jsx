@@ -6,7 +6,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { useStore } from '../lib/store.js';
-import { apkSkipped, downloadApk, getState, later, restartNow, startUpdateChecks, subscribe } from '../lib/appUpdate.js';
+import { apkSkipped, downloadApk, getState, later, markAppReady, restartNow, startUpdateChecks, subscribe } from '../lib/appUpdate.js';
 
 export function useAppUpdate() {
   return useSyncExternalStore(subscribe, getState);
@@ -16,7 +16,9 @@ export default function AppUpdate() {
   const [settings] = useStore('settings', {});
   const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
   const s = useAppUpdate();
-  useEffect(() => { startUpdateChecks(); }, []);
+  // Runs once the app has rendered: only then is this version marked as
+  // working, so an update that breaks start-up is rolled back by the updater.
+  useEffect(() => { markAppReady(); startUpdateChecks(); }, []);
 
   const showApk = (s.status === 'apk' || (s.status === 'downloading' && s.apk && s.apkRequired)) && s.apkRequired && !s.dismissed && !apkSkipped();
   const showReady = s.status === 'ready' && !s.dismissed;
