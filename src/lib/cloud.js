@@ -1,7 +1,8 @@
 // The person's account: Firebase sign-in, their profile and role, and
 // keeping their AI keys, projects and library in step across devices.
-// Firebase loads only when someone signs in (or signed in before), so the
-// app stays light and works offline for everyone else.
+// The app needs an account: Firebase starts on every launch, and App.jsx
+// shows the sign-in page until it knows who is here. Someone who signed in
+// before gets straight in, even offline, from the account kept on the device.
 //
 // Where things live in Firestore:
 //   users/{uid}                 profile: email, name, role, status, usage
@@ -41,21 +42,25 @@ const can = (perm) => permissionsFor(getStore('account', null), getStore('permTa
 export function startCloud() {
   if (!started) {
     started = (async () => {
-      status({ state: 'loading', error: '' });
+      status({ state: 'loading', error: '', authChecked: false });
       try {
         const { A, auth } = await fb();
-        A.onAuthStateChanged(auth, (user) => { onUser(user).catch((e) => status({ error: cloudMessage(e) })); });
+        A.onAuthStateChanged(auth, (user) => {
+          if (!user) setStore('account', null);
+          status({ authChecked: true });
+          onUser(user).catch((e) => status({ error: cloudMessage(e) }));
+        });
       } catch (e) {
-        status({ state: 'off', error: cloudMessage(e) });
+        status({ state: 'off', error: cloudMessage(e), authChecked: true });
       }
     })();
   }
   return started;
 }
 
-/** Only load Firebase on start-up when this device has signed in before. */
+/** Called once on start-up: the app cannot be used without an account. */
 export function resumeCloud() {
-  if (getStore('account', null)) startCloud();
+  startCloud();
 }
 
 async function onUser(user) {
@@ -87,6 +92,14 @@ async function onUser(user) {
   }
 }
 
+/** Where this copy of the app runs, so the admin page can see who is on an old phone build. */
+export function deviceInfo() {
+  const native = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.();
+  const v = import.meta.env?.VITE_APP_VERSION || '';
+  const build = import.meta.env?.VITE_BUILD || '';
+  return { platform: native ? 'android' : 'web', appVersion: build ? `${v || '0'} (${build})` : v };
+}
+
 async function loadProfile(user) {
   const { F, db } = await fb();
   const ref = F.doc(db, 'users', user.uid);
@@ -94,15 +107,18 @@ async function loadProfile(user) {
   if (!snap.exists()) {
     const profile = {
       email: user.email || '', name: user.displayName || '', role: 'user', status: 'active',
-      createdAt: F.serverTimestamp(), lastSeen: F.serverTimestamp(), usage: { aiCalls: 0 },
+      createdAt: F.serverTimestamp(), lastSeen: F.serverTimestamp(), usage: { aiCalls: 0 }, ...deviceInfo(),
     };
     await F.setDoc(ref, profile);
-    setStore('account', { ...getStore('account', {}), role: 'user', status: 'active' });
+    setStore('account', { ...getStore('account', {}), role: 'user', status: 'active', permissions: null });
     return;
   }
   const d = snap.data();
-  setStore('account', { ...getStore('account', {}), role: d.role || 'user', status: d.status || 'active', name: d.name || getStore('account', {}).name });
-  F.updateDoc(ref, { lastSeen: F.serverTimestamp() }).catch(() => {});
+  setStore('account', {
+    ...getStore('account', {}), role: d.role || 'user', status: d.status || 'active',
+    name: d.name || getStore('account', {}).name, permissions: d.permissions || null,
+  });
+  F.updateDoc(ref, { lastSeen: F.serverTimestamp(), ...deviceInfo() }).catch(() => {});
 }
 
 async function loadPermissionTable() {
@@ -356,7 +372,7 @@ export async function listUsers() {
 
 export async function updateUser(uid, change) {
   const { F, db } = await fb();
-  const allowed = Object.fromEntries(Object.entries(change).filter(([k]) => ['role', 'status'].includes(k)));
+  const allowed = Object.fromEntries(Object.entries(change).filter(([k]) => ['role', 'status', 'permissions'].includes(k)));
   try { await F.updateDoc(F.doc(db, 'users', uid), allowed); } catch (e) { throw new Error(cloudMessage(e)); }
 }
 

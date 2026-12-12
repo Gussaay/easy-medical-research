@@ -6,6 +6,8 @@ rules_version = '2';
 // - Admins can see profiles and change roles (up to supervisor) and pause accounts.
 // - Only a super user makes admins, edits the permission table, or deletes a profile.
 // - Admins never see anyone's AI keys, projects or library.
+// - Only a super user gives one person their own permissions (users/{uid}.permissions).
+// - The app opens only for signed-in people; every rule below already needs an account.
 // The first super user: while no owner is recorded (config/owner), the first
 // signed-in person who presses "Make me the owner" in Settings becomes the
 // super user. That writes config/owner and their own role together, once.
@@ -30,7 +32,12 @@ service cloud.firestore {
 
     function validRole(r) { return r in ['super_user', 'admin', 'supervisor', 'user']; }
     function profileKeysOk(d) {
-      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo']);
+      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo', 'platform', 'appVersion', 'permissions']);
+    }
+    // One person's own permissions: only true/false for the four personal ones.
+    function personalPermsOk(d) {
+      return !('permissions' in d) || (d.permissions is map
+        && d.permissions.keys().hasOnly(['useAi', 'cloudSync', 'exportData', 'supervise']));
     }
 
     match /users/{uid} {
@@ -41,13 +48,17 @@ service cloud.firestore {
         && profileKeysOk(request.resource.data)
         && request.resource.data.role == 'user'
         && request.resource.data.status == 'active'
+        && !('permissions' in request.resource.data)
         && request.resource.data.email == request.auth.token.get('email', '');
 
-      // The person may change their own name, last seen and usage, never role, status or email.
+      // The person may change their own name, last seen, device and usage, never role, status, permissions or email.
       // An admin may change only role and status of someone else, within their reach.
-      allow update: if profileKeysOk(request.resource.data) && (
+      // A super user may also set someone else's own permissions.
+      allow update: if profileKeysOk(request.resource.data) && personalPermsOk(request.resource.data) && (
         (isMe(uid)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt']))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt', 'permissions']))
+        || (isSuper() && !isMe(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions']))
         || (isMe(uid) && claimingOwner()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
           && request.resource.data.role == 'super_user')
