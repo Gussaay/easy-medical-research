@@ -23,6 +23,7 @@ export default function Home() {
   const [library] = useStore('library', []);
   const [watches, setWatches] = useStore('watches', []);
   const [projects] = useStore('projects', []);
+  const [account] = useStore('account', null);
   const [stepSeen] = useStore('stepSeen', {});
   const [snooze, setSnooze] = useStore('stallSnooze', {});
   const [fresh, setFresh] = useState([]);
@@ -95,7 +96,8 @@ export default function Home() {
     .sort((a, b) => daysOn((stepSeen || {})[b.x.id], b.step.id, now) - daysOn((stepSeen || {})[a.x.id], a.step.id, now))[0];
 
   // A newcomer starts with the one-minute welcome: upload, score, next step.
-  if (!settings.onboarded && !projects.length && !sharedText) return <Navigate to="/welcome" replace />;
+  // Someone signed in to an account is not new: their projects may still be on the way from the cloud.
+  if (!settings.onboarded && !projects.length && !sharedText && !account) return <Navigate to="/welcome" replace />;
 
   return (
     <div className="min-h-screen pb-28">
