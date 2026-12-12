@@ -15,7 +15,7 @@ export const AGENT_DEFAULTS = {
   paidOn: false, // Tier 2 (app paid AI) switched on
   perUserDaily: Infinity, // questions one person may ask a day; owner chose no limit (2026-12-12), a number in config/agent sets one
   dailyPool: Infinity, // questions everyone together may ask a day; owner chose no limit (2026-12-12)
-  dailySpendUsd: 2, // paid-tier spending stop for one day, estimated; kept until the owner decides
+  dailySpendUsd: 2, // paid-tier spending stop for one day, estimated; owner chose to keep $2 (2026-12-12)
   maxQuestionChars: 1500, // a library question (Tier 1 limit on text sent)
   rerank: true, // LLM listwise rerank; the test set decides whether it stays
   corpusVersion: 'child-core-v1',
