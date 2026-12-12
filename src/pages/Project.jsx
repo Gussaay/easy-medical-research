@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Send, Settings2, SkipForward, Trash2 } from 'lucide-react';
+import { ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import ProjectData from '../components/ProjectData.jsx';
 import { autoVerify } from '../lib/verifyrunner.js';
@@ -10,11 +10,14 @@ import { StageRange, StageStrip } from '../components/Stages.jsx';
 import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
-import { ask, hasKey } from '../lib/ai.js';
 import { suggestedStart } from '../lib/manuscript.js';
 import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
+import ProjectAssistant from '../components/ProjectAssistant.jsx';
+import { paperChecked } from '../lib/refsync.js';
 
 const Verify = lazy(() => import('./Verify.jsx'));
+const ExaminerPanel = lazy(() => import('../components/ExaminerPanel.jsx'));
+const ManuscriptEditor = lazy(() => import('../components/ManuscriptEditor.jsx'));
 
 /** The stage of a project's current step, for knowing when it moves to a new one. */
 function routeStage(project, path) {
@@ -36,9 +39,7 @@ export default function Project() {
   const arabic = useArabic();
   const navigate = useNavigate();
   const state = { ...EMPTY_GUIDE, ...(project?.guide || {}) };
-  const [chat, setChat] = useState([]); // free questions to the assistant, this visit only
-  const [question, setQuestion] = useState('');
-  const [thinking, setThinking] = useState(false);
+  const [editorAt, setEditorAt] = useState(null); // the paragraph the examiner panel points to
   const end = useRef(null);
   const top = useRef(null);
   const [view, setView] = useState(null); // the stage page picked, or null to follow the current step
@@ -49,7 +50,7 @@ export default function Project() {
   useEffect(() => { if (project) setActiveProject(project.id); }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The reference check starts with the first reading of an uploaded paper and runs in the background.
   useEffect(() => { if (project?.manuscript?.analysis) autoVerify(project); }, [project?.id, project?.manuscript?.at]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (chat.length || state.help.length) end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [state.help.length, chat.length]);
+  useEffect(() => { if (state.help.length) end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [state.help.length]);
   // A new stage, picked or reached, opens at its top.
   const stageNow = project?.guide?.start ? (view || 'follow') + routeStage(project, path) : '';
   const firstPage = useRef(true);
@@ -83,7 +84,7 @@ export default function Project() {
   const onStepPage = Boolean(step) && step.stage === shown?.id;
   const stageAhead = Boolean(step) && shown && pages.findIndex((x) => x.id === step.stage) < pageAt;
   const stageDone = Boolean(shown) && !onStepPage && !stageAhead && stageSteps.every(({ s }) => state.log.some((l) => l.step === s.id));
-  const pick = (stageId) => { if (!stageId) return; setView(stageId === followed?.id ? null : stageId); setChat([]); };
+  const pick = (stageId) => { if (!stageId) return; setView(stageId === followed?.id ? null : stageId); };
   const intro = needsUpload(project) ? (
     <ManuscriptUpload project={project} L={L} onOpen={(to) => open(to)} />
   ) : project.manuscript?.analysis ? (
@@ -94,17 +95,19 @@ export default function Project() {
 
   // Checking the references can't be skipped: the step counts as done once
   // every reference has been checked (a report with no index record is fine).
-  const refJob = (verifyJobs || {})[`project:${id}`] || null;
-  const refsChecked = Boolean(refJob && refJob.state === 'done' && refJob.total > 0);
+  // A project with a paper counts its own references, which the background check fills in.
+  const jobNow = (verifyJobs || {})[`project:${id}`] || null;
+  const own = paperChecked(project);
+  const refJob = own.total ? { total: own.total, done: own.done } : jobNow;
+  const refsChecked = own.total ? own.done >= own.total || Boolean(jobNow?.state === 'done' && jobNow.total > 0) : Boolean(jobNow && jobNow.state === 'done' && jobNow.total > 0);
   const mustCheck = Boolean(step?.mustVerify) && !refsChecked;
   const answer = (kind) => {
     if (!step) return;
     if (step.mustVerify && (kind === 'skip' || !refsChecked)) return;
     save({ index: index + 1, log: [...state.log, { step: step.id, kind }] });
-    setChat([]);
   };
   const toggleHelp = () => step && save({ help: state.help.includes(step.id) ? state.help : [...state.help, step.id] });
-  const restart = () => { save({ ...EMPTY_GUIDE }); setChat([]); };
+  const restart = () => { save({ ...EMPTY_GUIDE }); };
   const open = (to) => {
     setActiveProject(id);
     // Verify references opens over the project as a pop-up, with the paper's reference list in it.
@@ -114,29 +117,6 @@ export default function Project() {
   const moveTo = (next) => {
     const a = project.manuscript?.analysis;
     updateProject(id, { pathway: next, guide: { ...EMPTY_GUIDE, start: a ? suggestedStart(next, a, Boolean(project.dataId)) : null } });
-    setChat([]);
-  };
-
-  const askGuide = async (e) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (!q || thinking) return;
-    setQuestion('');
-    setChat((c) => [...c, { who: 'me', text: q }]);
-    setThinking(true);
-    try {
-      const where = step ? `They are on the step "${step.en}": ${step.say}` : 'They have finished the pathway.';
-      const reply = await ask(
-        `You are a friendly research guide inside a research assistant app for doctors. The user's project is "${project.name}", on the pathway "${path.title}". ${where}\n` +
-        `Answer their question in ${arabic ? 'Arabic' : 'English'}, in at most five short sentences, practical and specific. ` +
-        `Do not invent references.\n\nQuestion: ${q}`,
-      );
-      setChat((c) => [...c, { who: 'guide', text: String(reply).trim() }]);
-    } catch (err) {
-      setChat((c) => [...c, { who: 'guide', text: err.message || L('I could not answer just now.', 'لم أستطع الإجابة الآن.') }]);
-    } finally {
-      setThinking(false);
-    }
   };
 
   const done = state.log.filter((l) => l.kind === 'done').length;
@@ -207,13 +187,13 @@ export default function Project() {
                       <p className="muted">{L(`Route from your paper: ${start.en.toLowerCase()}, ${route.length} steps in ${pages.length} ${pages.length === 1 ? 'stage' : 'stages'}.`, `المسار من ورقتك: ${start.ar}، ${route.length} خطوات في ${pages.length} مراحل.`)}</p>
                       <div className="flex flex-wrap gap-x-3">
                         {path.starts.filter((s) => s.id !== start.id && !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
-                          <button key={s.id} type="button" onClick={() => { save({ start: s.id, index: 0, log: [], help: [] }); setChat([]); }} className="mod-ink text-[13px] font-semibold underline">
+                          <button key={s.id} type="button" onClick={() => { save({ start: s.id, index: 0, log: [], help: [] }); }} className="mod-ink text-[13px] font-semibold underline">
                             {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
                           </button>
                         ))}
                       </div>
                     </div>
-                  ) : <Me>{L(start.en, start.ar)}</Me>}
+                  ) : <p className="muted px-1 text-[13px] leading-5">{L(`Starting from: ${start.en}`, `البداية: ${start.ar}`)}</p>}
                   {intro}
                 </>
               )}
@@ -276,9 +256,9 @@ export default function Project() {
 
               {state.help.includes(step.id) && (
                 <>
-                  <Me>{L('Help me with this step', 'ساعدني في هذه الخطوة')}</Me>
                   <Guide>
-                    <ul className="space-y-1.5">
+                    <p className="mod-ink text-[13px] font-semibold">{L('Tips for this step', 'نصائح لهذه الخطوة')}</p>
+                    <ul className="mt-1 space-y-1.5">
                       {(arabic ? step.tipsAr : step.tips).map((tip) => (
                         <li key={tip} className="flex gap-2 text-[15px] leading-6">
                           <span className="mod-ink" aria-hidden="true">•</span><span>{tip}</span>
@@ -289,8 +269,6 @@ export default function Project() {
                 </>
               )}
 
-              {chat.map((m, i) => (m.who === 'me' ? <Me key={i}>{m.text}</Me> : <Guide key={i}><p className="whitespace-pre-line">{m.text}</p></Guide>))}
-              {thinking && <Guide><Loader2 size={18} className="animate-spin" aria-label={L('Thinking', 'أفكر')} /></Guide>}
             </>
           )}
 
@@ -302,6 +280,16 @@ export default function Project() {
                 </button>
               ))}
             </div>
+          )}
+
+          {start && project.manuscript?.analysis && pageAt === pages.length - 1 && (
+            <section className="space-y-2 pt-2">
+              <p className="px-1 text-[15px] font-semibold">{L('Last: face the examiner panel', 'أخيرًا: واجه لجنة المناقشة')}</p>
+              <p className="muted px-1 text-[13px] leading-5">{L('Once the paper is in shape, practise the hard questions an examiner or reviewer would ask.', 'بعد أن تكتمل الورقة، تدرّب على الأسئلة الصعبة التي يطرحها الممتحن أو المراجع.')}</p>
+              <Suspense fallback={<Loader2 size={20} className="animate-spin" aria-label={L('Loading', 'جارٍ التحميل')} />}>
+                <ExaminerPanel project={project} L={L} ar={arabic} onShow={(pid) => setEditorAt(pid || '')} />
+              </Suspense>
+            </section>
           )}
 
           {finished && pageAt === pages.length - 1 && (
@@ -344,20 +332,6 @@ export default function Project() {
                 </button>
               )}
             </div>
-            {hasKey() && (
-              <form onSubmit={askGuide} className="flex gap-2">
-                <input
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  placeholder={L('Ask the guide about this step', 'اسأل المرشد عن هذه الخطوة')}
-                  className="input min-h-[44px] flex-1"
-                  dir="auto"
-                />
-                <button type="submit" disabled={!question.trim() || thinking} className="btn-soft min-h-[44px] px-3" aria-label={L('Send', 'إرسال')}>
-                  <Send size={18} className="flip-rtl" aria-hidden="true" />
-                </button>
-              </form>
-            )}
           </div>
         )}
 
@@ -395,6 +369,13 @@ export default function Project() {
 
         <ProjectSettings project={project} L={L} onMove={moveTo} />
 
+        <ProjectAssistant project={project} path={path} start={start} route={route} index={index} log={state.log} L={L} arabic={arabic} />
+        {editorAt !== null && (
+          <Suspense fallback={null}>
+            <ManuscriptEditor open onClose={() => setEditorAt(null)} project={project} focusId={editorAt} L={L} />
+          </Suspense>
+        )}
+
         {!state.start && (
           <p className="muted text-center text-[13px] leading-5">
             {L('Your progress stays on this device, so you can leave and come back.', 'يُحفظ تقدمك على هذا الجهاز، فيمكنك المغادرة والعودة.')}
@@ -415,13 +396,6 @@ function Guide({ children, muted }) {
   );
 }
 
-function Me({ children }) {
-  return (
-    <div className="flex justify-end">
-      <div className="mod-soft max-w-[80%] rounded-[20px] rounded-se-md px-4 py-2.5 text-[15px] font-medium leading-6">{children}</div>
-    </div>
-  );
-}
 
 
 // A project that has no pathway yet (for example one made in the Library) picks one here.
