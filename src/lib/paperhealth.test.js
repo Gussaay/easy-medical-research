@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyseManuscript } from './manuscript.js';
-import { originalityScore, paperHealth, paperHealthText, stateOf } from './paperHealth.js';
+import { originalityScore, paperHealth, paperHealthText, stateOf, textFingerprint } from './paperHealth.js';
 
 const PAPER = `Zinc supplementation and diarrhoea duration in children under five in Khartoum: a randomised controlled trial
 Abstract
@@ -60,4 +60,20 @@ test('scores, states and text in both languages', () => {
   assert.match(paperHealthText(r, 'en'), /Paper health report: Zinc supplementation/);
   assert.match(paperHealthText(r, 'ar'), /تقرير صحة الورقة/);
   assert.equal(paperHealth({ project: { manuscript: {} } }), null);
+});
+
+test('an originality result from before an edit is not shown as current', () => {
+  const r = paperHealth({ project: project(), text: `${PAPER}\nOne more sentence.`, now, originality: { at: 5, index: 12, textKey: textFingerprint(PAPER) } });
+  const orig = r.parts.find((p) => p.id === 'originality');
+  assert.equal(orig.state, 'unchecked');
+  assert.match(orig.lines[0].en, /changed after the last check/);
+  const same = paperHealth({ project: project(), text: PAPER, now, originality: { at: 5, index: 12, textKey: textFingerprint(PAPER) } });
+  assert.equal(same.parts.find((p) => p.id === 'originality').state, 'good');
+});
+
+test('citation mismatches lower the reference score even when all are verified', () => {
+  const p = project({ checks: [{ state: 'verified' }, { state: 'verified' }] });
+  p.manuscript.analysis = { ...p.manuscript.analysis, auditFindings: ['[3] cited but not listed', '[4] cited but not listed'] };
+  const refs = paperHealth({ project: p, text: PAPER, now }).parts.find((x) => x.id === 'references');
+  assert.ok(refs.percent < 100);
 });

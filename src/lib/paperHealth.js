@@ -8,7 +8,15 @@ import { writingQuality } from './writingQuality.js';
 import { BRAND } from './brand.js';
 
 export const APP_NAME = { en: 'Easy Research Assistant', ar: BRAND.arabicName };
-export const APP_URL = 'https://easy-research-assistant.web.app';
+export const APP_URL = 'https://easy-medical-research.web.app';
+
+/** A short fingerprint of a text, so a saved check can tell whether the paper changed since. */
+export function textFingerprint(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i += 1) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${t.length}:${(h >>> 0).toString(36)}`;
+}
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -46,8 +54,12 @@ function referencesPart(analysis, checks, now) {
   const partial = count('partially-verified');
   const mismatch = count('mismatch');
   const missing = count('no-index-record');
+  const audit = (analysis.auditFindings || []).length;
+  const oldList = stats.dated >= 3 && stats.recent / stats.dated < 0.3;
   if (states.length) {
-    part.score = clamp((verified + 0.5 * partial) / refs.length);
+    // Matching the indexes carries the score; an old list and citations that
+    // do not match the list take some off.
+    part.score = clamp(((verified + 0.5 * partial) / refs.length) * (oldList ? 0.85 : 1) * (audit ? Math.max(0.7, 1 - 0.03 * audit) : 1));
     lines.push(line(`${verified + partial} of ${refs.length} matched to an index record`, `${verified + partial} من ${refs.length} مطابقة لسجل في قواعد البيانات`, part.score >= 0.8 ? 'good' : 'warn'));
     if (mismatch) lines.push(line(`${mismatch} with details that differ from the record`, `${mismatch} تختلف بياناتها عن السجل`, 'warn'));
     if (missing) lines.push(line(`${missing} not found in any index searched`, `${missing} لم يُعثر عليها في أي فهرس`, 'bad'));
@@ -55,8 +67,7 @@ function referencesPart(analysis, checks, now) {
   } else {
     lines.push(line(`${refs.length} references, not checked against the indexes yet`, `${refs.length} مرجعًا، لم تُطابق مع قواعد البيانات بعد`));
   }
-  if (stats.dated) lines.push(line(`${pct(stats.recent, stats.dated)}% from the last five years (since ${now.getFullYear() - 5})`, `${pct(stats.recent, stats.dated)}% من آخر خمس سنوات (منذ ${now.getFullYear() - 5})`, stats.recent / stats.dated >= 0.3 ? '' : 'warn'));
-  const audit = (analysis.auditFindings || []).length;
+  if (stats.dated) lines.push(line(`${pct(stats.recent, stats.dated)}% from the last five years (since ${now.getFullYear() - 5})`, `${pct(stats.recent, stats.dated)}% من آخر خمس سنوات (منذ ${now.getFullYear() - 5})`, oldList ? 'warn' : ''));
   if (audit) lines.push(line(`${audit} mismatches between in-text citations and the list`, `${audit} عدم تطابق بين الاستشهادات في النص والقائمة`, 'warn'));
   return part;
 }
@@ -70,12 +81,17 @@ export function originalityScore(index) {
   return 0.1;
 }
 
-function originalityPart(result, manuscriptAt) {
+function originalityPart(result, manuscriptAt, text) {
   const lines = [];
   const part = { id: 'originality', en: 'Originality', ar: 'الأصالة', lines, score: null };
   // A result from an earlier upload of the paper does not describe this one.
   if (!result || (manuscriptAt && result.at && result.at !== manuscriptAt)) {
     lines.push(line('Run the originality check on the paper to add it here.', 'شغّل فحص الأصالة على الورقة لإضافته هنا.'));
+    return part;
+  }
+  // Nor does one run before the text was edited.
+  if (text && result.textKey && result.textKey !== textFingerprint(text)) {
+    lines.push(line(`The paper changed after the last check (${result.index}% then). Run it again to add it here.`, `تغيّرت الورقة بعد آخر فحص (${result.index}% حينها). أعد الفحص لإضافته هنا.`, 'warn'));
     return part;
   }
   part.score = originalityScore(result.index);
@@ -155,7 +171,7 @@ export function paperHealth({ project, text = '', originality = null, review = n
   if (!a) return null;
   const parts = [
     referencesPart(a, ms.checks, now),
-    originalityPart(originality, ms.at),
+    originalityPart(originality, ms.at, text),
     methodsPart(a, text),
     writingPart(a, text, ms.checks, review),
   ];

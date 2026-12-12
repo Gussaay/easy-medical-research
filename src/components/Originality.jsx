@@ -12,6 +12,7 @@ import { locatePassage } from '../lib/originality.js';
 import { citeMarker, citeStyle, withCitation } from '../lib/cite.js';
 import { getStore, setStore } from '../lib/store.js';
 import { markdownToDocx } from '../lib/docx.js';
+import { textFingerprint } from '../lib/paperHealth.js';
 import { saveToDevice } from '../lib/saveFile.js';
 
 const SKIP = new Set(['front', 'keywords', 'acknowledgements', 'references', 'appendix']);
@@ -108,6 +109,7 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
     const report = similarityReport(draft, sources, { minMatchWords: 8, excludeQuotes: f.quotes, excludeMethods: f.methods });
     const out = {
         at: project.manuscript?.at,
+        textKey: textFingerprint(text),
         when: Date.now(),
         filters: f,
         exemptWords: report.exemptWords,
