@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect } from 'react';
 import DocButton from './components/DocButton.jsx';
+import NewVersionBar from './components/NewVersionBar.jsx';
 import { useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
@@ -180,6 +181,7 @@ export default function App() {
       </Routes>
       </Suspense>
       <DocButton />
+      <NewVersionBar />
       <BottomNav />
     </HashRouter>
   );

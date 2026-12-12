@@ -8,6 +8,12 @@ on:
 permissions:
   contents: write
 
+# Two merges close together must not deploy out of order (an older build
+# finishing last would replace the newer one), so runs on main queue up.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
