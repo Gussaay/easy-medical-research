@@ -8,6 +8,9 @@ import { ask, hasKey, pickGroqModel } from '../lib/ai.js';
 import { permissionsFor, roleLabel } from '../lib/permissions.js';
 import { KEY_FIELDS } from '../lib/syncmerge.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { APP_VERSION, IS_NATIVE } from '../lib/appVersion.js';
+import { APK_DOWNLOAD_URL, checkForUpdates, downloadApk, restartNow } from '../lib/appUpdate.js';
+import { useAppUpdate } from '../components/AppUpdate.jsx';
 
 const EXAMPLE = [
   { id: 'demo-1', title: 'Oral zinc for treating diarrhoea in children (example)', authors: [{ family: 'Lazzerini', given: 'M' }, { family: 'Wanzira', given: 'H' }], year: 2016, journal: 'Cochrane Database of Systematic Reviews', abstract: 'Example entry: zinc supplementation may shorten diarrhoea duration in children over six months. Replace with your own saved papers.', doi: '', tags: ['example'], note: 'Demo project — delete anytime.' },
@@ -85,6 +88,8 @@ export default function Settings() {
       </section>
 
       <YourData L={L} />
+
+      <AppVersionCard L={L} />
 
       <section className="card space-y-2">
         <h2 className="flex items-center gap-2 text-[17px] font-semibold">
@@ -334,6 +339,50 @@ function YourData({ L }) {
         )
       )}
       {msg && <p className="rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">{msg}</p>}
+    </section>
+  );
+}
+
+// Which version is running, and the button that checks for an update now.
+function AppVersionCard({ L }) {
+  const s = useAppUpdate();
+  const busy = s.status === 'checking' || s.status === 'downloading';
+  const status = {
+    checking: L('Checking for updates…', 'جارٍ البحث عن تحديثات…'),
+    downloading: L(`Downloading the update… ${s.progress}%`, `جارٍ تنزيل التحديث… ${s.progress}%`),
+    ready: L(`Version ${s.otaVersion} is ready. It installs the next time you open the app.`, `الإصدار ${s.otaVersion} جاهز، ويُثبَّت عند فتح التطبيق في المرة القادمة.`),
+    apk: L('A new version of the app needs to be installed.', 'يلزم تثبيت إصدار جديد من التطبيق.'),
+    'up-to-date': L('The app is up to date.', 'التطبيق محدَّث.'),
+    error: s.error,
+  }[s.status];
+  return (
+    <section className="card space-y-2">
+      <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+        <RefreshCw size={20} className="text-brand-700" aria-hidden="true" /> {L('App version', 'إصدار التطبيق')}
+      </h2>
+      <p className="muted text-sm">
+        {L('Version', 'الإصدار')} {APP_VERSION}
+        {s.installed?.build ? ` · ${L('installed app build', 'بناء التطبيق المثبَّت')} ${s.installed.build}` : ''}
+      </p>
+      {IS_NATIVE ? (
+        <>
+          {status && <p className="text-sm" role="status">{status}</p>}
+          {s.status === 'ready' ? (
+            <button type="button" className="btn-primary w-full justify-center" onClick={restartNow}>{L('Restart now to update', 'أعد التشغيل الآن للتحديث')}</button>
+          ) : s.apk && (s.status === 'apk' || !s.apkRequired) ? (
+            <button type="button" className="btn-primary w-full justify-center" onClick={downloadApk} disabled={busy}>
+              <Download size={18} aria-hidden="true" /> {L(`Download and install the new app (build ${s.apk.latestNativeBuild})`, `نزّل وثبّت التطبيق الجديد (بناء ${s.apk.latestNativeBuild})`)}
+            </button>
+          ) : null}
+          <button type="button" className="btn-soft w-full justify-center" onClick={() => checkForUpdates({ manual: true })} disabled={busy}>
+            <RefreshCw size={18} aria-hidden="true" className={busy ? 'animate-spin' : ''} /> {L('Check for updates', 'ابحث عن تحديثات')}
+          </button>
+        </>
+      ) : (
+        <a className="btn-soft w-full justify-center" href={APK_DOWNLOAD_URL} target="_blank" rel="noreferrer">
+          <Download size={18} aria-hidden="true" /> {L('Get the Android app', 'حمّل تطبيق أندرويد')}
+        </a>
+      )}
     </section>
   );
 }
