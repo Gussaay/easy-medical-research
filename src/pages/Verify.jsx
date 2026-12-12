@@ -12,6 +12,7 @@ import { diffRuns } from '../lib/evidence.js';
 import { useStore } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
+import UsageMeter from '../components/UsageMeter.jsx';
 
 // Trust layer F1 + F2 + F5: reference verifier (five states),
 // citation-to-list audit, append-only check runs with diff.
@@ -42,7 +43,8 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
   const scope = scopeIn || scopeOf(paper);
   const job = (jobs || {})[scope] || null;
   const busy = job?.state === 'running' && isRunning(scope);
-  const paused = job && !busy && job.state !== 'done';
+  const limited = job?.state === 'limit';
+  const paused = job && !busy && !limited && job.state !== 'done';
   const sameList = job && job.references === references.trim();
   const shownResults = job?.results?.filter(Boolean) || [];
   const results = shownResults.length ? { results: shownResults, counts: job.counts || {} } : null;
@@ -82,6 +84,12 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
           {busy ? <Loader2 size={18} className="animate-spin" /> : <BadgeCheck size={18} />}
           {label}
         </button>
+        <UsageMeter id="refChecks" />
+        {limited && (
+          <p className="text-sm font-semibold text-amber-800">
+            {L('This check did not start: the free reference checks for this month are used up.', 'لم يبدأ هذا الفحص: انتهت فحوص المراجع المجانية لهذا الشهر.')}
+          </p>
+        )}
         {busy && (
           <button type="button" className="btn-soft w-full min-h-[44px]" onClick={() => stopVerify(scope)}>
             {L('Pause the check', 'أوقف الفحص مؤقتًا')}

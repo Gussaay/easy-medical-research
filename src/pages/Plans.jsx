@@ -5,6 +5,8 @@ import { tabFromUrl } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { AllMeters } from '../components/UsageMeter.jsx';
+import { DEFAULT_LIMITS, METERS, cleanLimits } from '../lib/limits.js';
 import { PLANS, checkSeatCode, daysLeft, entitlements, makeSeatCodes, orgTag, seatsCsv, usedToday } from '../lib/licence.js';
 
 // Plans and institution licences. The screens and the rules are real; payment
@@ -42,6 +44,8 @@ function PlanList({ L }) {
   const [licence] = useStore('licence', {});
   const [usage] = useStore('aiUsage', {});
   const [library] = useStore('library', []);
+  const [limitsConfig] = useStore('limitsConfig', null);
+  const limits = cleanLimits(limitsConfig || DEFAULT_LIMITS);
   const ent = entitlements(licence);
   const fmt = (n) => (n === Infinity ? L('no limit', 'بلا حد') : n);
   return (
@@ -50,10 +54,11 @@ function PlanList({ L }) {
         <h2 className="font-extrabold">{L('Your plan', 'خطتك')}: {L(ent.plan.name, ent.plan.ar)}{licence.orgName ? ` · ${licence.orgName}` : ''}</h2>
         {ent.expired && <p className="text-sm font-semibold text-amber-800">{L('Your institution licence has ended, so you are back on Free.', 'انتهى ترخيص مؤسستك فعدت إلى الخطة المجانية.')}</p>}
         <p className="text-sm">{L('Saved items', 'العناصر المحفوظة')}: {library.length} / {fmt(ent.savedLimit)}</p>
-        <p className="text-sm">{L('AI actions today', 'عمليات الذكاء الاصطناعي اليوم')}: {usedToday(usage)} / {fmt(ent.aiLimit)}</p>
+        <p className="text-sm">{L('AI actions today', 'عمليات الذكاء الاصطناعي اليوم')}: {usedToday(usage)}</p>
+        <AllMeters ids={METERS.map((m) => m.id)} />
         <p className="muted text-[13px]">
-          {L('In this personal version you use your own Gemini key, so no limit is applied yet. The counts show how the plans will work.',
-            'في هذه النسخة الشخصية تستخدم مفتاح Gemini الخاص بك، فلا يُطبَّق أي حد بعد. الأعداد توضح كيف ستعمل الخطط.')}
+          {L('AI runs on your own Gemini or Groq key, so AI actions have no limit. The meters show the free checks each month.',
+            'يعمل الذكاء الاصطناعي بمفتاح Gemini أو Groq الخاص بك، فلا حد لعملياته. توضح المؤشرات الفحوص المجانية كل شهر.')}
         </p>
       </section>
       {PLANS.map((plan) => (
@@ -67,7 +72,7 @@ function PlanList({ L }) {
             </p>
           </div>
           <ul className="space-y-1 text-sm">
-            {plan.features.map(([en, ar]) => <li key={en} className="flex items-center gap-2"><Check size={15} className="text-green-700" /> {L(en, ar)}</li>)}
+            {[...plan.features, ...(plan.id === 'free' && limits.mode !== 'off' ? METERS.map((m) => [`${limits.free[m.id]} ${m.en[limits.free[m.id] === 1 ? 0 : 1]} a month`, `${limits.free[m.id]} من ${m.ar} شهريًا`]) : [])].map(([en, ar]) => <li key={en} className="flex items-center gap-2"><Check size={15} className="text-green-700" /> {L(en, ar)}</li>)}
           </ul>
           {plan.id === 'personal' && (
             <button className="btn-soft w-full" disabled>{L('Payments not connected yet', 'الدفع غير مفعّل بعد')}</button>

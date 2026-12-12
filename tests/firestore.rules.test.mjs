@@ -78,3 +78,22 @@ test('keys and data are private to their owner', async () => {
   await assertFails(getDoc(doc(as('admin1', 'a@x.org'), 'users/u1/store/projects')));
   await assertFails(setDoc(doc(as('u1'), 'other/x'), { a: 1 }));
 });
+
+test('drop-off records: own to write, admins to read', async () => {
+  const rec = { projects: { p1: { p: 'enhance', s: 'draft', log: ['references:done'], c: 1, u: 2 } }, at: 3 };
+  await assertSucceeds(setDoc(doc(as('u2'), 'funnel/u2'), rec));
+  await assertFails(setDoc(doc(as('u2'), 'funnel/u1'), rec));
+  await assertFails(setDoc(doc(as('u2'), 'funnel/u2'), { ...rec, title: 'x' }));
+  await assertFails(setDoc(doc(as('blocked', 'k@x.org'), 'funnel/blocked'), rec));
+  await assertSucceeds(getDoc(doc(as('admin1', 'a@x.org'), 'funnel/u2')));
+  await assertSucceeds(getDocs(collection(as('super1', 's@x.org'), 'funnel')));
+  await assertFails(getDoc(doc(as('u1'), 'funnel/u2')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'funnel/u2')));
+});
+
+test('limits config: everyone signed in reads it, only the super user sets it', async () => {
+  await assertSucceeds(setDoc(doc(as('super1', 's@x.org'), 'config/limits'), { mode: 'preview', free: { refChecks: 3 } }));
+  await assertFails(setDoc(doc(as('admin1', 'a@x.org'), 'config/limits'), { mode: 'on', free: {} }));
+  await assertFails(setDoc(doc(as('u2'), 'config/limits'), { mode: 'off', free: {} }));
+  await assertSucceeds(getDoc(doc(as('u2'), 'config/limits')));
+});

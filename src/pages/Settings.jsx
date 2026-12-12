@@ -84,6 +84,8 @@ export default function Settings() {
         </button>
       </section>
 
+      <ShareUsage L={L} />
+
       <YourData L={L} />
 
       <section className="card space-y-2">
@@ -96,6 +98,27 @@ export default function Settings() {
         </p>
       </section>
     </Page>
+  );
+}
+
+// Usage sharing: which pages and steps are used, so the app can be improved
+// where people get stuck. Never titles, text or papers.
+function ShareUsage({ L }) {
+  const [off, setOff] = useStore('analyticsOff', false);
+  const toggle = () => {
+    const next = !off;
+    setOff(next);
+    import('../lib/analytics.js').then((m) => m.setAnalyticsOn(!next)).catch(() => {});
+  };
+  return (
+    <section className="card space-y-2">
+      <h2 className="text-[17px] font-semibold">{L('Share usage', 'مشاركة الاستخدام')}</h2>
+      <p className="muted text-sm">{L('Sends which pages and project steps you use, so the app gets better where people get stuck. It never sends your titles, text or papers.', 'يرسل الصفحات وخطوات المشروع التي تستخدمها، ليتحسن التطبيق حيث يتعثر الناس. لا يرسل عناوينك أو نصوصك أو أوراقك أبدًا.')}</p>
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-[15px]">
+        <input type="checkbox" checked={!off} onChange={toggle} />
+        {L('Share how I use the app', 'شارك طريقة استخدامي للتطبيق')}
+      </label>
+    </section>
   );
 }
 

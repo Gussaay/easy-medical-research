@@ -8,10 +8,14 @@
 //   users/{uid}/private/keys    the person's own AI keys (only they can read it)
 //   users/{uid}/store/{key}     their projects and library, in pieces
 //   config/permissions          the role × permission table (super users edit it)
+//   config/limits               free vs paid limits: mode and numbers (super users edit it)
+//   funnel/{uid}                the shape of each project's progress, for Admin > Drop-off
 import { clearStore, getStore, onStoreChange, setStore } from './store.js';
 import { firebaseApp } from './firebase.js';
 import { KEY_FIELDS, chunk, cloudMessage, keyFields, mergeById, syncPlan } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
+import { funnelSummary } from './funnel.js';
+import { METERS } from './limits.js';
 
 export const SYNCED = ['projects', 'library', 'manuscripts', 'reading', 'pipelines'];
 
@@ -71,6 +75,9 @@ async function onUser(user) {
   try {
     await loadProfile(user);
     await loadPermissionTable();
+    await loadLimits();
+    lastMeters = getStore('meters', {});
+    pushFunnel();
     if (!can('cloudSync')) { status({ note: 'Saving to the account is off for this account.' }); return; }
     const open = await rulesLookOpen();
     status({ rulesOpen: open });
@@ -111,6 +118,64 @@ async function loadPermissionTable() {
     const snap = await F.getDoc(F.doc(db, 'config', 'permissions'));
     setStore('permTable', snap.exists() ? snap.data().roles || null : null);
   } catch { /* the defaults in permissions.js stand */ }
+}
+
+async function loadLimits() {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDoc(F.doc(db, 'config', 'limits'));
+    setStore('limitsConfig', snap.exists() ? { mode: snap.data().mode, free: snap.data().free || {} } : null);
+  } catch { /* the defaults in limits.js stand */ }
+}
+
+/** The owner's limits: mode (off, preview, on) and the free numbers. */
+export async function saveLimits(config) {
+  const { F, db } = await fb();
+  try {
+    await F.setDoc(F.doc(db, 'config', 'limits'), { mode: config.mode, free: config.free, at: F.serverTimestamp(), by: getStore('account', {}).email || '' });
+    setStore('limitsConfig', { mode: config.mode, free: config.free });
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** Keeps the shape of this account's project progress (no titles or text) for the drop-off table. */
+async function pushFunnel() {
+  if (getStore('analyticsOff', false)) return;
+  const uid = getStore('account', null)?.uid;
+  if (!uid) return;
+  const { F, db } = await fb();
+  try {
+    await F.setDoc(F.doc(db, 'funnel', uid), { projects: funnelSummary(getStore('projects', []) || []), at: F.serverTimestamp() });
+  } catch { /* the drop-off table is a nice-to-have */ }
+}
+
+/** Every account's progress record, for Admin > Drop-off. */
+export async function listFunnels() {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDocs(F.collection(db, 'funnel'));
+    return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+let lastMeters = null;
+/** Adds each new use of a free check to the profile's usage, for the Usage tab. */
+async function countMeters(value) {
+  const before = lastMeters || {};
+  lastMeters = value || {};
+  const bumps = {};
+  for (const m of METERS) {
+    const now = value?.[m.id];
+    const old = before[m.id];
+    if (!now) continue;
+    const added = old && old.period === now.period ? (now.count || 0) - (old.count || 0) : now.count || 0;
+    if (added > 0) bumps[m.id] = added;
+  }
+  if (!Object.keys(bumps).length) return;
+  try {
+    const { F, db } = await fb();
+    await F.updateDoc(F.doc(db, 'users', getStore('account', {}).uid),
+      Object.fromEntries(Object.entries(bumps).map(([id, n]) => [`usage.${id}`, F.increment(n)])));
+  } catch { /* usage counts are a nice-to-have */ }
 }
 
 /**
@@ -250,7 +315,10 @@ function localChange(key, value, meta) {
     later(key, () => writeValue(key));
   } else if (key === 'aiUsage') {
     countAiUse(value?.last);
+  } else if (key === 'meters') {
+    countMeters(value);
   }
+  if (key === 'projects') later('funnel', pushFunnel, 5000);
 }
 
 async function countAiUse(provider) {

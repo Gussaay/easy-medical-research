@@ -24,6 +24,8 @@ import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/ve
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
+import { track, trackStep } from '../lib/analytics.js';
+import { pathwayById, routeFor } from '../lib/pathways.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { nextSteps, planFor } from '../lib/pathlist.js';
 
@@ -65,6 +67,13 @@ export function ManuscriptUpload({ project, L, onOpen }) {
       manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
       guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
     });
+    track('paper_uploaded', { pathway: project.pathway, words: clean.split(/\s+/).length });
+    const path = pathwayById(project.pathway);
+    const route = path && start ? routeFor(path, start) : [];
+    if (route[0]) {
+      track('route_chosen', { pathway: project.pathway, start, steps: route.length, from: 'paper' });
+      trackStep('step_reached', { pathway: project.pathway, start, step: route[0].id, index: 0, total: route.length });
+    }
     // The full review starts at once, section by section, and carries on in the background.
     ensureDoc(project.id, name);
     if (hasKey()) startReview(project.id, { fresh: true, name });

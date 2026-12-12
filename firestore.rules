@@ -103,6 +103,18 @@ service cloud.firestore {
         && request.resource.data.text is string && request.resource.data.text.size() <= 300000;
     }
 
+    // Drop-off analytics: the shape of each person's project progress (pathway,
+    // start, which steps were done or skipped, and when; no titles or text).
+    // The person writes only their own; admins read them all to add them up.
+    match /funnel/{uid} {
+      allow read: if isMe(uid) || isAdmin();
+      allow delete: if isMe(uid);
+      allow write: if isMe(uid) && active()
+        && request.resource.data.keys().hasOnly(['projects', 'at'])
+        && request.resource.data.projects is map
+        && request.resource.data.projects.size() <= 40;
+    }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;

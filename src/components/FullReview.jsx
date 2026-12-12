@@ -15,6 +15,7 @@ import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview,
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
+import UsageMeter from './UsageMeter.jsx';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 const plain = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
@@ -200,6 +201,7 @@ export default function FullReview({ project, L, onShow, tools }) {
             <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${pct}%` }} />
           </div>
         )}
+        {!review && <UsageMeter id="fullReview" className="mt-3" />}
         <div className="mt-3 flex flex-wrap gap-2">
           {!review && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Start the full review', 'ابدأ المراجعة الكاملة')}</button>
