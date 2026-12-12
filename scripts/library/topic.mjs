@@ -66,6 +66,7 @@ export const QUERIES = [
   ['IMCI quality of care sick children Africa', 300, 'imnci'],
   ['IMCI Sudan', 100, 'imnci'],
   ['IMNCI India', 200, 'imnci'],
+  ['IMCI clinical mentorship', 300, 'imnci'],
   ['clinical mentorship health workers child health', 300, 'imnci'],
   ['supportive supervision IMCI', 200, 'imnci'],
   ['mentorship newborn care health facilities', 200, 'imnci'],
