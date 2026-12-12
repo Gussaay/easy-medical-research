@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { BellRing, ChevronRight, Loader2, Mic, Plus, Settings } from 'lucide-react';
+import { ArrowRight, BellRing, ChevronRight, Clock, Loader2, Mic, Plus, Settings } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { useNavigate } from 'react-router-dom';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -9,6 +9,7 @@ import { PaperCard } from '../components/ui.jsx';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById } from '../lib/pathways.js';
 import { StageRange } from '../components/Stages.jsx';
 import { migratePathwayProgress } from '../lib/projects.js';
+import { STALL_DAYS, daysOn, isStalled, progressNudge } from '../lib/nudge.js';
 
 // Short pathway names for the chip on each project row.
 const SHORT = { develop: ['New study', 'دراسة جديدة'], enhance: ['Improve', 'تحسين'], publish: ['Publish', 'نشر'] };
@@ -22,6 +23,9 @@ export default function Home() {
   const [library] = useStore('library', []);
   const [watches, setWatches] = useStore('watches', []);
   const [projects] = useStore('projects', []);
+  const [account] = useStore('account', null);
+  const [stepSeen] = useStore('stepSeen', {});
+  const [snooze, setSnooze] = useStore('stallSnooze', {});
   const [fresh, setFresh] = useState([]);
   const [checking, setChecking] = useState(false);
 
@@ -78,6 +82,22 @@ export default function Home() {
   }, []);
 
   const sorted = [...projects].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  // Where each project stands, and which one has waited longest on one step.
+  const now = Date.now();
+  const where = (x) => {
+    const p = pathwayById(x.pathway);
+    const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
+    const at = positionIn(route, x.guide?.log);
+    return { p, route, at, step: route[at] };
+  };
+  const stalled = sorted
+    .map((x) => ({ x, ...where(x) }))
+    .filter(({ x, step }) => step && isStalled((stepSeen || {})[x.id], step.id, now, (snooze || {})[x.id]))
+    .sort((a, b) => daysOn((stepSeen || {})[b.x.id], b.step.id, now) - daysOn((stepSeen || {})[a.x.id], a.step.id, now))[0];
+
+  // A newcomer starts with the one-minute welcome: upload, score, next step.
+  // Someone signed in to an account is not new: their projects may still be on the way from the cloud.
+  if (!settings.onboarded && !projects.length && !sharedText && !account) return <Navigate to="/welcome" replace />;
 
   return (
     <div className="min-h-screen pb-28">
@@ -119,6 +139,28 @@ export default function Home() {
           </p>
         )}
 
+        {stalled && (() => {
+          const days = daysOn(stepSeen[stalled.x.id], stalled.step.id, now);
+          const nudge = progressNudge({ route: stalled.route, index: stalled.at });
+          return (
+            <section className={`mod-${stalled.p.tone} rounded-[20px] border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-900/25`} aria-label={L('Reminder', 'تذكير')}>
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-amber-900 dark:text-amber-100">
+                <Clock size={16} aria-hidden="true" /> {L(`Waiting ${days} days`, `في الانتظار منذ ${days} أيام`)}
+              </p>
+              <p className="mt-1 text-[16px] font-semibold leading-6" dir="auto">{stalled.x.name}</p>
+              <p className="text-[14px] leading-5">{L(nudge.en, nudge.ar)}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Link to={`/project/${stalled.x.id}?nudge=1`} className="btn-primary min-h-[44px] px-4 text-[15px]">
+                  {L('Pick up where you left off', 'أكمل من حيث توقفت')} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
+                </Link>
+                <button type="button" onClick={() => setSnooze({ ...(snooze || {}), [stalled.x.id]: now + 2 * 24 * 3600 * 1000 })} className="btn-ghost min-h-[44px] px-3 text-[14px]">
+                  {L('Later', 'لاحقًا')}
+                </button>
+              </div>
+            </section>
+          );
+        })()}
+
         <section aria-labelledby="projects-title" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <h2 id="projects-title" className="text-[19px] font-semibold leading-[30px]">
@@ -134,10 +176,8 @@ export default function Home() {
           {projects.length > 0 ? (
             <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
               {sorted.map((x, i) => {
-                const p = pathwayById(x.pathway);
-                const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
-                const at = positionIn(route, x.guide?.log);
-                const step = route[at];
+                const { p, route, at, step } = where(x);
+                const waited = step ? daysOn((stepSeen || {})[x.id], step.id, now) : 0;
                 const status = !p
                   ? L('Choose a pathway', 'اختر مسارًا')
                   : !route.length
@@ -158,6 +198,9 @@ export default function Home() {
                           </span>
                           {short && (
                             <span className="mod-soft shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4">{L(short[0], short[1])}</span>
+                          )}
+                          {waited >= STALL_DAYS && (
+                            <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold leading-4 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">{L(`${waited} days`, `${waited} أيام`)}</span>
                           )}
                         </span>
                         <span className="muted block truncate text-[12px] leading-5">{status}</span>

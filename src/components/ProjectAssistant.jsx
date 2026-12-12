@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Lightbulb, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react';
+import { ArrowRight, Bell, Clock, Lightbulb, Loader2, MessageCircle, PartyPopper, Send, Trash2, X } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { ask, hasKey } from '../lib/ai.js';
@@ -10,6 +10,10 @@ import { planFor } from '../lib/pathlist.js';
 import { assistantContext, assistantPrompt } from '../lib/assistant.js';
 import { projectDigest } from '../lib/digest.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
+import { STALL_DAYS, daysOn, isStalled, progressNudge } from '../lib/nudge.js';
+import { allowReminders, canRemind } from '../lib/reminders.js';
+
+const DAY = 24 * 3600 * 1000;
 
 const KEY = 'assistantChat';
 const KEEP = 30;
@@ -32,6 +36,46 @@ export default function ProjectAssistant({ project, path, start, route, index, l
   const entry = useEntry(project.id);
   useEffect(() => { if (open && chat.length) end.current?.scrollIntoView?.({ block: 'end' }); }, [open, chat.length, thinking]);
 
+  // The guide part: how far along, what is next, and a nudge when the project stalls.
+  const nudge = progressNudge({ route, index });
+  const [seen] = useStore('stepSeen', {});
+  const [snooze] = useStore('stallSnooze', {});
+  const [settings] = useStore('settings', {});
+  const record = (seen || {})[project.id];
+  const days = route[index] ? daysOn(record, route[index].id) : 0;
+  const stalled = Boolean(route[index]) && isStalled(record, route[index].id, Date.now(), (snooze || {})[project.id]);
+  const seenKey = `era:stall:${project.id}:${route[index]?.id || ''}`;
+  const [bubble, setBubble] = useState(''); // '', 'stall' or 'moved'
+  useEffect(() => {
+    let shown = false;
+    try { shown = Boolean(sessionStorage.getItem(seenKey)); } catch { /* storage blocked */ }
+    if (stalled && !shown) setBubble('stall');
+  }, [stalled, seenKey]);
+  // A step marked done or skipped: say how far along, and what comes next, for a few seconds.
+  const last = useRef(index);
+  useEffect(() => {
+    if (index > last.current && route.length) {
+      setBubble('moved');
+      const t = setTimeout(() => setBubble((b) => (b === 'moved' ? '' : b)), 7000);
+      last.current = index;
+      return () => clearTimeout(t);
+    }
+    last.current = index;
+    return undefined;
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismiss = (days = 0) => {
+    try { sessionStorage.setItem(seenKey, '1'); } catch { /* storage blocked */ }
+    if (days) setStore('stallSnooze', { ...(getStore('stallSnooze', {}) || {}), [project.id]: Date.now() + days * DAY });
+    setBubble('');
+  };
+  const [native, setNative] = useState(false);
+  useEffect(() => { canRemind().then(setNative); }, []);
+  const toggleRemind = async () => {
+    const on = !settings.reminders;
+    if (on && !(await allowReminders())) return;
+    setStore('settings', { ...(getStore('settings', {}) || {}), reminders: on });
+  };
+
   const put = (list) => setStore(KEY, { ...(getStore(KEY, {}) || {}), [project.id]: list.slice(-KEEP) });
   const step = route[index];
   const ms = project.manuscript;
@@ -39,6 +83,7 @@ export default function ProjectAssistant({ project, path, start, route, index, l
   const digest = projectDigest({ project, review: entry?.review || null, refJob, step, gaps });
   const bad = digest.find((d) => d.id === 'refs-bad');
   const chips = [
+    days >= STALL_DAYS && step && L('I am stuck on this step. Where do I start?', 'توقفت عند هذه الخطوة. من أين أبدأ؟'),
     L('What should I do next?', 'ماذا أفعل الآن؟'),
     step && L(`Explain "${step.en}"`, `اشرح "${step.ar}"`),
     ms?.analysis && L('Sum up my paper in five lines', 'لخّص ورقتي في خمسة أسطر'),
@@ -56,7 +101,7 @@ export default function ProjectAssistant({ project, path, start, route, index, l
     setThinking(true);
     try {
       const context = assistantContext({
-        project, path, start, route, index, log, stages: STAGES, question: q, review: entry?.review || null,
+        project, path, start, route, index, log, stages: STAGES, question: q, review: entry?.review || null, days,
         paperText: ms?.analysis ? getManuscriptText(project.id) : '',
         data: dataFacts(projectDataset(project), 800),
       });
@@ -81,11 +126,44 @@ export default function ProjectAssistant({ project, path, start, route, index, l
   return (
     <>
       {!ms?.analysis && <div className="h-20" aria-hidden="true" />}
-      <button type="button" onClick={() => setOpen(true)}
-        className="fixed start-4 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-full border border-line bg-card px-4 text-[14px] font-semibold text-ink shadow-lg bottom-[calc(1rem+env(safe-area-inset-bottom))]"
+      {bubble && nudge && (
+        <div role="status" className={`mod-${path.tone} fixed start-4 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-[18px] border border-line bg-card p-3.5 shadow-lg bottom-[calc(5rem+env(safe-area-inset-bottom))]`}>
+          <button type="button" onClick={() => dismiss()} className="absolute end-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500" aria-label={L('Close', 'إغلاق')}>
+            <X size={16} aria-hidden="true" />
+          </button>
+          {bubble === 'moved' ? (
+            <p className="flex items-start gap-2 pe-8 text-[14px] leading-5">
+              <PartyPopper size={18} className="mod-ink mt-0.5 shrink-0" aria-hidden="true" />
+              <span><span className="font-semibold">{L('Well done.', 'أحسنت.')}</span> {L(nudge.en, nudge.ar)}.</span>
+            </p>
+          ) : (
+            <>
+              <p className="flex items-center gap-2 pe-8 text-[13px] font-semibold text-amber-800 dark:text-amber-200">
+                <Clock size={16} aria-hidden="true" /> {L(`${days} days on this step`, `${days} أيام على هذه الخطوة`)}
+              </p>
+              <p className="mt-1 text-[15px] font-semibold leading-6">{L(`Now: ${step?.en}`, `الآن: ${step?.ar}`)}</p>
+              {((arabic ? step?.tipsAr : step?.tips) || [])[0] && (
+                <p className="mt-1 text-[14px] leading-5">{L('A small first move: ', 'خطوة أولى صغيرة: ')}{(arabic ? step.tipsAr : step.tips)[0]}</p>
+              )}
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button type="button" onClick={() => { dismiss(); setOpen(true); }} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
+                  {L('Help me start', 'ساعدني أبدأ')} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={() => dismiss(1)} className="btn-ghost min-h-[44px] px-3 text-[14px]">{L('Tomorrow', 'غدًا')}</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <button type="button" onClick={() => { setOpen(true); if (bubble) dismiss(); }}
+        className="fixed start-4 z-30 inline-flex min-h-[52px] max-w-[calc(100vw-10rem)] items-center gap-2 rounded-full border border-line bg-card py-1.5 pe-4 ps-3 text-start text-ink shadow-lg bottom-[calc(1rem+env(safe-area-inset-bottom))]"
         aria-label={L('Open the assistant', 'افتح المساعد')}>
-        <MessageCircle size={20} className="mod-ink" aria-hidden="true" /> {L('Assistant', 'المساعد')}
-        {waiting > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{waiting}</span>}
+        <MessageCircle size={20} className="mod-ink shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold leading-5">{L('Assistant', 'المساعد')}</span>
+          {nudge?.step && <span className="muted block truncate text-[12px] leading-4">{L(nudge.en, nudge.ar)}</span>}
+        </span>
+        {waiting > 0 && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{waiting}</span>}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={L('Your research assistant', 'مساعدك البحثي')}
         footer={hasKey() ? (
@@ -111,6 +189,18 @@ export default function ProjectAssistant({ project, path, start, route, index, l
               <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.18)]" aria-hidden="true">
                 <span className="mod-rule block h-full rounded-full" style={{ width: `${Math.round(((step ? index : route.length) / route.length) * 100)}%` }} />
               </span>
+            )}
+            {nudge?.step && <p className="mt-2 text-[14px] font-semibold leading-5">{L(nudge.en, nudge.ar)}</p>}
+            {days >= STALL_DAYS && <p className="mt-1 flex items-center gap-1.5 text-[13px] text-amber-800 dark:text-amber-200"><Clock size={14} aria-hidden="true" /> {L(`You have been on this step for ${days} days. Start with the first tip below, or ask me.`, `أنت على هذه الخطوة منذ ${days} أيام. ابدأ بأول نصيحة أدناه، أو اسألني.`)}</p>}
+            {native && route.length > 0 && (
+              <button type="button" onClick={toggleRemind} role="switch" aria-checked={Boolean(settings.reminders)}
+                className="mt-2 flex min-h-[44px] w-full items-center gap-2 border-t border-[rgb(var(--mod-solid)/0.2)] pt-2 text-start text-[13px]">
+                <Bell size={16} className="mod-ink shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1">{L(`Remind me if I stop for ${STALL_DAYS} days`, `ذكّرني إذا توقفت ${STALL_DAYS} أيام`)}</span>
+                <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${settings.reminders ? 'mod-solid' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true">
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${settings.reminders ? 'start-[1.125rem]' : 'start-0.5'}`} />
+                </span>
+              </button>
             )}
           </div>
 
