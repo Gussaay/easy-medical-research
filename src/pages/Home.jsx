@@ -9,6 +9,7 @@ import { PaperCard } from '../components/ui.jsx';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById } from '../lib/pathways.js';
 import { StageRange } from '../components/Stages.jsx';
 import { migratePathwayProgress } from '../lib/projects.js';
+import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
 
 // Short pathway names for the chip on each project row.
 const SHORT = { develop: ['New study', 'دراسة جديدة'], enhance: ['Improve', 'تحسين'], publish: ['Publish', 'نشر'] };
@@ -90,6 +91,7 @@ export default function Home() {
                 <h1 className="truncate text-[19px] font-semibold leading-7">{L('Easy Research Assistant', 'مساعد البحث السهل')}</h1>
               </div>
             </div>
+            <SyncPill compact className="ms-auto" />
             <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
               <Settings size={20} />
             </Link>
@@ -118,6 +120,8 @@ export default function Home() {
             </span>
           </p>
         )}
+
+        <SignInNudge />
 
         <section aria-labelledby="projects-title" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
