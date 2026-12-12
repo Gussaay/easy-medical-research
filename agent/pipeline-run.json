@@ -1,0 +1,6 @@
+{
+  "note": "Changing this file on the research-agent branch runs the library pipeline in GitHub Actions. Only 'harvest' costs nothing; 'embed' and 'load' wait for the owner's yes.",
+  "run": 1,
+  "steps": ["harvest"],
+  "limit": 60
+}

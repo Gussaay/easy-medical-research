@@ -1,0 +1,59 @@
+name: Research agent library
+
+# Builds the pneumonia library on the research-agent branch only.
+# The harvest step is free (OpenAlex + Europe PMC). Embedding and loading
+# run only when agent/pipeline-run.json lists them, after the owner's yes.
+on:
+  push:
+    branches: [research-agent]
+    paths: [agent/pipeline-run.json]
+
+permissions:
+  contents: read
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the run file
+        id: run
+        run: |
+          echo "steps=$(jq -r '.steps | join(",")' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+          echo "limit=$(jq -r '.limit // 0' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+      - name: Agent tests
+        run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js
+      - name: Harvest papers, passages and keyword index
+        if: contains(steps.run.outputs.steps, 'harvest')
+        env:
+          OUT: out/library
+          LIMIT: ${{ steps.run.outputs.limit }}
+        run: node scripts/library/harvest.mjs
+      - name: Embed passages
+        if: contains(steps.run.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+        run: node scripts/library/embed.mjs
+      - name: Load into Firestore
+        if: contains(steps.run.outputs.steps, 'load')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/load.mjs
+      - name: Report
+        if: always()
+        run: |
+          if [ -f out/library/report.json ]; then
+            jq '{counts, quarantine: {rate: .quarantine.rate}, licencesKept, abstractOnly, years, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || cat out/library/report.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-${{ github.run_number }}
+          path: out/library
+          retention-days: 30

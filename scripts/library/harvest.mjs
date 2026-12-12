@@ -1,0 +1,200 @@
+// Build library v1: catalogue (OpenAlex), licence check (Europe PMC),
+// full text (Europe PMC JATS XML), passages, keyword index and reports.
+// Runs in GitHub Actions (the data services are reachable there).
+//   OUT=out/library node scripts/library/harvest.mjs
+// Env: OPENALEX_KEY (optional), LIMIT (optional, papers, for a dry run)
+import { mkdirSync, writeFileSync, createWriteStream } from 'node:fs';
+import { gzipSync, createGzip } from 'node:zlib';
+import { finished } from 'node:stream/promises';
+import { readArticle } from '../../agent-functions/core/jats.js';
+import { licenceCode, licencePolicy } from '../../agent-functions/core/licence.js';
+import { toPassages } from '../../agent-functions/core/passages.js';
+import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
+import { LIBRARY, TOPIC, QUERIES, TARGET_PAPERS, ON_TOPIC, CHILD } from './topic.mjs';
+
+const OUT = process.env.OUT || 'out/library';
+const LIMIT = Number(process.env.LIMIT) || TARGET_PAPERS;
+mkdirSync(OUT, { recursive: true });
+const UA = 'EasyResearchAssistant-library-build/1.0 (+https://easy-medical-research.web.app)';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function get(url, as = 'json', tries = 5) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      const r = await fetch(url, { headers: { 'user-agent': UA, accept: as === 'json' ? 'application/json' : 'application/xml' } });
+      if (r.status === 404) return null;
+      if (r.status === 429 || r.status >= 500) { await sleep(1500 * 2 ** i); continue; }
+      if (!r.ok) throw new Error(`${r.status} ${url}`);
+      return as === 'json' ? await r.json() : await r.text();
+    } catch (e) {
+      if (i === tries - 1) throw e;
+      await sleep(1000 * 2 ** i);
+    }
+  }
+  return null;
+}
+
+const normDoi = (d) => String(d || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').trim() || null;
+const normPmc = (p) => { const m = String(p || '').match(/PMC?(\d+)/i) || String(p || '').match(/(\d+)$/); return m ? `PMC${m[1]}` : null; };
+const report = { library: LIBRARY, started: new Date().toISOString(), queries: [], counts: {} };
+const count = (k, n = 1) => { report.counts[k] = (report.counts[k] || 0) + n; };
+
+// 1. Catalogue from OpenAlex ------------------------------------------------
+const SELECT = 'id,doi,title,publication_year,ids,type,cited_by_count,is_retracted,language,primary_location,relevance_score';
+const FILTER = 'has_pmcid:true,is_retracted:false,publication_year:2000-2026,type:article|review,language:en';
+const byKey = new Map(); // pmcid -> candidate
+const doiToPmc = new Map();
+for (const [q, max] of QUERIES) {
+  let cursor = '*';
+  let got = 0;
+  let rank = 0;
+  while (cursor && got < max) {
+    const url = `https://api.openalex.org/works?search=${encodeURIComponent(q)}&filter=${FILTER}&select=${SELECT}&per_page=200&cursor=${encodeURIComponent(cursor)}${process.env.OPENALEX_KEY ? `&api_key=${process.env.OPENALEX_KEY}` : ''}`;
+    const j = await get(url);
+    if (!j?.results?.length) break;
+    for (const w of j.results) {
+      rank += 1;
+      got += 1;
+      const pmc = normPmc(w.ids?.pmcid);
+      const doi = normDoi(w.doi);
+      if (!pmc) continue;
+      count('catalogue rows');
+      // de-duplicate by DOI first, then by PMCID; keep every alias
+      const key = (doi && doiToPmc.get(doi)) || pmc;
+      const prev = byKey.get(key);
+      const score = 1 / (rank + 20); // best rank in any query wins
+      if (prev) {
+        count('duplicates merged');
+        prev.aliases.add(w.id); if (doi) prev.dois.add(doi); prev.pmcids.add(pmc);
+        prev.queries.add(q); prev.score = Math.max(prev.score, score);
+        continue;
+      }
+      const c = { pmcid: key, openalex: w.id, aliases: new Set([w.id]), dois: new Set(doi ? [doi] : []), pmcids: new Set([pmc]), title: w.title || '', year: w.publication_year, type: w.type, cites: w.cited_by_count || 0, queries: new Set([q]), score };
+      byKey.set(key, c);
+      if (doi) doiToPmc.set(doi, key);
+    }
+    cursor = j.meta?.next_cursor;
+    await sleep(120);
+  }
+  report.queries.push({ q, rows: got });
+  console.log(`OpenAlex "${q}": ${got}`);
+}
+let candidates = [...byKey.values()];
+report.counts['unique candidates'] = candidates.length;
+
+// Order: relevance in its best query, then citations and recency; reviews and trials a little ahead.
+const now = new Date().getFullYear();
+for (const c of candidates) {
+  const t = c.title.toLowerCase();
+  c.rankScore = c.score * 100
+    + Math.log10(1 + c.cites) * 0.4
+    + Math.max(0, 10 - (now - (c.year || 2000))) * 0.04
+    + (/systematic review|meta-analys|randomi[sz]ed|trial|guideline/.test(t) ? 0.4 : 0)
+    + (/sudan|africa|ethiopia|malawi|kenya|uganda|nigeria|bangladesh|pakistan|india|low- and middle|lmic/.test(t) ? 0.3 : 0)
+    + (c.queries.size - 1) * 0.15;
+  c.onTopic = ON_TOPIC.test(c.title);
+}
+candidates = candidates.filter((c) => { if (!c.onTopic) { count('off-topic title'); return false; } return true; });
+candidates.sort((a, b) => b.rankScore - a.rankScore);
+
+// 2. Licence and retraction from Europe PMC ------------------------------------
+const meta = new Map();
+for (let i = 0; i < candidates.length; i += 40) {
+  const batch = candidates.slice(i, i + 40);
+  const query = batch.map((c) => `PMCID:${c.pmcid}`).join(' OR ');
+  const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(`(${query})`)}&resultType=core&format=json&pageSize=100`);
+  for (const r of j?.resultList?.result || []) {
+    meta.set(normPmc(r.pmcid), { licence: r.license || '', isOpenAccess: r.isOpenAccess === 'Y', inEPMC: r.inEPMC === 'Y', hasXml: r.hasTextMinedTerms === 'Y' || r.inEPMC === 'Y', pubTypes: [r.pubTypeList?.pubType || []].flat(), journal: r.journalInfo?.journal?.title || r.journalTitle || '', abstract: r.abstractText || '', title: r.title || '' });
+  }
+  await sleep(150);
+}
+
+// 3. Full text, passages ---------------------------------------------------------
+const papers = [];
+const passagesOut = createGzip();
+const passagesFile = createWriteStream(`${OUT}/passages.jsonl.gz`);
+passagesOut.pipe(passagesFile);
+const quarantine = [];
+const allForIndex = [];
+const licences = {};
+let passageCount = 0;
+let quarantined = 0;
+let tried = 0;
+
+async function take(c) {
+  const m = meta.get(c.pmcid);
+  if (!m) { count('not in Europe PMC'); return null; }
+  if (m.pubTypes.some((p) => /retract/i.test(p)) || /^retract/i.test(m.title)) { count('retracted or retraction notice'); return null; }
+  const epmcCode = licenceCode(m.licence);
+  licences[epmcCode] = (licences[epmcCode] || 0) + 1;
+  const pol = licencePolicy(epmcCode);
+  if (!pol.keep) { count(`licence excluded: ${epmcCode}`); return null; }
+  const xml = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/${c.pmcid}/fullTextXML`, 'text');
+  if (!xml) { count('no full text XML'); return null; }
+  let art;
+  try { art = readArticle(xml); } catch { count('full text not readable'); return null; }
+  // the stricter of the two licence statements wins
+  const xmlCode = licenceCode(art.licenceUrl, art.licenceText);
+  const xmlKnown = !['unknown', 'other'].includes(xmlCode);
+  const code = xmlKnown && (!licencePolicy(xmlCode).keep || xmlCode === 'cc-by-nd') ? xmlCode : epmcCode;
+  const policy = licencePolicy(code);
+  if (!policy.keep) { count(`licence excluded by the article itself: ${code}`); return null; }
+  const text = `${art.title} ${art.abstract.join(' ')}`;
+  if (!CHILD.test(text) && !CHILD.test(m.journal)) { count('not about children'); return null; }
+  if (!policy.abstractOnly && art.sections.reduce((n, s) => n + s.paragraphs.length, 0) < 3) { count('body text missing (scan only)'); return null; }
+  const paper = { id: c.pmcid, abstract: art.abstract.length ? art.abstract : (m.abstract ? [m.abstract.replace(/<[^>]+>/g, '')] : []), sections: art.sections, abstractOnly: policy.abstractOnly };
+  const { passages, quarantined: q } = toPassages(paper);
+  if (!passages.length) { count('no usable passages'); return null; }
+  const rows = passages.map((p) => ({ ...p, topic: TOPIC, licence: code, translate: policy.translate }));
+  const record = {
+    id: c.pmcid, title: art.title || c.title, journal: art.journal || m.journal, year: art.year || c.year,
+    doi: art.doi || [...c.dois][0] || null, pmid: art.pmid, pmcid: c.pmcid, url: `https://europepmc.org/article/PMC/${c.pmcid.slice(3)}`,
+    licence: code, abstractOnly: policy.abstractOnly, translate: policy.translate, type: art.articleType || c.type,
+    aliases: { openalex: [...c.aliases], doi: [...c.dois], pmcid: [...c.pmcids] }, cites: c.cites, queries: [...c.queries], passages: passages.length, topic: TOPIC,
+  };
+  return { record, rows, quarantined: q };
+}
+
+function keep({ record, rows, quarantined: q }) {
+  papers.push(record);
+  for (const r of rows) {
+    passagesOut.write(`${JSON.stringify(r)}\n`);
+    allForIndex.push({ id: r.id, section: r.section, text: r.text });
+  }
+  passageCount += rows.length;
+  quarantined += q.length;
+  for (const x of q.slice(0, 3)) if (quarantine.length < 200) quarantine.push({ id: x.id, reason: x.reason, sample: x.text.slice(0, 200) });
+}
+
+const POOL = 4;
+let next = 0;
+async function worker() {
+  while (papers.length < LIMIT && next < candidates.length) {
+    const c = candidates[next++];
+    tried += 1;
+    try { const got = await take(c); if (got && papers.length < LIMIT) keep(got); } catch (e) { count('fetch errors'); console.log('error', c.pmcid, String(e.message || e).slice(0, 120)); }
+    if (tried % 100 === 0) console.log(`tried ${tried}, kept ${papers.length}, passages ${passageCount}`);
+    await sleep(100);
+  }
+}
+await Promise.all(Array.from({ length: POOL }, worker));
+passagesOut.end();
+await finished(passagesFile);
+
+// 4. Keyword index and reports ----------------------------------------------------
+const index = buildIndex(allForIndex);
+writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(index)));
+writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, built: new Date().toISOString(), papers }, null, 0));
+Object.assign(report, {
+  finished: new Date().toISOString(),
+  papers: papers.length, passages: passageCount, candidatesTried: tried,
+  quarantine: { passages: quarantined, rate: passageCount ? Number((quarantined / (quarantined + passageCount)).toFixed(4)) : 0, samples: quarantine.slice(0, 50) },
+  licencesSeen: licences,
+  licencesKept: papers.reduce((a, p) => ({ ...a, [p.licence]: (a[p.licence] || 0) + 1 }), {}),
+  abstractOnly: papers.filter((p) => p.abstractOnly).length,
+  dedup: { merged: report.counts['duplicates merged'] || 0, withAliases: papers.filter((p) => p.aliases.doi.length > 1 || p.aliases.pmcid.length > 1 || p.aliases.openalex.length > 1).length },
+  years: papers.reduce((a, p) => ({ ...a, [p.year]: (a[p.year] || 0) + 1 }), {}),
+  estimatedTokens: allForIndex.reduce((n, p) => n + Math.round(p.text.split(/\s+/).length * 1.33), 0),
+});
+writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
+console.log(JSON.stringify({ papers: report.papers, passages: report.passages, quarantineRate: report.quarantine.rate, tokens: report.estimatedTokens, counts: report.counts }, null, 1));
