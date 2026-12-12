@@ -47,6 +47,16 @@ export function savedOriginality(project) {
   return saved && saved.at === project?.manuscript?.at ? saved : null;
 }
 
+/**
+ * Whether the text has changed since the saved report. The analysis still
+ * counts the check as done (it runs once); the Originality card says the
+ * score is for the earlier text and offers to check again.
+ */
+export function originalityStale(project) {
+  const saved = savedOriginality(project);
+  return Boolean(saved?.textKey) && saved.textKey !== textFingerprint(getManuscriptText(project.id));
+}
+
 /** Compare the text with sources already read, and save the report. */
 export function compareOriginality(projectId, text, sources, coverage, filters = DEFAULT_FILTERS) {
   const project = projectOf(projectId);

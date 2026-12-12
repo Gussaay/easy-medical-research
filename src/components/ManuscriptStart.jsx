@@ -30,6 +30,7 @@ import { pathwayById, routeFor } from '../lib/pathways.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { nextSteps, planFor } from '../lib/pathlist.js';
 import { useAnalysis } from '../lib/analysisrunner.js';
+import { originalityStale } from '../lib/originalityrunner.js';
 import { chapterReady, keepCheck } from '../lib/enhance.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import WritingCheck from './WritingCheck.jsx';
@@ -798,7 +799,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           <h2 className="px-1 pt-2 text-[17px] font-bold leading-6">{L('Improve it chapter by chapter', 'حسّنه فصلًا فصلًا')}</h2>
           <FullReview project={project} L={L} onShow={showDoc} clean ready={isReady} main={chapterMain} hide={(n) => HIDDEN.includes(n.kind)} />
           <Panel id="originality" icon={ScanSearch} title={L('Originality', 'الأصالة')}
-            status={origSaved ? L(`${origSaved.index}% overlap with open sources`, `تشابه ${origSaved.index}% مع المصادر المفتوحة`) : an.originality === 'running' ? L('Checking…', 'أفحص…') : L('Waiting its turn', 'ينتظر دوره')}
+            status={origSaved ? (originalityStale(project) ? L(`${origSaved.index}% overlap before your latest edits · check again`, `تشابه ${origSaved.index}% قبل تعديلاتك الأخيرة · افحص مجددًا`) : L(`${origSaved.index}% overlap with open sources`, `تشابه ${origSaved.index}% مع المصادر المفتوحة`)) : an.originality === 'running' ? L('Checking…', 'أفحص…') : L('Waiting its turn', 'ينتظر دوره')}
             done={Boolean(origSaved)}>
             <ChapterTools id="originality" chapter={CHAPTERS.find((c) => c.id === 'originality')} {...chapterProps} />
           </Panel>

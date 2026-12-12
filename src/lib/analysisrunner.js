@@ -52,7 +52,8 @@ export function startAnalysis(project) {
   keepChecks(project.id, jobOf(`project:${project.id}`));
   if (hasKey()) {
     const review = getReview(project.id);
-    if (!review || review.status === 'running') startReview(project.id, { name: ms.name || '' });
+    // A review that stopped on a refused key carries on once a key is there again.
+    if (!review || review.status === 'running' || review.status === 'needs-key') startReview(project.id, { name: ms.name || '' });
   }
   if (!savedOriginality(project) && !originalityRunning(project.id) && spend('originality')) checkOriginality(project.id).catch(() => {});
 }
