@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import ResultsCheck from './ResultsCheck.jsx';
+import { SyncNote } from './SyncStatus.jsx';
 import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
 import { ask, hasKey } from '../lib/ai.js';
@@ -505,7 +506,7 @@ export function FinalDocument({ project, L, onShow }) {
           <Undo2 size={14} aria-hidden="true" /> {L(`Undo the last step: ${history[history.length - 1].label || 'a change'}`, `تراجع عن آخر خطوة: ${history[history.length - 1].label || 'تعديل'}`)}
         </button>
       )}
-      <p className="muted mt-2 text-[12px] leading-4">{L('Saved on this device as you work, and in your account when you are signed in.', 'يُحفظ على هذا الجهاز أثناء العمل، وفي حسابك عند تسجيل الدخول.')}</p>
+      <SyncNote className="mt-2" />
       {msg && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{msg}</p>}
       <ErrorNote error={error} />
     </section>

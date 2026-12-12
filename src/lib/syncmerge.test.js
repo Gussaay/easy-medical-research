@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chunk, cloudMessage, keyFields, mergeById, syncPlan } from './syncmerge.js';
+import { chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, syncPlan } from './syncmerge.js';
 import { assignableRoles, canManage, permissionsFor } from './permissions.js';
 
 test('chunks join back to the same text', () => {
@@ -20,13 +20,52 @@ test('first link keeps both devices’ work, newer copy wins', () => {
 });
 
 test('sync plan', () => {
+  // Nothing in the account yet.
   assert.equal(syncPlan({ localHasData: true }), 'push');
   assert.equal(syncPlan({ localHasData: false }), 'none');
-  assert.equal(syncPlan({ localAt: 0, localHasData: true, cloudAt: 5 }), 'merge');
-  assert.equal(syncPlan({ localAt: 0, localHasData: false, cloudAt: 5 }), 'pull');
-  assert.equal(syncPlan({ localAt: 3, localHasData: true, cloudAt: 5 }), 'pull');
-  assert.equal(syncPlan({ localAt: 9, localHasData: true, cloudAt: 5 }), 'push');
-  assert.equal(syncPlan({ localAt: 5, localHasData: true, cloudAt: 5 }), 'none');
+  // First time this device links to an account that has work.
+  assert.equal(syncPlan({ localHasData: true, cloudAt: 5 }), 'merge');
+  assert.equal(syncPlan({ localHasData: false, cloudAt: 5 }), 'pull');
+  // Account unchanged since this device last looked.
+  assert.equal(syncPlan({ baseAt: 5, cloudAt: 5, dirty: true, localHasData: true }), 'push');
+  assert.equal(syncPlan({ baseAt: 5, cloudAt: 5, localHasData: true }), 'none');
+  // Another device saved since.
+  assert.equal(syncPlan({ baseAt: 5, cloudAt: 9, localHasData: true }), 'pull');
+  assert.equal(syncPlan({ baseAt: 5, cloudAt: 9, dirty: true, localHasData: true }), 'merge');
+  // A phone whose clock runs behind still never overwrites newer work: only equality counts.
+  assert.equal(syncPlan({ baseAt: 9, cloudAt: 5, localHasData: true }), 'pull');
+});
+
+test('phone and web both changed the projects list: both changes and both deletes survive', () => {
+  const base = ['a', 'b', 'c'];
+  // Phone renamed a, deleted b, added d. Web edited c, deleted a? no: web deleted nothing, added e.
+  const phone = [{ id: 'a', name: 'A2', updated: 20 }, { id: 'c', name: 'C', updated: 1 }, { id: 'd', name: 'D' }];
+  const web = [{ id: 'a', name: 'A', updated: 1 }, { id: 'b', name: 'B' }, { id: 'c', name: 'C2', updated: 30 }, { id: 'e', name: 'E' }];
+  const merged = mergeById(phone, web, base);
+  assert.deepEqual(merged.map((x) => x.id).sort(), ['a', 'c', 'd', 'e']);
+  assert.equal(merged.find((x) => x.id === 'a').name, 'A2');
+  assert.equal(merged.find((x) => x.id === 'c').name, 'C2');
+  // Web deleted c while the phone did not touch it: it stays deleted.
+  const merged2 = mergeById([{ id: 'a' }, { id: 'c' }], [{ id: 'a' }], ['a', 'c']);
+  assert.deepEqual(merged2.map((x) => x.id), ['a']);
+});
+
+test('values that are not lists keep this device\'s copy, unless it is empty', () => {
+  assert.equal(mergeById('my text', 'their text'), 'my text');
+  assert.equal(mergeById('', 'their text'), 'their text');
+  assert.equal(mergeById(null, { a: 1 }).a, 1);
+});
+
+test('chunks never split a two-part character, and helpers', () => {
+  const text = 'ab😀cd';
+  const parts = chunk(text, 3);
+  assert.equal(parts.join(''), text);
+  assert.ok(parts.every((p) => !/[\ud800-\udbff]$/.test(p)));
+  assert.equal(pieceId('projects', 12, 0), 'projects~12~0');
+  assert.deepEqual(idsOf([{ id: 1 }, null, { x: 1 }]), ['1']);
+  assert.equal(hasData([]), false);
+  assert.equal(hasData({}), false);
+  assert.equal(hasData('x'), true);
 });
 
 test('key fields and messages', () => {

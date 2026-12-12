@@ -6,14 +6,28 @@
 // Where things live in Firestore:
 //   users/{uid}                 profile: email, name, role, status, usage
 //   users/{uid}/private/keys    the person's own AI keys (only they can read it)
-//   users/{uid}/store/{key}     their projects and library, in pieces
+//   users/{uid}/store/{key}     their projects, papers and library: a note { at, parts }
+//   users/{uid}/store/{key}~{at}~{i}  the pieces of the save made at `at`
 //   config/permissions          the role × permission table (super users edit it)
 import { clearStore, getStore, onStoreChange, setStore } from './store.js';
 import { firebaseApp } from './firebase.js';
-import { KEY_FIELDS, chunk, cloudMessage, keyFields, mergeById, syncPlan } from './syncmerge.js';
+import { KEY_FIELDS, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, syncPlan } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
 
-export const SYNCED = ['projects', 'library', 'manuscripts', 'reading', 'pipelines'];
+// Everything a person would miss on their other device: projects, the paper's
+// editable copy and its first upload, proposals, figures, the thesis builder,
+// the library and reading lists. Data files ('datasets') are left out on
+// purpose: the app promises they stay on this device.
+export const SYNCED = [
+  'projects', 'library', 'manuscripts', 'reading', 'pipelines',
+  'proposals', 'figures', 'watches',
+  'thesisMeta', 'thesisAbstract', 'thesisChapters', 'thesisReferences',
+];
+// One value per project, named <prefix><project id>.
+export const PER_PROJECT = ['manuscriptText:', 'inserted:'];
+export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
+const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.id != null).flatMap((p) => PER_PROJECT.map((x) => `${x}${p.id}`));
+const allKeys = () => [...SYNCED, ...projectKeys()];
 
 let ctx = null;
 let started = null;
@@ -30,7 +44,14 @@ async function fb() {
   } catch {
     auth = A.getAuth(app);
   }
-  ctx = { A, F, auth, db: F.getFirestore(app) };
+  const db = F.getFirestore(app);
+  // For testing sync on a computer: VITE_FIREBASE_EMULATOR=1 npm run dev, with the Firebase emulators running.
+  if (import.meta.env?.VITE_FIREBASE_EMULATOR && !fb.emulated) {
+    fb.emulated = true;
+    A.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    F.connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  }
+  ctx = { A, F, auth, db };
   return ctx;
 }
 
@@ -58,17 +79,32 @@ export function resumeCloud() {
   if (getStore('account', null)) startCloud();
 }
 
+let ready = false;
+
 async function onUser(user) {
-  if (unwatch) { unwatch(); unwatch = null; }
+  stopWatching();
+  ready = false;
   if (!user) {
     setStore('account', null);
-    status({ state: 'signed-out', rulesOpen: null, lastSync: null });
+    status({ state: 'signed-out', rulesOpen: null, lastSync: null, busy: 0 });
     return;
   }
   const basic = { uid: user.uid, email: user.email || '', name: user.displayName || (user.email || '').split('@')[0] };
   setStore('account', { ...(getStore('account', null) || {}), ...basic });
-  status({ state: 'signed-in', error: '' });
+  status({ state: 'signed-in', error: '', note: '' });
+  // Note every change from now on, even before the account answers (a phone
+  // that starts offline): it is sent as soon as the account can be reached.
+  if (!unwatch) unwatch = onStoreChange(localChange);
+  await connect();
+}
+
+/** Check the account is safe to save to, then bring both sides level and keep listening. */
+async function connect() {
+  if (!online()) { status({ offline: true }); return; }
   try {
+    status({ busy: 1, offline: false });
+    const user = (await fb()).auth.currentUser;
+    if (!user) return;
     await loadProfile(user);
     await loadPermissionTable();
     if (!can('cloudSync')) { status({ note: 'Saving to the account is off for this account.' }); return; }
@@ -79,11 +115,14 @@ async function onUser(user) {
       return;
     }
     await syncKeys();
-    for (const key of SYNCED) await syncValue(key);
+    ready = true;
+    await syncAll();
     status({ lastSync: Date.now(), error: '' });
-    unwatch = onStoreChange(localChange);
+    watchAccount();
   } catch (e) {
-    status({ error: cloudMessage(e) });
+    failed(e);
+  } finally {
+    status({ busy: 0 });
   }
 }
 
@@ -135,7 +174,7 @@ async function syncKeys() {
   const { F, db } = await fb();
   const uid = getStore('account', {}).uid;
   const ref = F.doc(db, 'users', uid, 'private', 'keys');
-  const snap = await F.getDoc(ref);
+  const snap = await F.getDocFromServer(ref);
   const local = keyFields(getStore('settings', {}));
   const localAt = getStore('keysAt', 0);
   const cloud = snap.exists() ? snap.data() : null;
@@ -157,66 +196,209 @@ async function pushKeys() {
   await F.setDoc(F.doc(db, 'users', uid, 'private', 'keys'), { ...Object.fromEntries(KEY_FIELDS.map((k) => [k, fields[k] || ''])), at });
 }
 
-// ---------- projects and library ----------
+// ---------- projects, papers and library ----------
+//
+// Each synced value keeps, on this device only, { base, dirty, ids } in
+// 'syncState': the account copy's stamp this device last saw or wrote, whether
+// this device has changed it since, and the list's ids at that moment. With
+// those, a phone and a computer that both changed the projects list keep both
+// changes (and both deletes) instead of the last one to save winning.
+
+const online = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+const uidNow = () => getStore('account', {})?.uid;
+const revs = {};
+const queues = {};
+
+function stateOf(key) {
+  const all = getStore('syncState', {}) || {};
+  if (all[key]) return all[key];
+  // Devices that synced before this version kept only a stamp per value.
+  const old = (getStore('syncAt', {}) || {})[key];
+  return old ? { base: old, legacy: true } : {};
+}
+function setState(key, change) {
+  const all = getStore('syncState', {}) || {};
+  const next = { ...stateOf(key), ...change };
+  delete next.legacy;
+  setStore('syncState', { ...all, [key]: next }, { fromCloud: true });
+}
+
+function failed(e) {
+  const code = String(e?.code || '');
+  if (!online() || /unavailable|deadline-exceeded|network/.test(code) || /offline/i.test(String(e?.message || ''))) {
+    status({ offline: !online(), error: online() ? cloudMessage(e) : '' });
+  } else {
+    status({ error: cloudMessage(e) });
+  }
+}
+
+/** Run one save or read of a value at a time, so two saves never interleave their pieces. */
+function serial(key, fn) {
+  const run = (queues[key] || Promise.resolve()).catch(() => {}).then(fn);
+  queues[key] = run;
+  return run;
+}
+
+async function busy(fn) {
+  status({ busy: (getStore('cloud', {}).busy || 0) + 1 });
+  try { return await fn(); } finally { status({ busy: Math.max(0, (getStore('cloud', {}).busy || 1) - 1) }); }
+}
+
+// Always ask the account itself, never the copy held in memory: right after a
+// phone comes back online that copy can be stale, and saving over a stale copy
+// would drop what the other device saved meanwhile.
+async function readMeta(key) {
+  const { F, db } = await fb();
+  const snap = await F.getDocFromServer(F.doc(db, 'users', uidNow(), 'store', key));
+  return snap.exists() ? snap.data() : null;
+}
 
 async function readValue(key) {
   const { F, db } = await fb();
-  const uid = getStore('account', {}).uid;
-  const meta = await F.getDoc(F.doc(db, 'users', uid, 'store', key));
-  if (!meta.exists()) return { at: null };
-  const { at, parts = 1 } = meta.data();
-  const pieces = await Promise.all(Array.from({ length: parts }, (_, i) => F.getDoc(F.doc(db, 'users', uid, 'store', `${key}~${i}`))));
-  const text = pieces.map((p) => (p.exists() ? p.data().data : '')).join('');
-  return { at, value: text ? JSON.parse(text) : null };
+  const uid = uidNow();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const meta = await readMeta(key);
+    if (!meta) return { at: null, value: null };
+    const { at, parts = 1 } = meta;
+    const get = (id) => F.getDocFromServer(F.doc(db, 'users', uid, 'store', id));
+    let pieces = await Promise.all(Array.from({ length: parts }, (_, i) => get(pieceId(key, at, i))));
+    // Saves from before this version kept their pieces under <key>~<i>.
+    if (!pieces[0].exists()) pieces = await Promise.all(Array.from({ length: parts }, (_, i) => get(`${key}~${i}`)));
+    if (pieces.some((p) => !p.exists())) continue; // another device was saving: read again
+    const text = pieces.map((p) => p.data().data).join('');
+    try { return { at, value: text ? JSON.parse(text) : null }; } catch { /* half of two saves: read again */ }
+  }
+  throw Object.assign(new Error('Your account copy was being saved by another device. Try again in a moment.'), { code: 'unavailable' });
 }
 
-async function writeValue(key) {
-  const { F, db } = await fb();
-  const uid = getStore('account', {}).uid;
-  const at = getStore('syncAt', {})[key] || Date.now();
-  const parts = chunk(JSON.stringify(getStore(key, []) ?? []));
-  const metaRef = F.doc(db, 'users', uid, 'store', key);
-  const old = await F.getDoc(metaRef);
-  const oldParts = old.exists() ? old.data().parts || 1 : 0;
-  // Pieces first, then the note that says how many there are: a half-done
-  // save never leaves the account pointing at pieces that are not there.
-  for (let i = 0; i < parts.length; i += 1) {
-    await F.setDoc(F.doc(db, 'users', uid, 'store', `${key}~${i}`), { data: parts[i] });
-  }
-  await F.setDoc(metaRef, { at, parts: parts.length });
-  for (let i = parts.length; i < oldParts; i += 1) {
-    F.deleteDoc(F.doc(db, 'users', uid, 'store', `${key}~${i}`)).catch(() => {});
-  }
+/** Take the account's copy, unless this device changed the value meanwhile. */
+function pull(key, cloud) {
+  if (stateOf(key).dirty) return false;
+  if (cloud.value != null) setStore(key, cloud.value, { fromCloud: true });
+  setState(key, { base: cloud.at, ids: idsOf(cloud.value), dirty: false });
+  return true;
 }
 
-const stampLocal = (key, at = Date.now()) => setStore('syncAt', { ...getStore('syncAt', {}), [key]: at }, { fromCloud: true });
+/** Save this device's value, first folding in anything another device saved since we last looked. */
+function push(key) {
+  return serial(key, () => busy(async () => {
+    const { F, db } = await fb();
+    const uid = uidNow();
+    const metaRef = F.doc(db, 'users', uid, 'store', key);
+    const meta = await readMeta(key);
+    const cloudAt = meta ? meta.at : null;
+    const st = stateOf(key);
+    if (cloudAt != null && cloudAt !== st.base) {
+      const cloud = await readValue(key);
+      const now = stateOf(key);
+      // Done in one step with no waiting in between, so a change made right now is not lost.
+      setStore(key, mergeById(getStore(key, null), cloud.value, now.legacy ? null : now.ids), { fromCloud: true });
+    }
+    const rev = revs[key] || 0;
+    const value = getStore(key, null);
+    const at = Math.max(Date.now(), (cloudAt || 0) + 1);
+    const parts = chunk(JSON.stringify(value ?? null));
+    // Pieces first under new names, then the note that points at them: a
+    // reader on another device sees either the old save or the new one, never half.
+    for (let i = 0; i < parts.length; i += 1) {
+      await F.setDoc(F.doc(db, 'users', uid, 'store', pieceId(key, at, i)), { data: parts[i] });
+    }
+    await F.setDoc(metaRef, { at, parts: parts.length });
+    if (meta) {
+      const oldParts = meta.parts || 1;
+      for (let i = 0; i < oldParts; i += 1) {
+        F.deleteDoc(F.doc(db, 'users', uid, 'store', pieceId(key, meta.at, i))).catch(() => {});
+        F.deleteDoc(F.doc(db, 'users', uid, 'store', `${key}~${i}`)).catch(() => {});
+      }
+    }
+    const changedSince = (revs[key] || 0) !== rev;
+    setState(key, { base: at, ids: idsOf(value), dirty: changedSince });
+    if (changedSince) later(key, () => push(key));
+  }));
+}
 
+/** Bring one value level with the account. */
 async function syncValue(key) {
-  const local = getStore(key, []);
-  const localHasData = Array.isArray(local) ? local.length > 0 : Boolean(local);
-  const cloud = await readValue(key);
-  const plan = syncPlan({ localAt: getStore('syncAt', {})[key] || 0, localHasData, cloudAt: cloud.at });
-  if (plan === 'pull') {
-    setStore(key, cloud.value ?? [], { fromCloud: true });
-    stampLocal(key, cloud.at);
-  } else if (plan === 'merge') {
-    setStore(key, mergeById(local, cloud.value || []), { fromCloud: true });
-    stampLocal(key);
-    await writeValue(key);
-  } else if (plan === 'push') {
-    if (!getStore('syncAt', {})[key]) stampLocal(key);
-    await writeValue(key);
+  const meta = await readMeta(key);
+  const cloudAt = meta ? meta.at : null;
+  const st = stateOf(key);
+  const local = getStore(key, null);
+  // An old device with a newer stamp than the account had a save that never arrived.
+  const dirty = Boolean(st.dirty) || Boolean(st.legacy && cloudAt != null && st.base > cloudAt);
+  const plan = syncPlan({ dirty, localHasData: hasData(local), cloudAt, baseAt: st.base ?? null });
+  if (plan === 'push' || plan === 'merge') {
+    if (dirty && !st.dirty) setState(key, { dirty: true });
+    await push(key);
+  } else if (plan === 'pull') {
+    const cloud = await serial(key, () => readValue(key));
+    if (!pull(key, cloud)) await push(key);
   }
+}
+
+async function syncAll() {
+  for (const key of allKeys()) await syncValue(key);
+}
+
+// ---------- keeping up with the other device ----------
+
+const watching = {};
+
+/** Listen to each value's small note in the account, so a save on the phone shows up on the computer within seconds. */
+function watchAccount() {
+  fb().then(({ F, db }) => {
+    const uid = uidNow();
+    const want = new Set(allKeys());
+    for (const key of Object.keys(watching)) if (!want.has(key)) { watching[key](); delete watching[key]; }
+    for (const key of want) {
+      if (watching[key]) continue;
+      watching[key] = F.onSnapshot(F.doc(db, 'users', uid, 'store', key), (snap) => {
+        if (!ready || snap.metadata.hasPendingWrites || !snap.exists()) return;
+        if (snap.data().at === stateOf(key).base) return;
+        later(`in:${key}`, () => syncValue(key), 400);
+      }, () => { /* the next resume or start catches up */ });
+    }
+  }).catch(() => {});
+}
+
+function stopWatching() {
+  for (const key of Object.keys(watching)) { watching[key](); delete watching[key]; }
+  if (unwatch) { unwatch(); unwatch = null; }
+  Object.values(timers).forEach(clearTimeout);
+}
+
+/** Send every value this device changed that has not reached the account yet. */
+async function sendWaiting() {
+  if (!ready || !online()) return;
+  const all = getStore('syncState', {}) || {};
+  const keys = Object.keys(all).filter((k) => all[k]?.dirty);
+  if (!keys.length) return;
+  try {
+    for (const key of keys) await push(key);
+    status({ lastSync: Date.now(), error: '', offline: false });
+  } catch (e) { failed(e); }
 }
 
 const pending = {};
-function later(name, fn, wait = 3000) {
+const tries = {};
+function later(name, fn, wait = 2000) {
   clearTimeout(timers[name]);
   pending[name] = fn;
-  timers[name] = setTimeout(() => {
-    delete pending[name];
-    fn().then(() => status({ lastSync: Date.now(), error: '' })).catch((e) => status({ error: cloudMessage(e) }));
-  }, wait);
+  timers[name] = setTimeout(() => run(name), wait);
+}
+function run(name) {
+  const fn = pending[name];
+  if (!fn) return;
+  delete pending[name];
+  if (!online()) { status({ offline: true }); return; } // sent when the connection is back
+  fn().then(() => {
+    tries[name] = 0;
+    status({ lastSync: Date.now(), error: '', offline: false });
+  }).catch((e) => {
+    failed(e);
+    // Try again later, waiting longer each time (up to 5 minutes).
+    tries[name] = (tries[name] || 0) + 1;
+    if (online()) later(name, fn, Math.min(300_000, 5000 * 2 ** tries[name]));
+  });
 }
 
 /**
@@ -227,14 +409,39 @@ function later(name, fn, wait = 3000) {
 export function flushNow() {
   for (const name of Object.keys(pending)) {
     clearTimeout(timers[name]);
-    const fn = pending[name];
-    delete pending[name];
-    fn().then(() => status({ lastSync: Date.now(), error: '' })).catch((e) => status({ error: cloudMessage(e) }));
+    run(name);
   }
 }
+
+let lastLook = 0;
+/** Coming back to the app: send what is waiting, then fetch what the other device saved. */
+function comeBack() {
+  if (!getStore('account', null) || !started) return;
+  if (Date.now() - lastLook < 15_000) return;
+  lastLook = Date.now();
+  if (!ready) { connect(); return; }
+  catchUp();
+}
+
+/** Send what is waiting and fetch what changed; if the connection is not back yet, try again a little later. */
+function catchUp(attempt = 0) {
+  busy(async () => { await sendWaiting(); await syncAll(); })
+    .then(() => status({ lastSync: Date.now(), error: '', offline: false }))
+    .catch((e) => {
+      failed(e);
+      clearTimeout(timers.catchUp);
+      if (online() && attempt < 6) timers.catchUp = setTimeout(() => catchUp(attempt + 1), Math.min(120_000, 3000 * 2 ** attempt));
+    });
+}
+
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushNow(); else comeBack();
+  });
   window.addEventListener('pagehide', flushNow);
+  window.addEventListener('focus', comeBack);
+  window.addEventListener('online', () => { status({ offline: false }); lastLook = 0; comeBack(); });
+  window.addEventListener('offline', () => status({ offline: true }));
 }
 
 function localChange(key, value, meta) {
@@ -244,10 +451,12 @@ function localChange(key, value, meta) {
     if (sig === localChange.lastKeys) return;
     localChange.lastKeys = sig;
     setStore('keysAt', Date.now(), { fromCloud: true });
-    later('keys', pushKeys, 800);
-  } else if (SYNCED.includes(key)) {
-    stampLocal(key);
-    later(key, () => writeValue(key));
+    if (ready) later('keys', pushKeys, 800);
+  } else if (isSynced(key)) {
+    revs[key] = (revs[key] || 0) + 1;
+    if (!stateOf(key).dirty) setState(key, { dirty: true });
+    if (ready) later(key, () => push(key));
+    if (key === 'projects' && ready) watchAccount(); // a new project's paper is watched too
   } else if (key === 'aiUsage') {
     countAiUse(value?.last);
   }
@@ -267,7 +476,11 @@ export async function syncNow() {
   status({ error: '' });
   const user = (await fb()).auth.currentUser;
   if (!user) throw new Error('Sign in first.');
-  await onUser(user);
+  if (!online()) throw new Error('You are offline. Your work is safe on this device and goes to your account when you are back online.');
+  if (!unwatch) unwatch = onStoreChange(localChange);
+  await connect();
+  const err = getStore('cloud', {}).error;
+  if (err) throw new Error(err);
 }
 
 // ---------- signing in and out ----------
@@ -298,8 +511,8 @@ export async function signInWithGoogle() {
 /** Sign out. The AI keys leave this device too, so a shared phone keeps nothing of yours. */
 export async function signOutHere({ keepKeys = false } = {}) {
   const { A, auth } = await fb();
-  Object.values(timers).forEach(clearTimeout);
-  if (unwatch) { unwatch(); unwatch = null; }
+  ready = false;
+  stopWatching();
   await A.signOut(auth);
   if (!keepKeys) {
     const settings = { ...getStore('settings', {}) };
@@ -308,6 +521,7 @@ export async function signOutHere({ keepKeys = false } = {}) {
     clearStore('keysAt');
   }
   clearStore('syncAt');
+  clearStore('syncState');
   setStore('account', null);
   setStore('permTable', null);
 }
@@ -320,7 +534,9 @@ export async function deleteCloudCopy() {
   await Promise.all(list.docs.map((d) => F.deleteDoc(d.ref)));
   await F.deleteDoc(F.doc(db, 'users', uid, 'private', 'keys'));
   clearStore('syncAt');
-  if (unwatch) { unwatch(); unwatch = null; }
+  clearStore('syncState');
+  ready = false;
+  stopWatching();
   status({ lastSync: null, note: 'The account copy is deleted. Sync now saves it again.' });
 }
 

@@ -10,6 +10,7 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { hasKey } from '../lib/ai.js';
 import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
 import WritingHistory from './WritingHistory.jsx';
+import { SyncNote } from './SyncStatus.jsx';
 
 // What the page shows, as in Word's Review tab.
 const VIEWS = [
@@ -138,9 +139,8 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     <div className="flex flex-wrap items-center gap-2">
       <p className="muted min-w-0 flex-1 text-[12px] leading-4">
         {L(`${words.toLocaleString()} words · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة · ${n} تعديلات`)}
-        {' · '}
-        {account ? L('Saved on this device and in your account.', 'محفوظ على هذا الجهاز وفي حسابك.') : L('Saved on this device. Sign in to keep it in your account too.', 'محفوظ على هذا الجهاز. سجّل الدخول لحفظه في حسابك أيضًا.')}
       </p>
+      <SyncNote className="w-full" />
       <button type="button" onClick={() => download(false)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
         <Download size={16} aria-hidden="true" /> {L('Word with tracked changes', 'Word مع التعديلات المتتبَّعة')}
       </button>

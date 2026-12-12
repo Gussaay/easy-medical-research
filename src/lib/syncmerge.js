@@ -4,38 +4,79 @@
 /** Split a long JSON string into pieces small enough for one Firestore document each. */
 export function chunk(text, size = 300_000) {
   const parts = [];
-  for (let i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size));
+  let i = 0;
+  while (i < text.length) {
+    let end = Math.min(i + size, text.length);
+    // Never cut an emoji or other two-part character in half: the account would store a broken one.
+    const code = text.charCodeAt(end - 1);
+    if (end < text.length && code >= 0xd800 && code <= 0xdbff) end -= 1;
+    parts.push(text.slice(i, end));
+    i = end;
+  }
   return parts.length ? parts : [''];
 }
 
-const stamp = (item) => Number(item?.updatedAt || item?.savedAt || item?.createdAt || 0) || Date.parse(item?.updatedAt || item?.createdAt || '') || 0;
+const stamp = (item) => Number(item?.updatedAt || item?.updated || item?.savedAt || item?.createdAt || 0)
+  || Date.parse(item?.updatedAt || item?.createdAt || '') || 0;
+
+/** The ids in a synced list, as strings (used to tell a delete from a new item). */
+export function idsOf(value) {
+  return Array.isArray(value) ? value.filter((x) => x && x.id != null).map((x) => String(x.id)) : [];
+}
 
 /**
- * The first time a device with its own work links to an account that also
- * has work, keep both: items are matched by id and the newer copy wins.
- * After that first link, the newer whole list wins (so a delete carries over).
+ * Keep the work of two devices that both changed the same list. Items are
+ * matched by id and the newer copy wins. With `baseIds` (the ids both sides
+ * last agreed on) a delete on either side carries over: an item that was there
+ * before but is now missing on one side was deleted, not added. Without it
+ * (the first time a device links to the account) nothing is dropped.
+ * A value that is not a list (a text, a settings object) keeps this device's copy.
  */
-export function mergeById(local = [], cloud = []) {
-  if (!Array.isArray(local) || !Array.isArray(cloud)) return Array.isArray(cloud) ? cloud : local;
+export function mergeById(local = [], cloud = [], baseIds = null) {
+  if (!Array.isArray(local) || !Array.isArray(cloud)) {
+    if (local == null || local === '') return cloud;
+    return Array.isArray(cloud) && !Array.isArray(local) ? cloud : local;
+  }
+  const base = Array.isArray(baseIds) ? new Set(baseIds.map(String)) : null;
+  const localIds = new Set(idsOf(local));
+  const cloudIds = new Set(idsOf(cloud));
   const out = new Map();
-  for (const item of cloud) if (item && item.id != null) out.set(String(item.id), item);
+  for (const item of cloud) {
+    if (!item || item.id == null) continue;
+    const id = String(item.id);
+    if (base && base.has(id) && !localIds.has(id)) continue; // deleted on this device
+    out.set(id, item);
+  }
   for (const item of local) {
     if (!item || item.id == null) continue;
-    const had = out.get(String(item.id));
-    if (!had || stamp(item) >= stamp(had)) out.set(String(item.id), item);
+    const id = String(item.id);
+    if (base && base.has(id) && !cloudIds.has(id)) continue; // deleted on the other device
+    const had = out.get(id);
+    if (!had || stamp(item) >= stamp(had)) out.set(id, item);
   }
-  const order = [...local, ...cloud].map((x) => x && String(x.id)).filter(Boolean);
+  const order = [...local, ...cloud].map((x) => x && x.id != null && String(x.id)).filter(Boolean);
   return [...new Set(order)].map((id) => out.get(id)).filter(Boolean);
 }
 
-/** What to do with one synced value: 'push', 'pull', 'merge' or 'none'. */
-export function syncPlan({ localAt = 0, localHasData = false, cloudAt = null }) {
-  if (cloudAt == null) return localHasData ? 'push' : 'none';
-  if (!localAt) return localHasData ? 'merge' : 'pull';
-  if (cloudAt > localAt) return 'pull';
-  if (localAt > cloudAt) return 'push';
-  return 'none';
+/**
+ * What to do with one synced value: 'push', 'pull', 'merge' or 'none'.
+ * baseAt is the account copy's stamp this device last saw or wrote; dirty
+ * means this device changed the value since. Stamps are only compared for
+ * equality, so a phone with a wrong clock cannot make the other side lose work.
+ */
+export function syncPlan({ dirty = false, localHasData = false, cloudAt = null, baseAt = null }) {
+  if (cloudAt == null) return localHasData || dirty ? 'push' : 'none';
+  if (baseAt == null) return localHasData ? 'merge' : 'pull';
+  if (cloudAt === baseAt) return dirty ? 'push' : 'none';
+  return dirty ? 'merge' : 'pull';
 }
+
+/** Where piece i of a value saved at `at` lives. Each save uses new names, so a reader never mixes two saves. */
+export const pieceId = (key, at, i) => `${key}~${at}~${i}`;
+
+/** Whether a stored value has anything worth saving. */
+export const hasData = (value) => (Array.isArray(value) ? value.length > 0
+  : value && typeof value === 'object' ? Object.keys(value).length > 0 : Boolean(value));
 
 export const KEY_FIELDS = ['geminiKey', 'groqKey', 'groqModel', 'aiProvider'];
 
@@ -68,6 +109,7 @@ export function cloudMessage(error) {
     'auth/user-disabled': 'This account has been switched off.',
     'permission-denied': 'The account database refused this. Its security rules may not be set yet.',
     unavailable: 'No connection to your account right now. Your work is safe on this device.',
+    'deadline-exceeded': 'No connection to your account right now. Your work is safe on this device.',
   };
   if (map[code]) return map[code];
   if (/database \(default\) does not exist|not-found/i.test(code + text)) return 'The account database has not been created yet.';

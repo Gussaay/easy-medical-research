@@ -13,6 +13,7 @@ import { STEP_PANEL, openPanel, toolsOutside } from '../lib/panels.js';
 import ProjectAssistant from '../components/ProjectAssistant.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
 import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
+import { SignInNudge, SyncNote } from '../components/SyncStatus.jsx';
 
 const Verify = lazy(() => import('./Verify.jsx'));
 
@@ -344,11 +345,8 @@ export default function Project() {
           <ProjectSettings project={project} L={L} onMove={moveTo} />
         </div>
 
-        {!state.start && (
-          <p className="muted text-center text-[13px] leading-5">
-            {L('Your progress stays on this device, so you can leave and come back.', 'يُحفظ تقدمك على هذا الجهاز، فيمكنك المغادرة والعودة.')}
-          </p>
-        )}
+        <SignInNudge />
+        <SyncNote className="justify-center text-center" />
 
         <ProjectAssistant project={project} path={path} start={start} route={route} index={index} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} />
       </Page>
