@@ -32,7 +32,8 @@ export default function WritingCheck({ project, doc, L, onShow }) {
     return writingQuality({ text, sections, references: ms.analysis?.references || [], checks: ms.checks || [], refText });
   }, [doc, text, ms.analysis, ms.checks]);
   if (!result) return null;
-  const { flags } = result;
+  // References have their own panel, with every check and fix for them, so they are not counted here too.
+  const flags = result.flags.filter((f) => f.group !== 'refs');
   const toggle = (k) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   const paraOf = (quote) => {
@@ -58,12 +59,12 @@ export default function WritingCheck({ project, doc, L, onShow }) {
           <p className="text-[13px] leading-5">
             {flags.length
               ? L(`${flags.length} ${flags.length === 1 ? 'place' : 'places'} an examiner may read as careless or as pasted from a chatbot. Each says why; the rewording is yours.`, `${flags.length} موضعًا قد يقرؤه الممتحن إهمالًا أو نسخًا من روبوت محادثة. كل موضع يبيّن السبب، وإعادة الصياغة لك.`)
-              : L('Nothing found: no unfound references, chat leftovers, empty wording or style breaks.', 'لم أجد شيئًا: لا مراجع غير موجودة، ولا بقايا محادثة، ولا صياغة فارغة، ولا تغيّر في الأسلوب.')}
+              : L('Nothing found: no chat leftovers, empty wording or style breaks.', 'لم أجد شيئًا: لا بقايا محادثة، ولا صياغة فارغة، ولا تغيّر في الأسلوب.')}
           </p>
         </div>
       </div>
       <div className="space-y-2">
-        {GROUPS.map(([g, en, ar]) => {
+        {GROUPS.filter(([g]) => g !== 'refs').map(([g, en, ar]) => {
           const rows = flags.map((f, i) => ({ f, key: `${g}:${i}` })).filter((x) => x.f.group === g);
           const isOpen = open.has(g);
           return (
@@ -113,7 +114,7 @@ export default function WritingCheck({ project, doc, L, onShow }) {
         })}
       </div>
       <ErrorNote error={error} />
-      <p className="muted text-[12px] leading-4">{L('These are signs, not proof: good writers use some of these words too. References are judged from the reference check below. Nothing here tries to hide AI use; it points at what to rewrite in your own words.', 'هذه علامات وليست دليلًا: الكتّاب الجيدون يستخدمون بعض هذه الكلمات أيضًا. يُحكم على المراجع من فحص المراجع أدناه. لا شيء هنا يحاول إخفاء استخدام الذكاء الاصطناعي؛ بل يشير إلى ما يجب أن تعيد كتابته بكلماتك.')}</p>
+      <p className="muted text-[12px] leading-4">{L('These are signs, not proof: good writers use some of these words too. Nothing here tries to hide AI use; it points at what to rewrite in your own words.', 'هذه علامات وليست دليلًا: الكتّاب الجيدون يستخدمون بعض هذه الكلمات أيضًا. لا شيء هنا يحاول إخفاء استخدام الذكاء الاصطناعي؛ بل يشير إلى ما يجب أن تعيد كتابته بكلماتك.')}</p>
     </section>
   );
 }

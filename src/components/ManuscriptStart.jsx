@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookMarked, CheckCircle2, ChevronRight, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileUp, Loader2, RefreshCw, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
-import Logo from './Logo.jsx';
+import Panel, { PanelPart, PanelTools } from './Panel.jsx';
 import GapFix, { fixKind } from './GapFix.jsx';
 import ManuscriptEditor from './ManuscriptEditor.jsx';
 import ReviewerReport from './ReviewerReport.jsx';
@@ -13,7 +13,8 @@ import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWar
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { startReview } from '../lib/reviewrunner.js';
-import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, undoByText, useDoc } from '../lib/manudoc.js';
+import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, undoByText, useDoc, useEntry } from '../lib/manudoc.js';
+import { projectDataset } from '../lib/projectdata.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
@@ -21,7 +22,7 @@ import { captureReferences, PAPER_TAG, refDetails, refSuggestion, verifiedNote }
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
 import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
-import { getStore, setStore } from '../lib/store.js';
+import { getStore, setStore, useStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { nextSteps, planFor } from '../lib/pathlist.js';
@@ -142,7 +143,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
   const [refFilter, setRefFilter] = useState('');
   const [batchMsg, setBatchMsg] = useState('');
   const [confirmAll, setConfirmAll] = useState(false);
-  const [showOrig, setShowOrig] = useState(false);
+  const [showFacts, setShowFacts] = useState(false);
   const doc = useDoc(project.id);
   // The editable copy is saved from the start, so every step can be undone.
   useEffect(() => { ensureDoc(project.id, ms.name || ''); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -478,16 +479,16 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
       {a.referenceStats.total > 0 && (
         <div className="flex flex-wrap gap-2">
           {problems.length > 0 && (
-            <button type="button" onClick={() => openRefs('problems')} className="mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold">
+            <button type="button" onClick={() => openRefs('problems')} className="mod-solid inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold">
               <Wand2 size={16} aria-hidden="true" /> {L(`Fix ${problems.length} references`, `أصلح ${problems.length} مراجع`)}
             </button>
           )}
-          <button type="button" disabled={Boolean(checking)} onClick={checkAll} className={`${problems.length ? 'btn-soft' : 'mod-solid'} inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold`}>
+          <button type="button" disabled={Boolean(checking)} onClick={checkAll} className={`${problems.length ? 'btn-soft' : 'mod-solid'} inline-flex min-h-[44px] items-center whitespace-nowrap justify-center gap-2 rounded-full px-4 text-[14px] font-semibold`}>
             {checking ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
             {checking ? L(`Checking ${checking}`, `أفحص ${checking}`) : checks ? L('Check again', 'افحص مجددًا') : L('Check them all', 'افحصها كلها')}
           </button>
           <button type="button" onClick={() => openRefs('')} className="btn-soft min-h-[44px] px-4 text-[14px]">
-            <Download size={16} aria-hidden="true" /> {L('See and download', 'اعرض ونزّل')}
+            <Download size={16} aria-hidden="true" /> {L('See all', 'اعرضها كلها')}
           </button>
         </div>
       )}
@@ -534,143 +535,215 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
     [L('Length', 'الطول'), L(`${a.words.toLocaleString()} words, ${a.sections.length} sections`, `${a.words.toLocaleString()} كلمة، ${a.sections.length} أقسام`)],
   ].filter(([, v]) => v);
 
-  // More checks inside each section of the full review: what the chapter needs,
-  // its citations, its language, and for the results the data.
-  const TOOL_FOR = { abstract: 'abstract', introduction: 'introduction', methods: 'methods', results: 'results', discussion: 'discussion', conclusion: 'conclusion', references: 'references' };
-  const toolFor = (node) => {
-    const id = TOOL_FOR[node.kind];
-    if (!id) return null;
-    return (
-      <div className="space-y-3">
-        {id === 'results' && <ResultsWithData prefer={project.dataId} />}
-        <ChapterTools id={id} chapter={CHAPTERS.find((c) => c.id === id)} project={project} analysis={a} text={currentText} L={L}
-          onApply={put} onApplyMany={putMany} onCite={citeIn} refsPanel={refSummary} />
-      </div>
-    );
-  };
+  const reviewEntry = useEntry(project.id);
+  const reviewUnits = (reviewEntry?.review?.units || []).filter((u) => u.state !== 'skipped');
+  const reviewWaiting = reviewUnits.flatMap((u) => u.items || []).filter((i) => !i.status || i.status === 'open').length;
+  const reviewRead = reviewUnits.filter((u) => u.state === 'done').length;
+  const [dataSets] = useStore('datasets', []);
+  const hasData = Boolean(projectDataset(project, dataSets));
+  const [chapterOpen, setChapterOpen] = useState('');
+  const showDoc = (id) => { setFocus(id || ''); setEditor(true); };
+  const tool = (to, en, ar, Icon = ArrowUpRight) => (
+    <button key={to} type="button" onClick={() => onOpen(to)} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px] font-semibold">
+      <Icon size={15} aria-hidden="true" /> {L(en, ar)}
+    </button>
+  );
+  const chapterProps = { project, analysis: a, text: currentText, L, onApply: put, onApplyMany: putMany, onCite: citeIn };
+  const refStatus = !refs.length
+    ? L('No reference list found', 'لم أجد قائمة مراجع')
+    : checking
+      ? L(`Checking ${checking}`, `أفحص ${checking}`)
+      : !checks
+        ? L(`${refs.length} references, not checked yet`, `${refs.length} مراجع، لم تُفحص بعد`)
+        : problems.length
+          ? L(`${refs.length - problems.length} of ${refs.length} verified`, `${refs.length - problems.length} من ${refs.length} موثّقة`)
+          : L(`All ${refs.length} verified`, `كلها موثّقة (${refs.length})`);
+  const reviewStatus = !reviewEntry?.review
+    ? (hasKey() ? L('Not started yet', 'لم تبدأ بعد') : L('Needs an AI key in Settings', 'يحتاج مفتاح ذكاء اصطناعي في الإعدادات'))
+    : reviewEntry.review.status === 'done'
+      ? L(`All ${reviewUnits.length} parts read`, `قُرئت الأجزاء الـ${reviewUnits.length}`)
+      : L(`${reviewRead} of ${reviewUnits.length} parts read`, `قُرئ ${reviewRead} من ${reviewUnits.length} أجزاء`);
+  const readinessCount = high;
 
   return (
     <PreviewContext.Provider value={preview}>
     <InsertedContext.Provider value={inserted}>
-      <MeBubble>{L(`Uploaded ${ms.name}`, `رفعت ${ms.name}`)}</MeBubble>
-      <GuideBubble>
-        <p>{L('I read it. Here is what it already answers:', 'قرأته. هذا ما يجيب عنه بالفعل:')}</p>
-        <dl className="mt-2 divide-y divide-line">
-          {facts.map(([k, v]) => (
-            <div key={k} className="flex gap-3 py-1.5 text-[14px] leading-5">
-              <dt className="muted w-24 shrink-0">{k}</dt>
-              <dd className="min-w-0 flex-1 break-words" dir="auto">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </GuideBubble>
-
-      <div className="rounded-[20px] border border-brand-200 bg-card p-4 shadow-card">
+      {/* The paper: what was read, the document with its changes, and the files to take away. */}
+      <section className="rounded-[20px] border border-line bg-card p-4 shadow-card">
         <div className="flex items-start gap-3">
-          <span className="mod-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px]"><FilePenLine size={22} aria-hidden="true" /></span>
+          <span className="mod-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px]"><FileText size={22} aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-bold">{L('Your document', 'مستندك')}</p>
+            <p className="muted text-[12px] font-semibold uppercase tracking-wide">{L('Your paper', 'ورقتك')}</p>
+            <p className="text-[15px] font-semibold leading-6 [overflow-wrap:anywhere]" dir="auto">{a.facts.title || ms.name}</p>
             <p className="muted text-[13px] leading-5">
-              {edits
-                ? L(`${edits} tracked ${edits === 1 ? 'change' : 'changes'} waiting for you to accept or undo.`, `${edits} تعديلات متتبَّعة تنتظر القبول أو التراجع.`)
-                : L('Fixes you pick below go straight in as tracked changes. You can also edit any paragraph yourself.', 'الإصلاحات التي تختارها أدناه تُضاف مباشرة كتعديلات متتبَّعة. ويمكنك تعديل أي فقرة بنفسك.')}
+              {[kindName, a.design ? L(a.design.en, a.design.ar) : '', L(`${a.words.toLocaleString()} words`, `${a.words.toLocaleString()} كلمة`)].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
-        <button type="button" onClick={() => { setFocus(''); setEditor(true); }} className="mod-solid mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[15px] font-semibold">
-          <FilePenLine size={18} aria-hidden="true" /> {edits ? L(`Review ${edits} ${edits === 1 ? 'change' : 'changes'}`, `راجع ${edits} تعديلات`) : L('Open and edit', 'افتح وعدّل')}
-        </button>
-      </div>
-
-      <FullReview project={project} L={L} onShow={(id) => { setFocus(id || ''); setEditor(true); }} tools={toolFor} />
-
-      <ExaminerPanel project={project} L={L} ar={arabic} onShow={(id) => { setFocus(id || ''); setEditor(true); }} />
-
-      <GuideBubble>
-        {publish ? (
-          <>
-        <p className="font-semibold">
-          {publish
-            ? (plan.main.length
-              ? L(`To get it ready to submit: ${plan.main.length} ${plan.main.length === 1 ? 'thing' : 'things'}${high ? `, ${high} important` : ''}.`, `لتجهيزه للتقديم: ${plan.main.length} نقاط${high ? `، منها ${high} مهمة` : ''}.`)
-              : L('Nothing is missing for a submission.', 'لا ينقصه شيء للتقديم.'))
-            : (plan.main.length
-              ? L(`To make the research stronger: ${plan.main.length} ${plan.main.length === 1 ? 'thing' : 'things'}${high ? `, ${high} important` : ''}.`, `لتقوية البحث: ${plan.main.length} نقاط${high ? `، منها ${high} مهمة` : ''}.`)
-              : L('I found nothing in the content that needs fixing.', 'لم أجد في المحتوى ما يحتاج إصلاحًا.'))}
-        </p>
-        <ul className="mt-2 space-y-2">{shown.map(gapRow)}</ul>
-        {plan.main.length > 5 && (
-          <button type="button" onClick={() => setAllGaps((v) => !v)} className="mod-ink mt-2 text-[13px] font-semibold">
-            {allGaps ? L('Show fewer', 'اعرض أقل') : L(`Show all ${plan.main.length}`, `اعرض كل الـ${plan.main.length}`)}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => showDoc('')} className="mod-solid col-span-2 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[15px] font-semibold">
+            <FilePenLine size={18} aria-hidden="true" /> {edits ? L(`Review ${edits} tracked ${edits === 1 ? 'change' : 'changes'}`, `راجع ${edits} تعديلات متتبَّعة`) : L('Open and edit', 'افتح وعدّل')}
           </button>
+          <button type="button" onClick={() => setSheet('files')} className="btn-soft inline-flex min-h-[44px] items-center justify-center gap-1.5 px-3 text-[14px]">
+            <Download size={16} aria-hidden="true" /> {L('Download', 'نزّل')}
+          </button>
+          <button type="button" onClick={() => setShowFacts((v) => !v)} aria-expanded={showFacts} className="btn-soft inline-flex min-h-[44px] items-center justify-center gap-1.5 px-3 text-[14px]">
+            <Info size={16} aria-hidden="true" /> {showFacts ? L('Hide details', 'أخفِ التفاصيل') : L('What I read', 'ما قرأته')}
+          </button>
+        </div>
+        {showFacts && (
+          <dl className="mt-3 divide-y divide-line border-t border-line">
+            {facts.map(([k, v]) => (
+              <div key={k} className="flex gap-3 py-1.5 text-[13px] leading-5">
+                <dt className="muted w-24 shrink-0">{k}</dt>
+                <dd className="min-w-0 flex-1 break-words" dir="auto">{v}</dd>
+              </div>
+            ))}
+          </dl>
         )}
-        <p className="mt-4 font-semibold">{publish ? L('Then, to publish it:', 'ثم، لنشره:') : L('Then, to strengthen it further:', 'ثم، لتقويته أكثر:')}</p>
-        <ul className="mt-1 divide-y divide-line">
-          {steps.map((st) => (
-            <li key={st.id}>
-              <button type="button" onClick={() => onOpen(st.to)} className="flex min-h-[44px] w-full items-center gap-2 text-start text-[14px] leading-5">
-                <span className="min-w-0 flex-1">{L(st.en, st.ar)}</span>
-                <ChevronRight size={16} className="shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
+        <ErrorNote error={error} />
+      </section>
+
+      <h2 className="px-1 pt-2 text-[17px] font-bold leading-6">{L('Improve your paper', 'حسّن ورقتك')}</h2>
+      <p className="muted -mt-2 px-1 text-[13px] leading-5">{L('Each part holds all its checks, suggestions and tools. Fixes go into your document as tracked changes.', 'كل جزء يجمع فحوصه واقتراحاته وأدواته. تدخل الإصلاحات مستندك كتعديلات متتبَّعة.')}</p>
+
+      <Panel id="references" icon={BookMarked} title={L('References and citations', 'المراجع والاستشهادات')} status={refStatus}
+        count={problems.length + dropped.length} tone="bad" done={Boolean(checks) && !problems.length}>
+        {refSummary}
+        <ChapterTools id="references" chapter={CHAPTERS.find((c) => c.id === 'references')} {...chapterProps} refsPanel={null} />
+        <PanelTools title={L('More reference tools', 'أدوات أخرى للمراجع')}>
+          {tool('/verify', 'Verify one by one', 'تحقق واحدًا واحدًا', ShieldCheck)}
+          {tool('/citation', 'Citation studio', 'الاستشهاد والمراجع')}
+          {tool('/evidence', 'Claim → source', 'الادعاء ومصدره')}
+          {tool('/literature', 'Search newer evidence', 'ابحث عن أدلة أحدث', Search)}
+        </PanelTools>
+      </Panel>
+
+      <Panel id="results" icon={BarChart3} title={L('Results and analysis', 'النتائج والتحليل')}
+        status={hasData ? L('Your data is in: compare it with your results', 'بياناتك موجودة: قارنها بنتائجك') : L('Add your data file to rerun the analysis', 'أضف ملف بياناتك لإعادة التحليل')}>
+        <ProjectData project={project} L={L} onOpen={onOpen} slim />
+        {hasData && <PanelPart title={L('Your results against your data', 'نتائجك مقابل بياناتك')}><ResultsWithData prefer={project.dataId} /></PanelPart>}
+        <ChapterTools id="results" chapter={CHAPTERS.find((c) => c.id === 'results')} {...chapterProps} />
+        <PanelTools title={L('Analysis tools', 'أدوات التحليل')}>
+          {tool('/analysis', 'Statistical analysis', 'التحليل الإحصائي', BarChart3)}
+          {tool('/data', 'Clean the data', 'نظّف البيانات', Database)}
+          {tool('/figures', 'Tables and figures', 'الجداول والأشكال')}
+          {tool('/meta?tab=meta', 'Meta-analysis', 'التحليل التلوي')}
+        </PanelTools>
+      </Panel>
+
+      <Panel id="methods" icon={Microscope} title={L('Methods and design', 'المنهجية والتصميم')}
+        status={a.design ? `${L(a.design.en, a.design.ar)} · ${a.design.guideline}` : L('Design not stated', 'التصميم غير مذكور')}>
+        <ChapterTools id="methods" chapter={CHAPTERS.find((c) => c.id === 'methods')} {...chapterProps} />
+        <PanelTools title={L('Methods tools', 'أدوات المنهجية')}>
+          {tool('/studio?tab=analysis', 'Critical appraisal', 'التقييم النقدي')}
+          {tool('/learn?tab=checklists', 'Reporting checklists', 'قوائم التحقق')}
+        </PanelTools>
+      </Panel>
+
+      <Panel id="chapters" icon={BookOpen} title={L('Abstract, introduction and discussion', 'الملخص والمقدمة والمناقشة')}
+        status={L('What each chapter still needs, with drafts to put in', 'ما ينقص كل فصل، مع مسودات جاهزة')}>
+        {['abstract', 'introduction', 'discussion', 'conclusion'].map((id) => {
+          const ch = CHAPTERS.find((c) => c.id === id);
+          if (!ch) return null;
+          const isOpen = chapterOpen === id;
+          return (
+            <div key={id} className="rounded-[14px] border border-line">
+              <button type="button" onClick={() => setChapterOpen(isOpen ? '' : id)} aria-expanded={isOpen} className="flex min-h-[48px] w-full items-center gap-2 px-3 text-start">
+                <ChevronRight size={16} className={`shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
+                <span className="min-w-0 flex-1 text-[14px] font-semibold">{L(ch.en, ch.ar)}</span>
               </button>
-            </li>
-          ))}
-        </ul>
-          </>
-        ) : (
-          <div className="space-y-2">
-            <button type="button" onClick={() => setShowOrig((v) => !v)} aria-expanded={showOrig} className="flex min-h-[44px] w-full items-center gap-2 text-start text-[14px] font-semibold">
-              <ChevronRight size={16} className={`shrink-0 transition-transform ${showOrig ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
-              <span className="min-w-0 flex-1">{L('Originality check for the whole document', 'فحص الأصالة للمستند كله')}</span>
-            </button>
-            {showOrig && <ChapterTools id="originality" chapter={CHAPTERS.find((c) => c.id === 'originality')} project={project} analysis={a} text={currentText} L={L} onApply={put} onApplyMany={putMany} onCite={citeIn} refsPanel={refSummary} />}
-          </div>
+              {isOpen && <div className="border-t border-line p-2"><ChapterTools id={id} chapter={ch} {...chapterProps} /></div>}
+            </div>
+          );
+        })}
+      </Panel>
+
+      <Panel id="review" icon={Sparkles} title={L('Language and full review', 'اللغة والمراجعة الكاملة')} status={reviewStatus} count={reviewWaiting}>
+        <FullReview project={project} L={L} onShow={showDoc} />
+        <PanelTools title={L('Writing tools', 'أدوات الكتابة')}>
+          {tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية', PenLine)}
+        </PanelTools>
+      </Panel>
+
+      <Panel id="originality" icon={ScanSearch} title={L('Originality', 'الأصالة')} status={L('Compare your text with your sources', 'قارن نصك بمصادرك')}>
+        <ChapterTools id="originality" chapter={CHAPTERS.find((c) => c.id === 'originality')} {...chapterProps} />
+      </Panel>
+
+      <Panel id="readiness" icon={ClipboardCheck} title={publish ? L('Ready to submit', 'جاهز للتقديم') : L('Gaps and reviewer\'s view', 'الثغرات ورأي المراجع')}
+        status={plan.main.length
+          ? L(`${plan.main.length} ${plan.main.length === 1 ? 'gap' : 'gaps'}${high ? `, ${high} important` : ''}`, `${plan.main.length} ثغرات${high ? `، منها ${high} مهمة` : ''}`)
+          : L('No gaps found in the content', 'لا ثغرات في المحتوى')}
+        count={readinessCount} tone="bad" done={!plan.main.length}>
+        {plan.main.length > 0 && (
+          <PanelPart title={publish ? L('To get it ready to submit', 'لتجهيزه للتقديم') : L('To make the research stronger', 'لتقوية البحث')}>
+            <ul className="space-y-2">{shown.map(gapRow)}</ul>
+            {plan.main.length > 5 && (
+              <button type="button" onClick={() => setAllGaps((v) => !v)} className="mod-ink text-[13px] font-semibold">
+                {allGaps ? L('Show fewer', 'اعرض أقل') : L(`Show all ${plan.main.length}`, `اعرض كل الـ${plan.main.length}`)}
+              </button>
+            )}
+          </PanelPart>
         )}
         {plan.side.length > 0 && (
-          <div className="mt-3 rounded-[14px] bg-slate-50 p-3">
-            <button type="button" onClick={() => setShowSide((v) => !v)} className="flex w-full items-center gap-2 text-start text-[13px] font-semibold text-slate-600">
+          <div className="rounded-[14px] bg-surface-wash p-3">
+            <button type="button" onClick={() => setShowSide((v) => !v)} aria-expanded={showSide} className="flex min-h-[36px] w-full items-center gap-2 text-start text-[13px] font-semibold">
               <span className="min-w-0 flex-1">
                 {publish
-                  ? L(`${plan.side.length} points about the content a reviewer may raise`, `${plan.side.length} نقاط في المحتوى قد يثيرها المراجع`)
-                  : L(`${plan.side.length} things to add later, when you submit`, `${plan.side.length} أشياء تضيفها لاحقًا عند التقديم`)}
+                  ? L(`${plan.side.length} points a reviewer may raise`, `${plan.side.length} نقاط قد يثيرها المراجع`)
+                  : L(`${plan.side.length} things to add when you submit`, `${plan.side.length} أشياء تضيفها عند التقديم`)}
               </span>
               <ChevronRight size={16} className={`shrink-0 transition-transform ${showSide ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
             </button>
             {showSide && <ul className="mt-2 space-y-2">{plan.side.map(gapRow)}</ul>}
           </div>
         )}
-        {hasKey() && (
-          <button type="button" onClick={() => (ms.ai ? setSheet('ai') : aiReview())} className="btn-soft mt-3 min-h-[44px] w-full text-[14px]">
-            <Sparkles size={16} aria-hidden="true" /> {ms.ai ? L('Open the reviewer\'s report', 'افتح تقرير المراجع') : L('Get a reviewer\'s report with AI', 'احصل على تقرير مراجع بالذكاء الاصطناعي')}
-          </button>
+        {publish && steps.length > 0 && (
+          <PanelPart title={L('Then, to publish it', 'ثم، لنشره')}>
+            <ul className="divide-y divide-line">
+              {steps.map((st) => (
+                <li key={st.id}>
+                  <button type="button" onClick={() => onOpen(st.to)} className="flex min-h-[44px] w-full items-center gap-2 text-start text-[14px] leading-5">
+                    <span className="min-w-0 flex-1">{L(st.en, st.ar)}</span>
+                    <ChevronRight size={16} className="shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </PanelPart>
         )}
-        <ClaudeReview project={project} L={L} arabic={arabic} onShow={(id) => { setFocus(id || ''); setEditor(true); }} />
-      </GuideBubble>
+        <PanelPart title={L('Reviews of the whole paper', 'مراجعات للورقة كلها')}>
+          {hasKey() && (
+            <button type="button" onClick={() => (ms.ai ? setSheet('ai') : aiReview())} className="btn-soft inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-[14px]">
+              <Sparkles size={16} aria-hidden="true" /> {ms.ai ? L('Open the reviewer\'s report', 'افتح تقرير المراجع') : L('Get a reviewer\'s report with AI', 'احصل على تقرير مراجع بالذكاء الاصطناعي')}
+            </button>
+          )}
+          <ClaudeReview project={project} L={L} arabic={arabic} onShow={showDoc} />
+          <ExaminerPanel project={project} L={L} ar={arabic} onShow={showDoc} />
+        </PanelPart>
+      </Panel>
 
-      <GuideBubble>
-        {refSummary}
-        <ErrorNote error={error} />
-      </GuideBubble>
-
-      <div className="flex justify-end">
-        <label className="btn-ghost min-h-[40px] cursor-pointer px-3 text-[13px]">
-          <RefreshCw size={14} aria-hidden="true" /> {L('Upload a new version', 'ارفع نسخة جديدة')}
-          <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden" onChange={async (e) => {
-            const file = e.target.files?.[0]; e.target.value = '';
-            if (!file) return;
-            try {
-              const text = await readManuscriptFile(file);
-              setStore(textKey(project.id), text.slice(0, 400000));
-              dropDoc(project.id);
-              updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text, { name: file.name }), checks: null, ai: '' } });
-              ensureDoc(project.id, file.name);
-              if (hasKey()) startReview(project.id, { fresh: true, name: file.name });
-            } catch (err) { setError(err.message || String(err)); }
-          }} />
-        </label>
-      </div>
-
-      <FinalDocument project={project} L={L} onShow={(id) => { setFocus(id || ''); setEditor(true); }} />
-
+      <Sheet open={sheet === 'files'} onClose={() => setSheet('')} title={L('Your document', 'مستندك')}>
+        <div className="space-y-3">
+          <FinalDocument project={project} L={L} onShow={(id) => { setSheet(''); showDoc(id); }} />
+          <label className="btn-soft flex min-h-[48px] cursor-pointer items-center justify-center gap-2 px-4 text-[14px]">
+            <RefreshCw size={16} aria-hidden="true" /> {L('Upload a new version', 'ارفع نسخة جديدة')}
+            <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden" onChange={async (e) => {
+              const file = e.target.files?.[0]; e.target.value = '';
+              if (!file) return;
+              try {
+                const text = await readManuscriptFile(file);
+                setStore(textKey(project.id), text.slice(0, 400000));
+                dropDoc(project.id);
+                updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text, { name: file.name }), checks: null, ai: '' } });
+                ensureDoc(project.id, file.name);
+                if (hasKey()) startReview(project.id, { fresh: true, name: file.name });
+                setSheet('');
+              } catch (err) { setError(err.message || String(err)); }
+            }} />
+          </label>
+        </div>
+      </Sheet>
       <Sheet open={sheet === 'refs'} onClose={() => setSheet('')} title={L('References', 'المراجع')}>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => download('ris')} className="btn-primary min-h-[44px] px-4 text-[14px]"><Download size={16} aria-hidden="true" /> RIS</button>
@@ -862,21 +935,7 @@ export function StepFromPaper({ project, stepId, L }) {
   );
 }
 
+// The app's words on the upload card: a plain line, not a chat bubble.
 function GuideBubble({ children }) {
-  return (
-    <div className="flex gap-2">
-      <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-card"><Logo size={28} /></span>
-      <div className="min-w-0 max-w-[85%] flex-1 rounded-[20px] rounded-ss-md border border-line bg-card px-4 py-3 text-[15px] leading-6 shadow-card">{children}</div>
-    </div>
-  );
+  return <p className="px-1 text-[15px] leading-6">{children}</p>;
 }
-
-function MeBubble({ children }) {
-  return (
-    <div className="flex justify-end">
-      <div className="mod-soft max-w-[80%] break-words rounded-[20px] rounded-se-md px-4 py-2.5 text-[15px] font-medium leading-6">{children}</div>
-    </div>
-  );
-}
-
-

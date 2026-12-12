@@ -80,9 +80,9 @@ export function ChapterTools({ id, chapter, project, analysis, text, L, onApply,
     const sections = splitSections(text);
     return (
       <section className="space-y-3 rounded-[16px] border border-line p-3">
-        <p className="text-[15px] font-semibold">{L('References', 'المراجع')}</p>
+        {refsPanel !== null && <p className="text-[15px] font-semibold">{L('References', 'المراجع')}</p>}
         {refsPanel}
-        <p className="text-[14px] font-semibold">{L('Citations and the list', 'الاستشهادات والقائمة')}</p>
+        <p className="text-[14px] font-semibold">{L('Citations in the text and the list', 'الاستشهادات في النص والقائمة')}</p>
         <AuditFix analysis={analysis} sections={sections} text={text} L={L} onApply={onApply} />
       </section>
     );

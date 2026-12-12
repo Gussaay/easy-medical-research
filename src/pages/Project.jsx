@@ -1,8 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Send, Settings2, SkipForward, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
-import ProjectData from '../components/ProjectData.jsx';
 import { autoVerify } from '../lib/verifyrunner.js';
 import { DATA_START } from '../lib/projectdata.js';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
@@ -10,7 +9,8 @@ import { StageRange, StageStrip } from '../components/Stages.jsx';
 import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
-import { ask, hasKey } from '../lib/ai.js';
+import { STEP_PANEL, openPanel } from '../lib/panels.js';
+import ProjectAssistant from '../components/ProjectAssistant.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
 import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
 
@@ -36,10 +36,6 @@ export default function Project() {
   const arabic = useArabic();
   const navigate = useNavigate();
   const state = { ...EMPTY_GUIDE, ...(project?.guide || {}) };
-  const [chat, setChat] = useState([]); // free questions to the assistant, this visit only
-  const [question, setQuestion] = useState('');
-  const [thinking, setThinking] = useState(false);
-  const end = useRef(null);
   const top = useRef(null);
   const [view, setView] = useState(null); // the stage page picked, or null to follow the current step
   const [verifying, setVerifying] = useState(false);
@@ -49,7 +45,6 @@ export default function Project() {
   useEffect(() => { if (project) setActiveProject(project.id); }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The reference check starts with the first reading of an uploaded paper and runs in the background.
   useEffect(() => { if (project?.manuscript?.analysis) autoVerify(project); }, [project?.id, project?.manuscript?.at]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (chat.length || state.help.length) end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [state.help.length, chat.length]);
   // A new stage, picked or reached, opens at its top.
   const stageNow = project?.guide?.start ? (view || 'follow') + routeStage(project, path) : '';
   const firstPage = useRef(true);
@@ -83,7 +78,7 @@ export default function Project() {
   const onStepPage = Boolean(step) && step.stage === shown?.id;
   const stageAhead = Boolean(step) && shown && pages.findIndex((x) => x.id === step.stage) < pageAt;
   const stageDone = Boolean(shown) && !onStepPage && !stageAhead && stageSteps.every(({ s }) => state.log.some((l) => l.step === s.id));
-  const pick = (stageId) => { if (!stageId) return; setView(stageId === followed?.id ? null : stageId); setChat([]); };
+  const pick = (stageId) => { if (!stageId) return; setView(stageId === followed?.id ? null : stageId); };
   const intro = needsUpload(project) ? (
     <ManuscriptUpload project={project} L={L} onOpen={(to) => open(to)} />
   ) : project.manuscript?.analysis ? (
@@ -95,16 +90,20 @@ export default function Project() {
   // Checking the references can't be skipped: the step counts as done once
   // every reference has been checked (a report with no index record is fine).
   const refJob = (verifyJobs || {})[`project:${id}`] || null;
-  const refsChecked = Boolean(refJob && refJob.state === 'done' && refJob.total > 0);
+  // The background check and the paper's own checks are one result: either being complete is enough.
+  const paperRefs = project.manuscript?.analysis?.references || [];
+  const paperChecks = project.manuscript?.checks || [];
+  const paperDone = paperRefs.length > 0 && paperRefs.every((_, i) => paperChecks[i]?.state && paperChecks[i].state !== 'could-not-check');
+  const refsChecked = paperDone || Boolean(refJob && refJob.state === 'done' && refJob.total > 0);
+  const refsTotal = paperDone ? paperRefs.length : refJob?.total || paperRefs.length;
   const mustCheck = Boolean(step?.mustVerify) && !refsChecked;
   const answer = (kind) => {
     if (!step) return;
     if (step.mustVerify && (kind === 'skip' || !refsChecked)) return;
     save({ index: index + 1, log: [...state.log, { step: step.id, kind }] });
-    setChat([]);
+   
   };
-  const toggleHelp = () => step && save({ help: state.help.includes(step.id) ? state.help : [...state.help, step.id] });
-  const restart = () => { save({ ...EMPTY_GUIDE }); setChat([]); };
+  const restart = () => { save({ ...EMPTY_GUIDE }); };
   const open = (to) => {
     setActiveProject(id);
     // Verify references opens over the project as a pop-up, with the paper's reference list in it.
@@ -114,33 +113,57 @@ export default function Project() {
   const moveTo = (next) => {
     const a = project.manuscript?.analysis;
     updateProject(id, { pathway: next, guide: { ...EMPTY_GUIDE, start: a ? suggestedStart(next, a, Boolean(project.dataId)) : null } });
-    setChat([]);
-  };
-
-  const askGuide = async (e) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (!q || thinking) return;
-    setQuestion('');
-    setChat((c) => [...c, { who: 'me', text: q }]);
-    setThinking(true);
-    try {
-      const where = step ? `They are on the step "${step.en}": ${step.say}` : 'They have finished the pathway.';
-      const reply = await ask(
-        `You are a friendly research guide inside a research assistant app for doctors. The user's project is "${project.name}", on the pathway "${path.title}". ${where}\n` +
-        `Answer their question in ${arabic ? 'Arabic' : 'English'}, in at most five short sentences, practical and specific. ` +
-        `Do not invent references.\n\nQuestion: ${q}`,
-      );
-      setChat((c) => [...c, { who: 'guide', text: String(reply).trim() }]);
-    } catch (err) {
-      setChat((c) => [...c, { who: 'guide', text: err.message || L('I could not answer just now.', 'لم أستطع الإجابة الآن.') }]);
-    } finally {
-      setThinking(false);
-    }
+   
   };
 
   const done = state.log.filter((l) => l.kind === 'done').length;
   const progress = route.length ? Math.round((index / route.length) * 100) : 0;
+  const hasPaper = Boolean(project.manuscript?.analysis);
+  // The panel that holds this step's tools on the page, when the paper is there.
+  const stepPanel = hasPaper && step ? STEP_PANEL[step.id] || '' : '';
+  const PANEL_NAME = {
+    references: ['References and citations', 'المراجع والاستشهادات'],
+    results: ['Results and analysis', 'النتائج والتحليل'],
+    methods: ['Methods and design', 'المنهجية والتصميم'],
+    review: ['Language and full review', 'اللغة والمراجعة الكاملة'],
+    originality: ['Originality', 'الأصالة'],
+    readiness: ['Gaps and reviewer\'s view', 'الثغرات ورأي المراجع'],
+  };
+  const stageList = (
+    <details className="group rounded-[14px] bg-surface-wash px-3 py-2">
+      <summary className="flex min-h-[36px] cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+        <ChevronRight size={15} className="shrink-0 transition-transform group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          {L(`Stage ${shown?.n}: ${shown?.en} · ${stageSteps.length} ${stageSteps.length === 1 ? 'step' : 'steps'}`, `المرحلة ${shown?.n}: ${shown?.ar} · ${stageSteps.length} خطوات`)}
+        </span>
+      </summary>
+      <ol className="mt-1 space-y-1.5 pb-1">
+        {stageSteps.map(({ s, i }) => {
+          const log = state.log.find((l) => l.step === s.id);
+          return (
+            <li key={s.id} className="flex items-center gap-2 text-[14px] leading-5">
+              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${log ? 'mod-solid' : 'mod-soft'}`}>
+                {log?.kind === 'done' ? <Check size={12} aria-hidden="true" /> : i + 1}
+              </span>
+              <span className={`min-w-0 flex-1 ${i === index ? 'font-semibold' : 'muted'}`}>{L(s.en, s.ar)}</span>
+              {log && <span className="muted shrink-0 text-[12px]">{log.kind === 'done' ? L('Done', 'تم') : L('Skipped', 'تخطيت')}</span>}
+              {i === index && <span className="mod-ink shrink-0 text-[12px] font-semibold">{L('Now', 'الآن')}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      {pageAt === 0 && start && (
+        <div className="border-t border-line pt-2 text-[12px] leading-5">
+          <span className="muted">{L(`Route: ${start.en.toLowerCase()}, ${route.length} steps.`, `المسار: ${start.ar}، ${route.length} خطوات.`)} </span>
+          {path.starts.filter((s) => s.id !== start.id && !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
+            <button key={s.id} type="button" onClick={() => save({ start: s.id, index: 0, log: [], help: [] })} className="mod-ink me-2 font-semibold underline">
+              {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
+            </button>
+          ))}
+        </div>
+      )}
+    </details>
+  );
 
   return (
     <div className={`mod-${path.tone}`}>
@@ -149,39 +172,35 @@ export default function Project() {
           <RotateCcw size={16} aria-hidden="true" /> <span className="hidden sm:inline">{L('Start again', 'ابدأ من جديد')}</span>
         </button>
       )}>
-        <section className="mod-soft flex items-center gap-4 rounded-[20px] p-4">
-          <span className="mod-solid grid h-12 w-12 shrink-0 place-items-center rounded-[14px]">
-            <Icon size={24} aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold leading-6">{L(path.title, path.ar)}</span>
-            {state.start ? (
-              <>
-                <span className="block text-[13px] leading-5 opacity-80">
-                  {finished
-                    ? L(`All ${route.length} steps covered`, `اكتملت الخطوات الـ${route.length}`)
-                    : L(`Step ${index + 1} of ${route.length}`, `الخطوة ${index + 1} من ${route.length}`)}
-                </span>
-                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.18)]" role="progressbar" aria-valuenow={finished ? 100 : progress} aria-valuemin={0} aria-valuemax={100}>
-                  <span className="mod-rule block h-full rounded-full transition-all" style={{ width: `${finished ? 100 : progress}%` }} />
-                </span>
-              </>
-            ) : (
-              <span className="block text-[13px] leading-5 opacity-80">{L(path.tag, path.tagAr)}</span>
-            )}
-          </span>
+        <section className="mod-soft rounded-[20px] p-4">
+          <div className="flex items-center gap-3">
+            <span className="mod-solid grid h-10 w-10 shrink-0 place-items-center rounded-[12px]">
+              <Icon size={20} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold leading-6">{L(path.title, path.ar)}</span>
+              <span className="block text-[13px] leading-5 opacity-80">
+                {!state.start ? L(path.tag, path.tagAr)
+                  : finished ? L(`All ${route.length} steps covered`, `اكتملت الخطوات الـ${route.length}`)
+                    : L(`Step ${index + 1} of ${route.length} · ${progress}% done`, `الخطوة ${index + 1} من ${route.length} · أُنجز ${progress}%`)}
+              </span>
+            </span>
+          </div>
+          {state.start && (
+            <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.18)]" role="progressbar" aria-valuenow={finished ? 100 : progress} aria-valuemin={0} aria-valuemax={100}>
+              <span className="mod-rule block h-full rounded-full transition-all" style={{ width: `${finished ? 100 : progress}%` }} />
+            </span>
+          )}
+          {state.start && route.length > 0 && <div className="mt-3"><StageStrip route={route} at={index} L={L} shown={shown?.id} onPick={pick} /></div>}
         </section>
-
-        {state.start && route.length > 0 && <StageStrip route={route} at={index} L={L} shown={shown?.id} onPick={pick} />}
 
         <div ref={top} className="space-y-3 scroll-mt-24" aria-live="polite">
           {!state.start && (
             <>
-              {!needsUpload(project) && ['enhance', 'publish'].includes(project.pathway) && project.manuscript?.analysis && <ProjectData project={project} L={L} onOpen={open} slim />}
               {intro}
-              {project.manuscript?.analysis && <Guide>{L(path.hello, path.helloAr)}</Guide>}
+              {hasPaper && <Guide>{L(path.hello, path.helloAr)}</Guide>}
               {!needsUpload(project) && (
-                <div className="flex flex-wrap justify-end gap-2">
+                <div className="flex flex-wrap gap-2">
                   {path.starts.filter((s) => !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
                     <button key={s.id} onClick={() => save({ start: s.id, index: 0, log: [], help: [] })} className="mod-soft min-h-[44px] rounded-full px-4 text-[15px] font-medium">
                       {L(s.en, s.ar)}
@@ -193,126 +212,86 @@ export default function Project() {
           )}
 
           {start && shown && (
-            <>
-              <div className="flex items-baseline justify-between gap-2 pt-1">
-                <h2 className="text-[19px] font-bold leading-7">{L(`Stage ${shown.n}: ${shown.en}`, `المرحلة ${shown.n}: ${shown.ar}`)}</h2>
-                <span className="muted shrink-0 text-[13px]">{L(`Page ${pageAt + 1} of ${pages.length}`, `الصفحة ${pageAt + 1} من ${pages.length}`)}</span>
-              </div>
-
-              {pageAt === 0 && (
+            // One card for where you are: the step, what it needs, and how to move on.
+            <section className="rounded-[20px] border-2 border-[rgb(var(--mod-solid)/0.35)] bg-card p-4 shadow-card">
+              {step && onStepPage ? (
                 <>
-                  {['enhance', 'publish'].includes(project.pathway) && project.manuscript?.analysis && <ProjectData project={project} L={L} onOpen={open} slim />}
-                  {project.manuscript?.analysis ? (
-                    <div className="px-1 text-[13px] leading-5">
-                      <p className="muted">{L(`Route from your paper: ${start.en.toLowerCase()}, ${route.length} steps in ${pages.length} ${pages.length === 1 ? 'stage' : 'stages'}.`, `المسار من ورقتك: ${start.ar}، ${route.length} خطوات في ${pages.length} مراحل.`)}</p>
-                      <div className="flex flex-wrap gap-x-3">
-                        {path.starts.filter((s) => s.id !== start.id && !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
-                          <button key={s.id} type="button" onClick={() => { save({ start: s.id, index: 0, log: [], help: [] }); setChat([]); }} className="mod-ink text-[13px] font-semibold underline">
-                            {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : <Me>{L(start.en, start.ar)}</Me>}
-                  {intro}
-                </>
-              )}
-
-              <div className="rounded-[16px] border border-line bg-card px-4 py-3">
-                <p className="mod-ink text-[13px] font-semibold leading-5">
-                  {stageDone
-                    ? L('You finished this stage.', 'أنهيت هذه المرحلة.')
-                    : stageAhead
-                      ? L(`You reach this stage after stage ${stageById(step.stage)?.n}. Here is what it holds:`, `تصل إلى هذه المرحلة بعد المرحلة ${stageById(step.stage)?.n}. هذا ما فيها:`)
-                      : L(`${stageSteps.length} ${stageSteps.length === 1 ? 'step' : 'steps'} in this stage:`, `${stageSteps.length} خطوات في هذه المرحلة:`)}
-                </p>
-                <ol className="mt-2 space-y-1.5">
-                  {stageSteps.map(({ s, i }) => {
-                    const log = state.log.find((l) => l.step === s.id);
-                    return (
-                      <li key={s.id} className="flex items-center gap-2 text-[14px] leading-5">
-                        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${log ? 'mod-solid' : 'mod-soft'}`}>
-                          {log?.kind === 'done' ? <Check size={12} aria-hidden="true" /> : i + 1}
-                        </span>
-                        <span className={`min-w-0 flex-1 ${i === index ? 'font-semibold' : 'muted'}`}>{L(s.en, s.ar)}</span>
-                        {log && <span className="muted shrink-0 text-[12px]">{log.kind === 'done' ? L('Done', 'تم') : L('Skipped', 'تخطيت')}</span>}
-                        {i === index && <span className="mod-ink shrink-0 text-[12px] font-semibold">{L('Now', 'الآن')}</span>}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            </>
-          )}
-
-          {step && onStepPage && (
-            <>
-              <div>
-                <div className="min-w-0 rounded-[20px] border border-line bg-card p-4 shadow-card">
-                  <p className="mod-ink text-[13px] font-medium leading-5">
-                    {L(`Step ${index + 1} of ${route.length}`, `الخطوة ${index + 1} من ${route.length}`)}
+                  <p className="mod-ink text-[12px] font-semibold uppercase tracking-wide">
+                    {L(`Now · step ${index + 1} of ${route.length}`, `الآن · الخطوة ${index + 1} من ${route.length}`)}
                   </p>
-                  <p className="text-[17px] font-semibold leading-7">{L(step.en, step.ar)}</p>
+                  <h2 className="mt-0.5 text-[18px] font-bold leading-7">{L(step.en, step.ar)}</h2>
                   <p className="mt-1 text-[15px] leading-6">{L(step.say, step.sayAr)}</p>
-                  <StepFromPaper project={project} stepId={step.id} L={L} />
+                  {!stepPanel && <StepFromPaper project={project} stepId={step.id} L={L} />}
                   {step.mustVerify && (
-                    <p className={`mt-2 rounded-2xl p-3 text-[14px] leading-6 ${refsChecked ? 'bg-green-50 text-green-900' : 'bg-amber-50 text-amber-950'}`}>
-                      {refsChecked
-                        ? L(`All ${refJob.total} references are checked. You can go on.`, `فُحصت المراجع الـ${refJob.total} كلها. يمكنك المتابعة.`)
-                        : refJob && refJob.total
-                          ? L(`This step can't be skipped. ${refJob.done} of ${refJob.total} references are checked so far.`, `لا يمكن تخطي هذه الخطوة. فُحص ${refJob.done} من ${refJob.total} مرجعًا حتى الآن.`)
-                          : L("This step can't be skipped. Check the references once, and the step is done. A report or book that is in no index does not stop you.", 'لا يمكن تخطي هذه الخطوة. افحص المراجع مرة واحدة وتكتمل الخطوة. التقرير أو الكتاب غير الموجود في أي فهرس لا يوقفك.')}
+                    <p className={`mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[13px] leading-5 ${refsChecked ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' : 'bg-amber-50 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100'}`}>
+                      {refsChecked ? <Check size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Loader2 size={16} className={`mt-0.5 shrink-0 ${refJob && refJob.state !== 'done' ? 'animate-spin' : 'hidden'}`} aria-hidden="true" />}
+                      <span>
+                        {refsChecked
+                          ? L(`All ${refsTotal} references are checked. Fix any that need a look, then go on.`, `فُحصت المراجع الـ${refsTotal} كلها. أصلح ما يحتاج مراجعة ثم تابع.`)
+                          : refJob && refJob.total
+                            ? L(`Checking your references: ${refJob.done} of ${refJob.total}. This step opens once all are checked.`, `أفحص مراجعك: ${refJob.done} من ${refJob.total}. تكتمل هذه الخطوة بعد فحصها كلها.`)
+                            : L('This step is done once every reference is checked. A report or book in no index does not stop you.', 'تكتمل هذه الخطوة بعد فحص كل مرجع. التقرير أو الكتاب غير الموجود في أي فهرس لا يوقفك.')}
+                      </span>
                     </p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {step.tools.map((t) => (
-                      <button key={t.to + t.en} onClick={() => open(t.to)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-medium">
+                    {stepPanel ? (
+                      <button type="button" onClick={() => openPanel(stepPanel)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
+                        {L(`Open ${PANEL_NAME[stepPanel]?.[0] || 'the tools'}`, `افتح ${PANEL_NAME[stepPanel]?.[1] || 'الأدوات'}`)} <ArrowDown size={16} aria-hidden="true" />
+                      </button>
+                    ) : step.tools.map((t, k) => (
+                      <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
                         {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
                       </button>
                     ))}
                   </div>
-                </div>
-              </div>
-
-              {state.help.includes(step.id) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                    <button onClick={() => answer('done')} disabled={mustCheck} className="mod-soft inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold disabled:opacity-40">
+                      <Check size={18} aria-hidden="true" /> {index + 1 < route.length ? L('Done, next step', 'تم، الخطوة التالية') : L('Done, finish', 'تم، إنهاء')}
+                    </button>
+                    {!step.mustVerify && (
+                      <button onClick={() => answer('skip')} className="btn-ghost min-h-[44px] px-3 text-[14px]">
+                        <SkipForward size={16} className="flip-rtl" aria-hidden="true" /> {L('Skip', 'تخطَّ')}
+                      </button>
+                    )}
+                    <button onClick={() => openPanel('assistant')} className="btn-ghost min-h-[44px] px-3 text-[14px]">
+                      <HelpCircle size={16} aria-hidden="true" /> {L('Help', 'مساعدة')}
+                    </button>
+                  </div>
+                </>
+              ) : (
                 <>
-                  <Me>{L('Help me with this step', 'ساعدني في هذه الخطوة')}</Me>
-                  <Guide>
-                    <ul className="space-y-1.5">
-                      {(arabic ? step.tipsAr : step.tips).map((tip) => (
-                        <li key={tip} className="flex gap-2 text-[15px] leading-6">
-                          <span className="mod-ink" aria-hidden="true">•</span><span>{tip}</span>
-                        </li>
+                  <p className="text-[15px] font-semibold leading-6">
+                    {stageDone
+                      ? L('You finished this stage.', 'أنهيت هذه المرحلة.')
+                      : stageAhead
+                        ? L(`You reach this stage after stage ${stageById(step.stage)?.n}.`, `تصل إلى هذه المرحلة بعد المرحلة ${stageById(step.stage)?.n}.`)
+                        : finished ? L('You covered the whole route.', 'أنهيت المسار كله.') : ''}
+                  </p>
+                  {stageAhead && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {[...new Map(stageSteps.flatMap(({ s }) => s.tools).map((t) => [t.to, t])).values()].map((t) => (
+                        <button key={t.to + t.en} onClick={() => open(t.to)} className="btn-soft inline-flex min-h-[40px] items-center gap-2 px-3 text-[13px]">
+                          {L(t.en, t.ar)} <ArrowRight size={14} className="flip-rtl" aria-hidden="true" />
+                        </button>
                       ))}
-                    </ul>
-                  </Guide>
+                    </div>
+                  )}
                 </>
               )}
-
-              {chat.map((m, i) => (m.who === 'me' ? <Me key={i}>{m.text}</Me> : <Guide key={i}><p className="whitespace-pre-line">{m.text}</p></Guide>))}
-              {thinking && <Guide><Loader2 size={18} className="animate-spin" aria-label={L('Thinking', 'أفكر')} /></Guide>}
-            </>
-          )}
-
-          {stageAhead && shown && (
-            <div className="flex flex-wrap gap-2">
-              {[...new Map(stageSteps.flatMap(({ s }) => s.tools).map((t) => [t.to, t])).values()].map((t) => (
-                <button key={t.to + t.en} onClick={() => open(t.to)} className="btn-soft inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px]">
-                  {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
+              <div className="mt-3">{stageList}</div>
+            </section>
           )}
 
           {finished && pageAt === pages.length - 1 && (
-            <>
-              <Guide>
+            <section className="rounded-[20px] border border-line bg-card p-4 shadow-card">
+              <p className="text-[15px] leading-6">
                 {L(
                   `That's the whole route: you finished ${done} of ${route.length} steps. ${nextPath ? 'When you are ready, this project can move on to publication.' : 'Well done.'}`,
                   `هذا هو المسار كاملًا: أنجزت ${done} من ${route.length} خطوات. ${nextPath ? 'عندما تكون جاهزًا، يمكن لهذا المشروع أن ينتقل إلى النشر.' : 'أحسنت.'}`,
                 )}
-              </Guide>
-              <div className="flex flex-wrap justify-end gap-2">
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
                 {nextPath && (
                   <button onClick={() => moveTo(nextPath.id)} className={`mod-${nextPath.tone} mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[15px] font-medium`}>
                     {L(`Move on to ${nextPath.title}`, `انتقل إلى ${nextPath.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
@@ -322,59 +301,27 @@ export default function Project() {
                   <RotateCcw size={16} aria-hidden="true" /> {L('Start again', 'ابدأ من جديد')}
                 </button>
               </div>
-            </>
+            </section>
           )}
-          <div ref={end} />
-        </div>
 
-        {step && onStepPage && (
-          <div className="space-y-2 rounded-[20px] border border-line bg-card p-3 shadow-card">
-            <div className="flex flex-wrap gap-2">
-              <button onClick={() => answer('done')} disabled={mustCheck} className="disabled:opacity-40 mod-solid inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold">
-                <Check size={18} aria-hidden="true" /> {index + 1 < route.length ? L('Done, next step', 'تم، الخطوة التالية') : L('Done, finish', 'تم، إنهاء')}
+          {/* The paper and its tool panels stay on every stage page, so a step can always open its panel. */}
+          {start && shown && (hasPaper || pageAt === 0) && intro}
+
+          {start && pages.length > 1 && (
+            <nav className="flex gap-2 pt-1" aria-label={L('Stage pages', 'صفحات المراحل')}>
+              <button type="button" disabled={pageAt === 0} onClick={() => pick(pages[pageAt - 1]?.id)}
+                className="btn-soft inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 px-3 text-[14px] disabled:opacity-40">
+                <ChevronLeft size={18} className="flip-rtl shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{pageAt > 0 ? L(`Stage ${pages[pageAt - 1].n}`, `المرحلة ${pages[pageAt - 1].n}`) : L('Back', 'السابق')}</span>
               </button>
-              {!state.help.includes(step.id) && (
-                <button onClick={toggleHelp} className="btn-soft min-h-[44px] px-4 text-[15px]">
-                  <HelpCircle size={18} aria-hidden="true" /> {L('Help', 'مساعدة')}
-                </button>
-              )}
-              {!step.mustVerify && (
-                <button onClick={() => answer('skip')} className="btn-soft min-h-[44px] px-4 text-[15px]">
-                  <SkipForward size={18} className="flip-rtl" aria-hidden="true" /> {L('Skip', 'تخطَّ')}
-                </button>
-              )}
-            </div>
-            {hasKey() && (
-              <form onSubmit={askGuide} className="flex gap-2">
-                <input
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  placeholder={L('Ask the guide about this step', 'اسأل المرشد عن هذه الخطوة')}
-                  className="input min-h-[44px] flex-1"
-                  dir="auto"
-                />
-                <button type="submit" disabled={!question.trim() || thinking} className="btn-soft min-h-[44px] px-3" aria-label={L('Send', 'إرسال')}>
-                  <Send size={18} className="flip-rtl" aria-hidden="true" />
-                </button>
-              </form>
-            )}
-          </div>
-        )}
-
-        {start && pages.length > 1 && (
-          <nav className="flex gap-2" aria-label={L('Stage pages', 'صفحات المراحل')}>
-            <button type="button" disabled={pageAt === 0} onClick={() => pick(pages[pageAt - 1]?.id)}
-              className="btn-soft inline-flex min-h-[52px] flex-1 items-center justify-center gap-1.5 px-3 text-[14px] disabled:opacity-40">
-              <ChevronLeft size={18} className="flip-rtl shrink-0" aria-hidden="true" />
-              <span className="min-w-0 truncate">{pageAt > 0 ? L(`Back: ${pages[pageAt - 1].en}`, `السابق: ${pages[pageAt - 1].ar}`) : L('Back', 'السابق')}</span>
-            </button>
-            <button type="button" disabled={pageAt === pages.length - 1} onClick={() => pick(pages[pageAt + 1]?.id)}
-              className="mod-soft inline-flex min-h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] px-3 text-[14px] font-semibold disabled:opacity-40">
-              <span className="min-w-0 truncate">{pageAt < pages.length - 1 ? L(`Next: ${pages[pageAt + 1].en}`, `التالي: ${pages[pageAt + 1].ar}`) : L('Next', 'التالي')}</span>
-              <ChevronRight size={18} className="flip-rtl shrink-0" aria-hidden="true" />
-            </button>
-          </nav>
-        )}
+              <button type="button" disabled={pageAt === pages.length - 1} onClick={() => pick(pages[pageAt + 1]?.id)}
+                className="mod-soft inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[14px] px-3 text-[14px] font-semibold disabled:opacity-40">
+                <span className="min-w-0 truncate">{pageAt < pages.length - 1 ? L(`Stage ${pages[pageAt + 1].n}: ${pages[pageAt + 1].en}`, `المرحلة ${pages[pageAt + 1].n}: ${pages[pageAt + 1].ar}`) : L('Next', 'التالي')}</span>
+                <ChevronRight size={18} className="flip-rtl shrink-0" aria-hidden="true" />
+              </button>
+            </nav>
+          )}
+        </div>
 
         <Sheet open={verifying} onClose={() => setVerifying(false)} title={L('Verify references', 'التحقق من المراجع')}>
           {verifying && (
@@ -384,22 +331,25 @@ export default function Project() {
           )}
         </Sheet>
 
-        <Link to="/library" onClick={() => setActiveProject(id)} className="flex min-h-[60px] items-center gap-3 rounded-[20px] border border-line bg-card px-4 py-3 shadow-card hover:bg-surface-wash">
-          <span className="mod-soft grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><BookMarked size={20} aria-hidden="true" /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold leading-6">{L('Papers in this project', 'أوراق هذا المشروع')}</span>
-            <span className="muted block text-[13px] leading-5">{L(`${papers} saved in your library`, `${papers} محفوظة في مكتبتك`)}</span>
-          </span>
-          <ChevronRight size={20} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-        </Link>
-
-        <ProjectSettings project={project} L={L} onMove={moveTo} />
+        <div className="space-y-2 pt-2">
+          <Link to="/library" onClick={() => setActiveProject(id)} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border border-line bg-card px-4 py-2.5 hover:bg-surface-wash">
+            <BookMarked size={20} className="mod-ink shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold leading-5">{L('Papers in this project', 'أوراق هذا المشروع')}</span>
+              <span className="muted block text-[12px] leading-4">{L(`${papers} saved in your library`, `${papers} محفوظة في مكتبتك`)}</span>
+            </span>
+            <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+          </Link>
+          <ProjectSettings project={project} L={L} onMove={moveTo} />
+        </div>
 
         {!state.start && (
           <p className="muted text-center text-[13px] leading-5">
             {L('Your progress stays on this device, so you can leave and come back.', 'يُحفظ تقدمك على هذا الجهاز، فيمكنك المغادرة والعودة.')}
           </p>
         )}
+
+        <ProjectAssistant project={project} path={path} start={start} route={route} index={index} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} />
       </Page>
     </div>
   );
@@ -411,14 +361,6 @@ function Guide({ children, muted }) {
   return (
     <div className={`min-w-0 rounded-[16px] border border-line bg-card px-4 py-3 text-[15px] leading-6 ${muted ? 'muted' : ''}`}>
       {children}
-    </div>
-  );
-}
-
-function Me({ children }) {
-  return (
-    <div className="flex justify-end">
-      <div className="mod-soft max-w-[80%] rounded-[20px] rounded-se-md px-4 py-2.5 text-[15px] font-medium leading-6">{children}</div>
     </div>
   );
 }

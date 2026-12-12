@@ -15,7 +15,7 @@ const plain = (s) => squash(s).toLowerCase().replace(/[‘’`´]/g, "'").replac
 export const SKIP = {
   contents: 'Contents and lists are left as they are.',
   front: 'Acknowledgements and declarations are left as they are.',
-  references: 'References are checked one by one with the reference check below.',
+  references: 'References are checked one by one in the References and citations panel.',
   appendix: 'Appendices such as questionnaires are left as they are.',
 };
 
