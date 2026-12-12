@@ -3,31 +3,16 @@ import { ChangePreview, PreviewContext } from './FixKit.jsx';
 import { Check, FileDown, FilePenLine, Loader2, Quote, RefreshCw, Sparkles } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { hasKey } from '../lib/ai.js';
-import { europePmcFullText, referenceTexts, searchRecent } from '../lib/sources.js';
-import { guessTitle, splitSections } from '../lib/manuscript.js';
-import { bodyForChecklist, topicQuery } from '../lib/fixes.js';
-import { similarityReport } from '../lib/similarityReport.js';
 import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
 import { locatePassage } from '../lib/originality.js';
 import { citeMarker, citeStyle, withCitation } from '../lib/cite.js';
-import { getStore, setStore } from '../lib/store.js';
+import { useStore } from '../lib/store.js';
+import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityStep } from '../lib/originalityrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
-import { textFingerprint } from '../lib/paperHealth.js';
 import { saveToDevice } from '../lib/saveFile.js';
 
-const SKIP = new Set(['front', 'keywords', 'acknowledgements', 'references', 'appendix']);
-
-/** The paper without its front matter, contents, abbreviations, acknowledgements and (unless asked) references. */
-export function originalityBody(text, { keepReferences = false } = {}) {
-  const sections = splitSections(bodyForChecklist(text));
-  return Object.entries(sections).filter(([id]) => !SKIP.has(id) || (keepReferences && id === 'references')).map(([, v]) => v).join('\n');
-}
-
-const key = (id) => `originality:${id}`;
-const DEFAULT_FILTERS = { references: false, quotes: true, methods: true };
-// The sources read in this visit, so a change of filter needs no second search.
-const SOURCES = new Map();
-
+// The check itself lives in originalityrunner.js, so it can run in the background.
+export { originalityBody };
 /** The report, by source, as a Word-ready text. */
 function reportMarkdown(result, L) {
   const f = result.filters || DEFAULT_FILTERS;
@@ -56,93 +41,34 @@ function reportMarkdown(result, L) {
  * with a citation for each passage that matches.
  */
 export default function Originality({ project, analysis, text, L, onApply, onCite }) {
-  const [filters, setFilters] = useState(() => getStore(key(project.id), null)?.filters || DEFAULT_FILTERS);
+  const [saved] = useStore(originalityKey(project.id), null);
+  const [filters, setFilters] = useState(() => saved?.filters || DEFAULT_FILTERS);
   const body = useMemo(() => originalityBody(text, { keepReferences: filters.references }), [text, filters.references]);
-  const [result, setResult] = useState(() => {
-    const saved = getStore(key(project.id), null);
-    return saved && saved.at === project.manuscript?.at ? saved : null;
-  });
-  const [step, setStep] = useState('');
+  const [stale, setStale] = useState(false);
+  const fresh = saved && saved.at === project.manuscript?.at ? saved : null;
+  const result = fresh ? { ...fresh, stale } : null;
+  const live = useOriginalityStep(project.id);
+  const step = live ? L(live.en, live.ar) : '';
   const [error, setError] = useState('');
 
   const run = async () => {
-    setError(''); setStep(L('Finding the papers in your reference list…', 'أبحث عن أوراق قائمة مراجعك…'));
-    try {
-      const refs = (analysis.references || []).map((r) => ({ ...r, title: guessTitle(r.raw) }));
-      const own = await referenceTexts(refs, { onProgress: (s) => setStep(L(`Your references: ${s}`, `مراجعك: ${s}`)) });
-      setStep(L('Looking for similar papers on your topic…', 'أبحث عن أوراق مشابهة في موضوعك…'));
-      let similar = [];
-      try {
-        const q = topicQuery(analysis.facts?.title || '', 0, analysis.facts?.places || []);
-        const found = q ? await searchRecent(q, 0, 10) : [];
-        const known = new Set(own.sources.map((s) => String(s.doi || '').toLowerCase()).filter(Boolean));
-        similar = found.filter((p) => !known.has(String(p.doi || '').toLowerCase()) && (p.abstract || '').split(/\s+/).length > 30)
-          .map((p) => ({ title: p.title, text: p.abstract, kind: 'abstract', url: p.url, paper: p }));
-        for (let i = 0; i < Math.min(3, similar.length); i += 1) {
-          setStep(L(`Similar papers: open full text ${i + 1} of 3`, `أوراق مشابهة: النص الكامل ${i + 1} من 3`));
-          try {
-            const full = await europePmcFullText(similar[i].paper);
-            if (full) similar[i] = { ...similar[i], text: `${similar[i].text}\n${full}`, kind: 'full' };
-          } catch { /* abstract only */ }
-        }
-      } catch { /* the reference list still counts */ }
-      setStep(L('Comparing…', 'أقارن…'));
-      const sources = [
-        ...own.sources.map((s) => ({ title: s.title, text: s.text, kind: s.kind, url: s.url, number: s.number, from: 'ref' })),
-        ...similar.map((s) => ({ title: s.title, text: s.text, kind: s.kind, url: s.url, paper: s.paper, from: 'similar' })),
-      ];
-      const coverage = {
-        refs: own.total,
-        looked: own.looked,
-        full: own.sources.filter((s) => s.kind === 'full').length,
-        abstracts: own.sources.filter((s) => s.kind === 'abstract').length,
-        missing: own.missing.length,
-        similar: similar.length,
-        similarFull: similar.filter((s) => s.kind === 'full').length,
-      };
-      SOURCES.set(project.id, { sources, coverage });
-      compareWith(sources, coverage, filters, body);
-    } catch (e) { setError(e.message || String(e)); } finally { setStep(''); }
-  };
-
-  const compareWith = (sources, coverage, f, draft) => {
-    const report = similarityReport(draft, sources, { minMatchWords: 8, excludeQuotes: f.quotes, excludeMethods: f.methods });
-    const out = {
-        at: project.manuscript?.at,
-        textKey: textFingerprint(text),
-        when: Date.now(),
-        filters: f,
-        exemptWords: report.exemptWords,
-        index: report.index,
-        band: report.band,
-        bandColor: report.bandColor,
-        totalWords: report.totalWords,
-        coverage,
-        matches: report.perSource.slice(0, 12).map((s) => ({
-          title: s.title, url: s.url, kind: s.kind, number: s.number || null, from: s.from, percent: s.percent,
-          paper: s.paper ? { title: s.paper.title, authors: (s.paper.authors || []).slice(0, 6), year: s.paper.year, journal: s.paper.journal, volume: s.paper.volume, issue: s.paper.issue, pages: s.paper.pages, doi: s.paper.doi, url: s.paper.url } : null,
-          passages: s.passages.slice(0, 5),
-        })),
-      };
-    setStore(key(project.id), out);
-    setResult(out);
+    setError(''); setStale(false);
+    try { await checkOriginality(project.id, { text, filters }); } catch (e) { setError(e.message || String(e)); }
   };
 
   // A change of filter: compare again with the sources already read, or read them again.
   const setFilter = (name) => {
     const f = { ...filters, [name]: !filters[name] };
     setFilters(f);
-    const held = SOURCES.get(project.id);
-    const draft = originalityBody(text, { keepReferences: f.references });
-    if (held) compareWith(held.sources, held.coverage, f, draft);
-    else if (result) setResult({ ...result, stale: true, filters: f });
+    const held = heldSources(project.id);
+    if (held) { compareOriginality(project.id, text, held.sources, held.coverage, f); setStale(false); } else if (result) setStale(true);
   };
-  const [saved, setSaved] = useState('');
+  const [savedMsg, setSaved] = useState('');
   const saveReport = async () => {
     try { setSaved(await saveToDevice(markdownToDocx(reportMarkdown(result, L), L('Originality report', 'تقرير الأصالة')), `${(project.name || 'paper').slice(0, 60)} originality report.docx`)); } catch (e) { setSaved(e?.message || String(e)); }
   };
 
-  useEffect(() => { if (!result && body.split(/\s+/).length > 50) run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!result && !live && body.split(/\s+/).length > 50) run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (step) return <p className="flex items-center gap-2 text-[14px]"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {step}</p>;
   if (!result) return (<><ErrorNote error={error} /><button type="button" onClick={run} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold"><RefreshCw size={16} aria-hidden="true" /> {L('Check originality', 'افحص الأصالة')}</button></>);
@@ -195,7 +121,7 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={run} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><RefreshCw size={14} aria-hidden="true" /> {L('Check again', 'افحص مجددًا')}</button>
         <button type="button" onClick={saveReport} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><FileDown size={14} aria-hidden="true" /> {L('Report by source (Word)', 'التقرير حسب المصدر (Word)')}</button>
-        {saved && <span className="muted text-[12px]">{saved}</span>}
+        {savedMsg && <span className="muted text-[12px]">{savedMsg}</span>}
       </div>
     </div>
   );

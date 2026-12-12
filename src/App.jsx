@@ -127,6 +127,8 @@ export default function App() {
     import('./lib/panelrunner.js').then((m) => m.resumePanels());
     import('./lib/readingrunner.js').then((m) => m.resumeReading());
     import('./lib/pipelinerunner.js').then((m) => m.resumePipelines());
+    // The one analysis of each uploaded paper (references, review, originality) carries on too.
+    import('./lib/analysisrunner.js').then((m) => m.resumeAnalyses());
   }, []);
   // A tapped stall reminder (Android) opens its project.
   useEffect(() => { import('./lib/reminders.js').then((m) => m.listenForReminderTaps()); }, []);

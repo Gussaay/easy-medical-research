@@ -6,6 +6,7 @@
 import { applyFix, insertAfter, isHeading } from './tracked.js';
 import { allIds, flatten, outline, sectionKind } from './outline.js';
 import { parseJsonReply } from './fixes.js';
+import { figureForReview, figureNumber, isFigure } from './figures.js';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -57,9 +58,11 @@ export function reviewUnits(doc, tree = outline(doc)) {
 }
 
 /** The text of a unit, as the AI reads it. */
-export function unitText(doc, unit) {
+export function unitText(doc, unit, figures = null) {
   const byId = new Map((doc?.paras || []).map((p) => [p.id, p]));
-  return unit.ids.map((id) => byId.get(id)).filter(Boolean).map(cur).filter((t) => t.trim()).join('\n');
+  // A figure is read as what it shows, so a chart's numbers are checked against the text.
+  const read = (t) => (figures && isFigure(t) ? figureForReview(figures[figureNumber(t)], figureNumber(t)) : t);
+  return unit.ids.map((id) => byId.get(id)).filter(Boolean).map(cur).filter((t) => t.trim()).map(read).join('\n');
 }
 
 const FOCUS = {
@@ -196,6 +199,8 @@ export function checkReply(reply, passage, unitKey = '', known = '') {
     const type = TYPES.includes(f?.type) ? f.type : 'language';
     const why = squash(f?.why).slice(0, 160);
     if (find.length < 6 || !replace || plain(find) === plain(replace) || seen.has(plain(find))) { dropped += 1; return; }
+    // A figure line stands for the figure itself: it is changed in the editor, not by a text edit.
+    if (/\[Figure \d+/.test(find) || /\[Figure \d+/.test(replace)) { dropped += 1; return; }
     if (locate(passage, find) < 0 || lines.some((l) => plain(l) === plain(find) && isHeading(l))) { dropped += 1; return; }
     if (replace.length > find.length * 3 + 300) { dropped += 1; return; }
     // Every citation stays; a number that is in neither the passage nor a placeholder is invented.

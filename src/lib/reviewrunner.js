@@ -13,6 +13,7 @@ import { flatten, outline } from './outline.js';
 import { withDataFacts } from './projectdata.js';
 import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
+import { figuresKey } from './figures.js';
 
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
@@ -116,7 +117,7 @@ export function resumeReviews() {
 async function readUnit(projectId, unit) {
   const doc = getEntry(projectId)?.doc;
   if (!doc) return 'stop';
-  const text = unitText(doc, unit);
+  const text = unitText(doc, unit, getStore(figuresKey(projectId), null));
   if ((text.match(/\S+/g) || []).length < 25) { patchUnit(projectId, unit.key, { state: 'skipped', skip: 'short' }); return 'next'; }
   const tree = outline(doc);
   const inside = flatten(tree).filter((n) => n.key !== unit.top && unit.ids.includes(n.key)).map((n) => n.title);
