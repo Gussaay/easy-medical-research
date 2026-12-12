@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { BookOpenCheck, Check, CloudUpload, Download, FolderPlus, KeyRound, Languages, LogOut, RefreshCw, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpenCheck, Check, CloudUpload, Download, FolderPlus, KeyRound, Languages, LogOut, RefreshCw, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Info, Page } from '../components/ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { STYLES } from '../lib/citations.js';
-import { ask, hasKey, pickGroqModel } from '../lib/ai.js';
+import { aiState, ask, hasKey, pickGroqModel, refreshAiQuota } from '../lib/ai.js';
+import { PROVIDER_NAMES, moveProvider, parseOrder, serializeOrder, unavailable } from '../lib/aiorder.js';
 import { permissionsFor, roleLabel } from '../lib/permissions.js';
 import { KEY_FIELDS } from '../lib/syncmerge.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -186,20 +187,44 @@ function AccountCard({ L }) {
   );
 }
 
-// Gemini and Groq keys, and which one to use first.
+// Which AI to use, in what order: the app's own AI (nothing to set up), the
+// researcher's own Gemini and Groq keys, and Claude for the owner only.
 function AiKeys({ L }) {
   const [settings, setSettings] = useStore('settings', {});
   const [account] = useStore('account', null);
+  const [quota] = useStore('aiQuota', null);
   const [gemini, setGemini] = useState(settings.geminiKey || '');
   const [groq, setGroq] = useState(settings.groqKey || '');
   const [test, setTest] = useState('');
   const [busy, setBusy] = useState('');
-  const provider = settings.aiProvider || 'auto';
+  const arabic = L('en', 'ar') === 'ar';
   useEffect(() => { setGemini(settings.geminiKey || ''); setGroq(settings.groqKey || ''); }, [settings.geminiKey, settings.groqKey]);
+  useEffect(() => { if (account?.uid) refreshAiQuota(); }, [account?.uid]);
+
+  const state = aiState(settings, account);
+  const items = parseOrder(settings.aiProvider).filter((i) => i.id !== 'claude' || state.owner);
+  const saveOrder = (list) => {
+    // Claude stays in the saved order for the owner's other devices even when hidden here.
+    const hidden = parseOrder(settings.aiProvider).filter((i) => !list.some((x) => x.id === i.id));
+    setSettings({ ...getStore('settings', {}), aiProvider: serializeOrder([...list, ...hidden]) });
+  };
+  const firstUsable = items.find((i) => i.on && !unavailable(i.id, state))?.id;
 
   const where = account
     ? L('Saved in your account, so it works on any device you sign in on.', 'محفوظ في حسابك، فيعمل على أي جهاز تسجّل الدخول منه.')
     : L('Saved on this device. Sign in to have it on every device.', 'محفوظ على هذا الجهاز. سجّل الدخول ليكون معك على كل جهاز.');
+
+  const NAMES = { shared: 'App AI', gemini: 'Gemini', groq: 'Groq', claude: 'Claude' };
+  const tryOne = async (which) => {
+    setBusy(which); setTest('');
+    try {
+      const reply = await ask('Reply with exactly: Ready.', { provider: which });
+      setTest(reply.includes('Ready')
+        ? L(`${NAMES[which]} works.`, `${NAMES[which]} يعمل.`)
+        : L(`${NAMES[which]} answered.`, `${NAMES[which]} أجاب.`));
+    } catch (e) { setTest(e.message); }
+    setBusy('');
+  };
 
   const save = async (which) => {
     setBusy(which); setTest('');
@@ -229,11 +254,18 @@ function AiKeys({ L }) {
     setTest('');
   };
 
-  const Choice = ({ id, children }) => (
-    <button type="button" className={`chip ${provider === id ? 'chip-on' : ''}`} aria-pressed={provider === id} onClick={() => setSettings({ ...settings, aiProvider: id })}>
-      {provider === id && <Check size={15} aria-hidden="true" />} {children}
-    </button>
-  );
+  const why = (id) => {
+    const r = unavailable(id, state);
+    if (r === 'needs-key') return L('Add your key below', 'أضف مفتاحك أدناه');
+    if (r === 'sign-in') return L('Sign in to use it', 'سجّل الدخول لاستخدامه');
+    if (r === 'off') return L('Switched off for now', 'متوقف حاليًا');
+    if (id === 'shared' && quota?.day === new Date().toDateString() && !quota.unlimited && quota.limit != null) {
+      return L(`${quota.left} of ${quota.limit} left today`, `بقي ${quota.left} من ${quota.limit} اليوم`);
+    }
+    if (id === 'shared') return L('Free, nothing to set up', 'مجاني، لا يحتاج إعدادًا');
+    if (id === 'claude') return L('On your Anthropic key', 'على مفتاح Anthropic الخاص بك');
+    return L('Your key is saved', 'مفتاحك محفوظ');
+  };
 
   const KeyRow = ({ which, label, value, onChange, placeholder }) => (
     <div className="space-y-2">
@@ -255,25 +287,47 @@ function AiKeys({ L }) {
     <section className="card space-y-4">
       <h2 className="flex items-center gap-2 text-[17px] font-semibold">
         <KeyRound size={20} className="text-brand-700" aria-hidden="true" />
-        <span className="min-w-0 flex-1">{L('AI keys', 'مفاتيح الذكاء الاصطناعي')}</span>
-        <Info title={L('AI keys', 'مفاتيح الذكاء الاصطناعي')}>
-          {L('The AI tools use your own free key. Gemini: aistudio.google.com, then Get API key. Groq: console.groq.com, then API Keys. With both saved, Auto uses Gemini and moves to Groq when Gemini is busy. Search and citations work without any key.',
-            'أدوات الذكاء الاصطناعي تستخدم مفتاحك المجاني. Gemini: من aistudio.google.com ثم Get API key. Groq: من console.groq.com ثم API Keys. عند حفظ الاثنين يستخدم الوضع التلقائي Gemini وينتقل إلى Groq عند انشغاله. البحث والاستشهاد يعملان بدون مفتاح.')}
+        <span className="min-w-0 flex-1">{L('AI', 'الذكاء الاصطناعي')}</span>
+        <Info title={L('AI', 'الذكاء الاصطناعي')}>
+          {L('Signed in, you can use the app AI for free, up to a daily limit, with nothing to set up. For more, add your own free key. Gemini: aistudio.google.com, then Get API key. Groq: console.groq.com, then API Keys. The list sets which one is tried first; when it is busy or out of today’s allowance, the next one takes over. Search and citations work without any AI.',
+            'بعد تسجيل الدخول يمكنك استخدام ذكاء التطبيق مجانًا حتى حد يومي، دون أي إعداد. وللمزيد أضف مفتاحك المجاني. Gemini: من aistudio.google.com ثم Get API key. Groq: من console.groq.com ثم API Keys. القائمة تحدد ما يُجرَّب أولًا، وعند انشغاله أو نفاد حصته اليومية يتولى التالي. البحث والاستشهاد يعملان دون ذكاء اصطناعي.')}
         </Info>
       </h2>
-      <p className="muted text-sm leading-relaxed">{hasKey() ? where : L('Add a Gemini or Groq key to switch on the AI tools.', 'أضف مفتاح Gemini أو Groq لتشغيل أدوات الذكاء الاصطناعي.')}</p>
-      {KeyRow({ which: 'gemini', label: 'Gemini', value: gemini, onChange: setGemini, placeholder: 'AIza…' })}
-      {KeyRow({ which: 'groq', label: 'Groq', value: groq, onChange: setGroq, placeholder: 'gsk_…' })}
-      {settings.geminiKey && settings.groqKey && (
-        <div className="space-y-2">
-          <p className="text-[15px] font-semibold">{L('Use first', 'استخدم أولًا')}</p>
-          <div className="flex flex-wrap gap-2">
-            <Choice id="auto">{L('Auto', 'تلقائي')}</Choice>
-            <Choice id="gemini">Gemini</Choice>
-            <Choice id="groq">Groq</Choice>
-          </div>
-        </div>
-      )}
+      <p className="muted text-sm leading-relaxed">
+        {hasKey()
+          ? L('Tried from the top. When one is busy, the next one takes over.', 'يُجرَّب من الأعلى، وعند انشغال واحد يتولى التالي.')
+          : L('Sign in to use the app AI for free, or add your own Gemini or Groq key.', 'سجّل الدخول لتستخدم ذكاء التطبيق مجانًا، أو أضف مفتاح Gemini أو Groq الخاص بك.')}
+      </p>
+      <ol className="space-y-2" aria-label={L('Order of use', 'ترتيب الاستخدام')}>
+        {items.map((item, i) => {
+          const blocked = Boolean(unavailable(item.id, state));
+          const name = PROVIDER_NAMES[item.id][arabic ? 'ar' : 'en'];
+          return (
+            <li key={item.id} className={`flex items-center gap-2 rounded-[14px] border border-black/5 p-2.5 dark:border-white/10 ${item.on && !blocked ? '' : 'opacity-60'}`}>
+              <span className="w-5 shrink-0 text-center text-[13px] font-semibold text-brand-700">{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">
+                  {name}
+                  {item.id === firstUsable && <span className="chip chip-on !min-h-[24px] !px-2 text-[11px]">{L('In use', 'المستخدم')}</span>}
+                </p>
+                <p className="muted text-[12px]">{item.on ? why(item.id) : L('Switched off', 'مُطفأ')}</p>
+              </div>
+              <label className="flex shrink-0 items-center gap-1 text-[12px]">
+                <input type="checkbox" checked={item.on} onChange={() => saveOrder(items.map((x) => (x.id === item.id ? { ...x, on: !x.on } : x)))} aria-label={L(`Use ${name}`, `استخدم ${name}`)} />
+              </label>
+              <button type="button" className="btn-soft !min-h-[36px] !px-2" disabled={i === 0} onClick={() => saveOrder(moveProvider(items, item.id, -1))} aria-label={L(`Move ${name} up`, `انقل ${name} للأعلى`)}><ArrowUp size={16} aria-hidden="true" /></button>
+              <button type="button" className="btn-soft !min-h-[36px] !px-2" disabled={i === items.length - 1} onClick={() => saveOrder(moveProvider(items, item.id, 1))} aria-label={L(`Move ${name} down`, `انقل ${name} للأسفل`)}><ArrowDown size={16} aria-hidden="true" /></button>
+              {(item.id === 'shared' || item.id === 'claude') && !blocked && (
+                <button type="button" className="btn-soft !min-h-[36px] !px-2.5 text-[13px]" disabled={Boolean(busy)} onClick={() => tryOne(item.id)}>
+                  {busy === item.id ? '…' : L('Test', 'اختبر')}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {KeyRow({ which: 'gemini', label: L('My Gemini key', 'مفتاح Gemini الخاص بي'), value: gemini, onChange: setGemini, placeholder: 'AIza…' })}
+      {KeyRow({ which: 'groq', label: L('My Groq key', 'مفتاح Groq الخاص بي'), value: groq, onChange: setGroq, placeholder: 'gsk_…' })}
       {test && <p className="rounded-2xl bg-brand-50 p-3.5 text-sm font-semibold text-brand-900">{test}</p>}
     </section>
   );

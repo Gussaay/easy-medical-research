@@ -1,0 +1,64 @@
+// Plain helpers for the AI functions, with no imports, so the app's own
+// tests (node --test src/lib/*.test.js) run them too.
+
+export const AI_DEFAULTS = {
+  sharedOn: true, // the app's own key for everyone signed in
+  perUserDaily: 25, // shared requests one researcher may make a day
+  dailyPool: 800, // shared requests everyone together may make a day
+  maxPromptChars: 120000, // one shared request
+  longPromptChars: 24000, // above this, Gemini (long context) goes before Groq
+};
+
+export const CLAUDE_MAX_PROMPT_CHARS = 400000;
+
+/** Settings saved in config/ai over the defaults; bad values are ignored. */
+export function aiConfig(saved = {}) {
+  const cfg = { ...AI_DEFAULTS };
+  if (typeof saved?.sharedOn === 'boolean') cfg.sharedOn = saved.sharedOn;
+  for (const k of ['perUserDaily', 'dailyPool', 'maxPromptChars', 'longPromptChars']) {
+    const v = Number(saved?.[k]);
+    if (Number.isFinite(v) && v >= 0) cfg[k] = Math.floor(v);
+  }
+  return cfg;
+}
+
+/** Staff are not held to the per-person allowance, only to the day's pool. */
+export const isStaff = (role) => role === 'super_user' || role === 'admin';
+
+/** Only the app's owner may use Claude: it runs on their own paid key. */
+export const isOwner = (role) => role === 'super_user';
+
+/** May this profile use the AI at all? Mirrors src/lib/permissions.js. */
+export function mayUseAi(profile, roleTable) {
+  if (!profile) return false;
+  if (profile.role === 'super_user') return true;
+  if ((profile.status || 'active') !== 'active') return false;
+  const role = profile.role || 'user';
+  return roleTable?.[role]?.useAi !== false;
+}
+
+/**
+ * Whether one more shared request fits today, and the figures to show.
+ * `mine` and `all` are today's counts before this request.
+ */
+export function quotaCheck({ mine = 0, all = 0, staff = false, cfg = AI_DEFAULTS }) {
+  const limit = staff ? null : cfg.perUserDaily;
+  const poolLeft = Math.max(0, cfg.dailyPool - all);
+  const ownLeft = staff ? poolLeft : Math.max(0, cfg.perUserDaily - mine);
+  const left = Math.min(ownLeft, poolLeft);
+  return {
+    ok: left > 0,
+    reason: left > 0 ? '' : poolLeft <= 0 ? 'pool' : 'mine',
+    quota: { unlimited: staff, limit, used: mine, left },
+  };
+}
+
+/** Which of the app's providers to try for a prompt of this length. */
+export function sharedOrder(promptLength, cfg = AI_DEFAULTS) {
+  return promptLength > cfg.longPromptChars ? ['gemini', 'groq'] : ['groq', 'gemini'];
+}
+
+/** The day used for counting, in Cairo time, where most researchers are. */
+export function today(now = new Date()) {
+  return now.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+}

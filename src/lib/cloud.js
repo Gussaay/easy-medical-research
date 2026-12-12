@@ -412,3 +412,15 @@ export async function dropClaudeJob(id) {
   const { F, db } = await fb();
   try { await F.deleteDoc(F.doc(db, 'claudeJobs', id)); } catch { /* already gone */ }
 }
+
+// ---------- The app's AI (functions/index.js) ----------
+
+/** Calls one of the app's Cloud Functions as the signed-in person, and returns its data. */
+export async function callFunction(name, data, timeout = 300000) {
+  const { auth } = await fb();
+  await auth.authStateReady();
+  if (!auth.currentUser) throw Object.assign(new Error('Sign in to use the app AI.'), { code: 'functions/unauthenticated' });
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const call = httpsCallable(getFunctions(firebaseApp(), 'us-central1'), name, { timeout });
+  return (await call(data)).data;
+}
