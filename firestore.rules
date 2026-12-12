@@ -69,6 +69,11 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['geminiKey', 'groqKey', 'groqModel', 'aiProvider', 'at']);
       }
 
+      // Research agent: the consent record. Only the agent's server functions write it.
+      match /agent/{doc} {
+        allow read: if isMe(uid);
+      }
+
       // Projects and library, saved in pieces of up to about 300,000 characters.
       match /store/{key} {
         allow read, delete: if isMe(uid);
@@ -101,6 +106,18 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at'])
         && request.resource.data.status == 'queued'
         && request.resource.data.text is string && request.resource.data.text.size() <= 300000;
+    }
+
+    // Research agent: counts-only usage and reader flags, for the admin page.
+    // The agent's server functions write them; the answer cache is server-only.
+    match /agentUsage/{day} {
+      allow read: if isAdmin();
+      match /people/{uid} {
+        allow read: if isAdmin() || isMe(uid);
+      }
+    }
+    match /agentFlags/{id} {
+      allow read: if isAdmin();
     }
 
     // Everything else is closed.

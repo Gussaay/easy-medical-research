@@ -1,3 +1,6 @@
 node_modules/
 dist/
 android/
+agent-functions/node_modules/
+agent-functions/data/
+out/

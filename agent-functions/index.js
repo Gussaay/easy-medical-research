@@ -1,0 +1,195 @@
+// The research agent's Cloud Functions (codebase "agent").
+//   agentSearch  Tier 0: library search only; the person's own key writes the answer on their device.
+//   agentAsk     Tier 1 (app free AI, after consent) and Tier 2 (app paid AI, when switched on).
+//   agentConsent record or withdraw the consent for Tier 1.
+//   agentFlag    a reader marks a citation as wrong (or an answer as good/bad).
+// Every call: signed in, account active with the AI permission, App Check when
+// AGENT_APPCHECK=enforce, tier and consent decided here, daily allowance,
+// spending stop, answer cache for library questions, counts-only logs.
+import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { defineSecret } from 'firebase-functions/params';
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { readFileSync, existsSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { deserialize } from './core/bm25.js';
+import { retrieve, answer, labelled } from './core/agent.js';
+import { gemini, groq, ask, embedQuery } from './core/llm.js';
+import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
+import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
+
+initializeApp();
+const db = getFirestore();
+
+const FREE_GEMINI = defineSecret('AGENT_GEMINI_FREE_KEY');
+const PAID_GEMINI = defineSecret('AGENT_GEMINI_PAID_KEY');
+const GROQ = defineSecret('AGENT_GROQ_KEY');
+const OPTS = {
+  region: 'us-central1',
+  memory: '1GiB',
+  timeoutSeconds: 120,
+  maxInstances: 5,
+  enforceAppCheck: process.env.AGENT_APPCHECK === 'enforce',
+};
+
+// Library files bundled at deploy time (built by scripts/library/harvest.mjs).
+let LIB = null;
+function library() {
+  if (LIB) return LIB;
+  const dir = new URL('./data/', import.meta.url);
+  const papersFile = new URL('papers.json', dir);
+  const indexFile = new URL('bm25.json.gz', dir);
+  const papers = {};
+  let version = 'none';
+  if (existsSync(papersFile)) {
+    const j = JSON.parse(readFileSync(papersFile, 'utf8'));
+    version = j.library;
+    for (const p of j.papers) papers[p.id] = p;
+  }
+  const index = existsSync(indexFile) ? deserialize(JSON.parse(gunzipSync(readFileSync(indexFile)).toString('utf8'))) : null;
+  LIB = { papers, index, version };
+  return LIB;
+}
+
+const docId = (id) => id.replace(/[#/]/g, '_');
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function vectorSearch(vector, k) {
+  const snap = await db.collection('passages')
+    .findNearest({ vectorField: 'embedding', queryVector: FieldValue.vector(vector), limit: k, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' })
+    .get();
+  return snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, text: x.text, translate: x.translate !== false, similarity: x.similarity }; });
+}
+
+async function getPassages(ids) {
+  if (!ids.length) return new Map();
+  const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: ['pid', 'paperId', 'section', 'text', 'translate'] });
+  const m = new Map();
+  for (const s of snaps) if (s.exists) { const x = s.data(); m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, text: x.text, translate: x.translate !== false }); }
+  return m;
+}
+
+async function who(req) {
+  if (!req.auth) return { signedIn: false };
+  const [u, perms, consent] = await Promise.all([
+    db.doc(`users/${req.auth.uid}`).get(),
+    db.doc('config/permissions').get(),
+    db.doc(`users/${req.auth.uid}/agent/consent`).get(),
+  ]);
+  const d = u.exists ? u.data() : {};
+  const role = d.role || 'user';
+  const table = perms.exists ? perms.data().roles || {} : {};
+  const mayUseAi = role === 'super_user' || Boolean({ ...DEFAULT_ROLE_PERMISSIONS[role], ...(table[role] || {}) }.useAi);
+  return { signedIn: true, uid: req.auth.uid, active: u.exists && (d.status || 'active') === 'active', mayUseAi, staff: ['super_user', 'admin'].includes(role), consent: consent.exists ? consent.data() : null };
+}
+
+async function config() {
+  const s = await db.doc('config/agent').get();
+  return agentConfig(s.exists ? s.data() : {});
+}
+
+const refusal = (r) => new HttpsError(r.code, r.reason, { reason: r.reason, detail: r.detail || '' });
+
+/** Counts only: no question text, no answer text. */
+async function logCounts(uid, fields) {
+  const day = today();
+  const inc = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, FieldValue.increment(v)]));
+  await Promise.all([
+    db.doc(`agentUsage/${day}`).set({ day, ...inc }, { merge: true }),
+    db.doc(`agentUsage/${day}/people/${uid}`).set({ day, ...inc }, { merge: true }),
+  ]);
+}
+
+// Tier 0 ----------------------------------------------------------------------
+export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (req) => {
+  const question = String(req.data?.question || '').trim();
+  const me = await who(req);
+  const cfg = await config();
+  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
+  if (!d.ok) throw refusal(d);
+  const lib = library();
+  const v = await embedQuery(FREE_GEMINI.value(), question);
+  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages, vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
+  await logCounts(me.uid, { searches: 1 });
+  return { library: lib.version, passages: labelled(found.passages, lib.papers), missing: found.missing, papers: Object.fromEntries(found.passages.map((p) => [p.paperId, lib.papers[p.paperId]])) };
+});
+
+// Tier 1 and 2 ----------------------------------------------------------------
+export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GROQ] }, async (req) => {
+  const question = String(req.data?.question || '').trim();
+  const tier = Number(req.data?.tier);
+  const task = String(req.data?.task || 'library-question');
+  const me = await who(req);
+  const cfg = await config();
+  const d = decide({ tier, task, text: question, hasAttachment: Boolean(req.data?.attachment) }, me, cfg);
+  if (!d.ok) throw refusal(d);
+  if (task !== 'library-question') throw new HttpsError('unimplemented', 'drafts-later', { reason: 'drafts-later' });
+
+  const lib = library();
+  const key = createHash('sha256').update(`${cacheText(question)}|${lib.version}|${tier}`).digest('hex');
+  const cached = await db.doc(`agentCache/${key}`).get();
+  if (cached.exists) {
+    await logCounts(me.uid, { cached: 1 });
+    return { ...cached.data().result, cached: true };
+  }
+
+  const day = today();
+  const [all, mine] = await Promise.all([db.doc(`agentUsage/${day}`).get(), db.doc(`agentUsage/${day}/people/${me.uid}`).get()]);
+  const a = allowance({ mine: mine.data()?.asks || 0, all: all.data()?.asks || 0, staff: me.staff, spentUsd: all.data()?.spentUsd || 0, tier }, cfg);
+  if (!a.ok) throw new HttpsError('resource-exhausted', a.reason, { reason: a.reason });
+
+  const geminiKey = tier === 2 ? PAID_GEMINI.value() : FREE_GEMINI.value();
+  const order = tier === 2 ? [[gemini, geminiKey], [groq, GROQ.value()]] : [[gemini, geminiKey], [groq, GROQ.value()]];
+  const v = await embedQuery(geminiKey, question);
+  const deps = {
+    index: lib.index,
+    papers: lib.papers,
+    getPassages,
+    vectorSearch: (_, k) => vectorSearch(v, k),
+    llm: (prompt) => ask(order, prompt, { json: true }),
+  };
+  const out = await answer(question, deps, { rerank: cfg.rerank, minSimilarity: 0.45 });
+  const result = {
+    library: lib.version,
+    language: out.language,
+    noEvidence: out.noEvidence || !out.sentences.length,
+    sentences: out.sentences,
+    references: out.references,
+    gaps: out.gaps || '',
+    dropped: out.dropped.length,
+  };
+  const spent = tier === 2 ? out.usage.filter((u) => u.provider === 'gemini').reduce((s, u) => s + costUsd('gemini-flash-lite', u.inTokens, u.outTokens), 0) : 0;
+  await Promise.all([
+    logCounts(me.uid, { asks: 1, [`tier${tier}`]: 1, noEvidence: result.noEvidence ? 1 : 0, droppedSentences: result.dropped, spentUsd: spent, groqFallback: out.usage.some((u) => u.provider === 'groq') ? 1 : 0 }),
+    result.noEvidence ? null : db.doc(`agentCache/${key}`).set({ result, library: lib.version, tier, at: FieldValue.serverTimestamp() }),
+  ]);
+  return result;
+});
+
+// Consent ---------------------------------------------------------------------
+export const agentConsent = onCall(OPTS, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in');
+  const ref = db.doc(`users/${req.auth.uid}/agent/consent`);
+  if (req.data?.withdraw) {
+    await ref.set({ revokedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { ok: true, withdrawn: true };
+  }
+  if (req.data?.version !== CONSENT_VERSION) throw new HttpsError('failed-precondition', 'consent-version', { reason: 'consent-version' });
+  if (req.data?.adult !== true) throw new HttpsError('failed-precondition', 'adult', { reason: 'adult' });
+  const language = req.data?.language === 'ar' ? 'ar' : 'en';
+  await ref.set({ version: CONSENT_VERSION, adult: true, language, at: FieldValue.serverTimestamp(), revokedAt: FieldValue.delete() }, { merge: true });
+  return { ok: true, version: CONSENT_VERSION };
+});
+
+// Wrong-citation and answer feedback -------------------------------------------
+export const agentFlag = onCall(OPTS, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in');
+  const kind = ['wrong-citation', 'good', 'bad'].includes(req.data?.kind) ? req.data.kind : null;
+  if (!kind) throw new HttpsError('invalid-argument', 'kind');
+  const passageId = String(req.data?.passageId || '').slice(0, 120);
+  const paperId = String(req.data?.paperId || '').slice(0, 120);
+  const sentence = kind === 'wrong-citation' ? String(req.data?.sentence || '').slice(0, 600) : '';
+  await db.collection('agentFlags').add({ kind, passageId, paperId, sentence, library: library().version, uid: req.auth.uid, at: FieldValue.serverTimestamp() });
+  return { ok: true };
+});

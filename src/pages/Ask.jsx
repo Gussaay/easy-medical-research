@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical, Users } from 'lucide-react';
+import { BookOpen, ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, Info, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
 import { searchOpenAlex, searchPubMed, searchSemanticScholar } from '../lib/sources.js';
 import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
 import { isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
+import LibraryAsk from '../components/LibraryAsk.jsx';
 
 // Ask the evidence. Two ways in:
 //  - Research question: a consensus meter across the papers (yes, possibly,
@@ -35,7 +36,8 @@ export default function Ask() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const [params] = useSearchParams();
-  const [mode, setMode] = useState(params.get('mode') === 'clinical' ? 'clinical' : 'research');
+  const modeFrom = (m) => (['clinical', 'library'].includes(m) ? m : 'research');
+  const [mode, setMode] = useState(modeFrom(params.get('mode')));
   const [question, setQuestion] = useState('');
   const [papers, setPapers] = useState([]);
   const [result, setResult] = useState(null);
@@ -48,7 +50,7 @@ export default function Ask() {
   const [library] = useStore('library', []);
   const savedIds = useMemo(() => new Set(library.map((p) => p.id)), [library]);
 
-  useEffect(() => { setMode(params.get('mode') === 'clinical' ? 'clinical' : 'research'); }, [params]);
+  useEffect(() => { setMode(modeFrom(params.get('mode'))); }, [params]);
   useEffect(() => {
     const pending = sessionStorage.getItem('era:clinical-question');
     if (pending) { sessionStorage.removeItem('era:clinical-question'); setQuestion(pending); setMode('clinical'); }
@@ -67,18 +69,19 @@ export default function Ask() {
     r.start();
   };
 
-  const run = async (q = question) => {
+  const run = async (q = question, m = mode) => {
     const text = q.trim();
     if (!text) return;
+    if (m === 'library') { setQuestion(text); return; }
     setQuestion(text);
     setBusy('search'); setError(''); setNote(''); setResult(null); setPapers([]);
-    setHistory([{ q: text, mode }, ...history.filter((h) => h.q !== text)].slice(0, 8));
+    setHistory([{ q: text, mode: m }, ...history.filter((h) => h.q !== text)].slice(0, 8));
     try {
       let query = text;
       if (/[^\u0000-ɏ]/.test(text) && hasKey()) {
         try { query = (await questionToQuery(text)).split('\n')[0].replace(/["']/g, '').trim() || text; } catch { /* search with the words as typed */ }
       }
-      const clinical = mode === 'clinical';
+      const clinical = m === 'clinical';
       const searches = [
         searchPubMed(query, 15),
         searchSemanticScholar(query, 15),
@@ -115,13 +118,15 @@ export default function Ask() {
     <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
       {!hasKey() && <NeedKeyNote />}
       <div className="flex gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
-        {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')]].map(([id, Icon, label]) => (
+        {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Pneumonia library', 'مكتبة الالتهاب الرئوي')]].map(([id, Icon, label]) => (
           <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip flex-1 justify-center ${mode === id ? 'chip-on' : ''}`}>
             <Icon size={16} aria-hidden="true" /> {label}
           </button>
         ))}
         <Info title={L('Ask the evidence', 'اسأل الأدلة')}>
-          {mode === 'research'
+          {mode === 'library'
+            ? L('Answers only from the app’s library of open-access papers on childhood pneumonia and respiratory infection, with a checked quote and reference for every sentence.', 'إجابات من مكتبة التطبيق عن الالتهاب الرئوي والتهابات الجهاز التنفسي عند الأطفال فقط، مع اقتباس ومرجع متحقَّق منهما لكل جملة.')
+            : mode === 'research'
             ? L('Searches PubMed, Semantic Scholar and OpenAlex at once, puts systematic reviews and trials first, and shows how many papers say yes, possibly, mixed or no. Every finding links to its paper. Nothing is invented.',
               'يبحث في PubMed وSemantic Scholar وOpenAlex معًا، ويقدّم المراجعات المنهجية والتجارب أولًا، ويبيّن كم ورقة تقول نعم أو ربما أو متباين أو لا. كل نتيجة مربوطة بورقتها. لا شيء مختلق.')
             : L('For questions at the bedside. Guidelines and reviews come first, the answer says what to do and how strong the evidence is, and no dose is given unless a paper states it. For research and learning, not a substitute for clinical judgement.',
@@ -139,7 +144,7 @@ export default function Ask() {
           </button>
         </div>
         {listening && <p className="muted text-[13px]">{L('Listening… speak now.', 'أستمع… تحدّث الآن.')}</p>}
-        {!papers.length && !busy && (
+        {!papers.length && !busy && mode !== 'library' && (
           <div className="flex flex-wrap gap-2">
             {(history.length ? history.filter((h) => h.mode === mode).map((h) => h.q) : EXAMPLES[arabic ? `${mode}Ar` : mode]).slice(0, 4).map((q) => (
               <button key={q} type="button" className="chip !min-h-[34px] text-start text-[13px]" onClick={() => run(q)}>{q}</button>
@@ -147,6 +152,8 @@ export default function Ask() {
           </div>
         )}
       </section>
+
+      {mode === 'library' && <LibraryAsk question={question} arabic={arabic} onLiveSearch={() => { setMode('research'); run(question, 'research'); }} />}
 
       <ErrorNote error={error} />
       {note && <p className="muted px-1 text-[13px]">{note}</p>}

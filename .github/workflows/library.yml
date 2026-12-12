@@ -45,12 +45,21 @@ jobs:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/load.mjs
+      - name: Run the test set against the pass marks
+        if: contains(steps.run.outputs.steps, 'evaluate')
+        env:
+          OUT: out/library
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/evaluate.mjs
       - name: Report
         if: always()
         run: |
           if [ -f out/library/report.json ]; then
             jq '{counts, quarantine: {rate: .quarantine.rate}, licencesKept, abstractOnly, years, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || cat out/library/report.json >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ -f out/library/evaluation.json ]; then jq '.score' out/library/evaluation.json >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

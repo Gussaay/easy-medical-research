@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import { BookOpen, Flag, Loader2, Quote, Search, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { CopyButton, ErrorNote, Info, Sheet } from './ui.jsx';
+import { hasKey } from '../lib/ai.js';
+import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, reasonText } from '../lib/agent.js';
+import { useStore } from '../lib/store.js';
+
+// "Pneumonia library (v1)": answers only from the app's own library of
+// open-access papers on childhood pneumonia and acute respiratory infection.
+// Every sentence carries a citation and a short quote that was checked
+// against the paper; references come from the library, never from the model.
+
+const CONSENT = {
+  en: {
+    title: 'Before you use the app’s free AI',
+    points: [
+      'Your question is sent to an outside AI service (Google Gemini, or Groq when Gemini is busy) to write the answer. Free AI services may use what they receive to improve their products.',
+      'Only your library question is sent. Drafts, theses and files are not sent on the free AI.',
+      'Never type patient names, file numbers, phone numbers or dates of birth.',
+      'Answers come from the papers in the library, with their quotes. They are for research and learning and do not replace clinical judgement.',
+      'You can withdraw this consent at any time in Settings.',
+    ],
+    adult: 'I am 18 or older and I agree.',
+    accept: 'Accept and continue',
+  },
+  ar: {
+    title: 'قبل استخدام الذكاء الاصطناعي المجاني في التطبيق',
+    points: [
+      'يُرسل سؤالك إلى خدمة ذكاء اصطناعي خارجية (Google Gemini، أو Groq عند انشغال Gemini) لكتابة الإجابة. قد تستخدم الخدمات المجانية ما تستلمه لتحسين منتجاتها.',
+      'يُرسل سؤالك للمكتبة فقط. لا تُرسل المسودات أو الرسائل أو الملفات عبر الذكاء المجاني.',
+      'لا تكتب أبدًا أسماء المرضى أو أرقام الملفات أو الهواتف أو تواريخ الميلاد.',
+      'الإجابات من أوراق المكتبة مع اقتباساتها، وهي للبحث والتعلم ولا تغني عن الحكم السريري.',
+      'يمكنك سحب هذه الموافقة في أي وقت من الإعدادات.',
+    ],
+    adult: 'عمري 18 سنة أو أكثر وأوافق.',
+    accept: 'أوافق وأتابع',
+  },
+};
+
+export default function LibraryAsk({ question, arabic, onLiveSearch }) {
+  const L = (en, ar) => (arabic ? ar : en);
+  const [answer, setAnswer] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [adult, setAdult] = useState(false);
+  const [flagged, setFlagged] = useState({});
+  const [quoteOpen, setQuoteOpen] = useState(null);
+  const [pref, setPref] = useStore('agentTier', hasKey() ? 0 : 1);
+  const tier = pref === 0 && !hasKey() ? 1 : pref;
+
+  const run = async (q = question) => {
+    const text = String(q || '').trim();
+    if (!text) return;
+    setBusy(true); setError(''); setAnswer(null); setFlagged({});
+    try {
+      setAnswer(await askLibrary(text, { tier }));
+    } catch (e) {
+      if (e.reason === 'consent-needed') setConsentOpen(true);
+      setError(reasonText(e.reason, arabic));
+    }
+    setBusy(false);
+  };
+
+  const accept = async () => {
+    try { await giveConsent(arabic ? 'ar' : 'en'); setConsentOpen(false); run(); } catch (e) { setError(reasonText(e.reason, arabic)); }
+  };
+
+  const flag = async (key, payload) => {
+    setFlagged((f) => ({ ...f, [key]: true }));
+    try { await flagCitation(payload); } catch { /* counted next time */ }
+  };
+
+  const plain = answer?.sentences?.map((s) => s.text).join(' ') || '';
+  const C = CONSENT[arabic ? 'ar' : 'en'];
+
+  return (
+    <>
+      <section className="card space-y-2.5">
+        <p className="eyebrow flex items-center gap-1.5"><BookOpen size={14} aria-hidden="true" /> {L(LIBRARY_LABEL.en, LIBRARY_LABEL.ar)}
+          <Info title={L(LIBRARY_LABEL.en, LIBRARY_LABEL.ar)}>
+            {L('About 2,500 open-access papers on pneumonia and acute respiratory infection in children. Answers use only these papers: every sentence has a citation and a quote checked against the paper. If the library has nothing on your question, it says so and offers a live search.',
+              'نحو 2,500 ورقة مفتوحة الوصول عن الالتهاب الرئوي والتهابات الجهاز التنفسي الحادة عند الأطفال. تعتمد الإجابات على هذه الأوراق فقط: لكل جملة مرجع واقتباس متحقَّق منه. إن لم تجد المكتبة شيئًا عن سؤالك تقول ذلك وتعرض البحث المباشر.')}
+          </Info>
+        </p>
+        <div className="flex gap-2" role="radiogroup" aria-label={L('Which AI writes the answer', 'أي ذكاء يكتب الإجابة')}>
+          {[[0, L('My own key', 'مفتاحي الخاص'), !hasKey()], [1, L('App’s free AI', 'ذكاء التطبيق المجاني'), false], [2, L('App’s paid AI', 'ذكاء التطبيق المدفوع'), false]].map(([id, label, off]) => (
+            <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={off} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
+          ))}
+        </div>
+        <button type="button" className="btn-primary w-full" disabled={busy || !String(question || '').trim()} onClick={() => run()}>
+          {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} {L('Ask the library', 'اسأل المكتبة')}
+        </button>
+      </section>
+
+      <ErrorNote error={error} />
+
+      {answer?.noEvidence && (
+        <section className="card space-y-2">
+          <p className="text-[15px] font-semibold">{L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.')}</p>
+          <p className="muted text-[14px]">{L('The pneumonia library covers pneumonia and acute respiratory infection in children. You can search the live databases instead.', 'تغطي المكتبة الالتهاب الرئوي والتهابات الجهاز التنفسي الحادة عند الأطفال. يمكنك البحث في قواعد البيانات المباشرة بدلًا من ذلك.')}</p>
+          <button type="button" className="btn-soft" onClick={onLiveSearch}><Search size={16} /> {L('Search live databases', 'ابحث في القواعد المباشرة')}</button>
+        </section>
+      )}
+
+      {answer && !answer.noEvidence && (
+        <section className="card space-y-3">
+          <p className="eyebrow">{L('Answer from the library', 'الإجابة من المكتبة')}</p>
+          <div className="space-y-2 text-[15px] leading-relaxed" dir="auto">
+            {answer.sentences.map((s, i) => (
+              <p key={i}>
+                {s.text}{' '}
+                {s.refs.map((n) => (
+                  <button key={n} type="button" className="mx-0.5 rounded bg-brand-100 px-1.5 text-[12px] font-semibold text-brand-800" onClick={() => setQuoteOpen({ s, n, i })} aria-label={L(`Show the quote from reference ${n}`, `اعرض الاقتباس من المرجع ${n}`)}>[{n}]</button>
+                ))}
+              </p>
+            ))}
+          </div>
+          {answer.gaps && <p className="muted text-[13px]" dir="auto">{answer.gaps}</p>}
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={`${plain}\n\n${answer.references.map((r) => `${r.n}. ${r.title}. ${r.journal || ''} ${r.year || ''}. ${r.doi ? `https://doi.org/${r.doi}` : r.url || ''}`).join('\n')}`} label={L('Copy answer', 'انسخ الإجابة')} />
+            <button type="button" className="btn-soft" disabled={flagged.good} onClick={() => flag('good', { kind: 'good' })} aria-label={L('Helpful', 'مفيدة')}><ThumbsUp size={16} /></button>
+            <button type="button" className="btn-soft" disabled={flagged.bad} onClick={() => flag('bad', { kind: 'bad' })} aria-label={L('Not helpful', 'غير مفيدة')}><ThumbsDown size={16} /></button>
+          </div>
+          <p className="flex items-center gap-1.5 text-[12px] text-slate-500"><ShieldCheck size={13} aria-hidden="true" /> {L('Each quote was checked word by word against its paper before it was shown.', 'تم التحقق من كل اقتباس كلمةً بكلمة مقابل ورقته قبل عرضه.')}</p>
+          <ol className="space-y-2 border-t border-line pt-2">
+            {answer.references.map((r) => (
+              <li key={r.n} className="text-[13px] leading-snug">
+                <span className="font-semibold">{r.n}.</span> {r.title}. <span className="muted">{[r.journal, r.year].filter(Boolean).join(', ')}</span>{' '}
+                {(r.doi || r.url) && <a className="text-brand-700 underline" target="_blank" rel="noreferrer" href={r.doi ? `https://doi.org/${r.doi}` : r.url}>{r.doi ? `doi:${r.doi}` : L('Open', 'افتح')}</a>}
+              </li>
+            ))}
+          </ol>
+          <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{L('For research and learning. It does not replace clinical judgement or your national guidelines.', 'للبحث والتعلم. لا يغني عن الحكم السريري أو الأدلة الوطنية.')}</p>
+        </section>
+      )}
+
+      <Sheet open={Boolean(quoteOpen)} onClose={() => setQuoteOpen(null)} title={L('What the paper says', 'ماذا تقول الورقة')}>
+        {quoteOpen && (() => {
+          const { s, n, i } = quoteOpen;
+          const ref = answer.references.find((r) => r.n === n) || {};
+          const q = s.quote;
+          return (
+            <div className="space-y-3">
+              {q?.text && (
+                <blockquote className="rounded-2xl bg-surface-wash p-3 text-[15px]" dir="ltr"><Quote size={14} className="mb-1 inline" aria-hidden="true" /> {q.text}</blockquote>
+              )}
+              {q?.translation
+                ? <div><p className="eyebrow">{L('Arabic translation (by AI)', 'ترجمة عربية (بالذكاء الاصطناعي)')}</p><p dir="rtl" className="text-[15px]">{q.translation}</p></div>
+                : q?.text && <p className="muted text-[13px]">{L('Shown in English only: this paper’s licence does not allow translations.', 'يُعرض بالإنجليزية فقط: رخصة هذه الورقة لا تسمح بالترجمة.')}</p>}
+              <p className="text-[14px]"><span className="font-semibold">{n}.</span> {ref.title} <span className="muted">{[ref.journal, ref.year].filter(Boolean).join(', ')}</span></p>
+              {(ref.doi || ref.url) && <a className="btn-soft" target="_blank" rel="noreferrer" href={ref.doi ? `https://doi.org/${ref.doi}` : ref.url}>{L('Open the paper', 'افتح الورقة')}</a>}
+              <button type="button" className="btn-soft" disabled={flagged[`c${i}-${n}`]} onClick={() => flag(`c${i}-${n}`, { kind: 'wrong-citation', passageId: q?.passageId || '', paperId: ref.paperId || '', sentence: s.text })}>
+                <Flag size={16} /> {flagged[`c${i}-${n}`] ? L('Thanks, we will check it', 'شكرًا، سنراجعه') : L('Wrong citation?', 'مرجع خاطئ؟')}
+              </button>
+            </div>
+          );
+        })()}
+      </Sheet>
+
+      <Sheet open={consentOpen} onClose={() => setConsentOpen(false)} title={C.title}>
+        <div className="space-y-3" dir={arabic ? 'rtl' : 'ltr'}>
+          <ul className="list-disc space-y-1.5 ps-5 text-[14px]">{C.points.map((p) => <li key={p}>{p}</li>)}</ul>
+          <label className="flex items-center gap-2 text-[14px] font-semibold"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> {C.adult}</label>
+          <button type="button" className="btn-primary w-full" disabled={!adult} onClick={accept}>{C.accept}</button>
+        </div>
+      </Sheet>
+    </>
+  );
+}
