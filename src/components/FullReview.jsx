@@ -73,7 +73,7 @@ function placeOf(doc, unit, item) {
  * subsections. Every suggestion goes in as a tracked change with one tap,
  * and the last 10 steps of each section can be undone.
  */
-export default function FullReview({ project, L, onShow, tools, bare = false }) {
+export default function FullReview({ project, L, onShow, tools }) {
   const entry = useEntry(project.id);
   const doc = entry?.doc || null;
   const review = entry?.review || null;
@@ -185,13 +185,7 @@ export default function FullReview({ project, L, onShow, tools, bare = false }) 
   const pct = reviewable.length ? Math.round((finished / reviewable.length) * 100) : 0;
   return (
     <div className="space-y-3">
-      <section className={bare ? '' : 'rounded-[20px] border border-brand-200 bg-card p-4 shadow-card'}>
-        {bare ? (
-          <p className="flex items-start gap-2 text-[13px] leading-5 [overflow-wrap:anywhere]" aria-live="polite">
-            {status === 'running' && <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin" aria-hidden="true" />}
-            <span>{headline()}</span>
-          </p>
-        ) : (
+      <section className="rounded-[20px] border border-brand-200 bg-card p-4 shadow-card">
         <div className="flex items-start gap-3">
           <span className="mod-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px]">
             {status === 'running' ? <Loader2 size={22} className="animate-spin" aria-hidden="true" /> : <Sparkles size={22} aria-hidden="true" />}
@@ -201,7 +195,6 @@ export default function FullReview({ project, L, onShow, tools, bare = false }) 
             <p className="text-[13px] leading-5 [overflow-wrap:anywhere]" aria-live="polite">{headline()}</p>
           </div>
         </div>
-        )}
         {review && (
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${pct}%` }} />

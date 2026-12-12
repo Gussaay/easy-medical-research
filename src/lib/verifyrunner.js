@@ -6,7 +6,6 @@
 import { getStore, setStore } from './store.js';
 import { citationAudit, parseReferenceList, verifyReference, VERIFIER_VERSION } from './verifier.js';
 import { paperOf } from './paper.js';
-import { feedPaper } from './refsync.js';
 
 const JOBS = 'verifyJobs';
 const CACHE = 'refChecks';
@@ -102,11 +101,6 @@ export function autoVerify(project) {
   if (running.has(scope)) return;
   const at = project.manuscript?.at || null;
   const job = jobOf(scope);
-  // Results already in hand fill the paper's own checks, so they show everywhere.
-  if (job?.results?.length && job.paperAt === at) {
-    const entries = parseReferenceList(job.references || '');
-    feedPaper(project.id, entries.map((e, i) => [e, job.results[i]]));
-  }
   const fresh = !job || (at && job.paperAt !== at);
   const resume = job && !fresh && job.state === 'paused' && !job.userPaused && job.references === paper.references.trim();
   if (!fresh && !resume) return;
@@ -128,7 +122,6 @@ async function run(scope, entries) {
         result = { ...entry, state: 'could-not-check', fields: [], checkedAt: new Date().toISOString(), index: '', searched: [], error: e.message || 'no answer' };
       }
       remember(entry, result);
-      if (scope.startsWith('project:')) feedPaper(scope.slice(8), [[entry, result]]);
       patchJob(scope, (job) => {
         if (!job) return job;
         const results = [...job.results];

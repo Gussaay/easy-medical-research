@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronRight, FilePenLine, PenLine } from 'lucide-react';
+import { Check, ChevronRight, FilePenLine, PenLine, ScanSearch } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { applyFix, docText, wordDiff } from '../lib/tracked.js';
 import { getEntry, saveDoc } from '../lib/manudoc.js';
@@ -32,8 +32,7 @@ export default function WritingCheck({ project, doc, L, onShow }) {
     return writingQuality({ text, sections, references: ms.analysis?.references || [], checks: ms.checks || [], refText });
   }, [doc, text, ms.analysis, ms.checks]);
   if (!result) return null;
-  // References have their own check, so they are not flagged here again.
-  const flags = result.flags.filter((f) => f.group !== 'refs');
+  const { flags } = result;
   const toggle = (k) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   const paraOf = (quote) => {
@@ -51,17 +50,20 @@ export default function WritingCheck({ project, doc, L, onShow }) {
   };
 
   return (
-    <section className="space-y-3 rounded-[16px] border border-line p-3">
-      <div>
-        <p className="text-[15px] font-semibold">{L('Wording and style', 'الصياغة والأسلوب')}</p>
-        <p className="muted text-[13px] leading-5">
-          {flags.length
-            ? L(`${flags.length} ${flags.length === 1 ? 'place' : 'places'} an examiner may read as careless or as pasted from a chatbot. Each says why; the rewording is yours.`, `${flags.length} موضعًا قد يقرؤه الممتحن إهمالًا أو نسخًا من روبوت محادثة. كل موضع يبيّن السبب، وإعادة الصياغة لك.`)
-            : L('Nothing found: no chat leftovers, empty wording or style breaks.', 'لم أجد شيئًا: لا بقايا محادثة، ولا صياغة فارغة، ولا تغيّر في الأسلوب.')}
-        </p>
+    <section className="space-y-3 rounded-[20px] border border-brand-200 bg-card p-4 shadow-card">
+      <div className="flex items-start gap-3">
+        <span className="mod-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px]"><ScanSearch size={22} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[16px] font-bold">{L('Writing quality check', 'فحص جودة الكتابة')}</p>
+          <p className="text-[13px] leading-5">
+            {flags.length
+              ? L(`${flags.length} ${flags.length === 1 ? 'place' : 'places'} an examiner may read as careless or as pasted from a chatbot. Each says why; the rewording is yours.`, `${flags.length} موضعًا قد يقرؤه الممتحن إهمالًا أو نسخًا من روبوت محادثة. كل موضع يبيّن السبب، وإعادة الصياغة لك.`)
+              : L('Nothing found: no unfound references, chat leftovers, empty wording or style breaks.', 'لم أجد شيئًا: لا مراجع غير موجودة، ولا بقايا محادثة، ولا صياغة فارغة، ولا تغيّر في الأسلوب.')}
+          </p>
+        </div>
       </div>
       <div className="space-y-2">
-        {GROUPS.filter(([g]) => g !== 'refs').map(([g, en, ar]) => {
+        {GROUPS.map(([g, en, ar]) => {
           const rows = flags.map((f, i) => ({ f, key: `${g}:${i}` })).filter((x) => x.f.group === g);
           const isOpen = open.has(g);
           return (
@@ -111,7 +113,7 @@ export default function WritingCheck({ project, doc, L, onShow }) {
         })}
       </div>
       <ErrorNote error={error} />
-      <p className="muted text-[12px] leading-4">{L('These are signs, not proof: good writers use some of these words too. Nothing here tries to hide AI use; it points at what to rewrite in your own words.', 'هذه علامات وليست دليلًا: الكتّاب الجيدون يستخدمون بعض هذه الكلمات أيضًا. لا شيء هنا يحاول إخفاء استخدام الذكاء الاصطناعي؛ بل يشير إلى ما يجب أن تعيد كتابته بكلماتك.')}</p>
+      <p className="muted text-[12px] leading-4">{L('These are signs, not proof: good writers use some of these words too. References are judged from the reference check below. Nothing here tries to hide AI use; it points at what to rewrite in your own words.', 'هذه علامات وليست دليلًا: الكتّاب الجيدون يستخدمون بعض هذه الكلمات أيضًا. يُحكم على المراجع من فحص المراجع أدناه. لا شيء هنا يحاول إخفاء استخدام الذكاء الاصطناعي؛ بل يشير إلى ما يجب أن تعيد كتابته بكلماتك.')}</p>
     </section>
   );
 }
