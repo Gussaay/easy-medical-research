@@ -1,20 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Activity, Check, Database, Download, KeyRound, Loader2, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
-import { Page, ErrorNote, Info } from '../components/ui.jsx';
+import { Activity, Check, Database, Download, Globe, KeyRound, LayoutDashboard, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, UserPlus, Users } from 'lucide-react';
+import { Page, ErrorNote, Info, Sheet } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
-import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, ROLES, assignableRoles, canManage, permissionsFor, roleLabel } from '../lib/permissions.js';
+import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, PERSONAL_PERMISSIONS, ROLES, assignableRoles, canManage, cleanOverrides, permissionsFor, roleLabel } from '../lib/permissions.js';
+import { summarizeAccounts } from '../lib/adminStats.js';
 import { saveToDevice } from '../lib/saveFile.js';
 
-// Admin, in the course monitor's shape: Users and roles, Permissions,
-// Usage, Database. Only people whose role allows it see this page, and
-// the Firestore rules check again on every change.
+// Admin, in the course monitor's shape: Overview, Users and roles,
+// Permissions, Usage, Database. Only people whose role allows it see this
+// page, and the Firestore rules check again on every change.
+// To add a tab: add it here (with `need`, the permission that shows it) and
+// one render line in Admin() below.
 const TABS = [
+  { id: 'overview', icon: LayoutDashboard, en: 'Overview', ar: 'نظرة عامة' },
   { id: 'users', icon: Users, en: 'Users', ar: 'المستخدمون' },
   { id: 'permissions', icon: KeyRound, en: 'Permissions', ar: 'الصلاحيات' },
-  { id: 'usage', icon: Activity, en: 'Usage', ar: 'الاستخدام' },
-  { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات' },
+  { id: 'usage', icon: Activity, en: 'Usage', ar: 'الاستخدام', need: 'viewUsage' },
+  { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات', need: 'manageDatabase' },
 ];
 
 const day = (t) => (t ? new Date(t).toLocaleDateString() : '—');
@@ -25,7 +29,8 @@ export default function Admin() {
   const [account] = useStore('account', null);
   const [permTable] = useStore('permTable', null);
   const perms = permissionsFor(account, permTable);
-  const [tab, setTab] = useState('users');
+  const [tab, setTab] = useState('overview');
+  const [open, setOpen] = useState(null);
   const [users, setUsers] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -59,7 +64,7 @@ export default function Admin() {
   return (
     <Page title={L('Admin', 'الإدارة')} back="/settings">
       <div className="flex flex-wrap gap-1.5 pb-1" role="tablist">
-        {TABS.filter((t) => (t.id === 'usage' ? perms.viewUsage : t.id === 'database' ? perms.manageDatabase : true)).map(({ id, icon: Icon, en, ar }) => (
+        {TABS.filter((t) => !t.need || perms[t.need]).map(({ id, icon: Icon, en, ar }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`chip shrink-0 ${tab === id ? 'chip-on' : ''}`}>
             <Icon size={15} aria-hidden="true" /> {L(en, ar)}
           </button>
@@ -70,15 +75,20 @@ export default function Admin() {
       </div>
       <ErrorNote error={error} />
       {!users && busy === 'load' && <p className="card flex items-center gap-2 text-sm"><Loader2 size={16} className="animate-spin" /> {L('Loading accounts…', 'جارٍ تحميل الحسابات…')}</p>}
-      {users && tab === 'users' && <UsersTab L={L} arabic={arabic} users={users} me={account} perms={perms} busy={busy} onChange={change} />}
+      {users && tab === 'overview' && <OverviewTab L={L} arabic={arabic} users={users} onOpen={setOpen} onTab={setTab} />}
+      {users && tab === 'users' && <UsersTab L={L} arabic={arabic} users={users} me={account} perms={perms} busy={busy} onChange={change} onOpen={setOpen} />}
       {tab === 'permissions' && <PermissionsTab L={L} arabic={arabic} table={permTable} canEdit={perms.managePermissions} />}
       {users && tab === 'usage' && <UsageTab L={L} users={users} />}
       {users && tab === 'database' && <DatabaseTab L={L} arabic={arabic} users={users} />}
+      {open && (
+        <UserSheet L={L} arabic={arabic} me={account} perms={perms} busy={busy}
+          user={users?.find((u) => u.uid === open) || null} onClose={() => setOpen(null)} onChange={change} />
+      )}
     </Page>
   );
 }
 
-function UsersTab({ L, arabic, users, me, perms, busy, onChange }) {
+function UsersTab({ L, arabic, users, me, perms, busy, onChange, onOpen }) {
   const [q, setQ] = useState('');
   const [role, setRole] = useState('all');
   const list = useMemo(() => users
@@ -106,10 +116,12 @@ function UsersTab({ L, arabic, users, me, perms, busy, onChange }) {
           return (
             <li key={u.uid} className={`space-y-2 px-3.5 py-3 ${i ? 'border-t border-line' : ''}`}>
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold">{u.name || u.email}{u.uid === me.uid ? L(' (you)', ' (أنت)') : ''}</span>
+                <button type="button" className="min-w-0 flex-1 text-start" onClick={() => onOpen(u.uid)}>
+                  <span className="block truncate text-[15px] font-semibold text-brand-800">{u.name || u.email}{u.uid === me.uid ? L(' (you)', ' (أنت)') : ''}</span>
                   <span className="muted block truncate text-[12px]" dir="ltr">{u.email}</span>
-                </span>
+                </button>
+                <PlatformChip u={u} L={L} />
+                {u.permissions && Object.keys(cleanOverrides(u.permissions)).length > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[12px] font-semibold text-brand-800">{L('Custom', 'مخصص')}</span>}
                 {u.status === 'blocked' && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[12px] font-semibold text-red-700">{L('Paused', 'موقوف')}</span>}
                 {busy === u.uid && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               </div>
@@ -263,3 +275,183 @@ function DatabaseTab({ L, arabic, users }) {
     </section>
   );
 }
+
+function PlatformChip({ u, L }) {
+  if (!u.platform) return null;
+  const Icon = u.platform === 'android' ? Smartphone : Globe;
+  return (
+    <span className="muted inline-flex shrink-0 items-center gap-1 text-[12px]" title={u.appVersion ? `v${u.appVersion}` : ''}>
+      <Icon size={14} aria-hidden="true" /> {u.platform === 'android' ? L('App', 'التطبيق') : L('Web', 'الويب')}
+    </span>
+  );
+}
+
+function Tile({ label, value, sub, tone = 'text-brand-800', onClick }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className="card !p-3 text-start">
+      <p className={`text-[12px] font-semibold leading-4 ${tone}`}>{label}</p>
+      <p className="tabular mt-1 text-[24px] font-bold leading-7">{value}</p>
+      {sub && <p className="muted text-[12px] leading-4">{sub}</p>}
+    </Tag>
+  );
+}
+
+function Bars({ title, rows }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div className="card !p-3">
+      <h3 className="mb-2 text-[14px] font-semibold">{title}</h3>
+      {!rows.length ? <p className="muted text-[13px]">—</p> : (
+        <ul className="space-y-1.5">
+          {rows.map((r) => (
+            <li key={r.key} className="grid grid-cols-[7rem_1fr_2.5rem] items-center gap-2 text-[13px]">
+              <span className="truncate" title={r.label}>{r.label}</span>
+              <span className="h-2.5 rounded-full bg-surface-wash"><span className="block h-2.5 rounded-full bg-brand-600" style={{ width: `${(r.value / max) * 100}%` }} /></span>
+              <span className="tabular text-end font-semibold">{r.value}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Sign-ups per day for the last 30 days, as thin columns.
+function SignupChart({ L, days }) {
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const total = days.reduce((s, d) => s + d.count, 0);
+  return (
+    <div className="card !p-3">
+      <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><UserPlus size={16} className="text-brand-700" aria-hidden="true" /> {L(`New accounts, last 30 days: ${total}`, `حسابات جديدة آخر 30 يومًا: ${total}`)}</h3>
+      <div className="flex h-24 items-end gap-[3px]" dir="ltr" role="img" aria-label={L(`${total} new accounts in 30 days`, `${total} حسابًا جديدًا في 30 يومًا`)}>
+        {days.map((d) => (
+          <span key={d.day} title={`${d.day}: ${d.count}`} className={`flex-1 rounded-t-[3px] ${d.count ? 'bg-brand-600' : 'bg-surface-wash'}`}
+            style={{ height: `${d.count ? Math.max(8, (d.count / max) * 100) : 4}%` }} />
+        ))}
+      </div>
+      <div className="muted mt-1 flex justify-between text-[11px]" dir="ltr"><span>{days[0]?.day.slice(5)}</span><span>{days[days.length - 1]?.day.slice(5)}</span></div>
+    </div>
+  );
+}
+
+function OverviewTab({ L, arabic, users, onOpen, onTab }) {
+  const s = useMemo(() => summarizeAccounts(users), [users]);
+  return (
+    <section className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Tile label={L('Accounts', 'الحسابات')} value={s.total} onClick={() => onTab('users')} />
+        <Tile label={L('New this week', 'جديد هذا الأسبوع')} value={s.newWeek} sub={L(`${s.newMonth} this month`, `${s.newMonth} هذا الشهر`)} />
+        <Tile label={L('Active today', 'نشط اليوم')} value={s.activeDay} />
+        <Tile label={L('Active this week', 'نشط هذا الأسبوع')} value={s.activeWeek} sub={L(`${s.activeMonth} this month`, `${s.activeMonth} هذا الشهر`)} />
+        <Tile label={L('AI answers', 'إجابات الذكاء')} value={s.aiCalls} sub={L(`${s.aiUsers} people used AI`, `${s.aiUsers} استخدموا الذكاء`)} />
+        <Tile label={L('Paused', 'موقوف')} value={s.paused} tone={s.paused ? 'text-red-700' : 'text-brand-800'} />
+      </div>
+      <SignupChart L={L} days={s.signupDays} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Bars title={L('Roles', 'الأدوار')} rows={s.roles.map((r) => ({ key: r.id, label: roleLabel(r.id, arabic), value: r.count }))} />
+        <Bars title={L('Where they last opened it', 'آخر مكان فُتح منه')} rows={[
+          { key: 'android', label: L('Android app', 'تطبيق أندرويد'), value: s.platforms.android },
+          { key: 'web', label: L('Web', 'الويب'), value: s.platforms.web },
+          { key: 'unknown', label: L('Not recorded yet', 'لم يُسجَّل بعد'), value: s.platforms.unknown },
+        ].filter((r) => r.value)} />
+      </div>
+      {s.versions.length > 0 && (
+        <Bars title={L('App versions in use', 'إصدارات التطبيق المستخدمة')} rows={s.versions.map((v) => ({ key: v.version, label: `v${v.version}`, value: v.count }))} />
+      )}
+      <div className="card !p-0">
+        <h3 className="px-3.5 pb-1 pt-3 text-[14px] font-semibold">{L('Newest accounts', 'أحدث الحسابات')}</h3>
+        <ul>
+          {s.newest.map((u) => (
+            <li key={u.uid} className="border-t border-line first:border-t-0">
+              <button type="button" className="flex w-full items-center gap-2 px-3.5 py-2.5 text-start" onClick={() => onOpen(u.uid)}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold">{u.name || u.email}</span>
+                  <span className="muted block truncate text-[12px]" dir="ltr">{u.email}</span>
+                </span>
+                <span className="muted shrink-0 text-[12px]">{day(u.createdAt)}</span>
+              </button>
+            </li>
+          ))}
+          {!s.newest.length && <li className="muted px-3.5 py-3 text-sm">{L('No accounts yet.', 'لا حسابات بعد.')}</li>}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+// One person: their details, role, pause, and (for a super user) their own permissions.
+function UserSheet({ L, arabic, me, perms, busy, user, onClose, onChange }) {
+  const [permTable] = useStore('permTable', null);
+  const [draft, setDraft] = useState(() => cleanOverrides(user?.permissions));
+  useEffect(() => { setDraft(cleanOverrides(user?.permissions)); }, [user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!user) return null;
+  const editable = perms.manageUsers && canManage(me, { uid: user.uid, role: user.role || 'user' });
+  const custom = me.role === 'super_user' && user.uid !== me.uid && (user.role || 'user') !== 'super_user';
+  const options = assignableRoles(me.role);
+  const roleSet = permissionsFor({ role: user.role || 'user' }, permTable);
+  const when = (t) => (t ? new Date(t).toLocaleString() : '—');
+  const rows = [
+    [L('Email', 'البريد'), <span dir="ltr">{user.email}</span>],
+    [L('Role', 'الدور'), roleLabel(user.role || 'user', arabic)],
+    [L('Status', 'الحالة'), user.status === 'blocked' ? L('Paused', 'موقوف') : L('Active', 'نشط')],
+    [L('Joined', 'انضم'), when(user.createdAt)],
+    [L('Last seen', 'آخر ظهور'), when(user.lastSeen)],
+    [L('Last opened on', 'آخر فتح من'), user.platform ? `${user.platform === 'android' ? L('Android app', 'تطبيق أندرويد') : L('Web', 'الويب')}${user.appVersion ? ` · v${user.appVersion}` : ''}` : '—'],
+    [L('AI answers', 'إجابات الذكاء'), `${user.usage?.aiCalls || 0}${user.usage?.lastAi ? ` · ${L('last', 'آخرها')} ${day(user.usage.lastAi)}` : ''}${user.usage?.lastProvider ? ` · ${user.usage.lastProvider}` : ''}`],
+  ];
+  const saveCustom = () => onChange(user, { permissions: cleanOverrides(draft) });
+  const changed = JSON.stringify(cleanOverrides(draft)) !== JSON.stringify(cleanOverrides(user.permissions));
+  return (
+    <Sheet open onClose={onClose} title={user.name || user.email}>
+      <dl className="divide-y divide-line rounded-[14px] border border-line text-[14px]">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex gap-3 px-3 py-2">
+            <dt className="muted w-28 shrink-0">{k}</dt>
+            <dd className="min-w-0 flex-1 [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {editable && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select className="input !min-h-[40px] !w-auto !py-1 text-[14px]" value={user.role || 'user'} onChange={(e) => onChange(user, { role: e.target.value })} aria-label={L('Role', 'الدور')}>
+            {[...new Set([user.role || 'user', ...options])].map((id) => <option key={id} value={id} disabled={!options.includes(id)}>{roleLabel(id, arabic)}</option>)}
+          </select>
+          <button type="button" className="btn-soft !min-h-[40px] px-3 text-[13px]" onClick={() => onChange(user, { status: user.status === 'blocked' ? 'active' : 'blocked' })}>
+            {user.status === 'blocked' ? L('Switch back on', 'أعد التفعيل') : L('Pause account', 'أوقف الحساب')}
+          </button>
+          {busy === user.uid && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+        </div>
+      )}
+      {custom && (
+        <div className="mt-4 space-y-2">
+          <h3 className="flex items-center gap-1 text-[15px] font-semibold">
+            {L('This person’s permissions', 'صلاحيات هذا الشخص')}
+            <Info title={L('Personal permissions', 'صلاحيات شخصية')}>{L('By default a person gets what their role allows. Here you can switch one thing on or off for this person only. Admin powers always follow the role.', 'يحصل الشخص افتراضيًا على ما يسمح به دوره. هنا تستطيع تشغيل أو إيقاف أمر لهذا الشخص وحده. صلاحيات الإدارة تتبع الدور دائمًا.')}</Info>
+          </h3>
+          <ul className="divide-y divide-line rounded-[14px] border border-line">
+            {PERMISSIONS.filter((p) => PERSONAL_PERMISSIONS.includes(p.id)).map((p) => {
+              const value = draft[p.id];
+              const set = (v) => { const next = { ...draft }; if (v === undefined) delete next[p.id]; else next[p.id] = v; setDraft(next); };
+              return (
+                <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[14px]">
+                  <span className="min-w-0 flex-1">{L(p.en, p.ar)}</span>
+                  <select className="input !min-h-[36px] !w-auto !py-0.5 text-[13px]" value={value === undefined ? 'role' : value ? 'on' : 'off'}
+                    onChange={(e) => set(e.target.value === 'role' ? undefined : e.target.value === 'on')} aria-label={L(p.en, p.ar)}>
+                    <option value="role">{L(`As role (${roleSet[p.id] ? 'on' : 'off'})`, `حسب الدور (${roleSet[p.id] ? 'مفعّل' : 'متوقف'})`)}</option>
+                    <option value="on">{L('On', 'مفعّل')}</option>
+                    <option value="off">{L('Off', 'متوقف')}</option>
+                  </select>
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" className="btn-primary w-full justify-center" disabled={!changed || busy === user.uid} onClick={saveCustom}>
+            <Check size={17} aria-hidden="true" /> {L('Save this person’s permissions', 'احفظ صلاحيات هذا الشخص')}
+          </button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
