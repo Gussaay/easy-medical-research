@@ -11,6 +11,7 @@ import { hasKey } from './ai.js';
 import { getStore, onStoreChange, useStore } from './store.js';
 import { updateProject } from './projects.js';
 import { analysisCounts, checkedCount, checksFromJob } from './enhance.js';
+import { spend } from './limits.js';
 import { checkOriginality, originalityKey, originalityRunning, savedOriginality, useOriginalityStep } from './originalityrunner.js';
 
 const projectOf = (id) => (getStore('projects', []) || []).find((p) => p.id === id) || null;
@@ -53,7 +54,7 @@ export function startAnalysis(project) {
     const review = getReview(project.id);
     if (!review || review.status === 'running') startReview(project.id, { name: ms.name || '' });
   }
-  if (!savedOriginality(project) && !originalityRunning(project.id)) checkOriginality(project.id).catch(() => {});
+  if (!savedOriginality(project) && !originalityRunning(project.id) && spend('originality')) checkOriginality(project.id).catch(() => {});
 }
 
 /** When the app opens: carry on every analysis that was not finished. */

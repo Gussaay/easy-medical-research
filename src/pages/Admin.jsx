@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Activity, Check, Database, Download, Globe, KeyRound, LayoutDashboard, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, UserPlus, Users } from 'lucide-react';
+import { Activity, Check, Database, Download, Gauge, Globe, KeyRound, LayoutDashboard, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, TrendingDown, UserPlus, Users } from 'lucide-react';
 import { Page, ErrorNote, Info, Sheet } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, PERSONAL_PERMISSIONS, ROLES, assignableRoles, canManage, cleanOverrides, permissionsFor, roleLabel } from '../lib/permissions.js';
 import { summarizeAccounts } from '../lib/adminStats.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { DropOffTab, LimitsTab } from '../components/AdminInsights.jsx';
 
 // Admin, in the course monitor's shape: Overview, Users and roles,
 // Permissions, Usage, Database. Only people whose role allows it see this
@@ -18,6 +19,8 @@ const TABS = [
   { id: 'users', icon: Users, en: 'Users', ar: 'المستخدمون' },
   { id: 'permissions', icon: KeyRound, en: 'Permissions', ar: 'الصلاحيات' },
   { id: 'usage', icon: Activity, en: 'Usage', ar: 'الاستخدام', need: 'viewUsage' },
+  { id: 'dropoff', icon: TrendingDown, en: 'Drop-off', ar: 'التسرّب', need: 'viewUsage' },
+  { id: 'limits', icon: Gauge, en: 'Limits', ar: 'الحدود' },
   { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات', need: 'manageDatabase' },
 ];
 
@@ -79,6 +82,8 @@ export default function Admin() {
       {users && tab === 'users' && <UsersTab L={L} arabic={arabic} users={users} me={account} perms={perms} busy={busy} onChange={change} onOpen={setOpen} />}
       {tab === 'permissions' && <PermissionsTab L={L} arabic={arabic} table={permTable} canEdit={perms.managePermissions} />}
       {users && tab === 'usage' && <UsageTab L={L} users={users} />}
+      {tab === 'dropoff' && perms.viewUsage && <DropOffTab L={L} arabic={arabic} />}
+      {tab === 'limits' && <LimitsTab L={L} canEdit={account.role === 'super_user'} />}
       {users && tab === 'database' && <DatabaseTab L={L} arabic={arabic} users={users} />}
       {open && (
         <UserSheet L={L} arabic={arabic} me={account} perms={perms} busy={busy}
@@ -209,7 +214,7 @@ function UsageTab({ L, users }) {
   return (
     <section className="space-y-2">
       <div className="grid grid-cols-3 gap-2">
-        {[[L('Accounts', 'الحسابات'), users.length], [L('Active this month', 'نشط هذا الشهر'), active], [L('AI answers', 'إجابات الذكاء'), total]].map(([label, n]) => (
+        {[[L('Accounts', 'الحسابات'), users.length], [L('Active this month', 'نشط هذا الشهر'), active], [L('AI answers', 'إجابات الذكاء'), total], [L('Reference checks', 'فحوص المراجع'), rows.reduce((n, u) => n + (u.usage?.refChecks || 0), 0)], [L('Originality checks', 'فحوص الأصالة'), rows.reduce((n, u) => n + (u.usage?.originality || 0), 0)], [L('Full reviews', 'مراجعات كاملة'), rows.reduce((n, u) => n + (u.usage?.fullReview || 0), 0)]].map(([label, n]) => (
           <div key={label} className="card !p-3 text-center"><p className="tabular text-[22px] font-bold">{n}</p><p className="muted text-[12px] leading-4">{label}</p></div>
         ))}
       </div>

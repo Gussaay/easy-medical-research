@@ -10,6 +10,8 @@ import { useStore } from '../lib/store.js';
 import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityStep } from '../lib/originalityrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { LimitError, spend } from '../lib/limits.js';
+import UsageMeter from './UsageMeter.jsx';
 
 // The check itself lives in originalityrunner.js, so it can run in the background.
 export { originalityBody };
@@ -51,7 +53,9 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
   const step = live ? L(live.en, live.ar) : '';
   const [error, setError] = useState('');
 
-  const run = async () => {
+  const run = async (auto = false) => {
+    // Each check counts against the free allowance; one that the limit stops is not run.
+    if (!spend('originality')) { if (auto !== true) setError(new LimitError('originality', L('', 'ar') === 'ar').message); return; }
     setError(''); setStale(false);
     try { await checkOriginality(project.id, { text, filters }); } catch (e) { setError(e.message || String(e)); }
   };
@@ -68,10 +72,10 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
     try { setSaved(await saveToDevice(markdownToDocx(reportMarkdown(result, L), L('Originality report', 'تقرير الأصالة')), `${(project.name || 'paper').slice(0, 60)} originality report.docx`)); } catch (e) { setSaved(e?.message || String(e)); }
   };
 
-  useEffect(() => { if (!result && !live && body.split(/\s+/).length > 50) run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!result && !live && body.split(/\s+/).length > 50) run(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (step) return <p className="flex items-center gap-2 text-[14px]"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {step}</p>;
-  if (!result) return (<><ErrorNote error={error} /><button type="button" onClick={run} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold"><RefreshCw size={16} aria-hidden="true" /> {L('Check originality', 'افحص الأصالة')}</button></>);
+  if (!result) return (<><UsageMeter id="originality" className="mb-2" /><ErrorNote error={error} /><button type="button" onClick={() => run()} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold"><RefreshCw size={16} aria-hidden="true" /> {L('Check originality', 'افحص الأصالة')}</button></>);
   const c = result.coverage;
   return (
     <div className="space-y-3">
@@ -119,7 +123,7 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
           </ol>
         )}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={run} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><RefreshCw size={14} aria-hidden="true" /> {L('Check again', 'افحص مجددًا')}</button>
+        <button type="button" onClick={() => run()} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><RefreshCw size={14} aria-hidden="true" /> {L('Check again', 'افحص مجددًا')}</button>
         <button type="button" onClick={saveReport} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><FileDown size={14} aria-hidden="true" /> {L('Report by source (Word)', 'التقرير حسب المصدر (Word)')}</button>
         {savedMsg && <span className="muted text-[12px]">{savedMsg}</span>}
       </div>
