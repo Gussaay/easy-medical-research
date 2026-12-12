@@ -1,0 +1,65 @@
+name: Research agent go-live
+
+# Deploys the agent's server functions (codebase "agent") with the library
+# data from a finished library run, and switches the app free AI tier on.
+# Runs only when agent/golive-run.json changes on the research-agent branch;
+# the owner approved going live once the test set and the research check pass
+# (2026-12-12). The site and app follow when research-agent is merged to main.
+on:
+  push:
+    branches: [research-agent]
+    paths: [agent/golive-run.json]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Read the go-live file
+        id: run
+        run: |
+          echo "fromRun=$(jq -r '.fromRun.id' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+          echo "artifact=$(jq -r '.fromRun.artifact' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+          echo "freeOn=$(jq -r '.freeOn // false' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.run.outputs.fromRun }}
+          name: ${{ steps.run.outputs.artifact }}
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Library data into the functions
+        run: |
+          mkdir -p agent-functions/data
+          cp out/library/papers.json out/library/bm25.json.gz agent-functions/data/
+          ls -la agent-functions/data | awk '{print $5, $9}'
+      - name: Install
+        working-directory: agent-functions
+        run: npm install --no-audit --no-fund
+      - name: Credentials
+        env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Secrets for the functions
+        env:
+          FREE: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GROQ: ${{ secrets.LIBRARY_GROQ_KEY }}
+          PAID: ${{ secrets.AGENT_GEMINI_PAID_KEY }}
+        run: |
+          printf '%s' "$FREE" | npx -y firebase-tools@latest functions:secrets:set AGENT_GEMINI_FREE_KEY --data-file - --project easy-medical-research --force
+          printf '%s' "$GROQ" | npx -y firebase-tools@latest functions:secrets:set AGENT_GROQ_KEY --data-file - --project easy-medical-research --force
+          # No paid key yet: the paid tier stays off; a placeholder lets the deploy go ahead.
+          printf '%s' "${PAID:-not-set}" | npx -y firebase-tools@latest functions:secrets:set AGENT_GEMINI_PAID_KEY --data-file - --project easy-medical-research --force
+      - name: Deploy the agent functions
+        run: npx -y firebase-tools@latest deploy --only functions:agent --project easy-medical-research --force --non-interactive
+      - name: Switch the app free AI tier
+        if: steps.run.outputs.freeOn == 'true'
+        env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}', FREE_ON: 'true' }
+        run: node scripts/library/agent-switch.mjs
