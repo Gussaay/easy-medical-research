@@ -8,11 +8,22 @@ on:
 permissions:
   contents: write
 
+# Two pushes close together must not deploy at the same time, or phones could
+# be told about an APK or update file from the other run.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  SITE: https://easy-medical-research.web.app
+  APK_URL: https://github.com/Gussaay/easy-medical-research/releases/download/latest/easy-research.apk
+
 jobs:
   build:
     runs-on: ubuntu-latest
     env:
       HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,7 +32,110 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+      # Every build gets a higher number: the GitHub run number. It is the
+      # APK's versionCode (Android only installs an APK over the app when the
+      # number is higher) and the last part of the version people see.
+      - name: Set the version
+        run: |
+          BUILD=${{ github.run_number }}
+          APP_VERSION="1.0.${BUILD}"
+          echo "BUILD=$BUILD" >> $GITHUB_ENV
+          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
+          printf 'VITE_APP_VERSION=%s\nVITE_BUILD=%s\n' "$APP_VERSION" "$BUILD" > .env.production.local
+          echo "Building version $APP_VERSION (build $BUILD), release signing: $HAS_KEYSTORE"
+
       - run: npm run build
+
+      # Which APK build phones need at least. It only moves when the native
+      # side changes (Capacitor plugins, their config, the Android patch
+      # script) or when a commit message says [force-update]; otherwise the
+      # update reaches phones over the air and nobody reinstalls anything.
+      - name: Decide the lowest APK build that can take this update
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          FINGERPRINT=$(node scripts/native-fingerprint.mjs)
+          PREV=$(curl -fsSL "$SITE/native-version.json?t=$(date +%s)" 2>/dev/null || echo '{}')
+          PREV_FP=$(printf '%s' "$PREV" | jq -r '.fingerprint // ""' 2>/dev/null || echo "")
+          PREV_MIN=$(printf '%s' "$PREV" | jq -r '.minNativeBuild // 0' 2>/dev/null || echo 0)
+          PREV_SIGNED=$(printf '%s' "$PREV" | jq -r '.signed // false' 2>/dev/null || echo false)
+          if printf '%s' "$COMMIT_MESSAGE" | grep -qi '\[force-update\]'; then
+            MIN=$BUILD; WHY="the commit asks for [force-update]"
+          elif [ "$PREV_FP" != "$FINGERPRINT" ] || [ "$PREV_SIGNED" != "$HAS_KEYSTORE" ] || [ "$PREV_MIN" -lt 1 ]; then
+            MIN=$BUILD; WHY="the native side or the signing changed"
+          else
+            MIN=$PREV_MIN; WHY="the native side is unchanged since build $PREV_MIN"
+          fi
+          echo "MIN_NATIVE_BUILD=$MIN" >> $GITHUB_ENV
+          echo "FINGERPRINT=$FINGERPRINT" >> $GITHUB_ENV
+          echo "Lowest APK build for this update: $MIN ($WHY)."
+
+      # The web layer for over-the-air updates. Zipped before the manifests
+      # are added to dist/, so the bundle holds only the app itself.
+      - name: Write the update files
+        run: |
+          ZIP="update-${APP_VERSION}.zip"
+          (cd dist && zip -qr "../$ZIP" .)
+          mkdir -p dist/latest
+          mv "$ZIP" dist/latest/
+          jq -n --arg version "$APP_VERSION" --arg url "$SITE/latest/$ZIP" \
+            --arg checksum "$(sha256sum dist/latest/$ZIP | cut -d ' ' -f1)" \
+            --argjson min "$MIN_NATIVE_BUILD" \
+            '{version: $version, url: $url, checksum: $checksum, minNativeBuild: $min}' > dist/latest/update.json
+          jq -n --argjson build "$BUILD" --argjson min "$MIN_NATIVE_BUILD" --arg version "$APP_VERSION" \
+            --arg url "$APK_URL" --arg fp "$FINGERPRINT" --argjson signed "$HAS_KEYSTORE" \
+            '{latestNativeBuild: $build, minNativeBuild: $min, versionString: $version,
+              apkUrl: $url, signed: $signed, fingerprint: $fp}' > dist/native-version.json
+          cat dist/latest/update.json dist/native-version.json
+          ls -la dist/latest
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Signed with the release key from the repository secrets, so each new
+      # APK installs over the old one. Without the secrets it falls back to a
+      # debug build, which cannot update over a previous install.
+      - name: Build Android APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+          node scripts/android-prepare.mjs
+          cd android
+          chmod +x gradlew
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            KS="$RUNNER_TEMP/release.keystore"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+            ./gradlew assembleRelease
+            TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            OUT=app/build/outputs/apk/release
+            "$TOOLS/zipalign" -p -f 4 "$OUT/app-release-unsigned.apk" "$OUT/aligned.apk"
+            "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias easy-research \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+              --out ../easy-research.apk "$OUT/aligned.apk"
+            rm -f "$KS"
+            "$TOOLS/apksigner" verify --print-certs ../easy-research.apk | grep -i 'SHA-256'
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD are not set, so this APK is a debug build and cannot install over an older one."
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../easy-research.apk
+          fi
+          ls -la ../easy-research.apk
+
+      # Before the site, so native-version.json never points at an APK that
+      # is not there yet.
+      - name: Publish APK to the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Easy Research Assistant" --notes "Latest build"
+          gh release upload latest easy-research.apk --clobber
+          gh release edit latest --notes "Version $APP_VERSION (build $BUILD)"
 
       - name: Deploy web to Firebase Hosting
         if: env.HAS_FIREBASE == 'true'
@@ -32,26 +146,19 @@ jobs:
           channelId: live
           projectId: easy-medical-research
 
+      - name: Check the update files are live and readable by the app
+        if: env.HAS_FIREBASE == 'true'
+        continue-on-error: true
+        run: |
+          for P in latest/update.json native-version.json; do
+            H=$(curl -fsS -D - -o /dev/null -H "Origin: https://localhost" "$SITE/$P?t=$(date +%s)" || echo "")
+            if printf '%s' "$H" | grep -qi '^access-control-allow-origin: \*'; then echo "$P: OK"; else echo "::warning::$P is not readable by the app."; fi
+          done
+          curl -fsSL "$SITE/latest/update.json?t=$(date +%s)" | grep -q "\"$APP_VERSION\"" && echo "update.json shows $APP_VERSION" || echo "::warning::update.json does not show $APP_VERSION yet."
+
       - name: Apply Firestore security rules and email sign-in
         if: env.HAS_FIREBASE == 'true'
         continue-on-error: true
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/firebase-setup.mjs
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Build Android APK
-        run: |
-          if [ ! -d android ]; then npx cap add android; fi
-          npx cap sync android
-          cd android && ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../easy-research.apk
-      - name: Publish APK to the latest release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Easy Research Assistant" --notes "Latest build"
-          gh release upload latest easy-research.apk --clobber
