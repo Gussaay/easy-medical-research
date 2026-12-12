@@ -39,6 +39,26 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/firebase-setup.mjs
 
+      # The AI functions (functions/index.js). They need the Blaze plan and the
+      # GROQ_API_KEY, GEMINI_API_KEY and ANTHROPIC_API_KEY secrets set once
+      # (see the top of functions/index.js). Each is deployed on its own, so a
+      # missing Anthropic key never stops the app AI. A failure here only
+      # warns: the web app and the APK still go out.
+      - name: Deploy the AI functions
+        if: env.HAS_FIREBASE == 'true'
+        continue-on-error: true
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          (cd functions && npm ci --omit=dev)
+          for fn in aiShared aiClaude; do
+            npx -y firebase-tools@15 deploy --only "functions:$fn" --project easy-medical-research --force --non-interactive \
+              || echo "::warning::Could not deploy $fn. Check its secret is set and the service account may deploy functions."
+          done
+          rm -f "$RUNNER_TEMP/sa.json"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

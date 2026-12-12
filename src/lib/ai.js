@@ -1,14 +1,20 @@
-// AI layer: the researcher's own key, called straight from the device.
-// Two providers: Google Gemini and Groq. With both keys saved, "Auto"
-// tries Gemini first and moves to Groq when Gemini is busy or down.
-// When signed in, the keys also live in the person's own account
-// (cloud.js), so they work on any device they sign in on.
+// AI layer. Four providers, tried in the order the researcher sets in Settings
+// (aiorder.js), each taking over when the one before is busy or fails:
+//   shared  the app's own AI, for everyone signed in: Groq and Gemini on the
+//           app's keys, held by a Cloud Function (functions/index.js), up to
+//           a daily allowance. Nothing to set up.
+//   gemini  the researcher's own Gemini key, called straight from the device
+//   groq    the researcher's own Groq key, called straight from the device
+//   claude  Claude on the owner's own key, through a Cloud Function; owner only
+// When signed in, the own keys and the order also live in the person's own
+// account (cloud.js), so they work on any device they sign in on.
 //
 // Ground rule baked into every prompt: never invent a reference,
 // a number, or a finding. Work only from what was fetched or pasted.
 import { getStore, setStore } from './store.js';
 import { bumpUsage } from './licence.js';
 import { permissionsFor } from './permissions.js';
+import { readsWhole, usableOrder } from './aiorder.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 // Groq changes its line-up often, so the saved choice comes first and the
@@ -18,19 +24,31 @@ const GROQ = 'https://api.groq.com/openai/v1';
 
 const settingsNow = () => getStore('settings', {});
 
-export function hasKey() {
-  const s = settingsNow();
-  return Boolean(s.geminiKey || s.groqKey);
+// The app AI was switched off by the owner, or is not deployed: skip it until reload.
+let sharedOff = false;
+
+/** What decides which providers can be used now. */
+export function aiState(settings = settingsNow(), account = getStore('account', null)) {
+  return {
+    geminiKey: settings.geminiKey,
+    groqKey: settings.groqKey,
+    signedIn: Boolean(account?.uid),
+    owner: account?.role === 'super_user' && account?.status !== 'blocked',
+    sharedOff,
+  };
 }
 
-/** Which providers to try, in order, from the saved keys and the choice in Settings. */
+/** Which providers to try, in order. */
 export function providerOrder(settings = settingsNow()) {
-  const have = { gemini: Boolean(settings.geminiKey), groq: Boolean(settings.groqKey) };
-  const choice = settings.aiProvider || 'auto';
-  if (choice === 'gemini') return have.gemini ? ['gemini'] : have.groq ? ['groq'] : [];
-  if (choice === 'groq') return have.groq ? ['groq'] : have.gemini ? ['gemini'] : [];
-  return ['gemini', 'groq'].filter((p) => have[p]);
+  return usableOrder(settings.aiProvider, aiState(settings));
 }
+
+/** True when at least one AI can be used now: the app's, an own key, or Claude. */
+export function hasKey() {
+  return providerOrder().length > 0;
+}
+
+const NO_AI = 'Sign in to use the app AI, or add your own Gemini or Groq key in Settings.';
 
 class KeyError extends Error {}
 
@@ -102,6 +120,57 @@ async function askGroq(prompt, key, preferred) {
   throw lastError || new Error('Could not reach Groq. Check your connection.');
 }
 
+/** Words for what the app's functions send back when they say no. */
+function functionError(e, which) {
+  const code = String(e?.code || '').replace(/^functions\//, '');
+  const msg = String(e?.message || '');
+  if (code === 'not-found' || (code === 'internal' && /not found|404/i.test(msg))) {
+    if (which === 'shared') sharedOff = true;
+    return new Error(which === 'claude' ? 'Claude is not set up on the server yet.' : 'The app AI is not set up yet. Add your own Gemini or Groq key in Settings for now.');
+  }
+  if (code === 'failed-precondition' && msg === 'shared-off') {
+    sharedOff = true;
+    return new Error('The app AI is switched off for now. Add your own Gemini or Groq key in Settings.');
+  }
+  if (code === 'resource-exhausted' && which === 'shared') {
+    if (e?.details?.quota) setStore('aiQuota', { ...e.details.quota, day: new Date().toDateString() });
+    return new Error(msg === 'pool'
+      ? 'The app AI has reached today’s limit for everyone. It opens again tomorrow, or add your own free key in Settings.'
+      : 'You have used today’s free app AI. It opens again tomorrow, or add your own free Gemini or Groq key in Settings for more.');
+  }
+  if (code === 'unauthenticated') return new Error('Sign in again to use the app AI.');
+  if (code === 'permission-denied') return new KeyError(msg || 'This account cannot use that AI.');
+  if (code === 'invalid-argument' && /too long/.test(msg)) return new Error('That is too long for the app AI in one go. Try a shorter text.');
+  if (code === 'deadline-exceeded') return new Error('The AI took too long. Try again.');
+  return new Error(msg && !/^(internal|busy|unavailable)$/i.test(msg) ? msg : 'The app AI is busy. Try again in a minute.');
+}
+
+async function askServer(which, prompt) {
+  const { callFunction } = await import('./cloud.js');
+  try {
+    const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', { prompt }, which === 'claude' ? 540000 : 300000);
+    if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString() });
+    return String(res?.text || '').trim();
+  } catch (e) {
+    throw functionError(e, which);
+  }
+}
+
+/** Today's app-AI allowance for the signed-in person, from the server. */
+export async function refreshAiQuota() {
+  if (!getStore('account', null)) return null;
+  try {
+    const { callFunction } = await import('./cloud.js');
+    const res = await callFunction('aiShared', { task: 'quota' }, 30000);
+    if (res?.sharedOn === false) sharedOff = true;
+    if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString(), sharedOn: res.sharedOn !== false });
+    return res?.quota || null;
+  } catch (e) {
+    functionError(e, 'shared');
+    return null;
+  }
+}
+
 /** Ask Groq which chat models this key can use today, and keep the best one. */
 export async function pickGroqModel(key) {
   try {
@@ -117,6 +186,13 @@ export async function pickGroqModel(key) {
   }
 }
 
+/** One provider, by name. */
+function askOne(p, prompt, settings, model) {
+  if (p === 'groq') return askGroq(prompt, settings.groqKey, model || settings.groqModel);
+  if (p === 'gemini') return askGemini(prompt, settings.geminiKey);
+  return askServer(p, prompt);
+}
+
 export async function ask(prompt, { provider, model } = {}) {
   const settings = settingsNow();
   const account = getStore('account', null);
@@ -124,13 +200,12 @@ export async function ask(prompt, { provider, model } = {}) {
     throw new Error('Your account does not have the AI tools switched on. Ask the person who runs your workspace.');
   }
   const order = provider ? [provider] : providerOrder(settings);
-  if (!order.length) throw new Error('Add your Gemini or Groq key in Settings first. AI features use your own key.');
+  if (!order.length) throw new Error(NO_AI);
   let lastError = null;
   for (const p of order) {
     try {
-      const text = p === 'groq'
-        ? await askGroq(prompt, settings.groqKey, model || settings.groqModel)
-        : await askGemini(prompt, settings.geminiKey);
+      const text = await askOne(p, prompt, settings, model);
+      if (!text) throw new Error('The AI returned an empty answer. Try again.');
       setStore('aiUsage', { ...bumpUsage(getStore('aiUsage', {})), last: p });
       return text;
     } catch (e) {
@@ -161,25 +236,29 @@ export function splitForAi(text, size = 9000) {
 const tooLong = (e) => /too long|413|context|maximum/i.test(String(e?.message || e));
 
 /**
- * Asks about a long document. Gemini reads it whole. Groq, whose free tier takes
- * small requests, reads it in parts, makes notes on each, then answers from the notes.
+ * Asks about a long document. Gemini, Claude and the app AI read it whole.
+ * Groq, whose free tier takes small requests, reads it in parts, makes notes
+ * on each, then answers from the notes. The app AI also takes parts when a
+ * text is too long for it in one go.
  * whole(text) builds the one-go prompt; part(chunk, i, n) the notes prompt; combine(notes) the final prompt.
  */
 export async function askLong({ text, whole, part, combine, onProgress = () => {}, limit = 14000 }) {
   const order = providerOrder(settingsNow());
-  if (!order.length) throw new Error('Add your Gemini or Groq key in Settings first. AI features use your own key.');
-  if (order[0] === 'gemini' || String(text).length <= limit) {
-    try { return await ask(whole(text)); } catch (e) { if (!tooLong(e) || !order.includes('groq')) throw e; }
+  if (!order.length) throw new Error(NO_AI);
+  // Who reads the parts: your own Groq key, else the app AI.
+  const chunker = order.includes('groq') ? 'groq' : order.includes('shared') ? 'shared' : null;
+  if (readsWhole(order[0]) || String(text).length <= limit) {
+    try { return await ask(whole(text)); } catch (e) { if (!tooLong(e) || !chunker) throw e; }
   }
   const parts = splitForAi(text, 9000);
   const notes = [];
   for (let i = 0; i < parts.length; i += 1) {
     onProgress(i + 1, parts.length);
-    notes.push(await ask(part(parts[i], i + 1, parts.length), { provider: 'groq', model: GROQ_MODELS[i % 4] }));
+    notes.push(await ask(part(parts[i], i + 1, parts.length), { provider: chunker || order[0], model: chunker === 'groq' ? GROQ_MODELS[i % 4] : undefined }));
   }
   onProgress(parts.length, parts.length, true);
   const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n').slice(0, limit);
-  return ask(combine(joined), { provider: 'groq' });
+  return ask(combine(joined), { provider: chunker || order[0] });
 }
 
 const paperBlock = (p) =>
