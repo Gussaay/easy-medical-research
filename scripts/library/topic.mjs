@@ -37,6 +37,10 @@ export const QUERIES = [
   ['Mycoplasma pneumoniae children', 300],
   ['antibiotic prescribing respiratory tract infection children', 300],
   ['pneumonia Sudan OR Ethiopia OR Africa children', 400],
+  ['acute lower respiratory infection children', 600],
+  ['oxygen therapy children hospital', 300],
+  ['antibiotic pneumonia children randomized trial', 400],
+  ['viral respiratory infection children PCR', 300],
 ];
 
 /** Title/abstract words that put a paper on topic (one is enough). */

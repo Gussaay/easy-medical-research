@@ -134,7 +134,10 @@ for (const c of candidates) {
     + (/systematic review|meta-analys|randomi[sz]ed|trial|guideline/.test(t) ? 0.4 : 0)
     + (/sudan|africa|ethiopia|malawi|kenya|uganda|nigeria|bangladesh|pakistan|india|low- and middle|lmic/.test(t) ? 0.3 : 0)
     + (c.queries.size - 1) * 0.15;
-  c.onTopic = ON_TOPIC.test(c.title);
+  // on topic by title, or by an abstract that keeps coming back to the topic
+  const abs = meta.get(c.pmcid)?.abstract || '';
+  const hits = (abs.match(new RegExp(ON_TOPIC.source, 'gi')) || []).length;
+  c.onTopic = ON_TOPIC.test(c.title) || hits >= 3;
 }
 candidates = candidates.filter((c) => { if (!c.onTopic) { count('off-topic title'); return false; } return true; });
 candidates.sort((a, b) => b.rankScore - a.rankScore);
@@ -208,7 +211,7 @@ function keep({ record, rows, quarantined: q }) {
   for (const x of q.slice(0, 3)) if (quarantine.length < 200) quarantine.push({ id: x.id, reason: x.reason, sample: x.text.slice(0, 200) });
 }
 
-const POOL = 4;
+const POOL = 8;
 let next = 0;
 async function worker() {
   while (papers.length < LIMIT && next < candidates.length) {
