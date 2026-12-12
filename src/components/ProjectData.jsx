@@ -9,7 +9,7 @@ import { attachData, detachData, projectDataset, readDataFile } from '../lib/pro
  * It can be added with the draft or later. With it, the analysis can be run
  * again from the start, and the review fills and checks the results from it.
  */
-export default function ProjectData({ project, L, onOpen, compact = false }) {
+export default function ProjectData({ project, L, onOpen, compact = false, slim = false }) {
   const [datasets] = useStore('datasets', []);
   const dataset = projectDataset(project, datasets);
   const input = useRef(null);
@@ -38,6 +38,28 @@ export default function ProjectData({ project, L, onOpen, compact = false }) {
     <input ref={input} type="file" accept=".xlsx,.xls,.csv,.sav" className="hidden"
       onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
   );
+
+  if (!dataset && slim) {
+    // One line at the top of the project, next to the paper: add the data with it.
+    return (
+      <div className="rounded-[16px] border border-dashed border-line bg-card px-3 py-2">
+        {picker}
+        <div className="flex items-center gap-3">
+          <Database size={18} className="mod-ink shrink-0" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-[14px] leading-5">
+            <span className="font-semibold">{L('Your data file', 'ملف بياناتك')}</span>
+            <span className="muted"> {L('Excel, CSV or SPSS, to rerun the analysis', 'Excel أو CSV أو SPSS لإعادة التحليل')}</span>
+          </p>
+          <button type="button" disabled={busy} onClick={() => input.current?.click()} className="btn-soft inline-flex min-h-[40px] shrink-0 items-center gap-1.5 px-3 text-[14px] font-semibold">
+            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={16} aria-hidden="true" />}
+            {L('Add', 'أضف')}
+          </button>
+        </div>
+        {note && <p className="mt-1 text-[13px] font-semibold text-emerald-700">{note}</p>}
+        <ErrorNote error={error} />
+      </div>
+    );
+  }
 
   if (!dataset) {
     return (

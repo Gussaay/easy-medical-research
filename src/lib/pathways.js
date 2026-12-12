@@ -316,8 +316,27 @@ export function positionIn(route, log = []) {
 export function routeFor(pathway, startId) {
   const start = pathway.starts.find((s) => s.id === startId);
   if (!start) return [];
-  if (start.steps) return start.steps.map((id) => pathway.steps.find((s) => s.id === id)).filter(Boolean);
   const from = pathway.steps.findIndex((s) => s.id === start.step);
-  return pathway.steps.slice(Math.max(0, from));
+  const route = start.steps
+    ? start.steps.map((id) => pathway.steps.find((s) => s.id === id)).filter(Boolean)
+    : pathway.steps.slice(Math.max(0, from));
+  return checkReferencesOnce(route);
+}
+
+// The references are checked once on a route. When an earlier step already
+// checks them, the final checks keep only originality and the checklist.
+function checkReferencesOnce(route) {
+  let seen = false;
+  return route.map((s) => {
+    if (!s.mustVerify) return s;
+    if (!seen) { seen = true; return s; }
+    return {
+      ...s,
+      mustVerify: false,
+      say: 'Your references were already checked earlier on this route. Before you submit, check the originality and the submission checklist.',
+      sayAr: 'فُحصت مراجعك من قبل في هذا المسار. قبل الإرسال، افحص الأصالة وقائمة تحقق الإرسال.',
+      tools: s.tools.filter((t) => !String(t.to).startsWith('/verify')),
+    };
+  });
 }
 

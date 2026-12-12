@@ -5,7 +5,6 @@ import { Page, Sheet } from '../components/ui.jsx';
 import ProjectData from '../components/ProjectData.jsx';
 import { autoVerify } from '../lib/verifyrunner.js';
 import { DATA_START } from '../lib/projectdata.js';
-import Logo from '../components/Logo.jsx';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
 import { StageRange, StageStrip } from '../components/Stages.jsx';
 import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
@@ -37,7 +36,6 @@ export default function Project() {
   const arabic = useArabic();
   const navigate = useNavigate();
   const state = { ...EMPTY_GUIDE, ...(project?.guide || {}) };
-  const returning = useRef(Boolean(project?.guide?.start && (project?.guide?.log || []).length)).current;
   const [chat, setChat] = useState([]); // free questions to the assistant, this visit only
   const [question, setQuestion] = useState('');
   const [thinking, setThinking] = useState(false);
@@ -70,8 +68,6 @@ export default function Project() {
   // The place on the route comes from the log, so routes that gained steps keep everyone's place.
   const index = positionIn(route, state.log);
   const step = route[index];
-  const stage = stageById(step?.stage);
-  const newStage = step && route[index - 1]?.stage !== step.stage && state.log.length > 0;
   const finished = Boolean(state.start) && !step;
   const start = path.starts.find((s) => s.id === state.start);
   const nextPath = pathwayById(path.next);
@@ -181,8 +177,8 @@ export default function Project() {
         <div ref={top} className="space-y-3 scroll-mt-24" aria-live="polite">
           {!state.start && (
             <>
+              {!needsUpload(project) && ['enhance', 'publish'].includes(project.pathway) && project.manuscript?.analysis && <ProjectData project={project} L={L} onOpen={open} slim />}
               {intro}
-              {!needsUpload(project) && ['enhance', 'publish'].includes(project.pathway) && project.manuscript?.analysis && <ProjectData project={project} L={L} onOpen={open} />}
               {project.manuscript?.analysis && <Guide>{L(path.hello, path.helloAr)}</Guide>}
               {!needsUpload(project) && (
                 <div className="flex flex-wrap justify-end gap-2">
@@ -205,24 +201,24 @@ export default function Project() {
 
               {pageAt === 0 && (
                 <>
-                  {intro}
-                  {['enhance', 'publish'].includes(project.pathway) && project.manuscript?.analysis && <ProjectData project={project} L={L} onOpen={open} />}
+                  {['enhance', 'publish'].includes(project.pathway) && project.manuscript?.analysis && <ProjectData project={project} L={L} onOpen={open} slim />}
                   {project.manuscript?.analysis ? (
-                    <Guide>
-                      <p>{L(`From your paper, I picked the route for "${start.en.toLowerCase()}": ${route.length} steps in ${pages.length} ${pages.length === 1 ? 'stage' : 'stages'}.`, `من ورقتك، اخترت مسار "${start.ar}": ${route.length} خطوات في ${pages.length} مراحل.`)}</p>
-                      <div className="mt-1 flex flex-wrap gap-x-3">
+                    <div className="px-1 text-[13px] leading-5">
+                      <p className="muted">{L(`Route from your paper: ${start.en.toLowerCase()}, ${route.length} steps in ${pages.length} ${pages.length === 1 ? 'stage' : 'stages'}.`, `المسار من ورقتك: ${start.ar}، ${route.length} خطوات في ${pages.length} مراحل.`)}</p>
+                      <div className="flex flex-wrap gap-x-3">
                         {path.starts.filter((s) => s.id !== start.id && !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
                           <button key={s.id} type="button" onClick={() => { save({ start: s.id, index: 0, log: [], help: [] }); setChat([]); }} className="mod-ink text-[13px] font-semibold underline">
                             {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
                           </button>
                         ))}
                       </div>
-                    </Guide>
+                    </div>
                   ) : <Me>{L(start.en, start.ar)}</Me>}
+                  {intro}
                 </>
               )}
 
-              <Guide>
+              <div className="rounded-[16px] border border-line bg-card px-4 py-3">
                 <p className="mod-ink text-[13px] font-semibold leading-5">
                   {stageDone
                     ? L('You finished this stage.', 'أنهيت هذه المرحلة.')
@@ -245,21 +241,14 @@ export default function Project() {
                     );
                   })}
                 </ol>
-              </Guide>
+              </div>
             </>
           )}
 
           {step && onStepPage && (
             <>
-              {returning && state.log.length > 0 && chat.length === 0 && (
-                <Guide>{L(`Welcome back. Last time you reached "${step.en}". Shall we carry on?`, `مرحبًا بعودتك. وصلت في المرة السابقة إلى "${step.ar}". هل نكمل؟`)}</Guide>
-              )}
-              {newStage && stage && (
-                <Guide>{L(`That finishes a stage. Now stage ${stage.n}: ${stage.en}.`, `انتهت مرحلة. الآن المرحلة ${stage.n}: ${stage.ar}.`)}</Guide>
-              )}
-              <div className="flex gap-2">
-                <Avatar />
-                <div className="min-w-0 flex-1 rounded-[20px] rounded-ss-md border border-line bg-card p-4 shadow-card">
+              <div>
+                <div className="min-w-0 rounded-[20px] border border-line bg-card p-4 shadow-card">
                   <p className="mod-ink text-[13px] font-medium leading-5">
                     {L(`Step ${index + 1} of ${route.length}`, `الخطوة ${index + 1} من ${route.length}`)}
                   </p>
@@ -416,21 +405,12 @@ export default function Project() {
   );
 }
 
-function Avatar() {
-  return (
-    <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-card">
-      <Logo size={28} />
-    </span>
-  );
-}
-
+// The guide's words, as a plain card across the page: no chat bubbles or
+// avatars, which crowd a phone screen.
 function Guide({ children, muted }) {
   return (
-    <div className="flex gap-2">
-      <Avatar />
-      <div className={`min-w-0 max-w-[85%] rounded-[20px] rounded-ss-md border border-line bg-card px-4 py-3 text-[15px] leading-6 shadow-card ${muted ? 'muted' : ''}`}>
-        {children}
-      </div>
+    <div className={`min-w-0 rounded-[16px] border border-line bg-card px-4 py-3 text-[15px] leading-6 ${muted ? 'muted' : ''}`}>
+      {children}
     </div>
   );
 }
