@@ -20,7 +20,7 @@ const llm = (prompt) => ask(order, prompt, { json: true });
 const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
 const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
-const set = JSON.parse(readFileSync('agent/testset/pneumonia-ari.json', 'utf8'));
+const set = JSON.parse(readFileSync('agent/testset/child-core-v1.json', 'utf8'));
 let qs = set.questions;
 if (process.env.ONLY === 'in') qs = qs.filter((q) => q.pass_marks);
 if (process.env.ONLY === 'out') qs = qs.filter((q) => !q.pass_marks);

@@ -1,4 +1,5 @@
-// The research agent in the app: ask the pneumonia library.
+// The research agent in the app: ask the child health library (v1:
+// pneumonia and respiratory infection, malnutrition and growth, IMNCI).
 //   Tier 0  own key: the server finds the passages, this device writes the answer
 //           with the person's own key, and the same checks run here.
 //   Tier 1  app free AI, after the consent screen (library questions only).
@@ -12,7 +13,7 @@ import { isArabic } from '../../agent-functions/core/query.js';
 import { patientData, CONSENT_VERSION } from '../../agent-functions/core/tiers.js';
 
 export { CONSENT_VERSION, patientData };
-export const LIBRARY_LABEL = { en: 'Pneumonia library (v1)', ar: 'مكتبة الالتهاب الرئوي (الإصدار 1)' };
+export const LIBRARY_LABEL = { en: 'Child health library (v1)', ar: 'مكتبة صحة الطفل (الإصدار 1)' };
 
 let fns = null;
 async function call(name, data) {

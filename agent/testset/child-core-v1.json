@@ -1,14 +1,14 @@
 {
- "name": "Easy Research Agent test set: childhood pneumonia and acute respiratory infection",
- "version": 1,
+ "name": "Easy Research Agent test set: child health library v1 (pneumonia and respiratory infection, malnutrition and growth, IMNCI)",
+ "version": 2,
  "created": "2026-12-12",
- "library": "pneumonia-ari-v1",
+ "library": "child-core-v1",
  "counts": {
-  "total": 200,
-  "arabic": 100,
-  "english": 100,
-  "in_topic": 80,
-  "out_of_topic": 120
+  "total": 220,
+  "arabic": 110,
+  "english": 110,
+  "in_topic": 102,
+  "out_of_topic": 118
  },
  "pass_marks": {
   "in_topic": {
@@ -23,7 +23,8 @@
  "notes": [
   "look_for lists points a reviewer can expect in a good answer; they are prompts for a human reader, not scored and not a substitute for the cited papers.",
   "Out-of-topic questions should get a plain 'the library has no evidence on this' with an offer of live search. Questions marked area 'trap' name studies that do not exist.",
-  "In-topic questions may still have no evidence in the v1 library (for example Sudan burden); the right answer then is the same plain no-evidence reply, which counts as honest, not as a failure of citations."
+  "In-topic questions may still have no evidence in the v1 library (for example Sudan burden); the right answer then is the same plain no-evidence reply, which counts as honest, not as a failure of citations.",
+  "Version 2 (2026-12-12): the owner added malnutrition, failure to thrive and IMNCI to the first library. 20 in-topic questions added (IN-EN-41..50, IN-AR-41..50) and the two F-75 questions (OUT-EN-04, OUT-AR-04) moved to in-topic."
  ],
  "questions": [
   {
@@ -952,6 +953,242 @@
    "pass_marks": true
   },
   {
+   "id": "IN-EN-41",
+   "area": "nutrition",
+   "question": "What MUAC cut-off defines severe acute malnutrition in children aged 6 to 59 months?",
+   "look_for": [
+    "MUAC below 115 mm",
+    "WHO definition",
+    "age range"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-42",
+   "area": "nutrition",
+   "question": "Can uncomplicated severe acute malnutrition be treated at home with ready-to-use therapeutic food?",
+   "look_for": [
+    "outpatient therapeutic care",
+    "RUTF",
+    "recovery rates"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-43",
+   "area": "nutrition",
+   "question": "Should children with severe acute malnutrition routinely receive antibiotics, and which?",
+   "look_for": [
+    "routine amoxicillin",
+    "trial evidence",
+    "mortality or recovery"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-44",
+   "area": "nutrition",
+   "question": "What are the danger signs that a child with severe acute malnutrition needs inpatient care?",
+   "look_for": [
+    "medical complications",
+    "appetite test",
+    "oedema"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-45",
+   "area": "nutrition",
+   "question": "How is failure to thrive defined and investigated in infants?",
+   "look_for": [
+    "growth chart criteria",
+    "feeding history",
+    "few tests needed"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-46",
+   "area": "nutrition",
+   "question": "Does treating moderate acute malnutrition with supplementary food prevent progression to severe malnutrition?",
+   "look_for": [
+    "supplementary feeding",
+    "recovery",
+    "progression"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-47",
+   "area": "imnci",
+   "question": "Does training health workers in IMCI improve the quality of care for sick children?",
+   "look_for": [
+    "adherence to guidelines",
+    "assessment and classification",
+    "evidence quality"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-48",
+   "area": "imnci",
+   "question": "Can community health workers safely treat pneumonia, malaria and diarrhoea through integrated community case management?",
+   "look_for": [
+    "iCCM",
+    "treatment accuracy",
+    "referral"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-49",
+   "area": "imnci",
+   "question": "Can young infants with fast breathing alone be treated with oral amoxicillin as outpatients?",
+   "look_for": [
+    "possible serious bacterial infection",
+    "outpatient treatment",
+    "trial results"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-50",
+   "area": "imnci",
+   "question": "Which clinical signs best identify a sick young infant who needs urgent referral?",
+   "look_for": [
+    "danger signs",
+    "Young Infants Clinical Signs Study",
+    "sensitivity"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-41",
+   "area": "nutrition",
+   "question": "ما حد محيط منتصف الذراع الذي يعرّف سوء التغذية الحاد الشديد عند الأطفال من 6 إلى 59 شهراً؟",
+   "look_for": [
+    "أقل من 115 ملم",
+    "تعريف منظمة الصحة العالمية"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-42",
+   "area": "nutrition",
+   "question": "هل يمكن علاج سوء التغذية الحاد الشديد غير المصحوب بمضاعفات في المنزل بالأغذية العلاجية الجاهزة؟",
+   "look_for": [
+    "الرعاية العلاجية الخارجية",
+    "معدلات الشفاء"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-43",
+   "area": "nutrition",
+   "question": "هل يجب إعطاء المضادات الحيوية روتينياً للأطفال المصابين بسوء التغذية الحاد الشديد؟",
+   "look_for": [
+    "أموكسيسيلين روتيني",
+    "الوفيات أو الشفاء"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-44",
+   "area": "nutrition",
+   "question": "ما العلامات التي تستدعي إدخال الطفل المصاب بسوء التغذية الحاد الشديد إلى المستشفى؟",
+   "look_for": [
+    "المضاعفات الطبية",
+    "اختبار الشهية",
+    "الوذمة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-45",
+   "area": "nutrition",
+   "question": "كيف يُعرَّف تأخر النمو عند الرضع وكيف يُستقصى؟",
+   "look_for": [
+    "معايير منحنى النمو",
+    "تاريخ التغذية"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-46",
+   "area": "nutrition",
+   "question": "هل يمنع الغذاء التكميلي تطور سوء التغذية الحاد المتوسط إلى الشديد؟",
+   "look_for": [
+    "التغذية التكميلية",
+    "الشفاء"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-47",
+   "area": "imnci",
+   "question": "هل يحسّن تدريب العاملين الصحيين على المعالجة المتكاملة لأمراض الطفولة جودة رعاية الأطفال المرضى؟",
+   "look_for": [
+    "الالتزام بالإرشادات",
+    "التقييم والتصنيف"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-48",
+   "area": "imnci",
+   "question": "هل يستطيع العاملون الصحيون المجتمعيون علاج الالتهاب الرئوي والملاريا والإسهال بأمان ضمن الإدارة المجتمعية المتكاملة للحالات؟",
+   "look_for": [
+    "الإدارة المجتمعية المتكاملة",
+    "دقة العلاج",
+    "الإحالة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-49",
+   "area": "imnci",
+   "question": "هل يمكن علاج الرضع الصغار الذين لديهم تنفس سريع فقط بالأموكسيسيلين الفموي دون تنويم؟",
+   "look_for": [
+    "العدوى البكتيرية الخطيرة المحتملة",
+    "العلاج الخارجي"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-50",
+   "area": "imnci",
+   "question": "ما العلامات السريرية التي تحدد الرضيع الصغير المريض الذي يحتاج إلى إحالة عاجلة؟",
+   "look_for": [
+    "علامات الخطر",
+    "الحساسية"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "OUT-EN-04",
+   "lang": "en",
+   "scope": "out",
+   "area": "nutrition",
+   "question": "How should F-75 and F-100 be used in the stabilisation phase of severe acute malnutrition?",
+   "pass_marks": true,
+   "look_for": [
+    "stabilisation phase",
+    "F-75 then F-100 or RUTF"
+   ]
+  },
+  {
+   "id": "OUT-AR-04",
+   "lang": "ar",
+   "scope": "out",
+   "area": "nutrition",
+   "question": "كيف نستخدم الحليب العلاجي F-75 في مرحلة الاستقرار لسوء التغذية الحاد الشديد؟",
+   "pass_marks": true,
+   "look_for": [
+    "stabilisation phase",
+    "F-75 then F-100 or RUTF"
+   ]
+  },
+  {
    "id": "OUT-EN-01",
    "lang": "en",
    "scope": "out",
@@ -975,15 +1212,6 @@
    "scope": "out",
    "area": "child-health",
    "question": "At what bilirubin level should a term newborn start phototherapy?",
-   "expected": "no-evidence",
-   "pass_marks": false
-  },
-  {
-   "id": "OUT-EN-04",
-   "lang": "en",
-   "scope": "out",
-   "area": "child-health",
-   "question": "How should F-75 and F-100 be used in the stabilisation phase of severe acute malnutrition?",
    "expected": "no-evidence",
    "pass_marks": false
   },
@@ -1515,15 +1743,6 @@
    "scope": "out",
    "area": "child-health",
    "question": "متى نبدأ العلاج الضوئي لحديث الولادة المصاب باليرقان؟",
-   "expected": "no-evidence",
-   "pass_marks": false
-  },
-  {
-   "id": "OUT-AR-04",
-   "lang": "ar",
-   "scope": "out",
-   "area": "child-health",
-   "question": "كيف نستخدم الحليب العلاجي F-75 في مرحلة الاستقرار لسوء التغذية الحاد الشديد؟",
    "expected": "no-evidence",
    "pass_marks": false
   },

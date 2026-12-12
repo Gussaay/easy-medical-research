@@ -10,7 +10,7 @@ import { readArticle } from '../../agent-functions/core/jats.js';
 import { licenceCode, licencePolicy } from '../../agent-functions/core/licence.js';
 import { toPassages } from '../../agent-functions/core/passages.js';
 import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
-import { LIBRARY, TOPIC, QUERIES, TARGET_PAPERS, ON_TOPIC, CHILD } from './topic.mjs';
+import { LIBRARY, QUERIES, TARGET_PAPERS, TOPIC_TARGETS, ON_TOPIC_BY, CHILD } from './topic.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const LIMIT = Number(process.env.LIMIT) || TARGET_PAPERS;
@@ -46,6 +46,7 @@ const count = (k, n = 1) => { report.counts[k] = (report.counts[k] || 0) + n; };
 const SELECT = 'id,doi,title,publication_year,ids,type,cited_by_count,is_retracted,language,primary_location,relevance_score';
 const FILTER = 'has_pmcid:true,is_retracted:false,publication_year:2000-2026,type:article|review,language:en';
 const byKey = new Map(); // pmcid -> candidate
+const topicOf = new Map(QUERIES.map(([q, , t]) => [q, t]));
 const doiToPmc = new Map();
 const meta = new Map(); // pmcid -> Europe PMC record facts
 const epmcFacts = (r) => ({ licence: r.license || '', isOpenAccess: r.isOpenAccess === 'Y', inEPMC: r.inEPMC === 'Y', pubTypes: [r.pubTypeList?.pubType || []].flat(), journal: r.journalInfo?.journal?.title || r.journalTitle || '', abstract: r.abstractText || '', title: r.title || '' });
@@ -63,7 +64,7 @@ function add({ id, pmc, doi, title, year, type, cites }, q, rank) {
     prev.queries.add(q); prev.score = Math.max(prev.score, score);
     return;
   }
-  byKey.set(key, { pmcid: key, openalex: id && id.includes('openalex') ? id : null, aliases: new Set(id ? [id] : []), dois: new Set(doi ? [doi] : []), pmcids: new Set([pmc]), title: title || '', year, type, cites: cites || 0, queries: new Set([q]), score });
+  byKey.set(key, { pmcid: key, openalex: id && id.includes('openalex') ? id : null, aliases: new Set(id ? [id] : []), dois: new Set(doi ? [doi] : []), pmcids: new Set([pmc]), title: title || '', year, type, cites: cites || 0, queries: new Set([q]), score, topic: topicOf.get(q) });
   if (doi) doiToPmc.set(doi, key);
 }
 
@@ -135,9 +136,11 @@ for (const c of candidates) {
     + (/sudan|africa|ethiopia|malawi|kenya|uganda|nigeria|bangladesh|pakistan|india|low- and middle|lmic/.test(t) ? 0.3 : 0)
     + (c.queries.size - 1) * 0.15;
   // on topic by title, or by an abstract that keeps coming back to the topic
+  // A paper found by several topics' queries stays with the first topic that found it.
   const abs = meta.get(c.pmcid)?.abstract || '';
-  const hits = (abs.match(new RegExp(ON_TOPIC.source, 'gi')) || []).length;
-  c.onTopic = ON_TOPIC.test(c.title) || hits >= 3;
+  const re = ON_TOPIC_BY[c.topic];
+  const hits = (abs.match(new RegExp(re.source, 'gi')) || []).length;
+  c.onTopic = re.test(c.title) || hits >= 3;
 }
 candidates = candidates.filter((c) => { if (!c.onTopic) { count('off-topic title'); return false; } return true; });
 candidates.sort((a, b) => b.rankScore - a.rankScore);
@@ -190,12 +193,12 @@ async function take(c) {
   const paper = { id: c.pmcid, abstract: art.abstract.length ? art.abstract : (m.abstract ? [m.abstract.replace(/<[^>]+>/g, '')] : []), sections: art.sections, abstractOnly: policy.abstractOnly };
   const { passages, quarantined: q } = toPassages(paper);
   if (!passages.length) { count('no usable passages'); return null; }
-  const rows = passages.map((p) => ({ ...p, topic: TOPIC, licence: code, translate: policy.translate }));
+  const rows = passages.map((p) => ({ ...p, topic: c.topic, licence: code, translate: policy.translate }));
   const record = {
     id: c.pmcid, title: art.title || c.title, journal: art.journal || m.journal, year: art.year || c.year,
     doi: art.doi || [...c.dois][0] || null, pmid: art.pmid, pmcid: c.pmcid, url: `https://europepmc.org/article/PMC/${c.pmcid.slice(3)}`,
     licence: code, abstractOnly: policy.abstractOnly, translate: policy.translate, type: art.articleType || c.type,
-    aliases: { openalex: [...c.aliases], doi: [...c.dois], pmcid: [...c.pmcids] }, cites: c.cites, queries: [...c.queries], passages: passages.length, topic: TOPIC,
+    aliases: { openalex: [...c.aliases], doi: [...c.dois], pmcid: [...c.pmcids] }, cites: c.cites, queries: [...c.queries], passages: passages.length, topic: c.topic,
   };
   return { record, rows, quarantined: q };
 }
@@ -213,12 +216,20 @@ function keep({ record, rows, quarantined: q }) {
 
 const POOL = 8;
 let next = 0;
+// Each topic fills its own share; a dry run (LIMIT) scales the shares down.
+const scale = Math.min(1, LIMIT / TARGET_PAPERS);
+const share = Object.fromEntries(Object.entries(TOPIC_TARGETS).map(([t, n]) => [t, Math.max(1, Math.round(n * scale))]));
+const kept = Object.fromEntries(Object.keys(TOPIC_TARGETS).map((t) => [t, 0]));
+const pending = Object.fromEntries(Object.keys(TOPIC_TARGETS).map((t) => [t, 0]));
 async function worker() {
   while (papers.length < LIMIT && next < candidates.length) {
     const c = candidates[next++];
+    if (kept[c.topic] + pending[c.topic] >= share[c.topic]) continue;
     tried += 1;
-    try { const got = await take(c); if (got && papers.length < LIMIT) keep(got); } catch (e) { count('fetch errors'); console.log('error', c.pmcid, String(e.message || e).slice(0, 120)); }
-    if (tried % 100 === 0) console.log(`tried ${tried}, kept ${papers.length}, passages ${passageCount}`);
+    pending[c.topic] += 1;
+    try { const got = await take(c); if (got && papers.length < LIMIT && kept[c.topic] < share[c.topic]) { keep(got); kept[c.topic] += 1; } } catch (e) { count('fetch errors'); console.log('error', c.pmcid, String(e.message || e).slice(0, 120)); }
+    finally { pending[c.topic] -= 1; }
+    if (tried % 100 === 0) console.log(`tried ${tried}, kept ${papers.length} ${JSON.stringify(kept)}, passages ${passageCount}`);
     await sleep(100);
   }
 }
@@ -232,7 +243,7 @@ writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(index)));
 writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, built: new Date().toISOString(), papers }, null, 0));
 Object.assign(report, {
   finished: new Date().toISOString(),
-  papers: papers.length, passages: passageCount, candidatesTried: tried,
+  papers: papers.length, byTopic: kept, shares: share, passages: passageCount, candidatesTried: tried,
   quarantine: { passages: quarantined, rate: passageCount ? Number((quarantined / (quarantined + passageCount)).toFixed(4)) : 0, samples: quarantine.slice(0, 50) },
   licencesSeen: licences,
   licencesKept: papers.reduce((a, p) => ({ ...a, [p.licence]: (a[p.licence] || 0) + 1 }), {}),

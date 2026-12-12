@@ -5,8 +5,9 @@ import { hasKey } from '../lib/ai.js';
 import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, reasonText } from '../lib/agent.js';
 import { useStore } from '../lib/store.js';
 
-// "Pneumonia library (v1)": answers only from the app's own library of
-// open-access papers on childhood pneumonia and acute respiratory infection.
+// "Child health library (v1)": answers only from the app's own library of
+// open-access papers on childhood pneumonia and respiratory infection,
+// malnutrition, growth and failure to thrive, and IMNCI.
 // Every sentence carries a citation and a short quote that was checked
 // against the paper; references come from the library, never from the model.
 
@@ -79,8 +80,8 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
       <section className="card space-y-2.5">
         <p className="eyebrow flex items-center gap-1.5"><BookOpen size={14} aria-hidden="true" /> {L(LIBRARY_LABEL.en, LIBRARY_LABEL.ar)}
           <Info title={L(LIBRARY_LABEL.en, LIBRARY_LABEL.ar)}>
-            {L('About 2,500 open-access papers on pneumonia and acute respiratory infection in children. Answers use only these papers: every sentence has a citation and a quote checked against the paper. If the library has nothing on your question, it says so and offers a live search.',
-              'نحو 2,500 ورقة مفتوحة الوصول عن الالتهاب الرئوي والتهابات الجهاز التنفسي الحادة عند الأطفال. تعتمد الإجابات على هذه الأوراق فقط: لكل جملة مرجع واقتباس متحقَّق منه. إن لم تجد المكتبة شيئًا عن سؤالك تقول ذلك وتعرض البحث المباشر.')}
+            {L('About 3,500 open-access papers on child health: pneumonia and respiratory infection, malnutrition, growth and failure to thrive, and IMNCI. Answers use only these papers: every sentence has a citation and a quote checked against the paper. If the library has nothing on your question, it says so and offers a live search.',
+              'نحو 3,500 ورقة مفتوحة الوصول عن صحة الطفل: الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو وتأخر النمو، والمعالجة المتكاملة لأمراض الطفولة وحديثي الولادة. تعتمد الإجابات على هذه الأوراق فقط: لكل جملة مرجع واقتباس متحقَّق منه. إن لم تجد المكتبة شيئًا عن سؤالك تقول ذلك وتعرض البحث المباشر.')}
           </Info>
         </p>
         <div className="flex gap-2" role="radiogroup" aria-label={L('Which AI writes the answer', 'أي ذكاء يكتب الإجابة')}>
@@ -98,7 +99,7 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
       {answer?.noEvidence && (
         <section className="card space-y-2">
           <p className="text-[15px] font-semibold">{L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.')}</p>
-          <p className="muted text-[14px]">{L('The pneumonia library covers pneumonia and acute respiratory infection in children. You can search the live databases instead.', 'تغطي المكتبة الالتهاب الرئوي والتهابات الجهاز التنفسي الحادة عند الأطفال. يمكنك البحث في قواعد البيانات المباشرة بدلًا من ذلك.')}</p>
+          <p className="muted text-[14px]">{L('The library covers pneumonia and respiratory infection, malnutrition and growth, and IMNCI in children. You can search the live databases instead.', 'تغطي المكتبة الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو، والمعالجة المتكاملة لأمراض الطفولة. يمكنك البحث في قواعد البيانات المباشرة بدلًا من ذلك.')}</p>
           <button type="button" className="btn-soft" onClick={onLiveSearch}><Search size={16} /> {L('Search live databases', 'ابحث في القواعد المباشرة')}</button>
         </section>
       )}

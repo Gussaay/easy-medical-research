@@ -1,6 +1,6 @@
 {
   "note": "Changing this file on the research-agent branch runs the library pipeline in GitHub Actions. Embedding uses the owner's free Gemini key (LIBRARY_GEMINI_KEY), approved 2026-12-12; loading into Firestore waits for the owner's yes.",
-  "run": 4,
+  "run": 5,
   "steps": [
     "harvest",
     "embed"

@@ -118,14 +118,14 @@ export default function Ask() {
     <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
       {!hasKey() && <NeedKeyNote />}
       <div className="flex gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
-        {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Pneumonia library', 'مكتبة الالتهاب الرئوي')]].map(([id, Icon, label]) => (
+        {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Child health library', 'مكتبة صحة الطفل')]].map(([id, Icon, label]) => (
           <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip flex-1 justify-center ${mode === id ? 'chip-on' : ''}`}>
             <Icon size={16} aria-hidden="true" /> {label}
           </button>
         ))}
         <Info title={L('Ask the evidence', 'اسأل الأدلة')}>
           {mode === 'library'
-            ? L('Answers only from the app’s library of open-access papers on childhood pneumonia and respiratory infection, with a checked quote and reference for every sentence.', 'إجابات من مكتبة التطبيق عن الالتهاب الرئوي والتهابات الجهاز التنفسي عند الأطفال فقط، مع اقتباس ومرجع متحقَّق منهما لكل جملة.')
+            ? L('Answers only from the app’s library of open-access papers on child pneumonia and respiratory infection, malnutrition and growth, and IMNCI, with a checked quote and reference for every sentence.', 'إجابات من مكتبة التطبيق فقط: الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو، والمعالجة المتكاملة لأمراض الطفولة، مع اقتباس ومرجع متحقَّق منهما لكل جملة.')
             : mode === 'research'
             ? L('Searches PubMed, Semantic Scholar and OpenAlex at once, puts systematic reviews and trials first, and shows how many papers say yes, possibly, mixed or no. Every finding links to its paper. Nothing is invented.',
               'يبحث في PubMed وSemantic Scholar وOpenAlex معًا، ويقدّم المراجعات المنهجية والتجارب أولًا، ويبيّن كم ورقة تقول نعم أو ربما أو متباين أو لا. كل نتيجة مربوطة بورقتها. لا شيء مختلق.')
