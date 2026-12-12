@@ -37,15 +37,30 @@ export const roleLabel = (id, arabic = false) => {
   return arabic ? r.ar : r.en;
 };
 
+// The permissions a super user may switch on or off for one person, on top
+// of their role (the course monitor's "Custom perms"). The admin ones stay
+// with the role, because the Firestore rules check the role, not this list.
+export const PERSONAL_PERMISSIONS = ['useAi', 'cloudSync', 'exportData', 'supervise'];
+
+/** Keep only true/false values for the permissions a person can be given. */
+export function cleanOverrides(overrides) {
+  const out = {};
+  for (const id of PERSONAL_PERMISSIONS) {
+    if (typeof overrides?.[id] === 'boolean') out[id] = overrides[id];
+  }
+  return out;
+}
+
 /**
  * What one account may do. A blocked account keeps its own device copy but
  * loses everything that reaches the cloud or the admin page. A super user
  * always keeps managePermissions, so the table can never lock everyone out.
+ * account.permissions holds one person's own changes to their role's set.
  */
 export function permissionsFor(account, table = DEFAULT_ROLE_PERMISSIONS) {
   if (!account) return { ...all(false), useAi: true, exportData: true };
   const role = ROLES.some((r) => r.id === account.role) ? account.role : 'user';
-  const base = { ...DEFAULT_ROLE_PERMISSIONS[role], ...(table?.[role] || {}) };
+  const base = { ...DEFAULT_ROLE_PERMISSIONS[role], ...(table?.[role] || {}), ...cleanOverrides(account.permissions) };
   if (role === 'super_user') return all(true);
   if (account.status === 'blocked') return { ...all(false), exportData: true };
   return Object.fromEntries(PERMISSIONS.map((p) => [p.id, Boolean(base[p.id])]));

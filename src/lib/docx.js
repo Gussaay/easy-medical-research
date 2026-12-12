@@ -45,7 +45,7 @@ export function markdownToDocx(markdown, title = 'Document') {
  * [op, text] pieces: '=' kept, '+' inserted, '-' deleted. Word shows the
  * insertions and deletions in Review > Track Changes, ready to accept.
  */
-export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Research Assistant', date = new Date() } = {}) {
+export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Research Assistant', date = new Date(), figures = null } = {}) {
   let id = 1;
   const when = date.toISOString().replace(/\.\d+Z$/, 'Z');
   const who = escapeXml(author);
@@ -81,20 +81,38 @@ export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Res
     }).join('');
     return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${border}</w:tblBorders></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${trs}</w:tbl><w:p/>`;
   };
+  // A figure: its picture, drawn in its own paragraph at up to the page's width.
+  const media = [];
+  const picture = ({ figure, inserted, deleted }) => {
+    const f = figures?.[figure];
+    if (!f?.bytes) return `<w:p><w:r><w:t xml:space="preserve">[Figure ${figure}]</w:t></w:r></w:p>`;
+    media.push(f);
+    const rid = `rIdImg${media.length}`;
+    const maxW = 5760000; // 16 cm
+    const w = Math.round(Math.min(maxW, (f.w || 640) * 9525));
+    const h = Math.round(w * ((f.h || 400) / (f.w || 640)));
+    const n = media.length;
+    const mark = inserted ? `<w:rPr><w:ins w:id="${id++}" w:author="${who}" w:date="${when}"/></w:rPr>`
+      : deleted ? `<w:rPr><w:del w:id="${id++}" w:author="${who}" w:date="${when}"/></w:rPr>` : '';
+    const drawing = `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${w}" cy="${h}"/><wp:docPr id="${1000 + n}" name="Figure ${figure}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="figure${n}.${f.ext}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    const wrapped = inserted ? `<w:ins w:id="${id++}" w:author="${who}" w:date="${when}">${drawing}</w:ins>` : deleted ? `<w:del w:id="${id++}" w:author="${who}" w:date="${when}">${drawing}</w:del>` : drawing;
+    return `<w:p><w:pPr><w:jc w:val="center"/>${mark}</w:pPr>${wrapped}</w:p>`;
+  };
   let body = '';
   for (let i = 0; i < paragraphs.length; i += 1) {
+    if (paragraphs[i].figure != null) { body += picture(paragraphs[i]); continue; }
     if (!paragraphs[i].cells) { body += para(paragraphs[i]); continue; }
     let j = i;
     while (j < paragraphs.length && paragraphs[j].cells) j += 1;
     body += table(paragraphs.slice(i, j));
     i = j - 1;
   }
-  return packageDocx(body, title);
+  return packageDocx(body, title, media);
 }
 
-function packageDocx(body, title) {
+function packageDocx(body, title, media = []) {
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
 <w:body>${body}
 <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>
 </w:body></w:document>`;
@@ -118,6 +136,9 @@ function packageDocx(body, title) {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
+<Default Extension="png" ContentType="image/png"/>
+<Default Extension="jpeg" ContentType="image/jpeg"/>
+<Default Extension="gif" ContentType="image/gif"/>
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
@@ -130,6 +151,7 @@ function packageDocx(body, title) {
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+${media.map((f, i) => `<Relationship Id="rIdImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/figure${i + 1}.${f.ext}"/>`).join('\n')}
 </Relationships>`;
   const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -142,6 +164,7 @@ function packageDocx(body, title) {
     'word/styles.xml': strToU8(styles),
     'word/_rels/document.xml.rels': strToU8(docRels),
     'docProps/core.xml': strToU8(core),
+    ...Object.fromEntries(media.map((f, i) => [`word/media/figure${i + 1}.${f.ext}`, f.bytes])),
   });
   return new Blob([zipped], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

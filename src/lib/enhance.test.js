@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { analysisCounts, chapterReady, checkedCount, checksFromJob, enhanceProgress, stageProgress } from './enhance.js';
+import { pathwayById, routeFor } from './pathways.js';
+
+const u = (state, extra = {}) => ({ key: Math.random().toString(36), state, ...extra });
+
+test('analysisCounts adds references, sections and originality into one counter', () => {
+  const c = analysisCounts({ refsTotal: 10, refsDone: 4, units: [u('done'), u('working'), u('skipped')], originality: 'waiting' });
+  assert.equal(c.total, 10 + 2 + 1);
+  assert.equal(c.done, 4 + 1);
+  assert.equal(c.pct, Math.round((5 / 13) * 100));
+  assert.equal(c.finished, false);
+  const all = analysisCounts({ refsTotal: 2, refsDone: 2, units: [u('done'), u('failed', { rounds: 3 })], originality: 'done' });
+  assert.equal(all.finished, true);
+  assert.equal(all.pct, 100);
+});
+
+test('analysisCounts leaves the AI review out without a key', () => {
+  const c = analysisCounts({ refsTotal: 3, refsDone: 3, units: [u('waiting'), u('waiting')], hasKey: false, originality: 'done' });
+  assert.equal(c.total, 4);
+  assert.equal(c.finished, true);
+  assert.equal(c.needsKey, true);
+  assert.deepEqual(c.parts.map((p) => p.id), ['references', 'originality']);
+});
+
+test('chapterReady opens a chapter only once its review is finished', () => {
+  assert.equal(chapterReady([u('done'), u('working')]), false);
+  assert.equal(chapterReady([u('done'), u('done')]), true);
+  assert.equal(chapterReady([u('skipped')]), true);
+  assert.equal(chapterReady([u('waiting')], { hasKey: false }), true);
+  assert.equal(chapterReady([u('skipped')], { kind: 'references', refsChecked: false }), false);
+  assert.equal(chapterReady([u('skipped')], { kind: 'references', refsChecked: true }), true);
+});
+
+test('enhanceProgress counts the analysis and each suggestion dealt with', () => {
+  const counts = { done: 10, total: 10 };
+  assert.equal(enhanceProgress(counts, [{ status: 'open' }, { status: 'in' }]), Math.round((11 / 12) * 100));
+  assert.equal(enhanceProgress({ done: 0, total: 0 }, []), 0);
+});
+
+test('stageProgress gives every stage its own percentage', () => {
+  const path = pathwayById('enhance');
+  const route = routeFor(path, 'draft');
+  const fresh = stageProgress(route, [], { research: 40 });
+  assert.equal(fresh.length, 5);
+  assert.deepEqual(fresh.map((s) => s.state), ['before', 'before', 'now', 'next', 'next']);
+  assert.equal(fresh[0].pct, null);
+  assert.equal(fresh[2].pct, 40);
+  assert.equal(fresh[3].pct, 0);
+  const research = route.filter((s) => s.stage === 'research').map((s) => ({ step: s.id, kind: 'done' }));
+  const later = stageProgress(route, [...research, { step: 'paper', kind: 'done' }], { research: 40 });
+  assert.equal(later[2].pct, 100);
+  assert.equal(later[2].state, 'done');
+  assert.equal(later[3].state, 'now');
+  assert.equal(later[3].pct, 50);
+});
+
+test('checksFromJob lines the background results up with the paper by number', () => {
+  const refs = [{ number: 1, raw: 'Smith J. Growth in infants. Lancet 2020.' }, { number: 2, raw: 'Ali A. Stunting. BMJ 2019.' }];
+  const results = [{ number: 2, raw: 'Ali A. Stunting. BMJ 2019.', state: 'verified', fields: [{ result: 'match' }] }, null];
+  const checks = checksFromJob(refs, results);
+  assert.equal(checks[0], null);
+  assert.equal(checks[1].state, 'verified');
+  assert.deepEqual(checks[1].fields, []);
+  assert.equal(checkedCount(checks), 1);
+  assert.equal(checksFromJob(refs, []), null);
+});

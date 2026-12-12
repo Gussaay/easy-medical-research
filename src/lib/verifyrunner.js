@@ -6,6 +6,7 @@
 import { getStore, setStore } from './store.js';
 import { citationAudit, parseReferenceList, verifyReference, VERIFIER_VERSION } from './verifier.js';
 import { paperOf } from './paper.js';
+import { spend } from './limits.js';
 
 const JOBS = 'verifyJobs';
 const CACHE = 'refChecks';
@@ -68,6 +69,15 @@ export function startVerify(scope, references, { draft = '', audit = null, paper
   const entries = parseReferenceList(text);
   const old = jobOf(scope);
   const same = old && old.references === text;
+  // A new list counts against the free allowance: a fresh upload in a project,
+  // or a different list on the Verify page. Carrying on a check never counts.
+  const newList = !old || old.state === 'limit' || (scope.startsWith('project:') ? (paperAt ?? null) !== (old.paperAt ?? null) : !same);
+  if (newList && !spend('refChecks')) {
+    return patchJob(scope, () => ({
+      scope, references: text, draftLength: draft.length, audit, paperAt: paperAt ?? old?.paperAt ?? null, userPaused: false,
+      total: 0, done: 0, results: [], counts: {}, state: 'limit', startedAt: null, finishedAt: null,
+    }));
+  }
   const cache = getStore(CACHE, {}) || {};
   const results = entries.map((entry, i) => {
     const kept = same && KEEP(old.results?.[i]) ? old.results[i] : cache[keyOf(entry)];

@@ -1,6 +1,10 @@
 node_modules/
 dist/
 android/
+firestore-debug.log
+*.local
+*.keystore
+*.jks
 agent-functions/node_modules/
 agent-functions/data/
 out/

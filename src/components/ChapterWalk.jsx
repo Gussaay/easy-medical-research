@@ -63,7 +63,7 @@ export default function ChapterWalk({ project, analysis, text, L, walk, onWalk, 
   );
 }
 
-export function ChapterTools({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, refsPanel }) {
+export function ChapterTools({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, refsPanel, bare = false }) {
   const ch = useMemo(() => (['originality'].includes(id) ? null : chapterChecks(id, text, analysis)), [id, text, analysis]);
   const [newer, setNewer] = useState(false);
   const inserted = useContext(InsertedContext);
@@ -104,7 +104,7 @@ export function ChapterTools({ id, chapter, project, analysis, text, L, onApply,
   return (
     <section className="space-y-4 rounded-[16px] border border-line p-3">
       <div>
-        <p className="text-[15px] font-semibold">{L(chapter.en, chapter.ar)}</p>
+        {!bare && <p className="text-[15px] font-semibold">{L(chapter.en, chapter.ar)}</p>}
         {!ch.present && <p className="mt-1 text-[13px] leading-5 text-amber-700">{L(`I could not find a ${chapter.en.toLowerCase()} heading. If your paper has one under another name, the checks below may be incomplete; drafts still go in at the right place or at the end.`, `لم أجد عنوانًا لهذا القسم. إن كان بعنوان آخر فقد تكون الفحوص ناقصة؛ والمسودات تُضاف في مكانها أو في النهاية.`)}</p>}
         {ch.present && <p className="muted text-[12px]">{L(`${ch.words.toLocaleString()} words`, `${ch.words.toLocaleString()} كلمة`)}{ch.checklist.length ? ` · ${ch.guideline}` : ''}</p>}
       </div>

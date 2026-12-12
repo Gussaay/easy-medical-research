@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Lock, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import ResultsCheck from './ResultsCheck.jsx';
+import { SyncNote } from './SyncStatus.jsx';
 import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
 import { ask, hasKey } from '../lib/ai.js';
@@ -15,6 +16,9 @@ import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview,
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
+import { usePanelOpen } from '../lib/panels.js';
+import { docFile } from '../lib/figurefiles.js';
+import UsageMeter from './UsageMeter.jsx';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 const plain = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
@@ -73,7 +77,7 @@ function placeOf(doc, unit, item) {
  * subsections. Every suggestion goes in as a tracked change with one tap,
  * and the last 10 steps of each section can be undone.
  */
-export default function FullReview({ project, L, onShow, tools }) {
+export default function FullReview({ project, L, onShow, tools, clean = false, ready = null, main = null, hide = null }) {
   const entry = useEntry(project.id);
   const doc = entry?.doc || null;
   const review = entry?.review || null;
@@ -183,6 +187,20 @@ export default function FullReview({ project, L, onShow, tools }) {
   };
 
   const pct = reviewable.length ? Math.round((finished / reviewable.length) * 100) : 0;
+  const shownTree = clean && hide ? tree.filter((n) => !hide(n)) : tree;
+  if (clean) {
+    // The enhance page: only the chapters, in the paper's own order. The
+    // analysis counter above them says how far the review has gone.
+    return (
+      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
+        {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
+        <ErrorNote error={error} />
+        <div className="space-y-2">
+          {shownTree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
+        </div>
+      </ReviewCtx.Provider>
+    );
+  }
   return (
     <div className="space-y-3">
       <section className="rounded-[20px] border border-brand-200 bg-card p-4 shadow-card">
@@ -200,6 +218,7 @@ export default function FullReview({ project, L, onShow, tools }) {
             <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${pct}%` }} />
           </div>
         )}
+        {!review && <UsageMeter id="fullReview" className="mt-3" />}
         <div className="mt-3 flex flex-wrap gap-2">
           {!review && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Start the full review', 'ابدأ المراجعة الكاملة')}</button>
@@ -251,9 +270,15 @@ export default function FullReview({ project, L, onShow, tools }) {
 const ReviewCtx = createContext(null);
 
 function SectionCard({ node, depth }) {
-  const { project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, onShow, tools } = useContext(ReviewCtx);
+  const { project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main } = useContext(ReviewCtx);
     const isOpen = open.has(node.key);
     const top = depth === 0;
+    const here = useRef(null);
+    // The assistant or a nudge can open a chapter by its kind ("results", "references" …).
+    usePanelOpen(clean && top ? `chapter-${node.kind || node.key}` : '', () => {
+      if (!open.has(node.key)) toggle(node.key);
+      setTimeout(() => here.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
+    });
     const mine = placed.get(node.key) || [];
     const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
     const openCount = deep.filter((x) => x.state === 'open').length;
@@ -265,10 +290,26 @@ function SectionCard({ node, depth }) {
             : parts.some((u) => u.state === 'done') ? 'done' : '';
     const steps = top ? sectionSteps(entry, node.key) : [];
     const title = node.key === 'start' ? (tree.length > 1 ? L('Title page', 'صفحة العنوان') : L('Your text', 'نصك')) : node.title;
-    const extra = top && tools ? tools(node) : null;
+    const extra = top && tools && !clean ? tools(node) : null;
+    const inline = top && clean && main ? main(node) : null;
     const more = () => toggle(`more:${node.key}`);
+    const locked = top && clean && ready ? !ready(node, parts) : false;
+    if (locked) {
+      // Opens once its review is finished, so what is shown is complete.
+      return (
+        <section ref={here} className="scroll-mt-24 rounded-[16px] border border-dashed border-line bg-card/60" aria-disabled="true">
+          <div className="flex min-h-[52px] w-full items-start gap-2 p-3 text-start">
+            <Lock size={15} className="mt-1 shrink-0 text-slate-400" aria-hidden="true" />
+            <span className="muted min-w-0 flex-1 text-[15px] font-semibold [overflow-wrap:anywhere]" dir="auto">{title}</span>
+            {stateOf === 'working'
+              ? <span className="mod-ink inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold"><Loader2 size={13} className="animate-spin" aria-hidden="true" /> {L('Analysing', 'قيد التحليل')}</span>
+              : <span className="muted shrink-0 text-[12px]">{L('Waiting', 'في الانتظار')}</span>}
+          </div>
+        </section>
+      );
+    }
     return (
-      <section className={top ? 'rounded-[16px] border border-line bg-card' : 'border-s-2 border-line ps-3'}>
+      <section ref={here} className={top ? 'scroll-mt-24 rounded-[16px] border border-line bg-card' : 'border-s-2 border-line ps-3'}>
         <button type="button" onClick={() => toggle(node.key)} aria-expanded={isOpen}
           className={`flex w-full items-start gap-2 text-start ${top ? 'min-h-[52px] p-3' : 'min-h-[40px] py-1.5'}`}>
           <ChevronRight size={16} className={`mt-1 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
@@ -292,7 +333,21 @@ function SectionCard({ node, depth }) {
                 {u.state === 'done' && !(u.items || []).length && <p className="muted text-[13px]">{L('Nothing to change here.', 'لا شيء يحتاج تغييرًا هنا.')}</p>}
               </div>
             ))}
-            {mine.length > 0 && <ul className="space-y-2">{mine.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>}
+            {mine.length > 0 && !(clean && node.children?.length) && <ul className="space-y-2">{mine.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>}
+            {mine.length > 0 && clean && node.children?.length > 0 && (
+              // Grouped under the paper's own subsections (2.1, 2.2 …), in their order.
+              [{ key: '', title: '' }, ...node.children].map((sub) => {
+                const ids = sub.key ? new Set(allIds(sub)) : null;
+                const rows = mine.filter((r) => (ids ? ids.has(r.paraId) : !node.children.some((c) => allIds(c).includes(r.paraId))));
+                if (!rows.length) return null;
+                return (
+                  <div key={sub.key || 'lead'} className="space-y-2">
+                    {sub.title && <p className="text-[13px] font-semibold [overflow-wrap:anywhere]" dir="auto">{sub.title}</p>}
+                    <ul className="space-y-2">{rows.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>
+                  </div>
+                );
+              })
+            )}
             {top && (
               <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                 {openCount > 1 && (
@@ -319,6 +374,7 @@ function SectionCard({ node, depth }) {
             {top && steps.length > 0 && (
               <p className="muted text-[12px] leading-4 [overflow-wrap:anywhere]">{L(`Last step: ${steps[0].label || 'a change in the document'}.`, `آخر خطوة: ${steps[0].label || 'تعديل في المستند'}.`)}</p>
             )}
+            {inline && <div className="min-w-0 space-y-3">{inline}</div>}
             {extra && (
               <div className="rounded-[14px] bg-slate-50 p-2.5 dark:bg-slate-800/40">
                 <button type="button" onClick={more} aria-expanded={open.has(`more:${node.key}`)} className="flex min-h-[40px] w-full items-center gap-2 text-start text-[13px] font-semibold">
@@ -468,7 +524,7 @@ export function FinalDocument({ project, L, onShow }) {
   const units = entry?.review?.units || [];
   const left = units.filter((u) => ['waiting', 'working', 'failed'].includes(u.state)).length;
   const history = entry?.history || [];
-  const file = (clean) => [docBlob(doc, { clean, title: name }), `${name} ${clean ? 'enhanced' : 'enhanced, tracked changes'}.docx`];
+  const file = async (clean) => [await docFile(project.id, doc, { clean, title: name }), `${name} ${clean ? 'enhanced' : 'enhanced, tracked changes'}.docx`];
   const run = async (fn) => {
     setMsg(''); setError('');
     try { const out = await fn(); if (out) setMsg(String(out)); } catch (e) { if (e?.name !== 'AbortError') setError(e.message || String(e)); }
@@ -486,13 +542,13 @@ export function FinalDocument({ project, L, onShow }) {
         </div>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <button type="button" onClick={() => run(() => saveToDevice(...file(false)))} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold">
+        <button type="button" onClick={() => run(async () => saveToDevice(...(await file(false))))} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold">
           <Download size={17} aria-hidden="true" /> {L('Word, with tracked changes', 'Word بالتعديلات المتتبَّعة')}
         </button>
-        <button type="button" onClick={() => run(() => saveToDevice(...file(true)))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px] font-semibold">
+        <button type="button" onClick={() => run(async () => saveToDevice(...(await file(true))))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px] font-semibold">
           <Download size={17} aria-hidden="true" /> {L('Clean copy, every change in', 'نسخة نظيفة بكل التعديلات')}
         </button>
-        <button type="button" onClick={() => run(() => shareFile(...file(false), name))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
+        <button type="button" onClick={() => run(async () => shareFile(...(await file(false)), name))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
           <Share2 size={17} aria-hidden="true" /> {L('Share', 'شارك')}
         </button>
         <button type="button" onClick={() => onShow('')} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
@@ -505,7 +561,7 @@ export function FinalDocument({ project, L, onShow }) {
           <Undo2 size={14} aria-hidden="true" /> {L(`Undo the last step: ${history[history.length - 1].label || 'a change'}`, `تراجع عن آخر خطوة: ${history[history.length - 1].label || 'تعديل'}`)}
         </button>
       )}
-      <p className="muted mt-2 text-[12px] leading-4">{L('Saved on this device as you work, and in your account when you are signed in.', 'يُحفظ على هذا الجهاز أثناء العمل، وفي حسابك عند تسجيل الدخول.')}</p>
+      <SyncNote className="mt-2" />
       {msg && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{msg}</p>}
       <ErrorNote error={error} />
     </section>

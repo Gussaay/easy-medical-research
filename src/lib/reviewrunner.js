@@ -8,11 +8,13 @@
 import { useSyncExternalStore } from 'react';
 import { ask, hasKey } from './ai.js';
 import { ensureDoc, getEntry, getReview, setReview } from './manudoc.js';
-import { getStore } from './store.js';
+import { getStore, setStore } from './store.js';
+import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
 import { withDataFacts } from './projectdata.js';
 import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
+import { figuresKey } from './figures.js';
 
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
@@ -73,12 +75,26 @@ function freshReview(doc) {
   return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units };
 }
 
+// Each uploaded paper counts once against the free full reviews, however many
+// times its review is started again. Returns false when the limit stops it.
+function countPaper(projectId) {
+  const at = (getStore('projects', []) || []).find((p) => p.id === projectId)?.manuscript?.at || 0;
+  const key = `${projectId}:${at}`;
+  const counted = getStore('reviewsCounted', []) || [];
+  if (counted.includes(key)) return true;
+  if (!spend('fullReview')) return false;
+  setStore('reviewsCounted', [...counted, key].slice(-200));
+  return true;
+}
+
 /** Start the review, or carry on with it. fresh: start again from the first section. */
 export function startReview(projectId, { fresh = false, name = '' } = {}) {
   const doc = ensureDoc(projectId, name);
   if (!doc) return null;
   const old = getReview(projectId);
-  if (fresh || !old || old.v !== REVIEW_VERSION) setReview(projectId, () => freshReview(doc));
+  const starting = fresh || !old || old.v !== REVIEW_VERSION;
+  if (starting && !countPaper(projectId)) return null;
+  if (starting) setReview(projectId, () => freshReview(doc));
   else setReview(projectId, (r) => ({ ...r, status: 'running', units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)) }));
   run(projectId);
   return getReview(projectId);
@@ -116,7 +132,7 @@ export function resumeReviews() {
 async function readUnit(projectId, unit) {
   const doc = getEntry(projectId)?.doc;
   if (!doc) return 'stop';
-  const text = unitText(doc, unit);
+  const text = unitText(doc, unit, getStore(figuresKey(projectId), null));
   if ((text.match(/\S+/g) || []).length < 25) { patchUnit(projectId, unit.key, { state: 'skipped', skip: 'short' }); return 'next'; }
   const tree = outline(doc);
   const inside = flatten(tree).filter((n) => n.key !== unit.top && unit.ids.includes(n.key)).map((n) => n.title);

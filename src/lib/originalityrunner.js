@@ -1,0 +1,131 @@
+// The originality check, run once as part of analysing the research and
+// kept: the full report on the device (originality:<id>), and its headline
+// with the paper in the project, so it travels with the account. It is not
+// tied to a screen: the Originality card shows what this saves, and the
+// analysis starts it in the background once the references are checked.
+import { useSyncExternalStore } from 'react';
+import { europePmcFullText, referenceTexts, searchRecent } from './sources.js';
+import { guessTitle, splitSections } from './manuscript.js';
+import { bodyForChecklist, topicQuery } from './fixes.js';
+import { similarityReport } from './similarityReport.js';
+import { getStore, setStore } from './store.js';
+import { textFingerprint } from './paperHealth.js';
+import { getManuscriptText } from './manudoc.js';
+import { updateProject } from './projects.js';
+
+const SKIP = new Set(['front', 'keywords', 'acknowledgements', 'references', 'appendix']);
+
+/** The paper without its front matter, contents, abbreviations, acknowledgements and (unless asked) references. */
+export function originalityBody(text, { keepReferences = false } = {}) {
+  const sections = splitSections(bodyForChecklist(text));
+  return Object.entries(sections).filter(([id]) => !SKIP.has(id) || (keepReferences && id === 'references')).map(([, v]) => v).join('\n');
+}
+
+export const originalityKey = (id) => `originality:${id}`;
+export const DEFAULT_FILTERS = { references: false, quotes: true, methods: true };
+// The sources read in this visit, so a change of filter needs no second search.
+const SOURCES = new Map();
+export const heldSources = (id) => SOURCES.get(id) || null;
+
+// ---------- what is happening now (only while the app is open) ----------
+const live = new Map();
+const subs = new Set();
+const setLive = (id, step) => { if (step) live.set(id, step); else live.delete(id); subs.forEach((fn) => fn()); };
+const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
+/** { en, ar } while the check of this project runs, else null. */
+export function useOriginalityStep(projectId) {
+  const snap = () => live.get(projectId) || null;
+  return useSyncExternalStore(subscribe, snap, snap);
+}
+export const originalityRunning = (projectId) => live.has(projectId);
+
+const projectOf = (id) => (getStore('projects', []) || []).find((p) => p.id === id) || null;
+
+/** The saved report, when it belongs to the paper as uploaded now. */
+export function savedOriginality(project) {
+  const saved = getStore(originalityKey(project?.id), null);
+  return saved && saved.at === project?.manuscript?.at ? saved : null;
+}
+
+/** Compare the text with sources already read, and save the report. */
+export function compareOriginality(projectId, text, sources, coverage, filters = DEFAULT_FILTERS) {
+  const project = projectOf(projectId);
+  const draft = originalityBody(text, { keepReferences: filters.references });
+  const report = similarityReport(draft, sources, { minMatchWords: 8, excludeQuotes: filters.quotes, excludeMethods: filters.methods });
+  const out = {
+    at: project?.manuscript?.at,
+    textKey: textFingerprint(text),
+    when: Date.now(),
+    filters,
+    exemptWords: report.exemptWords,
+    index: report.index,
+    band: report.band,
+    bandColor: report.bandColor,
+    totalWords: report.totalWords,
+    coverage,
+    matches: report.perSource.slice(0, 12).map((s) => ({
+      title: s.title, url: s.url, kind: s.kind, number: s.number || null, from: s.from, percent: s.percent,
+      paper: s.paper ? { title: s.paper.title, authors: (s.paper.authors || []).slice(0, 6), year: s.paper.year, journal: s.paper.journal, volume: s.paper.volume, issue: s.paper.issue, pages: s.paper.pages, doi: s.paper.doi, url: s.paper.url } : null,
+      passages: s.passages.slice(0, 5),
+    })),
+  };
+  setStore(originalityKey(projectId), out);
+  // The headline goes with the paper, so the account keeps it too.
+  const now = projectOf(projectId);
+  if (now?.manuscript) {
+    updateProject(projectId, { manuscript: { ...now.manuscript, originality: { index: out.index, band: out.band, when: out.when, at: out.at, matches: out.matches.length } } });
+  }
+  return out;
+}
+
+/**
+ * Reads the papers in the reference list, then similar papers on the topic,
+ * and compares the text with them. Returns the saved report.
+ */
+export async function checkOriginality(projectId, { text = null, filters = null } = {}) {
+  if (live.has(projectId)) return null;
+  const project = projectOf(projectId);
+  const analysis = project?.manuscript?.analysis;
+  if (!analysis) return null;
+  const body = text ?? getManuscriptText(projectId);
+  const f = filters || getStore(originalityKey(projectId), null)?.filters || DEFAULT_FILTERS;
+  setLive(projectId, { en: 'Finding the papers in your reference list…', ar: 'أبحث عن أوراق قائمة مراجعك…' });
+  try {
+    const refs = (analysis.references || []).map((r) => ({ ...r, title: guessTitle(r.raw) }));
+    const own = await referenceTexts(refs, { onProgress: (s) => setLive(projectId, { en: `Your references: ${s}`, ar: `مراجعك: ${s}` }) });
+    setLive(projectId, { en: 'Looking for similar papers on your topic…', ar: 'أبحث عن أوراق مشابهة في موضوعك…' });
+    let similar = [];
+    try {
+      const q = topicQuery(analysis.facts?.title || '', 0, analysis.facts?.places || []);
+      const found = q ? await searchRecent(q, 0, 10) : [];
+      const known = new Set(own.sources.map((s) => String(s.doi || '').toLowerCase()).filter(Boolean));
+      similar = found.filter((p) => !known.has(String(p.doi || '').toLowerCase()) && (p.abstract || '').split(/\s+/).length > 30)
+        .map((p) => ({ title: p.title, text: p.abstract, kind: 'abstract', url: p.url, paper: p }));
+      for (let i = 0; i < Math.min(3, similar.length); i += 1) {
+        setLive(projectId, { en: `Similar papers: open full text ${i + 1} of 3`, ar: `أوراق مشابهة: النص الكامل ${i + 1} من 3` });
+        try {
+          const full = await europePmcFullText(similar[i].paper);
+          if (full) similar[i] = { ...similar[i], text: `${similar[i].text}\n${full}`, kind: 'full' };
+        } catch { /* abstract only */ }
+      }
+    } catch { /* the reference list still counts */ }
+    setLive(projectId, { en: 'Comparing…', ar: 'أقارن…' });
+    const sources = [
+      ...own.sources.map((s) => ({ title: s.title, text: s.text, kind: s.kind, url: s.url, number: s.number, from: 'ref' })),
+      ...similar.map((s) => ({ title: s.title, text: s.text, kind: s.kind, url: s.url, paper: s.paper, from: 'similar' })),
+    ];
+    const coverage = {
+      refs: own.total,
+      looked: own.looked,
+      full: own.sources.filter((s) => s.kind === 'full').length,
+      abstracts: own.sources.filter((s) => s.kind === 'abstract').length,
+      missing: own.missing.length,
+      similar: similar.length,
+      similarFull: similar.filter((s) => s.kind === 'full').length,
+    };
+    SOURCES.set(projectId, { sources, coverage });
+    return compareOriginality(projectId, body, sources, coverage, f);
+  } finally {
+    setLive(projectId, null);
+  }
+}

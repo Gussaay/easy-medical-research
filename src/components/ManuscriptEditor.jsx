@@ -5,11 +5,14 @@ import { useStore } from '../lib/store.js';
 import { accept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject, wordDiff } from '../lib/tracked.js';
 import { docParts, getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
 import { isTableRow, makeRow, rowCells, tableRuns } from '../lib/tables.js';
-import { trackedDocx } from '../lib/docx.js';
+import { docFile } from '../lib/figurefiles.js';
+import FigureBlock from './FigureBlock.jsx';
+import { isFigure } from '../lib/figures.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { hasKey } from '../lib/ai.js';
 import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
 import WritingHistory from './WritingHistory.jsx';
+import { SyncNote } from './SyncStatus.jsx';
 
 // What the page shows, as in Word's Review tab.
 const VIEWS = [
@@ -108,8 +111,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
 
   const download = (clean) => {
     const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '');
-    const paras = docParts(doc, { clean });
-    saveToDevice(trackedDocx(paras, { title: name, author: 'Easy Research Assistant' }), `${name} ${clean ? 'clean' : 'tracked changes'}.docx`);
+    docFile(project.id, doc, { clean, title: name }).then((blob) => saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}.docx`));
   };
 
   const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setCellDraft(rowCells(p.t ?? p.o)); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
@@ -138,9 +140,8 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     <div className="flex flex-wrap items-center gap-2">
       <p className="muted min-w-0 flex-1 text-[12px] leading-4">
         {L(`${words.toLocaleString()} words · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة · ${n} تعديلات`)}
-        {' · '}
-        {account ? L('Saved on this device and in your account.', 'محفوظ على هذا الجهاز وفي حسابك.') : L('Saved on this device. Sign in to keep it in your account too.', 'محفوظ على هذا الجهاز. سجّل الدخول لحفظه في حسابك أيضًا.')}
       </p>
+      <SyncNote className="w-full" />
       <button type="button" onClick={() => download(false)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
         <Download size={16} aria-hidden="true" /> {L('Word with tracked changes', 'Word مع التعديلات المتتبَّعة')}
       </button>
@@ -312,6 +313,8 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                   if (view === 'original' && p.o === '') return null;
                   if ((view === 'final' || view === 'simple') && (p.t ?? p.o) === '') return null;
                   const now = view === 'original' ? p.o : (p.t ?? p.o);
+                  // A figure or chart: drawn in place, with its own tools.
+                  if (isFigure(now || p.o)) return <FigureBlock key={p.id} p={p} doc={doc} project={project} view={view} L={L} onSave={save} />;
                   const heading = isHeading(now || p.o);
                   const marked = changed(p) && (view === 'all' || view === 'simple');
                   if (editing === p.id) {

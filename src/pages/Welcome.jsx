@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, ClipboardPaste, FileUp, Lightbulb, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ClipboardPaste, FileUp, Lightbulb, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { ErrorNote } from '../components/ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
-import { createProject, deleteProject } from '../lib/projects.js';
-import { readManuscriptFile } from '../lib/manuscript.js';
+import { EMPTY_GUIDE, createProject, deleteProject, updateProject } from '../lib/projects.js';
+import { readManuscript, suggestedStart } from '../lib/manuscript.js';
+import { pathwayById, routeFor } from '../lib/pathways.js';
 import { firstFix, paperScore } from '../lib/nudge.js';
 import { takeManuscript } from '../components/ManuscriptStart.jsx';
 
@@ -36,12 +37,12 @@ function ScoreRing({ score, band, label }) {
   );
 }
 
-// The first minute in the app, in Arabic unless the researcher switches:
-// upload a paper, get one score, and see one clear next step.
+// The first minute in the app, in English unless the researcher switches:
+// upload a paper, get one score, then choose: enhance it, or prepare it for publishing.
 export default function Welcome() {
   const navigate = useNavigate();
   const [settings] = useStore('settings', {});
-  const arabic = settings.lang !== 'en';
+  const arabic = settings.lang === 'ar';
   const L = (en, ar) => (arabic ? ar : en);
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -50,10 +51,6 @@ export default function Welcome() {
   const [pasted, setPasted] = useState('');
   const [result, setResult] = useState(null); // { project, analysis }
 
-  // Arabic first: a newcomer sees Arabic until they pick English.
-  useEffect(() => {
-    if (!getStore('settings', {}).lang) setStore('settings', { ...getStore('settings', {}), lang: 'ar' });
-  }, []);
   const setLang = (lang) => setStore('settings', { ...getStore('settings', {}), lang });
   const finish = () => setStore('settings', { ...getStore('settings', {}), onboarded: true });
 
@@ -61,10 +58,11 @@ export default function Welcome() {
     setBusy(true); setError('');
     let project = null;
     try {
-      const text = await getText();
+      const got = await getText();
+      const text = typeof got === 'string' ? got : got.text;
       const title = String(name || '').replace(/\.(pdf|docx|txt|md)$/i, '').trim();
       project = createProject(title || L('My paper', 'ورقتي'), 'enhance');
-      const analysis = takeManuscript(project, name, text, L);
+      const analysis = takeManuscript(project, name, text, L, typeof got === 'string' ? {} : got.figures);
       const named = analysis.facts?.title;
       if (named && named.length > 8) {
         setStore('projects', getStore('projects', []).map((p) => (p.id === project.id ? { ...p, name: named.slice(0, 120) } : p)));
@@ -77,7 +75,19 @@ export default function Welcome() {
     } finally { setBusy(false); }
   };
 
-  const onFile = (file) => { if (file) read(file.name, () => readManuscriptFile(file)); };
+  /** Enhance: the project stays on the enhance pathway. Publish: it moves to the publish pathway, keeping the paper. */
+  const go = (choice) => {
+    const p = result.project;
+    let stage = 'research';
+    if (choice === 'publish') {
+      const start = suggestedStart('publish', result.analysis, false);
+      updateProject(p.id, { pathway: 'publish', guide: { ...EMPTY_GUIDE, start } });
+      stage = routeFor(pathwayById('publish'), start)[0]?.stage || 'publish';
+    }
+    navigate(`/project/${p.id}?stage=${stage}`, { replace: true });
+  };
+
+  const onFile = (file) => { if (file) read(file.name, () => readManuscript(file)); };
   const score = result ? paperScore(result.analysis) : null;
   const fix = result ? firstFix(result.analysis.gaps || []) : null;
   const a = result?.analysis;
@@ -99,7 +109,7 @@ export default function Welcome() {
 
       <main className="mx-auto max-w-xl space-y-5 px-4 pt-6" aria-live="polite">
         <ol className="flex items-center justify-center gap-2 text-[12px] font-semibold" aria-label={L('Three steps', 'ثلاث خطوات')}>
-          {[L('Upload', 'ارفع'), L('Your score', 'درجتك'), L('Your next step', 'خطوتك التالية')].map((t, i) => {
+          {[L('Upload', 'ارفع'), L('Your score', 'درجتك'), L('Your choice', 'اختيارك')].map((t, i) => {
             const at = result ? 2 : busy ? 1 : 0;
             return (
               <li key={t} className="flex items-center gap-2">
@@ -168,16 +178,26 @@ export default function Welcome() {
               </p>
             </section>
 
-            <section className="rounded-[20px] border-2 border-brand-700/40 bg-card p-4 shadow-card">
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-brand-800">{L('Your one next step', 'خطوتك التالية')}</p>
-              <p className="mt-1 text-[17px] font-semibold leading-7">
-                {fix ? L(fix.en, fix.ar || fix.en) : L('Check your references against the published record.', 'افحص مراجعك مقابل السجل المنشور.')}
-              </p>
-              <button type="button" onClick={() => navigate(`/project/${result.project.id}?open=${fix?.panel || 'references'}`, { replace: true })}
-                className="btn-primary mt-3 flex min-h-[54px] w-full items-center justify-center gap-2 text-[16px]">
-                {L('Start with this', 'ابدأ بهذا')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />
+            <section className="space-y-3 rounded-[20px] border-2 border-brand-700/40 bg-card p-4 shadow-card">
+              <p className="text-[17px] font-semibold leading-7">{L('What would you like to do with it?', 'ماذا تريد أن تفعل بها؟')}</p>
+              {fix && <p className="muted -mt-1 text-[13px] leading-5">{L(`The first thing to fix: ${fix.en}`, `أول ما يجب إصلاحه: ${fix.ar || fix.en}`)}</p>}
+              <button type="button" onClick={() => go('enhance')} className="btn-primary flex min-h-[64px] w-full items-center gap-3 px-4 text-start">
+                <Sparkles size={22} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-semibold leading-6">{L('Enhance my paper', 'حسّن ورقتي')}</span>
+                  <span className="block text-[13px] font-normal leading-5 opacity-90">{L('Chapter by chapter: language, citations, results and originality', 'فصلًا فصلًا: اللغة والاستشهادات والنتائج والأصالة')}</span>
+                </span>
+                <ArrowRight size={18} className="flip-rtl shrink-0" aria-hidden="true" />
               </button>
-              <p className="muted mt-2 text-center text-[12px] leading-5">{L('Your references are being checked in the background meanwhile.', 'في الأثناء تُفحص مراجعك في الخلفية.')}</p>
+              <button type="button" onClick={() => go('publish')} className="btn-soft flex min-h-[64px] w-full items-center gap-3 px-4 text-start">
+                <Send size={22} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-semibold leading-6">{L('Prepare it for publishing', 'جهّزها للنشر')}</span>
+                  <span className="muted block text-[13px] font-normal leading-5">{L('The manuscript, the right journal, its guide for authors, and submission', 'المخطوطة، والمجلة المناسبة، ودليل المؤلفين، والإرسال')}</span>
+                </span>
+                <ArrowRight size={18} className="flip-rtl shrink-0" aria-hidden="true" />
+              </button>
+              <p className="muted text-center text-[12px] leading-5">{L('Your research is being analysed in the background meanwhile. You can switch later.', 'في الأثناء يُحلَّل بحثك في الخلفية. يمكنك التبديل لاحقًا.')}</p>
             </section>
           </>
         )}

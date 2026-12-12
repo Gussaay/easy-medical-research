@@ -11,6 +11,7 @@ export function createProject(name, pathway, guide = EMPTY_GUIDE) {
   const project = { id: uid(), name: name.trim() || 'Untitled project', pathway, createdAt: Date.now(), updated: Date.now(), guide };
   setStore('projects', [project, ...getStore('projects', [])]);
   setActiveProject(project.id);
+  import('./analytics.js').then((a) => a.track('project_created', { pathway })).catch(() => {});
   return project;
 }
 

@@ -27,7 +27,7 @@ export function projectDigest({ project, review = null, refJob = null, step = nu
   const checked = refs.filter((_, i) => checks[i]?.state).length;
   const bad = refs.filter((_, i) => checks[i]?.state && checks[i].state !== 'verified' && checks[i].state !== 'could-not-check').length;
   if (refs.length && checked < refs.length) {
-    const running = refJob && refJob.state !== 'done' && refJob.total;
+    const running = refJob && refJob.state !== 'done' && refJob.state !== 'limit' && refJob.total;
     out.push(running
       ? { id: 'refs-running', panel: 'references', tone: 'info', en: `Your references are being checked: ${refJob.done} of ${refJob.total} so far.`, ar: `تُفحص مراجعك الآن: ${refJob.done} من ${refJob.total} حتى الآن.` }
       : { id: 'refs-check', panel: 'references', tone: 'warn', en: `Check your ${refs.length} references against the published record.`, ar: `افحص مراجعك الـ${refs.length} مقابل السجل المنشور.` });
