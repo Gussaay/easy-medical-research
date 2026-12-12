@@ -173,6 +173,12 @@ export default function Project() {
     if (nextStep) trackStep('step_reached', { ...where, step: nextStep.id, index: route.indexOf(nextStep) });
     else track('route_finished', { pathway: path.id, start: state.start, steps: route.length });
   };
+  const choose = (startId) => {
+    save({ start: startId, index: 0, log: [], help: [] });
+    const first = routeFor(path, startId);
+    track('route_chosen', { pathway: path.id, start: startId, steps: first.length });
+    if (first[0]) trackStep('step_reached', { pathway: path.id, start: startId, step: first[0].id, index: 0, total: first.length });
+  };
   const restart = () => { save({ ...EMPTY_GUIDE }); setParams({}); track('route_restarted', { pathway: path.id, start: state.start || '' }); };
   const open = (to) => {
     setActiveProject(id);
