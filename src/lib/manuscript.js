@@ -3,6 +3,7 @@
 // "upload your research". Everything here runs on the device; only the
 // optional citation check (Crossref) and the optional AI review go online.
 // Pure parts are tested in manuscript.test.js.
+import { figureMarker, readDocxFigures } from './figures.js';
 import { claimsToCite, readinessScan } from './readiness.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
@@ -11,6 +12,20 @@ import { makeRow } from './tables.js';
 // ---------------------------------------------------------------- reading files
 
 /** Text from a PDF, Word (.docx) or plain-text file. */
+/** The paper's text, and its pictures and charts when it is a Word file: { text, figures }. */
+export async function readManuscript(file) {
+  const name = (file.name || '').toLowerCase();
+  if (!name.endsWith('.docx')) return { text: await readManuscriptFile(file), figures: {} };
+  const { unzipSync } = await import('fflate');
+  let files;
+  try { files = unzipSync(new Uint8Array(await file.arrayBuffer())); } catch { throw new Error('This file is not a Word document.'); }
+  const xml = files['word/document.xml'] ? new TextDecoder().decode(files['word/document.xml']) : '';
+  if (!xml) throw new Error('This Word file has no readable text.');
+  const refs = [];
+  const text = docxXmlToText(xml, refs);
+  return { text, figures: refs.length ? readDocxFigures(files, refs) : {} };
+}
+
 export async function readManuscriptFile(file) {
   const name = (file.name || '').toLowerCase();
   if (name.endsWith('.pdf') || file.type === 'application/pdf') return readPdf(file);
@@ -50,7 +65,11 @@ export async function docxText(bytes) {
   return docxXmlToText(xml);
 }
 
-export function docxXmlToText(xml) {
+/**
+ * refs, when given, collects the pictures and charts in order (their rIds);
+ * each one becomes a line [[figure:N]] where it stood.
+ */
+export function docxXmlToText(xml, refs = null) {
   const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
   // Walk the body in order. Paragraphs outside tables become lines; a table
   // row becomes one line, "| cell | cell |", so the table is not broken up.
@@ -59,9 +78,19 @@ export function docxXmlToText(xml) {
   let para = '';
   let cell = [];
   let row = [];
-  const TOKEN = /<(\/?)w:(tbl|tr|tc|p)\b[^>]*?(\/?)>|<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>/g;
-  for (const m of String(xml).matchAll(TOKEN)) {
-    const [whole, close, tag, self, text] = m;
+  const TOKEN = /<(\/?)w:(tbl|tr|tc|p)\b[^>]*?(\/?)>|<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>|<(?:a:blip\b[^>]*?r:embed|c:chart\b[^>]*?r:id|v:imagedata\b[^>]*?r:id)="([^"]+)"/g;
+  // Word keeps an older copy of each drawing for old readers; it is the same figure.
+  const body = refs ? String(xml).replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '') : String(xml);
+  for (const m of body.matchAll(TOKEN)) {
+    const [whole, close, tag, self, text, rid] = m;
+    if (rid !== undefined) {
+      if (!refs || depth) continue;
+      if (para.trim()) out.push(para.trim());
+      para = '';
+      refs.push(rid);
+      out.push(figureMarker(refs.length));
+      continue;
+    }
     if (text !== undefined) { para += decode(text); continue; }
     if (whole.startsWith('<w:tab')) { para += '\t'; continue; }
     if (whole.startsWith('<w:br')) { para += depth ? ' ' : '\n'; continue; }

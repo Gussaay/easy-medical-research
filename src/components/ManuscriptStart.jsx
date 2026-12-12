@@ -20,7 +20,7 @@ import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/t
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
 import { captureReferences, PAPER_TAG, refDetails, refSuggestion, verifiedNote } from '../lib/refs.js';
-import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscriptFile, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
+import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscript, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
 import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -31,6 +31,9 @@ import { useAnalysis } from '../lib/analysisrunner.js';
 import { chapterReady, keepCheck } from '../lib/enhance.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import WritingCheck from './WritingCheck.jsx';
+import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
+import { allIds } from '../lib/outline.js';
+import { isTableRow } from '../lib/tables.js';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -55,11 +58,12 @@ export function needsUpload(project) {
  * picks where the route starts, and starts the full review in the background.
  * Returns the analysis. Throws when the text is too short to review.
  */
-export function takeManuscript(project, name, text, L) {
+export function takeManuscript(project, name, text, L, figures = {}) {
   const clean = String(text || '').trim();
   if (clean.split(/\s+/).length < 80) throw new Error(L('That is too short to review. Upload the whole document.', 'النص قصير جدًا للمراجعة. ارفع المستند كاملًا.'));
   const analysis = analyseManuscript(clean, { name });
   setStore(textKey(project.id), clean.slice(0, 400000));
+  setStore(figuresKey(project.id), figures || {});
   dropDoc(project.id);
   const start = suggestedStart(project.pathway, analysis, Boolean(project.dataId));
   updateProject(project.id, {
@@ -81,12 +85,12 @@ export function ManuscriptUpload({ project, L, onOpen }) {
   const [pasted, setPasted] = useState('');
   const publish = project.pathway === 'publish';
 
-  const take = (name, text) => takeManuscript(project, name, text, L);
+  const take = (name, text, figures = {}) => takeManuscript(project, name, text, L, figures);
 
   const onFile = async (file) => {
     if (!file) return;
     setBusy(true); setError('');
-    try { await take(file.name, await readManuscriptFile(file)); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+    try { const got = await readManuscript(file); await take(file.name, got.text, got.figures); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
   const onPaste = async () => {
     setBusy(true); setError('');
@@ -578,8 +582,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const newVersion = async (file) => {
     if (!file) return;
     try {
-      const text = await readManuscriptFile(file);
+      const { text, figures } = await readManuscript(file);
       setStore(textKey(project.id), text.slice(0, 400000));
+      setStore(figuresKey(project.id), figures || {});
       dropDoc(project.id);
       updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text, { name: file.name }), checks: null, ai: '' } });
       ensureDoc(project.id, file.name);
@@ -645,7 +650,13 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   );
 
   // What each chapter of the paper holds besides its review: the app's own checks and tools for that part.
-  const chapterMain = (node) => {
+  const chapterMain = (node) => (
+    <>
+      <ChapterVisuals node={node} doc={doc} projectId={project.id} L={L} onShow={showDoc} />
+      {chapterOwn(node)}
+    </>
+  );
+  const chapterOwn = (node) => {
     const kind = node.kind || '';
     if (kind === 'references') {
       return (
@@ -1016,6 +1027,50 @@ export function StepFromPaper({ project, stepId, L }) {
       <ul className="mt-1 space-y-1">
         {lines.slice(0, 4).map((line) => <li key={line} className="text-[14px] leading-5">{line}</li>)}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * The figures and tables of a chapter, small, each opening the editor at its
+ * place, where it can be edited by hand or with the AI. The review reads them
+ * with the chapter's text, so a number in a chart is checked against the text.
+ */
+function ChapterVisuals({ node, doc, projectId, L, onShow }) {
+  const [figs] = useStore(figuresKey(projectId), {});
+  if (!doc) return null;
+  const ids = new Set(allIds(node));
+  const paras = doc.paras.filter((p) => ids.has(p.id));
+  const now = (p) => (p.t === undefined ? p.o : p.t);
+  const items = [];
+  let inTable = false;
+  for (const p of paras) {
+    const t = now(p);
+    if (isFigure(t)) { items.push({ kind: 'figure', id: p.id, n: figureNumber(t) }); inTable = false; continue; }
+    if (isTableRow(t)) { if (!inTable) items.push({ kind: 'table', id: p.id, n: items.filter((x) => x.kind === 'table').length + 1 }); inTable = true; continue; }
+    inTable = false;
+  }
+  if (!items.length) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-[14px] font-semibold">{L('Figures and tables', 'الأشكال والجداول')}</p>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {items.map((it) => {
+          const f = it.kind === 'figure' ? (figs || {})[it.n] : null;
+          return (
+            <button key={it.id} type="button" onClick={() => onShow(it.id)} className="w-[132px] shrink-0 overflow-hidden rounded-[12px] border border-line bg-white text-start">
+              <span className="grid h-[84px] place-items-center overflow-hidden bg-white">
+                {f?.kind === 'chart' ? <span className="block w-full [&>svg]:h-auto [&>svg]:w-full" aria-hidden="true" dangerouslySetInnerHTML={{ __html: chartSvg(f, { width: 320, height: 200 }) }} />
+                  : f?.kind === 'image' && f.src && showable(f.mime) ? <img src={f.src} alt="" className="max-h-[84px] max-w-full object-contain" />
+                    : <span className="text-[12px] text-slate-500">{it.kind === 'table' ? L('Table', 'جدول') : L('Figure', 'شكل')}</span>}
+              </span>
+              <span className="block border-t border-line px-2 py-1 text-[12px] font-semibold text-[#1b1b1b]">
+                {it.kind === 'table' ? L(`Table ${it.n} · edit`, `جدول ${it.n} · عدّل`) : L(`Figure ${it.n} · edit`, `الشكل ${it.n} · عدّل`)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

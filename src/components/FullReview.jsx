@@ -16,6 +16,7 @@ import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
 import { usePanelOpen } from '../lib/panels.js';
+import { docFile } from '../lib/figurefiles.js';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 const plain = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
@@ -520,7 +521,7 @@ export function FinalDocument({ project, L, onShow }) {
   const units = entry?.review?.units || [];
   const left = units.filter((u) => ['waiting', 'working', 'failed'].includes(u.state)).length;
   const history = entry?.history || [];
-  const file = (clean) => [docBlob(doc, { clean, title: name }), `${name} ${clean ? 'enhanced' : 'enhanced, tracked changes'}.docx`];
+  const file = async (clean) => [await docFile(project.id, doc, { clean, title: name }), `${name} ${clean ? 'enhanced' : 'enhanced, tracked changes'}.docx`];
   const run = async (fn) => {
     setMsg(''); setError('');
     try { const out = await fn(); if (out) setMsg(String(out)); } catch (e) { if (e?.name !== 'AbortError') setError(e.message || String(e)); }
@@ -538,13 +539,13 @@ export function FinalDocument({ project, L, onShow }) {
         </div>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <button type="button" onClick={() => run(() => saveToDevice(...file(false)))} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold">
+        <button type="button" onClick={() => run(async () => saveToDevice(...(await file(false))))} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold">
           <Download size={17} aria-hidden="true" /> {L('Word, with tracked changes', 'Word بالتعديلات المتتبَّعة')}
         </button>
-        <button type="button" onClick={() => run(() => saveToDevice(...file(true)))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px] font-semibold">
+        <button type="button" onClick={() => run(async () => saveToDevice(...(await file(true))))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px] font-semibold">
           <Download size={17} aria-hidden="true" /> {L('Clean copy, every change in', 'نسخة نظيفة بكل التعديلات')}
         </button>
-        <button type="button" onClick={() => run(() => shareFile(...file(false), name))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
+        <button type="button" onClick={() => run(async () => shareFile(...(await file(false)), name))} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">
           <Share2 size={17} aria-hidden="true" /> {L('Share', 'شارك')}
         </button>
         <button type="button" onClick={() => onShow('')} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-2 px-4 text-[14px]">

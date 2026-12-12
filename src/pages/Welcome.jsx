@@ -5,7 +5,7 @@ import Logo from '../components/Logo.jsx';
 import { ErrorNote } from '../components/ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { EMPTY_GUIDE, createProject, deleteProject, updateProject } from '../lib/projects.js';
-import { readManuscriptFile, suggestedStart } from '../lib/manuscript.js';
+import { readManuscript, suggestedStart } from '../lib/manuscript.js';
 import { pathwayById, routeFor } from '../lib/pathways.js';
 import { firstFix, paperScore } from '../lib/nudge.js';
 import { takeManuscript } from '../components/ManuscriptStart.jsx';
@@ -58,10 +58,11 @@ export default function Welcome() {
     setBusy(true); setError('');
     let project = null;
     try {
-      const text = await getText();
+      const got = await getText();
+      const text = typeof got === 'string' ? got : got.text;
       const title = String(name || '').replace(/\.(pdf|docx|txt|md)$/i, '').trim();
       project = createProject(title || L('My paper', 'ورقتي'), 'enhance');
-      const analysis = takeManuscript(project, name, text, L);
+      const analysis = takeManuscript(project, name, text, L, typeof got === 'string' ? {} : got.figures);
       const named = analysis.facts?.title;
       if (named && named.length > 8) {
         setStore('projects', getStore('projects', []).map((p) => (p.id === project.id ? { ...p, name: named.slice(0, 120) } : p)));
@@ -86,7 +87,7 @@ export default function Welcome() {
     navigate(`/project/${p.id}?stage=${stage}`, { replace: true });
   };
 
-  const onFile = (file) => { if (file) read(file.name, () => readManuscriptFile(file)); };
+  const onFile = (file) => { if (file) read(file.name, () => readManuscript(file)); };
   const score = result ? paperScore(result.analysis) : null;
   const fix = result ? firstFix(result.analysis.gaps || []) : null;
   const a = result?.analysis;

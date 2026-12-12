@@ -5,6 +5,7 @@
 import { getStore, setStore, useStore, uid } from './store.js';
 import { changed, docChanges, docText, isHeading, newDoc, paraDiff, wordDiff } from './tracked.js';
 import { isTableRow, rowCells } from './tables.js';
+import { figureNumber, isFigure } from './figures.js';
 import { MAX_DRAFTS, fingerprint, logEntry, pruneLog } from './writingHistory.js';
 import { outline, topOf } from './outline.js';
 import { trackedDocx } from './docx.js';
@@ -273,6 +274,11 @@ export function docParts(doc, { clean = false } = {}) {
     .filter((p) => (clean ? (p.t ?? p.o) !== '' : true))
     .map((p) => {
       const now = p.t ?? p.o;
+      // A figure keeps its place; the Word file draws it there.
+      if (isFigure(now || p.o)) {
+        if (clean && !now) return null;
+        return { figure: figureNumber(now || p.o), inserted: !clean && p.o === '' && changed(p), deleted: !clean && now === '' && changed(p) };
+      }
       const part = clean
         ? { ops: [['=', now]], heading: isHeading(now) }
         : { ops: paraDiff(p), heading: isHeading(now || p.o), by: changed(p) ? p.by : '', inserted: p.o === '' && changed(p), deleted: p.t === '' && changed(p) };
@@ -286,12 +292,13 @@ export function docParts(doc, { clean = false } = {}) {
             : before.length === after.length ? after.map((c, i) => wordDiff(before[i], c))
               : [paraDiff(p), ...after.slice(1).map(() => [])];
       return { ...part, heading: false, cells };
-    });
+    })
+    .filter(Boolean);
 }
 
 /** The document as a Word file: with its tracked changes, or clean with every change in. */
-export function docBlob(doc, { clean = false, title = 'Document' } = {}) {
-  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Research Assistant' });
+export function docBlob(doc, { clean = false, title = 'Document', figures = null } = {}) {
+  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Research Assistant', figures });
 }
 
 /** The paper's text as it reads now: the edited copy if there is one, else the upload. */
