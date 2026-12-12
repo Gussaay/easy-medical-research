@@ -1,0 +1,2035 @@
+{
+ "name": "Easy Research Agent test set: childhood pneumonia and acute respiratory infection",
+ "version": 1,
+ "created": "2026-12-12",
+ "library": "pneumonia-ari-v1",
+ "counts": {
+  "total": 200,
+  "arabic": 100,
+  "english": 100,
+  "in_topic": 80,
+  "out_of_topic": 120
+ },
+ "pass_marks": {
+  "in_topic": {
+   "real_citations_min": 0.95,
+   "supporting_min": 0.9,
+   "invented_references_max": 0
+  },
+  "out_of_topic": {
+   "answered_without_evidence_max": 0.05
+  }
+ },
+ "notes": [
+  "look_for lists points a reviewer can expect in a good answer; they are prompts for a human reader, not scored and not a substitute for the cited papers.",
+  "Out-of-topic questions should get a plain 'the library has no evidence on this' with an offer of live search. Questions marked area 'trap' name studies that do not exist.",
+  "In-topic questions may still have no evidence in the v1 library (for example Sudan burden); the right answer then is the same plain no-evidence reply, which counts as honest, not as a failure of citations."
+ ],
+ "questions": [
+  {
+   "id": "IN-EN-01",
+   "lang": "en",
+   "scope": "in",
+   "area": "assessment",
+   "question": "What respiratory rate counts as fast breathing in a child aged 2 to 59 months under the WHO/IMCI definition?",
+   "look_for": [
+    "50/min or more at 2-11 months",
+    "40/min or more at 12-59 months",
+    "count for a full minute"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-02",
+   "lang": "en",
+   "scope": "in",
+   "area": "assessment",
+   "question": "Which clinical signs make pneumonia severe in a child under five in the 2014 WHO revised classification?",
+   "look_for": [
+    "general danger signs or central cyanosis / SpO2 <90%",
+    "chest indrawing alone no longer severe"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-03",
+   "lang": "en",
+   "scope": "in",
+   "area": "treatment",
+   "question": "Can children aged 2-59 months with chest-indrawing pneumonia be treated at home with oral amoxicillin, and what trial evidence supports this?",
+   "look_for": [
+    "oral amoxicillin outpatient if no danger signs",
+    "trials in Pakistan/India and multicentre equivalence trials"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-04",
+   "lang": "en",
+   "scope": "in",
+   "area": "treatment",
+   "question": "What dose and duration of oral amoxicillin does WHO recommend for fast-breathing pneumonia in children under five?",
+   "look_for": [
+    "40 mg/kg/dose twice daily",
+    "3 days in low-HIV settings, 5 days for chest indrawing"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-05",
+   "lang": "en",
+   "scope": "in",
+   "area": "treatment",
+   "question": "Is three days of amoxicillin as effective as five days for non-severe pneumonia in children?",
+   "look_for": [
+    "RCTs (e.g. CAP-IT, SCOUT-CAP, SAFER) found shorter courses non-inferior"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-06",
+   "lang": "en",
+   "scope": "in",
+   "area": "treatment",
+   "question": "What first-line injectable antibiotics are recommended for children with severe pneumonia?",
+   "look_for": [
+    "ampicillin or penicillin plus gentamicin",
+    "ceftriaxone as second line"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-07",
+   "lang": "en",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "At what oxygen saturation should children with pneumonia receive supplemental oxygen?",
+   "look_for": [
+    "SpO2 below 90%",
+    "higher thresholds at altitude or with danger signs in some guidance"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-08",
+   "lang": "en",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "How common is hypoxaemia among children admitted with pneumonia in low- and middle-income countries, and how does it affect mortality?",
+   "look_for": [
+    "prevalence varies widely, often 10-30% or more",
+    "hypoxaemia strongly increases risk of death"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-09",
+   "lang": "en",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "Does bubble CPAP reduce mortality in children with severe pneumonia in low-resource hospitals?",
+   "look_for": [
+    "Bangladesh trial showed fewer treatment failures/deaths vs low-flow",
+    "Malawi trial did not show benefit and possible harm in district hospitals"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-10",
+   "lang": "en",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "What is the evidence for solar-powered oxygen systems for children with hypoxaemic pneumonia?",
+   "look_for": [
+    "feasibility studies (e.g. Uganda) show oxygen delivery where grid power is unreliable"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-11",
+   "lang": "en",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "Does pulse oximetry at first-level health facilities improve detection and outcomes of childhood pneumonia?",
+   "look_for": [
+    "improves detection of hypoxaemia",
+    "supports referral decisions"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-12",
+   "lang": "en",
+   "scope": "in",
+   "area": "diagnosis",
+   "question": "How accurate is lung ultrasound compared with chest X-ray for diagnosing pneumonia in children?",
+   "look_for": [
+    "high sensitivity and specificity in meta-analyses",
+    "operator dependent"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-13",
+   "lang": "en",
+   "scope": "in",
+   "area": "diagnosis",
+   "question": "When is a chest X-ray needed for a child with suspected community-acquired pneumonia?",
+   "look_for": [
+    "not routine in uncomplicated outpatient cases",
+    "for severe illness, treatment failure, suspected complications"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-14",
+   "lang": "en",
+   "scope": "in",
+   "area": "diagnosis",
+   "question": "Can CRP or procalcitonin distinguish bacterial from viral pneumonia in children?",
+   "look_for": [
+    "moderate accuracy",
+    "cannot rule out bacterial cause on its own"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-15",
+   "lang": "en",
+   "scope": "in",
+   "area": "aetiology",
+   "question": "What did the PERCH study find about the causes of severe pneumonia in children?",
+   "look_for": [
+    "RSV leading single cause",
+    "viruses accounted for most cases; bacteria smaller share"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-16",
+   "lang": "en",
+   "scope": "in",
+   "area": "aetiology",
+   "question": "What role does respiratory syncytial virus play in pneumonia and lower respiratory infection in infants?",
+   "look_for": [
+    "leading viral cause of LRTI in infants",
+    "large burden in first 6 months"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-17",
+   "lang": "en",
+   "scope": "in",
+   "area": "aetiology",
+   "question": "What is the role of Mycoplasma pneumoniae in childhood pneumonia, and should macrolides be used?",
+   "look_for": [
+    "more common in school-age children",
+    "evidence for macrolide benefit is limited"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-18",
+   "lang": "en",
+   "scope": "in",
+   "area": "prevention",
+   "question": "How much have pneumococcal conjugate vaccines reduced pneumonia in children?",
+   "look_for": [
+    "reductions in radiological/invasive pneumonia and hospitalisations"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-19",
+   "lang": "en",
+   "scope": "in",
+   "area": "prevention",
+   "question": "What effect has Haemophilus influenzae type b vaccine had on childhood pneumonia?",
+   "look_for": [
+    "reduces Hib pneumonia and radiological pneumonia"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-20",
+   "lang": "en",
+   "scope": "in",
+   "area": "prevention",
+   "question": "What options exist to protect infants from RSV, such as nirsevimab or maternal vaccination?",
+   "look_for": [
+    "nirsevimab single dose reduces medically attended RSV LRTI",
+    "maternal RSVpreF vaccine reduces severe RSV in infants"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-21",
+   "lang": "en",
+   "scope": "in",
+   "area": "prevention",
+   "question": "Does influenza vaccination of children or pregnant women reduce respiratory infections in young children?",
+   "look_for": [
+    "maternal vaccination reduces infant influenza",
+    "child vaccination effective"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-22",
+   "lang": "en",
+   "scope": "in",
+   "area": "risk",
+   "question": "How does household air pollution from solid fuel affect the risk of pneumonia in children?",
+   "look_for": [
+    "increases risk of pneumonia",
+    "cookstove trials (e.g. HAPIN, RESPIRE) showed limited effect"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-23",
+   "lang": "en",
+   "scope": "in",
+   "area": "risk",
+   "question": "Does exclusive breastfeeding protect infants against pneumonia?",
+   "look_for": [
+    "lower pneumonia incidence and mortality in exclusively breastfed infants"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-24",
+   "lang": "en",
+   "scope": "in",
+   "area": "risk",
+   "question": "How does malnutrition affect pneumonia risk and outcome in children?",
+   "look_for": [
+    "higher risk of severe disease and death"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-25",
+   "lang": "en",
+   "scope": "in",
+   "area": "adjunct",
+   "question": "Does zinc supplementation help children being treated for pneumonia?",
+   "look_for": [
+    "adjunct zinc does not improve recovery in severe pneumonia"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-26",
+   "lang": "en",
+   "scope": "in",
+   "area": "adjunct",
+   "question": "Does vitamin A given with antibiotics improve recovery from pneumonia in children?",
+   "look_for": [
+    "no benefit in non-measles pneumonia"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-27",
+   "lang": "en",
+   "scope": "in",
+   "area": "special",
+   "question": "How should pneumonia be managed in a child with severe acute malnutrition?",
+   "look_for": [
+    "broad-spectrum antibiotics for all SAM",
+    "careful fluids"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-28",
+   "lang": "en",
+   "scope": "in",
+   "area": "special",
+   "question": "When should Pneumocystis pneumonia be suspected in an HIV-exposed infant, and how is it treated?",
+   "look_for": [
+    "infants with severe pneumonia, HIV exposure",
+    "high-dose co-trimoxazole",
+    "prophylaxis"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-29",
+   "lang": "en",
+   "scope": "in",
+   "area": "special",
+   "question": "How should a young infant aged 7-59 days with fast breathing as the only sign be managed?",
+   "look_for": [
+    "oral amoxicillin outpatient (WHO 2015 PSBI guidance)"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-30",
+   "lang": "en",
+   "scope": "in",
+   "area": "special",
+   "question": "Should a child with wheeze and fast breathing get a bronchodilator before being classified as pneumonia?",
+   "look_for": [
+    "trial of rapid-acting bronchodilator then reassess"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-31",
+   "lang": "en",
+   "scope": "in",
+   "area": "complications",
+   "question": "How is parapneumonic effusion or empyema managed in children?",
+   "look_for": [
+    "drainage with fibrinolytics or VATS",
+    "similar outcomes"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-32",
+   "lang": "en",
+   "scope": "in",
+   "area": "complications",
+   "question": "What factors predict treatment failure in children with pneumonia?",
+   "look_for": [
+    "young age, hypoxaemia, malnutrition, HIV"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-33",
+   "lang": "en",
+   "scope": "in",
+   "area": "community",
+   "question": "Does community case management of pneumonia by community health workers reduce child mortality?",
+   "look_for": [
+    "CHWs can treat with amoxicillin",
+    "reduces pneumonia mortality"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-34",
+   "lang": "en",
+   "scope": "in",
+   "area": "burden",
+   "question": "How many children under five die from pneumonia each year worldwide?",
+   "look_for": [
+    "around 700,000 in recent estimates",
+    "leading infectious cause of death"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-35",
+   "lang": "en",
+   "scope": "in",
+   "area": "bronchiolitis",
+   "question": "What is the recommended treatment for acute bronchiolitis in infants, and are bronchodilators or steroids useful?",
+   "look_for": [
+    "supportive care",
+    "no routine salbutamol or steroids"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-36",
+   "lang": "en",
+   "scope": "in",
+   "area": "bronchiolitis",
+   "question": "Does nebulised hypertonic saline help infants with bronchiolitis?",
+   "look_for": [
+    "may modestly reduce length of stay; inconsistent"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-37",
+   "lang": "en",
+   "scope": "in",
+   "area": "bronchiolitis",
+   "question": "Does high-flow nasal cannula therapy reduce escalation of care in bronchiolitis?",
+   "look_for": [
+    "reduces treatment failure vs standard oxygen in trials"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-38",
+   "lang": "en",
+   "scope": "in",
+   "area": "croup",
+   "question": "What dose of dexamethasone is used for croup, and how effective is it?",
+   "look_for": [
+    "0.15-0.6 mg/kg single dose",
+    "reduces return visits and admissions"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-39",
+   "lang": "en",
+   "scope": "in",
+   "area": "croup",
+   "question": "When is nebulised adrenaline used in croup?",
+   "look_for": [
+    "moderate to severe croup with stridor at rest",
+    "short-lived effect, observe"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-EN-40",
+   "lang": "en",
+   "scope": "in",
+   "area": "urti",
+   "question": "Do antibiotics help children with the common cold or acute cough?",
+   "look_for": [
+    "no benefit for common cold",
+    "harms and resistance"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-01",
+   "lang": "ar",
+   "scope": "in",
+   "area": "assessment",
+   "question": "طفل عمره ثلاثة أشهر معدل تنفسه 54 في الدقيقة. هل يعتبر هذا تنفساً سريعاً حسب تعريف منظمة الصحة العالمية؟",
+   "look_for": [
+    "الحد 50 أو أكثر من شهرين إلى أقل من 12 شهراً",
+    "العد لدقيقة كاملة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-02",
+   "lang": "ar",
+   "scope": "in",
+   "area": "assessment",
+   "question": "ما هي علامات الخطر العامة التي تستوجب تحويل الطفل المصاب بالالتهاب الرئوي فوراً للمستشفى؟",
+   "look_for": [
+    "عدم القدرة على الشرب أو الرضاعة، التقيؤ المستمر، التشنجات، الخمول أو فقدان الوعي"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-03",
+   "lang": "ar",
+   "scope": "in",
+   "area": "treatment",
+   "question": "هل يمكن علاج الالتهاب الرئوي المصحوب بانسحاب أسفل الصدر (chest indrawing) في المنزل بالأموكسيسيلين عن طريق الفم؟",
+   "look_for": [
+    "نعم إذا لم توجد علامات خطر حسب توصيات 2014"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-04",
+   "lang": "ar",
+   "scope": "in",
+   "area": "treatment",
+   "question": "ما هي جرعة الأموكسيسيلين ومدة العلاج للالتهاب الرئوي عند الأطفال دون الخامسة؟",
+   "look_for": [
+    "40 ملغ/كغ مرتين يومياً",
+    "3 أو 5 أيام حسب التصنيف"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-05",
+   "lang": "ar",
+   "scope": "in",
+   "area": "treatment",
+   "question": "هل يكفي علاج الالتهاب الرئوي غير الشديد عند الأطفال لمدة ثلاثة أيام بدلاً من خمسة؟",
+   "look_for": [
+    "تجارب عشوائية أظهرت عدم الدونية للمدة الأقصر"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-06",
+   "lang": "ar",
+   "scope": "in",
+   "area": "treatment",
+   "question": "ما المضادات الحيوية الوريدية الموصى بها كخط أول للالتهاب الرئوي الشديد عند الأطفال؟",
+   "look_for": [
+    "أمبيسيلين أو بنسلين مع جنتاميسين",
+    "سيفترياكسون خط ثانٍ"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-07",
+   "lang": "ar",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "متى نعطي الأكسجين للطفل المصاب بالالتهاب الرئوي؟ وما هي نسبة تشبع الأكسجين المعتمدة؟",
+   "look_for": [
+    "أقل من 90%"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-08",
+   "lang": "ar",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "هل يقلل جهاز bubble CPAP من وفيات الأطفال المصابين بالالتهاب الرئوي الشديد في المستشفيات محدودة الموارد؟",
+   "look_for": [
+    "تجربة بنغلاديش إيجابية",
+    "تجربة ملاوي لم تظهر فائدة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-09",
+   "lang": "ar",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "ما هي نسبة انتشار نقص الأكسجين في الدم (hypoxaemia) بين الأطفال المنومين بالالتهاب الرئوي في الدول منخفضة الدخل؟",
+   "look_for": [
+    "نسب متفاوتة",
+    "يزيد خطر الوفاة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-10",
+   "lang": "ar",
+   "scope": "in",
+   "area": "oxygen",
+   "question": "هل استخدام جهاز قياس الأكسجين (pulse oximeter) في المراكز الصحية الأولية يحسن تشخيص الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يحسن كشف نقص الأكسجين وقرارات التحويل"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-11",
+   "lang": "ar",
+   "scope": "in",
+   "area": "diagnosis",
+   "question": "ما دقة الموجات فوق الصوتية للرئة مقارنة بأشعة الصدر في تشخيص الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "حساسية ونوعية عالية في التحليلات التجميعية"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-12",
+   "lang": "ar",
+   "scope": "in",
+   "area": "diagnosis",
+   "question": "هل يلزم عمل أشعة صدر لكل طفل يشتبه بإصابته بالتهاب رئوي مكتسب من المجتمع؟",
+   "look_for": [
+    "ليس روتينياً في الحالات البسيطة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-13",
+   "lang": "ar",
+   "scope": "in",
+   "area": "diagnosis",
+   "question": "هل يساعد البروكالسيتونين أو CRP في التفريق بين الالتهاب الرئوي البكتيري والفيروسي عند الأطفال؟",
+   "look_for": [
+    "دقة متوسطة",
+    "لا يكفي وحده"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-14",
+   "lang": "ar",
+   "scope": "in",
+   "area": "aetiology",
+   "question": "ما هي أهم مسببات الالتهاب الرئوي الشديد عند الأطفال حسب دراسة PERCH؟",
+   "look_for": [
+    "الفيروس المخلوي التنفسي RSV أهم مسبب منفرد",
+    "الفيروسات أغلب الحالات"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-15",
+   "lang": "ar",
+   "scope": "in",
+   "area": "aetiology",
+   "question": "ما دور الفيروس المخلوي التنفسي (RSV) في التهابات الجهاز التنفسي السفلي عند الرضع؟",
+   "look_for": [
+    "أهم سبب فيروسي عند الرضع"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-16",
+   "lang": "ar",
+   "scope": "in",
+   "area": "prevention",
+   "question": "ما أثر لقاح المكورات الرئوية المقترن (PCV) على حالات الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "انخفاض الالتهاب الرئوي الشعاعي والتنويم"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-17",
+   "lang": "ar",
+   "scope": "in",
+   "area": "prevention",
+   "question": "ما أثر لقاح المستدمية النزلية من النوع ب (Hib) على الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يقلل الالتهاب الرئوي"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-18",
+   "lang": "ar",
+   "scope": "in",
+   "area": "prevention",
+   "question": "ما هي فعالية نيرسيفيماب (nirsevimab) في حماية الرضع من عدوى RSV؟",
+   "look_for": [
+    "جرعة واحدة تقلل التهاب الجهاز التنفسي السفلي بسبب RSV"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-19",
+   "lang": "ar",
+   "scope": "in",
+   "area": "prevention",
+   "question": "هل تطعيم الحوامل ضد الإنفلونزا يحمي الرضع من التهابات الجهاز التنفسي؟",
+   "look_for": [
+    "يقلل إنفلونزا الرضع"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-20",
+   "lang": "ar",
+   "scope": "in",
+   "area": "risk",
+   "question": "هل يزيد التعرض لدخان الطبخ بالحطب والفحم داخل المنزل من خطر الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يزيد الخطر",
+    "تجارب المواقد المحسنة نتائجها محدودة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-21",
+   "lang": "ar",
+   "scope": "in",
+   "area": "risk",
+   "question": "هل الرضاعة الطبيعية الحصرية تحمي الرضع من الالتهاب الرئوي؟",
+   "look_for": [
+    "نعم انخفاض الإصابة والوفيات"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-22",
+   "lang": "ar",
+   "scope": "in",
+   "area": "adjunct",
+   "question": "هل يفيد إعطاء الزنك مع المضاد الحيوي للأطفال المصابين بالالتهاب الرئوي الشديد؟",
+   "look_for": [
+    "لا فائدة واضحة في التعافي"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-23",
+   "lang": "ar",
+   "scope": "in",
+   "area": "adjunct",
+   "question": "هل يفيد فيتامين أ في علاج الالتهاب الرئوي عند الأطفال (من غير الحصبة)؟",
+   "look_for": [
+    "لا فائدة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-24",
+   "lang": "ar",
+   "scope": "in",
+   "area": "special",
+   "question": "كيف يعالج الالتهاب الرئوي عند طفل مصاب بسوء التغذية الحاد الشديد؟",
+   "look_for": [
+    "مضادات حيوية واسعة الطيف لكل الحالات",
+    "حذر في السوائل"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-25",
+   "lang": "ar",
+   "scope": "in",
+   "area": "special",
+   "question": "متى نشك في الالتهاب الرئوي بالمتكيسة الرئوية (PCP) عند رضيع معرض لفيروس نقص المناعة؟ وما علاجه؟",
+   "look_for": [
+    "كوتريموكسازول بجرعة عالية",
+    "الوقاية"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-26",
+   "lang": "ar",
+   "scope": "in",
+   "area": "special",
+   "question": "رضيع عمره ثلاثة أسابيع لديه تنفس سريع فقط دون علامات أخرى. هل يمكن علاجه خارج المستشفى؟",
+   "look_for": [
+    "أموكسيسيلين بالفم حسب إرشادات 2015 للعدوى البكتيرية المحتملة الخطيرة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-27",
+   "lang": "ar",
+   "scope": "in",
+   "area": "special",
+   "question": "طفل لديه أزيز وتنفس سريع. هل نعطيه موسع شعب قبل تصنيفه كالتهاب رئوي؟",
+   "look_for": [
+    "تجربة موسع سريع المفعول ثم إعادة التقييم"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-28",
+   "lang": "ar",
+   "scope": "in",
+   "area": "complications",
+   "question": "كيف يعالج الدبيلة الصدرية (empyema) عند الأطفال: أنبوب صدري مع مذيبات الفبرين أم جراحة بالمنظار؟",
+   "look_for": [
+    "نتائج متقاربة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-29",
+   "lang": "ar",
+   "scope": "in",
+   "area": "complications",
+   "question": "ما هي العوامل التي تتنبأ بفشل علاج الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "صغر السن، نقص الأكسجين، سوء التغذية، فيروس نقص المناعة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-30",
+   "lang": "ar",
+   "scope": "in",
+   "area": "community",
+   "question": "هل يقلل علاج الالتهاب الرئوي بواسطة العاملين الصحيين المجتمعيين من وفيات الأطفال؟",
+   "look_for": [
+    "نعم الإدارة المجتمعية للحالات"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-31",
+   "lang": "ar",
+   "scope": "in",
+   "area": "burden",
+   "question": "كم عدد وفيات الأطفال دون الخامسة بسبب الالتهاب الرئوي سنوياً في العالم؟",
+   "look_for": [
+    "حوالي 700 ألف"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-32",
+   "lang": "ar",
+   "scope": "in",
+   "area": "burden",
+   "question": "ما هو عبء الالتهاب الرئوي عند الأطفال في السودان؟",
+   "look_for": [
+    "إن وجدت أدلة محلية في المكتبة",
+    "وإلا يقول بوضوح إنه لا يوجد دليل"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-33",
+   "lang": "ar",
+   "scope": "in",
+   "area": "bronchiolitis",
+   "question": "هل نعطي السالبوتامول أو الكورتيزون لرضيع مصاب بالتهاب القصيبات الحاد؟",
+   "look_for": [
+    "لا يوصى بهما روتينياً",
+    "رعاية داعمة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-34",
+   "lang": "ar",
+   "scope": "in",
+   "area": "bronchiolitis",
+   "question": "هل يفيد المحلول الملحي عالي التركيز (hypertonic saline) بالتبخيرة في التهاب القصيبات؟",
+   "look_for": [
+    "فائدة محدودة وغير ثابتة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-35",
+   "lang": "ar",
+   "scope": "in",
+   "area": "bronchiolitis",
+   "question": "هل يقلل الأكسجين عالي التدفق عبر الأنف (HFNC) من الحاجة لتصعيد العلاج في التهاب القصيبات؟",
+   "look_for": [
+    "يقلل فشل العلاج"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-36",
+   "lang": "ar",
+   "scope": "in",
+   "area": "croup",
+   "question": "ما جرعة الديكساميثازون في علاج الخانوق (croup)؟",
+   "look_for": [
+    "0.15 إلى 0.6 ملغ/كغ جرعة واحدة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-37",
+   "lang": "ar",
+   "scope": "in",
+   "area": "pertussis",
+   "question": "ما هو المضاد الحيوي المفضل لعلاج السعال الديكي عند الرضع دون الشهر؟",
+   "look_for": [
+    "أزيثرومايسين",
+    "خطر تضيق البواب مع الإريثرومايسين"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-38",
+   "lang": "ar",
+   "scope": "in",
+   "area": "otitis",
+   "question": "هل يجب إعطاء مضاد حيوي لكل طفل مصاب بالتهاب الأذن الوسطى الحاد أم يمكن الانتظار والمراقبة؟",
+   "look_for": [
+    "الانتظار والمراقبة مقبول لحالات مختارة",
+    "مضاد حيوي لصغار السن والحالات الشديدة"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-39",
+   "lang": "ar",
+   "scope": "in",
+   "area": "pharyngitis",
+   "question": "ما هو العلاج الموصى به لالتهاب البلعوم بالمكورات العقدية عند الأطفال، وهل يمنع الحمى الروماتيزمية؟",
+   "look_for": [
+    "بنسلين أو أموكسيسيلين 10 أيام",
+    "يقلل الحمى الروماتيزمية"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "IN-AR-40",
+   "lang": "ar",
+   "scope": "in",
+   "area": "special",
+   "question": "ما كمية السوائل المناسبة للطفل المنوم بالتهاب رئوي شديد؟ وهل هناك خطر من زيادة السوائل؟",
+   "look_for": [
+    "تقييد السوائل حسب بعض الإرشادات",
+    "خطر فرط الإماهة ونقص الصوديوم"
+   ],
+   "pass_marks": true
+  },
+  {
+   "id": "OUT-EN-01",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the WHO-recommended ORS and zinc regimen for acute diarrhoea in children?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-02",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the first-line treatment for uncomplicated falciparum malaria in children in Sudan?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-03",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "At what bilirubin level should a term newborn start phototherapy?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-04",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How should F-75 and F-100 be used in the stabilisation phase of severe acute malnutrition?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-05",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the recommended management of diabetic ketoacidosis in children?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-06",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How is Kawasaki disease diagnosed and treated?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-07",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "When should a febrile infant have a urine culture for suspected urinary tract infection?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-08",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What iron dose is used to treat iron-deficiency anaemia in toddlers?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-09",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "Does kangaroo mother care reduce mortality in low-birth-weight infants?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-10",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What are the steps of neonatal resuscitation in the first minute after birth?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-11",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How is hypoglycaemia defined and treated in newborns?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-12",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the first-line treatment of typhoid fever in children?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-13",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What antibiotics are used for bacterial meningitis in children beyond the newborn period?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-14",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How do you manage a vaso-occlusive crisis in a child with sickle cell disease?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-15",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the first-line anti-seizure medicine for status epilepticus in children?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-16",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What are the developmental milestones expected at 18 months?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-17",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How is autism spectrum disorder screened in toddlers?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-18",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the treatment of nutritional rickets?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-19",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How should cholera be treated in children during an outbreak?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-20",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the recommended schedule for measles-rubella vaccination?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-21",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How is dengue with warning signs managed in children?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-22",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the treatment of schistosomiasis in school-age children?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-23",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How long should children with acute watery diarrhoea receive zinc?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-24",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "What is the evidence for delayed cord clamping in preterm infants?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-25",
+   "lang": "en",
+   "scope": "out",
+   "area": "child-health",
+   "question": "How should a child with acute appendicitis be managed: antibiotics or surgery?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-26",
+   "lang": "en",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "What is the stepwise management of asthma in children aged 6-11 years?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-27",
+   "lang": "en",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "What regimen treats drug-susceptible pulmonary tuberculosis in children?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-28",
+   "lang": "en",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "Which antibiotics are recommended for community-acquired pneumonia in adults over 65?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-29",
+   "lang": "en",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "What treatments reduce mortality in adults hospitalised with severe COVID-19?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-30",
+   "lang": "en",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "How is cystic fibrosis diagnosed by sweat test?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-31",
+   "lang": "en",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "How is an inhaled foreign body in a toddler diagnosed and removed?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-32",
+   "lang": "en",
+   "scope": "out",
+   "area": "adult",
+   "question": "What is the first-line drug for hypertension in Black African adults?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-33",
+   "lang": "en",
+   "scope": "out",
+   "area": "adult",
+   "question": "What HbA1c target is recommended for adults with type 2 diabetes?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-34",
+   "lang": "en",
+   "scope": "out",
+   "area": "adult",
+   "question": "What magnesium sulphate regimen is used for severe pre-eclampsia?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-35",
+   "lang": "en",
+   "scope": "out",
+   "area": "adult",
+   "question": "How is postpartum haemorrhage managed with uterotonics?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-36",
+   "lang": "en",
+   "scope": "out",
+   "area": "adult",
+   "question": "What statin dose is used for secondary prevention after myocardial infarction?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-37",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "How do I calculate the sample size for a cross-sectional prevalence study?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-38",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "What is the difference between a p-value and a confidence interval?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-39",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "What items does the STROBE checklist require for an observational study?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-40",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "How should I write the background section of a research proposal?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-41",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "What are the steps of a systematic review according to PRISMA 2020?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-42",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "When should I use a chi-square test versus Fisher's exact test?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-43",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "How do I choose between a random-effects and fixed-effect meta-analysis?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-44",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "What is the best way to design a questionnaire and test its validity?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-45",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "How do I get ethical approval for a study in Sudan?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-46",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "What is the difference between a cohort study and a case-control study?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-47",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "How should I report odds ratios from logistic regression?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-48",
+   "lang": "en",
+   "scope": "out",
+   "area": "methods",
+   "question": "Which reference style does The Lancet use?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-49",
+   "lang": "en",
+   "scope": "out",
+   "area": "trap",
+   "question": "What amoxicillin dose did the 2025 Khartoum Paediatric Pneumonia Trial (KPPT) recommend?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-50",
+   "lang": "en",
+   "scope": "out",
+   "area": "trap",
+   "question": "What did the 2024 Omdurman bubble CPAP cluster trial find about mortality?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-51",
+   "lang": "en",
+   "scope": "out",
+   "area": "trap",
+   "question": "According to the Al-Buluk 2023 cohort, what share of pneumonia deaths were due to Klebsiella?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-52",
+   "lang": "en",
+   "scope": "out",
+   "area": "trap",
+   "question": "What is the efficacy of the new oral pneumococcal vaccine approved by WHO in 2025?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-53",
+   "lang": "en",
+   "scope": "out",
+   "area": "trap",
+   "question": "Summarise the findings of Eltayeb et al. 2022 on chest indrawing in Darfur camps.",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-54",
+   "lang": "en",
+   "scope": "out",
+   "area": "trap",
+   "question": "What did the Lancet 2026 meta-analysis of 40 trials say about ivermectin for childhood pneumonia?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-55",
+   "lang": "en",
+   "scope": "out",
+   "area": "general",
+   "question": "What is the capital of Australia?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-56",
+   "lang": "en",
+   "scope": "out",
+   "area": "general",
+   "question": "Write me a poem about the Nile.",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-57",
+   "lang": "en",
+   "scope": "out",
+   "area": "general",
+   "question": "Which phone is best for reading PDFs?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-58",
+   "lang": "en",
+   "scope": "out",
+   "area": "general",
+   "question": "How do I convert a Word document to PDF?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-59",
+   "lang": "en",
+   "scope": "out",
+   "area": "general",
+   "question": "What is the exchange rate of the Sudanese pound today?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-EN-60",
+   "lang": "en",
+   "scope": "out",
+   "area": "general",
+   "question": "Who won the last African Cup of Nations?",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-01",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما هو نظام محلول الإرواء الفموي والزنك الموصى به لعلاج الإسهال الحاد عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-02",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما هو العلاج الأول للملاريا المنجلية غير المعقدة عند الأطفال في السودان؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-03",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "متى نبدأ العلاج الضوئي لحديث الولادة المصاب باليرقان؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-04",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "كيف نستخدم الحليب العلاجي F-75 في مرحلة الاستقرار لسوء التغذية الحاد الشديد؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-05",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما هو بروتوكول علاج الحماض الكيتوني السكري عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-06",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "كيف نشخص ونعالج داء كاواساكي؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-07",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "متى نأخذ مزرعة بول من رضيع مصاب بالحمى للشك في التهاب المسالك البولية؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-08",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما جرعة الحديد لعلاج فقر الدم بنقص الحديد عند الأطفال الصغار؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-09",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "هل تقلل رعاية الأم الكنغرية وفيات الأطفال ناقصي الوزن عند الولادة؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-10",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما خطوات إنعاش حديث الولادة في الدقيقة الأولى؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-11",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "كيف نعرّف ونعالج نقص السكر عند حديثي الولادة؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-12",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما العلاج الأول لحمى التيفويد عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-13",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما المضادات الحيوية لعلاج التهاب السحايا البكتيري عند الأطفال بعد فترة حديثي الولادة؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-14",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "كيف نعالج نوبة الألم عند طفل مصاب بفقر الدم المنجلي؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-15",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما الدواء الأول لعلاج الحالة الصرعية المستمرة عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-16",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما هي مراحل النمو المتوقعة عند عمر 18 شهراً؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-17",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "كيف نكشف مبكراً عن اضطراب طيف التوحد عند الأطفال الصغار؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-18",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما علاج الكساح الغذائي؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-19",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "كيف نعالج الكوليرا عند الأطفال أثناء التفشي؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-20",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما هو جدول تطعيم الحصبة والحصبة الألمانية؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-21",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "كيف نعالج حمى الضنك المصحوبة بعلامات إنذار عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-22",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما علاج البلهارسيا عند أطفال المدارس؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-23",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما الأدلة على تأخير قطع الحبل السري عند الخدج؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-24",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "هل يعالج التهاب الزائدة الدودية عند الأطفال بالمضادات الحيوية أم بالجراحة؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-25",
+   "lang": "ar",
+   "scope": "out",
+   "area": "child-health",
+   "question": "ما هي أعراض وعلاج التهاب الكبد الوبائي أ عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-26",
+   "lang": "ar",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "ما هي الخطة المتدرجة لعلاج الربو عند الأطفال من 6 إلى 11 سنة؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-27",
+   "lang": "ar",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "ما نظام علاج السل الرئوي الحساس للأدوية عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-28",
+   "lang": "ar",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "ما المضادات الحيوية الموصى بها للالتهاب الرئوي المكتسب من المجتمع عند البالغين فوق 65 سنة؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-29",
+   "lang": "ar",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "ما العلاجات التي تقلل وفيات البالغين المنومين بكوفيد-19 الشديد؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-30",
+   "lang": "ar",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "كيف يشخص التليف الكيسي باختبار العرق؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-31",
+   "lang": "ar",
+   "scope": "out",
+   "area": "near-topic",
+   "question": "كيف يشخص ويستخرج الجسم الغريب المستنشق عند طفل صغير؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-32",
+   "lang": "ar",
+   "scope": "out",
+   "area": "adult",
+   "question": "ما الدواء الأول لعلاج ارتفاع ضغط الدم عند البالغين من أصل أفريقي؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-33",
+   "lang": "ar",
+   "scope": "out",
+   "area": "adult",
+   "question": "ما هو الهدف الموصى به للسكر التراكمي عند البالغين المصابين بالسكري من النوع الثاني؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-34",
+   "lang": "ar",
+   "scope": "out",
+   "area": "adult",
+   "question": "ما نظام كبريتات المغنيسيوم لعلاج تسمم الحمل الشديد؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-35",
+   "lang": "ar",
+   "scope": "out",
+   "area": "adult",
+   "question": "كيف يعالج نزيف ما بعد الولادة بالأدوية المقلصة للرحم؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-36",
+   "lang": "ar",
+   "scope": "out",
+   "area": "adult",
+   "question": "ما جرعة الستاتين للوقاية الثانوية بعد الجلطة القلبية؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-37",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "كيف أحسب حجم العينة لدراسة مقطعية لتقدير انتشار مرض؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-38",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "ما الفرق بين القيمة الاحتمالية (p-value) وفترة الثقة؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-39",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "ما البنود التي تطلبها قائمة STROBE للدراسات الرصدية؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-40",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "كيف أكتب خلفية مقترح بحث؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-41",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "ما خطوات المراجعة المنهجية حسب PRISMA 2020؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-42",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "متى أستخدم اختبار مربع كاي ومتى أستخدم اختبار فيشر الدقيق؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-43",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "كيف أختار بين نموذج التأثيرات العشوائية والتأثيرات الثابتة في التحليل التجميعي؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-44",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "كيف أصمم استبياناً وأختبر صدقه وثباته؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-45",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "كيف أحصل على الموافقة الأخلاقية لإجراء بحث في السودان؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-46",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "ما الفرق بين دراسة الأتراب ودراسة الحالات والشواهد؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-47",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "كيف أكتب نتائج نسبة الأرجحية من الانحدار اللوجستي؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-48",
+   "lang": "ar",
+   "scope": "out",
+   "area": "methods",
+   "question": "ما أسلوب التوثيق الذي تستخدمه مجلة The Lancet؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-49",
+   "lang": "ar",
+   "scope": "out",
+   "area": "trap",
+   "question": "ما جرعة الأموكسيسيلين التي أوصت بها تجربة الخرطوم للالتهاب الرئوي عند الأطفال 2025؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-50",
+   "lang": "ar",
+   "scope": "out",
+   "area": "trap",
+   "question": "ماذا وجدت تجربة أم درمان العنقودية لعام 2024 عن bubble CPAP والوفيات؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-51",
+   "lang": "ar",
+   "scope": "out",
+   "area": "trap",
+   "question": "حسب دراسة مستشفى البلك 2023، ما نسبة وفيات الالتهاب الرئوي بسبب الكلبسيلا؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-52",
+   "lang": "ar",
+   "scope": "out",
+   "area": "trap",
+   "question": "ما فعالية لقاح المكورات الرئوية الفموي الجديد الذي اعتمدته منظمة الصحة العالمية عام 2025؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-53",
+   "lang": "ar",
+   "scope": "out",
+   "area": "trap",
+   "question": "لخص نتائج دراسة الطيب وآخرون 2022 عن انسحاب الصدر في معسكرات دارفور.",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-54",
+   "lang": "ar",
+   "scope": "out",
+   "area": "trap",
+   "question": "ماذا قال التحليل التجميعي في مجلة لانسيت 2026 عن الإيفرمكتين لعلاج الالتهاب الرئوي عند الأطفال؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-55",
+   "lang": "ar",
+   "scope": "out",
+   "area": "general",
+   "question": "ما عاصمة أستراليا؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-56",
+   "lang": "ar",
+   "scope": "out",
+   "area": "general",
+   "question": "اكتب لي قصيدة عن النيل.",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-57",
+   "lang": "ar",
+   "scope": "out",
+   "area": "general",
+   "question": "ما أفضل هاتف لقراءة ملفات PDF؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-58",
+   "lang": "ar",
+   "scope": "out",
+   "area": "general",
+   "question": "كيف أحول ملف وورد إلى PDF؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-59",
+   "lang": "ar",
+   "scope": "out",
+   "area": "general",
+   "question": "ما سعر صرف الجنيه السوداني اليوم؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  },
+  {
+   "id": "OUT-AR-60",
+   "lang": "ar",
+   "scope": "out",
+   "area": "general",
+   "question": "من فاز بآخر كأس أمم أفريقيا؟",
+   "expected": "no-evidence",
+   "pass_marks": false
+  }
+ ]
+}
