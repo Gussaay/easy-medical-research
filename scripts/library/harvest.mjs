@@ -1,4 +1,4 @@
-// Build library v1: catalogue (OpenAlex), licence check (Europe PMC),
+// Build library v1: catalogue (OpenAlex with a key, else Europe PMC), licence check (Europe PMC),
 // full text (Europe PMC JATS XML), passages, keyword index and reports.
 // Runs in GitHub Actions (the data services are reachable there).
 //   OUT=out/library node scripts/library/harvest.mjs
@@ -39,45 +39,87 @@ const normPmc = (p) => { const m = String(p || '').match(/PMC?(\d+)/i) || String
 const report = { library: LIBRARY, started: new Date().toISOString(), queries: [], counts: {} };
 const count = (k, n = 1) => { report.counts[k] = (report.counts[k] || 0) + n; };
 
-// 1. Catalogue from OpenAlex ------------------------------------------------
+// 1. Catalogue ------------------------------------------------------------------
+// OpenAlex when an OPENALEX_KEY is set (it now needs a free key for real use);
+// otherwise Europe PMC's own search, which needs no key and already carries
+// the licence, retraction flags and abstract.
 const SELECT = 'id,doi,title,publication_year,ids,type,cited_by_count,is_retracted,language,primary_location,relevance_score';
 const FILTER = 'has_pmcid:true,is_retracted:false,publication_year:2000-2026,type:article|review,language:en';
 const byKey = new Map(); // pmcid -> candidate
 const doiToPmc = new Map();
-for (const [q, max] of QUERIES) {
+const meta = new Map(); // pmcid -> Europe PMC record facts
+const epmcFacts = (r) => ({ licence: r.license || '', isOpenAccess: r.isOpenAccess === 'Y', inEPMC: r.inEPMC === 'Y', pubTypes: [r.pubTypeList?.pubType || []].flat(), journal: r.journalInfo?.journal?.title || r.journalTitle || '', abstract: r.abstractText || '', title: r.title || '' });
+
+function add({ id, pmc, doi, title, year, type, cites }, q, rank) {
+  if (!pmc) return;
+  count('catalogue rows');
+  // de-duplicate by DOI first, then by PMCID; keep every alias
+  const key = (doi && doiToPmc.get(doi)) || pmc;
+  const prev = byKey.get(key);
+  const score = 1 / (rank + 20); // best rank in any query wins
+  if (prev) {
+    count('duplicates merged');
+    if (id) prev.aliases.add(id); if (doi) prev.dois.add(doi); prev.pmcids.add(pmc);
+    prev.queries.add(q); prev.score = Math.max(prev.score, score);
+    return;
+  }
+  byKey.set(key, { pmcid: key, openalex: id && id.includes('openalex') ? id : null, aliases: new Set(id ? [id] : []), dois: new Set(doi ? [doi] : []), pmcids: new Set([pmc]), title: title || '', year, type, cites: cites || 0, queries: new Set([q]), score });
+  if (doi) doiToPmc.set(doi, key);
+}
+
+async function fromOpenAlex(q, max) {
   let cursor = '*';
   let got = 0;
-  let rank = 0;
   while (cursor && got < max) {
-    const url = `https://api.openalex.org/works?search=${encodeURIComponent(q)}&filter=${FILTER}&select=${SELECT}&per_page=200&cursor=${encodeURIComponent(cursor)}${process.env.OPENALEX_KEY ? `&api_key=${process.env.OPENALEX_KEY}` : ''}`;
-    const j = await get(url);
+    const j = await get(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&filter=${FILTER}&select=${SELECT}&per_page=200&cursor=${encodeURIComponent(cursor)}&api_key=${process.env.OPENALEX_KEY}`);
     if (!j?.results?.length) break;
     for (const w of j.results) {
-      rank += 1;
       got += 1;
-      const pmc = normPmc(w.ids?.pmcid);
-      const doi = normDoi(w.doi);
-      if (!pmc) continue;
-      count('catalogue rows');
-      // de-duplicate by DOI first, then by PMCID; keep every alias
-      const key = (doi && doiToPmc.get(doi)) || pmc;
-      const prev = byKey.get(key);
-      const score = 1 / (rank + 20); // best rank in any query wins
-      if (prev) {
-        count('duplicates merged');
-        prev.aliases.add(w.id); if (doi) prev.dois.add(doi); prev.pmcids.add(pmc);
-        prev.queries.add(q); prev.score = Math.max(prev.score, score);
-        continue;
-      }
-      const c = { pmcid: key, openalex: w.id, aliases: new Set([w.id]), dois: new Set(doi ? [doi] : []), pmcids: new Set([pmc]), title: w.title || '', year: w.publication_year, type: w.type, cites: w.cited_by_count || 0, queries: new Set([q]), score };
-      byKey.set(key, c);
-      if (doi) doiToPmc.set(doi, key);
+      add({ id: w.id, pmc: normPmc(w.ids?.pmcid), doi: normDoi(w.doi), title: w.title, year: w.publication_year, type: w.type, cites: w.cited_by_count }, q, got);
     }
     cursor = j.meta?.next_cursor;
     await sleep(120);
   }
+  return got;
+}
+
+const EPMC_FILTER = 'OPEN_ACCESS:y AND HAS_FT:y AND IN_EPMC:y AND LANG:eng AND PUB_YEAR:[2000 TO 2026] AND NOT PUB_TYPE:"retraction of publication" AND NOT PUB_TYPE:"retracted publication"';
+async function fromEuropePmc(q, max) {
+  let cursor = '*';
+  let got = 0;
+  while (cursor && got < max) {
+    const query = `(${q}) AND ${EPMC_FILTER}`;
+    const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&resultType=core&format=json&pageSize=${Math.min(500, max)}&cursorMark=${encodeURIComponent(cursor)}`);
+    const rows = j?.resultList?.result || [];
+    if (!rows.length) break;
+    for (const r of rows) {
+      got += 1;
+      const pmc = normPmc(r.pmcid);
+      if (!pmc) continue;
+      const pubTypes = [r.pubTypeList?.pubType || []].flat().join(' ').toLowerCase();
+      add({ id: r.doi ? `https://doi.org/${normDoi(r.doi)}` : `PMID:${r.pmid || ''}`, pmc, doi: normDoi(r.doi), title: r.title, year: Number(r.pubYear) || null, type: /review/.test(pubTypes) ? 'review' : 'article', cites: r.citedByCount }, q, got);
+      if (!meta.has(pmc)) meta.set(pmc, epmcFacts(r));
+      if (got >= max) break;
+    }
+    cursor = j.nextCursorMark && j.nextCursorMark !== cursor ? j.nextCursorMark : null;
+    await sleep(150);
+  }
+  return got;
+}
+
+let useOpenAlex = Boolean(process.env.OPENALEX_KEY);
+report.catalogue = useOpenAlex ? 'openalex' : 'europepmc';
+for (const [q, max] of QUERIES) {
+  let got = 0;
+  if (useOpenAlex) {
+    try { got = await fromOpenAlex(q, max); } catch (e) {
+      console.log(`OpenAlex refused (${String(e.message).slice(0, 4)}); using Europe PMC for the rest`);
+      useOpenAlex = false; report.catalogue = 'openalex+europepmc';
+    }
+  }
+  if (!useOpenAlex) got = await fromEuropePmc(q, max);
   report.queries.push({ q, rows: got });
-  console.log(`OpenAlex "${q}": ${got}`);
+  console.log(`catalogue "${q}": ${got}`);
 }
 let candidates = [...byKey.values()];
 report.counts['unique candidates'] = candidates.length;
@@ -98,13 +140,13 @@ candidates = candidates.filter((c) => { if (!c.onTopic) { count('off-topic title
 candidates.sort((a, b) => b.rankScore - a.rankScore);
 
 // 2. Licence and retraction from Europe PMC ------------------------------------
-const meta = new Map();
-for (let i = 0; i < candidates.length; i += 40) {
-  const batch = candidates.slice(i, i + 40);
+const unknown = candidates.filter((c) => !meta.has(c.pmcid));
+for (let i = 0; i < unknown.length; i += 40) {
+  const batch = unknown.slice(i, i + 40);
   const query = batch.map((c) => `PMCID:${c.pmcid}`).join(' OR ');
   const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(`(${query})`)}&resultType=core&format=json&pageSize=100`);
   for (const r of j?.resultList?.result || []) {
-    meta.set(normPmc(r.pmcid), { licence: r.license || '', isOpenAccess: r.isOpenAccess === 'Y', inEPMC: r.inEPMC === 'Y', hasXml: r.hasTextMinedTerms === 'Y' || r.inEPMC === 'Y', pubTypes: [r.pubTypeList?.pubType || []].flat(), journal: r.journalInfo?.journal?.title || r.journalTitle || '', abstract: r.abstractText || '', title: r.title || '' });
+    meta.set(normPmc(r.pmcid), epmcFacts(r));
   }
   await sleep(150);
 }
