@@ -2,7 +2,7 @@
 // service account have? Prints permission names only. Changes nothing.
 // The owner gave the account these roles on 2026-12-13: Cloud Functions Admin,
 // Cloud Run Admin, Cloud Build Editor, Artifact Registry Administrator, Service
-// Account User, Secret Manager Admin, Service Usage Consumer, Firebase Extensions Viewer.
+// Account User, Secret Manager Admin, Service Usage Consumer, Firebase Extensions Viewer, then Service Usage Admin.
 import { call, PROJECT } from './gcp.mjs';
 
 const need = [
