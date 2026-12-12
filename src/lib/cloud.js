@@ -11,7 +11,7 @@
 //   config/permissions          the role × permission table (super users edit it)
 import { clearStore, getStore, onStoreChange, setStore } from './store.js';
 import { firebaseApp } from './firebase.js';
-import { KEY_FIELDS, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, syncPlan } from './syncmerge.js';
+import { KEY_FIELDS, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, sigOf, syncPlan } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
 
 // Everything a person would miss on their other device: projects, the paper's
@@ -274,7 +274,7 @@ async function readValue(key) {
 function pull(key, cloud) {
   if (stateOf(key).dirty) return false;
   if (cloud.value != null) setStore(key, cloud.value, { fromCloud: true });
-  setState(key, { base: cloud.at, ids: idsOf(cloud.value), dirty: false });
+  setState(key, { base: cloud.at, ids: idsOf(cloud.value), sig: sigOf(cloud.value), dirty: false });
   return true;
 }
 
@@ -291,7 +291,7 @@ function push(key) {
       const cloud = await readValue(key);
       const now = stateOf(key);
       // Done in one step with no waiting in between, so a change made right now is not lost.
-      setStore(key, mergeById(getStore(key, null), cloud.value, now.legacy ? null : now.ids), { fromCloud: true });
+      setStore(key, mergeById(getStore(key, null), cloud.value, now.legacy ? null : now.ids, now.legacy ? null : now.sig), { fromCloud: true });
     }
     const rev = revs[key] || 0;
     const value = getStore(key, null);
@@ -311,7 +311,7 @@ function push(key) {
       }
     }
     const changedSince = (revs[key] || 0) !== rev;
-    setState(key, { base: at, ids: idsOf(value), dirty: changedSince });
+    setState(key, { base: at, ids: idsOf(value), sig: sigOf(value), dirty: changedSince });
     if (changedSince) later(key, () => push(key));
   }));
 }
@@ -424,7 +424,8 @@ function comeBack() {
 
 /** Send what is waiting and fetch what changed; if the connection is not back yet, try again a little later. */
 function catchUp(attempt = 0) {
-  busy(async () => { await sendWaiting(); await syncAll(); })
+  // AI keys too: a key changed while offline was not sent then.
+  busy(async () => { await syncKeys(); await sendWaiting(); await syncAll(); })
     .then(() => status({ lastSync: Date.now(), error: '', offline: false }))
     .catch((e) => {
       failed(e);

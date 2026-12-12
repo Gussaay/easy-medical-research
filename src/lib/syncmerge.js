@@ -19,6 +19,21 @@ export function chunk(text, size = 300_000) {
 const stamp = (item) => Number(item?.updatedAt || item?.updated || item?.savedAt || item?.createdAt || 0)
   || Date.parse(item?.updatedAt || item?.createdAt || '') || 0;
 
+/** A short fingerprint of a value, to tell whether an item changed since both sides last agreed. */
+export function hashOf(value) {
+  const text = JSON.stringify(value ?? null);
+  let h = 5381;
+  for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+/** Fingerprints of a list's items by id, as both sides last agreed on them. */
+export function sigOf(value) {
+  return Array.isArray(value)
+    ? Object.fromEntries(value.filter((x) => x && x.id != null).map((x) => [String(x.id), hashOf(x)]))
+    : null;
+}
+
 /** The ids in a synced list, as strings (used to tell a delete from a new item). */
 export function idsOf(value) {
   return Array.isArray(value) ? value.filter((x) => x && x.id != null).map((x) => String(x.id)) : [];
@@ -29,10 +44,12 @@ export function idsOf(value) {
  * matched by id and the newer copy wins. With `baseIds` (the ids both sides
  * last agreed on) a delete on either side carries over: an item that was there
  * before but is now missing on one side was deleted, not added. Without it
- * (the first time a device links to the account) nothing is dropped.
+ * (the first time a device links to the account) nothing is dropped. With
+ * `baseSig` (each item's fingerprint at that moment) an item changed on only
+ * one side keeps that change even when neither copy carries an edit time.
  * A value that is not a list (a text, a settings object) keeps this device's copy.
  */
-export function mergeById(local = [], cloud = [], baseIds = null) {
+export function mergeById(local = [], cloud = [], baseIds = null, baseSig = null) {
   if (!Array.isArray(local) || !Array.isArray(cloud)) {
     if (local == null || local === '') return cloud;
     return Array.isArray(cloud) && !Array.isArray(local) ? cloud : local;
@@ -52,7 +69,14 @@ export function mergeById(local = [], cloud = [], baseIds = null) {
     const id = String(item.id);
     if (base && base.has(id) && !cloudIds.has(id)) continue; // deleted on the other device
     const had = out.get(id);
-    if (!had || stamp(item) >= stamp(had)) out.set(id, item);
+    if (!had) { out.set(id, item); continue; }
+    // Both sides have it. If only one side changed it since they last agreed, that side wins;
+    // otherwise the newer stamp does (this device on a tie).
+    const was = baseSig && baseSig[id];
+    const mineChanged = was ? hashOf(item) !== was : true;
+    const theirsChanged = was ? hashOf(had) !== was : true;
+    if (mineChanged && !theirsChanged) out.set(id, item);
+    else if (theirsChanged && !mineChanged) { /* keep theirs */ } else if (stamp(item) >= stamp(had)) out.set(id, item);
   }
   const order = [...local, ...cloud].map((x) => x && x.id != null && String(x.id)).filter(Boolean);
   return [...new Set(order)].map((id) => out.get(id)).filter(Boolean);

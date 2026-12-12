@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, syncPlan } from './syncmerge.js';
+import { chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, sigOf, syncPlan } from './syncmerge.js';
 import { assignableRoles, canManage, permissionsFor } from './permissions.js';
 
 test('chunks join back to the same text', () => {
@@ -48,6 +48,14 @@ test('phone and web both changed the projects list: both changes and both delete
   // Web deleted c while the phone did not touch it: it stays deleted.
   const merged2 = mergeById([{ id: 'a' }, { id: 'c' }], [{ id: 'a' }], ['a', 'c']);
   assert.deepEqual(merged2.map((x) => x.id), ['a']);
+});
+
+test('an item edited on only one side keeps that edit even with no edit time', () => {
+  const agreed = [{ id: 'p', title: 'Draft', createdAt: 1 }];
+  const stale = [{ id: 'p', title: 'Draft', createdAt: 1 }];
+  const newer = [{ id: 'p', title: 'Draft, edited on the web', createdAt: 1 }];
+  assert.equal(mergeById(stale, newer, ['p'], sigOf(agreed))[0].title, 'Draft, edited on the web');
+  assert.equal(mergeById(newer, stale, ['p'], sigOf(agreed))[0].title, 'Draft, edited on the web');
 });
 
 test('values that are not lists keep this device\'s copy, unless it is empty', () => {
