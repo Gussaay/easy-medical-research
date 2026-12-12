@@ -10,7 +10,7 @@ import { readArticle } from '../../agent-functions/core/jats.js';
 import { licenceCode, licencePolicy } from '../../agent-functions/core/licence.js';
 import { toPassages } from '../../agent-functions/core/passages.js';
 import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
-import { LIBRARY, QUERIES, TARGET_PAPERS, TOPIC_TARGETS, ON_TOPIC_BY, CHILD } from './topic.mjs';
+import { LIBRARY, QUERIES, TARGET_PAPERS, TOPIC_TARGETS, ON_TOPIC_BY, CHILD, IMNCI_TITLE } from './topic.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const LIMIT = Number(process.env.LIMIT) || TARGET_PAPERS;
@@ -137,6 +137,7 @@ for (const c of candidates) {
     + (c.queries.size - 1) * 0.15;
   // on topic by title, or by an abstract that keeps coming back to the topic
   // A paper found by several topics' queries stays with the first topic that found it.
+  if (IMNCI_TITLE.test(c.title)) c.topic = 'imnci';
   const abs = meta.get(c.pmcid)?.abstract || '';
   const re = ON_TOPIC_BY[c.topic];
   const hits = (abs.match(new RegExp(re.source, 'gi')) || []).length;

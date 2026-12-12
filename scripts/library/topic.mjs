@@ -60,7 +60,20 @@ export const QUERIES = [
   ['integrated community case management', 400, 'imnci'],
   ['danger signs sick young infant', 200, 'imnci'],
   ['possible serious bacterial infection young infants outpatient', 200, 'imnci'],
+  // The older and wider name IMCI, and mentorship (owner's suggestion, 2026-12-13)
+  ['IMCI implementation', 400, 'imnci'],
+  ['IMCI training health workers', 300, 'imnci'],
+  ['IMCI quality of care sick children Africa', 300, 'imnci'],
+  ['IMCI Sudan', 100, 'imnci'],
+  ['IMNCI India', 200, 'imnci'],
+  ['clinical mentorship health workers child health', 300, 'imnci'],
+  ['supportive supervision IMCI', 200, 'imnci'],
+  ['mentorship newborn care health facilities', 200, 'imnci'],
 ];
+
+/** A title that names IMCI/IMNCI, iCCM or mentorship puts the paper under IMNCI,
+ *  whichever query found it first. */
+export const IMNCI_TITLE = /\bimci\b|\bimnci\b|integrated management of (neonatal and )?childhood illness|\biccm\b|integrated community case management|mentor|supportive supervision/i;
 
 /** Title/abstract words that put a paper on topic (one is enough). */
 export const ON_TOPIC_PNEUMONIA = /pneumon|respirator|bronchiolit|croup|laryngotrach|pertussis|whooping|otitis|pharyngit|tonsil|rsv|syncytial|influenza|lrti|alri|\bari\b|urti|cough|wheez|hypox|oxygen|cpap|empyema|pleural|mycoplasma|pneumococ|haemophilus|hib\b|lung|chest|sinusit|common cold|nirsevimab|palivizumab/i;
@@ -71,6 +84,6 @@ export const CHILD = /child|infant|paediatr|pediatr|neonat|newborn|under[- ]?fiv
 export const ON_TOPIC_BY = {
   'pneumonia-ari': ON_TOPIC_PNEUMONIA,
   'nutrition-growth': /malnutrition|undernutrition|wasting|stunt|underweight|kwashiorkor|marasmus|thrive|growth|rutf|therapeutic food|supplementary food|feeding|muac|mid-upper arm|anthropometr|micronutrient|zinc|vitamin a|anaemia|anemia|nutrition/i,
-  imnci: /imci|imnci|integrated management|iccm|community case management|community health worker|danger sign|sick (young )?infant|serious bacterial infection|psbi|case management|diarrh|malaria|fever/i,
+  imnci: /imci|imnci|integrated management|iccm|community case management|community health worker|danger sign|sick (young )?infant|serious bacterial infection|psbi|case management|diarrh|malaria|fever|mentor|supportive supervision/i,
 };
 export const ON_TOPIC = ON_TOPIC_PNEUMONIA;
