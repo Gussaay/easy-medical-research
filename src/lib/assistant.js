@@ -29,7 +29,7 @@ export function sectionsAsked(question) {
  * What the assistant knows, as plain lines. route is the project's route,
  * index the current step, log what was done or skipped.
  */
-export function assistantContext({ project, path, start, route = [], index = 0, log = [], stages = [], paperText = '', data = '', question = '', review = null }) {
+export function assistantContext({ project, path, start, route = [], index = 0, log = [], stages = [], paperText = '', data = '', question = '', review = null, days = 0 }) {
   const lines = [];
   lines.push(`Project: ${project?.name || 'untitled'}. Pathway: ${path?.title || 'none'}${start ? `, starting from: ${start.en}` : ''}.`);
   if (route.length) {
@@ -37,6 +37,7 @@ export function assistantContext({ project, path, start, route = [], index = 0, 
     lines.push(step
       ? `Now on step ${index + 1} of ${route.length}: "${step.en}" (stage ${stages.find((s) => s.id === step.stage)?.n || ''}: ${stages.find((s) => s.id === step.stage)?.en || step.stage}). The app says: ${step.say}`
       : `All ${route.length} steps of the route are covered.`);
+    if (step) lines.push(`Progress: ${Math.round((index / route.length) * 100)}% of the route done.${days >= 3 ? ` They have been on this step for ${days} days, so suggest one small, concrete first move they can do in ten minutes.` : ''}`);
     lines.push('Route:');
     route.forEach((s, i) => {
       const l = log.find((x) => x.step === s.id);

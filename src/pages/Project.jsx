@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { autoVerify } from '../lib/verifyrunner.js';
@@ -7,7 +7,9 @@ import { DATA_START } from '../lib/projectdata.js';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
 import { StageRange, StageStrip } from '../components/Stages.jsx';
 import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
-import { useStore } from '../lib/store.js';
+import { getStore, setStore, useStore } from '../lib/store.js';
+import { progressNudge, seenStep } from '../lib/nudge.js';
+import { cancelReminder, remindLater } from '../lib/reminders.js';
 import { useArabic } from '../lib/lang.js';
 import { STEP_PANEL, openPanel, toolsOutside } from '../lib/panels.js';
 import ProjectAssistant from '../components/ProjectAssistant.jsx';
@@ -16,12 +18,19 @@ import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '
 
 const Verify = lazy(() => import('./Verify.jsx'));
 
+/** The project's route and current step. */
+function whereNow(project, path) {
+  const g = project?.guide || {};
+  if (!path || !g.start) return { route: [], index: 0, step: null };
+  const route = routeFor(path, g.start);
+  const index = positionIn(route, g.log || []);
+  return { route, index, step: route[index] || null };
+}
+
 /** The stage of a project's current step, for knowing when it moves to a new one. */
 function routeStage(project, path) {
-  const g = project?.guide || {};
-  if (!path || !g.start) return '';
-  const route = routeFor(path, g.start);
-  return route[positionIn(route, g.log || [])]?.stage || 'end';
+  if (!path || !project?.guide?.start) return '';
+  return whereNow(project, path).step?.stage || 'end';
 }
 
 // One research project. It follows one pathway, and its guide is a
@@ -53,6 +62,31 @@ export default function Project() {
     top.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [stageNow]);
   useEffect(() => { setView(null); }, [project?.guide?.start]);
+  // Opened from the welcome screen or a reminder: open the panel or the assistant asked for.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const want = params.get('open') || (params.get('nudge') ? 'assistant' : '');
+    if (!want) return undefined;
+    const t = setTimeout(() => { openPanel(want); setParams({}, { replace: true }); }, 450);
+    return () => clearTimeout(t);
+  }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // When the current step started, so the assistant can tell when a project stalls,
+  // and (on Android, if allowed) a reminder for when it would.
+  const nowStep = whereNow(project, path);
+  const [prefs] = useStore('settings', {});
+  useEffect(() => {
+    if (!project) return;
+    const all = getStore('stepSeen', {}) || {};
+    const next = seenStep(all[project.id], nowStep.step?.id);
+    if (next !== all[project.id]) setStore('stepSeen', { ...all, [project.id]: next });
+    if (!nowStep.step || !prefs.reminders) { cancelReminder(project.id); return; }
+    const n = progressNudge(nowStep);
+    const ar = prefs.lang === 'ar';
+    remindLater(project.id, {
+      title: ar ? `بحثك ينتظرك: ${project.name}` : `Your research is waiting: ${project.name}`,
+      body: ar ? n.ar : n.en,
+    });
+  }, [project?.id, nowStep.step?.id, prefs.reminders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!project) return <Navigate to="/" replace />;
   if (!path) return <ChoosePathway project={project} L={L} />;
@@ -100,7 +134,7 @@ export default function Project() {
   const answer = (kind) => {
     if (!step) return;
     if (step.mustVerify && (kind === 'skip' || !refsChecked)) return;
-    save({ index: index + 1, log: [...state.log, { step: step.id, kind }] });
+    save({ index: index + 1, log: [...state.log, { step: step.id, kind, at: Date.now() }] });
    
   };
   const restart = () => { save({ ...EMPTY_GUIDE }); };

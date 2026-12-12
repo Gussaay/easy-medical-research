@@ -43,6 +43,7 @@ const Tools = lazy(() => import('./pages/Tools.jsx'));
 const Ask = lazy(() => import('./pages/Ask.jsx'));
 const SignIn = lazy(() => import('./pages/SignIn.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
+const Welcome = lazy(() => import('./pages/Welcome.jsx'));
 
 const ITEMS = [
   { to: '/', icon: FolderKanban, label: 'Projects', ar: 'المشاريع', end: true },
@@ -63,7 +64,7 @@ function BottomNav() {
   const arabic = settings.lang === 'ar';
   const { pathname } = useLocation();
   // A project page has its own back button and guide buttons, so the tab bar would only stack on top of them.
-  if (/^\/project\/(?!new)/.test(pathname)) return null;
+  if (/^\/project\/(?!new)/.test(pathname) || pathname === '/welcome') return null;
   // Nile and Nubia bottom bar: full width, a soft pill behind the current section.
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" aria-label="Main">
@@ -127,11 +128,14 @@ export default function App() {
     import('./lib/readingrunner.js').then((m) => m.resumeReading());
     import('./lib/pipelinerunner.js').then((m) => m.resumePipelines());
   }, []);
+  // A tapped stall reminder (Android) opens its project.
+  useEffect(() => { import('./lib/reminders.js').then((m) => m.listenForReminderTaps()); }, []);
   return (
     <HashRouter>
       <Suspense fallback={<div className="grid min-h-[60vh] place-items-center"><Logo size={56} animate /></div>}>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/welcome" element={<Welcome />} />
         <Route path="/literature" element={<Literature />} />
         <Route path="/library" element={<Library />} />
         <Route path="/citation" element={<Citation />} />

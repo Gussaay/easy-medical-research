@@ -45,6 +45,28 @@ export function needsUpload(project) {
   return ['enhance', 'publish'].includes(project.pathway) && !project.manuscript;
 }
 
+/**
+ * Reads a paper into a project: keeps the text on the device, analyses it,
+ * picks where the route starts, and starts the full review in the background.
+ * Returns the analysis. Throws when the text is too short to review.
+ */
+export function takeManuscript(project, name, text, L) {
+  const clean = String(text || '').trim();
+  if (clean.split(/\s+/).length < 80) throw new Error(L('That is too short to review. Upload the whole document.', 'النص قصير جدًا للمراجعة. ارفع المستند كاملًا.'));
+  const analysis = analyseManuscript(clean, { name });
+  setStore(textKey(project.id), clean.slice(0, 400000));
+  dropDoc(project.id);
+  const start = suggestedStart(project.pathway, analysis, Boolean(project.dataId));
+  updateProject(project.id, {
+    manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
+    guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
+  });
+  // The full review starts at once, section by section, and carries on in the background.
+  ensureDoc(project.id, name);
+  if (hasKey()) startReview(project.id, { fresh: true, name });
+  return analysis;
+}
+
 /** Upload step, shown before the guide's first question. */
 export function ManuscriptUpload({ project, L, onOpen }) {
   const input = useRef(null);
@@ -54,21 +76,7 @@ export function ManuscriptUpload({ project, L, onOpen }) {
   const [pasted, setPasted] = useState('');
   const publish = project.pathway === 'publish';
 
-  const take = async (name, text) => {
-    const clean = String(text || '').trim();
-    if (clean.split(/\s+/).length < 80) throw new Error(L('That is too short to review. Upload the whole document.', 'النص قصير جدًا للمراجعة. ارفع المستند كاملًا.'));
-    const analysis = analyseManuscript(clean, { name });
-    setStore(textKey(project.id), clean.slice(0, 400000));
-    dropDoc(project.id);
-    const start = suggestedStart(project.pathway, analysis, Boolean(project.dataId));
-    updateProject(project.id, {
-      manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
-      guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
-    });
-    // The full review starts at once, section by section, and carries on in the background.
-    ensureDoc(project.id, name);
-    if (hasKey()) startReview(project.id, { fresh: true, name });
-  };
+  const take = (name, text) => takeManuscript(project, name, text, L);
 
   const onFile = async (file) => {
     if (!file) return;
