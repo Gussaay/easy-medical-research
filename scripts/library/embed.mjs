@@ -22,6 +22,9 @@ const out = new Float32Array(rows.length * DIMS);
 out.set(vecs.slice(0, done.length * DIMS));
 const ids = [...done];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A free key is rate-limited: keep waiting on 429 until this many minutes have
+// passed, then save and stop so the next job carries on.
+const DEADLINE = Date.now() + Number(process.env.EMBED_MINUTES || 20) * 60000;
 
 export function normalise(v) {
   let s = 0;
@@ -36,14 +39,18 @@ for (let i = ids.length; i < rows.length; i += BATCH) {
   const batch = rows.slice(i, i + BATCH);
   const body = { requests: batch.map((r) => ({ model: `models/${MODEL}`, content: { parts: [{ text: r.text }] }, taskType: 'RETRIEVAL_DOCUMENT', title: papers.get(r.paperId)?.title?.slice(0, 300) || undefined, outputDimensionality: DIMS })) };
   let res = null;
-  for (let t = 0; t < 8; t += 1) {
+  for (let t = 0; Date.now() < DEADLINE; t += 1) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:batchEmbedContents`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY }, body: JSON.stringify(body) });
     if (r.ok) { res = await r.json(); break; }
     const msg = (await r.text()).slice(0, 300);
-    if (r.status === 429 || r.status >= 500) { console.log(`wait (${r.status})`); await sleep(5000 * 2 ** Math.min(t, 4)); continue; }
+    if (r.status === 429 || r.status >= 500) {
+      console.log(`wait (${r.status})`);
+      await sleep(Math.min(15000 * 2 ** Math.min(t, 6), 15 * 60000, Math.max(0, DEADLINE - Date.now())));
+      continue;
+    }
     throw new Error(`Embedding failed: ${r.status} ${msg}`);
   }
-  if (!res) break; // keep what we have; the next run carries on
+  if (!res) break; // time is up: keep what we have; the next job carries on
   res.embeddings.forEach((e, k) => { out.set(normalise(e.values), (i + k) * DIMS); ids.push(batch[k].id); });
   tokens += batch.reduce((n, r) => n + Math.round(r.words * 1.33), 0);
   if ((i / BATCH) % 20 === 0) {
@@ -55,3 +62,7 @@ for (let i = ids.length; i < rows.length; i += BATCH) {
 writeFileSync(vecPath, Buffer.from(out.buffer, 0, ids.length * DIMS * 4));
 writeFileSync(idsPath, JSON.stringify(ids));
 console.log(JSON.stringify({ embedded: ids.length, of: rows.length, approxTokensThisRun: tokens, model: MODEL, dims: DIMS }));
+if (process.env.GITHUB_OUTPUT) {
+  const { appendFileSync } = await import('node:fs');
+  appendFileSync(process.env.GITHUB_OUTPUT, `complete=${ids.length >= rows.length}\n`);
+}

@@ -8,19 +8,32 @@ import { gunzipSync } from 'node:zlib';
 import { call, fsValue, fromFs, docId } from './gcp.mjs';
 import { deserialize } from '../../agent-functions/core/bm25.js';
 import { answer } from '../../agent-functions/core/agent.js';
-import { gemini, groq, ask, embedQuery } from '../../agent-functions/core/llm.js';
+import { gemini, groq, ask, embedQuery, Busy } from '../../agent-functions/core/llm.js';
 import { supportPrompt, readJson } from '../../agent-functions/core/prompts.js';
 
 const OUT = process.env.OUT || 'out/library';
 const KEY = process.env.GEMINI_API_KEY;
 if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
 const order = [[gemini, KEY], [groq, process.env.GROQ_API_KEY]];
-const llm = (prompt) => ask(order, prompt, { json: true });
+// Free keys are rate-limited: when every model is busy, wait and try again
+// (up to about 20 minutes) rather than count the question as failed.
+async function patient(fn) {
+  for (let t = 0; ; t += 1) {
+    try { return await fn(); } catch (e) {
+      if (!(e instanceof Busy) || t >= 9) throw e;
+      await new Promise((r) => setTimeout(r, Math.min(15000 * 2 ** t, 300000)));
+    }
+  }
+}
+const llm = (prompt) => patient(() => ask(order, prompt, { json: true }));
 
 const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
 const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
-const set = JSON.parse(readFileSync('agent/testset/child-core-v1.json', 'utf8'));
+// TESTSET picks another question file (the owner's thesis check); RESULT names the output.
+const set = JSON.parse(readFileSync(process.env.TESTSET || 'agent/testset/child-core-v1.json', 'utf8'));
+const RESULT = process.env.RESULT || 'evaluation';
+const answers = []; // full answers, kept for the owner's private comparison; never printed
 let qs = set.questions;
 if (process.env.ONLY === 'in') qs = qs.filter((q) => q.pass_marks);
 if (process.env.ONLY === 'out') qs = qs.filter((q) => !q.pass_marks);
@@ -74,12 +87,13 @@ async function getPassages(ids) {
 }
 
 const results = [];
-const claimsPath = `${OUT}/claims.jsonl`;
+const claimsPath = `${OUT}/${RESULT === 'evaluation' ? 'claims' : `${RESULT}-claims`}.jsonl`;
 writeFileSync(claimsPath, '');
 let i = 0;
 for (const q of qs) {
   i += 1;
-  const v = await embedQuery(KEY, q.question);
+  let v;
+  try { v = await patient(() => embedQuery(KEY, q.question)); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
   const deps = { index, papers, getPassages, llm, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
   let out;
   try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45 }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
@@ -96,6 +110,12 @@ for (const q of qs) {
     appendFileSync(claimsPath, `${JSON.stringify({ q: q.id, sentence: s.text, quote: s.quote?.text || '', passage: p.text, gemini: yes })}\n`);
   }
   const realRefs = (out.references || []).filter((r) => papers[r.paperId]).length;
+  answers.push({
+    id: q.id, question: q.question, noEvidence: Boolean(out.noEvidence || !sentences.length), bestSim: out.found?.bestSim ?? null,
+    sentences: sentences.map((s) => ({ text: s.text, quote: s.quote?.text || '', paperId: out.passages?.find((x) => x.id === s.quote?.passageId)?.paperId || null })),
+    references: (out.references || []).map((r) => ({ paperId: r.paperId, real: Boolean(papers[r.paperId]), title: papers[r.paperId]?.title || r.title || '', doi: papers[r.paperId]?.doi || r.doi || '', year: papers[r.paperId]?.year || null })),
+    dropped: (out.dropped || []).length,
+  });
   results.push({
     id: q.id, inTopic: q.pass_marks, noEvidence: Boolean(out.noEvidence || !sentences.length),
     sentences: sentences.length, supported, dropped: (out.dropped || []).length,
@@ -132,8 +152,12 @@ score.pass = {
   realCitations: score.inTopic.realCitations !== null && score.inTopic.realCitations >= set.pass_marks.in_topic.real_citations_min,
   supporting: score.inTopic.supporting !== null && score.inTopic.supporting >= set.pass_marks.in_topic.supporting_min,
   noInventedReferences: score.inTopic.inventedReferences <= set.pass_marks.in_topic.invented_references_max,
-  outOfTopicHonesty: score.outOfTopic.answeredWithoutEvidence !== null && score.outOfTopic.answeredWithoutEvidence <= set.pass_marks.out_of_topic.answered_without_evidence_max,
+  outOfTopicHonesty: score.outOfTopic.answeredWithoutEvidence === null ? null : score.outOfTopic.answeredWithoutEvidence <= set.pass_marks.out_of_topic.answered_without_evidence_max,
   firestoreUnderTrigger: explained.questions ? explained.readsMax <= 1000 : null,
+  fewErrors: score.errors <= Math.ceil(0.05 * results.length),
 };
-writeFileSync(`${OUT}/evaluation.json`, JSON.stringify({ score, results }, null, 1));
+// Firestore reads only decide Branch B (a search service); they are not a quality mark.
+score.passed = Object.entries(score.pass).every(([k, x]) => k === 'firestoreUnderTrigger' || x !== false);
+writeFileSync(`${OUT}/${RESULT}.json`, JSON.stringify({ score, results }, null, 1));
+writeFileSync(`${OUT}/${RESULT}-answers.json`, JSON.stringify(answers));
 console.log(JSON.stringify(score, null, 1));

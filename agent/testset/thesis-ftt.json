@@ -1,0 +1,185 @@
+{
+ "name": "Owner's research check: failure to thrive in infants (questions written from the topics of a local thesis, in our own words)",
+ "version": 1,
+ "library": "child-core-v1",
+ "pass_marks": {
+  "in_topic": {
+   "real_citations_min": 0.95,
+   "supporting_min": 0.9,
+   "invented_references_max": 0
+  },
+  "out_of_topic": {
+   "answered_without_evidence_max": 0.05
+  }
+ },
+ "questions": [
+  {
+   "id": "FTT-EN-01",
+   "lang": "en",
+   "scope": "in",
+   "question": "How is failure to thrive (weight faltering) in infants defined using growth charts, for example percentiles or crossing centile lines?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-02",
+   "lang": "en",
+   "scope": "in",
+   "question": "How common is failure to thrive in children in high-income countries such as the United States?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-03",
+   "lang": "en",
+   "scope": "in",
+   "question": "In population-based studies, is low socioeconomic status associated with weight faltering in infants?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-04",
+   "lang": "en",
+   "scope": "in",
+   "question": "What proportion of laboratory tests done for failure to thrive find an organic cause?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-05",
+   "lang": "en",
+   "scope": "in",
+   "question": "How many calories do children with failure to thrive need for catch-up growth?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-06",
+   "lang": "en",
+   "scope": "in",
+   "question": "How well do the different anthropometric criteria for failure to thrive agree with each other?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-07",
+   "lang": "en",
+   "scope": "in",
+   "question": "Why are z-scores preferred to percentiles when assessing poor growth in children?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-08",
+   "lang": "en",
+   "scope": "in",
+   "question": "Do children with multiple growth deficits in the first two years of life have higher mortality?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-09",
+   "lang": "en",
+   "scope": "in",
+   "question": "Which effects of early childhood undernutrition recover with nutritional rehabilitation, and which persist, such as effects on cognition?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-10",
+   "lang": "en",
+   "scope": "in",
+   "question": "Is weight faltering in infancy associated with child neglect or child protection registration?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-11",
+   "lang": "en",
+   "scope": "in",
+   "question": "Does institutional care in orphanages suppress the growth of infants and young children, and through which mechanisms?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-12",
+   "lang": "en",
+   "scope": "in",
+   "question": "What did the Bucharest Early Intervention Project find about the growth of institutionalised children compared with children in foster care?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-13",
+   "lang": "en",
+   "scope": "in",
+   "question": "What is the prevalence of wasting, underweight and stunting among young children living in orphanages in Ethiopia?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-14",
+   "lang": "en",
+   "scope": "in",
+   "question": "What is the nutritional status of children living in institutional homes in Nigeria?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-15",
+   "lang": "en",
+   "scope": "in",
+   "question": "How common is undernutrition among children living in orphanages in Egypt or Bangladesh?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-16",
+   "lang": "en",
+   "scope": "in",
+   "question": "Is low birth weight a predictor of poor growth in children in institutional care?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-17",
+   "lang": "en",
+   "scope": "in",
+   "question": "Is the first year of life a sensitive period for growth and cognitive catch-up after early deprivation?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-18",
+   "lang": "en",
+   "scope": "in",
+   "question": "Which factors are associated with malnutrition among children in orphanages, such as age, diarrhoea and recent illness?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-19",
+   "lang": "en",
+   "scope": "in",
+   "question": "Which feeding problems, such as over-diluted formula, cause poor weight gain in infants?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-EN-20",
+   "lang": "en",
+   "scope": "in",
+   "question": "What is the prevalence of malnutrition among children in orphanages in Sudan?",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-AR-21",
+   "lang": "ar",
+   "scope": "in",
+   "question": "ما تعريف فشل النمو عند الرضع باستخدام منحنيات النمو؟",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-AR-22",
+   "lang": "ar",
+   "scope": "in",
+   "question": "هل تؤثر الرعاية في دور الأيتام على نمو الرضع والأطفال الصغار؟",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-AR-23",
+   "lang": "ar",
+   "scope": "in",
+   "question": "كم يحتاج الطفل المصاب بفشل النمو من السعرات الحرارية للحاق بالنمو؟",
+   "pass_marks": true
+  },
+  {
+   "id": "FTT-AR-24",
+   "lang": "ar",
+   "scope": "in",
+   "question": "ما معدل انتشار سوء التغذية بين الأطفال في دور الأيتام في أفريقيا؟",
+   "pass_marks": true
+  }
+ ]
+}
