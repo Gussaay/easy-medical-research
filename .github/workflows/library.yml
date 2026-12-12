@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   library:
@@ -25,8 +26,18 @@ jobs:
         run: |
           echo "steps=$(jq -r '.steps | join(",")' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "limit=$(jq -r '.limit // 0' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+          echo "fromRun=$(jq -r '.fromRun.id // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+          echo "fromArtifact=$(jq -r '.fromRun.artifact // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
       - name: Agent tests
         run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js
+      - name: Take the library from an earlier run
+        if: steps.run.outputs.fromRun != '' && !contains(steps.run.outputs.steps, 'harvest')
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.run.outputs.fromRun }}
+          name: ${{ steps.run.outputs.fromArtifact }}
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Harvest papers, passages and keyword index
         if: contains(steps.run.outputs.steps, 'harvest')
         env:
