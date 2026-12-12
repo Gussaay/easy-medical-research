@@ -3,7 +3,7 @@
 // measurement: Query Explain (reads per vector search) on 100 questions.
 //   OUT=out/library GEMINI_API_KEY=... [GROQ_API_KEY=...] FIREBASE_SA=... node scripts/library/evaluate.mjs
 // Env: ONLY=in|out|all (default all), N (questions, for a short run), RERANK=0 to switch rerank off
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { call, fsValue, fromFs, docId } from './gcp.mjs';
 import { deserialize } from '../../agent-functions/core/bm25.js';
@@ -62,6 +62,8 @@ async function getPassages(ids) {
 }
 
 const results = [];
+const claimsPath = `${OUT}/claims.jsonl`;
+writeFileSync(claimsPath, '');
 let i = 0;
 for (const q of qs) {
   i += 1;
@@ -75,7 +77,11 @@ for (const q of qs) {
   for (const s of sentences) {
     const p = out.passages?.find((x) => x.id === s.quote?.passageId);
     if (!p) continue;
-    try { const j = readJson((await llm(supportPrompt(s.text, p.text))).text); if (String(j?.supports || "").toLowerCase() === "yes") supported += 1; } catch { /* counted as not supported */ }
+    let yes = false;
+    try { const j = readJson((await llm(supportPrompt(s.text, p.text))).text); yes = String(j?.supports || '').toLowerCase() === 'yes'; } catch { /* counted as not supported */ }
+    if (yes) supported += 1;
+    // kept for the second reader (Claude); never printed to the public log
+    appendFileSync(claimsPath, `${JSON.stringify({ q: q.id, sentence: s.text, quote: s.quote?.text || '', passage: p.text, gemini: yes })}\n`);
   }
   const realRefs = (out.references || []).filter((r) => papers[r.paperId]).length;
   results.push({

@@ -15,7 +15,7 @@ permissions:
 jobs:
   library:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,6 +64,13 @@ jobs:
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
+      - name: Second reader (Claude, the owner's own token)
+        if: contains(steps.run.outputs.steps, 'evaluate')
+        continue-on-error: true
+        env:
+          OUT: out/library
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: node scripts/library/second-reader.mjs
       - name: Report
         if: always()
         run: |
@@ -71,6 +78,7 @@ jobs:
             jq '{counts, quarantine: {rate: .quarantine.rate}, licencesKept, abstractOnly, years, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || cat out/library/report.json >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ -f out/library/evaluation.json ]; then jq '.score' out/library/evaluation.json >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f out/library/second-reader.json ]; then jq '.summary' out/library/second-reader.json >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
