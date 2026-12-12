@@ -9,7 +9,7 @@ import { StageRange, StageStrip } from '../components/Stages.jsx';
 import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
-import { STEP_PANEL, openPanel } from '../lib/panels.js';
+import { STEP_PANEL, openPanel, toolsOutside } from '../lib/panels.js';
 import ProjectAssistant from '../components/ProjectAssistant.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
 import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
@@ -235,12 +235,13 @@ export default function Project() {
                     </p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {stepPanel ? (
+                    {stepPanel && (
                       <button type="button" onClick={() => openPanel(stepPanel)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
                         {L(`Open ${PANEL_NAME[stepPanel]?.[0] || 'the tools'}`, `افتح ${PANEL_NAME[stepPanel]?.[1] || 'الأدوات'}`)} <ArrowDown size={16} aria-hidden="true" />
                       </button>
-                    ) : step.tools.map((t, k) => (
-                      <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
+                    )}
+                    {(stepPanel ? toolsOutside(step, stepPanel) : step.tools).map((t, k) => (
+                      <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
                         {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
                       </button>
                     ))}

@@ -44,3 +44,10 @@ test('unchecked references while the background check runs', () => {
   const out = projectDigest({ project: p, refJob: { state: 'running', done: 1, total: 3 } });
   assert.match(out.find((x) => x.id === 'refs-running').en, /1 of 3/);
 });
+
+test('a step keeps the tools its panel does not hold', async () => {
+  const { toolsOutside } = await import('./panels.js');
+  const step = { tools: [{ to: '/verify' }, { to: '/studio?tab=originality' }, { to: '/learn?tab=checklists' }] };
+  assert.deepEqual(toolsOutside(step, 'readiness').map((t) => t.to), ['/verify', '/studio?tab=originality', '/learn?tab=checklists']);
+  assert.deepEqual(toolsOutside(step, 'references').map((t) => t.to), ['/studio?tab=originality', '/learn?tab=checklists']);
+});

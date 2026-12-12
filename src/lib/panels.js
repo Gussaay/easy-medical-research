@@ -34,3 +34,19 @@ export const STEP_PANEL = {
   checks: 'readiness',
   critique: 'readiness',
 };
+
+/**
+ * The tools each panel already links to or holds. A step's other tools stay
+ * on its card next to the button that opens its panel, so none goes missing.
+ */
+export const PANEL_TOOLS = {
+  references: ['/verify', '/citation', '/evidence', '/literature'],
+  results: ['/analysis', '/data', '/figures', '/meta?tab=meta'],
+  methods: ['/studio?tab=analysis', '/learn?tab=checklists'],
+  review: ['/studio?tab=voice'],
+  originality: ['/studio?tab=originality'],
+  readiness: [],
+};
+
+/** The step's tools that its panel does not hold. */
+export const toolsOutside = (step, panel) => (step?.tools || []).filter((t) => !(PANEL_TOOLS[panel] || []).includes(t.to));
