@@ -162,7 +162,9 @@ test('tiers: consent, draft block on the free tier, patient data refused everywh
   assert.equal(patientData('Give 40 mg/kg for 5 days to children aged 2-59 months'), '');
   assert.equal(patientData('اتصل على 0912345678'), 'phone number');
   assert.equal(consentOk({ version: CONSENT_VERSION, adult: false, at: 1 }), false);
-  assert.equal(allowance({ mine: 20, all: 5 }).reason, 'mine');
-  assert.equal(allowance({ mine: 20, all: 5, staff: true }).ok, true);
+  assert.equal(allowance({ mine: 500, all: 5000 }).ok, true); // owner chose no question limit
+  const capped = agentConfig({ perUserDaily: 20, dailyPool: 400 });
+  assert.equal(allowance({ mine: 20, all: 5 }, capped).reason, 'mine');
+  assert.equal(allowance({ mine: 20, all: 5, staff: true }, capped).ok, true);
   assert.equal(allowance({ mine: 0, all: 0, tier: 2, spentUsd: 3 }).reason, 'spend-stop');
 });

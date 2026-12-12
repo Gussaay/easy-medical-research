@@ -13,9 +13,9 @@ export const CONSENT_VERSION = '2026-12-12';
 export const AGENT_DEFAULTS = {
   freeOn: false, // Tier 1 (app free AI) switched on for people with consent
   paidOn: false, // Tier 2 (app paid AI) switched on
-  perUserDaily: 20, // agent questions one person may ask a day (Tier 1 and 2); owner to set
-  dailyPool: 400, // agent questions everyone together may ask a day; owner to set
-  dailySpendUsd: 2, // paid-tier spending stop for one day, estimated; owner to set
+  perUserDaily: Infinity, // questions one person may ask a day; owner chose no limit (2026-12-12), a number in config/agent sets one
+  dailyPool: Infinity, // questions everyone together may ask a day; owner chose no limit (2026-12-12)
+  dailySpendUsd: 2, // paid-tier spending stop for one day, estimated; kept until the owner decides
   maxQuestionChars: 1500, // a library question (Tier 1 limit on text sent)
   rerank: true, // LLM listwise rerank; the test set decides whether it stays
   corpusVersion: 'child-core-v1',
