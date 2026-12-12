@@ -1,8 +1,10 @@
 name: Research agent library
 
-# Builds the pneumonia library on the research-agent branch only.
-# The harvest step is free (OpenAlex + Europe PMC). Embedding and loading
-# run only when agent/pipeline-run.json lists them, after the owner's yes.
+# Builds the child health library on the research-agent branch only.
+#  build job: harvest (free) and embeddings (owner's free Gemini key).
+#  load job:  Firestore load (owner approved one load on 2026-12-12),
+#             the test questions, and Claude as a second reader.
+# Steps run only when agent/pipeline-run.json lists them.
 on:
   push:
     branches: [research-agent]
@@ -13,9 +15,12 @@ permissions:
   actions: read
 
 jobs:
-  library:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    outputs:
+      steps: ${{ steps.run.outputs.steps }}
+      embedded: ${{ steps.embed.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,19 +50,48 @@ jobs:
           LIMIT: ${{ steps.run.outputs.limit }}
         run: node scripts/library/harvest.mjs
       - name: Embed passages
+        id: embed
         if: contains(steps.run.outputs.steps, 'embed')
         env:
           OUT: out/library
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
         run: node scripts/library/embed.mjs
+      - name: Report
+        if: always()
+        run: |
+          if [ -f out/library/report.json ]; then
+            jq '{papers, byTopic, passages, quarantine: {rate: .quarantine.rate}, counts, licencesKept, abstractOnly, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-${{ github.run_number }}
+          path: out/library
+          retention-days: 30
+
+  load:
+    needs: build
+    if: contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: library-${{ github.run_number }}
+          path: out/library
       - name: Load into Firestore
-        if: contains(steps.run.outputs.steps, 'load')
+        if: contains(needs.build.outputs.steps, 'load')
         env:
           OUT: out/library
+          MAX_WRITES: '200000'
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/load.mjs
-      - name: Run the test set against the pass marks
-        if: contains(steps.run.outputs.steps, 'evaluate')
+      - name: Run the test questions against the pass marks
+        if: contains(needs.build.outputs.steps, 'evaluate')
         env:
           OUT: out/library
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
@@ -65,7 +99,7 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Second reader (Claude, the owner's own token)
-        if: contains(steps.run.outputs.steps, 'evaluate')
+        if: contains(needs.build.outputs.steps, 'evaluate')
         continue-on-error: true
         env:
           OUT: out/library
@@ -74,14 +108,14 @@ jobs:
       - name: Report
         if: always()
         run: |
-          if [ -f out/library/report.json ]; then
-            jq '{counts, quarantine: {rate: .quarantine.rate}, licencesKept, abstractOnly, years, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || cat out/library/report.json >> "$GITHUB_STEP_SUMMARY"
-          fi
           if [ -f out/library/evaluation.json ]; then jq '.score' out/library/evaluation.json >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f out/library/second-reader.json ]; then jq '.summary' out/library/second-reader.json >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: library-${{ github.run_number }}
-          path: out/library
+          name: results-${{ github.run_number }}
+          path: |
+            out/library/evaluation.json
+            out/library/second-reader.json
+            out/library/claims.jsonl
           retention-days: 30

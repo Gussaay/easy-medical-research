@@ -61,6 +61,18 @@ async function getPassages(ids) {
   return m;
 }
 
+// Wait for the vector index Firestore builds after loading (up to 40 minutes).
+{
+  const IX = `https://firestore.googleapis.com/v1/projects/${process.env.FIREBASE_PROJECT || 'easy-medical-research'}/databases/(default)/collectionGroups/passages/indexes`;
+  for (let t = 0; t < 80; t += 1) {
+    const r = await call('GET', IX);
+    const vec = (r.j.indexes || []).filter((x) => x.fields?.some((f) => f.vectorConfig));
+    if (vec.length && vec.every((x) => x.state === 'READY')) break;
+    console.log(`vector index: ${vec.map((x) => x.state).join(', ') || 'none yet'}; waiting`);
+    await new Promise((res) => setTimeout(res, 30000));
+  }
+}
+
 const results = [];
 const claimsPath = `${OUT}/claims.jsonl`;
 writeFileSync(claimsPath, '');

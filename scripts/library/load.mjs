@@ -1,12 +1,12 @@
 // Load the embedded library into Firestore: papers/{pmcid}, passages/{id}
 // with a 768-dimension vector, the vector indexes, and libraries/{name}.
-// Stops after MAX_WRITES (default 19,000) so a day's load stays inside
-// Firestore's free 20,000 writes; run again the next day to carry on.
+// Stops after MAX_WRITES (default 19,000, inside Firestore's free 20,000
+// writes a day). The owner chose one load on 2026-12-12 (MAX_WRITES high).
 //   OUT=out/library FIREBASE_SA=... node scripts/library/load.mjs
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { call, commit, docId, PROJECT } from './gcp.mjs';
-import { LIBRARY, TOPIC } from './topic.mjs';
+import { LIBRARY, TOPIC_TARGETS } from './topic.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const MAX = Number(process.env.MAX_WRITES) || 19000;
@@ -16,6 +16,10 @@ const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8
 const ids = JSON.parse(readFileSync(`${OUT}/embeddings.ids.json`, 'utf8'));
 const vecs = new Float32Array(readFileSync(`${OUT}/embeddings.f32`).buffer.slice(0));
 const at = new Map(ids.map((id, i) => [id, i]));
+if (ids.length < rows.length && !process.env.ALLOW_PARTIAL) {
+  console.log(`Only ${ids.length} of ${rows.length} passages are embedded yet; finish the embeddings first.`);
+  process.exit(1);
+}
 
 // 1. Vector indexes (flat: Firestore's exact nearest-neighbour search)
 const IX = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/passages/indexes`;
@@ -36,7 +40,7 @@ const writes = [
   ...papers.map((p) => ({ path: `papers/${p.id}`, data: { ...p, library: LIBRARY } })),
   ...rows.filter((r) => at.has(r.id)).map((r) => {
     const i = at.get(r.id);
-    return { path: `passages/${docId(r.id)}`, data: { pid: r.id, paperId: r.paperId, library: LIBRARY, topic: TOPIC, section: r.section, sectionType: r.sectionType, text: r.text, words: r.words, licence: r.licence, translate: r.translate, embedding: vecs.subarray(i * DIMS, (i + 1) * DIMS) } };
+    return { path: `passages/${docId(r.id)}`, data: { pid: r.id, paperId: r.paperId, library: LIBRARY, topic: r.topic, section: r.section, sectionType: r.sectionType, text: r.text, words: r.words, licence: r.licence, translate: r.translate, embedding: vecs.subarray(i * DIMS, (i + 1) * DIMS) } };
   }),
 ];
 let n = from;
@@ -48,5 +52,5 @@ while (n < stop) {
   n += chunk.length;
   if (n % 2000 < 200) console.log(`loaded ${n}/${writes.length}`);
 }
-await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, topic: TOPIC, papers: papers.length, passages: rows.length, embedded: ids.length, loaded: n, total: writes.length, complete: n >= writes.length, at: new Date() } }]);
+await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, topics: Object.keys(TOPIC_TARGETS), papers: papers.length, passages: rows.length, embedded: ids.length, loaded: n, total: writes.length, complete: n >= writes.length, at: new Date() } }]);
 console.log(JSON.stringify({ loaded: n, total: writes.length, complete: n >= writes.length }));
