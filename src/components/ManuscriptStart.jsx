@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Panel, { PanelPart, PanelTools } from './Panel.jsx';
 import GapFix, { fixKind } from './GapFix.jsx';
@@ -9,6 +9,7 @@ import ClaudeReview from './ClaudeReview.jsx';
 import { ChapterTools } from './ChapterWalk.jsx';
 import ExaminerPanel from './ExaminerPanel.jsx';
 import ProjectData from './ProjectData.jsx';
+import PaperHealth from './PaperHealth.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
@@ -590,6 +591,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
           <button type="button" onClick={() => setShowFacts((v) => !v)} aria-expanded={showFacts} className="btn-soft inline-flex min-h-[44px] items-center justify-center gap-1.5 px-3 text-[14px]">
             <Info size={16} aria-hidden="true" /> {showFacts ? L('Hide details', 'أخفِ التفاصيل') : L('What I read', 'ما قرأته')}
           </button>
+          <button type="button" onClick={() => setSheet('health')} className="btn-soft col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 px-3 text-[14px]">
+            <HeartPulse size={16} aria-hidden="true" /> {L('Paper health report for your supervisor', 'تقرير صحة الورقة لمشرفك')}
+          </button>
         </div>
         {showFacts && (
           <dl className="mt-3 divide-y divide-line border-t border-line">
@@ -722,6 +726,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen }) {
           <ExaminerPanel project={project} L={L} ar={arabic} onShow={showDoc} />
         </PanelPart>
       </Panel>
+
+      <Sheet open={sheet === 'health'} onClose={() => setSheet('')} title={L('Paper health report', 'تقرير صحة الورقة')}>
+        {sheet === 'health' && <PaperHealth project={project} text={currentText} L={L} arabic={arabic} />}
+      </Sheet>
 
       <Sheet open={sheet === 'files'} onClose={() => setSheet('')} title={L('Your document', 'مستندك')}>
         <div className="space-y-3">
