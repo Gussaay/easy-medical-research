@@ -5,6 +5,7 @@ import { projectForPath } from '../lib/projects.js';
 import { AlertTriangle, BookMarked, Check, ChevronLeft, ChevronRight, Info as InfoIcon, KeyRound, X, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
 import { formatReference } from '../lib/citations.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
+import { SyncPill } from './SyncStatus.jsx';
 import { summarizePaper } from '../lib/ai.js';
 import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../lib/sources.js';
 
@@ -49,6 +50,7 @@ export function Page({ title, subtitle, back, action, children }) {
               {subtitle && <Info title={title}>{subtitle}</Info>}
             </h1>
           </div>
+          <SyncPill compact />
           {action}
         </div>
       </header>

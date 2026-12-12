@@ -20,7 +20,8 @@ export default function Thesis() {
   });
   const [abstract, setAbstract] = useStore('thesisAbstract', '');
   const [chapters, setChapters] = useStore('thesisChapters',
-    DEFAULT_CHAPTERS.map((title) => ({ id: uid(), title, body: '' })));
+    // Fixed ids, so two devices that both start from the defaults have the same chapters, not twelve.
+    DEFAULT_CHAPTERS.map((title, i) => ({ id: `chapter-${i + 1}`, title, body: '' })));
   const [references, setReferences] = useStore('thesisReferences', '');
   const paper = usePaper();
   useFill(paper, abstract, setAbstract, 'abstract');

@@ -222,7 +222,8 @@ export default function Data() {
           />
           <p className="muted text-[13px] font-semibold leading-relaxed">
             SPSS value labels become choice options; Excel columns get their types inferred.
-            Everything stays on this device.
+            Saved on this device and, when you are signed in, privately in your account.
+            Keep names and phone numbers out; use study IDs.
           </p>
           {proposals.filter((p) => p.variables?.trim()).map((p) => (
             <button key={p.id} className="btn-soft w-full justify-between px-4" onClick={() => fromProposal(p)}>
