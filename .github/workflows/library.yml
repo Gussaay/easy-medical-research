@@ -468,7 +468,7 @@ jobs:
         continue-on-error: true
         env:
           OUT: out/library
-          ANSWER_gemini: gemini
+          ANSWER_MODEL: gemini
           SAMPLE: '24'
           RESULT: compare-gemini
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
@@ -481,7 +481,7 @@ jobs:
         continue-on-error: true
         env:
           OUT: out/library
-          ANSWER_groq: groq
+          ANSWER_MODEL: groq
           SAMPLE: '24'
           RESULT: compare-groq
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
@@ -494,7 +494,7 @@ jobs:
         continue-on-error: true
         env:
           OUT: out/library
-          ANSWER_claude: claude
+          ANSWER_MODEL: claude
           SAMPLE: '24'
           RESULT: compare-claude
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
