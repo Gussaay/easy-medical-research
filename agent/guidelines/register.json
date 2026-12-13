@@ -1,7 +1,7 @@
 {
   "name": "Guideline register: key recommendations from WHO and Sudan FMOH guidelines and policies, in the programme's own words",
   "note": "Chosen by the owner on 2026-12-13 in place of full guideline texts, which their licences keep out of the library. Each entry is one recommendation written in the National Child Health Program's own words, with the document it comes from. Only entries with status 'approved' (approvedBy and approvedOn set, on the owner's word) go into the library; drafts are not used. The agent cites the entry as a programme summary of the named document, never as the document's own text. This file is public: only published documents go in here.",
-  "version": "register-1-draft",
+  "version": "register-1",
   "fields": {
     "id": "short stable id, e.g. who-pocketbook-2013-pneumonia-amox",
     "owner": "WHO | Sudan FMOH | other named body",
@@ -30,7 +30,7 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Pneumonia, recommendation 1, p. 5",
       "topic": "pneumonia-ari",
       "claimTypes": [
@@ -38,7 +38,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "For children aged 2 to 59 months with fast-breathing pneumonia, give oral amoxicillin at least 40 mg/kg per dose twice daily (80 mg/kg a day) for 5 days; where HIV prevalence is low, 3 days is enough (strong recommendation, moderate certainty).",
-      "textAr": "للأطفال من عمر شهرين إلى 59 شهرا المصابين بالتهاب رئوي مع سرعة التنفس، يُعطى أموكسيسيلين بالفم بجرعة لا تقل عن 40 ملغ/كغ مرتين يوميا (80 ملغ/كغ في اليوم) لمدة 5 أيام، وتكفي 3 أيام حيث يكون انتشار فيروس نقص المناعة منخفضا (توصية قوية، يقين متوسط)."
+      "textAr": "للأطفال من عمر شهرين إلى 59 شهرا المصابين بالتهاب رئوي مع سرعة التنفس، يُعطى أموكسيسيلين بالفم بجرعة لا تقل عن 40 ملغ/كغ مرتين يوميا (80 ملغ/كغ في اليوم) لمدة 5 أيام، وتكفي 3 أيام حيث يكون انتشار فيروس نقص المناعة منخفضا (توصية قوية، يقين متوسط).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-chest-indrawing-outpatient",
@@ -49,7 +51,7 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Pneumonia, recommendation 2a, p. 7",
       "topic": "pneumonia-ari",
       "claimTypes": [
@@ -57,7 +59,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "Children aged 2 to 59 months with chest indrawing, with or without fast breathing, and no danger sign should be treated as outpatients with oral amoxicillin at least 40 mg/kg per dose twice daily for 5 days, rather than with injectable antibiotics (strong recommendation, moderate certainty).",
-      "textAr": "الأطفال من عمر شهرين إلى 59 شهرا المصابون بانسحاب الصدر، مع سرعة التنفس أو بدونها، ومن غير علامة خطر، يُعالَجون في العيادة الخارجية بأموكسيسيلين بالفم بجرعة لا تقل عن 40 ملغ/كغ مرتين يوميا لمدة 5 أيام بدلا من المضادات الحيوية بالحقن (توصية قوية، يقين متوسط)."
+      "textAr": "الأطفال من عمر شهرين إلى 59 شهرا المصابون بانسحاب الصدر، مع سرعة التنفس أو بدونها، ومن غير علامة خطر، يُعالَجون في العيادة الخارجية بأموكسيسيلين بالفم بجرعة لا تقل عن 40 ملغ/كغ مرتين يوميا لمدة 5 أيام بدلا من المضادات الحيوية بالحقن (توصية قوية، يقين متوسط).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-chest-indrawing-community",
@@ -68,14 +72,16 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Pneumonia, recommendation 2b, p. 8",
       "topic": "pneumonia-ari",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Where community health worker programmes work well, chest-indrawing pneumonia in children aged 2 to 59 months can be managed in the community with 5 days of oral amoxicillin and follow-up visits, instead of a first dose and referral (conditional recommendation, low certainty).",
-      "textAr": "حيث تعمل برامج العاملين الصحيين المجتمعيين بشكل جيد، يمكن علاج الالتهاب الرئوي مع انسحاب الصدر للأطفال من شهرين إلى 59 شهرا في المجتمع بأموكسيسيلين بالفم لمدة 5 أيام مع زيارات متابعة، بدلا من إعطاء جرعة أولى ثم التحويل (توصية مشروطة، يقين منخفض)."
+      "textAr": "حيث تعمل برامج العاملين الصحيين المجتمعيين بشكل جيد، يمكن علاج الالتهاب الرئوي مع انسحاب الصدر للأطفال من شهرين إلى 59 شهرا في المجتمع بأموكسيسيلين بالفم لمدة 5 أيام مع زيارات متابعة، بدلا من إعطاء جرعة أولى ثم التحويل (توصية مشروطة، يقين منخفض).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-hypoxaemia-signs",
@@ -86,7 +92,7 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Pneumonia, recommendation 5, p. 12",
       "topic": "pneumonia-ari",
       "claimTypes": [
@@ -94,7 +100,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "Where pulse oximetry is not available, health workers in facilities can detect hypoxaemia by a combination of signs: head nodding, nasal flaring, grunting, or a breathing rate at least 20 breaths a minute above the age cut-off (conditional recommendation, very low certainty).",
-      "textAr": "عند عدم توفر جهاز قياس الأكسجين، يمكن للعاملين الصحيين في المرافق اكتشاف نقص الأكسجين بمجموعة من العلامات: إيماء الرأس، أو رفرفة الأنف، أو الأنين، أو معدل تنفس يزيد 20 نفسا في الدقيقة على الأقل عن الحد المحدد للعمر (توصية مشروطة، يقين منخفض جدا)."
+      "textAr": "عند عدم توفر جهاز قياس الأكسجين، يمكن للعاملين الصحيين في المرافق اكتشاف نقص الأكسجين بمجموعة من العلامات: إيماء الرأس، أو رفرفة الأنف، أو الأنين، أو معدل تنفس يزيد 20 نفسا في الدقيقة على الأقل عن الحد المحدد للعمر (توصية مشروطة، يقين منخفض جدا).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-no-rec-diagnostics",
@@ -105,14 +113,16 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Pneumonia, recommendations 3 and 4, pp. 10 to 11",
       "topic": "pneumonia-ari",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "WHO makes no recommendation on lung ultrasound, digital auscultation or cough-sound algorithms for diagnosing pneumonia in children, because the evidence is not enough.",
-      "textAr": "لا تقدم منظمة الصحة العالمية توصية بشأن الموجات فوق الصوتية للرئة أو التسمع الرقمي أو خوارزميات صوت السعال لتشخيص الالتهاب الرئوي عند الأطفال، لعدم كفاية الأدلة."
+      "textAr": "لا تقدم منظمة الصحة العالمية توصية بشأن الموجات فوق الصوتية للرئة أو التسمع الرقمي أو خوارزميات صوت السعال لتشخيص الالتهاب الرئوي عند الأطفال، لعدم كفاية الأدلة.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-no-rec-5-9-years",
@@ -123,14 +133,16 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Pneumonia, recommendations 7 and 8, pp. 15 to 17",
       "topic": "pneumonia-ari",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "For children aged 5 to 9 years, WHO makes no recommendation on a standard clinical assessment of community-acquired pneumonia or on which antibiotic works best, because the evidence is not enough.",
-      "textAr": "للأطفال من 5 إلى 9 سنوات، لا تقدم منظمة الصحة العالمية توصية بشأن تقييم سريري موحد للالتهاب الرئوي المكتسب من المجتمع أو بشأن المضاد الحيوي الأكثر فعالية، لعدم كفاية الأدلة."
+      "textAr": "للأطفال من 5 إلى 9 سنوات، لا تقدم منظمة الصحة العالمية توصية بشأن تقييم سريري موحد للالتهاب الرئوي المكتسب من المجتمع أو بشأن المضاد الحيوي الأكثر فعالية، لعدم كفاية الأدلة.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-ors",
@@ -141,14 +153,16 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Diarrhoea, recommendation 5, executive summary p. xi",
       "topic": "imnci",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Children with acute watery diarrhoea and dehydration should be given low-osmolarity oral rehydration solution (strong recommendation, moderate certainty).",
-      "textAr": "الأطفال المصابون بإسهال مائي حاد مع جفاف يُعطَون محلول الإرواء الفموي منخفض الأسمولية (توصية قوية، يقين متوسط)."
+      "textAr": "الأطفال المصابون بإسهال مائي حاد مع جفاف يُعطَون محلول الإرواء الفموي منخفض الأسمولية (توصية قوية، يقين متوسط).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-zinc",
@@ -159,7 +173,7 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Diarrhoea, recommendations 3a to 3c, p. 21 and executive summary p. x",
       "topic": "imnci",
       "claimTypes": [
@@ -167,7 +181,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "Give oral zinc as an add-on treatment for acute watery and persistent diarrhoea (strong recommendation, moderate certainty); WHO suggests 5 mg of zinc daily for up to 14 days (conditional recommendation, low certainty).",
-      "textAr": "يُعطى الزنك بالفم علاجا مساعدا للإسهال المائي الحاد والمستمر (توصية قوية، يقين متوسط)، وتقترح منظمة الصحة العالمية 5 ملغ من الزنك يوميا لمدة تصل إلى 14 يوما (توصية مشروطة، يقين منخفض)."
+      "textAr": "يُعطى الزنك بالفم علاجا مساعدا للإسهال المائي الحاد والمستمر (توصية قوية، يقين متوسط)، وتقترح منظمة الصحة العالمية 5 ملغ من الزنك يوميا لمدة تصل إلى 14 يوما (توصية مشروطة، يقين منخفض).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-bloody-diarrhoea",
@@ -178,7 +194,7 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Diarrhoea, recommendation 2, p. 20",
       "topic": "imnci",
       "claimTypes": [
@@ -186,7 +202,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "Children with blood in the stool should receive antibiotics: first line ciprofloxacin 15 mg/kg twice daily for 3 days; second line ceftriaxone 50 to 80 mg/kg once daily for 3 days (strong recommendation).",
-      "textAr": "الأطفال المصابون بإسهال مع دم في البراز يُعطَون مضادا حيويا: الخط الأول سيبروفلوكساسين 15 ملغ/كغ مرتين يوميا لمدة 3 أيام، والخط الثاني سيفترياكسون 50 إلى 80 ملغ/كغ مرة يوميا لمدة 3 أيام (توصية قوية)."
+      "textAr": "الأطفال المصابون بإسهال مع دم في البراز يُعطَون مضادا حيويا: الخط الأول سيبروفلوكساسين 15 ملغ/كغ مرتين يوميا لمدة 3 أيام، والخط الثاني سيفترياكسون 50 إلى 80 ملغ/كغ مرة يوميا لمدة 3 أيام (توصية قوية).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-pd-2024-watery-no-antibiotics",
@@ -197,14 +215,16 @@
       "link": "https://www.who.int/publications/i/item/9789240103412",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Diarrhoea, recommendations 1a and 4a, p. 19 and executive summary p. xi",
       "topic": "imnci",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "For acute watery diarrhoea, WHO suggests not giving antibiotics, whatever the cause, and not giving probiotics (conditional recommendations, low certainty).",
-      "textAr": "في الإسهال المائي الحاد، تقترح منظمة الصحة العالمية عدم إعطاء المضادات الحيوية أيا كان السبب، وعدم إعطاء البروبيوتيك (توصيات مشروطة، يقين منخفض)."
+      "textAr": "في الإسهال المائي الحاد، تقترح منظمة الصحة العالمية عدم إعطاء المضادات الحيوية أيا كان السبب، وعدم إعطاء البروبيوتيك (توصيات مشروطة، يقين منخفض).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-admission-6-59m",
@@ -215,14 +235,16 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendation B2, pp. 14 to 15",
       "topic": "nutrition-growth",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Children aged 6 to 59 months with wasting or nutritional oedema should be admitted as inpatients if they have any IMCI danger sign, an acute medical problem, severe (+++) oedema or a failed appetite test; otherwise they are treated as outpatients (conditional recommendation, low certainty).",
-      "textAr": "الأطفال من 6 إلى 59 شهرا المصابون بالهزال أو الوذمة التغذوية يُدخَلون المستشفى إذا كانت لديهم أي علامة خطر في التدبير المتكامل، أو مشكلة طبية حادة، أو وذمة شديدة (+++)، أو فشل في اختبار الشهية، وإلا يُعالَجون في العيادة الخارجية (توصية مشروطة، يقين منخفض)."
+      "textAr": "الأطفال من 6 إلى 59 شهرا المصابون بالهزال أو الوذمة التغذوية يُدخَلون المستشفى إذا كانت لديهم أي علامة خطر في التدبير المتكامل، أو مشكلة طبية حادة، أو وذمة شديدة (+++)، أو فشل في اختبار الشهية، وإلا يُعالَجون في العيادة الخارجية (توصية مشروطة، يقين منخفض).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-admission-under-6m",
@@ -233,14 +255,16 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendation A2, pp. 11 to 12",
       "topic": "nutrition-growth",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Infants under 6 months at risk of poor growth should be admitted as inpatients if they have any IMCI danger sign, a severe acute medical problem, nutritional oedema or recent weight loss; otherwise they are assessed further and usually managed as outpatients (conditional recommendation, low certainty).",
-      "textAr": "الرضع دون 6 أشهر المعرضون لضعف النمو يُدخَلون المستشفى إذا كانت لديهم أي علامة خطر في التدبير المتكامل، أو مشكلة طبية حادة شديدة، أو وذمة تغذوية، أو فقدان وزن حديث، وإلا يُقيَّمون بتعمق ويُدارون غالبا في العيادة الخارجية (توصية مشروطة، يقين منخفض)."
+      "textAr": "الرضع دون 6 أشهر المعرضون لضعف النمو يُدخَلون المستشفى إذا كانت لديهم أي علامة خطر في التدبير المتكامل، أو مشكلة طبية حادة شديدة، أو وذمة تغذوية، أو فقدان وزن حديث، وإلا يُقيَّمون بتعمق ويُدارون غالبا في العيادة الخارجية (توصية مشروطة، يقين منخفض).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-transfer-outpatient",
@@ -251,14 +275,16 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendation B3, p. 15",
       "topic": "nutrition-growth",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Children aged 6 to 59 months move from inpatient to outpatient care when they have had no danger sign for 24 to 48 hours, medical problems are resolved, weight loss has stopped, oedema is resolving and not +++, and appetite is good; the decision is not based on body measurements (strong recommendation, moderate certainty).",
-      "textAr": "يُنقل الأطفال من 6 إلى 59 شهرا من الرعاية الداخلية إلى الخارجية عند غياب علامات الخطر لمدة 24 إلى 48 ساعة، وحل المشكلات الطبية، وتوقف فقدان الوزن، وتراجع الوذمة وألا تكون +++، وجودة الشهية، ولا يُبنى القرار على القياسات الجسمية (توصية قوية، يقين متوسط)."
+      "textAr": "يُنقل الأطفال من 6 إلى 59 شهرا من الرعاية الداخلية إلى الخارجية عند غياب علامات الخطر لمدة 24 إلى 48 ساعة، وحل المشكلات الطبية، وتوقف فقدان الوزن، وتراجع الوذمة وألا تكون +++، وجودة الشهية، ولا يُبنى القرار على القياسات الجسمية (توصية قوية، يقين متوسط).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-exit",
@@ -269,7 +295,7 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendation B5, pp. 15 to 16",
       "topic": "nutrition-growth",
       "claimTypes": [
@@ -277,7 +303,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "Children leave treatment for wasting when weight-for-height z-score is -2 or more and MUAC is 125 mm or more, with no oedema, on two visits in a row; weight gain is not an exit criterion (conditional recommendation, very low certainty).",
-      "textAr": "يخرج الطفل من علاج الهزال عندما يكون مؤشر الوزن للطول -2 أو أكثر ومحيط منتصف الذراع 125 ملم أو أكثر، بدون وذمة، في زيارتين متتاليتين، وزيادة الوزن ليست معيارا للخروج (توصية مشروطة، يقين منخفض جدا)."
+      "textAr": "يخرج الطفل من علاج الهزال عندما يكون مؤشر الوزن للطول -2 أو أكثر ومحيط منتصف الذراع 125 ملم أو أكثر، بدون وذمة، في زيارتين متتاليتين، وزيادة الوزن ليست معيارا للخروج (توصية مشروطة، يقين منخفض جدا).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-rutf-dose",
@@ -288,7 +316,7 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendation B10, p. 17",
       "topic": "nutrition-growth",
       "claimTypes": [
@@ -296,7 +324,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "In outpatient care, give ready-to-use therapeutic food at 150 to 185 kcal/kg a day until the child recovers and oedema resolves; once no longer severely wasted and without oedema, the dose can be reduced to 100 to 130 kcal/kg a day (conditional recommendation, low certainty).",
-      "textAr": "في الرعاية الخارجية، يُعطى الغذاء العلاجي الجاهز للاستخدام بمعدل 150 إلى 185 سعرة/كغ يوميا حتى التعافي وزوال الوذمة، وعندما لا يعود الهزال شديدا ولا توجد وذمة يمكن خفض الجرعة إلى 100 إلى 130 سعرة/كغ يوميا (توصية مشروطة، يقين منخفض)."
+      "textAr": "في الرعاية الخارجية، يُعطى الغذاء العلاجي الجاهز للاستخدام بمعدل 150 إلى 185 سعرة/كغ يوميا حتى التعافي وزوال الوذمة، وعندما لا يعود الهزال شديدا ولا توجد وذمة يمكن خفض الجرعة إلى 100 إلى 130 سعرة/كغ يوميا (توصية مشروطة، يقين منخفض).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-dehydration",
@@ -307,14 +337,16 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendations B7 and B8, p. 16",
       "topic": "nutrition-growth",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "For children with severe wasting who are dehydrated but not in shock, ReSoMal is preferred and low-osmolarity ORS is used if ReSoMal is not available; children with moderate wasting and dehydration get low-osmolarity ORS (conditional recommendations, very low certainty).",
-      "textAr": "للأطفال المصابين بهزال شديد مع جفاف دون صدمة، يُفضَّل محلول ريسومال، ويُستخدم محلول الإرواء منخفض الأسمولية إذا لم يتوفر، ويُعطى الأطفال المصابون بهزال متوسط مع جفاف محلول الإرواء منخفض الأسمولية (توصيات مشروطة، يقين منخفض جدا)."
+      "textAr": "للأطفال المصابين بهزال شديد مع جفاف دون صدمة، يُفضَّل محلول ريسومال، ويُستخدم محلول الإرواء منخفض الأسمولية إذا لم يتوفر، ويُعطى الأطفال المصابون بهزال متوسط مع جفاف محلول الإرواء منخفض الأسمولية (توصيات مشروطة، يقين منخفض جدا).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-moderate-sff",
@@ -325,14 +357,16 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendations B13 and B15, pp. 17 to 18",
       "topic": "nutrition-growth",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Children with moderate wasting who have risk factors, such as MUAC 115 to 119 mm, age under 24 months, relapse or another illness, should get specially formulated foods plus counselling rather than counselling alone; lipid-based foods are preferred (strong and conditional recommendations).",
-      "textAr": "الأطفال المصابون بهزال متوسط ولديهم عوامل خطر، مثل محيط ذراع 115 إلى 119 ملم، أو عمر أقل من 24 شهرا، أو انتكاس، أو مرض آخر، يُعطَون أغذية مُصنَّعة خصيصا مع الإرشاد بدلا من الإرشاد وحده، وتُفضَّل الأغذية الدهنية (توصيات قوية ومشروطة)."
+      "textAr": "الأطفال المصابون بهزال متوسط ولديهم عوامل خطر، مثل محيط ذراع 115 إلى 119 ملم، أو عمر أقل من 24 شهرا، أو انتكاس، أو مرض آخر، يُعطَون أغذية مُصنَّعة خصيصا مع الإرشاد بدلا من الإرشاد وحده، وتُفضَّل الأغذية الدهنية (توصيات قوية ومشروطة).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-wasting-2023-no-cotrimoxazole",
@@ -343,14 +377,16 @@
       "link": "https://www.who.int/publications/i/item/9789240082830",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Recommendation C4, p. 19",
       "topic": "nutrition-growth",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "HIV-negative children should not routinely receive daily co-trimoxazole prophylaxis after leaving inpatient or outpatient treatment for wasting (conditional recommendation, moderate certainty).",
-      "textAr": "الأطفال غير المصابين بفيروس نقص المناعة لا يُعطَون روتينيا وقاية يومية بالكوتريموكسازول بعد الخروج من العلاج الداخلي أو الخارجي للهزال (توصية مشروطة، يقين متوسط)."
+      "textAr": "الأطفال غير المصابين بفيروس نقص المناعة لا يُعطَون روتينيا وقاية يومية بالكوتريموكسازول بعد الخروج من العلاج الداخلي أو الخارجي للهزال (توصية مشروطة، يقين متوسط).",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     }
   ]
 }
