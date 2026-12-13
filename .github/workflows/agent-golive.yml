@@ -49,10 +49,12 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
       - name: Secrets for the functions
         env:
-          FREE: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          # The app's free AI tier uses the owner's free-plan key, so it never bills the paid key (owner added it 2026-12-13).
+          FREE: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
           GROQ: ${{ secrets.LIBRARY_GROQ_KEY }}
           PAID: ${{ secrets.AGENT_GEMINI_PAID_KEY }}
         run: |
+          if [ -z "$FREE" ]; then echo 'LIBRARY_GEMINI_FREE_KEY is not set, so the free tier has no key'; exit 1; fi
           printf '%s' "$FREE" | npx -y firebase-tools@latest functions:secrets:set AGENT_GEMINI_FREE_KEY --data-file - --project easy-medical-research --force
           printf '%s' "$GROQ" | npx -y firebase-tools@latest functions:secrets:set AGENT_GROQ_KEY --data-file - --project easy-medical-research --force
           # No paid key yet: the paid tier stays off; a placeholder lets the deploy go ahead.
