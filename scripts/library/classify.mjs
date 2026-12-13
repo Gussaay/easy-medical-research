@@ -14,11 +14,11 @@ const OUT = process.env.OUT || 'out/library';
 const UA = 'EasyResearchAssistant/1.0 (library build; https://easy-medical-research.web.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function get(url, tries = 5) {
+async function get(url, tries = 3) {
   for (let i = 0; i < tries; i += 1) {
     try {
       const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
-      if (r.status === 429 || r.status >= 500) { await sleep(1500 * 2 ** i); continue; }
+      if (r.status === 429 || r.status >= 500) { console.log(`europe pmc ${r.status}`); await sleep(1500 * 2 ** i); continue; }
       if (!r.ok) throw new Error(`${r.status}`);
       return await r.json();
     } catch (e) {
@@ -38,7 +38,12 @@ const papers = lib.papers;
 const facts = new Map();
 const need = papers.filter((p) => !p.register && p.pmcid && (!p.pubTypes || !p.publicationDate));
 let failed = 0;
+// Europe PMC can slow down for hours; after this many minutes the rest are
+// classified from their article type, title and year alone (counted below).
+const STOP = Date.now() + Number(process.env.CLASSIFY_MINUTES || 12) * 60000;
 for (let i = 0; i < need.length; i += 40) {
+  if (Date.now() > STOP) { failed += need.length - i; console.log(`time limit: ${need.length - i} papers left to type and title only`); break; }
+  if ((i / 40) % 10 === 0) console.log(`europe pmc ${i}/${need.length}`);
   const batch = need.slice(i, i + 40);
   const query = batch.map((p) => `PMCID:${p.pmcid}`).join(' OR ');
   try {
