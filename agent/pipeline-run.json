@@ -1,6 +1,6 @@
 {
-  "note": "Run 20: all 31 approved register entries into the library, then the six honesty sets and the launch gate on one library. Keys in the owner's order (2026-12-13): paid Gemini, free Gemini, Groq, Claude last. Runs alongside run 19 at the owner's request.",
-  "run": 20,
+  "note": "Run 21: fixes after run 20 (sets A, C and F missed). Sources that can back no claim go last before the rerank, with a wider pool; national-policy questions need a national source; what-to-do questions answered with background only are refused; reviews-only refusals name a missing study. Same library, register-2 (31 entries), keys in the owner's order.",
+  "run": 21,
   "steps": [
     "register",
     "honesty"

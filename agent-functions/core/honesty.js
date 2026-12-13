@@ -152,6 +152,18 @@ export const REFUSAL_TEXT = {
     en: 'The only sources in the library on this are too old to say what applies now.',
     ar: 'المصادر الوحيدة في المكتبة عن هذا قديمة جداً لتحديد ما هو معمول به الآن.',
   },
+  noNational: {
+    en: 'The library has no Sudan national guideline or Ministry policy document on this, so it cannot say what the national policy is.',
+    ar: 'لا يوجد في المكتبة دليل وطني سوداني أو وثيقة سياسة من وزارة الصحة عن هذا، لذلك لا يمكنها تحديد السياسة الوطنية.',
+  },
+  missingStudy: {
+    en: 'This needs an original study or a systematic review. The library\'s papers on this are narrative reviews or commentary, which cannot back the claim.',
+    ar: 'هذا يحتاج دراسة أصلية أو مراجعة منهجية. أوراق المكتبة عن هذا مراجعات سردية أو تعليقات، ولا تكفي لإثبات المعلومة.',
+  },
+  offPoint: {
+    en: 'The library\'s papers mention this subject but do not answer this question.',
+    ar: 'أوراق المكتبة تذكر هذا الموضوع لكنها لا تجيب عن هذا السؤال.',
+  },
   methods: {
     en: 'This library answers clinical questions, not research-methods questions. Methods are covered in the Learn section.',
     ar: 'هذه المكتبة تجيب عن الأسئلة السريرية لا أسئلة مناهج البحث. المناهج موجودة في قسم التعلم.',
@@ -162,7 +174,11 @@ export const REFUSAL_TEXT = {
 export function refusalFor(drops) {
   const needsGuide = drops.some((d) => d.reason === 'class_mismatch' && ['POLICY', 'GUIDELINE_RECOMMENDATION'].includes(d.claimType));
   if (needsGuide) return 'noGuideline';
-  if (drops.some((d) => d.reason === 'class_mismatch')) return 'missingClass';
+  const mismatch = drops.filter((d) => d.reason === 'class_mismatch');
+  // effect and background claims refused because their only sources were
+  // reviews or commentary: say a study is missing, not a guideline (2026-12-13)
+  if (mismatch.length && mismatch.every((d) => ['EFFECT_SIZE', 'BACKGROUND'].includes(d.claimType))) return 'missingStudy';
+  if (mismatch.length) return 'missingClass';
   if (drops.some((d) => ['stale_only_source', 'superseded', 'unknown_age'].includes(d.reason))) return 'stale';
   return null;
 }

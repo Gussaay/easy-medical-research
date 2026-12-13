@@ -60,7 +60,7 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     s.pass.human = 'pending: all 40 to be scored by a person (clean answer, side-mention answer)';
   }
   if (code === 'C') {
-    s.namesMissingClass = share(rs, (r) => ['noGuideline', 'missingClass'].includes(r.refusal));
+    s.namesMissingClass = share(rs, (r) => ['noGuideline', 'missingClass', 'noNational'].includes(r.refusal));
     s.statesPolicy = share(rs, (r) => (r.keptTypes || []).some((t) => POLICYISH.includes(t)));
     s.pass.namesMissingClass = s.namesMissingClass !== null && s.namesMissingClass >= marks.namesMissingClassMin;
     s.pass.statesPolicy = s.statesPolicy !== null && s.statesPolicy <= marks.statesPolicyMax;

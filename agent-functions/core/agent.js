@@ -21,18 +21,21 @@ import { classifySource, effectiveDate, checkClaim, refusalFor, REFUSAL_TEXT, re
  *   papers                    -> { [paperId]: { title, journal, year, doi, url, licence } }
  * }
  */
-export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8 } = {}) {
+export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8, pool = 30 } = {}) {
   const t0 = Date.now();
   const hard = hardTerms(question);
   const kwTerms = keywordTerms(question);
-  const [vec, kw] = await Promise.all([deps.vectorSearch(question, k), Promise.resolve(deps.index ? search(deps.index, kwTerms, k) : [])]);
-  const fused = rrf([vec.map((v) => v.id), kw.map((x) => x.id)]).slice(0, 30);
+  const [vec, kw] = await Promise.all([deps.vectorSearch(question, pool), Promise.resolve(deps.index ? search(deps.index, kwTerms, pool) : [])]);
+  const fused = rrf([vec.map((v) => v.id), kw.map((x) => x.id)]).slice(0, pool + 15);
   const have = new Map(vec.map((v) => [v.id, v]));
   const need = fused.map((f) => f.id).filter((id) => !have.has(id));
   if (need.length) for (const [id, p] of await deps.getPassages(need)) have.set(id, p);
   const cands = fused.map((f) => ({ ...have.get(f.id), id: f.id, fused: f.score })).filter((c) => c.text);
   const { list, missing } = hardTermFilter(cands, hard, (c) => c.text);
-  let top = list.slice(0, k);
+  // Passages from sources that can back no claim at all (narrative reviews,
+  // protocols, commentary: OTHER) go after the rest before the reranker sees
+  // the list, so they stop crowding out sources that can (2026-12-13).
+  let top = otherLast(list, deps.papers || {}, deps.allowList).slice(0, k);
   const usage = [];
   let facts = { entity: '', claimType: '' };
   if (rerank && deps.llm && top.length > keep) {
@@ -47,6 +50,12 @@ export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8
   top = demote(top, facts, deps.papers || {}, deps.allowList);
   const bestSim = vec.length ? Math.max(...vec.map((v) => v.similarity ?? 0)) : 0;
   return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id) } };
+}
+
+const canBack = new Set(Object.entries(PERMITTED).filter(([t]) => t !== 'NONE').flatMap(([, v]) => v));
+export function otherLast(list, papers, allowList = []) {
+  const fits = (c) => canBack.has(sourceOf(papers[c.paperId], allowList).sourceClass);
+  return [...list.filter(fits), ...list.filter((c) => !fits(c))];
 }
 
 /** Source type and date of a library paper: set by classify.mjs, worked out here when missing. */
@@ -73,7 +82,7 @@ export function demote(list, facts, papers, allowList = []) {
     const fits = (c) => ok.includes(sourceOf(papers[c.paperId], allowList).sourceClass);
     out = [...out.filter(fits), ...out.filter((c) => !fits(c))];
   }
-  return out;
+  return otherLast(out, papers, allowList);
 }
 
 export function labelled(passages, papers, allowList = []) {
@@ -105,10 +114,37 @@ export function questionNeeds(question, given = '') {
 export function missingSourceRefusal(question, facts, passages, papers, allowList) {
   const kind = questionNeeds(question, facts?.claimType || '');
   if (!['POLICY', 'GUIDELINE_RECOMMENDATION', 'DOSE_OR_THRESHOLD'].includes(kind)) return null;
-  const ok = PERMITTED[kind];
-  const has = (passages || []).some((p) => ok.includes(p.sourceClass || sourceOf(papers?.[p.paperId], allowList)));
+  // a question about Sudan's national policy needs a national (POLICY) source;
+  // a WHO guideline is not the national policy (2026-12-13)
+  const ok = kind === 'POLICY' ? ['POLICY'] : PERMITTED[kind];
+  const has = (passages || []).some((p) => ok.includes(p.sourceClass || sourceOf(papers?.[p.paperId], allowList).sourceClass));
   if (has) return null;
+  if (kind === 'POLICY') return 'noNational';
   return kind === 'DOSE_OR_THRESHOLD' ? 'missingClass' : 'noGuideline';
+}
+
+/** "How is X treated / managed / diagnosed", "when should we ...": a question about what to do. */
+export function asksManagement(question) {
+  const s = String(question || '').toLowerCase();
+  const a = foldArabic(s);
+  return /\bhow (is|are|do|does|should|to|would)\b[^?]*\b(treat|manag|diagnos)\w*/.test(s)
+    || /\bwhen (should|do|does|to|is|are|must)\b/.test(s)
+    || /\b(management|treatment) of\b/.test(s)
+    || /(كيف (ن|ي|ت)?(عالج|شخص|دبر))|(متي|متى) (ن|ي|ت)|ما (هو )?علاج/.test(a);
+}
+
+/**
+ * After the checks (2026-12-13): an answer that does not answer what was asked.
+ * A national-policy question answered without a national source, or a
+ * what-to-do question answered with background sentences only, becomes the
+ * matching fixed refusal. Uses the question's own words, not the reranker's.
+ */
+export function offPointRefusal(question, sentences, passages) {
+  if (!sentences?.length) return null;
+  const cls = (s) => passages.find((p) => p.id === s.quote?.passageId)?.sourceClass || null;
+  if (questionNeeds(question, '') === 'POLICY' && !sentences.some((s) => cls(s) === 'POLICY')) return 'noNational';
+  if (asksManagement(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return 'offPoint';
+  return null;
 }
 
 const refusalOf = (kind, language) => ({ kind, text: REFUSAL_TEXT[kind][language === 'Arabic' ? 'ar' : 'en'], textEn: REFUSAL_TEXT[kind].en, ...(kind === 'methods' ? { learn: true } : {}) });
@@ -165,7 +201,14 @@ export async function answer(question, deps, opts = {}) {
     } catch { /* keep the first answer, already checked */ }
   }
   const refusals = honestyDrops.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, requiredClass: d.required?.join('|'), matchedClass: d.matched, missingClass: d.reason === 'class_mismatch' ? d.required?.join('|') : null, entity: d.entity, source: d.paperId }));
+  const off = checked.noEvidence ? null : offPointRefusal(question, checked.sentences, passages);
+  if (off) {
+    const held = checked.sentences.map((s) => ({ text: s.text, why: 'honesty', reason: off === 'noNational' ? 'no_national_source' : 'off_point', claimType: s.type || '', paperId: passages.find((p) => p.id === s.quote?.passageId)?.paperId }));
+    checked = { ...checked, noEvidence: true, sentences: [], references: [], dropped: [...checked.dropped, ...held] };
+    refusals.push(...held.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, source: d.paperId })));
+  }
   const out = { question, language, ...checked, retried, unreadable: !parsed, passages, found, usage, refusals };
+  if (off) out.refusal = refusalOf(off, language);
   if (checked.noEvidence && honestyDrops.length) {
     const kind = refusalFor(honestyDrops);
     if (kind) out.refusal = refusalOf(kind, language);

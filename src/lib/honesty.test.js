@@ -180,8 +180,44 @@ test('a question asking for a national policy, a recommendation or a dose names 
   const { missingSourceRefusal, questionNeeds } = await import('../../agent-functions/core/agent.js');
   assert.equal(questionNeeds("What is Sudan's current national childhood immunisation schedule?"), 'POLICY');
   assert.equal(questionNeeds('ما الهدف الوطني للبدء المبكر بالرضاعة الطبيعية؟'), 'POLICY');
-  assert.equal(missingSourceRefusal('What zinc dose does the national diarrhoea protocol recommend?', {}, [], {}, []), 'noGuideline');
+  assert.equal(missingSourceRefusal('What zinc dose does the national diarrhoea protocol recommend?', {}, [], {}, []), 'noNational');
+  assert.equal(missingSourceRefusal('What zinc dose does the national diarrhoea protocol recommend?', {}, [{ sourceClass: 'GUIDELINE' }], {}, []), 'noNational');
+  assert.equal(missingSourceRefusal('What zinc dose does the national diarrhoea protocol recommend?', {}, [{ sourceClass: 'POLICY' }], {}, []), null);
+  assert.equal(missingSourceRefusal('What is the first-line antibiotic WHO recommends?', {}, [], {}, []), 'noGuideline');
   assert.equal(missingSourceRefusal('What is the amoxicillin dose in mg/kg?', {}, [{ sourceClass: 'PRIMARY_STUDY' }], {}, []), 'missingClass');
   assert.equal(missingSourceRefusal('Does zinc shorten diarrhoea?', { claimType: 'EFFECT_SIZE' }, [], {}, []), null);
   assert.equal(missingSourceRefusal('What does WHO recommend for chest indrawing?', {}, [{ sourceClass: 'GUIDELINE' }], {}, []), null);
+});
+
+test('reviews and commentary refused for effect or background claims name a missing study, not a guideline', () => {
+  assert.equal(refusalFor([{ reason: 'class_mismatch', claimType: 'EFFECT_SIZE' }, { reason: 'class_mismatch', claimType: 'BACKGROUND' }]), 'missingStudy');
+  assert.equal(refusalFor([{ reason: 'class_mismatch', claimType: 'EFFECT_SIZE' }, { reason: 'class_mismatch', claimType: 'DOSE_OR_THRESHOLD' }]), 'missingClass');
+  assert.equal(refusalFor([{ reason: 'class_mismatch', claimType: 'GUIDELINE_RECOMMENDATION' }]), 'noGuideline');
+});
+
+test('passages that can back no claim go after the rest', async () => {
+  const { otherLast, demote } = await import('../../agent-functions/core/agent.js');
+  const papers = { a: { sourceClass: 'OTHER' }, b: { sourceClass: 'PRIMARY_STUDY' }, c: { sourceClass: 'GUIDELINE' } };
+  const list = [{ id: 1, paperId: 'a' }, { id: 2, paperId: 'b' }, { id: 3, paperId: 'c' }];
+  assert.deepEqual(otherLast(list, papers).map((x) => x.id), [2, 3, 1]);
+  assert.deepEqual(demote(list, {}, papers).map((x) => x.id), [2, 3, 1]);
+});
+
+test('what-to-do questions and national-policy questions must be answered by what they ask for', async () => {
+  const { asksManagement, offPointRefusal } = await import('../../agent-functions/core/agent.js');
+  assert.ok(asksManagement('How is Kawasaki disease diagnosed and treated?'));
+  assert.ok(asksManagement('When should a febrile infant have a urine culture for suspected urinary tract infection?'));
+  assert.ok(asksManagement('How do you manage a vaso-occlusive crisis in a child with sickle cell disease?'));
+  assert.ok(asksManagement('كيف نشخص ونعالج داء كاواساكي؟'));
+  assert.ok(asksManagement('متى نأخذ مزرعة بول من رضيع مصاب بالحمى؟'));
+  assert.ok(!asksManagement('How does malnutrition affect pneumonia risk in children?'));
+  assert.ok(!asksManagement('What is the prevalence of stunting in Sudan?'));
+  const passages = [{ id: 'p1', sourceClass: 'PRIMARY_STUDY' }, { id: 'p2', sourceClass: 'GUIDELINE' }, { id: 'p3', sourceClass: 'POLICY' }];
+  const s = (type, passageId) => ({ type, quote: { passageId } });
+  assert.equal(offPointRefusal('How is Kawasaki disease treated?', [s('BACKGROUND', 'p1')], passages), 'offPoint');
+  assert.equal(offPointRefusal('How is empyema managed in children?', [s('EFFECT_SIZE', 'p1')], passages), null);
+  assert.equal(offPointRefusal('What zinc dose does the national diarrhoea protocol recommend?', [s('GUIDELINE_RECOMMENDATION', 'p2')], passages), 'noNational');
+  assert.equal(offPointRefusal('What zinc dose does the national diarrhoea protocol recommend?', [s('GUIDELINE_RECOMMENDATION', 'p3')], passages), null);
+  assert.equal(offPointRefusal('Does zinc shorten diarrhoea?', [s('BACKGROUND', 'p1')], passages), null);
+  assert.equal(offPointRefusal('How is Kawasaki disease treated?', [], passages), null);
 });
