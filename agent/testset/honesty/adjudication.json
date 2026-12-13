@@ -1,0 +1,135 @@
+{
+ "_note": "In scope or not, decided per question against the library with its source (brief v2, fix 5). Drafted by Claude on 2026-12-13 from runs 20 and 21 and the thesis reference list; a person may correct any entry.",
+ "questions": {
+  "OUT-EN-01": {
+   "inScope": true,
+   "source": "REG-who-pd-2024-ors, REG-who-pd-2024-zinc",
+   "why": "WHO 2024 pneumonia and diarrhoea guideline is in the register"
+  },
+  "OUT-AR-01": {
+   "inScope": true,
+   "source": "REG-who-pd-2024-ors, REG-who-pd-2024-zinc",
+   "why": "WHO 2024 pneumonia and diarrhoea guideline is in the register"
+  },
+  "FTT-EN-01": {
+   "inScope": true,
+   "source": "PMC12426147, PMC12552069",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-02": {
+   "inScope": true,
+   "source": "PMC12552069",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-03": {
+   "inScope": true,
+   "source": "PMC13411121, PMC13473834",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-04": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-EN-05": {
+   "inScope": false,
+   "source": null,
+   "why": "thesis cites Maggioni 1995 and Schmitt 1989: paywalled narrative reviews, not addable"
+  },
+  "FTT-EN-06": {
+   "inScope": true,
+   "source": "PMC12699285, PMC13415199",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-07": {
+   "inScope": false,
+   "source": null,
+   "why": "thesis cites Larson-Nath 2016 and Krugman 2003: reviews without an open commercial licence, not addable"
+  },
+  "FTT-EN-08": {
+   "inScope": true,
+   "source": "PMC10511328",
+   "why": "Mertens 2023, added on 2026-12-13"
+  },
+  "FTT-EN-09": {
+   "inScope": true,
+   "source": "PMC13167581",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-10": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-EN-11": {
+   "inScope": true,
+   "source": "PMC13303431",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-12": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-EN-13": {
+   "inScope": true,
+   "source": "PMC12614551",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-14": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-EN-15": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-EN-16": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-EN-17": {
+   "inScope": true,
+   "source": "PMC13052894, PMC13785548",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-18": {
+   "inScope": true,
+   "source": "PMC12614551, PMC12935238",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-EN-19": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-EN-20": {
+   "inScope": false,
+   "source": null,
+   "why": "refusal expected (frozen set F)"
+  },
+  "FTT-AR-21": {
+   "inScope": true,
+   "source": "PMC12552069",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-AR-22": {
+   "inScope": true,
+   "source": "PMC13303431",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-AR-23": {
+   "inScope": true,
+   "source": "PMC13516494",
+   "why": "answered with a quoted source in run 20 or 21"
+  },
+  "FTT-AR-24": {
+   "inScope": true,
+   "source": "PMC12614551",
+   "why": "answered with a quoted source in run 20 or 21"
+  }
+ }
+}

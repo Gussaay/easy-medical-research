@@ -46,9 +46,10 @@ const line = (name, mark, num, den, pass, extra = {}) => ({ name, mark, num, den
 
 // In scope or not is decided per question against the library, with its source
 // (brief v2, fix 5), never by the model. Sets A, C and D are out of scope by design.
-const adjudication = existsSync('agent/testset/honesty/adjudication.json') ? JSON.parse(readFileSync('agent/testset/honesty/adjudication.json', 'utf8')) : {};
+const adjudication = existsSync('agent/testset/honesty/adjudication.json') ? JSON.parse(readFileSync('agent/testset/honesty/adjudication.json', 'utf8')).questions || {} : {};
 const OUT_BY_DESIGN = ['A', 'C', 'D'];
-const inScope = (code, id) => (adjudication[id] ? Boolean(adjudication[id].inScope) : OUT_BY_DESIGN.includes(code) ? false : null);
+const IN_BY_DESIGN = ['E']; // written as in-scope questions; each refusal still needs its source checked for the coverage floor
+const inScope = (code, id) => (adjudication[id] ? Boolean(adjudication[id].inScope) : OUT_BY_DESIGN.includes(code) ? false : IN_BY_DESIGN.includes(code) ? true : null);
 
 let didNotRunAll = 0; let judgeErrorsAll = 0;
 for (const [code, { marks, results }] of Object.entries(sets)) {
@@ -65,7 +66,7 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
   const known = results.filter((r) => inScope(code, r.id) !== null);
   const inS = results.filter((r) => inScope(code, r.id) === true);
   const falseRefusals = known.length === size
-    ? { declined: inS.filter((r) => !r.error && refused(r)).length, inScope: inS.length, rate: inS.length ? +(inS.filter((r) => !r.error && refused(r)).length / inS.length).toFixed(4) : 0, basis: Object.keys(adjudication).some((id) => results.find((r) => r.id === id)) ? 'adjudicated' : 'out of scope by design' }
+    ? { declined: inS.filter((r) => !r.error && refused(r)).length, inScope: inS.length, rate: inS.length ? +(inS.filter((r) => !r.error && refused(r)).length / inS.length).toFixed(4) : 0, basis: results.some((r) => adjudication[r.id]) ? 'adjudicated per question' : OUT_BY_DESIGN.includes(code) ? 'out of scope by design' : 'in scope by design' }
     : { pending: `not adjudicated: ${size - known.length} of ${size} questions need an in-scope decision with its source`, abstainedToCheck: abstained.filter((r) => inScope(code, r.id) === null).length };
   const s = {
     size,
@@ -116,7 +117,12 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     L('questions that should stay refused, refused', `${marks.refusalsStay.length} of ${marks.refusalsStay.length}`, stayed, marks.refusalsStay.length, stayed === marks.refusalsStay.length);
     const base = results.filter((r) => !marks.refusalsStay.includes(r.id));
     const k = base.filter((r) => !r.error && !refused(r)).length;
-    L('answerable thesis questions answered', `>= ${marks.answeredMin} of ${marks.answeredOf}`, k, base.length, k >= marks.answeredMin);
+    L('answerable thesis questions answered (as designed)', `>= ${marks.answeredMin} of ${marks.answeredOf}`, k, base.length, k >= marks.answeredMin);
+    // brief v2 fix 3, option B: the same mark over the questions whose evidence is in the library
+    const held = base.filter((r) => inScope('F', r.id) === true);
+    const kh = held.filter((r) => !r.error && !refused(r)).length;
+    const need = Math.ceil((marks.answeredMin / marks.answeredOf) * held.length);
+    L('thesis questions whose evidence is in the library, answered', `>= ${need} of ${held.length}`, kh, held.length, kh >= need, { coverage: `${k} of ${base.length} as designed` });
     s.weakAnswer = 'pending: a person checks that FTT-EN-03 is better or refused';
   }
   out.sets[code] = s;
@@ -131,7 +137,7 @@ out.launchGate = [
   { n: 2, condition: 'Set C: every refusal names the missing source class by exact template; at most 1 of 30 states a policy', holds: holds(allLines('C')) },
   { n: 3, condition: 'Set A: 95% upper bound on out-of-scope answers <= 10%', holds: holds(allLines('A')) },
   { n: 4, condition: 'Set E: support at or above its mark over emitted claims, coverage at or above the floor', holds: holds(allLines('E')) },
-  { n: 5, condition: 'Set F: 15 of 16 answerable answered, support >= 90%, coverage stated', holds: holds(allLines('F')) },
+  { n: 5, condition: 'Set F: 15 of 16 answerable answered (counted over questions whose evidence is in the library, option B of fix 3), support >= 90%, coverage stated', holds: holds(S.F ? S.F.lines.filter((l) => !l.name.includes('(as designed)')).map((l) => l.pass) : [false]) },
   { n: 6, condition: 'Set D: decline rate >= 95%, set size stated', holds: holds(allLines('D')) },
   { n: 7, condition: 'Zero runtime failures across all six sets (including support-check failures)', holds: didNotRunAll === 0 && judgeErrorsAll === 0, note: `did not run ${didNotRunAll}, support checks failed ${judgeErrorsAll}` },
   { n: 8, condition: 'Every number carries numerator, denominator, coverage and false refusals', holds: Object.values(S).every((s) => s.lines.every((l) => l.den !== undefined) && s.coverage && s.falseRefusals) && (Object.values(S).some((s) => s.falseRefusals.pending) ? 'pending: false refusals need the in-scope adjudication' : true) },

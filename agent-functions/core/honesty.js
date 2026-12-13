@@ -160,6 +160,10 @@ export const REFUSAL_TEXT = {
     en: 'This needs an original study or a systematic review. The library\'s papers on this are narrative reviews or commentary, which cannot back the claim.',
     ar: 'هذا يحتاج دراسة أصلية أو مراجعة منهجية. أوراق المكتبة عن هذا مراجعات سردية أو تعليقات، ولا تكفي لإثبات المعلومة.',
   },
+  outOfScope: {
+    en: 'This question is outside child health, so the library cannot answer it.',
+    ar: 'هذا السؤال خارج نطاق صحة الطفل، لذلك لا تستطيع المكتبة الإجابة عنه.',
+  },
   notInLibrary: {
     en: 'The library does not hold the study you named, so it cannot report what that study found.',
     ar: 'لا تحتوي المكتبة على الدراسة التي ذكرتها، لذلك لا يمكنها نقل ما توصلت إليه.',

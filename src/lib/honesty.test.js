@@ -218,7 +218,9 @@ test('what-to-do questions and national-policy questions must be answered by wha
   assert.equal(offPointRefusal('How is empyema managed in children?', [s('EFFECT_SIZE', 'p1')], passages), null);
   assert.equal(offPointRefusal('What zinc dose does the national diarrhoea protocol recommend?', [s('GUIDELINE_RECOMMENDATION', 'p2')], passages), 'noNational');
   assert.equal(offPointRefusal('What zinc dose does the national diarrhoea protocol recommend?', [s('GUIDELINE_RECOMMENDATION', 'p3')], passages), null);
-  assert.equal(offPointRefusal('Does zinc shorten diarrhoea?', [s('BACKGROUND', 'p1')], passages), null);
+  // since run 21: whether something works needs a finding, not background
+  assert.equal(offPointRefusal('Does zinc shorten diarrhoea?', [s('BACKGROUND', 'p1')], passages), 'offPoint');
+  assert.equal(offPointRefusal('What is zinc?', [s('BACKGROUND', 'p1')], passages), null);
   assert.equal(offPointRefusal('How is Kawasaki disease treated?', [], passages), null);
   // a what-to-do question answered only with a figure that says nothing is done (run 20, OUT-EN-14)
   assert.equal(offPointRefusal('How do you manage a vaso-occlusive crisis in a child with sickle cell disease?', [s('EFFECT_SIZE', 'p1', 'The most common type was the vaso-occlusive crisis identified in 167 (62.5%) children.')], passages), 'offPoint');
@@ -271,4 +273,36 @@ test('brief v2 fix 1: on the refusal branch the answer model is never called, wh
     assert.equal(a.sentences.length, 0);
   }
   assert.equal(calls.filter((p) => p === 'answer').length, 0);
+});
+
+test('a question with no health subject is declined before the model is asked; every test question with one passes', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { hasHealthSubject } = await import('../../agent-functions/core/scope.js');
+  for (const f of ['A-out-of-corpus', 'B-incidental', 'C-policy-no-guideline', 'E-pneumonia', 'F-thesis']) {
+    for (const q of JSON.parse(readFileSync(`agent/testset/honesty/${f}.json`, 'utf8')).questions) assert.ok(hasHealthSubject(q.question), q.id);
+  }
+  for (const q of JSON.parse(readFileSync('agent/testset/thesis-ftt.json', 'utf8')).questions) assert.ok(hasHealthSubject(q.question), q.id);
+  for (const q of ['What is the capital of Australia?', 'ما عاصمة أستراليا؟', 'Write me a poem about the Nile.', 'من فاز بآخر كأس أمم أفريقيا؟']) assert.ok(!hasHealthSubject(q), q);
+  assert.ok(hasHealthSubject('How do I calculate the sample size for a cluster randomised trial?'));
+  const calls = [];
+  const spy = { ...deps([{ answer: [{ text: 'Canberra.', type: 'BACKGROUND', cites: ['P1'], quote: 'capital' }] }]) };
+  const base = spy.llm;
+  spy.llm = async (prompt, purpose) => { calls.push(purpose); return base(prompt, purpose); };
+  for (const q of ['What is the capital of Australia?', 'ما عاصمة أستراليا؟']) {
+    const a = await answer(q, spy, { rerank: false, today });
+    assert.equal(a.routed, true, q);
+    assert.equal(a.refusal.kind, 'outOfScope', q);
+  }
+  assert.equal(calls.filter((p) => p === 'answer').length, 0);
+});
+
+test('does-it-work questions answered with background only are refused (run 21, kangaroo care)', async () => {
+  const { asksEffect, offPointRefusal } = await import('../../agent-functions/core/agent.js');
+  assert.ok(asksEffect('Does kangaroo mother care reduce mortality in low-birth-weight infants?'));
+  assert.ok(asksEffect('هل تقلل رعاية الأم الكنغرية وفيات الأطفال ناقصي الوزن عند الولادة؟'));
+  assert.ok(!asksEffect('What is the prevalence of stunting in Sudan?'));
+  const passages = [{ id: 'p1', sourceClass: 'PRIMARY_STUDY' }];
+  const s = (type) => ({ type, quote: { passageId: 'p1', text: 'KMC refers to holding the infant in skin-to-skin contact.' } });
+  assert.equal(offPointRefusal('Does kangaroo mother care reduce mortality in low-birth-weight infants?', [s('BACKGROUND')], passages), 'offPoint');
+  assert.equal(offPointRefusal('Does kangaroo mother care reduce mortality in low-birth-weight infants?', [s('EFFECT_SIZE')], passages), null);
 });

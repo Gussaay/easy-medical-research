@@ -4,6 +4,7 @@
 //   -> RRF fusion -> hard-term filter -> LLM rerank -> best 8 passages
 //   -> answer with a citation and a quote on every sentence
 //   -> quote check (0.9) and reference check -> what the app shows.
+import { hasHealthSubject } from './scope.js';
 import { hardTerms, foldArabic } from './text.js';
 import { keywordTerms, isArabic } from './query.js';
 import { search } from './bm25.js';
@@ -124,6 +125,12 @@ export function missingSourceRefusal(question, facts, passages, papers, allowLis
 }
 
 /** "How is X treated / managed / diagnosed", "when should we ...": a question about what to do. */
+export function asksEffect(question) {
+  const q = String(question || '');
+  return /^\s*(does|do|is|are|can|did|will)\b[^?]*\b(reduc|increas|improv|lower|prevent|affect|shorten|caus|decreas|protect|associat|predict|benefit)/i.test(q)
+    || /^\s*هل\s+(ت|ي)?(قلل|زيد|حسن|منع|خفض|ؤثر|سبب|حمي|ترتبط|يرتبط)/.test(q);
+}
+
 export function asksManagement(question) {
   const s = String(question || '').toLowerCase();
   const a = foldArabic(s);
@@ -176,6 +183,8 @@ export function offPointRefusal(question, sentences, passages) {
   }
   if (questionNeeds(question, '') === 'POLICY' && !sentences.some((s) => pass(s).sourceClass === 'POLICY')) return 'noNational';
   if (asksManagement(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return 'offPoint';
+  // does X reduce, improve, cause Y? Background sentences cannot say (run 21: kangaroo care)
+  if (asksEffect(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return 'offPoint';
   if (asksManagement(question) && !sentences.some((s) => ACTION.test(s.quote?.text || s.quote || pass(s).text || ''))) return 'offPoint';
   return null;
 }
@@ -197,6 +206,7 @@ const refusalOf = composeRefusal;
  * fixed refusal. The answer model is not called on this branch.
  */
 export function routeMissingSource(question, passages, papers, allowList) {
+  if (!hasHealthSubject(question)) return 'outOfScope';
   // a dose named in a question is often asked about as a study finding
   // ("does 40 mg/kg for 3 days work?"), so dose questions stay on the checked
   // answer path; national policy and recommendations are routed
