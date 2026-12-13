@@ -61,6 +61,10 @@ jobs:
           for n in A:LIBRARY_GEMINI_PAID_KEY B:GEMINI_PAID_KEY C:AGENT_GEMINI_PAID_KEY D:PAID_GEMINI_KEY E:GEMINI_API_KEY_PAID F:LIBRARY_GEMINI_KEY; do
             v="${n%%:*}"; if [ -n "${!v}" ]; then echo "set: ${n#*:}"; else echo "not set: ${n#*:}"; fi
           done
+      - name: Try one embedding with the key (status and quota names only)
+        env:
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}
+        run: node scripts/library/probe-embed.mjs
 
   harvest:
     needs: plan
