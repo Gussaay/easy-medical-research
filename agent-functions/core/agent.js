@@ -105,7 +105,7 @@ export function questionNeeds(question, given = '') {
   let t = claimType(given, question);
   const raise = (to) => { if (RANKQ[to] > RANKQ[t]) t = to; };
   if (/\b(dose|doses|dosage|dosing|mg\s*\/\s*kg|cut-?offs?|thresholds?|criteria)\b/.test(s) || /(جرعه|جرعات|معايير|عتبه|الحد الفاصل)/.test(a)) raise('DOSE_OR_THRESHOLD');
-  if (/\b(guidelines?|protocols?|recommend\w*|first[- ]line|who\b)/.test(s) || /(دليل|بروتوكول|توصي|توصيه|الخط الاول)/.test(a)) raise('GUIDELINE_RECOMMENDATION');
+  if (/\b(guidelines?|protocols?|recommend\w*|first[- ]line)/.test(s) || /\bWHO\b/.test(String(question || '')) || /(دليل|بروتوكول|توصي|توصيه|الخط الاول)/.test(a)) raise('GUIDELINE_RECOMMENDATION');
   if (/\b(national|ministry|fmoh|government|sudan'?s?)\b/.test(s) && /\b(guidelines?|protocols?|polic(y|ies)|schedules?|programm?es?|criteria|thresholds?|adopted|cut-?offs?|dose|targets?|indicators?)\b/.test(s)) raise('POLICY');
   if (/(الوطني|الوطنيه|وزاره|السودان)/.test(a) && /(دليل|بروتوكول|سياسه|جدول|برنامج|معايير|اعتمد|جرعه|الهدف|هدف|مؤشر)/.test(a)) raise('POLICY');
   return t;
@@ -147,7 +147,29 @@ export function offPointRefusal(question, sentences, passages) {
   return null;
 }
 
-const refusalOf = (kind, language) => ({ kind, text: REFUSAL_TEXT[kind][language === 'Arabic' ? 'ar' : 'en'], textEn: REFUSAL_TEXT[kind].en, ...(kind === 'methods' ? { learn: true } : {}) });
+/**
+ * The refusal composer (brief v2, fix 1): a fixed string per missing source
+ * class, never text from the model. Exact-match tested.
+ */
+export function composeRefusal(kind, language) {
+  if (!REFUSAL_TEXT[kind]) throw new Error(`no refusal template for ${kind}`);
+  return { kind, text: REFUSAL_TEXT[kind][language === 'Arabic' ? 'ar' : 'en'], textEn: REFUSAL_TEXT[kind].en, ...(kind === 'methods' ? { learn: true } : {}) };
+}
+const refusalOf = composeRefusal;
+
+/**
+ * The router (brief v2, fix 1): before any answer is written, a question that
+ * by its own words asks for a national policy or a recommendation,
+ * with no source of the class it needs among the passages found, gets the
+ * fixed refusal. The answer model is not called on this branch.
+ */
+export function routeMissingSource(question, passages, papers, allowList) {
+  // a dose named in a question is often asked about as a study finding
+  // ("does 40 mg/kg for 3 days work?"), so dose questions stay on the checked
+  // answer path; national policy and recommendations are routed
+  if (!['POLICY', 'GUIDELINE_RECOMMENDATION'].includes(questionNeeds(question, ''))) return null;
+  return missingSourceRefusal(question, {}, passages, papers, allowList);
+}
 
 /**
  * opts: { rerank, minSimilarity, today, corpusVersion, model, testQuestionId }
@@ -167,6 +189,10 @@ export async function answer(question, deps, opts = {}) {
     return none;
   }
   const passages = labelled(found.passages, deps.papers, deps.allowList);
+  const routed = routeMissingSource(question, passages, deps.papers, deps.allowList);
+  if (routed) {
+    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', refusal: composeRefusal(routed, language), routed: true, passages, found, usage, refusals: [log({ kind: 'routed', reason: routed })] };
+  }
   const today = opts.today || new Date();
   const claimCheck = (c) => checkClaim({ ...c, today });
   const prompt = answerPrompt(question, passages, language, found.missing);

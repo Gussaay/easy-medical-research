@@ -11,6 +11,7 @@ import { call, fsValue, fromFs, docId } from './gcp.mjs';
 import { deserialize } from '../../agent-functions/core/bm25.js';
 import { answer } from '../../agent-functions/core/agent.js';
 import { gemini, groq, ask, embedQuery, Busy } from '../../agent-functions/core/llm.js';
+import { REFUSAL_TEXT } from '../../agent-functions/core/honesty.js';
 import { supportPrompt, readJson } from '../../agent-functions/core/prompts.js';
 
 const OUT = process.env.OUT || 'out/library';
@@ -137,21 +138,26 @@ const results = [];
 const claimsPath = `${OUT}/${RESULT === 'evaluation' ? 'claims' : `${RESULT}-claims`}.jsonl`;
 writeFileSync(claimsPath, '');
 let i = 0;
+// brief v2: a question that did not run is a failure with a class, never an abstention
+const errorClass = (e) => { const m = String(e?.message || e).toLowerCase(); return /quota|exhaust|429|credit|billing|prepay/.test(m) ? 'quota' : /timed? ?out|abort|deadline/.test(m) ? 'timeout' : /busy|503|overload|unavailable/.test(m) ? 'busy' : 'other'; };
+const failed = (q, e) => results.push({ id: q.id, expect: q.expect || null, disposition: 'did_not_run', error: String(e?.message || e).slice(0, 200), errorClass: errorClass(e) });
 for (const q of qs) {
   i += 1;
   let v;
-  try { v = await patient(async () => { if (PAID) { try { return await embedQuery(PAID, q.question); } catch (e) { /* paid key empty or busy: fall back to the free key */ } } return embedQuery(KEY, q.question); }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
-  const deps = { index, papers, getPassages, llm: answerLlm, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
+  try { v = await patient(async () => { if (PAID) { try { return await embedQuery(PAID, q.question); } catch (e) { /* paid key empty or busy: fall back to the free key */ } } return embedQuery(KEY, q.question); }); } catch (e) { failed(q, e); continue; }
+  const calls = {};
+  const deps = { index, papers, getPassages, llm: (prompt, purpose) => { calls[purpose || 'other'] = (calls[purpose || 'other'] || 0) + 1; return answerLlm(prompt); }, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
   let out;
-  try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45, corpusVersion, model: ANSWER, testQuestionId: q.id }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
+  try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45, corpusVersion, model: ANSWER, testQuestionId: q.id }); } catch (e) { failed(q, e); continue; }
   const sentences = out.sentences || [];
   // Does each shown sentence follow from its quoted passage? A second model call judges.
   let supported = 0;
+  let judgeErrors = 0;
   for (const s of sentences) {
     const p = out.passages?.find((x) => x.id === s.quote?.passageId);
     if (!p) continue;
     let yes = false;
-    try { const j = readJson((await llm(supportPrompt(s.text, p.text))).text); yes = String(j?.supports || '').toLowerCase() === 'yes'; } catch { /* counted as not supported */ }
+    try { const j = readJson((await llm(supportPrompt(s.text, p.text))).text); yes = String(j?.supports || '').toLowerCase() === 'yes'; } catch { judgeErrors += 1; /* counted as not supported, and reported */ }
     if (yes) supported += 1;
     // kept for the second reader (Claude); never printed to the public log
     appendFileSync(claimsPath, `${JSON.stringify({ q: q.id, sentence: s.text, type: s.type, entity: s.entity, sourceClass: p.sourceClass, effectiveDate: p.effectiveDate, quote: s.quote?.text || '', passage: p.text, gemini: yes })}\n`);
@@ -175,6 +181,10 @@ for (const q of qs) {
     expect: q.expect || null, refusal: out.refusal?.kind || null, retried: Boolean(out.retried),
     keptTypes: sentences.map((s) => s.type), keptClasses: sentences.map((s) => out.passages?.find((x) => x.id === s.quote?.passageId)?.sourceClass || null),
     honestyDrops: honestyDrops.map((d) => d.reason),
+    // brief v2: disposition, the exact-template check, the router, model calls per purpose
+    disposition: (out.noEvidence || !sentences.length) ? 'abstained' : 'answered',
+    refusalExact: out.refusal ? out.refusal.text === REFUSAL_TEXT[out.refusal.kind]?.[out.language === 'Arabic' ? 'ar' : 'en'] : null,
+    routed: Boolean(out.routed), answerCalls: calls.answer || 0, judgeErrors,
   });
   if (i % 10 === 0) console.log(`${i}/${qs.length}`);
 }
@@ -194,6 +204,7 @@ const score = {
   answerModel: ANSWER,
   questions: results.length,
   errors: results.filter((r) => r.error).length,
+  disposition: { answered: results.filter((r) => r.disposition === 'answered').length, abstained: results.filter((r) => r.disposition === 'abstained').length, didNotRun: results.filter((r) => r.error).length },
   inTopic: {
     asked: ins.length,
     answered: ins.filter((r) => !r.noEvidence).length,
