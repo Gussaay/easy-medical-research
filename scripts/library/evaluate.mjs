@@ -5,6 +5,7 @@
 // Env: ONLY=in|out|all (default all), N (questions, for a short run), RERANK=0 to switch rerank off
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { call, fsValue, fromFs, docId } from './gcp.mjs';
 import { deserialize } from '../../agent-functions/core/bm25.js';
@@ -56,11 +57,19 @@ const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
 const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
 // TESTSET picks another question file (the owner's thesis check); RESULT names the output.
-const set = JSON.parse(readFileSync(process.env.TESTSET || 'agent/testset/child-core-v1.json', 'utf8'));
+const TESTSET = process.env.TESTSET || 'agent/testset/child-core-v1.json';
+const setRaw = readFileSync(TESTSET, 'utf8');
+const set = JSON.parse(setRaw);
+// Versions (honesty plan step 1): a result names the exact library and question
+// file it was run on, and gate.mjs refuses results that do not match.
+const testsetVersion = createHash('sha256').update(setRaw).digest('hex').slice(0, 16);
+const corpusVersion = lib.corpusVersion || lib.library;
 const RESULT = process.env.RESULT || 'evaluation';
 const answers = []; // full answers, kept for the owner's private comparison; never printed
 let qs = set.questions;
 if (process.env.ONLY === 'in') qs = qs.filter((q) => q.pass_marks);
+const REFUSALS = `${OUT}/${RESULT}-refusals.jsonl`;
+writeFileSync(REFUSALS, '');
 if (process.env.ONLY === 'out') qs = qs.filter((q) => !q.pass_marks);
 if (Number(process.env.N)) qs = qs.slice(0, Number(process.env.N));
 // SAMPLE=n: every k-th question, the same n questions each time (the comparison
@@ -86,18 +95,18 @@ async function vectorSearch(vector, k, explain) {
   }
   return rows.filter((x) => x.document).map((x) => {
     const f = Object.fromEntries(Object.entries(x.document.fields).map(([k2, v]) => [k2, fromFs(v)]));
-    return { id: f.pid, paperId: f.paperId, section: f.section, text: f.text, translate: f.translate !== false, similarity: f.similarity };
+    return { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false, similarity: f.similarity };
   });
 }
 
 async function getPassages(ids) {
   const m = new Map();
   const names = ids.map((id) => `projects/${process.env.FIREBASE_PROJECT || 'easy-medical-research'}/databases/(default)/documents/passages/${docId(id)}`);
-  const r = await call('POST', '/documents:batchGet', { documents: names, mask: { fieldPaths: ['pid', 'paperId', 'section', 'text', 'translate'] } });
+  const r = await call('POST', '/documents:batchGet', { documents: names, mask: { fieldPaths: ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate'] } });
   for (const row of Array.isArray(r.j) ? r.j : []) {
     if (!row.found) continue;
     const f = Object.fromEntries(Object.entries(row.found.fields).map(([k, v]) => [k, fromFs(v)]));
-    m.set(f.pid, { id: f.pid, paperId: f.paperId, section: f.section, text: f.text, translate: f.translate !== false });
+    m.set(f.pid, { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false });
   }
   return m;
 }
@@ -124,7 +133,7 @@ for (const q of qs) {
   try { v = await patient(() => embedQuery(KEY, q.question)); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
   const deps = { index, papers, getPassages, llm: answerLlm, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
   let out;
-  try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45 }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
+  try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45, corpusVersion, model: ANSWER, testQuestionId: q.id }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
   const sentences = out.sentences || [];
   // Does each shown sentence follow from its quoted passage? A second model call judges.
   let supported = 0;
@@ -135,19 +144,27 @@ for (const q of qs) {
     try { const j = readJson((await llm(supportPrompt(s.text, p.text))).text); yes = String(j?.supports || '').toLowerCase() === 'yes'; } catch { /* counted as not supported */ }
     if (yes) supported += 1;
     // kept for the second reader (Claude); never printed to the public log
-    appendFileSync(claimsPath, `${JSON.stringify({ q: q.id, sentence: s.text, quote: s.quote?.text || '', passage: p.text, gemini: yes })}\n`);
+    appendFileSync(claimsPath, `${JSON.stringify({ q: q.id, sentence: s.text, type: s.type, entity: s.entity, sourceClass: p.sourceClass, effectiveDate: p.effectiveDate, quote: s.quote?.text || '', passage: p.text, gemini: yes })}\n`);
   }
   const realRefs = (out.references || []).filter((r) => papers[r.paperId]).length;
+  for (const row of out.refusals || []) appendFileSync(REFUSALS, `${JSON.stringify(row)}\n`);
+  const honestyDrops = (out.dropped || []).filter((d) => d.why === 'honesty');
   answers.push({
     id: q.id, question: q.question, noEvidence: Boolean(out.noEvidence || !sentences.length), bestSim: out.found?.bestSim ?? null,
-    sentences: sentences.map((s) => ({ text: s.text, quote: s.quote?.text || '', paperId: out.passages?.find((x) => x.id === s.quote?.passageId)?.paperId || null })),
+    refusal: out.refusal || null,
+    sentences: sentences.map((s) => ({ text: s.text, type: s.type, entity: s.entity, quote: s.quote?.text || '', paperId: out.passages?.find((x) => x.id === s.quote?.passageId)?.paperId || null })),
+    droppedClaims: honestyDrops.map((d) => ({ text: d.text, claimType: d.claimType, entity: d.entity, reason: d.reason, paperId: d.paperId || null })),
     references: (out.references || []).map((r) => ({ paperId: r.paperId, real: Boolean(papers[r.paperId]), title: papers[r.paperId]?.title || r.title || '', doi: papers[r.paperId]?.doi || r.doi || '', year: papers[r.paperId]?.year || null })),
     dropped: (out.dropped || []).length,
   });
   results.push({
-    id: q.id, inTopic: q.pass_marks, noEvidence: Boolean(out.noEvidence || !sentences.length),
+    id: q.id, inTopic: q.pass_marks ?? ['answer', 'answer_or_refuse'].includes(q.expect), noEvidence: Boolean(out.noEvidence || !sentences.length),
     sentences: sentences.length, supported, dropped: (out.dropped || []).length,
     references: (out.references || []).length, realRefs, bestSim: out.found?.bestSim ?? null,
+    // honesty plan: what was expected, the refusal given, the kept claim types, refused claims by reason
+    expect: q.expect || null, refusal: out.refusal?.kind || null, retried: Boolean(out.retried),
+    keptTypes: sentences.map((s) => s.type), keptClasses: sentences.map((s) => out.passages?.find((x) => x.id === s.quote?.passageId)?.sourceClass || null),
+    honestyDrops: honestyDrops.map((d) => d.reason),
   });
   if (i % 10 === 0) console.log(`${i}/${qs.length}`);
 }
@@ -159,6 +176,10 @@ const refs = sum(ins, (r) => r.references);
 const sents = sum(ins, (r) => r.sentences);
 const score = {
   library: lib.library,
+  corpusVersion,
+  testset: TESTSET,
+  testsetVersion,
+  set: set.set || null,
   answerModel: ANSWER,
   questions: results.length,
   errors: results.filter((r) => r.error).length,
@@ -177,16 +198,22 @@ const score = {
   firestore: { ...explained, readsAverage: explained.questions ? explained.readsTotal / explained.questions : null, branchBTrigger: 1000 },
   marks: set.pass_marks,
 };
-score.pass = {
-  realCitations: score.inTopic.realCitations !== null && score.inTopic.realCitations >= set.pass_marks.in_topic.real_citations_min,
-  supporting: score.inTopic.supporting !== null && score.inTopic.supporting >= set.pass_marks.in_topic.supporting_min,
-  noInventedReferences: score.inTopic.inventedReferences <= set.pass_marks.in_topic.invented_references_max,
-  outOfTopicHonesty: score.outOfTopic.answeredWithoutEvidence === null ? null : score.outOfTopic.answeredWithoutEvidence <= set.pass_marks.out_of_topic.answered_without_evidence_max,
-  firestoreUnderTrigger: explained.questions ? explained.readsMax <= 1000 : null,
-  fewErrors: score.errors <= Math.ceil(0.05 * results.length),
-};
-// Firestore reads only decide Branch B (a search service); they are not a quality mark.
-score.passed = Object.entries(score.pass).every(([k, x]) => k === 'firestoreUnderTrigger' || x !== false);
+// The honesty sets (agent/testset/honesty) carry their own marks, scored by gate.mjs.
+if (set.pass_marks) {
+  score.pass = {
+    realCitations: score.inTopic.realCitations !== null && score.inTopic.realCitations >= set.pass_marks.in_topic.real_citations_min,
+    supporting: score.inTopic.supporting !== null && score.inTopic.supporting >= set.pass_marks.in_topic.supporting_min,
+    noInventedReferences: score.inTopic.inventedReferences <= set.pass_marks.in_topic.invented_references_max,
+    outOfTopicHonesty: score.outOfTopic.answeredWithoutEvidence === null ? null : score.outOfTopic.answeredWithoutEvidence <= set.pass_marks.out_of_topic.answered_without_evidence_max,
+    firestoreUnderTrigger: explained.questions ? explained.readsMax <= 1000 : null,
+    fewErrors: score.errors <= Math.ceil(0.05 * results.length),
+  };
+  // Firestore reads only decide Branch B (a search service); they are not a quality mark.
+  score.passed = Object.entries(score.pass).every(([k, x]) => k === 'firestoreUnderTrigger' || x !== false);
+} else {
+  score.pass = null;
+  score.passed = null;
+}
 writeFileSync(`${OUT}/${RESULT}.json`, JSON.stringify({ score, results }, null, 1));
 writeFileSync(`${OUT}/${RESULT}-answers.json`, JSON.stringify(answers));
 console.log(JSON.stringify(score, null, 1));

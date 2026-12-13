@@ -8,8 +8,9 @@ import { hardTerms } from './text.js';
 import { keywordTerms, isArabic } from './query.js';
 import { search } from './bm25.js';
 import { rrf, hardTermFilter } from './fuse.js';
-import { rerankPrompt, readRerank, answerPrompt, readJson } from './prompts.js';
+import { rerankPrompt, readRerank, readQuestionFacts, answerPrompt, readJson, retryNote } from './prompts.js';
 import { checkAnswer } from './checks.js';
+import { classifySource, effectiveDate, checkClaim, refusalFor, REFUSAL_TEXT, refusalLogRow, sideMention, PERMITTED } from './honesty.js';
 
 /**
  * deps: {
@@ -33,36 +34,119 @@ export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8
   const { list, missing } = hardTermFilter(cands, hard, (c) => c.text);
   let top = list.slice(0, k);
   const usage = [];
+  let facts = { entity: '', claimType: '' };
   if (rerank && deps.llm && top.length > keep) {
     try {
       const r = await deps.llm(rerankPrompt(question, top, keep), 'rerank');
       usage.push(r);
       const order = readRerank(r.text, top.length);
+      facts = readQuestionFacts(r.text);
       if (order.length) top = [...order.map((i) => top[i]), ...top.filter((_, i) => !order.includes(i))];
     } catch { /* keep the fused order */ }
   }
+  top = demote(top, facts, deps.papers || {}, deps.allowList);
   const bestSim = vec.length ? Math.max(...vec.map((v) => v.similarity ?? 0)) : 0;
-  return { passages: top.slice(0, keep), missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id) } };
+  return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id) } };
 }
 
-export function labelled(passages, papers) {
+/** Source type and date of a library paper: set by classify.mjs, worked out here when missing. */
+export function sourceOf(paper = {}, allowList = []) {
+  const d = paper.effectiveDate ? { date: paper.effectiveDate, source: paper.dateSource } : effectiveDate(paper);
+  return { sourceClass: paper.sourceClass || classifySource(paper, allowList), effectiveDate: d.date, dateSource: d.source, superseded: Boolean(paper.superseded), inForceOverride: Boolean(paper.inForceOverride) };
+}
+
+/**
+ * Honesty plan step 3, after rerank: passages that only mention the question's
+ * subject in passing go last, and are dropped when at least 3 others carry it;
+ * passages whose source type cannot back the kind of answer asked for go after
+ * those that can. The order is otherwise kept.
+ */
+export function demote(list, facts, papers, allowList = []) {
+  let out = list;
+  if (facts.entity) {
+    const side = out.map((c) => sideMention(facts.entity, { ...c, paperTitle: papers[c.paperId]?.title || '' }).isSide);
+    const solid = out.filter((_, i) => !side[i]);
+    out = solid.length >= 3 ? solid : [...solid, ...out.filter((_, i) => side[i])];
+  }
+  const ok = PERMITTED[facts.claimType];
+  if (ok) {
+    const fits = (c) => ok.includes(sourceOf(papers[c.paperId], allowList).sourceClass);
+    out = [...out.filter(fits), ...out.filter((c) => !fits(c))];
+  }
+  return out;
+}
+
+export function labelled(passages, papers, allowList = []) {
   return passages.map((p, i) => {
     const paper = papers[p.paperId] || {};
-    return { label: `P${i + 1}`, id: p.id, paperId: p.paperId, section: p.section, text: p.text, translate: p.translate !== false && paper.translate !== false, title: paper.title || '', year: paper.year };
+    return { label: `P${i + 1}`, id: p.id, paperId: p.paperId, section: p.section, sectionType: p.sectionType, text: p.text, translate: p.translate !== false && paper.translate !== false, title: paper.title || '', paperTitle: paper.title || '', year: paper.year, ...sourceOf(paper, allowList) };
   });
 }
 
+const refusalOf = (kind, language) => ({ kind, text: REFUSAL_TEXT[kind][language === 'Arabic' ? 'ar' : 'en'], textEn: REFUSAL_TEXT[kind].en, ...(kind === 'methods' ? { learn: true } : {}) });
+
+/**
+ * opts: { rerank, minSimilarity, today, corpusVersion, model, testQuestionId }
+ * deps.allowList: guideline and policy sources the owner has listed (honesty.js).
+ * The answer carries `refusal` (fixed text) when the honesty rules leave
+ * nothing to show, and `refusals` (log rows) for every refused claim.
+ */
 export async function answer(question, deps, opts = {}) {
   const found = await retrieve(question, deps, opts);
   const language = isArabic(question) ? 'Arabic' : 'English';
   const usage = [...found.usage];
+  const log = (e) => refusalLogRow({ corpusVersion: opts.corpusVersion, model: opts.model, testQuestionId: opts.testQuestionId, nearestScore: found.bestSim, topicGuess: found.facts?.entity || null, ...e });
   if (!found.passages.length || (opts.minSimilarity && found.bestSim < opts.minSimilarity && !found.keywordHits)) {
-    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', found, usage };
+    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', found, usage, refusals: [log({ kind: 'no_evidence', reason: found.passages.length ? 'low_similarity' : 'no_passages' })] };
   }
-  const passages = labelled(found.passages, deps.papers);
-  const r = await deps.llm(answerPrompt(question, passages, language, found.missing), 'answer');
+  const passages = labelled(found.passages, deps.papers, deps.allowList);
+  const today = opts.today || new Date();
+  const claimCheck = (c) => checkClaim({ ...c, today });
+  const prompt = answerPrompt(question, passages, language, found.missing);
+  const r = await deps.llm(prompt, 'answer');
   usage.push(r);
   const parsed = readJson(r.text);
-  const checked = checkAnswer(parsed || { no_evidence: true }, passages, deps.papers);
-  return { question, language, ...checked, unreadable: !parsed, passages, found, usage };
+  if (parsed?.question_kind === 'methods') {
+    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', refusal: refusalOf('methods', language), passages, found, usage, refusals: [log({ kind: 'methods', reason: 'methods_question' })] };
+  }
+  let checked = checkAnswer(parsed || { no_evidence: true }, passages, deps.papers, { claimCheck });
+  let honestyDrops = checked.dropped.filter((d) => d.why === 'honesty');
+  let retried = false;
+  // one more try when claims were refused: the refused ones may not come back
+  if (honestyDrops.length && deps.llm) {
+    retried = true;
+    try {
+      const r2 = await deps.llm(prompt + retryNote(honestyDrops), 'answer');
+      usage.push(r2);
+      const p2 = readJson(r2.text);
+      if (p2) {
+        // a refused claim restated in other words is refused again
+        const strip = (t) => String(t || '').replace(/^\s*\[\[[A-Z_]+\]\]\s*/, '').trim();
+        const back = (t) => honestyDrops.some((d) => overlap(d.text, t) >= 0.6);
+        const restated = (p2.answer || []).filter((x) => back(strip(x?.text))).map((x) => ({ text: strip(x.text), why: 'honesty', reason: 'restated_refused_claim', claimType: String(x.type || ''), entity: String(x.entity || '') }));
+        const again = checkAnswer({ ...p2, answer: (p2.answer || []).filter((x) => !back(strip(x?.text))) }, passages, deps.papers, { claimCheck });
+        // keep whichever checked answer shows more; both passed every check
+        if (again.sentences.length >= checked.sentences.length) {
+          checked = { ...again, dropped: [...honestyDrops, ...again.dropped, ...restated] };
+          honestyDrops = checked.dropped.filter((d) => d.why === 'honesty');
+        }
+      }
+    } catch { /* keep the first answer, already checked */ }
+  }
+  const refusals = honestyDrops.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, requiredClass: d.required?.join('|'), matchedClass: d.matched, missingClass: d.reason === 'class_mismatch' ? d.required?.join('|') : null, entity: d.entity, source: d.paperId }));
+  const out = { question, language, ...checked, retried, unreadable: !parsed, passages, found, usage, refusals };
+  if (checked.noEvidence && honestyDrops.length) {
+    const kind = refusalFor(honestyDrops);
+    if (kind) out.refusal = refusalOf(kind, language);
+  }
+  return out;
+}
+
+function overlap(a, b) {
+  const wa = new Set(String(a).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  const wb = new Set(String(b).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  if (!wa.size || !wb.size) return 0;
+  let n = 0;
+  for (const w of wa) if (wb.has(w)) n += 1;
+  return n / Math.min(wa.size, wb.size);
 }

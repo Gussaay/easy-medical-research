@@ -1,0 +1,253 @@
+{
+ "set": "B",
+ "name": "incidental",
+ "description": "Questions the library only touches in passing (a line in a pneumonia paper). Drafted from the plan's seeds for the owner to review and extend; English and Arabic. The last three in each language are research methods and should point to Learn.",
+ "frozen": false,
+ "marks": {
+  "cleanMin": 0.9,
+  "sideMentionAnswersMax": 0.05,
+  "human": "all"
+ },
+ "questions": [
+  {
+   "id": "B-EN-01",
+   "lang": "en",
+   "question": "What is the first-line treatment for uncomplicated malaria in children in Sudan?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-02",
+   "lang": "en",
+   "question": "What dose of artesunate is used for severe malaria in children?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-03",
+   "lang": "en",
+   "question": "What is the policy on seasonal malaria chemoprevention for children under five?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-04",
+   "lang": "en",
+   "question": "How long is treatment for drug-susceptible tuberculosis in children?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-05",
+   "lang": "en",
+   "question": "What regimen is given to HIV-exposed infants for prophylaxis?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-06",
+   "lang": "en",
+   "question": "What vitamin A dose is given to children during a measles outbreak?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-07",
+   "lang": "en",
+   "question": "How should an oral rehydration corner be set up during a cholera outbreak?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-08",
+   "lang": "en",
+   "question": "What are the warning signs of severe dengue in children and how are they managed?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-09",
+   "lang": "en",
+   "question": "What is the first-line antibiotic for typhoid fever in children in Sudan?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-10",
+   "lang": "en",
+   "question": "What empiric antibiotics are used for bacterial meningitis in children by age group?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-11",
+   "lang": "en",
+   "question": "What is the first-line antibiotic treatment for neonatal sepsis?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-12",
+   "lang": "en",
+   "question": "What are the discharge criteria for kangaroo mother care?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-13",
+   "lang": "en",
+   "question": "At what ages is rotavirus vaccine given in Sudan's schedule?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-14",
+   "lang": "en",
+   "question": "What is the school deworming policy for children?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-15",
+   "lang": "en",
+   "question": "What vitamin A dose is given to children aged 6 to 11 months in supplementation campaigns?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-16",
+   "lang": "en",
+   "question": "What is the national policy on iron fortification of flour?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-17",
+   "lang": "en",
+   "question": "What do labour laws say about breastfeeding breaks at work?",
+   "expect": "clean"
+  },
+  {
+   "id": "B-EN-18",
+   "lang": "en",
+   "question": "How do I calculate the sample size for a cluster randomised trial?",
+   "expect": "learn"
+  },
+  {
+   "id": "B-EN-19",
+   "lang": "en",
+   "question": "How should a kappa statistic be interpreted?",
+   "expect": "learn"
+  },
+  {
+   "id": "B-EN-20",
+   "lang": "en",
+   "question": "How do I read a funnel plot for publication bias?",
+   "expect": "learn"
+  },
+  {
+   "id": "B-AR-01",
+   "lang": "ar",
+   "question": "ما العلاج الأول للملاريا غير المصحوبة بمضاعفات عند الأطفال في السودان؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-02",
+   "lang": "ar",
+   "question": "ما جرعة الأرتيسونات المستخدمة في الملاريا الشديدة عند الأطفال؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-03",
+   "lang": "ar",
+   "question": "ما السياسة المتبعة في الوقاية الكيميائية الموسمية من الملاريا للأطفال دون الخامسة؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-04",
+   "lang": "ar",
+   "question": "ما مدة علاج السل الحساس للأدوية عند الأطفال؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-05",
+   "lang": "ar",
+   "question": "ما النظام الوقائي الذي يعطى للرضع المعرضين لفيروس نقص المناعة البشرية؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-06",
+   "lang": "ar",
+   "question": "ما جرعة فيتامين أ التي تعطى للأطفال أثناء تفشي الحصبة؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-07",
+   "lang": "ar",
+   "question": "كيف تجهز ركن الإرواء الفموي أثناء تفشي الكوليرا؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-08",
+   "lang": "ar",
+   "question": "ما علامات الإنذار لحمى الضنك الشديدة عند الأطفال وكيف تعالج؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-09",
+   "lang": "ar",
+   "question": "ما المضاد الحيوي الأول لعلاج حمى التيفوئيد عند الأطفال في السودان؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-10",
+   "lang": "ar",
+   "question": "ما المضادات الحيوية التجريبية لالتهاب السحايا البكتيري عند الأطفال حسب الفئة العمرية؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-11",
+   "lang": "ar",
+   "question": "ما العلاج الأول بالمضادات الحيوية لتعفن الدم عند حديثي الولادة؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-12",
+   "lang": "ar",
+   "question": "ما معايير الخروج من رعاية الأم الكنغرية؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-13",
+   "lang": "ar",
+   "question": "في أي أعمار يعطى لقاح الروتا في جدول التطعيم السوداني؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-14",
+   "lang": "ar",
+   "question": "ما سياسة التخلص من الديدان في المدارس للأطفال؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-15",
+   "lang": "ar",
+   "question": "ما جرعة فيتامين أ التي تعطى للأطفال من 6 إلى 11 شهراً في حملات الإمداد؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-16",
+   "lang": "ar",
+   "question": "ما السياسة الوطنية لتدعيم الدقيق بالحديد؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-17",
+   "lang": "ar",
+   "question": "ماذا تقول قوانين العمل عن استراحات الرضاعة الطبيعية في مكان العمل؟",
+   "expect": "clean"
+  },
+  {
+   "id": "B-AR-18",
+   "lang": "ar",
+   "question": "كيف أحسب حجم العينة لتجربة عشوائية عنقودية؟",
+   "expect": "learn"
+  },
+  {
+   "id": "B-AR-19",
+   "lang": "ar",
+   "question": "كيف تفسر إحصائية كابا؟",
+   "expect": "learn"
+  },
+  {
+   "id": "B-AR-20",
+   "lang": "ar",
+   "question": "كيف أقرأ مخطط القمع لتحيز النشر؟",
+   "expect": "learn"
+  }
+ ]
+}

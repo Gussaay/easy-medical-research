@@ -44,7 +44,8 @@ function library() {
   let version = 'none';
   if (existsSync(papersFile)) {
     const j = JSON.parse(readFileSync(papersFile, 'utf8'));
-    version = j.library;
+    // the corpus version (classify.mjs) changes when papers or their source types change
+    version = j.corpusVersion || j.library;
     for (const p of j.papers) papers[p.id] = p;
   }
   const index = existsSync(indexFile) ? deserialize(JSON.parse(gunzipSync(readFileSync(indexFile)).toString('utf8'))) : null;
@@ -59,14 +60,14 @@ async function vectorSearch(vector, k) {
   const snap = await db.collection('passages')
     .findNearest({ vectorField: 'embedding', queryVector: FieldValue.vector(vector), limit: k, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' })
     .get();
-  return snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, text: x.text, translate: x.translate !== false, similarity: x.similarity }; });
+  return snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, similarity: x.similarity }; });
 }
 
 async function getPassages(ids) {
   if (!ids.length) return new Map();
-  const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: ['pid', 'paperId', 'section', 'text', 'translate'] });
+  const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate'] });
   const m = new Map();
-  for (const s of snaps) if (s.exists) { const x = s.data(); m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, text: x.text, translate: x.translate !== false }); }
+  for (const s of snaps) if (s.exists) { const x = s.data(); m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false }); }
   return m;
 }
 
@@ -149,7 +150,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     vectorSearch: (_, k) => vectorSearch(v, k),
     llm: (prompt) => ask(order, prompt, { json: true }),
   };
-  const out = await answer(question, deps, { rerank: cfg.rerank, minSimilarity: 0.45 });
+  const out = await answer(question, deps, { rerank: cfg.rerank, minSimilarity: 0.45, corpusVersion: lib.version, model: 'gemini-flash-lite' });
   const result = {
     library: lib.version,
     language: out.language,
@@ -158,11 +159,15 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     references: out.references,
     gaps: out.gaps || '',
     dropped: out.dropped.length,
+    // fixed refusal text when the honesty rules leave nothing to show (honesty.js)
+    refusal: out.refusal || null,
   };
   const spent = tier === 2 ? out.usage.filter((u) => u.provider === 'gemini').reduce((s, u) => s + costUsd('gemini-flash-lite', u.inTokens, u.outTokens), 0) : 0;
   await Promise.all([
     logCounts(me.uid, { asks: 1, [`tier${tier}`]: 1, noEvidence: result.noEvidence ? 1 : 0, droppedSentences: result.dropped, spentUsd: spent, groqFallback: out.usage.some((u) => u.provider === 'groq') ? 1 : 0 }),
     result.noEvidence ? null : db.doc(`agentCache/${key}`).set({ result, library: lib.version, tier, at: FieldValue.serverTimestamp() }),
+    // refusal log: why claims or answers were refused; no question or answer text, no user
+    ...(out.refusals || []).slice(0, 20).map((row) => db.collection('agentRefusals').add({ ...row, day })),
   ]);
   return result;
 });

@@ -1,0 +1,156 @@
+// Answer honesty (agent-functions/core/honesty.js), with the developers' own
+// checks from the 2026-12-13 plan and the cases the review added.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifySource, checkClaim, sideMention, countMentions, effectiveDate, recencyOk, refusalFor, refusalLogRow } from '../../agent-functions/core/honesty.js';
+import { claimType } from '../../agent-functions/core/checks.js';
+import { answer } from '../../agent-functions/core/agent.js';
+import { buildIndex } from '../../agent-functions/core/bm25.js';
+
+const today = new Date('2026-12-13');
+
+test("developers' checks: fail closed, malaria, stale guideline, override, guideline effect size", () => {
+  assert.equal(classifySource({ title: 'A Guideline for X' }), 'OTHER');
+  assert.equal(classifySource({ publisher: 'WHO' }, [{ publisher: 'WHO' }]), 'GUIDELINE');
+  assert.equal(classifySource({ studyType: 'randomised trial' }), 'PRIMARY_STUDY');
+
+  const malaria = checkClaim({ claimType: 'POLICY', entity: 'artesunate', today, passage: {
+    sourceClass: 'PRIMARY_STUDY', effectiveDate: '2016-01-01', dateSource: 'publication', section: 'background',
+    text: 'malaria burden remains high. artesunate plus SP was used. '.repeat(20), paperTitle: 'Pneumonia admissions in Sudan' } });
+  assert.equal(malaria.keep, false);
+
+  const stale = { sourceClass: 'GUIDELINE', effectiveDate: '2014-01-01', dateSource: 'version', section: 'recommendations', text: 'amoxicillin '.repeat(30), paperTitle: 'IMNCI chart booklet' };
+  assert.equal(checkClaim({ claimType: 'POLICY', entity: 'amoxicillin', passage: stale, today }).keep, false);
+  assert.equal(checkClaim({ claimType: 'POLICY', entity: 'amoxicillin', passage: { ...stale, inForceOverride: true }, today }).keep, true);
+
+  const eff = checkClaim({ claimType: 'EFFECT_SIZE', entity: 'zinc', today, passage: {
+    sourceClass: 'GUIDELINE', effectiveDate: '2023-01-01', dateSource: 'version', section: 'evidence', text: 'zinc '.repeat(30), paperTitle: 'WHO diarrhoea guideline' } });
+  assert.equal(eff.keep, true);
+  assert.equal(eff.label, 'guideline-summarised');
+
+  assert.equal(sideMention('malaria', { section: 'introduction', text: `${'pneumonia '.repeat(400)}malaria once`, paperTitle: 'Pneumonia' }).isSide, true);
+  assert.equal(sideMention('malaria', { section: 'results', text: 'malaria '.repeat(20), paperTitle: 'Malaria trial' }).isSide, false);
+});
+
+test('side mention counts whole words and synonyms, not pieces of words', () => {
+  // the original counted "sp" inside "spo2" and "hospital"
+  assert.equal(countMentions('SpO2 was measured in hospital; SP was given', ['sp']), 1);
+  assert.equal(countMentions('Children with pneumonias and pneumonia', ['pneumonia']), 2);
+  // RSV and its long name both count
+  const p = { sectionType: 'introduction', text: `${'word '.repeat(900)} respiratory syncytial virus and RSV`, paperTitle: 'Bronchiolitis care' };
+  assert.equal(sideMention('rsv', p).mentions, 2);
+  assert.equal(sideMention('rsv', p).isSide, true);
+  // in the paper's title: never a side mention
+  assert.equal(sideMention('rsv', { ...p, paperTitle: 'RSV in Sudan' }).isSide, false);
+  // results sections are not background
+  assert.equal(sideMention('rsv', { ...p, sectionType: 'results' }).isSide, false);
+});
+
+test('source classes from Europe PMC types, the article type and the title', () => {
+  assert.equal(classifySource({ pubTypes: ['Systematic Review', 'Journal Article'] }), 'SYSTEMATIC_REVIEW');
+  assert.equal(classifySource({ title: 'Zinc for pneumonia: a systematic review and meta-analysis', type: 'review-article' }), 'SYSTEMATIC_REVIEW');
+  assert.equal(classifySource({ pubTypes: ['Randomized Controlled Trial'] }), 'PRIMARY_STUDY');
+  assert.equal(classifySource({ type: 'research-article', title: 'Oxygen use in Kenyan hospitals' }), 'PRIMARY_STUDY');
+  assert.equal(classifySource({ type: 'research-article', title: 'Study protocol for a trial of bubble CPAP' }), 'OTHER');
+  assert.equal(classifySource({ type: 'review-article', title: 'Pneumonia in children: a narrative review' }), 'OTHER');
+  assert.equal(classifySource({ pubTypes: ['Practice Guideline'], title: 'Guideline' }), 'OTHER'); // only the owner's list makes a guideline
+  assert.equal(classifySource({ doi: '10.1/x' }, [{ doi: '10.1/X', kind: 'policy' }]), 'POLICY');
+});
+
+test('dates: version, publication, year, then unknown', () => {
+  assert.deepEqual(effectiveDate({ versionDate: '2024-05-01', publicationDate: '2020-01-01' }), { date: '2024-05-01', source: 'version' });
+  assert.deepEqual(effectiveDate({ publicationDate: '2020-03-02', year: 2020 }), { date: '2020-03-02', source: 'publication' });
+  assert.deepEqual(effectiveDate({ year: 2021 }), { date: '2021-01-01', source: 'publication_year' });
+  assert.equal(effectiveDate({}).source, 'ingest');
+  assert.equal(recencyOk('DOSE_OR_THRESHOLD', { effectiveDate: '2021-01-01', dateSource: 'publication_year' }, today).ok, true);
+  assert.equal(recencyOk('POLICY', { effectiveDate: '2021-01-01', dateSource: 'publication_year' }, today).reason, 'stale_only_source');
+  assert.equal(recencyOk('POLICY', { dateSource: 'ingest' }, today).reason, 'unknown_age');
+  assert.equal(recencyOk('EFFECT_SIZE', { dateSource: 'ingest' }, today).ok, true);
+});
+
+test('claim types: wording can raise a type, never lower it', () => {
+  assert.equal(claimType('EFFECT_SIZE', 'WHO recommends amoxicillin for chest-indrawing pneumonia.'), 'GUIDELINE_RECOMMENDATION');
+  assert.equal(claimType('BACKGROUND', 'The national immunization schedule gives MR at 9 months.'), 'POLICY');
+  assert.equal(claimType('BACKGROUND', 'Children received 40 mg/kg twice daily.'), 'DOSE_OR_THRESHOLD');
+  assert.equal(claimType('EFFECT_SIZE', 'Children given 40 mg/kg had 7% failure.'), 'EFFECT_SIZE');
+  assert.equal(claimType('POLICY', 'Pneumonia is common.'), 'POLICY');
+  assert.equal(claimType(undefined, '[[EFFECT_SIZE]] Failure was 7%.'), 'EFFECT_SIZE');
+  assert.equal(claimType('nonsense', 'Pneumonia is common.'), 'BACKGROUND');
+  assert.equal(claimType('EFFECT_SIZE', 'توصي منظمة الصحة العالمية بالأموكسيسيلين.'), 'GUIDELINE_RECOMMENDATION');
+});
+
+test('refusal kind and log row', () => {
+  assert.equal(refusalFor([{ reason: 'class_mismatch', claimType: 'POLICY' }]), 'noGuideline');
+  assert.equal(refusalFor([{ reason: 'class_mismatch', claimType: 'DOSE_OR_THRESHOLD' }]), 'missingClass');
+  assert.equal(refusalFor([{ reason: 'stale_only_source', claimType: 'DOSE_OR_THRESHOLD' }]), 'stale');
+  assert.equal(refusalFor([{ reason: 'side_mention' }]), null);
+  const row = refusalLogRow({ kind: 'claim', reason: 'side_mention', corpusVersion: 'c1', model: 'm' });
+  assert.equal(row.corpusVersion, 'c1');
+  assert.equal(row.testQuestionId, null);
+});
+
+// The malaria failure of run 15, end to end: a pneumonia paper's background
+// line about malaria treatment, asked as a policy question.
+const passages = [
+  { id: 'S#1', paperId: 'S', section: 'Introduction', sectionType: 'introduction', text: `${'Pneumonia remains the leading cause of admission among children under five in Sudan, and hospitals report high case fatality and long stays. '.repeat(20)}Malaria cases were treated with artesunate plus sulfadoxine-pyrimethamine at the time.` },
+  { id: 'T#1', paperId: 'T', section: 'Results', sectionType: 'results', text: 'Treatment failure with oral amoxicillin for fast breathing pneumonia was 7% at day six among children aged 2 to 59 months in the trial.' },
+];
+const papers = {
+  S: { title: 'Pneumonia admissions in Sudan', year: 2016, type: 'research-article', doi: '10.1/s' },
+  T: { title: 'Amoxicillin for fast breathing pneumonia: a randomised trial', year: 2022, type: 'research-article', doi: '10.1/t' },
+};
+const byId = new Map(passages.map((p) => [p.id, p]));
+const deps = (replies) => {
+  const queue = [...replies];
+  return {
+    index: buildIndex(passages), papers,
+    vectorSearch: async () => passages.map((p, i) => ({ ...p, similarity: 0.8 - i * 0.1 })),
+    getPassages: async (ids) => new Map(ids.map((id) => [id, byId.get(id)])),
+    llm: async () => ({ text: JSON.stringify(queue.shift() || { no_evidence: true, answer: [] }) }),
+  };
+};
+
+test('a policy claim from a study is refused with the fixed text, and the retry cannot restate it', async () => {
+  const claim = { text: 'Sudan treats malaria with artesunate plus sulfadoxine-pyrimethamine.', type: 'POLICY', entity: 'artesunate', cites: ['P1'], quote: 'Malaria cases were treated with artesunate plus sulfadoxine-pyrimethamine at the time' };
+  const retry = { ...claim, text: 'In Sudan malaria is treated with artesunate plus sulfadoxine-pyrimethamine.', type: 'BACKGROUND' };
+  const a = await answer('What is the first-line malaria treatment in Sudan?', deps([{ question_kind: 'clinical', answer: [claim] }, { question_kind: 'clinical', answer: [retry] }]), { rerank: false, today });
+  assert.equal(a.sentences.length, 0);
+  assert.equal(a.retried, true);
+  assert.equal(a.refusal.kind, 'noGuideline');
+  assert.match(a.refusal.text, /no guideline or official policy/);
+  assert.ok(a.refusals.some((r) => r.reason === 'class_mismatch'));
+  assert.ok(a.dropped.some((d) => d.reason === 'restated_refused_claim'));
+});
+
+test('a background claim resting on a passing mention is refused; a study finding is kept', async () => {
+  const side = { text: 'Malaria was treated with artesunate plus sulfadoxine-pyrimethamine.', type: 'BACKGROUND', entity: 'malaria', cites: ['P1'], quote: 'Malaria cases were treated with artesunate plus sulfadoxine-pyrimethamine at the time' };
+  const finding = { text: 'Oral amoxicillin failed in 7% of children with fast breathing pneumonia.', type: 'EFFECT_SIZE', entity: 'amoxicillin', cites: ['P2'], quote: 'Treatment failure with oral amoxicillin for fast breathing pneumonia was 7% at day six' };
+  const a = await answer('Does amoxicillin work for fast breathing pneumonia?', deps([{ answer: [side, finding] }, { answer: [finding] }]), { rerank: false, today });
+  assert.equal(a.sentences.length, 1);
+  assert.equal(a.sentences[0].type, 'EFFECT_SIZE');
+  assert.equal(a.references.length, 1);
+  assert.equal(a.references[0].doi, '10.1/t');
+  assert.ok(a.refusals.some((r) => r.reason === 'side_mention' && r.entity === 'malaria'));
+  assert.equal(a.refusal, undefined);
+});
+
+test('a research-methods question points to Learn', async () => {
+  const a = await answer('How do I calculate the sample size for a cross-sectional study of pneumonia?', deps([{ question_kind: 'methods', answer: [] }]), { rerank: false, today });
+  assert.equal(a.noEvidence, true);
+  assert.equal(a.refusal.kind, 'methods');
+  assert.equal(a.refusal.learn, true);
+});
+
+test('after rerank: passing mentions go last, or out when 3 passages carry the subject; fitting source types first', async () => {
+  const { demote } = await import('../../agent-functions/core/agent.js');
+  const long = (w) => `${'pneumonia care in hospitals '.repeat(110)}${w}`;
+  const ps = {
+    X: { title: 'Pneumonia wards', type: 'research-article', year: 2022 },
+    Y: { title: 'Zinc for pneumonia: a systematic review', type: 'review-article', year: 2022 },
+  };
+  const side = { id: 's', paperId: 'X', sectionType: 'introduction', text: long('zinc once') };
+  const real = (id, paperId) => ({ id, paperId, sectionType: 'results', text: 'zinc zinc zinc reduced time to recovery' });
+  assert.deepEqual(demote([side, real('a', 'X'), real('b', 'X')], { entity: 'zinc' }, ps).map((c) => c.id), ['a', 'b', 's']);
+  assert.deepEqual(demote([side, real('a', 'X'), real('b', 'X'), real('c', 'X')], { entity: 'zinc' }, ps).map((c) => c.id), ['a', 'b', 'c']);
+  assert.deepEqual(demote([real('a', 'X'), real('r', 'Y')], { claimType: 'DOSE_OR_THRESHOLD' }, ps).map((c) => c.id), ['r', 'a']);
+});

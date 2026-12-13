@@ -2,7 +2,7 @@
 // cites (at least 90% of its words, in order), every citation must point to
 // a passage the agent was given, and every reference comes from the library,
 // never from the model's text.
-import { words } from './text.js';
+import { words, foldArabic } from './text.js';
 
 export const QUOTE_MIN = 0.9;
 
@@ -39,17 +39,41 @@ export function quoteScore(quote, passage) {
   return best;
 }
 
+const TYPES = ['POLICY', 'GUIDELINE_RECOMMENDATION', 'DOSE_OR_THRESHOLD', 'EFFECT_SIZE', 'BACKGROUND', 'NONE'];
+const RANK = { NONE: 0, BACKGROUND: 1, EFFECT_SIZE: 2, DOSE_OR_THRESHOLD: 3, GUIDELINE_RECOMMENDATION: 4, POLICY: 5 };
+
+/**
+ * The claim type the model gave (a "type" field, or a [[TYPE]] tag at the
+ * start of the sentence), raised (never lowered) when the wording plainly
+ * states a recommendation, a policy or a dose. An unknown type counts as
+ * BACKGROUND, so it still needs a study or better behind it.
+ */
+export function claimType(given, text) {
+  const tag = String(text || '').match(/^\s*\[\[([A-Z_]+)\]\]/);
+  let t = String(given || tag?.[1] || '').toUpperCase().trim();
+  if (!TYPES.includes(t)) t = 'BACKGROUND';
+  const s = String(text || '').toLowerCase();
+  const raise = (to) => { if (RANK[to] > RANK[t]) t = to; };
+  if (/\bnational (policy|protocol|treatment guideline|immuni[sz]ation schedule|vaccination schedule)\b|\b(ministry of health|fmoh|government) (recommends|policy|protocol|guideline)/.test(s)) raise('POLICY');
+  if (/\b(recommends|recommended|recommendation|recommendations|first[- ]line|is advised|should (receive|be (given|treated|offered|started|administered)))\b/.test(s)) raise('GUIDELINE_RECOMMENDATION');
+  // the same in Arabic answers
+  if (/(السياسه|البروتوكول|الدليل) الوطني|وزاره الصحه (توصي|تنص)/.test(foldArabic(s))) raise('POLICY');
+  if (/(يوصي|توصي|يوصى|توصيه|التوصيات|الخط الاول|ينبغي اعطاء|يجب اعطاء)/.test(foldArabic(s))) raise('GUIDELINE_RECOMMENDATION');
+  if (/\d\s*(mg|mcg|µg|iu|ml)(\s*\/\s*kg)?\b|\bmg\s*\/\s*kg\b/.test(s) && RANK[t] < RANK.EFFECT_SIZE) raise('DOSE_OR_THRESHOLD');
+  return t;
+}
+
 /**
  * Model output + the passages it was given -> the answer the app may show.
  * passages: [{ label: 'P1', id, paperId, text, translate }]
  * papers:   { [paperId]: { title, journal, year, doi, url } }
  */
-export function checkAnswer(parsed, passages, papers) {
+export function checkAnswer(parsed, passages, papers, { claimCheck } = {}) {
   const byLabel = new Map(passages.map((p) => [p.label, p]));
   const kept = [];
   const dropped = [];
   for (const s of parsed?.answer || []) {
-    const text = String(s?.text || '').trim();
+    const text = String(s?.text || '').replace(/^\s*\[\[[A-Z_]+\]\]\s*/, '').trim();
     if (!text) continue;
     const cites = [...new Set((s.cites || []).map((c) => String(c).trim().toUpperCase()))];
     const unknown = cites.filter((c) => !byLabel.has(c));
@@ -64,9 +88,19 @@ export function checkAnswer(parsed, passages, papers) {
     }
     if (best.score < QUOTE_MIN) { dropped.push({ text, why: 'quote not found in the cited passage', score: best.score }); continue; }
     const src = byLabel.get(best.label);
+    // answer honesty (honesty.js): the claim's type must fit the source type,
+    // be recent enough, and rest on more than a passing mention
+    const type = claimType(s.type, s.text);
+    const entity = String(s.entity || '').trim();
+    if (claimCheck) {
+      const v = claimCheck({ claimType: type, entity, passage: src });
+      if (!v.keep) { dropped.push({ text, why: 'honesty', claimType: type, entity, passageId: src.id, paperId: src.paperId, ...v }); continue; }
+    }
     kept.push({
       text,
       cites,
+      type,
+      entity,
       quote: { label: best.label, passageId: src.id, text: quote, score: Number(best.score.toFixed(3)),
         // CC BY-ND: English only, a translation would be a changed version
         translation: src.translate === false ? '' : String(s.quote_translation || '').trim() },

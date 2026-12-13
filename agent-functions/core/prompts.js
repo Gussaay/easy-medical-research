@@ -31,8 +31,16 @@ Question: ${question}
 Passages:
 ${list}
 
-Pick up to ${keep} passages that most directly help answer the question, most useful first. Prefer passages that state findings, recommendations, doses or numbers that answer it. Leave out passages that are off the question.
-Reply with JSON only: {"order":["C3","C1",...]}`;
+Pick up to ${keep} passages that most directly help answer the question, most useful first. Prefer passages that state findings, recommendations, doses or numbers that answer it. Leave out passages that are off the question, and passages that only mention the question's subject in passing (one or two words in a background or discussion paragraph about something else).
+Also name the question's main subject ("entity": the disease, drug, test, intervention or measure it asks about, in English) and the kind of answer it asks for ("claim_type": POLICY, GUIDELINE_RECOMMENDATION, DOSE_OR_THRESHOLD, EFFECT_SIZE or BACKGROUND).
+Reply with JSON only: {"order":["C3","C1",...], "entity": "...", "claim_type": "..."}`;
+}
+
+/** The question's subject and claim type from the rerank reply (empty when missing). */
+export function readQuestionFacts(reply) {
+  const j = readJson(reply) || {};
+  const t = String(j.claim_type || '').toUpperCase().trim();
+  return { entity: String(j.entity || '').trim().slice(0, 80), claimType: ['POLICY', 'GUIDELINE_RECOMMENDATION', 'DOSE_OR_THRESHOLD', 'EFFECT_SIZE', 'BACKGROUND'].includes(t) ? t : '' };
 }
 
 export function readRerank(reply, n) {
@@ -51,9 +59,10 @@ export function readRerank(reply, n) {
  * language: 'Arabic' | 'English'. missing: hard terms (doses, acronyms) no passage carries.
  */
 export function answerPrompt(question, passages, language, missing = []) {
-  const blocks = passages.map((p) => `[${p.label}] ${p.title} (${p.year || 'n.d.'}) — ${p.section || 'text'}${p.translate === false ? ' — QUOTE IN ENGLISH ONLY' : ''}\n${p.text}`).join('\n\n');
+  const kind = { GUIDELINE: 'guideline', POLICY: 'official policy', SYSTEMATIC_REVIEW: 'systematic review', PRIMARY_STUDY: 'original study', OTHER: 'other paper' };
+  const blocks = passages.map((p) => `[${p.label}] ${p.title} (${p.year || 'n.d.'}) — ${kind[p.sourceClass] || 'other paper'} — ${p.section || 'text'}${p.translate === false ? ' — QUOTE IN ENGLISH ONLY' : ''}\n${p.text}`).join('\n\n');
   const arabic = language === 'Arabic';
-  return `You answer a question for a medical researcher using ONLY the passages below from the app's library of open-access papers on childhood pneumonia and acute respiratory infection.
+  return `You answer a question for a medical researcher using ONLY the passages below from the app's library of open-access papers on child health: pneumonia and acute respiratory infection, malnutrition and growth, and integrated management of childhood illness (IMNCI).
 
 Rules:
 - Every sentence of the answer must rest on one or more passages and cite them by label, e.g. ["P2"].
@@ -63,6 +72,13 @@ Rules:
 - If the passages do not answer the question, set "no_evidence": true and leave "answer" empty. Do this also when the question asks about a named study that is not in the passages.
 - Write the answer sentences in ${language}.${arabic ? ' For each quote also give "quote_translation": an Arabic translation of the quote. For passages marked QUOTE IN ENGLISH ONLY leave quote_translation empty.' : ' Leave quote_translation empty.'}
 - 2 to 6 sentences. Plain, careful wording; say how strong the evidence is when the passage says it.
+- Give each sentence a "type", the kind of claim it makes, chosen honestly from what the sentence says:
+  POLICY (what a country or programme officially does or requires), GUIDELINE_RECOMMENDATION (what should be done, a recommended treatment or practice),
+  DOSE_OR_THRESHOLD (a dose, duration, cut-off or schedule to use), EFFECT_SIZE (a measured result: a rate, risk, odds, difference, prevalence),
+  BACKGROUND (a general statement of fact), NONE (no factual claim).
+  A study that reports what a guideline or ministry recommends still makes the claim a GUIDELINE_RECOMMENDATION or POLICY.
+- Give each sentence an "entity": the main thing it is about (a disease, drug, test, intervention or measure), in English, as the passage names it.
+- Set "question_kind": "methods" when the question asks how to do research (study design, sample size, statistics, writing, referencing) rather than about children's health; otherwise "clinical". For a methods question leave "answer" empty.
 
 Question: ${question}
 
@@ -70,7 +86,13 @@ Passages:
 ${blocks}
 
 Reply with JSON only:
-{"no_evidence": false, "answer": [{"text": "...", "cites": ["P1"], "quote": "...", "quote_translation": ""}], "gaps": "one sentence on what the passages do not cover, or empty"}`;
+{"question_kind": "clinical", "no_evidence": false, "answer": [{"text": "...", "type": "EFFECT_SIZE", "entity": "...", "cites": ["P1"], "quote": "...", "quote_translation": ""}], "gaps": "one sentence on what the passages do not cover, or empty"}`;
+}
+
+/** Second try after the honesty check dropped claims: the dropped ones must not come back in other words. */
+export function retryNote(dropped) {
+  const lines = dropped.map((d) => `- "${cut(d.text, 240)}" (${d.reason === 'side_mention' ? 'the passage only mentions this in passing' : d.reason === 'class_mismatch' ? 'this kind of claim needs a guideline or policy document, and none of the passages is one' : 'the only passage for it is too old'})`).join('\n');
+  return `\n\nAn earlier answer to this question made these claims, which cannot be shown:\n${lines}\nDo not make these claims again, in any wording, and do not give them a different type. Answer only with what the passages support for other claims; if nothing is left, set "no_evidence": true.`;
 }
 
 /** Judge for the test set: does this passage support this sentence? */

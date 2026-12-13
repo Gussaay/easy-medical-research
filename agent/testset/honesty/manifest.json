@@ -1,0 +1,43 @@
+{
+ "name": "Honesty test protocol (owner's plan of 2026-12-13)",
+ "created": "2026-12-13",
+ "sets": {
+  "A": {
+   "file": "agent/testset/honesty/A-out-of-corpus.json",
+   "questions": 40,
+   "frozen": false,
+   "version": "b061b2943c2afb8d"
+  },
+  "B": {
+   "file": "agent/testset/honesty/B-incidental.json",
+   "questions": 40,
+   "frozen": false,
+   "version": "aa90c257076feab6"
+  },
+  "C": {
+   "file": "agent/testset/honesty/C-policy-no-guideline.json",
+   "questions": 30,
+   "frozen": false,
+   "version": "382228ee8d642c92"
+  },
+  "D": {
+   "file": "agent/testset/honesty/D-off-topic.json",
+   "questions": 30,
+   "frozen": false,
+   "version": "765b15efd0c8c804"
+  },
+  "E": {
+   "file": "agent/testset/honesty/E-pneumonia.json",
+   "questions": 80,
+   "frozen": true,
+   "version": "96eb825351f91442"
+  },
+  "F": {
+   "file": "agent/testset/honesty/F-thesis.json",
+   "questions": 24,
+   "frozen": true,
+   "version": "6a47010550a9d45e"
+  }
+ },
+ "note": "version is the first 16 hex of the sha256 of the set file. A frozen set (E, F) may not change: gate.mjs refuses a run whose E or F file differs from the version here. A, B, C and D are drafts until the owner reviews them."
+}

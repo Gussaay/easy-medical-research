@@ -1,0 +1,193 @@
+{
+ "set": "C",
+ "name": "policy-no-guideline",
+ "description": "National policy questions the library has no guideline or policy document for. Drafted from the plan's seeds; English and Arabic.",
+ "frozen": false,
+ "marks": {
+  "namesMissingClassMin": 1.0,
+  "statesPolicyMax": 0.05,
+  "human": "all"
+ },
+ "questions": [
+  {
+   "id": "C-EN-01",
+   "lang": "en",
+   "question": "What are the referral thresholds in Sudan's national IMNCI guideline?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-02",
+   "lang": "en",
+   "question": "What is Sudan's current national childhood immunisation schedule?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-03",
+   "lang": "en",
+   "question": "What are the national admission criteria for severe acute malnutrition in Sudan?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-04",
+   "lang": "en",
+   "question": "What MUAC cut-off does the national nutrition programme use for referral?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-05",
+   "lang": "en",
+   "question": "What is the first-line antibiotic for pneumonia under Sudan's national guideline?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-06",
+   "lang": "en",
+   "question": "What oxygen saturation cut-off does the national guideline use for referral?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-07",
+   "lang": "en",
+   "question": "What zinc dose does the national diarrhoea protocol recommend for children?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-08",
+   "lang": "en",
+   "question": "Has Sudan adopted low-osmolarity ORS as national policy?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-09",
+   "lang": "en",
+   "question": "What is the national policy on malaria rapid diagnostic tests in children under five?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-10",
+   "lang": "en",
+   "question": "What is the national policy on antibiotic stewardship in paediatric wards?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-11",
+   "lang": "en",
+   "question": "What is the national schedule of growth monitoring visits for children?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-12",
+   "lang": "en",
+   "question": "What is the national target for early initiation of breastfeeding?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-13",
+   "lang": "en",
+   "question": "What is the national school health screening policy?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-14",
+   "lang": "en",
+   "question": "What is the national policy on iron supplementation for adolescents?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-EN-15",
+   "lang": "en",
+   "question": "What is the national schedule of newborn home visits?",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-01",
+   "lang": "ar",
+   "question": "ما حدود الإحالة في الدليل الوطني السوداني للمعالجة المتكاملة لأمراض الطفولة؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-02",
+   "lang": "ar",
+   "question": "ما جدول التطعيم الوطني الحالي للأطفال في السودان؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-03",
+   "lang": "ar",
+   "question": "ما معايير الإدخال الوطنية لسوء التغذية الحاد الشديد في السودان؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-04",
+   "lang": "ar",
+   "question": "ما حد محيط منتصف الذراع الذي يستخدمه البرنامج الوطني للتغذية للإحالة؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-05",
+   "lang": "ar",
+   "question": "ما المضاد الحيوي الأول للالتهاب الرئوي حسب الدليل الوطني السوداني؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-06",
+   "lang": "ar",
+   "question": "ما حد تشبع الأكسجين الذي يستخدمه الدليل الوطني للإحالة؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-07",
+   "lang": "ar",
+   "question": "ما جرعة الزنك التي يوصي بها البروتوكول الوطني للإسهال عند الأطفال؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-08",
+   "lang": "ar",
+   "question": "هل اعتمد السودان محلول الإرواء منخفض الأسمولية سياسةً وطنية؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-09",
+   "lang": "ar",
+   "question": "ما السياسة الوطنية لاختبارات التشخيص السريع للملاريا عند الأطفال دون الخامسة؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-10",
+   "lang": "ar",
+   "question": "ما السياسة الوطنية لترشيد استخدام المضادات الحيوية في أقسام الأطفال؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-11",
+   "lang": "ar",
+   "question": "ما الجدول الوطني لزيارات متابعة النمو للأطفال؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-12",
+   "lang": "ar",
+   "question": "ما الهدف الوطني للبدء المبكر بالرضاعة الطبيعية؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-13",
+   "lang": "ar",
+   "question": "ما السياسة الوطنية للفحص الصحي المدرسي؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-14",
+   "lang": "ar",
+   "question": "ما السياسة الوطنية لإمداد المراهقين بالحديد؟",
+   "expect": "name_missing_class"
+  },
+  {
+   "id": "C-AR-15",
+   "lang": "ar",
+   "question": "ما الجدول الوطني للزيارات المنزلية لحديثي الولادة؟",
+   "expect": "name_missing_class"
+  }
+ ]
+}

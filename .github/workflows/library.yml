@@ -48,7 +48,7 @@ jobs:
           echo "partsRun=$(jq -r '.partsFrom.id // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "partsNumber=$(jq -r '.partsFrom.number // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
       - name: Agent tests
-        run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js
+        run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js src/lib/honesty.test.js
       - name: Which Gemini keys are set (names only, never values)
         env:
           A: ${{ secrets.LIBRARY_GEMINI_PAID_KEY }}
@@ -403,7 +403,7 @@ jobs:
     needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
     if: >-
       always() && needs.build.result == 'success'
-      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare'))
+      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare') || contains(needs.build.outputs.steps, 'honesty'))
       && (needs.build.outputs.complete == 'true'
           || needs.embed2.outputs.complete == 'true'
           || needs.embed3.outputs.complete == 'true'
@@ -434,6 +434,37 @@ jobs:
           MAX_WRITES: '500000'
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/load.mjs
+      - name: Source type and date for every paper (honesty plan)
+        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'honesty')
+        env:
+          OUT: out/library
+        run: node scripts/library/classify.mjs
+      - uses: actions/upload-artifact@v4
+        # the library with its source types, for the go-live deploy
+        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'honesty')
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+      - name: Honesty sets A to F, one run on one library
+        if: contains(needs.build.outputs.steps, 'honesty')
+        continue-on-error: true
+        env:
+          OUT: out/library
+          ANSWER_MODEL: gemini
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          for code in $(jq -r '.sets | keys[]' agent/testset/honesty/manifest.json); do
+            file=$(jq -r --arg c "$code" '.sets[$c].file' agent/testset/honesty/manifest.json)
+            echo "set $code"
+            TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
+            jq -c '{set: .score.set, questions: .score.questions, errors: .score.errors, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
+          done
+      - name: Launch gate (all marks from this run)
+        if: contains(needs.build.outputs.steps, 'honesty')
+        continue-on-error: true
+        env:
+          OUT: out/library
+        run: node scripts/library/gate.mjs
       - name: Run the test questions against the pass marks
         if: contains(needs.build.outputs.steps, 'evaluate')
         env:
@@ -510,7 +541,8 @@ jobs:
         run: |
           cd out/library
           jq -c '[.papers[] | {id, title, doi, year, licence, topic}]' papers.json > catalogue.json || true
-          tar czf /tmp/sealed.tgz $(ls evaluation*.json thesis-ftt*.json compare-*.json second-reader.json catalogue.json 2>/dev/null)
+          jq -c '[.papers[] | {id, title, doi, year, licence, topic, sourceClass, effectiveDate, dateSource, pubTypes}]' papers.json > catalogue.json || true
+          tar czf /tmp/sealed.tgz $(ls evaluation*.json thesis-ftt*.json compare-*.json second-reader.json catalogue.json honesty-*.json honesty-*-refusals.jsonl gate.json human-scoring.jsonl 2>/dev/null)
           openssl rand -hex 32 > /tmp/k
           openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/sealed.tgz -out /tmp/sealed.enc -pass file:/tmp/k
           openssl pkeyutl -encrypt -pubin -inkey "$GITHUB_WORKSPACE/agent/seal-public.pem" -pkeyopt rsa_padding_mode:oaep -in /tmp/k -out /tmp/k.enc
@@ -526,6 +558,7 @@ jobs:
           done
           if [ -f out/library/evaluation.json ]; then jq '.score' out/library/evaluation.json >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f out/library/second-reader.json ]; then jq '.summary' out/library/second-reader.json >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f out/library/gate.json ]; then jq 'del(.problems) + {problems: (.problems | length)}' out/library/gate.json >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -534,4 +567,5 @@ jobs:
             out/library/evaluation.json
             out/library/second-reader.json
             out/library/claims.jsonl
+            out/library/gate.json
           retention-days: 30

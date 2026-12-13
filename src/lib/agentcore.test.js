@@ -144,7 +144,7 @@ test('model replies: JSON in fences, rerank order', () => {
   assert.deepEqual(readJson('Sure!\n```json\n{"order":["C2","C1"]}\n```'), { order: ['C2', 'C1'] });
   assert.deepEqual(readRerank('{"order":["C2","c9","C2","C1"]}', 3), [1, 0]);
   const pr = answerPrompt('q', [{ label: 'P1', title: 't', text: 'x', translate: false }], 'Arabic', ['40 mg/kg']);
-  assert.match(pr, /\[P1\] t \(n\.d\.\) — text — QUOTE IN ENGLISH ONLY/);
+  assert.match(pr, /\[P1\] t \(n\.d\.\) — other paper — text — QUOTE IN ENGLISH ONLY/);
   assert.match(pr, /No passage states: 40 mg\/kg/);
 });
 

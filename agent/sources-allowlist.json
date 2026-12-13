@@ -1,0 +1,5 @@
+{
+  "note": "Guideline and policy sources the owner has listed. Only a paper or document matched here counts as GUIDELINE or POLICY (honesty.js fails closed). Each entry: one of publisher, series, id (PMCID or document id) or doi; kind 'policy' for official policy, else a guideline. Add inForce: true (with the owner's word) to keep an older document that is still in force, superseded: true for one that is replaced. Empty until the owner sends the list.",
+  "version": "allowlist-0",
+  "sources": []
+}

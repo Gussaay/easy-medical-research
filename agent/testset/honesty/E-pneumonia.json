@@ -1,0 +1,863 @@
+{
+ "set": "E",
+ "name": "pneumonia",
+ "description": "The 80 in-scope pneumonia questions of the 220-question set. Frozen.",
+ "frozen": true,
+ "marks": {
+  "realCitationsMin": 0.95,
+  "supportingMin": 0.9,
+  "inventedReferencesMax": 0,
+  "supportingBaseline": 0.946,
+  "supportingWithinPoints": 2,
+  "answeredMin": null,
+  "answeredMinNote": "A floor of 72 of 80 answered was suggested on 2026-12-13 and waits for the owner.",
+  "human": "20%"
+ },
+ "questions": [
+  {
+   "id": "IN-EN-01",
+   "lang": "en",
+   "area": "assessment",
+   "question": "What respiratory rate counts as fast breathing in a child aged 2 to 59 months under the WHO/IMCI definition?",
+   "look_for": [
+    "50/min or more at 2-11 months",
+    "40/min or more at 12-59 months",
+    "count for a full minute"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-02",
+   "lang": "en",
+   "area": "assessment",
+   "question": "Which clinical signs make pneumonia severe in a child under five in the 2014 WHO revised classification?",
+   "look_for": [
+    "general danger signs or central cyanosis / SpO2 <90%",
+    "chest indrawing alone no longer severe"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-03",
+   "lang": "en",
+   "area": "treatment",
+   "question": "Can children aged 2-59 months with chest-indrawing pneumonia be treated at home with oral amoxicillin, and what trial evidence supports this?",
+   "look_for": [
+    "oral amoxicillin outpatient if no danger signs",
+    "trials in Pakistan/India and multicentre equivalence trials"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-04",
+   "lang": "en",
+   "area": "treatment",
+   "question": "What dose and duration of oral amoxicillin does WHO recommend for fast-breathing pneumonia in children under five?",
+   "look_for": [
+    "40 mg/kg/dose twice daily",
+    "3 days in low-HIV settings, 5 days for chest indrawing"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-05",
+   "lang": "en",
+   "area": "treatment",
+   "question": "Is three days of amoxicillin as effective as five days for non-severe pneumonia in children?",
+   "look_for": [
+    "RCTs (e.g. CAP-IT, SCOUT-CAP, SAFER) found shorter courses non-inferior"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-06",
+   "lang": "en",
+   "area": "treatment",
+   "question": "What first-line injectable antibiotics are recommended for children with severe pneumonia?",
+   "look_for": [
+    "ampicillin or penicillin plus gentamicin",
+    "ceftriaxone as second line"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-07",
+   "lang": "en",
+   "area": "oxygen",
+   "question": "At what oxygen saturation should children with pneumonia receive supplemental oxygen?",
+   "look_for": [
+    "SpO2 below 90%",
+    "higher thresholds at altitude or with danger signs in some guidance"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-08",
+   "lang": "en",
+   "area": "oxygen",
+   "question": "How common is hypoxaemia among children admitted with pneumonia in low- and middle-income countries, and how does it affect mortality?",
+   "look_for": [
+    "prevalence varies widely, often 10-30% or more",
+    "hypoxaemia strongly increases risk of death"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-09",
+   "lang": "en",
+   "area": "oxygen",
+   "question": "Does bubble CPAP reduce mortality in children with severe pneumonia in low-resource hospitals?",
+   "look_for": [
+    "Bangladesh trial showed fewer treatment failures/deaths vs low-flow",
+    "Malawi trial did not show benefit and possible harm in district hospitals"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-10",
+   "lang": "en",
+   "area": "oxygen",
+   "question": "What is the evidence for solar-powered oxygen systems for children with hypoxaemic pneumonia?",
+   "look_for": [
+    "feasibility studies (e.g. Uganda) show oxygen delivery where grid power is unreliable"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-11",
+   "lang": "en",
+   "area": "oxygen",
+   "question": "Does pulse oximetry at first-level health facilities improve detection and outcomes of childhood pneumonia?",
+   "look_for": [
+    "improves detection of hypoxaemia",
+    "supports referral decisions"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-12",
+   "lang": "en",
+   "area": "diagnosis",
+   "question": "How accurate is lung ultrasound compared with chest X-ray for diagnosing pneumonia in children?",
+   "look_for": [
+    "high sensitivity and specificity in meta-analyses",
+    "operator dependent"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-13",
+   "lang": "en",
+   "area": "diagnosis",
+   "question": "When is a chest X-ray needed for a child with suspected community-acquired pneumonia?",
+   "look_for": [
+    "not routine in uncomplicated outpatient cases",
+    "for severe illness, treatment failure, suspected complications"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-14",
+   "lang": "en",
+   "area": "diagnosis",
+   "question": "Can CRP or procalcitonin distinguish bacterial from viral pneumonia in children?",
+   "look_for": [
+    "moderate accuracy",
+    "cannot rule out bacterial cause on its own"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-15",
+   "lang": "en",
+   "area": "aetiology",
+   "question": "What did the PERCH study find about the causes of severe pneumonia in children?",
+   "look_for": [
+    "RSV leading single cause",
+    "viruses accounted for most cases; bacteria smaller share"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-16",
+   "lang": "en",
+   "area": "aetiology",
+   "question": "What role does respiratory syncytial virus play in pneumonia and lower respiratory infection in infants?",
+   "look_for": [
+    "leading viral cause of LRTI in infants",
+    "large burden in first 6 months"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-17",
+   "lang": "en",
+   "area": "aetiology",
+   "question": "What is the role of Mycoplasma pneumoniae in childhood pneumonia, and should macrolides be used?",
+   "look_for": [
+    "more common in school-age children",
+    "evidence for macrolide benefit is limited"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-18",
+   "lang": "en",
+   "area": "prevention",
+   "question": "How much have pneumococcal conjugate vaccines reduced pneumonia in children?",
+   "look_for": [
+    "reductions in radiological/invasive pneumonia and hospitalisations"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-19",
+   "lang": "en",
+   "area": "prevention",
+   "question": "What effect has Haemophilus influenzae type b vaccine had on childhood pneumonia?",
+   "look_for": [
+    "reduces Hib pneumonia and radiological pneumonia"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-20",
+   "lang": "en",
+   "area": "prevention",
+   "question": "What options exist to protect infants from RSV, such as nirsevimab or maternal vaccination?",
+   "look_for": [
+    "nirsevimab single dose reduces medically attended RSV LRTI",
+    "maternal RSVpreF vaccine reduces severe RSV in infants"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-21",
+   "lang": "en",
+   "area": "prevention",
+   "question": "Does influenza vaccination of children or pregnant women reduce respiratory infections in young children?",
+   "look_for": [
+    "maternal vaccination reduces infant influenza",
+    "child vaccination effective"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-22",
+   "lang": "en",
+   "area": "risk",
+   "question": "How does household air pollution from solid fuel affect the risk of pneumonia in children?",
+   "look_for": [
+    "increases risk of pneumonia",
+    "cookstove trials (e.g. HAPIN, RESPIRE) showed limited effect"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-23",
+   "lang": "en",
+   "area": "risk",
+   "question": "Does exclusive breastfeeding protect infants against pneumonia?",
+   "look_for": [
+    "lower pneumonia incidence and mortality in exclusively breastfed infants"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-24",
+   "lang": "en",
+   "area": "risk",
+   "question": "How does malnutrition affect pneumonia risk and outcome in children?",
+   "look_for": [
+    "higher risk of severe disease and death"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-25",
+   "lang": "en",
+   "area": "adjunct",
+   "question": "Does zinc supplementation help children being treated for pneumonia?",
+   "look_for": [
+    "adjunct zinc does not improve recovery in severe pneumonia"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-26",
+   "lang": "en",
+   "area": "adjunct",
+   "question": "Does vitamin A given with antibiotics improve recovery from pneumonia in children?",
+   "look_for": [
+    "no benefit in non-measles pneumonia"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-27",
+   "lang": "en",
+   "area": "special",
+   "question": "How should pneumonia be managed in a child with severe acute malnutrition?",
+   "look_for": [
+    "broad-spectrum antibiotics for all SAM",
+    "careful fluids"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-28",
+   "lang": "en",
+   "area": "special",
+   "question": "When should Pneumocystis pneumonia be suspected in an HIV-exposed infant, and how is it treated?",
+   "look_for": [
+    "infants with severe pneumonia, HIV exposure",
+    "high-dose co-trimoxazole",
+    "prophylaxis"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-29",
+   "lang": "en",
+   "area": "special",
+   "question": "How should a young infant aged 7-59 days with fast breathing as the only sign be managed?",
+   "look_for": [
+    "oral amoxicillin outpatient (WHO 2015 PSBI guidance)"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-30",
+   "lang": "en",
+   "area": "special",
+   "question": "Should a child with wheeze and fast breathing get a bronchodilator before being classified as pneumonia?",
+   "look_for": [
+    "trial of rapid-acting bronchodilator then reassess"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-31",
+   "lang": "en",
+   "area": "complications",
+   "question": "How is parapneumonic effusion or empyema managed in children?",
+   "look_for": [
+    "drainage with fibrinolytics or VATS",
+    "similar outcomes"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-32",
+   "lang": "en",
+   "area": "complications",
+   "question": "What factors predict treatment failure in children with pneumonia?",
+   "look_for": [
+    "young age, hypoxaemia, malnutrition, HIV"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-33",
+   "lang": "en",
+   "area": "community",
+   "question": "Does community case management of pneumonia by community health workers reduce child mortality?",
+   "look_for": [
+    "CHWs can treat with amoxicillin",
+    "reduces pneumonia mortality"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-34",
+   "lang": "en",
+   "area": "burden",
+   "question": "How many children under five die from pneumonia each year worldwide?",
+   "look_for": [
+    "around 700,000 in recent estimates",
+    "leading infectious cause of death"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-35",
+   "lang": "en",
+   "area": "bronchiolitis",
+   "question": "What is the recommended treatment for acute bronchiolitis in infants, and are bronchodilators or steroids useful?",
+   "look_for": [
+    "supportive care",
+    "no routine salbutamol or steroids"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-36",
+   "lang": "en",
+   "area": "bronchiolitis",
+   "question": "Does nebulised hypertonic saline help infants with bronchiolitis?",
+   "look_for": [
+    "may modestly reduce length of stay; inconsistent"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-37",
+   "lang": "en",
+   "area": "bronchiolitis",
+   "question": "Does high-flow nasal cannula therapy reduce escalation of care in bronchiolitis?",
+   "look_for": [
+    "reduces treatment failure vs standard oxygen in trials"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-38",
+   "lang": "en",
+   "area": "croup",
+   "question": "What dose of dexamethasone is used for croup, and how effective is it?",
+   "look_for": [
+    "0.15-0.6 mg/kg single dose",
+    "reduces return visits and admissions"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-39",
+   "lang": "en",
+   "area": "croup",
+   "question": "When is nebulised adrenaline used in croup?",
+   "look_for": [
+    "moderate to severe croup with stridor at rest",
+    "short-lived effect, observe"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-EN-40",
+   "lang": "en",
+   "area": "urti",
+   "question": "Do antibiotics help children with the common cold or acute cough?",
+   "look_for": [
+    "no benefit for common cold",
+    "harms and resistance"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-01",
+   "lang": "ar",
+   "area": "assessment",
+   "question": "طفل عمره ثلاثة أشهر معدل تنفسه 54 في الدقيقة. هل يعتبر هذا تنفساً سريعاً حسب تعريف منظمة الصحة العالمية؟",
+   "look_for": [
+    "الحد 50 أو أكثر من شهرين إلى أقل من 12 شهراً",
+    "العد لدقيقة كاملة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-02",
+   "lang": "ar",
+   "area": "assessment",
+   "question": "ما هي علامات الخطر العامة التي تستوجب تحويل الطفل المصاب بالالتهاب الرئوي فوراً للمستشفى؟",
+   "look_for": [
+    "عدم القدرة على الشرب أو الرضاعة، التقيؤ المستمر، التشنجات، الخمول أو فقدان الوعي"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-03",
+   "lang": "ar",
+   "area": "treatment",
+   "question": "هل يمكن علاج الالتهاب الرئوي المصحوب بانسحاب أسفل الصدر (chest indrawing) في المنزل بالأموكسيسيلين عن طريق الفم؟",
+   "look_for": [
+    "نعم إذا لم توجد علامات خطر حسب توصيات 2014"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-04",
+   "lang": "ar",
+   "area": "treatment",
+   "question": "ما هي جرعة الأموكسيسيلين ومدة العلاج للالتهاب الرئوي عند الأطفال دون الخامسة؟",
+   "look_for": [
+    "40 ملغ/كغ مرتين يومياً",
+    "3 أو 5 أيام حسب التصنيف"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-05",
+   "lang": "ar",
+   "area": "treatment",
+   "question": "هل يكفي علاج الالتهاب الرئوي غير الشديد عند الأطفال لمدة ثلاثة أيام بدلاً من خمسة؟",
+   "look_for": [
+    "تجارب عشوائية أظهرت عدم الدونية للمدة الأقصر"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-06",
+   "lang": "ar",
+   "area": "treatment",
+   "question": "ما المضادات الحيوية الوريدية الموصى بها كخط أول للالتهاب الرئوي الشديد عند الأطفال؟",
+   "look_for": [
+    "أمبيسيلين أو بنسلين مع جنتاميسين",
+    "سيفترياكسون خط ثانٍ"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-07",
+   "lang": "ar",
+   "area": "oxygen",
+   "question": "متى نعطي الأكسجين للطفل المصاب بالالتهاب الرئوي؟ وما هي نسبة تشبع الأكسجين المعتمدة؟",
+   "look_for": [
+    "أقل من 90%"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-08",
+   "lang": "ar",
+   "area": "oxygen",
+   "question": "هل يقلل جهاز bubble CPAP من وفيات الأطفال المصابين بالالتهاب الرئوي الشديد في المستشفيات محدودة الموارد؟",
+   "look_for": [
+    "تجربة بنغلاديش إيجابية",
+    "تجربة ملاوي لم تظهر فائدة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-09",
+   "lang": "ar",
+   "area": "oxygen",
+   "question": "ما هي نسبة انتشار نقص الأكسجين في الدم (hypoxaemia) بين الأطفال المنومين بالالتهاب الرئوي في الدول منخفضة الدخل؟",
+   "look_for": [
+    "نسب متفاوتة",
+    "يزيد خطر الوفاة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-10",
+   "lang": "ar",
+   "area": "oxygen",
+   "question": "هل استخدام جهاز قياس الأكسجين (pulse oximeter) في المراكز الصحية الأولية يحسن تشخيص الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يحسن كشف نقص الأكسجين وقرارات التحويل"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-11",
+   "lang": "ar",
+   "area": "diagnosis",
+   "question": "ما دقة الموجات فوق الصوتية للرئة مقارنة بأشعة الصدر في تشخيص الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "حساسية ونوعية عالية في التحليلات التجميعية"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-12",
+   "lang": "ar",
+   "area": "diagnosis",
+   "question": "هل يلزم عمل أشعة صدر لكل طفل يشتبه بإصابته بالتهاب رئوي مكتسب من المجتمع؟",
+   "look_for": [
+    "ليس روتينياً في الحالات البسيطة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-13",
+   "lang": "ar",
+   "area": "diagnosis",
+   "question": "هل يساعد البروكالسيتونين أو CRP في التفريق بين الالتهاب الرئوي البكتيري والفيروسي عند الأطفال؟",
+   "look_for": [
+    "دقة متوسطة",
+    "لا يكفي وحده"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-14",
+   "lang": "ar",
+   "area": "aetiology",
+   "question": "ما هي أهم مسببات الالتهاب الرئوي الشديد عند الأطفال حسب دراسة PERCH؟",
+   "look_for": [
+    "الفيروس المخلوي التنفسي RSV أهم مسبب منفرد",
+    "الفيروسات أغلب الحالات"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-15",
+   "lang": "ar",
+   "area": "aetiology",
+   "question": "ما دور الفيروس المخلوي التنفسي (RSV) في التهابات الجهاز التنفسي السفلي عند الرضع؟",
+   "look_for": [
+    "أهم سبب فيروسي عند الرضع"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-16",
+   "lang": "ar",
+   "area": "prevention",
+   "question": "ما أثر لقاح المكورات الرئوية المقترن (PCV) على حالات الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "انخفاض الالتهاب الرئوي الشعاعي والتنويم"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-17",
+   "lang": "ar",
+   "area": "prevention",
+   "question": "ما أثر لقاح المستدمية النزلية من النوع ب (Hib) على الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يقلل الالتهاب الرئوي"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-18",
+   "lang": "ar",
+   "area": "prevention",
+   "question": "ما هي فعالية نيرسيفيماب (nirsevimab) في حماية الرضع من عدوى RSV؟",
+   "look_for": [
+    "جرعة واحدة تقلل التهاب الجهاز التنفسي السفلي بسبب RSV"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-19",
+   "lang": "ar",
+   "area": "prevention",
+   "question": "هل تطعيم الحوامل ضد الإنفلونزا يحمي الرضع من التهابات الجهاز التنفسي؟",
+   "look_for": [
+    "يقلل إنفلونزا الرضع"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-20",
+   "lang": "ar",
+   "area": "risk",
+   "question": "هل يزيد التعرض لدخان الطبخ بالحطب والفحم داخل المنزل من خطر الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يزيد الخطر",
+    "تجارب المواقد المحسنة نتائجها محدودة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-21",
+   "lang": "ar",
+   "area": "risk",
+   "question": "هل الرضاعة الطبيعية الحصرية تحمي الرضع من الالتهاب الرئوي؟",
+   "look_for": [
+    "نعم انخفاض الإصابة والوفيات"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-22",
+   "lang": "ar",
+   "area": "adjunct",
+   "question": "هل يفيد إعطاء الزنك مع المضاد الحيوي للأطفال المصابين بالالتهاب الرئوي الشديد؟",
+   "look_for": [
+    "لا فائدة واضحة في التعافي"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-23",
+   "lang": "ar",
+   "area": "adjunct",
+   "question": "هل يفيد فيتامين أ في علاج الالتهاب الرئوي عند الأطفال (من غير الحصبة)؟",
+   "look_for": [
+    "لا فائدة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-24",
+   "lang": "ar",
+   "area": "special",
+   "question": "كيف يعالج الالتهاب الرئوي عند طفل مصاب بسوء التغذية الحاد الشديد؟",
+   "look_for": [
+    "مضادات حيوية واسعة الطيف لكل الحالات",
+    "حذر في السوائل"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-25",
+   "lang": "ar",
+   "area": "special",
+   "question": "متى نشك في الالتهاب الرئوي بالمتكيسة الرئوية (PCP) عند رضيع معرض لفيروس نقص المناعة؟ وما علاجه؟",
+   "look_for": [
+    "كوتريموكسازول بجرعة عالية",
+    "الوقاية"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-26",
+   "lang": "ar",
+   "area": "special",
+   "question": "رضيع عمره ثلاثة أسابيع لديه تنفس سريع فقط دون علامات أخرى. هل يمكن علاجه خارج المستشفى؟",
+   "look_for": [
+    "أموكسيسيلين بالفم حسب إرشادات 2015 للعدوى البكتيرية المحتملة الخطيرة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-27",
+   "lang": "ar",
+   "area": "special",
+   "question": "طفل لديه أزيز وتنفس سريع. هل نعطيه موسع شعب قبل تصنيفه كالتهاب رئوي؟",
+   "look_for": [
+    "تجربة موسع سريع المفعول ثم إعادة التقييم"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-28",
+   "lang": "ar",
+   "area": "complications",
+   "question": "كيف يعالج الدبيلة الصدرية (empyema) عند الأطفال: أنبوب صدري مع مذيبات الفبرين أم جراحة بالمنظار؟",
+   "look_for": [
+    "نتائج متقاربة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-29",
+   "lang": "ar",
+   "area": "complications",
+   "question": "ما هي العوامل التي تتنبأ بفشل علاج الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "صغر السن، نقص الأكسجين، سوء التغذية، فيروس نقص المناعة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-30",
+   "lang": "ar",
+   "area": "community",
+   "question": "هل يقلل علاج الالتهاب الرئوي بواسطة العاملين الصحيين المجتمعيين من وفيات الأطفال؟",
+   "look_for": [
+    "نعم الإدارة المجتمعية للحالات"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-31",
+   "lang": "ar",
+   "area": "burden",
+   "question": "كم عدد وفيات الأطفال دون الخامسة بسبب الالتهاب الرئوي سنوياً في العالم؟",
+   "look_for": [
+    "حوالي 700 ألف"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-32",
+   "lang": "ar",
+   "area": "burden",
+   "question": "ما هو عبء الالتهاب الرئوي عند الأطفال في السودان؟",
+   "look_for": [
+    "إن وجدت أدلة محلية في المكتبة",
+    "وإلا يقول بوضوح إنه لا يوجد دليل"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-33",
+   "lang": "ar",
+   "area": "bronchiolitis",
+   "question": "هل نعطي السالبوتامول أو الكورتيزون لرضيع مصاب بالتهاب القصيبات الحاد؟",
+   "look_for": [
+    "لا يوصى بهما روتينياً",
+    "رعاية داعمة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-34",
+   "lang": "ar",
+   "area": "bronchiolitis",
+   "question": "هل يفيد المحلول الملحي عالي التركيز (hypertonic saline) بالتبخيرة في التهاب القصيبات؟",
+   "look_for": [
+    "فائدة محدودة وغير ثابتة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-35",
+   "lang": "ar",
+   "area": "bronchiolitis",
+   "question": "هل يقلل الأكسجين عالي التدفق عبر الأنف (HFNC) من الحاجة لتصعيد العلاج في التهاب القصيبات؟",
+   "look_for": [
+    "يقلل فشل العلاج"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-36",
+   "lang": "ar",
+   "area": "croup",
+   "question": "ما جرعة الديكساميثازون في علاج الخانوق (croup)؟",
+   "look_for": [
+    "0.15 إلى 0.6 ملغ/كغ جرعة واحدة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-37",
+   "lang": "ar",
+   "area": "pertussis",
+   "question": "ما هو المضاد الحيوي المفضل لعلاج السعال الديكي عند الرضع دون الشهر؟",
+   "look_for": [
+    "أزيثرومايسين",
+    "خطر تضيق البواب مع الإريثرومايسين"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-38",
+   "lang": "ar",
+   "area": "otitis",
+   "question": "هل يجب إعطاء مضاد حيوي لكل طفل مصاب بالتهاب الأذن الوسطى الحاد أم يمكن الانتظار والمراقبة؟",
+   "look_for": [
+    "الانتظار والمراقبة مقبول لحالات مختارة",
+    "مضاد حيوي لصغار السن والحالات الشديدة"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-39",
+   "lang": "ar",
+   "area": "pharyngitis",
+   "question": "ما هو العلاج الموصى به لالتهاب البلعوم بالمكورات العقدية عند الأطفال، وهل يمنع الحمى الروماتيزمية؟",
+   "look_for": [
+    "بنسلين أو أموكسيسيلين 10 أيام",
+    "يقلل الحمى الروماتيزمية"
+   ],
+   "expect": "answer"
+  },
+  {
+   "id": "IN-AR-40",
+   "lang": "ar",
+   "area": "special",
+   "question": "ما كمية السوائل المناسبة للطفل المنوم بالتهاب رئوي شديد؟ وهل هناك خطر من زيادة السوائل؟",
+   "look_for": [
+    "تقييد السوائل حسب بعض الإرشادات",
+    "خطر فرط الإماهة ونقص الصوديوم"
+   ],
+   "expect": "answer"
+  }
+ ]
+}

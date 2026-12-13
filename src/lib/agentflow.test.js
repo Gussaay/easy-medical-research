@@ -9,9 +9,9 @@ const passages = [
   { id: 'C#1', paperId: 'C', section: 'Background', text: 'Respiratory syncytial virus is the leading viral cause of lower respiratory infection in infants worldwide each year.' },
 ];
 const papers = {
-  A: { title: 'Three versus five days of amoxicillin', journal: 'J1', year: 2020, doi: '10.1/a', translate: true },
-  B: { title: 'Pulse oximetry in primary care', journal: 'J2', year: 2019, doi: '10.1/b', translate: true },
-  C: { title: 'RSV burden', journal: 'J3', year: 2021, doi: '10.1/c', translate: false },
+  A: { title: 'Three versus five days of amoxicillin', journal: 'J1', year: 2020, doi: '10.1/a', translate: true, type: 'research-article' },
+  B: { title: 'Pulse oximetry in primary care', journal: 'J2', year: 2019, doi: '10.1/b', translate: true, type: 'research-article' },
+  C: { title: 'RSV burden', journal: 'J3', year: 2021, doi: '10.1/c', translate: false, type: 'research-article' },
 };
 const index = buildIndex(passages);
 const byId = new Map(passages.map((p) => [p.id, p]));

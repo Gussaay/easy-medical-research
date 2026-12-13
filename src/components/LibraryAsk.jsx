@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BookOpen, Flag, Loader2, Quote, Search, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { CopyButton, ErrorNote, Info, Sheet } from './ui.jsx';
 import { hasKey } from '../lib/ai.js';
@@ -10,6 +11,18 @@ import { useStore } from '../lib/store.js';
 // malnutrition, growth and failure to thrive, and IMNCI.
 // Every sentence carries a citation and a short quote that was checked
 // against the paper; references come from the library, never from the model.
+
+// The kind of source and its date on every citation card (honesty plan, 2026-12-13)
+const KIND = {
+  GUIDELINE: ['Guideline', 'دليل إرشادي'], POLICY: ['Official policy', 'سياسة رسمية'], SYSTEMATIC_REVIEW: ['Systematic review', 'مراجعة منهجية'],
+  PRIMARY_STUDY: ['Original study', 'دراسة أصلية'], OTHER: ['Other paper', 'ورقة أخرى'],
+};
+function sourceLabel(r, L) {
+  const [en, ar] = KIND[r.sourceClass] || KIND.OTHER;
+  const date = r.dateSource === 'version' ? L(`version ${String(r.effectiveDate).slice(0, 7)}`, `إصدار ${String(r.effectiveDate).slice(0, 7)}`)
+    : r.effectiveDate && r.dateSource !== 'ingest' ? String(r.effectiveDate).slice(0, r.dateSource === 'publication' ? 7 : 4) : L('date unknown', 'التاريخ غير معروف');
+  return `${L(en, ar)} · ${date}`;
+}
 
 const CONSENT = {
   en: {
@@ -98,7 +111,12 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
 
       {answer?.noEvidence && (
         <section className="card space-y-2">
-          <p className="text-[15px] font-semibold">{L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.')}</p>
+          {answer.refusal ? (
+            <p className="text-[15px] font-semibold" dir="auto">{answer.refusal.text}</p>
+          ) : (
+            <p className="text-[15px] font-semibold">{L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.')}</p>
+          )}
+          {answer.refusal?.learn && <Link className="btn-soft" to="/learn"><BookOpen size={16} /> {L('Open Learn', 'افتح قسم التعلم')}</Link>}
           <p className="muted text-[14px]">{L('The library covers pneumonia and respiratory infection, malnutrition and growth, and IMNCI in children. You can search the live databases instead.', 'تغطي المكتبة الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو، والمعالجة المتكاملة لأمراض الطفولة. يمكنك البحث في قواعد البيانات المباشرة بدلًا من ذلك.')}</p>
           <button type="button" className="btn-soft" onClick={onLiveSearch}><Search size={16} /> {L('Search live databases', 'ابحث في القواعد المباشرة')}</button>
         </section>
@@ -128,6 +146,7 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
             {answer.references.map((r) => (
               <li key={r.n} className="text-[13px] leading-snug">
                 <span className="font-semibold">{r.n}.</span> {r.title}. <span className="muted">{[r.journal, r.year].filter(Boolean).join(', ')}</span>{' '}
+                {r.sourceClass && <span className="mx-1 rounded bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-700">{sourceLabel(r, L)}</span>}
                 {(r.doi || r.url) && <a className="text-brand-700 underline" target="_blank" rel="noreferrer" href={r.doi ? `https://doi.org/${r.doi}` : r.url}>{r.doi ? `doi:${r.doi}` : L('Open', 'افتح')}</a>}
               </li>
             ))}
