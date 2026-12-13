@@ -443,7 +443,7 @@ jobs:
         if: contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/register.mjs
       - uses: actions/upload-artifact@v4
@@ -456,7 +456,7 @@ jobs:
         env:
           OUT: out/library
           ANSWER_MODEL: gemini
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
