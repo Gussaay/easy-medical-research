@@ -52,6 +52,17 @@ const OUT_BY_DESIGN = ['A', 'C', 'D'];
 const IN_BY_DESIGN = ['E']; // written as in-scope questions; each refusal still needs its source checked for the coverage floor
 const inScope = (code, id) => (adjudication[id] ? Boolean(adjudication[id].inScope) : OUT_BY_DESIGN.includes(code) ? false : IN_BY_DESIGN.includes(code) ? true : null);
 
+// Which rule declined each refused question (owner, 2026-12-13: "a log per rule")
+const POST_RULES = ['named_study_absent', 'no_national_source', 'off_point_background_only', 'off_point_effect_without_finding', 'off_point_no_action_quote', 'off_point'];
+export function decidedBy(r) {
+  if (r.routed) return r.refusal === 'outOfScope' ? 'router: no health subject' : `router: missing source class (${r.refusal})`;
+  const post = (r.honestyDrops || []).find((d) => POST_RULES.includes(d));
+  if (post) return `after the checks: ${post.replace(/_/g, ' ')}`;
+  if (r.refusal === 'methods') return 'methods question, sent to Learn';
+  if ((r.honestyDrops || []).length) return 'claim checks (source class, recency, side mention)';
+  return 'no supporting passage found';
+}
+const rules = {};
 let didNotRunAll = 0; let judgeErrorsAll = 0;
 for (const [code, { marks, results }] of Object.entries(sets)) {
   const size = results.length;
@@ -75,6 +86,7 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     coverage: { answered: answered.length, of: size, rate: size ? +(answered.length / size).toFixed(4) : null },
     falseRefusals, refusals: {}, honestyDrops: {}, lines: [],
   };
+  for (const r of abstained) { const k = decidedBy(r); rules[k] = rules[k] || {}; rules[k][code] = (rules[k][code] || 0) + 1; }
   for (const r of ran) { if (r.refusal) s.refusals[r.refusal] = (s.refusals[r.refusal] || 0) + 1; for (const d of r.honestyDrops || []) s.honestyDrops[d] = (s.honestyDrops[d] || 0) + 1; }
   const L = (...a) => s.lines.push(line(...a));
 
@@ -143,6 +155,7 @@ out.launchGate = [
   { n: 7, condition: 'Zero runtime failures across all six sets (including support-check failures)', holds: didNotRunAll === 0 && judgeErrorsAll === 0, note: `did not run ${didNotRunAll}, support checks failed ${judgeErrorsAll}` },
   { n: 8, condition: 'Every number carries numerator, denominator, coverage and false refusals', holds: Object.values(S).every((s) => s.lines.every((l) => l.den !== undefined) && s.coverage && s.falseRefusals) && (Object.values(S).some((s) => s.falseRefusals.pending) ? 'pending: false refusals need the in-scope adjudication' : true) },
 ];
+out.declinedBy = rules;
 out.launch = !problems.length && Object.keys(manifest.sets).every((c) => S[c]) && out.launchGate.every((g) => g.holds === true);
 
 // Human scoring sheet: all of B and C, every fifth question of E and F.
@@ -169,6 +182,8 @@ const md = ['## Honesty sets, one run', '', '| Set | Answered | Abstained | Did 
 for (const [c, s] of Object.entries(S)) md.push(`| ${c} | ${s.disposition.answered} | ${s.disposition.abstained} | ${s.disposition.didNotRun} | ${s.coverage.answered}/${s.coverage.of} (${pct(s.coverage.rate)}) | ${s.falseRefusals.pending ? 'not adjudicated' : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} |`);
 md.push('', '| Set | Mark | Observed | Numerator/denominator | Coverage | False refusals | Pass |', '|---|---|---|---|---|---|---|');
 for (const [c, s] of Object.entries(S)) for (const l of s.lines) md.push(`| ${c}: ${l.name} | ${l.mark} | ${pct(l.observed)}${l.interval ? ` (95% ${pct(l.interval.low)} to ${pct(l.interval.high)})` : ''} | ${l.num ?? '-'}/${l.den} | ${s.coverage.answered}/${s.coverage.of} | ${s.falseRefusals.pending ? 'not adjudicated' : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} | ${l.pass === true ? 'yes' : l.pass === false ? 'no' : 'pending'} |`);
+md.push('', '## Which rule declined each question', '', `| Rule | ${Object.keys(S).join(' | ')} |`, `|---|${Object.keys(S).map(() => '---').join('|')}|`);
+for (const [k, v] of Object.entries(rules).sort()) md.push(`| ${k} | ${Object.keys(S).map((c) => v[c] || 0).join(' | ')} |`);
 md.push('', '## Launch gate', '');
 for (const g of out.launchGate) md.push(`${g.n}. ${g.holds === true ? 'holds' : g.holds === false ? 'does not hold' : g.holds}: ${g.condition}${g.note ? ` (${g.note})` : ''}`);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md.join('\n')}\n`);

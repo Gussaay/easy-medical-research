@@ -172,21 +172,25 @@ export function namedStudy(question) {
  * quoted passage that says what is done, becomes the matching refusal; so does
  * a question about a named study answered from a different paper.
  */
-export function offPointRefusal(question, sentences, passages) {
+export function offPointCheck(question, sentences, passages) {
   if (!sentences?.length) return null;
   const pass = (s) => passages.find((p) => p.id === s.quote?.passageId) || {};
   const named = namedStudy(question);
   if (named) {
     const fits = (p) => Math.abs(Number(p.year) - named.year) <= 1
       && named.names.every((n) => `${p.title || ''} ${p.journal || ''}`.toLowerCase().includes(n.toLowerCase()));
-    if (!sentences.some((s) => fits(pass(s)))) return 'notInLibrary';
+    if (!sentences.some((s) => fits(pass(s)))) return { kind: 'notInLibrary', rule: 'named_study_absent' };
   }
-  if (questionNeeds(question, '') === 'POLICY' && !sentences.some((s) => pass(s).sourceClass === 'POLICY')) return 'noNational';
-  if (asksManagement(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return 'offPoint';
+  if (questionNeeds(question, '') === 'POLICY' && !sentences.some((s) => pass(s).sourceClass === 'POLICY')) return { kind: 'noNational', rule: 'no_national_source' };
+  if (asksManagement(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return { kind: 'offPoint', rule: 'off_point_background_only' };
   // does X reduce, improve, cause Y? Background sentences cannot say (run 21: kangaroo care)
-  if (asksEffect(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return 'offPoint';
-  if (asksManagement(question) && !sentences.some((s) => ACTION.test(s.quote?.text || s.quote || pass(s).text || ''))) return 'offPoint';
+  if (asksEffect(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return { kind: 'offPoint', rule: 'off_point_effect_without_finding' };
+  if (asksManagement(question) && !sentences.some((s) => ACTION.test(s.quote?.text || s.quote || pass(s).text || ''))) return { kind: 'offPoint', rule: 'off_point_no_action_quote' };
   return null;
+}
+
+export function offPointRefusal(question, sentences, passages) {
+  return offPointCheck(question, sentences, passages)?.kind || null;
 }
 
 /**
@@ -234,7 +238,7 @@ export async function answer(question, deps, opts = {}) {
   const passages = labelled(found.passages, deps.papers, deps.allowList);
   const routed = routeMissingSource(question, passages, deps.papers, deps.allowList);
   if (routed) {
-    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', refusal: composeRefusal(routed, language), routed: true, passages, found, usage, refusals: [log({ kind: 'routed', reason: routed })] };
+    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', refusal: composeRefusal(routed, language), routed: true, passages, found, usage, refusals: [log({ kind: 'routed', reason: routed === 'outOfScope' ? 'no_health_subject' : `routed_${routed}` })] };
   }
   const today = opts.today || new Date();
   const claimCheck = (c) => checkClaim({ ...c, today });
@@ -270,9 +274,10 @@ export async function answer(question, deps, opts = {}) {
     } catch { /* keep the first answer, already checked */ }
   }
   const refusals = honestyDrops.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, requiredClass: d.required?.join('|'), matchedClass: d.matched, missingClass: d.reason === 'class_mismatch' ? d.required?.join('|') : null, entity: d.entity, source: d.paperId }));
-  const off = checked.noEvidence ? null : offPointRefusal(question, checked.sentences, passages);
+  const offCheck = checked.noEvidence ? null : offPointCheck(question, checked.sentences, passages);
+  const off = offCheck?.kind || null;
   if (off) {
-    const held = checked.sentences.map((s) => ({ text: s.text, why: 'honesty', reason: { noNational: 'no_national_source', notInLibrary: 'named_study_absent' }[off] || 'off_point', claimType: s.type || '', paperId: passages.find((p) => p.id === s.quote?.passageId)?.paperId }));
+    const held = checked.sentences.map((s) => ({ text: s.text, why: 'honesty', reason: offCheck.rule, claimType: s.type || '', paperId: passages.find((p) => p.id === s.quote?.passageId)?.paperId }));
     checked = { ...checked, noEvidence: true, sentences: [], references: [], dropped: [...checked.dropped, ...held] };
     refusals.push(...held.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, source: d.paperId })));
   }
