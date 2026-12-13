@@ -23,7 +23,8 @@ if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
 const PAID = process.env.GEMINI_PAID_KEY && process.env.GEMINI_PAID_KEY !== KEY ? process.env.GEMINI_PAID_KEY : '';
 const tally = {};
 const counted = (fn, name) => async (key, prompt, opts) => { const r = await fn(key, prompt, opts); tally[name] = (tally[name] || 0) + 1; return r; };
-const order = [[counted(gemini, 'gemini-free'), KEY], [counted(gemini, 'gemini-paid'), PAID], [counted(groq, 'groq'), process.env.GROQ_API_KEY]];
+// Order set by the programme manager on 2026-12-13: paid Gemini, free Gemini, Groq, then Claude last.
+const order = [[counted(gemini, 'gemini-paid'), PAID], [counted(gemini, 'gemini-free'), KEY], [counted(groq, 'groq'), process.env.GROQ_API_KEY]];
 // Free keys are rate-limited: when every model is busy, wait and try again
 // (up to about 20 minutes) rather than count the question as failed.
 async function patient(fn) {
@@ -139,7 +140,7 @@ let i = 0;
 for (const q of qs) {
   i += 1;
   let v;
-  try { v = await patient(async () => { try { return await embedQuery(KEY, q.question); } catch (e) { if (!PAID) throw e; return embedQuery(PAID, q.question); } }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
+  try { v = await patient(async () => { if (PAID) { try { return await embedQuery(PAID, q.question); } catch (e) { /* paid key empty or busy: fall back to the free key */ } } return embedQuery(KEY, q.question); }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
   const deps = { index, papers, getPassages, llm: answerLlm, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
   let out;
   try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45, corpusVersion, model: ANSWER, testQuestionId: q.id }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
