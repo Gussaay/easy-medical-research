@@ -21,6 +21,7 @@ for (const [code, m] of Object.entries(manifest.sets)) {
   const { score, results } = JSON.parse(readFileSync(file, 'utf8'));
   const raw = readFileSync(m.file, 'utf8');
   const nowVersion = createHash('sha256').update(raw).digest('hex').slice(0, 16);
+  if (score.partial) problems.push(`set ${code}: development rerun of some questions only, not an acceptance run`);
   if (score.corpusVersion !== corpusVersion) problems.push(`set ${code}: run on library ${score.corpusVersion}, not ${corpusVersion}`);
   if (score.testsetVersion !== nowVersion) problems.push(`set ${code}: run on another version of its question file`);
   if (m.frozen && nowVersion !== m.version) problems.push(`set ${code}: frozen question file has changed`);

@@ -83,6 +83,9 @@ const REFUSALS = `${OUT}/${RESULT}-refusals.jsonl`;
 writeFileSync(REFUSALS, '');
 if (process.env.ONLY === 'out') qs = qs.filter((q) => !q.pass_marks);
 if (Number(process.env.N)) qs = qs.slice(0, Number(process.env.N));
+// IDS=a,b,c: a development rerun of just these questions (owner's choice
+// 2026-12-13: retest only what failed while fixing; the acceptance run takes all)
+if (process.env.IDS) { const want = new Set(process.env.IDS.split(',').filter(Boolean)); qs = qs.filter((q) => want.has(q.id)); }
 // SAMPLE=n: every k-th question, the same n questions each time (the comparison
 // uses a sample because Groq's free tier allows only a little text a day).
 if (Number(process.env.SAMPLE)) { const k = Math.max(1, Math.floor(qs.length / Number(process.env.SAMPLE))); qs = qs.filter((_, i) => i % k === 0).slice(0, Number(process.env.SAMPLE)); }
@@ -203,6 +206,7 @@ const score = {
   set: set.set || null,
   answerModel: ANSWER,
   questions: results.length,
+  partial: process.env.IDS ? 'development rerun of the listed questions only' : undefined,
   errors: results.filter((r) => r.error).length,
   disposition: { answered: results.filter((r) => r.disposition === 'answered').length, abstained: results.filter((r) => r.disposition === 'abstained').length, didNotRun: results.filter((r) => r.error).length },
   inTopic: {

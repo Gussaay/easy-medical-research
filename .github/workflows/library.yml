@@ -481,7 +481,10 @@ jobs:
           for code in $(jq -r '.sets | keys[]' agent/testset/honesty/manifest.json); do
             file=$(jq -r --arg c "$code" '.sets[$c].file' agent/testset/honesty/manifest.json)
             echo "set $code"
-            TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
+            # a development rerun lists the failed questions in the run file ("rerunOnly"); an acceptance run has none
+            IDS=$(jq -r --arg c "$code" '(.rerunOnly // {})[$c] // [] | join(",")' agent/pipeline-run.json)
+            if jq -e 'has("rerunOnly")' agent/pipeline-run.json > /dev/null && [ -z "$IDS" ]; then echo "set $code: nothing to rerun"; continue; fi
+            IDS="$IDS" TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
             jq -c '{set: .score.set, questions: .score.questions, errors: .score.errors, calls: .score.calls, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
           done
       - name: Launch gate (all marks from this run)
