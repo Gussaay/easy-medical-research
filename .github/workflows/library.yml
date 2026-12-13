@@ -146,6 +146,14 @@ jobs:
           name: ${{ needs.plan.outputs.fromArtifact }}
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Add the papers named one by one (same licence and full-text rules)
+        if: contains(needs.plan.outputs.steps, 'add')
+        env:
+          ADD_FILE: agent/library-additions.json
+          SHARES: 'off'
+        run: |
+          OUT=out/add node scripts/library/harvest.mjs
+          ADDED=out/add OUT=out/library node scripts/library/add.mjs
       - name: Embed passages
         id: embed
         if: contains(needs.plan.outputs.steps, 'embed')
@@ -433,7 +441,10 @@ jobs:
           OUT: out/library
           MAX_WRITES: '500000'
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/library/load.mjs
+        run: |
+          # after an 'add' run, write only the added papers to the loaded library
+          if ${{ contains(needs.build.outputs.steps, 'add') }}; then export ONLY_PAPERS="$(cat out/library/added-ids.txt 2>/dev/null || true)"; [ -n "$ONLY_PAPERS" ] || { echo "nothing added"; exit 0; }; fi
+          node scripts/library/load.mjs
       - name: Source type and date for every paper (honesty plan)
         if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         env:

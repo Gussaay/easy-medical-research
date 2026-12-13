@@ -39,14 +39,16 @@ const lib = await call('GET', `/documents/libraries/${LIBRARY}`);
 const from = lib.ok ? Number(lib.j.fields?.loaded?.integerValue || 0) : 0;
 console.log(`starting at write ${from}`);
 
+// ONLY_PAPERS=a,b: write just these papers and their passages (papers added to a loaded library)
+const ONLY = process.env.ONLY_PAPERS ? new Set(process.env.ONLY_PAPERS.split(',').filter(Boolean)) : null;
 const writes = [
-  ...papers.map((p) => ({ path: `papers/${p.id}`, data: { ...p, library: LIBRARY } })),
-  ...rows.filter((r) => at.has(r.id)).map((r) => {
+  ...papers.filter((p) => !ONLY || ONLY.has(p.id)).map((p) => ({ path: `papers/${p.id}`, data: { ...p, library: LIBRARY } })),
+  ...rows.filter((r) => at.has(r.id) && (!ONLY || ONLY.has(r.paperId))).map((r) => {
     const i = at.get(r.id);
     return { path: `passages/${docId(r.id)}`, data: { pid: r.id, paperId: r.paperId, library: LIBRARY, topic: r.topic, section: r.section, sectionType: r.sectionType, text: r.text, words: r.words, licence: r.licence, translate: r.translate, embedding: vecs.subarray(i * DIMS, (i + 1) * DIMS) } };
   }),
 ];
-let n = from;
+let n = ONLY ? 0 : from;
 const stop = Math.min(writes.length, from + MAX);
 while (n < stop) {
   const chunk = writes.slice(n, Math.min(n + 200, stop));
@@ -55,5 +57,6 @@ while (n < stop) {
   n += chunk.length;
   if (n % 2000 < 200) console.log(`loaded ${n}/${writes.length}`);
 }
-await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, topics: Object.keys(TOPIC_TARGETS), papers: papers.length, passages: rows.length, embedded: ids.length, loaded: n, total: writes.length, complete: n >= writes.length, at: new Date() } }]);
+const loaded = ONLY ? from + n : n; const total = ONLY ? from + writes.length : writes.length;
+await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, topics: Object.keys(TOPIC_TARGETS), papers: papers.length, passages: rows.length, embedded: ids.length, loaded, total, complete: loaded >= total, at: new Date() } }]);
 console.log(JSON.stringify({ loaded: n, total: writes.length, complete: n >= writes.length }));

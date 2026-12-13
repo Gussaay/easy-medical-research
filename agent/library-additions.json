@@ -1,0 +1,6 @@
+{
+  "note": "Papers added one by one because a test question needs them and a thesis cites them (brief v2, fix 3, option A). Each must still pass the library's licence and full-text rules.",
+  "papers": [
+    { "pmcid": "PMC10511328", "doi": "10.1038/s41586-023-06501-x", "topic": "nutrition-growth", "for": "FTT-EN-08", "why": "Mortality with multiple growth deficits in the first two years; cited by the thesis (ref 26); CC BY 4.0." }
+  ]
+}

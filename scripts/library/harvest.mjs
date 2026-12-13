@@ -7,8 +7,10 @@
 //      TOPIC_ONLY   run one topic's searches (the workflow runs the topics side by side),
 //      SHARD=i/n    take every n-th candidate, so a big topic can be split across jobs,
 //      HARVEST_MINUTES  stop taking new papers after this long and save what is kept.
+//      ADD_FILE     take only the papers this file names (agent/library-additions.json),
+//                   under the same licence and full-text rules; add.mjs joins them to a library.
 // With TOPIC_ONLY the keyword index is left to merge.mjs, which joins the parts.
-import { mkdirSync, writeFileSync, createWriteStream } from 'node:fs';
+import { mkdirSync, writeFileSync, createWriteStream, readFileSync } from 'node:fs';
 import { gzipSync, createGzip } from 'node:zlib';
 import { finished } from 'node:stream/promises';
 import { readArticle } from '../../agent-functions/core/jats.js';
@@ -23,6 +25,7 @@ const LIMIT = Number(process.env.LIMIT) || (NO_SHARES ? Infinity : TARGET_PAPERS
 const TOPIC_ONLY = process.env.TOPIC_ONLY || '';
 const [SHARD_I, SHARD_N] = String(process.env.SHARD || '0/1').split('/').map(Number);
 const HDEADLINE = Date.now() + (Number(process.env.HARVEST_MINUTES) || 100000) * 60000;
+const ADD = process.env.ADD_FILE ? JSON.parse(readFileSync(process.env.ADD_FILE, 'utf8')).papers : null;
 if (TOPIC_ONLY && !TOPIC_TARGETS[TOPIC_ONLY]) { console.log(`Unknown topic ${TOPIC_ONLY}`); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 const UA = 'EasyResearchAssistant-library-build/1.0 (+https://easy-medical-research.web.app)';
@@ -120,7 +123,7 @@ async function fromEuropePmc(q, max) {
 
 let useOpenAlex = Boolean(process.env.OPENALEX_KEY);
 report.catalogue = useOpenAlex ? 'openalex' : 'europepmc';
-for (const [q, max] of QUERIES.filter(([, , t]) => !TOPIC_ONLY || t === TOPIC_ONLY)) {
+for (const [q, max] of ADD ? [] : QUERIES.filter(([, , t]) => !TOPIC_ONLY || t === TOPIC_ONLY)) {
   let got = 0;
   if (useOpenAlex) {
     try { got = await fromOpenAlex(q, max); } catch (e) {
@@ -133,6 +136,11 @@ for (const [q, max] of QUERIES.filter(([, , t]) => !TOPIC_ONLY || t === TOPIC_ON
   console.log(`catalogue "${q}": ${got}`);
 }
 let candidates = [...byKey.values()];
+// Papers the owner's sources call for, named one by one (no search, no topic share)
+if (ADD) {
+  candidates = ADD.map((a) => ({ pmcid: normPmc(a.pmcid), openalex: null, aliases: new Set(), dois: new Set(a.doi ? [normDoi(a.doi)] : []), pmcids: new Set([normPmc(a.pmcid)]), title: '', year: null, type: 'article', cites: 0, queries: new Set(['named']), score: 1, topic: a.topic, named: true }));
+  for (const c of candidates) if (!TOPIC_TARGETS[c.topic]) { console.log(`Unknown topic for ${c.pmcid}`); process.exit(1); }
+}
 report.counts['unique candidates'] = candidates.length;
 
 // Order: relevance in its best query, then citations and recency; reviews and trials a little ahead.
@@ -147,11 +155,11 @@ for (const c of candidates) {
     + (c.queries.size - 1) * 0.15;
   // on topic by title, or by an abstract that keeps coming back to the topic
   // A paper found by several topics' queries stays with the first topic that found it.
-  if (IMNCI_TITLE.test(c.title)) c.topic = 'imnci';
+  if (!c.named && IMNCI_TITLE.test(c.title)) c.topic = 'imnci';
   const abs = meta.get(c.pmcid)?.abstract || '';
   const re = ON_TOPIC_BY[c.topic];
   const hits = (abs.match(new RegExp(re.source, 'gi')) || []).length;
-  c.onTopic = re.test(c.title) || hits >= 3;
+  c.onTopic = c.named || re.test(c.title) || hits >= 3;
 }
 candidates = candidates.filter((c) => { if (!c.onTopic) { count('off-topic title'); return false; } return true; });
 candidates.sort((a, b) => b.rankScore - a.rankScore);
