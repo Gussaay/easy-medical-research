@@ -1,6 +1,6 @@
 {
-  "note": "Changing this file on the research-agent branch runs the library pipeline in GitHub Actions. Owner approved on 2026-12-12: free Gemini key for embeddings, one Firestore load (under $1), Claude as second reader, and a check against topics from the owner's own research before going live. On 2026-12-13 the owner asked for no topic shares (keep every paper that passes the rules) and a separate search job for each topic. On 2026-12-13 the free key could not keep up with embedding, and the owner added a paid Gemini key (about $3 for the library); run 11 reuses run 10's search results. Gemini billing is prepaid: the owner added $5 of credits on 2026-12-13, run 12 was refused by Google with a quota error, so run 14 first tried one embedding, which worked; run 14 embedded and loaded everything but could not create the search index. On 2026-12-13 the owner added the Cloud Datastore Index Admin role, and run 15 builds the index and runs the tests, the thesis check and the model comparison without reloading. On 2026-12-13 the owner sent the honesty plan; run 16 adds a source type and date to every paper and runs the six honesty sets (A to F) once on the same library, with no reload. Run 16 stopped while reading Europe PMC (a request hung); run 17 repeats it with a 30-second limit per request.",
-  "run": 17,
+  "note": "Run 18: classify with a 12-minute limit on Europe PMC (progress counts in the log), then the six honesty sets and the launch gate on one library.",
+  "run": 18,
   "steps": [
     "classify",
     "honesty"

@@ -14,10 +14,10 @@ const OUT = process.env.OUT || 'out/library';
 const UA = 'EasyResearchAssistant/1.0 (library build; https://easy-medical-research.web.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function get(url, tries = 3) {
+async function get(url, tries = 2) {
   for (let i = 0; i < tries; i += 1) {
     try {
-      const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
+      const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
       if (r.status === 429 || r.status >= 500) { console.log(`europe pmc ${r.status}`); await sleep(1500 * 2 ** i); continue; }
       if (!r.ok) throw new Error(`${r.status}`);
       return await r.json();
@@ -52,7 +52,7 @@ for (let i = 0; i < need.length; i += 40) {
       const id = String(r.pmcid || '').toUpperCase();
       facts.set(id, { pubTypes: [r.pubTypeList?.pubType || []].flat(), publicationDate: r.firstPublicationDate || r.electronicPublicationDate || null });
     }
-  } catch { failed += batch.length; }
+  } catch (e) { failed += batch.length; if (failed === batch.length) console.log(`europe pmc error: ${e?.name || 'error'} ${String(e?.message || '').slice(0, 60)}`); }
   await sleep(150);
 }
 
