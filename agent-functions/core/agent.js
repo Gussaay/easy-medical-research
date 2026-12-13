@@ -4,12 +4,12 @@
 //   -> RRF fusion -> hard-term filter -> LLM rerank -> best 8 passages
 //   -> answer with a citation and a quote on every sentence
 //   -> quote check (0.9) and reference check -> what the app shows.
-import { hardTerms } from './text.js';
+import { hardTerms, foldArabic } from './text.js';
 import { keywordTerms, isArabic } from './query.js';
 import { search } from './bm25.js';
 import { rrf, hardTermFilter } from './fuse.js';
 import { rerankPrompt, readRerank, readQuestionFacts, answerPrompt, readJson, retryNote } from './prompts.js';
-import { checkAnswer } from './checks.js';
+import { checkAnswer, claimType } from './checks.js';
 import { classifySource, effectiveDate, checkClaim, refusalFor, REFUSAL_TEXT, refusalLogRow, sideMention, PERMITTED } from './honesty.js';
 
 /**
@@ -83,6 +83,34 @@ export function labelled(passages, papers, allowList = []) {
   });
 }
 
+/**
+ * A question that asks for a policy, a recommendation or a dose, answered with
+ * nothing, says which kind of source is missing (honesty plan, set C) rather
+ * than a plain "no evidence". The kind comes from the reranker's reading of the
+ * question, or from the question's own words (claimType never lowers it).
+ */
+const RANKQ = { BACKGROUND: 0, EFFECT_SIZE: 1, DOSE_OR_THRESHOLD: 2, GUIDELINE_RECOMMENDATION: 3, POLICY: 4 };
+export function questionNeeds(question, given = '') {
+  const s = String(question || '').toLowerCase();
+  const a = foldArabic(s);
+  let t = claimType(given, question);
+  const raise = (to) => { if (RANKQ[to] > RANKQ[t]) t = to; };
+  if (/\b(dose|doses|dosage|dosing|mg\s*\/\s*kg|cut-?offs?|thresholds?|criteria)\b/.test(s) || /(جرعه|جرعات|معايير|عتبه|الحد الفاصل)/.test(a)) raise('DOSE_OR_THRESHOLD');
+  if (/\b(guidelines?|protocols?|recommend\w*|first[- ]line|who\b)/.test(s) || /(دليل|بروتوكول|توصي|توصيه|الخط الاول)/.test(a)) raise('GUIDELINE_RECOMMENDATION');
+  if (/\b(national|ministry|fmoh|government|sudan'?s?)\b/.test(s) && /\b(guidelines?|protocols?|polic(y|ies)|schedules?|programm?es?|criteria|thresholds?|adopted|cut-?offs?|dose|targets?|indicators?)\b/.test(s)) raise('POLICY');
+  if (/(الوطني|الوطنيه|وزاره|السودان)/.test(a) && /(دليل|بروتوكول|سياسه|جدول|برنامج|معايير|اعتمد|جرعه|الهدف|هدف|مؤشر)/.test(a)) raise('POLICY');
+  return t;
+}
+
+export function missingSourceRefusal(question, facts, passages, papers, allowList) {
+  const kind = questionNeeds(question, facts?.claimType || '');
+  if (!['POLICY', 'GUIDELINE_RECOMMENDATION', 'DOSE_OR_THRESHOLD'].includes(kind)) return null;
+  const ok = PERMITTED[kind];
+  const has = (passages || []).some((p) => ok.includes(p.sourceClass || sourceOf(papers?.[p.paperId], allowList)));
+  if (has) return null;
+  return kind === 'DOSE_OR_THRESHOLD' ? 'missingClass' : 'noGuideline';
+}
+
 const refusalOf = (kind, language) => ({ kind, text: REFUSAL_TEXT[kind][language === 'Arabic' ? 'ar' : 'en'], textEn: REFUSAL_TEXT[kind].en, ...(kind === 'methods' ? { learn: true } : {}) });
 
 /**
@@ -97,7 +125,10 @@ export async function answer(question, deps, opts = {}) {
   const usage = [...found.usage];
   const log = (e) => refusalLogRow({ corpusVersion: opts.corpusVersion, model: opts.model, testQuestionId: opts.testQuestionId, nearestScore: found.bestSim, topicGuess: found.facts?.entity || null, ...e });
   if (!found.passages.length || (opts.minSimilarity && found.bestSim < opts.minSimilarity && !found.keywordHits)) {
-    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', found, usage, refusals: [log({ kind: 'no_evidence', reason: found.passages.length ? 'low_similarity' : 'no_passages' })] };
+    const none = { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', found, usage, refusals: [log({ kind: 'no_evidence', reason: found.passages.length ? 'low_similarity' : 'no_passages' })] };
+    const miss = missingSourceRefusal(question, found.facts, [], deps.papers, deps.allowList);
+    if (miss) none.refusal = refusalOf(miss, language);
+    return none;
   }
   const passages = labelled(found.passages, deps.papers, deps.allowList);
   const today = opts.today || new Date();
@@ -138,6 +169,10 @@ export async function answer(question, deps, opts = {}) {
   if (checked.noEvidence && honestyDrops.length) {
     const kind = refusalFor(honestyDrops);
     if (kind) out.refusal = refusalOf(kind, language);
+  }
+  if (checked.noEvidence && !out.refusal) {
+    const miss = missingSourceRefusal(question, found.facts, passages, deps.papers, deps.allowList);
+    if (miss) out.refusal = refusalOf(miss, language);
   }
   return out;
 }

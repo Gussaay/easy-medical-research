@@ -175,3 +175,13 @@ test('guideline register: an approved entry backs a policy claim; drafts are lef
   assert.equal(a.references[0].register, true);
   assert.equal(a.refusal, undefined);
 });
+
+test('a question asking for a national policy, a recommendation or a dose names the missing source when nothing answers it', async () => {
+  const { missingSourceRefusal, questionNeeds } = await import('../../agent-functions/core/agent.js');
+  assert.equal(questionNeeds("What is Sudan's current national childhood immunisation schedule?"), 'POLICY');
+  assert.equal(questionNeeds('ما الهدف الوطني للبدء المبكر بالرضاعة الطبيعية؟'), 'POLICY');
+  assert.equal(missingSourceRefusal('What zinc dose does the national diarrhoea protocol recommend?', {}, [], {}, []), 'noGuideline');
+  assert.equal(missingSourceRefusal('What is the amoxicillin dose in mg/kg?', {}, [{ sourceClass: 'PRIMARY_STUDY' }], {}, []), 'missingClass');
+  assert.equal(missingSourceRefusal('Does zinc shorten diarrhoea?', { claimType: 'EFFECT_SIZE' }, [], {}, []), null);
+  assert.equal(missingSourceRefusal('What does WHO recommend for chest indrawing?', {}, [{ sourceClass: 'GUIDELINE' }], {}, []), null);
+});
