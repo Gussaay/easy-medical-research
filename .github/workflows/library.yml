@@ -30,6 +30,8 @@ jobs:
       shares: ${{ steps.run.outputs.shares }}
       fromRun: ${{ steps.run.outputs.fromRun }}
       fromArtifact: ${{ steps.run.outputs.fromArtifact }}
+      partsRun: ${{ steps.run.outputs.partsRun }}
+      partsNumber: ${{ steps.run.outputs.partsNumber }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,8 +45,22 @@ jobs:
           echo "shares=$(jq -r '.shares // "on"' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "fromRun=$(jq -r '.fromRun.id // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "fromArtifact=$(jq -r '.fromRun.artifact // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+          echo "partsRun=$(jq -r '.partsFrom.id // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+          echo "partsNumber=$(jq -r '.partsFrom.number // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
       - name: Agent tests
         run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js
+      - name: Which Gemini keys are set (names only, never values)
+        env:
+          A: ${{ secrets.LIBRARY_GEMINI_PAID_KEY }}
+          B: ${{ secrets.GEMINI_PAID_KEY }}
+          C: ${{ secrets.AGENT_GEMINI_PAID_KEY }}
+          D: ${{ secrets.PAID_GEMINI_KEY }}
+          E: ${{ secrets.GEMINI_API_KEY_PAID }}
+          F: ${{ secrets.LIBRARY_GEMINI_KEY }}
+        run: |
+          for n in A:LIBRARY_GEMINI_PAID_KEY B:GEMINI_PAID_KEY C:AGENT_GEMINI_PAID_KEY D:PAID_GEMINI_KEY E:GEMINI_API_KEY_PAID F:LIBRARY_GEMINI_KEY; do
+            v="${n%%:*}"; if [ -n "${!v}" ]; then echo "set: ${n#*:}"; else echo "not set: ${n#*:}"; fi
+          done
 
   harvest:
     needs: plan
@@ -104,14 +120,22 @@ jobs:
         with:
           pattern: part-${{ github.run_number }}-*
           path: out/parts
+      - name: Take the topic parts of an earlier run
+        if: needs.plan.outputs.partsRun != '' && !contains(needs.plan.outputs.steps, 'harvest')
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ needs.plan.outputs.partsRun }}
+          pattern: part-${{ needs.plan.outputs.partsNumber }}-*
+          path: out/parts
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Join the parts into one library (keyword index too)
-        if: contains(needs.plan.outputs.steps, 'harvest')
+        if: contains(needs.plan.outputs.steps, 'harvest') || needs.plan.outputs.partsRun != ''
         env:
           PARTS: out/parts
           OUT: out/library
         run: node scripts/library/merge.mjs
       - name: Take the library from an earlier run
-        if: needs.plan.outputs.fromRun != '' && !contains(needs.plan.outputs.steps, 'harvest')
+        if: needs.plan.outputs.fromRun != '' && needs.plan.outputs.partsRun == '' && !contains(needs.plan.outputs.steps, 'harvest')
         uses: actions/download-artifact@v4
         with:
           run-id: ${{ needs.plan.outputs.fromRun }}
@@ -123,7 +147,8 @@ jobs:
         if: contains(needs.plan.outputs.steps, 'embed')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          # the owner's paid key when it is set (added 2026-12-13), else the free key
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}
         run: EMBED_MINUTES=$(( 335 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
       - name: Report
         if: always()
@@ -154,7 +179,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -175,7 +200,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -196,7 +221,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -217,7 +242,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -238,7 +263,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -259,7 +284,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -280,7 +305,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -301,7 +326,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -322,7 +347,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -343,7 +368,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -364,7 +389,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()

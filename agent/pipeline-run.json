@@ -1,13 +1,16 @@
 {
-  "note": "Changing this file on the research-agent branch runs the library pipeline in GitHub Actions. Owner approved on 2026-12-12: free Gemini key for embeddings, one Firestore load (under $1), Claude as second reader, and a check against topics from the owner's own research before going live. On 2026-12-13 the owner asked for no topic shares (keep every paper that passes the rules) and a separate search job for each topic.",
-  "run": 10,
+  "note": "Changing this file on the research-agent branch runs the library pipeline in GitHub Actions. Owner approved on 2026-12-12: free Gemini key for embeddings, one Firestore load (under $1), Claude as second reader, and a check against topics from the owner's own research before going live. On 2026-12-13 the owner asked for no topic shares (keep every paper that passes the rules) and a separate search job for each topic. On 2026-12-13 the free key could not keep up with embedding, and the owner added a paid Gemini key (about $3 for the library); run 11 reuses run 10's search results.",
+  "run": 11,
   "steps": [
-    "harvest",
     "embed",
     "load",
     "evaluate",
     "thesis"
   ],
   "limit": 0,
-  "shares": "off"
+  "shares": "off",
+  "partsFrom": {
+    "id": 49043975988,
+    "number": 10
+  }
 }
