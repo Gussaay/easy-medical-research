@@ -4,7 +4,8 @@
 export const LIBRARY = 'child-core-v1';
 export const TOPIC = 'pneumonia-ari';
 export const TARGET_PAPERS = 3500;
-// Each topic keeps its own share, so pneumonia isn't crowded out.
+// Each topic keeps its own share, so pneumonia isn't crowded out (used only when
+// the run file doesn't say "shares": "off"; the owner turned shares off on 2026-12-13).
 export const TOPIC_TARGETS = { 'pneumonia-ari': 2500, 'nutrition-growth': 700, imnci: 300 };
 
 export const QUERIES = [

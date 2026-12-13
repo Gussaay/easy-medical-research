@@ -2,7 +2,12 @@
 // full text (Europe PMC JATS XML), passages, keyword index and reports.
 // Runs in GitHub Actions (the data services are reachable there).
 //   OUT=out/library node scripts/library/harvest.mjs
-// Env: OPENALEX_KEY (optional), LIMIT (optional, papers, for a dry run)
+// Env: OPENALEX_KEY (optional), LIMIT (optional, papers, for a dry run),
+//      SHARES=off   keep every paper that passes the rules (owner's choice, 2026-12-13),
+//      TOPIC_ONLY   run one topic's searches (the workflow runs the topics side by side),
+//      SHARD=i/n    take every n-th candidate, so a big topic can be split across jobs,
+//      HARVEST_MINUTES  stop taking new papers after this long and save what is kept.
+// With TOPIC_ONLY the keyword index is left to merge.mjs, which joins the parts.
 import { mkdirSync, writeFileSync, createWriteStream } from 'node:fs';
 import { gzipSync, createGzip } from 'node:zlib';
 import { finished } from 'node:stream/promises';
@@ -13,7 +18,12 @@ import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
 import { LIBRARY, QUERIES, TARGET_PAPERS, TOPIC_TARGETS, ON_TOPIC_BY, CHILD, IMNCI_TITLE } from './topic.mjs';
 
 const OUT = process.env.OUT || 'out/library';
-const LIMIT = Number(process.env.LIMIT) || TARGET_PAPERS;
+const NO_SHARES = String(process.env.SHARES || '').toLowerCase() === 'off';
+const LIMIT = Number(process.env.LIMIT) || (NO_SHARES ? Infinity : TARGET_PAPERS);
+const TOPIC_ONLY = process.env.TOPIC_ONLY || '';
+const [SHARD_I, SHARD_N] = String(process.env.SHARD || '0/1').split('/').map(Number);
+const HDEADLINE = Date.now() + (Number(process.env.HARVEST_MINUTES) || 100000) * 60000;
+if (TOPIC_ONLY && !TOPIC_TARGETS[TOPIC_ONLY]) { console.log(`Unknown topic ${TOPIC_ONLY}`); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 const UA = 'EasyResearchAssistant-library-build/1.0 (+https://easy-medical-research.web.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -36,7 +46,7 @@ async function get(url, as = 'json', tries = 5) {
 
 const normDoi = (d) => String(d || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').trim() || null;
 const normPmc = (p) => { const m = String(p || '').match(/PMC?(\d+)/i) || String(p || '').match(/(\d+)$/); return m ? `PMC${m[1]}` : null; };
-const report = { library: LIBRARY, started: new Date().toISOString(), queries: [], counts: {} };
+const report = { library: LIBRARY, topicOnly: TOPIC_ONLY || null, shard: `${SHARD_I}/${SHARD_N}`, started: new Date().toISOString(), queries: [], counts: {} };
 const count = (k, n = 1) => { report.counts[k] = (report.counts[k] || 0) + n; };
 
 // 1. Catalogue ------------------------------------------------------------------
@@ -110,7 +120,7 @@ async function fromEuropePmc(q, max) {
 
 let useOpenAlex = Boolean(process.env.OPENALEX_KEY);
 report.catalogue = useOpenAlex ? 'openalex' : 'europepmc';
-for (const [q, max] of QUERIES) {
+for (const [q, max] of QUERIES.filter(([, , t]) => !TOPIC_ONLY || t === TOPIC_ONLY)) {
   let got = 0;
   if (useOpenAlex) {
     try { got = await fromOpenAlex(q, max); } catch (e) {
@@ -145,6 +155,9 @@ for (const c of candidates) {
 }
 candidates = candidates.filter((c) => { if (!c.onTopic) { count('off-topic title'); return false; } return true; });
 candidates.sort((a, b) => b.rankScore - a.rankScore);
+// One part of a split topic: every SHARD_N-th paper by its PMC number.
+if (SHARD_N > 1) candidates = candidates.filter((c) => Number(c.pmcid.slice(3)) % SHARD_N === SHARD_I);
+report.counts['candidates for this job'] = candidates.length;
 
 // 2. Licence and retraction from Europe PMC ------------------------------------
 const unknown = candidates.filter((c) => !meta.has(c.pmcid));
@@ -218,12 +231,13 @@ function keep({ record, rows, quarantined: q }) {
 const POOL = 8;
 let next = 0;
 // Each topic fills its own share; a dry run (LIMIT) scales the shares down.
-const scale = Math.min(1, LIMIT / TARGET_PAPERS);
-const share = Object.fromEntries(Object.entries(TOPIC_TARGETS).map(([t, n]) => [t, Math.max(1, Math.round(n * scale))]));
+// With SHARES=off every paper that passes the rules is kept.
+const scale = Number.isFinite(LIMIT) ? Math.min(1, LIMIT / TARGET_PAPERS) : 1;
+const share = Object.fromEntries(Object.entries(TOPIC_TARGETS).map(([t, n]) => [t, NO_SHARES ? Infinity : Math.max(1, Math.round(n * scale))]));
 const kept = Object.fromEntries(Object.keys(TOPIC_TARGETS).map((t) => [t, 0]));
 const pending = Object.fromEntries(Object.keys(TOPIC_TARGETS).map((t) => [t, 0]));
 async function worker() {
-  while (papers.length < LIMIT && next < candidates.length) {
+  while (papers.length < LIMIT && next < candidates.length && Date.now() < HDEADLINE) {
     const c = candidates[next++];
     if (kept[c.topic] + pending[c.topic] >= share[c.topic]) continue;
     tried += 1;
@@ -235,16 +249,16 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: POOL }, worker));
+if (next < candidates.length && papers.length < LIMIT) { report.counts['left untried at the time limit'] = candidates.length - next; console.log(`time limit: ${candidates.length - next} candidates left untried`); }
 passagesOut.end();
 await finished(passagesFile);
 
 // 4. Keyword index and reports ----------------------------------------------------
-const index = buildIndex(allForIndex);
-writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(index)));
+if (!TOPIC_ONLY) writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(buildIndex(allForIndex))));
 writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, built: new Date().toISOString(), papers }, null, 0));
 Object.assign(report, {
   finished: new Date().toISOString(),
-  papers: papers.length, byTopic: kept, shares: share, passages: passageCount, candidatesTried: tried,
+  papers: papers.length, byTopic: kept, shares: NO_SHARES ? 'none' : share, passages: passageCount, candidatesTried: tried,
   quarantine: { passages: quarantined, rate: passageCount ? Number((quarantined / (quarantined + passageCount)).toFixed(4)) : 0, samples: quarantine.slice(0, 50) },
   licencesSeen: licences,
   licencesKept: papers.reduce((a, p) => ({ ...a, [p.licence]: (a[p.licence] || 0) + 1 }), {}),

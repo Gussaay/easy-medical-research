@@ -1,6 +1,6 @@
 {
-  "note": "Changing this file on the research-agent branch runs the library pipeline in GitHub Actions. Owner approved on 2026-12-12: free Gemini key for embeddings, one Firestore load (under $1), Claude as second reader, and a check against topics from the owner's own research before going live.",
-  "run": 9,
+  "note": "Changing this file on the research-agent branch runs the library pipeline in GitHub Actions. Owner approved on 2026-12-12: free Gemini key for embeddings, one Firestore load (under $1), Claude as second reader, and a check against topics from the owner's own research before going live. On 2026-12-13 the owner asked for no topic shares (keep every paper that passes the rules) and a separate search job for each topic.",
+  "run": 10,
   "steps": [
     "harvest",
     "embed",
@@ -8,5 +8,6 @@
     "evaluate",
     "thesis"
   ],
-  "limit": 0
+  "limit": 0,
+  "shares": "off"
 }

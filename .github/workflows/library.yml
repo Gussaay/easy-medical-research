@@ -1,10 +1,15 @@
 name: Research agent library
 
 # Builds the child health library on the research-agent branch only.
-#  build job: harvest (free) and embeddings (owner's free Gemini key).
-#  embed2-4:  more embedding time, because the free key is rate-limited;
+#  plan:      reads agent/pipeline-run.json and runs the agent tests.
+#  harvest:   one search job per topic, side by side (IMNCI, pneumonia in three
+#             parts, malnutrition); with "shares": "off" each keeps every paper
+#             that passes the rules (owner's choice, 2026-12-13).
+#  build:     joins the parts into one library (a paper two topics found is kept
+#             once), then embeds with the owner's free Gemini key.
+#  embed2-12: more embedding time, because the free key is rate-limited;
 #             each carries on from the last and is skipped once all are done.
-#  load job:  Firestore load (owner approved one load on 2026-12-12),
+#  load:      Firestore load (owner approved one load on 2026-12-12),
 #             the test questions, and Claude as a second reader.
 # Steps run only when agent/pipeline-run.json lists them.
 on:
@@ -17,14 +22,15 @@ permissions:
   actions: read
 
 jobs:
-  build:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
     outputs:
       steps: ${{ steps.run.outputs.steps }}
-      complete: ${{ steps.embed.outputs.complete || 'true' }}
+      limit: ${{ steps.run.outputs.limit }}
+      shares: ${{ steps.run.outputs.shares }}
+      fromRun: ${{ steps.run.outputs.fromRun }}
+      fromArtifact: ${{ steps.run.outputs.fromArtifact }}
     steps:
-      - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -34,27 +40,87 @@ jobs:
         run: |
           echo "steps=$(jq -r '.steps | join(",")' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "limit=$(jq -r '.limit // 0' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+          echo "shares=$(jq -r '.shares // "on"' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "fromRun=$(jq -r '.fromRun.id // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "fromArtifact=$(jq -r '.fromRun.artifact // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
       - name: Agent tests
         run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js
-      - name: Take the library from an earlier run
-        if: steps.run.outputs.fromRun != '' && !contains(steps.run.outputs.steps, 'harvest')
+
+  harvest:
+    needs: plan
+    if: contains(needs.plan.outputs.steps, 'harvest')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: imnci, topic: imnci, shard: '0/1' }
+          - { name: nutrition, topic: nutrition-growth, shard: '0/1' }
+          - { name: pneumonia-1, topic: pneumonia-ari, shard: '0/3' }
+          - { name: pneumonia-2, topic: pneumonia-ari, shard: '1/3' }
+          - { name: pneumonia-3, topic: pneumonia-ari, shard: '2/3' }
+    name: harvest ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Harvest one topic (papers and passages)
+        env:
+          OUT: out/part
+          TOPIC_ONLY: ${{ matrix.topic }}
+          SHARD: ${{ matrix.shard }}
+          SHARES: ${{ needs.plan.outputs.shares }}
+          LIMIT: ${{ needs.plan.outputs.limit }}
+          HARVEST_MINUTES: '330'
+        run: node scripts/library/harvest.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ github.run_number }}-${{ matrix.name }}
+          path: out/part
+          retention-days: 7
+          overwrite: true
+
+  build:
+    needs: [plan, harvest]
+    if: >-
+      always() && needs.plan.result == 'success'
+      && (needs.harvest.result == 'success' || needs.harvest.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      steps: ${{ needs.plan.outputs.steps }}
+      complete: ${{ steps.embed.outputs.complete || 'true' }}
+    steps:
+      - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Take the topic parts
+        if: contains(needs.plan.outputs.steps, 'harvest')
         uses: actions/download-artifact@v4
         with:
-          run-id: ${{ steps.run.outputs.fromRun }}
-          name: ${{ steps.run.outputs.fromArtifact }}
+          pattern: part-${{ github.run_number }}-*
+          path: out/parts
+      - name: Join the parts into one library (keyword index too)
+        if: contains(needs.plan.outputs.steps, 'harvest')
+        env:
+          PARTS: out/parts
+          OUT: out/library
+        run: node scripts/library/merge.mjs
+      - name: Take the library from an earlier run
+        if: needs.plan.outputs.fromRun != '' && !contains(needs.plan.outputs.steps, 'harvest')
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ needs.plan.outputs.fromRun }}
+          name: ${{ needs.plan.outputs.fromArtifact }}
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Harvest papers, passages and keyword index
-        if: contains(steps.run.outputs.steps, 'harvest')
-        env:
-          OUT: out/library
-          LIMIT: ${{ steps.run.outputs.limit }}
-        run: node scripts/library/harvest.mjs
       - name: Embed passages
         id: embed
-        if: contains(steps.run.outputs.steps, 'embed')
+        if: contains(needs.plan.outputs.steps, 'embed')
         env:
           OUT: out/library
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
@@ -63,7 +129,7 @@ jobs:
         if: always()
         run: |
           if [ -f out/library/report.json ]; then
-            jq '{papers, byTopic, passages, quarantine: {rate: .quarantine.rate}, counts, licencesKept, abstractOnly, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || true
+            jq '{papers, byTopic, passages, duplicatesAcrossParts, parts: [.parts[]? | {part, papers}], quarantine: {rate: .quarantine.rate}, licencesKept, abstractOnly, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || true
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -75,7 +141,7 @@ jobs:
 
   embed2:
     needs: build
-    if: needs.build.outputs.complete == 'false'
+    if: always() && needs.build.outputs.complete == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     outputs:
@@ -96,7 +162,7 @@ jobs:
 
   embed3:
     needs: embed2
-    if: needs.embed2.outputs.complete == 'false'
+    if: always() && needs.embed2.outputs.complete == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     outputs:
@@ -117,7 +183,175 @@ jobs:
 
   embed4:
     needs: embed3
-    if: needs.embed3.outputs.complete == 'false'
+    if: always() && needs.embed3.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed5:
+    needs: embed4
+    if: always() && needs.embed4.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed6:
+    needs: embed5
+    if: always() && needs.embed5.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed7:
+    needs: embed6
+    if: always() && needs.embed6.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed8:
+    needs: embed7
+    if: always() && needs.embed7.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed9:
+    needs: embed8
+    if: always() && needs.embed8.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed10:
+    needs: embed9
+    if: always() && needs.embed9.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed11:
+    needs: embed10
+    if: always() && needs.embed10.outputs.complete == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      complete: ${{ steps.embed.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'library-${{ github.run_number }}', path: out/library }
+      - name: Embed passages (more time)
+        id: embed
+        env: { OUT: out/library, EMBED_MINUTES: '335', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_KEY }}' }
+        run: node scripts/library/embed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  embed12:
+    needs: embed11
+    if: always() && needs.embed11.outputs.complete == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     outputs:
@@ -137,12 +371,22 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
 
   load:
-    needs: [build, embed2, embed3, embed4]
+    needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
     if: >-
       always() && needs.build.result == 'success'
       && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate'))
-      && (needs.build.outputs.complete == 'true' || needs.embed2.outputs.complete == 'true'
-          || needs.embed3.outputs.complete == 'true' || needs.embed4.outputs.complete == 'true')
+      && (needs.build.outputs.complete == 'true'
+          || needs.embed2.outputs.complete == 'true'
+          || needs.embed3.outputs.complete == 'true'
+          || needs.embed4.outputs.complete == 'true'
+          || needs.embed5.outputs.complete == 'true'
+          || needs.embed6.outputs.complete == 'true'
+          || needs.embed7.outputs.complete == 'true'
+          || needs.embed8.outputs.complete == 'true'
+          || needs.embed9.outputs.complete == 'true'
+          || needs.embed10.outputs.complete == 'true'
+          || needs.embed11.outputs.complete == 'true'
+          || needs.embed12.outputs.complete == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -158,7 +402,7 @@ jobs:
         if: contains(needs.build.outputs.steps, 'load')
         env:
           OUT: out/library
-          MAX_WRITES: '200000'
+          MAX_WRITES: '500000'
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/load.mjs
       - name: Run the test questions against the pass marks
