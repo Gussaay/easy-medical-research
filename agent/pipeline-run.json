@@ -1,7 +1,10 @@
 {
-  "note": "Run 21: fixes after run 20 (sets A, C and F missed). Sources that can back no claim go last before the rerank, with a wider pool; national-policy questions need a national source; what-to-do questions answered with background only are refused; reviews-only refusals name a missing study. Same library, register-2 (31 entries), keys in the owner's order.",
-  "run": 21,
+  "note": "Run 22 (development run under brief v2): the national-policy refusal is decided before the model is asked; a named study must be the cited paper; what-to-do answers need a quote that says what is done; set A has 120 questions and set B 84; every set reports answered, abstained and didn't run, coverage and the eight launch conditions. Adds Mertens et al., Nature 2023 (CC BY 4.0) for thesis question 8. Keys in the owner's order.",
+  "run": 22,
   "steps": [
+    "add",
+    "embed",
+    "load",
     "register",
     "honesty"
   ],
