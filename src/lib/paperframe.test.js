@@ -61,3 +61,22 @@ test('checkCondensed refuses a number or a citation the research does not have',
   assert.ok(checkCondensed(src, 'Of 130 infants studied in the orphanages of the city, most had failure to thrive and poor growth [1].').problems[0].startsWith('numbers'));
   assert.ok(checkCondensed(src, 'Of 120 infants studied in the orphanages of the city, 41 had failure to thrive and poor growth [4].').problems.some((p) => p.startsWith('citations')));
 });
+
+test('checkCondensed notices lost citations, figures and results', () => {
+  const src = 'Results\nOf 120 infants, 41 (34.5%) had failure to thrive (p = 0.02) [1, 2].\n[[figure:1]]';
+  const ok = checkCondensed(src, 'Of the 120 infants studied, 41 (34.5%) had failure to thrive, with p = 0.02 for the difference between groups [1,2].\n[[figure:1]]', 'results');
+  assert.deepEqual(ok.problems, []);
+  const bad = checkCondensed(src, 'Of the 120 infants studied, many had failure to thrive, which was a clear and worrying difference between the groups [1].', 'results');
+  assert.ok(bad.problems.some((p) => p.startsWith('lost-numbers:')));
+  assert.ok(bad.problems.includes('lost-citations:[2]'));
+  assert.ok(bad.problems.includes('lost-figures:1'));
+});
+
+test('a saved paper version still over the target is not counted as ready', () => {
+  const d = doc();
+  const intro = paperChapters(d, {}, { words: 1000 }).find((c) => c.kind === 'introduction');
+  assert.equal(intro.state, 'long');
+  const at = (text) => paperChapters(d, { chapters: { [intro.key]: { text, from: intro.from } } }, { words: 1000 }).find((c) => c.kind === 'introduction').state;
+  assert.equal(at(long(300)), 'long');
+  assert.equal(at(long(140)), 'ready');
+});

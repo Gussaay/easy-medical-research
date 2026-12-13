@@ -57,7 +57,7 @@ export default function PaperFrame({ project, L, onOpen, onDone }) {
     setBusy(c.key); setError(''); setNote((n) => ({ ...n, [c.key]: '' }));
     try {
       const reply = await ask(condensePrompt(c.text, c.kind, c.target, title));
-      const { text, problems } = checkCondensed(c.text, reply);
+      const { text, problems } = checkCondensed(c.text, reply, c.kind);
       if (problems.length) {
         setDraft((d) => ({ ...d, [c.key]: text }));
         setNote((n) => ({ ...n, [c.key]: problemNote(problems, L) }));
@@ -180,6 +180,11 @@ export default function PaperFrame({ project, L, onOpen, onDone }) {
                   {c.state === 'merge' && (
                     <p className="text-[14px] leading-6">{L('A journal paper has no separate literature review. Keep the few studies that matter in your introduction.', 'لا تحتوي ورقة المجلة على مراجعة أدبيات منفصلة. أبقِ الدراسات المهمة القليلة في مقدمتك.')}</p>
                   )}
+                  {c.state === 'long' && c.saved?.text && (
+                    <p className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100">
+                      {L(`The paper version is still ${c.paperWords} words; the journal leaves room for about ${c.target}. Shorten it a little more.`, `نسخة الورقة ما زالت ${c.paperWords} كلمة، والمجلة تتسع لنحو ${c.target}. اختصرها أكثر قليلًا.`)}
+                    </p>
+                  )}
                   {c.state === 'long' && !text && (
                     <p className="text-[14px] leading-6">{L(`The research has ${c.words} words here; the journal leaves room for about ${c.target}. Make a shorter version for the paper. The research stays as it is.`, `في البحث ${c.words} كلمة هنا، والمجلة تتسع لنحو ${c.target}. اصنع نسخة أقصر للورقة، ويبقى البحث كما هو.`)}</p>
                   )}
@@ -200,7 +205,7 @@ export default function PaperFrame({ project, L, onOpen, onDone }) {
                         {c.state === 'changed' ? L('Update it from the research with AI', 'حدّثها من البحث بالذكاء الاصطناعي') : L('Make the paper version with AI', 'اصنع نسخة الورقة بالذكاء الاصطناعي')}
                       </button>
                     )}
-                    {c.state === 'long' && draft[c.key] === undefined && (
+                    {c.state === 'long' && !c.saved?.text && draft[c.key] === undefined && (
                       <button type="button" onClick={() => setDraft((d) => ({ ...d, [c.key]: c.text.split('\n').slice(1).join('\n') }))} className="btn-soft inline-flex min-h-[44px] items-center gap-2 px-3 text-[14px]">
                         <FilePenLine size={16} aria-hidden="true" /> {L('Shorten it myself', 'اختصره بنفسي')}
                       </button>
@@ -268,6 +273,9 @@ function problemNote(problems, L) {
   const parts = problems.map((p) => {
     if (p === 'too-short') return L('it came back too short', 'جاءت قصيرة جدًا');
     if (p.startsWith('numbers:')) return L(`it has numbers your research does not (${p.slice(8)})`, `فيها أرقام ليست في بحثك (${p.slice(8)})`);
+    if (p.startsWith('lost-numbers:')) return L(`it left out results from your research (${p.slice(13)})`, `حذفت نتائج من بحثك (${p.slice(13)})`);
+    if (p.startsWith('lost-citations:')) return L(`it left out citations (${p.slice(15)})`, `حذفت استشهادات (${p.slice(15)})`);
+    if (p.startsWith('lost-figures:')) return L(`it left out figure ${p.slice(13)}`, `حذفت الشكل ${p.slice(13)}`);
     if (p.startsWith('citations:')) return L(`it has citations your research does not (${p.slice(10)})`, `فيها استشهادات ليست في بحثك (${p.slice(10)})`);
     return p;
   });

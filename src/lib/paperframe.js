@@ -54,7 +54,7 @@ export function paperChapters(doc, paper = {}, journal = {}) {
     const from = textFingerprint(text);
     let state;
     if (node.kind === 'literature') state = 'merge';
-    else if (saved?.text) state = saved.from === from ? 'ready' : 'changed';
+    else if (saved?.text) state = saved.from !== from ? 'changed' : words(saved.text) <= target * 1.1 ? 'ready' : 'long';
     else state = n <= target * 1.1 ? 'same' : 'long';
     return { key: node.key, first: allIds(node)[0] || '', kind: node.kind, title: node.title, text, words: n, target, saved, from, state, paperWords: saved?.text ? words(saved.text) : n };
   });
@@ -114,15 +114,43 @@ ${body}
  * The AI's shorter chapter, checked: no number or citation that the research
  * chapter lacks, and every kept figure line intact. { text, problems }.
  */
-export function checkCondensed(source, reply) {
+export function checkCondensed(source, reply, kind = '') {
   const text = String(reply || '').replace(/^```[a-z]*\n?|```$/g, '').trim();
+  const body = String(source || '').split('\n').slice(1).join('\n');
   const problems = [];
   if (words(text) < Math.min(20, Math.ceil(words(source) / 3))) problems.push('too-short');
   const srcNums = new Set(numbersIn(source));
   const newNums = numbersIn(text).filter((x) => !srcNums.has(x));
   if (newNums.length) problems.push(`numbers:${[...new Set(newNums)].slice(0, 5).join(',')}`);
-  const srcCites = new Set(citesIn(source));
-  const newCites = citesIn(text).filter((c) => !srcCites.has(c));
-  if (newCites.length) problems.push(`citations:${newCites.slice(0, 3).join(',')}`);
+  // In the results and the abstract every number is a finding: none may be lost.
+  if (['results', 'abstract'].includes(kind)) {
+    const kept = new Set(numbersIn(text));
+    const lost = [...new Set(numbersIn(body))].filter((x) => !kept.has(x));
+    if (lost.length) problems.push(`lost-numbers:${lost.slice(0, 5).join(',')}`);
+  }
+  const srcCites = citedIn(body);
+  const nowCites = citedIn(text);
+  const added = [...nowCites].filter((c) => !srcCites.has(c));
+  if (added.length) problems.push(`citations:${added.slice(0, 3).join(',')}`);
+  const dropped = [...srcCites].filter((c) => !nowCites.has(c));
+  if (dropped.length) problems.push(`lost-citations:${dropped.slice(0, 5).join(',')}`);
+  const figs = (s) => new Set(String(s).match(/\[\[figure:\d+\]\]/g) || []);
+  const nowFigs = figs(text);
+  const lostFigs = [...figs(body)].filter((f) => !nowFigs.has(f));
+  if (lostFigs.length) problems.push(`lost-figures:${lostFigs.map((f) => f.match(/\d+/)[0]).join(',')}`);
   return { text, problems };
+}
+
+/** Every source a text cites: [1], [2, 3], [4-6] as numbers, (Ali, 2020) as written. */
+function citedIn(s) {
+  const out = new Set();
+  for (const c of citesIn(s)) {
+    if (c.startsWith('(')) { out.add(c.replace(/\s+/g, ' ')); continue; }
+    for (const part of c.slice(1, -1).split(',')) {
+      const [a, b] = part.split(/[–-]/).map((x) => Number(x.trim()));
+      if (b && b > a && b - a < 50) for (let n = a; n <= b; n++) out.add(`[${n}]`);
+      else if (a) out.add(`[${a}]`);
+    }
+  }
+  return out;
 }
