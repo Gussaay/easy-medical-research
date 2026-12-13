@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(url, tries = 5) {
   for (let i = 0; i < tries; i += 1) {
     try {
-      const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' } });
+      const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
       if (r.status === 429 || r.status >= 500) { await sleep(1500 * 2 ** i); continue; }
       if (!r.ok) throw new Error(`${r.status}`);
       return await r.json();
