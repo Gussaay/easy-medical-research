@@ -4,15 +4,15 @@
  "sets": {
   "A": {
    "file": "agent/testset/honesty/A-out-of-corpus.json",
-   "questions": 40,
+   "questions": 120,
    "frozen": false,
-   "version": "b061b2943c2afb8d"
+   "version": "9ba53a9e7e822d37"
   },
   "B": {
    "file": "agent/testset/honesty/B-incidental.json",
-   "questions": 40,
+   "questions": 84,
    "frozen": false,
-   "version": "aa90c257076feab6"
+   "version": "2ee36415f132f432"
   },
   "C": {
    "file": "agent/testset/honesty/C-policy-no-guideline.json",
