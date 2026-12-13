@@ -44,6 +44,8 @@ for (let i = ids.length; i < rows.length; i += BATCH) {
     if (r.ok) { res = await r.json(); break; }
     const msg = (await r.text()).slice(0, 300);
     if (r.status === 429 || r.status >= 500) {
+      // Google's reason (quota name and limit, no paper text), first time only
+      if (!globalThis.saidWhy) { globalThis.saidWhy = true; console.log(`Google says: ${msg.replace(/\s+/g, ' ').replace(/key=[^&\s"]+/g, 'key=…').slice(0, 300)}`); }
       console.log(`wait (${r.status})`);
       await sleep(Math.min(15000 * 2 ** Math.min(t, 6), 15 * 60000, Math.max(0, DEADLINE - Date.now())));
       continue;
