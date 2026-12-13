@@ -3,7 +3,7 @@
 // Model names can be pinned with env vars; re-check them before Tier 2.
 
 export const GEMINI_MODELS = (process.env.AGENT_GEMINI_MODELS || 'gemini-flash-lite-latest,gemini-3.5-flash-lite').split(',');
-export const GROQ_MODELS = (process.env.AGENT_GROQ_MODELS || 'openai/gpt-oss-120b,llama-3.3-70b-versatile').split(',');
+export const GROQ_MODELS = (process.env.AGENT_GROQ_MODELS || 'openai/gpt-oss-120b,openai/gpt-oss-20b').split(',');
 export const EMBED_MODEL = process.env.AGENT_EMBED_MODEL || 'gemini-embedding-001';
 export const DIMS = 768;
 
@@ -21,7 +21,7 @@ export async function gemini(key, prompt, { json = true, temperature = 0.2 } = {
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
     });
     if (r.status === 429) { last = new Busy(`gemini ${model} busy`); continue; }
-    if (!r.ok) { last = new Error(`gemini ${model} ${r.status}`); continue; }
+    if (!r.ok) { if (!(last instanceof Busy)) last = new Error(`gemini ${model} ${r.status}`); continue; }
     const d = await r.json();
     const text = (d?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
     const u = d.usageMetadata || {};
@@ -40,7 +40,7 @@ export async function groq(key, prompt, { json = true, temperature = 0.2 } = {})
       body: JSON.stringify({ model, temperature, messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}) }),
     });
     if (r.status === 429) { last = new Busy(`groq ${model} busy`); continue; }
-    if (!r.ok) { last = new Error(`groq ${model} ${r.status}`); continue; }
+    if (!r.ok) { if (!(last instanceof Busy)) last = new Error(`groq ${model} ${r.status}`); continue; }
     const d = await r.json();
     const text = String(d?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     if (text) return { text, model, provider: 'groq', inTokens: d.usage?.prompt_tokens || 0, outTokens: d.usage?.completion_tokens || 0 };

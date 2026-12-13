@@ -1,14 +1,14 @@
 {
-  "note": "Run 18: classify with a 12-minute limit on Europe PMC (progress counts in the log), then the six honesty sets and the launch gate on one library.",
-  "run": 18,
+  "note": "Run 19: the owner's 18 approved WHO register entries into the library, then the six honesty sets and the launch gate on one library, on the free Gemini key (owner's choice 2026-12-13; the paid key's credit is used up).",
+  "run": 19,
   "steps": [
-    "classify",
+    "register",
     "honesty"
   ],
   "limit": 0,
   "shares": "off",
   "fromRun": {
-    "id": 49112406579,
-    "artifact": "library-15"
+    "id": 49129228975,
+    "artifact": "library-18"
   }
 }
