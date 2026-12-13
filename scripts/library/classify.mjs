@@ -36,7 +36,7 @@ const papers = lib.papers;
 
 // Europe PMC facts, 40 papers a request (as in harvest.mjs)
 const facts = new Map();
-const need = papers.filter((p) => p.pmcid && (!p.pubTypes || !p.publicationDate));
+const need = papers.filter((p) => !p.register && p.pmcid && (!p.pubTypes || !p.publicationDate));
 let failed = 0;
 for (let i = 0; i < need.length; i += 40) {
   const batch = need.slice(i, i + 40);
@@ -53,6 +53,8 @@ for (let i = 0; i < need.length; i += 40) {
 
 const counts = { sourceClass: {}, dateSource: {}, fromEuropePmc: 0, europePmcFailed: failed };
 for (const p of papers) {
+  // register entries (register.mjs) carry their own type and version date
+  if (p.register) { counts.sourceClass[p.sourceClass] = (counts.sourceClass[p.sourceClass] || 0) + 1; counts.dateSource[p.dateSource] = (counts.dateSource[p.dateSource] || 0) + 1; continue; }
   const f = facts.get(String(p.pmcid || '').toUpperCase());
   if (f) { counts.fromEuropePmc += 1; p.pubTypes = f.pubTypes; if (f.publicationDate) p.publicationDate = f.publicationDate; }
   const entry = allow.sources.find((a) => (a.id && a.id === p.id) || (a.doi && String(a.doi).toLowerCase() === String(p.doi || '').toLowerCase())

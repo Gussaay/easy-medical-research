@@ -1,0 +1,24 @@
+{
+  "name": "Guideline register: key recommendations from WHO and Sudan FMOH guidelines and policies, in the programme's own words",
+  "note": "Chosen by the owner on 2026-12-13 in place of full guideline texts, which their licences keep out of the library. Each entry is one recommendation written in the National Child Health Program's own words, with the document it comes from. Only entries with status 'approved' (approvedBy and approvedOn set, on the owner's word) go into the library; drafts are not used. The agent cites the entry as a programme summary of the named document, never as the document's own text. This file is public: only published documents go in here.",
+  "version": "register-0",
+  "fields": {
+    "id": "short stable id, e.g. who-pocketbook-2013-pneumonia-amox",
+    "owner": "WHO | Sudan FMOH | other named body",
+    "kind": "guideline | policy",
+    "document": "full title of the document",
+    "versionDate": "YYYY-MM-DD (or YYYY-MM) of the version the entry is from",
+    "location": "chapter, section or page",
+    "link": "https address of the document, if public",
+    "inForce": "true when the owner confirms it is still in force even if older than the window (5 years policy, 7 years recommendation or dose)",
+    "superseded": "true when a newer version replaces it",
+    "topic": "pneumonia-ari | nutrition-growth | imnci",
+    "claimTypes": "which kinds of claim it backs: POLICY, GUIDELINE_RECOMMENDATION, DOSE_OR_THRESHOLD, BACKGROUND",
+    "text": "the recommendation in the programme's words, in English, one to three sentences",
+    "textAr": "optional Arabic wording",
+    "status": "draft | approved | withdrawn",
+    "approvedBy": "who approved it",
+    "approvedOn": "YYYY-MM-DD"
+  },
+  "entries": []
+}

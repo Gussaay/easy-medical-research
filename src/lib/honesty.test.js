@@ -154,3 +154,24 @@ test('after rerank: passing mentions go last, or out when 3 passages carry the s
   assert.deepEqual(demote([side, real('a', 'X'), real('b', 'X'), real('c', 'X')], { entity: 'zinc' }, ps).map((c) => c.id), ['a', 'b', 'c']);
   assert.deepEqual(demote([real('a', 'X'), real('r', 'Y')], { claimType: 'DOSE_OR_THRESHOLD' }, ps).map((c) => c.id), ['r', 'a']);
 });
+
+test('guideline register: an approved entry backs a policy claim; drafts are left out', async () => {
+  const { entryToRecords, approved } = await import('../../scripts/library/register.mjs');
+  const entry = { id: 'fmoh-imnci-2024-amox', owner: 'Sudan FMOH', kind: 'guideline', document: 'IMNCI chart booklet', versionDate: '2024-05-01', location: 'Cough or difficult breathing', topic: 'imnci', text: 'Give oral amoxicillin for 5 days to a child with pneumonia and chest indrawing who has no general danger sign.', status: 'approved', approvedBy: 'Qusay', approvedOn: '2026-12-13' };
+  assert.equal(approved([entry, { ...entry, status: 'draft' }, { ...entry, approvedBy: '' }]).length, 1);
+  const { paper, passage } = entryToRecords(entry);
+  assert.equal(paper.sourceClass, 'GUIDELINE');
+  assert.equal(paper.dateSource, 'version');
+  assert.match(passage.text, /^Sudan FMOH, IMNCI chart booklet \(2024-05\) Cough or difficult breathing: Give oral amoxicillin/);
+  const papers2 = { [paper.id]: paper };
+  const ps = [{ ...passage, similarity: 0.9 }];
+  const claim = { text: 'Sudan recommends oral amoxicillin for 5 days for chest-indrawing pneumonia without danger signs.', type: 'GUIDELINE_RECOMMENDATION', entity: 'amoxicillin', cites: ['P1'], quote: 'Give oral amoxicillin for 5 days to a child with pneumonia and chest indrawing who has no general danger sign' };
+  const a = await answer('What is the first-line treatment for chest-indrawing pneumonia in Sudan?', {
+    index: buildIndex(ps), papers: papers2,
+    vectorSearch: async () => ps, getPassages: async () => new Map(),
+    llm: async () => ({ text: JSON.stringify({ question_kind: 'clinical', answer: [claim] }) }),
+  }, { rerank: false, today });
+  assert.equal(a.sentences.length, 1);
+  assert.equal(a.references[0].register, true);
+  assert.equal(a.refusal, undefined);
+});

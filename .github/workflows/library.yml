@@ -403,7 +403,7 @@ jobs:
     needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
     if: >-
       always() && needs.build.result == 'success'
-      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare') || contains(needs.build.outputs.steps, 'honesty'))
+      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'register'))
       && (needs.build.outputs.complete == 'true'
           || needs.embed2.outputs.complete == 'true'
           || needs.embed3.outputs.complete == 'true'
@@ -435,13 +435,20 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/load.mjs
       - name: Source type and date for every paper (honesty plan)
-        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         env:
           OUT: out/library
         run: node scripts/library/classify.mjs
+      - name: Guideline register into the library (approved entries only)
+        if: contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
+        env:
+          OUT: out/library
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/register.mjs
       - uses: actions/upload-artifact@v4
         # the library with its source types, for the go-live deploy
-        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
       - name: Honesty sets A to F, one run on one library
         if: contains(needs.build.outputs.steps, 'honesty')

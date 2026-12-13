@@ -21,7 +21,7 @@ function sourceLabel(r, L) {
   const [en, ar] = KIND[r.sourceClass] || KIND.OTHER;
   const date = r.dateSource === 'version' ? L(`version ${String(r.effectiveDate).slice(0, 7)}`, `إصدار ${String(r.effectiveDate).slice(0, 7)}`)
     : r.effectiveDate && r.dateSource !== 'ingest' ? String(r.effectiveDate).slice(0, r.dateSource === 'publication' ? 7 : 4) : L('date unknown', 'التاريخ غير معروف');
-  return `${L(en, ar)} · ${date}`;
+  return `${L(en, ar)}${r.register ? L(' (programme summary)', ' (ملخص البرنامج)') : ''} · ${date}`;
 }
 
 const CONSENT = {
