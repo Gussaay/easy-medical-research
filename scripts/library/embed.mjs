@@ -42,10 +42,11 @@ for (let i = ids.length; i < rows.length; i += BATCH) {
   for (let t = 0; Date.now() < DEADLINE; t += 1) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:batchEmbedContents`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY }, body: JSON.stringify(body) });
     if (r.ok) { res = await r.json(); break; }
-    const msg = (await r.text()).slice(0, 300);
+    const full = await r.text();
+    const msg = full.slice(0, 300);
     if (r.status === 429 || r.status >= 500) {
       // Google's reason (quota name and limit, no paper text), first time only
-      if (!globalThis.saidWhy) { globalThis.saidWhy = true; console.log(`Google says: ${msg.replace(/\s+/g, ' ').replace(/key=[^&\s"]+/g, 'key=…').slice(0, 300)}`); }
+      if (!globalThis.saidWhy) { globalThis.saidWhy = true; const ids = [...full.matchAll(/"quota(?:Metric|Id|Value)":\s*"([^"]+)"/g)].map((m) => m[1]); console.log(`Google says: ${msg.replace(/\s+/g, ' ').replace(/key=[^&\s"]+/g, 'key=…').slice(0, 160)} | quota: ${ids.join(', ') || 'not named'}`); }
       console.log(`wait (${r.status})`);
       await sleep(Math.min(15000 * 2 ** Math.min(t, 6), 15 * 60000, Math.max(0, DEADLINE - Date.now())));
       continue;
