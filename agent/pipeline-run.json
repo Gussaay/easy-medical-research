@@ -1,17 +1,14 @@
 {
-  "note": "Run 22 (development run under brief v2): the national-policy refusal is decided before the model is asked; a named study must be the cited paper; what-to-do answers need a quote that says what is done; set A has 120 questions and set B 84; every set reports answered, abstained and didn't run, coverage and the eight launch conditions. Adds Mertens et al., Nature 2023 (CC BY 4.0) for thesis question 8. Keys in the owner's order.",
-  "run": 22,
+  "note": "Run 23, the counting run: every question of sets A to F (368) once, rules frozen at the run-21 review, a log per rule, no development reruns. The launch decision is made on this table.",
+  "run": 23,
   "steps": [
-    "add",
-    "embed",
-    "load",
     "register",
     "honesty"
   ],
   "limit": 0,
   "shares": "off",
   "fromRun": {
-    "id": 49129228975,
-    "artifact": "library-18"
+    "id": 49167769078,
+    "artifact": "library-22"
   }
 }
