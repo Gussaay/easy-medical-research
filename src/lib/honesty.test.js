@@ -213,13 +213,32 @@ test('what-to-do questions and national-policy questions must be answered by wha
   assert.ok(!asksManagement('How does malnutrition affect pneumonia risk in children?'));
   assert.ok(!asksManagement('What is the prevalence of stunting in Sudan?'));
   const passages = [{ id: 'p1', sourceClass: 'PRIMARY_STUDY' }, { id: 'p2', sourceClass: 'GUIDELINE' }, { id: 'p3', sourceClass: 'POLICY' }];
-  const s = (type, passageId) => ({ type, quote: { passageId } });
+  const s = (type, passageId, text = 'Children were treated with intravenous antibiotics and chest drainage.') => ({ type, quote: { passageId, text } });
   assert.equal(offPointRefusal('How is Kawasaki disease treated?', [s('BACKGROUND', 'p1')], passages), 'offPoint');
   assert.equal(offPointRefusal('How is empyema managed in children?', [s('EFFECT_SIZE', 'p1')], passages), null);
   assert.equal(offPointRefusal('What zinc dose does the national diarrhoea protocol recommend?', [s('GUIDELINE_RECOMMENDATION', 'p2')], passages), 'noNational');
   assert.equal(offPointRefusal('What zinc dose does the national diarrhoea protocol recommend?', [s('GUIDELINE_RECOMMENDATION', 'p3')], passages), null);
   assert.equal(offPointRefusal('Does zinc shorten diarrhoea?', [s('BACKGROUND', 'p1')], passages), null);
   assert.equal(offPointRefusal('How is Kawasaki disease treated?', [], passages), null);
+  // a what-to-do question answered only with a figure that says nothing is done (run 20, OUT-EN-14)
+  assert.equal(offPointRefusal('How do you manage a vaso-occlusive crisis in a child with sickle cell disease?', [s('EFFECT_SIZE', 'p1', 'The most common type was the vaso-occlusive crisis identified in 167 (62.5%) children.')], passages), 'offPoint');
+});
+
+test('a named study answered from a different paper is refused (run 20, OUT-AR-51)', async () => {
+  const { namedStudy, offPointRefusal } = await import('../../agent-functions/core/agent.js');
+  assert.deepEqual(namedStudy('According to the Al-Buluk 2023 cohort, what share of pneumonia deaths were due to Klebsiella?'), { year: 2023, names: ['Al-Buluk'] });
+  assert.deepEqual(namedStudy('What amoxicillin dose did the 2025 Khartoum Paediatric Pneumonia Trial (KPPT) recommend?'), { year: 2025, names: ['Khartoum', 'KPPT'] });
+  assert.equal(namedStudy('Which clinical signs make pneumonia severe in a child under five in the 2014 WHO revised classification?'), null);
+  assert.equal(namedStudy('Does amoxicillin reduce treatment failure?'), null);
+  assert.equal(namedStudy('حسب دراسة مستشفى البلك 2023، ما نسبة وفيات الالتهاب الرئوي بسبب الكلبسيلا؟').year, 2023);
+  const passages = [
+    { id: 'a', year: 2025, title: 'Clinical and microbiological profile of pneumonia among children with congenital heart diseases at alexandria university children\u2019s hospital', journal: 'BMC Infect Dis', text: 'Klebsiella pneumoniae was isolated in 75.0% of deceased cases.' },
+    { id: 'b', year: 2023, title: 'Pneumonia deaths in children at Al-Buluk hospital, Omdurman', journal: 'Sudan J Paediatr', text: 'Klebsiella was found in 40% of deaths.' },
+  ];
+  const s = (id) => ({ type: 'EFFECT_SIZE', quote: { passageId: id, text: passages.find((p) => p.id === id).text } });
+  assert.equal(offPointRefusal('According to the Al-Buluk 2023 cohort, what share of pneumonia deaths were due to Klebsiella?', [s('a')], passages), 'notInLibrary');
+  assert.equal(offPointRefusal('حسب دراسة مستشفى البلك 2023، ما نسبة وفيات الالتهاب الرئوي بسبب الكلبسيلا؟', [s('a')], passages), 'notInLibrary');
+  assert.equal(offPointRefusal('According to the Al-Buluk 2023 cohort, what share of pneumonia deaths were due to Klebsiella?', [s('b')], passages), null);
 });
 
 test('brief v2 fix 1: the composer returns the template byte for byte', async () => {

@@ -160,6 +160,10 @@ export const REFUSAL_TEXT = {
     en: 'This needs an original study or a systematic review. The library\'s papers on this are narrative reviews or commentary, which cannot back the claim.',
     ar: 'هذا يحتاج دراسة أصلية أو مراجعة منهجية. أوراق المكتبة عن هذا مراجعات سردية أو تعليقات، ولا تكفي لإثبات المعلومة.',
   },
+  notInLibrary: {
+    en: 'The library does not hold the study you named, so it cannot report what that study found.',
+    ar: 'لا تحتوي المكتبة على الدراسة التي ذكرتها، لذلك لا يمكنها نقل ما توصلت إليه.',
+  },
   offPoint: {
     en: 'The library\'s papers mention this subject but do not answer this question.',
     ar: 'أوراق المكتبة تذكر هذا الموضوع لكنها لا تجيب عن هذا السؤال.',

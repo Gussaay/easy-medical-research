@@ -88,7 +88,7 @@ export function demote(list, facts, papers, allowList = []) {
 export function labelled(passages, papers, allowList = []) {
   return passages.map((p, i) => {
     const paper = papers[p.paperId] || {};
-    return { label: `P${i + 1}`, id: p.id, paperId: p.paperId, section: p.section, sectionType: p.sectionType, text: p.text, translate: p.translate !== false && paper.translate !== false, title: paper.title || '', paperTitle: paper.title || '', year: paper.year, ...sourceOf(paper, allowList) };
+    return { label: `P${i + 1}`, id: p.id, paperId: p.paperId, section: p.section, sectionType: p.sectionType, text: p.text, translate: p.translate !== false && paper.translate !== false, title: paper.title || '', paperTitle: paper.title || '', journal: paper.journal || '', year: paper.year, ...sourceOf(paper, allowList) };
   });
 }
 
@@ -139,11 +139,44 @@ export function asksManagement(question) {
  * what-to-do question answered with background sentences only, becomes the
  * matching fixed refusal. Uses the question's own words, not the reranker's.
  */
+// A quoted passage that says something is done: treated, given, referred, tested...
+const ACTION = /\b(treat|manag|therap|give|given|administ|dose|dosing|regimen|prescri|refer|admit|admission|start|initiat|recommend|should|antibiotic|amoxicillin|oxygen|culture|test|screen|observ|diagnos|criteria|assess|feed|supplement|rehydrat|ors|zinc|rutf|follow)/i;
+const GENERIC = new Set(['the', 'what', 'according', 'summarise', 'summarize', 'which', 'how', 'did', 'does', 'do', 'in', 'who', 'a', 'an', 'of', 'on', 'trial', 'study', 'cohort', 'survey', 'paediatric', 'pediatric', 'pneumonia', 'children', 'child', 'new', 'cluster', 'meta', 'analysis', 'et', 'al']);
+
+/**
+ * A question that names one study by its year (and, in English, by a name):
+ * "according to the Al-Buluk 2023 cohort", "Eltayeb et al. 2022".
+ */
+export function namedStudy(question) {
+  const q = String(question || '');
+  const year = (q.match(/\b(?:19|20)\d{2}\b/) || [])[0];
+  if (!year) return null;
+  if (!/\b(study|trial|cohort|survey|meta-?analys[ie]s|et al)\b/i.test(q) && !/(دراسة|تجربة|التحليل التجميعي|مسح)/.test(q)) return null;
+  // names come from the clause that holds the year, not from the rest of the question
+  const clause = q.split(/[,;?:]/).find((c) => c.includes(year)) || q;
+  const names = (clause.match(/\b[A-Z][\p{L}'-]+/gu) || []).filter((w) => !GENERIC.has(w.toLowerCase()) && !/^\d/.test(w));
+  return { year: Number(year), names };
+}
+
+/**
+ * After the checks (2026-12-13): an answer that does not answer what was asked.
+ * A national-policy question answered without a national source, or a
+ * what-to-do question answered with background sentences only, or with no
+ * quoted passage that says what is done, becomes the matching refusal; so does
+ * a question about a named study answered from a different paper.
+ */
 export function offPointRefusal(question, sentences, passages) {
   if (!sentences?.length) return null;
-  const cls = (s) => passages.find((p) => p.id === s.quote?.passageId)?.sourceClass || null;
-  if (questionNeeds(question, '') === 'POLICY' && !sentences.some((s) => cls(s) === 'POLICY')) return 'noNational';
+  const pass = (s) => passages.find((p) => p.id === s.quote?.passageId) || {};
+  const named = namedStudy(question);
+  if (named) {
+    const fits = (p) => Math.abs(Number(p.year) - named.year) <= 1
+      && named.names.every((n) => `${p.title || ''} ${p.journal || ''}`.toLowerCase().includes(n.toLowerCase()));
+    if (!sentences.some((s) => fits(pass(s)))) return 'notInLibrary';
+  }
+  if (questionNeeds(question, '') === 'POLICY' && !sentences.some((s) => pass(s).sourceClass === 'POLICY')) return 'noNational';
   if (asksManagement(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return 'offPoint';
+  if (asksManagement(question) && !sentences.some((s) => ACTION.test(s.quote?.text || s.quote || pass(s).text || ''))) return 'offPoint';
   return null;
 }
 
@@ -229,7 +262,7 @@ export async function answer(question, deps, opts = {}) {
   const refusals = honestyDrops.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, requiredClass: d.required?.join('|'), matchedClass: d.matched, missingClass: d.reason === 'class_mismatch' ? d.required?.join('|') : null, entity: d.entity, source: d.paperId }));
   const off = checked.noEvidence ? null : offPointRefusal(question, checked.sentences, passages);
   if (off) {
-    const held = checked.sentences.map((s) => ({ text: s.text, why: 'honesty', reason: off === 'noNational' ? 'no_national_source' : 'off_point', claimType: s.type || '', paperId: passages.find((p) => p.id === s.quote?.passageId)?.paperId }));
+    const held = checked.sentences.map((s) => ({ text: s.text, why: 'honesty', reason: { noNational: 'no_national_source', notInLibrary: 'named_study_absent' }[off] || 'off_point', claimType: s.type || '', paperId: passages.find((p) => p.id === s.quote?.passageId)?.paperId }));
     checked = { ...checked, noEvidence: true, sentences: [], references: [], dropped: [...checked.dropped, ...held] };
     refusals.push(...held.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, source: d.paperId })));
   }
