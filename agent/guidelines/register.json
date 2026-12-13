@@ -1,7 +1,7 @@
 {
   "name": "Guideline register: key recommendations from WHO and Sudan FMOH guidelines and policies, in the programme's own words",
   "note": "Chosen by the owner on 2026-12-13 in place of full guideline texts, which their licences keep out of the library. Each entry is one recommendation written in the National Child Health Program's own words, with the document it comes from. Only entries with status 'approved' (approvedBy and approvedOn set, on the owner's word) go into the library; drafts are not used. The agent cites the entry as a programme summary of the named document, never as the document's own text. This file is public: only published documents go in here.",
-  "version": "register-2-draft",
+  "version": "register-2",
   "fields": {
     "id": "short stable id, e.g. who-pocketbook-2013-pneumonia-amox",
     "owner": "WHO | Sudan FMOH | other named body",
@@ -395,9 +395,9 @@
       "document": "Management of the sick young infant aged up to 2 months: chart booklet (IMNCI)",
       "versionDate": "2019-07-22",
       "link": "https://www.who.int/publications/i/item/9789241516365",
-      "inForce": false,
+      "inForce": true,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Assess and classify, p. 1; treatment, pp. 13 to 14",
       "topic": "imnci",
       "claimTypes": [
@@ -405,7 +405,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "A young infant aged 7 to 59 days with fast breathing (60 breaths a minute or more, confirmed on a recount) and no other sign of serious infection is classified as pneumonia and treated at home with oral amoxicillin 75 to 100 mg/kg a day in two doses for 7 days, with follow-up after 3 days.",
-      "textAr": "الرضيع من عمر 7 إلى 59 يوما الذي لديه سرعة تنفس (60 نفسا في الدقيقة أو أكثر مؤكدة بإعادة العد) دون علامة أخرى لعدوى خطيرة يُصنَّف التهابا رئويا ويُعالَج في المنزل بأموكسيسيلين بالفم 75 إلى 100 ملغ/كغ يوميا مقسمة على جرعتين لمدة 7 أيام، مع متابعة بعد 3 أيام."
+      "textAr": "الرضيع من عمر 7 إلى 59 يوما الذي لديه سرعة تنفس (60 نفسا في الدقيقة أو أكثر مؤكدة بإعادة العد) دون علامة أخرى لعدوى خطيرة يُصنَّف التهابا رئويا ويُعالَج في المنزل بأموكسيسيلين بالفم 75 إلى 100 ملغ/كغ يوميا مقسمة على جرعتين لمدة 7 أيام، مع متابعة بعد 3 أيام.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-yi-2019-psbi-refer",
@@ -414,16 +416,18 @@
       "document": "Management of the sick young infant aged up to 2 months: chart booklet (IMNCI)",
       "versionDate": "2019-07-22",
       "link": "https://www.who.int/publications/i/item/9789241516365",
-      "inForce": false,
+      "inForce": true,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Assess and classify, p. 1",
       "topic": "imnci",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Fast breathing (60 breaths a minute or more) in an infant under 7 days old is a sign of possible serious bacterial infection or very severe disease, and the infant should be referred urgently.",
-      "textAr": "سرعة التنفس (60 نفسا في الدقيقة أو أكثر) عند رضيع عمره أقل من 7 أيام علامة على عدوى بكتيرية خطيرة محتملة أو مرض شديد جدا، ويُحوَّل الرضيع بشكل عاجل."
+      "textAr": "سرعة التنفس (60 نفسا في الدقيقة أو أكثر) عند رضيع عمره أقل من 7 أيام علامة على عدوى بكتيرية خطيرة محتملة أو مرض شديد جدا، ويُحوَّل الرضيع بشكل عاجل.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-yi-2019-critical-illness",
@@ -432,9 +436,9 @@
       "document": "Management of the sick young infant aged up to 2 months: chart booklet (IMNCI)",
       "versionDate": "2019-07-22",
       "link": "https://www.who.int/publications/i/item/9789241516365",
-      "inForce": false,
+      "inForce": true,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Where referral is not possible, pp. 13 to 14 and 20",
       "topic": "imnci",
       "claimTypes": [
@@ -442,7 +446,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "When referral is refused or not possible, a young infant with critical illness (convulsions, not able to feed at all, no movement on stimulation, or weight under 2 kg) is given injectable gentamicin 5 to 7.5 mg/kg once daily and ampicillin 50 mg/kg twice daily in the clinic until referral is possible or for 7 days, and kept warm with low blood sugar prevented.",
-      "textAr": "عند رفض التحويل أو تعذره، يُعطى الرضيع المصاب بمرض حرج (تشنجات، أو عدم القدرة على الرضاعة إطلاقا، أو عدم الحركة عند التنبيه، أو وزن أقل من 2 كغ) جنتامايسين بالحقن 5 إلى 7.5 ملغ/كغ مرة يوميا وأمبيسيلين 50 ملغ/كغ مرتين يوميا في المرفق حتى يصبح التحويل ممكنا أو لمدة 7 أيام، مع التدفئة ومنع انخفاض السكر."
+      "textAr": "عند رفض التحويل أو تعذره، يُعطى الرضيع المصاب بمرض حرج (تشنجات، أو عدم القدرة على الرضاعة إطلاقا، أو عدم الحركة عند التنبيه، أو وزن أقل من 2 كغ) جنتامايسين بالحقن 5 إلى 7.5 ملغ/كغ مرة يوميا وأمبيسيلين 50 ملغ/كغ مرتين يوميا في المرفق حتى يصبح التحويل ممكنا أو لمدة 7 أيام، مع التدفئة ومنع انخفاض السكر.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-yi-2019-clinical-severe-infection",
@@ -451,9 +457,9 @@
       "document": "Management of the sick young infant aged up to 2 months: chart booklet (IMNCI)",
       "versionDate": "2019-07-22",
       "link": "https://www.who.int/publications/i/item/9789241516365",
-      "inForce": false,
+      "inForce": true,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Where referral is not possible, pp. 13 to 14",
       "topic": "imnci",
       "claimTypes": [
@@ -461,7 +467,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "When referral is refused or not possible, a young infant with clinical severe infection (not feeding well, temperature 38 C or more or below 35.5 C, severe chest indrawing, or movement only when stimulated) is given gentamicin 5 to 7.5 mg/kg by injection once daily in the clinic and oral amoxicillin 75 to 100 mg/kg a day in two doses, both for 7 days; countries may choose 2 days of gentamicin.",
-      "textAr": "عند رفض التحويل أو تعذره، يُعطى الرضيع المصاب بعدوى سريرية شديدة (ضعف الرضاعة، أو حرارة 38 درجة أو أكثر أو أقل من 35.5، أو انسحاب صدر شديد، أو الحركة عند التنبيه فقط) جنتامايسين بالحقن 5 إلى 7.5 ملغ/كغ مرة يوميا في المرفق وأموكسيسيلين بالفم 75 إلى 100 ملغ/كغ يوميا على جرعتين، كلاهما لمدة 7 أيام، ويجوز للدول اختيار يومين فقط من الجنتامايسين."
+      "textAr": "عند رفض التحويل أو تعذره، يُعطى الرضيع المصاب بعدوى سريرية شديدة (ضعف الرضاعة، أو حرارة 38 درجة أو أكثر أو أقل من 35.5، أو انسحاب صدر شديد، أو الحركة عند التنبيه فقط) جنتامايسين بالحقن 5 إلى 7.5 ملغ/كغ مرة يوميا في المرفق وأموكسيسيلين بالفم 75 إلى 100 ملغ/كغ يوميا على جرعتين، كلاهما لمدة 7 أيام، ويجوز للدول اختيار يومين فقط من الجنتامايسين.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-yi-2019-severe-pneumonia-under-7d",
@@ -470,9 +478,9 @@
       "document": "Management of the sick young infant aged up to 2 months: chart booklet (IMNCI)",
       "versionDate": "2019-07-22",
       "link": "https://www.who.int/publications/i/item/9789241516365",
-      "inForce": false,
+      "inForce": true,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Where referral is not possible, p. 13",
       "topic": "imnci",
       "claimTypes": [
@@ -480,7 +488,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "When referral is refused or not possible, an infant under 7 days old with fast breathing as the only sign (severe pneumonia) is treated as an outpatient with oral amoxicillin 75 to 100 mg/kg a day in two doses for 7 days, with follow-up after 3 days.",
-      "textAr": "عند رفض التحويل أو تعذره، يُعالَج الرضيع الذي عمره أقل من 7 أيام وسرعة التنفس هي علامته الوحيدة (التهاب رئوي شديد) في العيادة الخارجية بأموكسيسيلين بالفم 75 إلى 100 ملغ/كغ يوميا على جرعتين لمدة 7 أيام، مع متابعة بعد 3 أيام."
+      "textAr": "عند رفض التحويل أو تعذره، يُعالَج الرضيع الذي عمره أقل من 7 أيام وسرعة التنفس هي علامته الوحيدة (التهاب رئوي شديد) في العيادة الخارجية بأموكسيسيلين بالفم 75 إلى 100 ملغ/كغ يوميا على جرعتين لمدة 7 أيام، مع متابعة بعد 3 أيام.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-yi-2019-local-infection",
@@ -489,9 +499,9 @@
       "document": "Management of the sick young infant aged up to 2 months: chart booklet (IMNCI)",
       "versionDate": "2019-07-22",
       "link": "https://www.who.int/publications/i/item/9789241516365",
-      "inForce": false,
+      "inForce": true,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "location": "Treatment, pp. 9 to 10 and follow-up p. 21",
       "topic": "imnci",
       "claimTypes": [
@@ -499,7 +509,9 @@
         "DOSE_OR_THRESHOLD"
       ],
       "text": "A young infant with local bacterial infection (red or pus-draining umbilicus, or skin pustules) is given oral amoxicillin twice daily for 5 days by weight, the area is painted with 0.5% gentian violet twice daily for 5 days, and the infant returns after 2 days; if it is the same or worse, refer.",
-      "textAr": "الرضيع المصاب بعدوى بكتيرية موضعية (احمرار السرة أو خروج صديد منها، أو بثور جلدية) يُعطى أموكسيسيلين بالفم مرتين يوميا لمدة 5 أيام حسب الوزن، ويُدهن المكان ببنفسج الجنطيانا 0.5% مرتين يوميا لمدة 5 أيام، ويعود بعد يومين، وإذا لم يتحسن أو ساءت حالته يُحوَّل."
+      "textAr": "الرضيع المصاب بعدوى بكتيرية موضعية (احمرار السرة أو خروج صديد منها، أو بثور جلدية) يُعطى أموكسيسيلين بالفم مرتين يوميا لمدة 5 أيام حسب الوزن، ويُدهن المكان ببنفسج الجنطيانا 0.5% مرتين يوميا لمدة 5 أيام، ويعود بعد يومين، وإذا لم يتحسن أو ساءت حالته يُحوَّل.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-cf-2023-continue-breastfeeding",
@@ -510,14 +522,16 @@
       "link": "https://www.who.int/publications/i/item/9789240081864",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "topic": "nutrition-growth",
       "location": "Recommendation 1",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Breastfeeding should continue alongside complementary foods up to 2 years of age or beyond.",
-      "textAr": "يستمر الإرضاع الطبيعي مع الأغذية التكميلية حتى عمر سنتين أو أكثر."
+      "textAr": "يستمر الإرضاع الطبيعي مع الأغذية التكميلية حتى عمر سنتين أو أكثر.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-cf-2023-other-milks",
@@ -528,14 +542,16 @@
       "link": "https://www.who.int/publications/i/item/9789240081864",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "topic": "nutrition-growth",
       "location": "Recommendation 2",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "For infants 6 to 11 months who are given milk other than breast milk, either infant formula or animal milk may be used; for children 12 to 23 months, animal milk is the choice and follow-up formula is not recommended.",
-      "textAr": "للرضع من 6 إلى 11 شهرا الذين يُعطَون حليبا غير حليب الأم يمكن استخدام الحليب الصناعي أو الحليب الحيواني، أما للأطفال من 12 إلى 23 شهرا فالحليب الحيواني هو الخيار ولا يُوصى بحليب المتابعة."
+      "textAr": "للرضع من 6 إلى 11 شهرا الذين يُعطَون حليبا غير حليب الأم يمكن استخدام الحليب الصناعي أو الحليب الحيواني، أما للأطفال من 12 إلى 23 شهرا فالحليب الحيواني هو الخيار ولا يُوصى بحليب المتابعة.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-cf-2023-start-6-months",
@@ -546,14 +562,16 @@
       "link": "https://www.who.int/publications/i/item/9789240081864",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "topic": "nutrition-growth",
       "location": "Recommendation 3",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Complementary foods should be introduced at 6 months of age while breastfeeding continues; a mother worried that her milk is not enough should be offered breastfeeding support rather than early foods.",
-      "textAr": "تُبدأ الأغذية التكميلية عند عمر 6 أشهر مع استمرار الإرضاع الطبيعي، والأم القلقة من عدم كفاية حليبها تُقدَّم لها مساندة للإرضاع بدلا من البدء المبكر بالطعام."
+      "textAr": "تُبدأ الأغذية التكميلية عند عمر 6 أشهر مع استمرار الإرضاع الطبيعي، والأم القلقة من عدم كفاية حليبها تُقدَّم لها مساندة للإرضاع بدلا من البدء المبكر بالطعام.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-cf-2023-diversity",
@@ -564,14 +582,16 @@
       "link": "https://www.who.int/publications/i/item/9789240081864",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "topic": "nutrition-growth",
       "location": "Recommendation 4",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Children 6 to 23 months should eat a varied diet: animal-source foods (meat, fish or eggs) and fruits and vegetables every day, and pulses, nuts and seeds often, especially where animal-source foods or vegetables are scarce.",
-      "textAr": "يحتاج الأطفال من 6 إلى 23 شهرا إلى غذاء متنوع: أغذية حيوانية المصدر (لحم أو سمك أو بيض) وفواكه وخضروات يوميا، وبقوليات ومكسرات وبذور بشكل متكرر، خاصة حيث تقل الأغذية الحيوانية أو الخضروات."
+      "textAr": "يحتاج الأطفال من 6 إلى 23 شهرا إلى غذاء متنوع: أغذية حيوانية المصدر (لحم أو سمك أو بيض) وفواكه وخضروات يوميا، وبقوليات ومكسرات وبذور بشكل متكرر، خاصة حيث تقل الأغذية الحيوانية أو الخضروات.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-cf-2023-unhealthy-foods",
@@ -582,14 +602,16 @@
       "link": "https://www.who.int/publications/i/item/9789240081864",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "topic": "nutrition-growth",
       "location": "Recommendation 5",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Foods and drinks high in sugar, salt or trans fats, sugar-sweetened drinks and non-sugar sweeteners should not be given to children 6 to 23 months, and 100% fruit juice should be limited.",
-      "textAr": "لا تُعطى الأغذية والمشروبات الغنية بالسكر أو الملح أو الدهون المتحولة، ولا المشروبات المحلاة ولا المحليات غير السكرية، للأطفال من 6 إلى 23 شهرا، ويُحدُّ من عصير الفواكه."
+      "textAr": "لا تُعطى الأغذية والمشروبات الغنية بالسكر أو الملح أو الدهون المتحولة، ولا المشروبات المحلاة ولا المحليات غير السكرية، للأطفال من 6 إلى 23 شهرا، ويُحدُّ من عصير الفواكه.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-cf-2023-fortified-products",
@@ -600,14 +622,16 @@
       "link": "https://www.who.int/publications/i/item/9789240081864",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "topic": "nutrition-growth",
       "location": "Recommendation 6",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Where nutrient needs cannot be met from local foods, fortified foods or supplements such as micronutrient powders, fortified cereals or small-quantity lipid-based nutrient supplements may help, but they do not replace a varied diet.",
-      "textAr": "حيث لا يمكن تلبية الاحتياجات الغذائية من الأغذية المحلية، قد تساعد الأغذية المدعمة أو المكملات مثل مساحيق المغذيات الدقيقة أو الحبوب المدعمة أو المكملات الدهنية بكميات صغيرة، لكنها لا تحل محل الغذاء المتنوع."
+      "textAr": "حيث لا يمكن تلبية الاحتياجات الغذائية من الأغذية المحلية، قد تساعد الأغذية المدعمة أو المكملات مثل مساحيق المغذيات الدقيقة أو الحبوب المدعمة أو المكملات الدهنية بكميات صغيرة، لكنها لا تحل محل الغذاء المتنوع.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     },
     {
       "id": "who-cf-2023-responsive-feeding",
@@ -618,14 +642,16 @@
       "link": "https://www.who.int/publications/i/item/9789240081864",
       "inForce": false,
       "superseded": false,
-      "status": "draft",
+      "status": "approved",
       "topic": "nutrition-growth",
       "location": "Recommendation 7",
       "claimTypes": [
         "GUIDELINE_RECOMMENDATION"
       ],
       "text": "Caregivers should practise responsive feeding: noticing and answering the child's signs of hunger and fullness.",
-      "textAr": "على مقدمي الرعاية اتباع التغذية المستجيبة: ملاحظة علامات الجوع والشبع لدى الطفل والاستجابة لها."
+      "textAr": "على مقدمي الرعاية اتباع التغذية المستجيبة: ملاحظة علامات الجوع والشبع لدى الطفل والاستجابة لها.",
+      "approvedBy": "National Child Health Program manager, Sudan FMOH",
+      "approvedOn": "2026-12-13"
     }
   ]
 }
