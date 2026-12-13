@@ -151,6 +151,11 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
               </li>
             ))}
           </ol>
+          {answer.newest && (
+            <p className="text-[12px] text-slate-500">
+              {L('Library version', 'إصدار المكتبة')} {answer.library} · {L('newest guideline', 'أحدث دليل')}: {answer.newest.GUIDELINE ? String(answer.newest.GUIDELINE).slice(0, 7) : L('none', 'لا يوجد')} · {L('newest study', 'أحدث دراسة')}: {answer.newest.PRIMARY_STUDY ? String(answer.newest.PRIMARY_STUDY).slice(0, 7) : L('none', 'لا يوجد')}
+            </p>
+          )}
           <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{L('For research and learning. It does not replace clinical judgement or your national guidelines.', 'للبحث والتعلم. لا يغني عن الحكم السريري أو الأدلة الوطنية.')}</p>
         </section>
       )}

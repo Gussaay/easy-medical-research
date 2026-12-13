@@ -49,7 +49,13 @@ function library() {
     for (const p of j.papers) papers[p.id] = p;
   }
   const index = existsSync(indexFile) ? deserialize(JSON.parse(gunzipSync(readFileSync(indexFile)).toString('utf8'))) : null;
-  LIB = { papers, index, version };
+  // newest date per source type, shown under every answer (honesty plan)
+  const newest = {};
+  for (const p of Object.values(papers)) {
+    const d = p.dateSource && p.dateSource !== 'ingest' ? String(p.effectiveDate || '') : '';
+    if (d && p.sourceClass && (!newest[p.sourceClass] || d > newest[p.sourceClass])) newest[p.sourceClass] = d;
+  }
+  LIB = { papers, index, version, newest };
   return LIB;
 }
 
@@ -161,6 +167,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     dropped: out.dropped.length,
     // fixed refusal text when the honesty rules leave nothing to show (honesty.js)
     refusal: out.refusal || null,
+    newest: lib.newest,
   };
   const spent = tier === 2 ? out.usage.filter((u) => u.provider === 'gemini').reduce((s, u) => s + costUsd('gemini-flash-lite', u.inTokens, u.outTokens), 0) : 0;
   await Promise.all([
