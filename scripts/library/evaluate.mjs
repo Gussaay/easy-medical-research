@@ -4,6 +4,7 @@
 //   OUT=out/library GEMINI_API_KEY=... [GROQ_API_KEY=...] FIREBASE_SA=... node scripts/library/evaluate.mjs
 // Env: ONLY=in|out|all (default all), N (questions, for a short run), RERANK=0 to switch rerank off
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
 import { call, fsValue, fromFs, docId } from './gcp.mjs';
 import { deserialize } from '../../agent-functions/core/bm25.js';
@@ -27,6 +28,30 @@ async function patient(fn) {
 }
 const llm = (prompt) => patient(() => ask(order, prompt, { json: true }));
 
+// ANSWER_MODEL picks who writes the answers, for the owner's model comparison
+// (2026-12-13): gemini (the app's order, Groq as backup), groq only, or claude
+// (the owner's own token, through the Claude Code CLI). The judge of whether a
+// sentence follows from its passage stays Gemini for all, so scores compare.
+const ANSWER = process.env.ANSWER_MODEL || 'gemini';
+async function claude(_, prompt) {
+  try {
+    const raw = execFileSync('claude', ['-p', '--output-format', 'json', '--max-turns', '1'], {
+      input: `${prompt}\n\nReply with the JSON only.`, env: process.env, maxBuffer: 32 * 1024 * 1024, timeout: 5 * 60 * 1000, stdio: ['pipe', 'pipe', 'pipe'],
+    }).toString();
+    const j = JSON.parse(raw);
+    if (j.is_error) throw new Busy(`claude ${String(j.result || '').slice(0, 60)}`);
+    const text = String(j.result || '');
+    if (!text) throw new Error('claude empty');
+    return { text: text.slice(Math.max(0, text.indexOf('{')), text.lastIndexOf('}') + 1) || text, model: 'claude', provider: 'claude', inTokens: j.usage?.input_tokens || 0, outTokens: j.usage?.output_tokens || 0 };
+  } catch (e) {
+    if (e instanceof Busy) throw e;
+    if (/limit|overloaded|429|529/i.test(String(e.stdout || '') + String(e.stderr || ''))) throw new Busy('claude busy');
+    throw e;
+  }
+}
+const answerOrder = ANSWER === 'groq' ? [[groq, process.env.GROQ_API_KEY]] : ANSWER === 'claude' ? [[claude, 'own-token']] : order;
+const answerLlm = (prompt) => patient(() => ask(answerOrder, prompt, { json: true }));
+
 const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
 const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
@@ -38,6 +63,9 @@ let qs = set.questions;
 if (process.env.ONLY === 'in') qs = qs.filter((q) => q.pass_marks);
 if (process.env.ONLY === 'out') qs = qs.filter((q) => !q.pass_marks);
 if (Number(process.env.N)) qs = qs.slice(0, Number(process.env.N));
+// SAMPLE=n: every k-th question, the same n questions each time (the comparison
+// uses a sample because Groq's free tier allows only a little text a day).
+if (Number(process.env.SAMPLE)) { const k = Math.max(1, Math.floor(qs.length / Number(process.env.SAMPLE))); qs = qs.filter((_, i) => i % k === 0).slice(0, Number(process.env.SAMPLE)); }
 
 const explained = { questions: 0, readsTotal: 0, readsMax: 0 };
 async function vectorSearch(vector, k, explain) {
@@ -94,7 +122,7 @@ for (const q of qs) {
   i += 1;
   let v;
   try { v = await patient(() => embedQuery(KEY, q.question)); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
-  const deps = { index, papers, getPassages, llm, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
+  const deps = { index, papers, getPassages, llm: answerLlm, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
   let out;
   try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45 }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
   const sentences = out.sentences || [];
@@ -131,6 +159,7 @@ const refs = sum(ins, (r) => r.references);
 const sents = sum(ins, (r) => r.sentences);
 const score = {
   library: lib.library,
+  answerModel: ANSWER,
   questions: results.length,
   errors: results.filter((r) => r.error).length,
   inTopic: {

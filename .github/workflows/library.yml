@@ -399,7 +399,7 @@ jobs:
     needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
     if: >-
       always() && needs.build.result == 'success'
-      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate'))
+      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare'))
       && (needs.build.outputs.complete == 'true'
           || needs.embed2.outputs.complete == 'true'
           || needs.embed3.outputs.complete == 'true'
@@ -456,6 +456,48 @@ jobs:
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
+      - name: Install Claude Code for the comparison
+        if: contains(needs.build.outputs.steps, 'compare')
+        run: npm install -g --silent @anthropic-ai/claude-code
+      - name: Model comparison, gemini answers (same sample of test questions)
+        if: contains(needs.build.outputs.steps, 'compare')
+        continue-on-error: true
+        env:
+          OUT: out/library
+          ANSWER_gemini: gemini
+          SAMPLE: '24'
+          RESULT: compare-gemini
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/evaluate.mjs
+      - name: Model comparison, groq answers (same sample of test questions)
+        if: contains(needs.build.outputs.steps, 'compare')
+        continue-on-error: true
+        env:
+          OUT: out/library
+          ANSWER_groq: groq
+          SAMPLE: '24'
+          RESULT: compare-groq
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/evaluate.mjs
+      - name: Model comparison, claude answers (same sample of test questions)
+        if: contains(needs.build.outputs.steps, 'compare')
+        continue-on-error: true
+        env:
+          OUT: out/library
+          ANSWER_claude: claude
+          SAMPLE: '24'
+          RESULT: compare-claude
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/evaluate.mjs
       - name: Seal the full answers for the owner's review
         # The log is public, so the answers go out encrypted to a key only the
         # project holds (agent/seal-public.pem is the public half).
@@ -464,7 +506,7 @@ jobs:
         run: |
           cd out/library
           jq -c '[.papers[] | {id, title, doi, year, licence, topic}]' papers.json > catalogue.json || true
-          tar czf /tmp/sealed.tgz $(ls evaluation*.json thesis-ftt*.json second-reader.json catalogue.json 2>/dev/null)
+          tar czf /tmp/sealed.tgz $(ls evaluation*.json thesis-ftt*.json compare-*.json second-reader.json catalogue.json 2>/dev/null)
           openssl rand -hex 32 > /tmp/k
           openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/sealed.tgz -out /tmp/sealed.enc -pass file:/tmp/k
           openssl pkeyutl -encrypt -pubin -inkey "$GITHUB_WORKSPACE/agent/seal-public.pem" -pkeyopt rsa_padding_mode:oaep -in /tmp/k -out /tmp/k.enc
@@ -475,6 +517,9 @@ jobs:
         if: always()
         run: |
           if [ -f out/library/thesis-ftt.json ]; then jq '.score' out/library/thesis-ftt.json >> "$GITHUB_STEP_SUMMARY"; fi
+          for m in gemini groq claude; do
+            if [ -f out/library/compare-$m.json ]; then jq -c --arg m "$m" '{model: $m, questions: .score.questions, errors: .score.errors, answered: .score.inTopic.answered, realCitations: .score.inTopic.realCitations, supporting: .score.inTopic.supporting, invented: .score.inTopic.inventedReferences, outOfTopicAnswered: .score.outOfTopic.answeredWithoutEvidence}' out/library/compare-$m.json | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          done
           if [ -f out/library/evaluation.json ]; then jq '.score' out/library/evaluation.json >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f out/library/second-reader.json ]; then jq '.summary' out/library/second-reader.json >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
