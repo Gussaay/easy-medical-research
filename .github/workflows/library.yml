@@ -443,28 +443,35 @@ jobs:
         if: contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/register.mjs
       - uses: actions/upload-artifact@v4
         # the library with its source types, for the go-live deploy
         if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+      - name: Install Claude Code (last in line for the honesty sets)
+        if: contains(needs.build.outputs.steps, 'honesty')
+        run: npm install -g --silent @anthropic-ai/claude-code
       - name: Honesty sets A to F, one run on one library
         if: contains(needs.build.outputs.steps, 'honesty')
         continue-on-error: true
         env:
           OUT: out/library
-          ANSWER_MODEL: gemini
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
+          # every key works in turn (owner's choice 2026-12-13): free Gemini,
+          # paid Gemini, Groq, then Claude; the score counts calls by provider
+          ANSWER_MODEL: all
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_PAID_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           for code in $(jq -r '.sets | keys[]' agent/testset/honesty/manifest.json); do
             file=$(jq -r --arg c "$code" '.sets[$c].file' agent/testset/honesty/manifest.json)
             echo "set $code"
             TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
-            jq -c '{set: .score.set, questions: .score.questions, errors: .score.errors, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
+            jq -c '{set: .score.set, questions: .score.questions, errors: .score.errors, calls: .score.calls, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
           done
       - name: Launch gate (all marks from this run)
         if: contains(needs.build.outputs.steps, 'honesty')

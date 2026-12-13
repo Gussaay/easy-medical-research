@@ -16,7 +16,14 @@ import { supportPrompt, readJson } from '../../agent-functions/core/prompts.js';
 const OUT = process.env.OUT || 'out/library';
 const KEY = process.env.GEMINI_API_KEY;
 if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
-const order = [[gemini, KEY], [groq, process.env.GROQ_API_KEY]];
+// Every key the owner has works, in turn (owner's choice 2026-12-13): the free
+// Gemini key, then the paid one, then Groq, then Claude (the owner's own token)
+// when ANSWER_MODEL=all. Each call is counted by provider so the marks show who
+// wrote what.
+const PAID = process.env.GEMINI_PAID_KEY && process.env.GEMINI_PAID_KEY !== KEY ? process.env.GEMINI_PAID_KEY : '';
+const tally = {};
+const counted = (fn, name) => async (key, prompt, opts) => { const r = await fn(key, prompt, opts); tally[name] = (tally[name] || 0) + 1; return r; };
+const order = [[counted(gemini, 'gemini-free'), KEY], [counted(gemini, 'gemini-paid'), PAID], [counted(groq, 'groq'), process.env.GROQ_API_KEY]];
 // Free keys are rate-limited: when every model is busy, wait and try again
 // (up to about 20 minutes) rather than count the question as failed.
 async function patient(fn) {
@@ -50,6 +57,8 @@ async function claude(_, prompt) {
     throw e;
   }
 }
+const withClaude = process.env.CLAUDE_CODE_OAUTH_TOKEN ? [[counted(claude, 'claude'), 'own-token']] : [];
+if (ANSWER === 'all') order.push(...withClaude);
 const answerOrder = ANSWER === 'groq' ? [[groq, process.env.GROQ_API_KEY]] : ANSWER === 'claude' ? [[claude, 'own-token']] : order;
 const answerLlm = (prompt) => patient(() => ask(answerOrder, prompt, { json: true }));
 
@@ -130,7 +139,7 @@ let i = 0;
 for (const q of qs) {
   i += 1;
   let v;
-  try { v = await patient(() => embedQuery(KEY, q.question)); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
+  try { v = await patient(async () => { try { return await embedQuery(KEY, q.question); } catch (e) { if (!PAID) throw e; return embedQuery(PAID, q.question); } }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
   const deps = { index, papers, getPassages, llm: answerLlm, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
   let out;
   try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45, corpusVersion, model: ANSWER, testQuestionId: q.id }); } catch (e) { results.push({ id: q.id, error: String(e.message || e) }); continue; }
@@ -175,6 +184,7 @@ const sum = (a, f) => a.reduce((s, r) => s + f(r), 0);
 const refs = sum(ins, (r) => r.references);
 const sents = sum(ins, (r) => r.sentences);
 const score = {
+  calls: tally,
   library: lib.library,
   corpusVersion,
   testset: TESTSET,
