@@ -19,6 +19,7 @@ import { track, trackStep } from '../lib/analytics.js';
 import UsageMeter from '../components/UsageMeter.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
 import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
+import PaperFrame, { usePaperPct } from '../components/PaperFrame.jsx';
 import { SignInNudge, SyncNote } from '../components/SyncStatus.jsx';
 
 const Verify = lazy(() => import('./Verify.jsx'));
@@ -55,6 +56,7 @@ export default function Project() {
   const [params, setParams] = useSearchParams();
   const view = params.get('stage') || null;
   const an = useAnalysis(project);
+  const paperPctNow = usePaperPct(project?.id);
   const [verifying, setVerifying] = useState(false);
   const [verifyJobs] = useStore('verifyJobs', {});
   const L = (en, ar) => (arabic ? ar : en);
@@ -129,12 +131,15 @@ export default function Project() {
   // The writing-the-research stage, for a paper being enhanced, goes by how far the analysis and the fixes are.
   const items = an.units.flatMap((u) => u.items || []);
   const researchPct = hasPaperNow ? enhanceProgress(an, items) : null;
-  const stages = stageProgress(route, state.log, { research: researchPct });
+  // The paper stage, when it follows the research, goes by how many chapters fit the journal.
+  const paperFrame = hasPaperNow && route.some((s) => s.stage === 'research');
+  const stages = stageProgress(route, state.log, { research: researchPct, paper: paperFrame ? paperPctNow : null });
   const counted = stages.filter((x) => x.pct != null);
   const overall = counted.length ? Math.round(counted.reduce((n, x) => n + x.pct, 0) / counted.length) : 0;
   const onStage = Boolean(state.start && view && stageById(view));
   const shownStage = stages.find((x) => x.id === shown?.id) || null;
   // The paper is improved on the research stage; a paper that starts at publishing is improved on the paper stage.
+  const writingPaper = onStage && paperFrame && shown?.id === 'paper';
   const enhancing = onStage && hasPaperNow && (shown?.id === 'research' || (shown?.id === 'paper' && !route.some((s) => s.stage === 'research')));
   // With a paper, the research stage is one piece of work on the enhance page, so the assistant names it that way.
   const assistantRoute = hasPaperNow
@@ -145,6 +150,12 @@ export default function Project() {
     const ids = route.filter((s) => s.stage === 'research' && !state.log.some((l) => l.step === s.id)).map((s) => s.id);
     save({ log: [...state.log, ...ids.map((sid) => ({ step: sid, kind: 'done', at: Date.now() }))] });
     setParams({ stage: 'paper' });
+  };
+  /** The paper is done: its steps are marked done, and publishing opens. */
+  const paperWritten = () => {
+    const ids = route.filter((s) => s.stage === 'paper' && !state.log.some((l) => l.step === s.id)).map((s) => s.id);
+    save({ log: [...state.log, ...ids.map((sid) => ({ step: sid, kind: 'done', at: Date.now() }))] });
+    setParams({ stage: 'publish' });
   };
   const intro = needsUpload(project) ? (
     <ManuscriptUpload project={project} L={L} onOpen={(to) => open(to)} />
@@ -291,7 +302,11 @@ export default function Project() {
               onDone={shown.id === 'research' && path.id !== 'publish' ? researchDone : null} />
           )}
 
-          {onStage && !enhancing && shownStage?.state === 'before' && (
+          {writingPaper && (
+            <PaperFrame project={project} L={L} onOpen={(to) => open(to)} onDone={route.some((s) => s.stage === 'publish') ? paperWritten : null} />
+          )}
+
+          {onStage && !enhancing && !writingPaper && shownStage?.state === 'before' && (
             <section className="rounded-[20px] border border-line bg-card p-4 shadow-card">
               <p className="text-[15px] leading-6">{L('You started your project after this step, so it is not on your route. Its tools are here if you need them.', 'بدأت مشروعك بعد هذه الخطوة، فهي ليست على مسارك. أدواتها هنا إن احتجتها.')}</p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -304,11 +319,11 @@ export default function Project() {
             </section>
           )}
 
-          {onStage && !enhancing && hasPaper && (
+          {onStage && !enhancing && !writingPaper && hasPaper && (
             <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)} page="compact" />
           )}
 
-          {onStage && !enhancing && start && shown && shownStage?.state !== 'before' && (
+          {onStage && !enhancing && !writingPaper && start && shown && shownStage?.state !== 'before' && (
             // One card for where you are: the step, what it needs, and how to move on.
             <section className="rounded-[20px] border-2 border-[rgb(var(--mod-solid)/0.35)] bg-card p-4 shadow-card">
               {step && onStepPage ? (

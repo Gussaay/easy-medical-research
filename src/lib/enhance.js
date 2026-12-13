@@ -63,7 +63,7 @@ export function enhanceProgress(counts, items = []) {
  * [{ ...stage, steps, done, pct, state }] where state is
  * 'done', 'now', 'next' (on the route, not reached), or 'before' (the route starts after it).
  */
-export function stageProgress(route = [], log = [], { research = null } = {}) {
+export function stageProgress(route = [], log = [], { research = null, paper = null } = {}) {
   const seen = new Set((log || []).map((l) => l.step));
   const first = route.findIndex((s) => !seen.has(s.id));
   const nowStage = first === -1 ? null : route[first].stage;
@@ -76,6 +76,7 @@ export function stageProgress(route = [], log = [], { research = null } = {}) {
     const done = steps.filter((s) => seen.has(s.id)).length;
     let pct = Math.round((done / steps.length) * 100);
     if (stage.id === 'research' && research != null && done < steps.length) pct = Math.max(pct, Math.min(99, research));
+    if (stage.id === 'paper' && paper != null && done < steps.length) pct = Math.max(pct, Math.min(99, paper));
     const state = done === steps.length ? 'done' : stage.id === nowStage ? 'now' : 'next';
     return { ...stage, steps, done, pct: state === 'done' ? 100 : pct, state };
   });

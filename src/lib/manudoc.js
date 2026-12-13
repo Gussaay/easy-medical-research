@@ -249,6 +249,20 @@ export function setReview(projectId, fn) {
   return next;
 }
 
+// ---------- the paper made from the research ----------
+
+/** The paper's own settings and shorter chapters: { journal, chapters: { key: { text, from, at } } }. */
+export function getPaper(projectId) {
+  return getEntry(projectId)?.paper || null;
+}
+
+/** Change the saved paper: fn(paper) returns the new one. */
+export function setPaper(projectId, fn) {
+  const next = fn(getPaper(projectId) || {});
+  putEntry(projectId, { paper: next });
+  return next;
+}
+
 // ---------- the examiner panel's questions and the author's answers ----------
 
 export function getPanel(projectId) {
