@@ -1,6 +1,6 @@
 {
-  "note": "Run 19: the owner's 18 approved WHO register entries into the library, then the six honesty sets and the launch gate on one library, on the free Gemini key (owner's choice 2026-12-13; the paid key's credit is used up).",
-  "run": 19,
+  "note": "Run 20: all 31 approved register entries into the library, then the six honesty sets and the launch gate on one library. Keys in the owner's order (2026-12-13): paid Gemini, free Gemini, Groq, Claude last. Runs alongside run 19 at the owner's request.",
+  "run": 20,
   "steps": [
     "register",
     "honesty"
