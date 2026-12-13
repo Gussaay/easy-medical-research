@@ -29,7 +29,10 @@ for (const fields of [
 ]) {
   const r = await call('POST', IX, { queryScope: 'COLLECTION', fields });
   console.log('vector index', fields.map((f) => f.fieldPath).join('+'), r.ok ? 'creating' : r.status === 409 ? 'already there' : `${r.status} ${r.msg}`);
+  // Without the index every search fails, so stop here instead of letting the tests wait for hours.
+  if (!r.ok && r.status !== 409) { console.log('The account cannot create the vector index (it needs the Cloud Datastore Index Admin role).'); process.exitCode = 1; }
 }
+if (process.exitCode) process.exit(1);
 
 // 2. Where the last run stopped
 const lib = await call('GET', `/documents/libraries/${LIBRARY}`);
