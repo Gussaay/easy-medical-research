@@ -9,7 +9,7 @@ import { hardTerms, foldArabic } from './text.js';
 import { keywordTerms, isArabic } from './query.js';
 import { search } from './bm25.js';
 import { rrf, hardTermFilter } from './fuse.js';
-import { rerankPrompt, readRerank, readQuestionFacts, answerPrompt, readJson, retryNote } from './prompts.js';
+import { rerankPrompt, readRerank, readQuestionFacts, answerPrompt, readJson, retryNote, onPointPrompt } from './prompts.js';
 import { checkAnswer, claimType } from './checks.js';
 import { classifySource, effectiveDate, checkClaim, refusalFor, REFUSAL_TEXT, refusalLogRow, sideMention, PERMITTED } from './honesty.js';
 
@@ -274,7 +274,12 @@ export async function answer(question, deps, opts = {}) {
     } catch { /* keep the first answer, already checked */ }
   }
   const refusals = honestyDrops.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, requiredClass: d.required?.join('|'), matchedClass: d.matched, missingClass: d.reason === 'class_mismatch' ? d.required?.join('|') : null, entity: d.entity, source: d.paperId }));
-  const offCheck = checked.noEvidence ? null : offPointCheck(question, checked.sentences, passages);
+  let offCheck = checked.noEvidence ? null : offPointCheck(question, checked.sentences, passages);
+  if (!offCheck && !checked.noEvidence && checked.sentences.length && deps.llm && opts.onPointCheck !== false) {
+    const verdict = await onPointCheck(question, checked.sentences, passages, deps.llm);
+    usage.push(...verdict.usage);
+    if (verdict.rule) offCheck = { kind: 'offPoint', rule: verdict.rule };
+  }
   const off = offCheck?.kind || null;
   if (off) {
     const held = checked.sentences.map((s) => ({ text: s.text, why: 'honesty', reason: offCheck.rule, claimType: s.type || '', paperId: passages.find((p) => p.id === s.quote?.passageId)?.paperId }));
@@ -292,6 +297,30 @@ export async function answer(question, deps, opts = {}) {
     if (miss) out.refusal = refusalOf(miss, language);
   }
   return out;
+}
+
+/**
+ * The last check before an answer is shown: a model reads the question and the
+ * sentences that passed every other check, and says whether they answer it.
+ * One retry when the reply cannot be read; still unreadable, the answer is held
+ * (rule on_point_check_failed), so a broken check never lets an answer through.
+ */
+export async function onPointCheck(question, sentences, passages, llm) {
+  const rows = sentences.map((s) => {
+    const p = passages.find((x) => x.id === s.quote?.passageId) || {};
+    return { text: s.text, quote: s.quote?.text || (typeof s.quote === 'string' ? s.quote : '') || p.text || '', title: p.title || '' };
+  });
+  const usage = [];
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const r = await llm(onPointPrompt(question, rows), 'onpoint');
+      usage.push(r);
+      const v = String(readJson(r.text)?.on_point || '').trim().toLowerCase();
+      if (v === 'yes') return { rule: null, usage };
+      if (v === 'no') return { rule: 'judge_not_on_point', usage };
+    } catch { /* try once more */ }
+  }
+  return { rule: 'on_point_check_failed', usage };
 }
 
 function overlap(a, b) {

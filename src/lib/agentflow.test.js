@@ -20,7 +20,7 @@ const deps = (reply) => ({
   papers,
   vectorSearch: async () => [{ ...passages[1], similarity: 0.7 }, { ...passages[2], similarity: 0.6 }],
   getPassages: async (ids) => new Map(ids.map((id) => [id, byId.get(id)])),
-  llm: async () => ({ text: JSON.stringify(reply), inTokens: 10, outTokens: 10 }),
+  llm: async (_p, purpose) => (purpose === 'onpoint' ? { text: '{"on_point":"yes"}' } : { text: JSON.stringify(reply), inTokens: 10, outTokens: 10 }),
 });
 
 test('retrieval fuses vector and keyword lists and keeps the dose passage', async () => {

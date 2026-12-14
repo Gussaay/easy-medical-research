@@ -106,3 +106,24 @@ ${passage}
 
 Reply with JSON only: {"supports": "yes" | "no", "why": "one short reason"}`;
 }
+
+/**
+ * Does the checked answer answer the question that was asked? Run after every
+ * other check, on the sentences that would be shown (counting-run review,
+ * 2026-12-14): answers built from papers that only touch the subject read as
+ * supported, sentence by sentence, while saying nothing the question asked for.
+ */
+export function onPointPrompt(question, sentences) {
+  const lines = sentences.map((s, i) => `${i + 1}. ${cut(String(s.text || ''), 300)}\n   Quoted passage: "${cut(String(s.quote || ''), 400)}"\n   From: ${cut(String(s.title || ''), 160)}`).join('\n');
+  return `A reader asked a question and is about to be shown the answer below, built from quoted passages of medical papers. The question may be in Arabic.
+
+Question: ${question}
+
+Answer:
+${lines}
+
+Does this answer give the reader what the question asks for? Answer "yes" only if, taken together, the sentences directly answer the question asked: how it is managed or treated for a question on management, what the law, policy or guideline says for a question on those, what a term means for a definition, the effect or figure asked about for a question on effects or numbers.
+Answer "no" if the sentences are about something nearby instead: another condition, population or setting, the design or setting of a study, a side detail, or a figure that does not answer the question. A true sentence that does not answer the question is "no".
+
+Reply with JSON only: {"on_point": "yes" or "no", "reason": "one short sentence"}`;
+}

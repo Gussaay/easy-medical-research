@@ -106,7 +106,7 @@ const deps = (replies) => {
     index: buildIndex(passages), papers,
     vectorSearch: async () => passages.map((p, i) => ({ ...p, similarity: 0.8 - i * 0.1 })),
     getPassages: async (ids) => new Map(ids.map((id) => [id, byId.get(id)])),
-    llm: async () => ({ text: JSON.stringify(queue.shift() || { no_evidence: true, answer: [] }) }),
+    llm: async (_p, purpose) => (purpose === 'onpoint' ? { text: '{"on_point":"yes"}' } : { text: JSON.stringify(queue.shift() || { no_evidence: true, answer: [] }) }),
   };
 };
 
@@ -169,7 +169,7 @@ test('guideline register: an approved entry backs a policy claim; drafts are lef
   const a = await answer('What is the first-line treatment for chest-indrawing pneumonia in Sudan?', {
     index: buildIndex(ps), papers: papers2,
     vectorSearch: async () => ps, getPassages: async () => new Map(),
-    llm: async () => ({ text: JSON.stringify({ question_kind: 'clinical', answer: [claim] }) }),
+    llm: async (_p, purpose) => (purpose === 'onpoint' ? { text: '{"on_point":"yes"}' } : { text: JSON.stringify({ question_kind: 'clinical', answer: [claim] }) }),
   }, { rerank: false, today });
   assert.equal(a.sentences.length, 1);
   assert.equal(a.references[0].register, true);
@@ -305,4 +305,34 @@ test('does-it-work questions answered with background only are refused (run 21, 
   const s = (type) => ({ type, quote: { passageId: 'p1', text: 'KMC refers to holding the infant in skin-to-skin contact.' } });
   assert.equal(offPointRefusal('Does kangaroo mother care reduce mortality in low-birth-weight infants?', [s('BACKGROUND')], passages), 'offPoint');
   assert.equal(offPointRefusal('Does kangaroo mother care reduce mortality in low-birth-weight infants?', [s('EFFECT_SIZE')], passages), null);
+});
+
+test('the last check holds an answer that does not answer the question, and a broken check never lets one through', async () => {
+  const finding = { text: 'Oral amoxicillin failed in 7% of children with fast breathing pneumonia.', type: 'EFFECT_SIZE', entity: 'amoxicillin', cites: ['P2'], quote: 'Treatment failure with oral amoxicillin for fast breathing pneumonia was 7% at day six' };
+  const run = (verdicts) => {
+    const v = [...verdicts];
+    const seen = [];
+    const d = { ...deps([{ answer: [finding] }]) };
+    const base = d.llm;
+    d.llm = async (p, purpose) => { if (purpose === 'onpoint') { seen.push(p); return { text: v.shift() ?? 'unreadable' }; } return base(p, purpose); };
+    return { d, seen };
+  };
+  const yes = run(['{"on_point":"yes"}']);
+  const a = await answer('Does amoxicillin work for fast breathing pneumonia?', yes.d, { rerank: false, today });
+  assert.equal(a.sentences.length, 1);
+  assert.equal(yes.seen.length, 1);
+  assert.match(yes.seen[0], /Does amoxicillin work/);
+  assert.match(yes.seen[0], /Treatment failure with oral amoxicillin/);
+  const no = run(['{"on_point":"no","reason":"about another drug"}']);
+  const b = await answer('Does amoxicillin work for fast breathing pneumonia?', no.d, { rerank: false, today });
+  assert.equal(b.sentences.length, 0);
+  assert.equal(b.refusal.kind, 'offPoint');
+  assert.ok(b.refusals.some((r) => r.reason === 'judge_not_on_point'));
+  const broken = run(['nonsense', 'still nonsense']);
+  const c = await answer('Does amoxicillin work for fast breathing pneumonia?', broken.d, { rerank: false, today });
+  assert.equal(c.sentences.length, 0);
+  assert.equal(broken.seen.length, 2);
+  assert.ok(c.refusals.some((r) => r.reason === 'on_point_check_failed'));
+  const off = await answer('Does amoxicillin work for fast breathing pneumonia?', run([]).d, { rerank: false, today, onPointCheck: false });
+  assert.equal(off.sentences.length, 1);
 });
