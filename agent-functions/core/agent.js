@@ -22,12 +22,14 @@ import { classifySource, effectiveDate, checkClaim, refusalFor, REFUSAL_TEXT, re
  *   papers                    -> { [paperId]: { title, journal, year, doi, url, licence } }
  * }
  */
-export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8, pool = 30 } = {}) {
+export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8, pool = 30, lane = 3 } = {}) {
   const t0 = Date.now();
   const hard = hardTerms(question);
   const kwTerms = keywordTerms(question);
   const [vec, kw] = await Promise.all([deps.vectorSearch(question, pool), Promise.resolve(deps.index ? search(deps.index, kwTerms, pool) : [])]);
-  const fused = rrf([vec.map((v) => v.id), kw.map((x) => x.id)]).slice(0, pool + 15);
+  const glane = guidelineLane(deps, kwTerms, lane);
+  const fused = rrf([vec.map((v) => v.id), kw.map((x) => x.id), glane]).slice(0, pool + 15);
+  for (const id of glane) if (!fused.some((f) => f.id === id)) fused.push({ id, score: 0 });
   const have = new Map(vec.map((v) => [v.id, v]));
   const need = fused.map((f) => f.id).filter((id) => !have.has(id));
   if (need.length) for (const [id, p] of await deps.getPassages(need)) have.set(id, p);
@@ -37,6 +39,10 @@ export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8
   // protocols, commentary: OTHER) go after the rest before the reranker sees
   // the list, so they stop crowding out sources that can (2026-12-13).
   let top = otherLast(list, deps.papers || {}, deps.allowList).slice(0, k);
+  // the guideline lane's passages always reach the reranker
+  const inTop = new Set(top.map((c) => c.id));
+  const add = list.filter((c) => glane.includes(c.id) && !inTop.has(c.id));
+  if (add.length) top = [...top.slice(0, Math.max(0, k - add.length)), ...add];
   const usage = [];
   let facts = { entity: '', claimType: '' };
   if (rerank && deps.llm && top.length > keep) {
@@ -49,8 +55,59 @@ export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8
     } catch { /* keep the fused order */ }
   }
   top = demote(top, facts, deps.papers || {}, deps.allowList);
+  const kept = keepOneFitting(question, top, facts, keep, deps.papers || {}, deps.allowList);
+  top = kept.list;
   const bestSim = vec.length ? Math.max(...vec.map((v) => v.similarity ?? 0)) : 0;
-  return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id) } };
+  return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id), guidelineLane: glane.length, keptPlace: kept.fired, keptPlaceNeed: kept.need } };
+}
+
+/**
+ * The guideline lane (2026-12-14, run 27): guideline and policy passages are a
+ * few dozen among tens of thousands of study passages, so the vector and
+ * keyword lists can leave every one of them out even when one answers the
+ * question word for word (run 27: fast breathing cut-offs, the oxygen
+ * threshold, antibiotics for a cold). The keyword index is searched again for
+ * passages from GUIDELINE or POLICY sources only; the best few join the fusion
+ * as a third list and always reach the reranker. Nothing else changes: the
+ * reranker, the on-point judge and the honesty rules still decide.
+ */
+const laneClasses = new Set(['GUIDELINE', 'POLICY']);
+const laneCache = new WeakMap();
+export function guidelineLane(deps, kwTerms, n = 3) {
+  if (!deps.index || !deps.papers || n <= 0 || !kwTerms?.length) return [];
+  let ids = laneCache.get(deps.papers);
+  if (!ids) {
+    ids = new Set(Object.entries(deps.papers).filter(([, p]) => laneClasses.has(sourceOf(p, deps.allowList).sourceClass)).map(([id]) => id));
+    laneCache.set(deps.papers, ids);
+  }
+  if (!ids.size) return [];
+  const out = [];
+  for (const hit of search(deps.index, kwTerms, Infinity)) {
+    if (ids.has(String(hit.id).split('#')[0])) out.push(hit.id);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+/**
+ * When the question asks for a recommendation, a policy or a dose and none of
+ * the kept passages comes from a source that can back that, but one further
+ * down the list does, the best such passage takes the last kept place. The
+ * answer model, the on-point judge and the honesty rules still decide whether
+ * it is used (2026-12-14, run 27).
+ */
+export function keepOneFitting(question, list, facts, keep, papers, allowList = []) {
+  const need = questionNeeds(question, facts?.claimType || '');
+  const ok = need === 'POLICY' ? ['POLICY'] : PERMITTED[need];
+  const same = { list, fired: false, need: ok ? need : null };
+  if (!ok || list.length <= keep) return same;
+  const fits = (c) => ok.includes(sourceOf(papers[c.paperId], allowList).sourceClass);
+  if (list.slice(0, keep).some(fits)) return same;
+  const i = list.findIndex((c, j) => j >= keep && fits(c));
+  if (i < 0) return same;
+  const out = list.filter((_, j) => j !== i);
+  out.splice(keep - 1, 0, list[i]);
+  return { list: out, fired: true, need };
 }
 
 const canBack = new Set(Object.entries(PERMITTED).filter(([t]) => t !== 'NONE').flatMap(([, v]) => v));

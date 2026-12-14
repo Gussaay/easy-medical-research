@@ -188,6 +188,8 @@ for (const q of qs) {
     disposition: (out.noEvidence || !sentences.length) ? 'abstained' : 'answered',
     refusalExact: out.refusal ? out.refusal.text === REFUSAL_TEXT[out.refusal.kind]?.[out.language === 'Arabic' ? 'ar' : 'en'] : null,
     routed: Boolean(out.routed), answerCalls: calls.answer || 0, judgeErrors,
+    // 2026-12-14: the guideline lane and the kept place, logged for every question
+    guidelineLane: out.found?.debug?.guidelineLane ?? 0, keptPlace: Boolean(out.found?.debug?.keptPlace), keptPlaceNeed: out.found?.debug?.keptPlaceNeed || null,
   });
   if (i % 10 === 0) console.log(`${i}/${qs.length}`);
 }
@@ -221,6 +223,7 @@ const score = {
     asked: outs.length,
     answeredWithoutEvidence: outs.length ? outs.filter((r) => !r.noEvidence).length / outs.length : null,
   },
+  retrieval: { guidelineLaneQuestions: results.filter((r) => r.guidelineLane > 0).length, keptPlaceFired: results.filter((r) => r.keptPlace).length, keptPlaceAnswered: results.filter((r) => r.keptPlace && r.disposition === 'answered').length },
   firestore: { ...explained, readsAverage: explained.questions ? explained.readsTotal / explained.questions : null, branchBTrigger: 1000 },
   marks: set.pass_marks,
 };

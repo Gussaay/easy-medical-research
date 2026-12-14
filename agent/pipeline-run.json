@@ -1,6 +1,6 @@
 {
-  "note": "Run 27 (development test, not a counting run): 15 test register entries written from Claude's knowledge on the owner's instruction (2026-12-14), for the 17 set E questions refused for lack of a guideline, plus IN-AR-01 and IN-AR-25 which the same entries cover. Reruns only those 19. Free Gemini key only.",
-  "run": 27,
+  "note": "Run 28 (development test, not a counting run): guideline lane in retrieval, so register passages reach the answer step even when thousands of study passages outrank them. Reruns the 4 set E questions still unanswered after run 27. Free Gemini key only.",
+  "run": 28,
   "steps": [
     "register",
     "honesty"
@@ -8,8 +8,8 @@
   "limit": 0,
   "shares": "off",
   "fromRun": {
-    "id": 49238336412,
-    "artifact": "library-26"
+    "id": 49262494053,
+    "artifact": "library-27"
   },
   "rerunOnly": {
     "A": [],
@@ -18,24 +18,9 @@
     "D": [],
     "E": [
       "IN-EN-01",
-      "IN-EN-02",
-      "IN-EN-06",
       "IN-EN-07",
-      "IN-EN-27",
-      "IN-EN-28",
-      "IN-EN-35",
-      "IN-EN-39",
       "IN-EN-40",
-      "IN-AR-01",
-      "IN-AR-02",
-      "IN-AR-06",
-      "IN-AR-12",
-      "IN-AR-17",
-      "IN-AR-24",
-      "IN-AR-25",
-      "IN-AR-27",
-      "IN-AR-36",
-      "IN-AR-37"
+      "IN-AR-25"
     ],
     "F": []
   },

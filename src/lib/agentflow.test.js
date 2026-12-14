@@ -44,3 +44,34 @@ test('answer keeps cited, quoted sentences and drops an invented quote', async (
   assert.equal(a.references.length, 1);
   assert.equal(a.references[0].doi, '10.1/a');
 });
+
+test('guideline lane: a guideline passage crowded out by studies still reaches the kept passages', async () => {
+  const studies = [1, 2, 3, 4, 5].map((n) => ({ id: `S${n}#1`, paperId: `S${n}`, section: 'Results', text: `Fast breathing and respiratory rate counts in children with pneumonia: fast breathing by respiratory rate was common in study ${n}, and respiratory rate cut-offs for fast breathing from the WHO guideline varied in infants of 6 months and older.` }));
+  const g = { id: 'G#1', paperId: 'G', section: 'Recommendation (programme summary)', text: 'WHO, Revised classification of pneumonia (2014): fast breathing is 50 breaths a minute or more in infants aged 2 to 11 months.' };
+  const all = [...studies, g];
+  const ps = Object.fromEntries(studies.map((s) => [s.paperId, { title: `Study ${s.paperId}`, year: 2022, type: 'research-article', sourceClass: 'PRIMARY_STUDY' }]));
+  ps.G = { title: 'Revised classification of pneumonia', year: 2014, sourceClass: 'GUIDELINE', inForceOverride: true };
+  const map = new Map(all.map((p) => [p.id, p]));
+  const d = { index: buildIndex(all), papers: ps, vectorSearch: async () => studies.slice(0, 2).map((s) => ({ ...s, similarity: 0.8 })), getPassages: async (ids) => new Map(ids.map((id) => [id, map.get(id)])) };
+  const q = 'What respiratory rate counts as fast breathing in the WHO guideline for an infant of 6 months?';
+  const without = await retrieve(q, d, { rerank: false, pool: 2, k: 3, keep: 2, lane: 0 });
+  assert.ok(!without.passages.some((p) => p.id === 'G#1'));
+  const r = await retrieve(q, d, { rerank: false, pool: 2, k: 3, keep: 2 });
+  assert.ok(r.passages.some((p) => p.id === 'G#1'));
+  assert.equal(r.debug.guidelineLane, 1);
+});
+
+test('kept place: fires only when the question asks for a guideline, policy or dose and none is kept', async () => {
+  const { keepOneFitting } = await import('../../agent-functions/core/agent.js');
+  const ps = { S1: { sourceClass: 'PRIMARY_STUDY' }, S2: { sourceClass: 'PRIMARY_STUDY' }, S3: { sourceClass: 'PRIMARY_STUDY' }, G: { sourceClass: 'GUIDELINE' } };
+  const list = ['S1', 'S2', 'S3', 'G'].map((id) => ({ id: `${id}#1`, paperId: id }));
+  const bg = keepOneFitting('How common is pneumonia in Sudanese children?', list, {}, 2, ps);
+  assert.equal(bg.fired, false);
+  assert.deepEqual(bg.list.map((c) => c.id), list.map((c) => c.id));
+  const g = keepOneFitting('What does the WHO guideline recommend for fast breathing pneumonia?', list, {}, 2, ps);
+  assert.equal(g.fired, true);
+  assert.equal(g.need, 'GUIDELINE_RECOMMENDATION');
+  assert.deepEqual(g.list.slice(0, 2).map((c) => c.id), ['S1#1', 'G#1']);
+  const already = keepOneFitting('What does the WHO guideline recommend?', [list[3], ...list.slice(0, 3)], {}, 2, ps);
+  assert.equal(already.fired, false);
+});
