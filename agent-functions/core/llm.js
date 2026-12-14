@@ -12,7 +12,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Busy extends Error {}
 
-export async function gemini(key, prompt, { json = true, temperature = 0.2 } = {}) {
+// Temperature 0 (2026-12-14): the same question gets the same answer, so a test
+// run measures the code, not chance. At 0.2, 7 of 64 set E answers changed
+// between runs 23 and 24 for reasons unrelated to the code change.
+export async function gemini(key, prompt, { json = true, temperature = 0 } = {}) {
   let last = null;
   for (const model of GEMINI_MODELS) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -31,7 +34,7 @@ export async function gemini(key, prompt, { json = true, temperature = 0.2 } = {
   throw last || new Error('gemini failed');
 }
 
-export async function groq(key, prompt, { json = true, temperature = 0.2 } = {}) {
+export async function groq(key, prompt, { json = true, temperature = 0 } = {}) {
   let last = null;
   for (const model of GROQ_MODELS) {
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
