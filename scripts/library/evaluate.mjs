@@ -140,6 +140,8 @@ async function getPassages(ids) {
 const results = [];
 const claimsPath = `${OUT}/${RESULT === 'evaluation' ? 'claims' : `${RESULT}-claims`}.jsonl`;
 writeFileSync(claimsPath, '');
+const TRACE = `${OUT}/${RESULT}-trace.jsonl`;
+writeFileSync(TRACE, '');
 let i = 0;
 // brief v2: a question that did not run is a failure with a class, never an abstention
 const errorClass = (e) => { const m = String(e?.message || e).toLowerCase(); return /quota|exhaust|429|credit|billing|prepay/.test(m) ? 'quota' : /timed? ?out|abort|deadline/.test(m) ? 'timeout' : /busy|503|overload|unavailable/.test(m) ? 'busy' : 'other'; };
@@ -149,7 +151,12 @@ for (const q of qs) {
   let v;
   try { v = await patient(async () => { if (PAID) { try { return await embedQuery(PAID, q.question); } catch (e) { /* paid key empty or busy: fall back to the free key */ } } return embedQuery(KEY, q.question); }); } catch (e) { failed(q, e); continue; }
   const calls = {};
-  const deps = { index, papers, getPassages, llm: (prompt, purpose) => { calls[purpose || 'other'] = (calls[purpose || 'other'] || 0) + 1; return answerLlm(prompt); }, vectorSearch: (_, k) => vectorSearch(v, k, explained.questions < 100) };
+  // determinism check (owner, 2026-12-14): what reached the model and which model
+  // answered each call, sealed with the answers, never printed
+  const trace = { q: q.id, embed: createHash('sha256').update(v.map((x) => x.toFixed(6)).join(',')).digest('hex').slice(0, 16), vector: [], calls: [] };
+  const deps = { index, papers, getPassages,
+    llm: async (prompt, purpose) => { calls[purpose || 'other'] = (calls[purpose || 'other'] || 0) + 1; const r = await answerLlm(prompt); trace.calls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, temperature: 0, prompt: createHash('sha256').update(prompt).digest('hex').slice(0, 16), reply: createHash('sha256').update(r.text || '').digest('hex').slice(0, 16) }); return r; },
+    vectorSearch: async (_, k) => { const rows = await vectorSearch(v, k, explained.questions < 100); trace.vector = rows.map((x) => [x.id, +Number(x.similarity).toFixed(6)]); return rows; } };
   let out;
   try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45, corpusVersion, model: ANSWER, testQuestionId: q.id }); } catch (e) { failed(q, e); continue; }
   const sentences = out.sentences || [];
@@ -165,6 +172,7 @@ for (const q of qs) {
     // kept for the second reader (Claude); never printed to the public log
     appendFileSync(claimsPath, `${JSON.stringify({ q: q.id, sentence: s.text, type: s.type, entity: s.entity, sourceClass: p.sourceClass, effectiveDate: p.effectiveDate, quote: s.quote?.text || '', passage: p.text, gemini: yes })}\n`);
   }
+  appendFileSync(TRACE, `${JSON.stringify({ ...trace, keyword: out.found?.debug?.keyword || [], kept: (out.passages || []).map((p) => p.id), disposition: sentences.length ? 'answered' : 'abstained', refusal: out.refusal?.kind || null, sentences: sentences.length, answer: createHash('sha256').update(sentences.map((x) => x.text).join('|')).digest('hex').slice(0, 16), judged: supported })}\n`);
   const realRefs = (out.references || []).filter((r) => papers[r.paperId]).length;
   for (const row of out.refusals || []) appendFileSync(REFUSALS, `${JSON.stringify(row)}\n`);
   const honestyDrops = (out.dropped || []).filter((d) => d.why === 'honesty');

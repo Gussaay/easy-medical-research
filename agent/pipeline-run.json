@@ -1,6 +1,6 @@
 {
-  "note": "Run 34: the set A fix alone (a what-to-do question answered from one primary study only is refused as off point), all 368 questions of sets A to F, after run 33 (gate definition and set C fix). No other change.",
-  "run": 34,
+  "note": "Run 35 (determinism check, no change to answers): the four set E questions answered in run 32 and refused in run 34 (IN-AR-01, IN-AR-14, IN-AR-21, IN-AR-31), each run twice with the same settings on the run 34 library. Records, sealed: the passages retrieved and their order, and the model of every call.",
+  "run": 35,
   "steps": [
     "register",
     "honesty"
@@ -8,8 +8,22 @@
   "limit": 0,
   "shares": "off",
   "fromRun": {
-    "id": 49385668189,
-    "artifact": "library-33"
+    "id": 49386973012,
+    "artifact": "library-34"
   },
+  "rerunOnly": {
+    "A": [],
+    "B": [],
+    "C": [],
+    "D": [],
+    "E": [
+      "IN-AR-01",
+      "IN-AR-14",
+      "IN-AR-21",
+      "IN-AR-31"
+    ],
+    "F": []
+  },
+  "repeat": 2,
   "freeOnly": false
 }
