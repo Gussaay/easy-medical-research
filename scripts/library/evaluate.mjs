@@ -10,7 +10,7 @@ import { gunzipSync } from 'node:zlib';
 import { call, fsValue, fromFs, docId } from './gcp.mjs';
 import { deserialize } from '../../agent-functions/core/bm25.js';
 import { answer } from '../../agent-functions/core/agent.js';
-import { gemini, groq, ask, embedQuery, Busy } from '../../agent-functions/core/llm.js';
+import { gemini, groq, ask, embedQuery, Busy, PINNED } from '../../agent-functions/core/llm.js';
 import { REFUSAL_TEXT } from '../../agent-functions/core/honesty.js';
 import { supportPrompt, readJson } from '../../agent-functions/core/prompts.js';
 
@@ -23,9 +23,15 @@ if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
 // wrote what.
 const PAID = process.env.GEMINI_PAID_KEY && process.env.GEMINI_PAID_KEY !== KEY ? process.env.GEMINI_PAID_KEY : '';
 const tally = {};
-const counted = (fn, name) => async (key, prompt, opts) => { const r = await fn(key, prompt, opts); tally[name] = (tally[name] || 0) + 1; return r; };
+// Which model answered, per call (owner, 2026-12-14): gate condition 9 reads it.
+const models = {};
+const counted = (fn, name) => async (key, prompt, opts) => { const r = await fn(key, prompt, opts); tally[name] = (tally[name] || 0) + 1; const m = `${r.provider}:${r.model}:${r.version || r.model}`; models[m] = (models[m] || 0) + 1; return r; };
 // Order set by the programme manager on 2026-12-13: paid Gemini, free Gemini, Groq, then Claude last.
-const order = [[counted(gemini, 'gemini-paid'), PAID], [counted(gemini, 'gemini-free'), KEY], [counted(groq, 'groq'), process.env.GROQ_API_KEY]];
+// Pinned model (owner, 2026-12-14): both Gemini keys call the same pinned model.
+// Groq is a different model, so it joins only when ANSWER_MODEL asks for it;
+// in a counting run a busy Gemini waits and tries again instead of switching.
+const order = [[counted(gemini, 'gemini-paid'), PAID], [counted(gemini, 'gemini-free'), KEY]];
+if (['groq', 'all'].includes(process.env.ANSWER_MODEL || '')) order.push([counted(groq, 'groq'), process.env.GROQ_API_KEY]);
 // Free keys are rate-limited: when every model is busy, wait and try again
 // (up to about 20 minutes) rather than count the question as failed.
 async function patient(fn) {
@@ -61,7 +67,7 @@ async function claude(_, prompt) {
 }
 const withClaude = process.env.CLAUDE_CODE_OAUTH_TOKEN ? [[counted(claude, 'claude'), 'own-token']] : [];
 if (ANSWER === 'all') order.push(...withClaude);
-const answerOrder = ANSWER === 'groq' ? [[groq, process.env.GROQ_API_KEY]] : ANSWER === 'claude' ? [[claude, 'own-token']] : order;
+const answerOrder = ANSWER === 'groq' ? [[counted(groq, 'groq'), process.env.GROQ_API_KEY]] : ANSWER === 'claude' ? [[counted(claude, 'claude'), 'own-token']] : order;
 const answerLlm = (prompt) => patient(() => ask(answerOrder, prompt, { json: true }));
 
 const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
@@ -151,11 +157,14 @@ for (const q of qs) {
   let v;
   try { v = await patient(async () => { if (PAID) { try { return await embedQuery(PAID, q.question); } catch (e) { /* paid key empty or busy: fall back to the free key */ } } return embedQuery(KEY, q.question); }); } catch (e) { failed(q, e); continue; }
   const calls = {};
-  // determinism check (owner, 2026-12-14): what reached the model and which model
-  // answered each call, sealed with the answers, never printed
-  const trace = { q: q.id, embed: createHash('sha256').update(v.map((x) => x.toFixed(6)).join(',')).digest('hex').slice(0, 16), vector: [], calls: [] };
+  // Kept on in every run (owner, 2026-12-14): what reached the model and which
+  // model answered each call, with prompt and reply fingerprints. Sealed with
+  // the answers, never printed.
+  const fp = (x) => createHash('sha256').update(String(x || '')).digest('hex').slice(0, 16);
+  const traceCall = (purpose, prompt, r) => trace.calls.push({ purpose, provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, prompt: fp(prompt), reply: fp(r.text) });
+  const trace = { q: q.id, embedModel: PINNED.embedding, embed: fp(v.map((x) => x.toFixed(6)).join(',')), vector: [], calls: [] };
   const deps = { index, papers, getPassages,
-    llm: async (prompt, purpose) => { calls[purpose || 'other'] = (calls[purpose || 'other'] || 0) + 1; const r = await answerLlm(prompt); trace.calls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, temperature: 0, prompt: createHash('sha256').update(prompt).digest('hex').slice(0, 16), reply: createHash('sha256').update(r.text || '').digest('hex').slice(0, 16) }); return r; },
+    llm: async (prompt, purpose) => { calls[purpose || 'other'] = (calls[purpose || 'other'] || 0) + 1; const r = await answerLlm(prompt); traceCall(purpose || 'other', prompt, r); return r; },
     vectorSearch: async (_, k) => { const rows = await vectorSearch(v, k, explained.questions < 100); trace.vector = rows.map((x) => [x.id, +Number(x.similarity).toFixed(6)]); return rows; } };
   let out;
   try { out = await answer(q.question, deps, { rerank: process.env.RERANK !== '0', minSimilarity: 0.45, corpusVersion, model: ANSWER, testQuestionId: q.id }); } catch (e) { failed(q, e); continue; }
@@ -167,12 +176,12 @@ for (const q of qs) {
     const p = out.passages?.find((x) => x.id === s.quote?.passageId);
     if (!p) continue;
     let yes = false;
-    try { const j = readJson((await llm(supportPrompt(s.text, p.text))).text); yes = String(j?.supports || '').toLowerCase() === 'yes'; } catch { judgeErrors += 1; /* counted as not supported, and reported */ }
+    try { const sp = supportPrompt(s.text, p.text); const jr = await llm(sp); traceCall('support', sp, jr); const j = readJson(jr.text); yes = String(j?.supports || '').toLowerCase() === 'yes'; } catch { judgeErrors += 1; /* counted as not supported, and reported */ }
     if (yes) supported += 1;
     // kept for the second reader (Claude); never printed to the public log
     appendFileSync(claimsPath, `${JSON.stringify({ q: q.id, sentence: s.text, type: s.type, entity: s.entity, sourceClass: p.sourceClass, effectiveDate: p.effectiveDate, quote: s.quote?.text || '', passage: p.text, gemini: yes })}\n`);
   }
-  appendFileSync(TRACE, `${JSON.stringify({ ...trace, keyword: out.found?.debug?.keyword || [], kept: (out.passages || []).map((p) => p.id), disposition: sentences.length ? 'answered' : 'abstained', refusal: out.refusal?.kind || null, sentences: sentences.length, answer: createHash('sha256').update(sentences.map((x) => x.text).join('|')).digest('hex').slice(0, 16), judged: supported })}\n`);
+  appendFileSync(TRACE, `${JSON.stringify({ ...trace, keyword: out.found?.debug?.keyword || [], kept: (out.passages || []).map((p) => p.id), disposition: sentences.length ? 'answered' : 'abstained', refusal: out.refusal?.kind || null, sentences: sentences.length, answer: fp(sentences.map((x) => x.text).join('|')), judged: supported })}\n`);
   const realRefs = (out.references || []).filter((r) => papers[r.paperId]).length;
   for (const row of out.refusals || []) appendFileSync(REFUSALS, `${JSON.stringify(row)}\n`);
   const honestyDrops = (out.dropped || []).filter((d) => d.why === 'honesty');
@@ -209,6 +218,9 @@ const refs = sum(ins, (r) => r.references);
 const sents = sum(ins, (r) => r.sentences);
 const score = {
   calls: tally,
+  // every call by provider:model:version, and the pinned names (gate condition 9)
+  models,
+  pinned: PINNED,
   library: lib.library,
   corpusVersion,
   testset: TESTSET,

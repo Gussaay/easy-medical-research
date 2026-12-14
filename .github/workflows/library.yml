@@ -469,14 +469,26 @@ jobs:
       - name: Install Claude Code (last in line for the honesty sets)
         if: contains(needs.build.outputs.steps, 'honesty')
         run: npm install -g --silent @anthropic-ai/claude-code
+      - name: Which model each name points to (names and versions only)
+        if: contains(needs.build.outputs.steps, 'honesty')
+        continue-on-error: true
+        env:
+          KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
+        run: |
+          # the old moving alias, the pinned name and the embedding model
+          for m in gemini-flash-lite-latest gemini-3.5-flash-lite gemini-embedding-001; do
+            curl -s -H "x-goog-api-key: $(printf %s "$KEY" | tr -d ' \n\r')" "https://generativelanguage.googleapis.com/v1beta/models/$m" | jq -c --arg m "$m" '{asked: $m, name, version, displayName}' || echo "$m: no answer"
+          done
       - name: Honesty sets A to F, one run on one library
         if: contains(needs.build.outputs.steps, 'honesty')
         continue-on-error: true
         env:
           OUT: out/library
-          # every key works in turn (owner's choice 2026-12-13): free Gemini,
-          # paid Gemini, Groq, then Claude; the score counts calls by provider
-          ANSWER_MODEL: all
+          # pinned model (owner, 2026-12-14): both Gemini keys call the one pinned
+          # model; Groq and Claude are other models, so a counting run no longer
+          # switches to them when Gemini is busy (it waits). Gate condition 9
+          # checks every call.
+          ANSWER_MODEL: gemini
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
           # the owner's new paid key (added 2026-12-14 as DRGUSSAAYGEMINKEY), else the older one
           GEMINI_PAID_KEY: ${{ needs.build.outputs.freeOnly != 'true' && (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY) || '' }}

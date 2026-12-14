@@ -15,7 +15,7 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
 import { retrieve, answer, labelled } from './core/agent.js';
-import { gemini, groq, ask, embedQuery } from './core/llm.js';
+import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
 
@@ -134,7 +134,8 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   if (task !== 'library-question') throw new HttpsError('unimplemented', 'drafts-later', { reason: 'drafts-later' });
 
   const lib = library();
-  const key = createHash('sha256').update(`${cacheText(question)}|${lib.version}|${tier}`).digest('hex');
+  // the pinned model is part of the cache key, so an answer from another model is never served as this one's
+  const key = createHash('sha256').update(`${cacheText(question)}|${lib.version}|${tier}|${PINNED.gemini}`).digest('hex');
   const cached = await db.doc(`agentCache/${key}`).get();
   if (cached.exists) {
     await logCounts(me.uid, { cached: 1 });
@@ -149,12 +150,21 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   const geminiKey = tier === 2 ? PAID_GEMINI.value() : FREE_GEMINI.value();
   const order = tier === 2 ? [[gemini, geminiKey], [groq, GROQ.value()]] : [[gemini, geminiKey], [groq, GROQ.value()]];
   const v = await embedQuery(geminiKey, question);
+  // Every model call is recorded (owner, 2026-12-14): purpose, provider, model,
+  // version that answered, temperature, and fingerprints of prompt and reply.
+  // No question or answer text, no user.
+  const fp = (x) => createHash('sha256').update(String(x || '')).digest('hex').slice(0, 16);
+  const modelCalls = [];
   const deps = {
     index: lib.index,
     papers: lib.papers,
     getPassages,
     vectorSearch: (_, k) => vectorSearch(v, k),
-    llm: (prompt) => ask(order, prompt, { json: true }),
+    llm: async (prompt, purpose) => {
+      const r = await ask(order, prompt, { json: true });
+      modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, prompt: fp(prompt), reply: fp(r.text) });
+      return r;
+    },
   };
   const out = await answer(question, deps, { rerank: cfg.rerank, minSimilarity: 0.45, corpusVersion: lib.version, model: 'gemini-flash-lite' });
   const result = {
@@ -168,6 +178,8 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     // fixed refusal text when the honesty rules leave nothing to show (honesty.js)
     refusal: out.refusal || null,
     newest: lib.newest,
+    // which model wrote this answer, for the audit trail
+    models: [...new Set(modelCalls.map((c) => `${c.provider}:${c.version}`))],
   };
   const spent = tier === 2 ? out.usage.filter((u) => u.provider === 'gemini').reduce((s, u) => s + costUsd('gemini-flash-lite', u.inTokens, u.outTokens), 0) : 0;
   await Promise.all([
@@ -175,6 +187,8 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     result.noEvidence ? null : db.doc(`agentCache/${key}`).set({ result, library: lib.version, tier, at: FieldValue.serverTimestamp() }),
     // refusal log: why claims or answers were refused; no question or answer text, no user
     ...(out.refusals || []).slice(0, 20).map((row) => db.collection('agentRefusals').add({ ...row, day })),
+    // per-call audit record, one document per answer
+    db.collection('agentCalls').add({ day, at: FieldValue.serverTimestamp(), library: lib.version, tier, pinned: PINNED, embedModel: PINNED.embedding, question: fp(question), calls: modelCalls }),
   ]);
   return result;
 });

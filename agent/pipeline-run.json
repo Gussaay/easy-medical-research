@@ -1,5 +1,5 @@
 {
-  "note": "Run 35 (determinism check, no change to answers): the four set E questions answered in run 32 and refused in run 34 (IN-AR-01, IN-AR-14, IN-AR-21, IN-AR-31), each run twice with the same settings on the run 34 library. Records, sealed: the passages retrieved and their order, and the model of every call.",
+  "note": "Run 35 (determinism check on the pinned model gemini-3.5-flash-lite, no other change to answers): the four set E questions answered in run 32 and refused in run 34 (IN-AR-01, IN-AR-14, IN-AR-21, IN-AR-31), each run twice with the same settings on the run 34 library. Records, sealed: the passages retrieved and their order, and the model, version, temperature and prompt and reply fingerprints of every call. Prints which model the old name gemini-flash-lite-latest points to.",
   "run": 35,
   "steps": [
     "register",
