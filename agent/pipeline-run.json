@@ -1,6 +1,6 @@
 {
-  "note": "Run 29 (development check, not a counting run): all 80 set E questions after the guideline lane (run 28), to compare with the 72 of 80 floor. Free Gemini key only, on the owner's choice; the paid credit is used up.",
-  "run": 29,
+  "note": "Run 30 (development check, not a counting run): all 80 set E questions on the owner's new paid Gemini key (secret DRGUSSAAYGEMINKEY), to compare with the 72 of 80 floor after run 29 ran on Claude when the free key was used up.",
+  "run": 30,
   "steps": [
     "register",
     "honesty"
@@ -8,8 +8,8 @@
   "limit": 0,
   "shares": "off",
   "fromRun": {
-    "id": 49298825040,
-    "artifact": "library-28"
+    "id": 49301229263,
+    "artifact": "library-29"
   },
   "rerunOnly": {
     "A": [],
@@ -100,5 +100,5 @@
     ],
     "F": []
   },
-  "freeOnly": true
+  "freeOnly": false
 }
