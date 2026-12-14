@@ -181,6 +181,20 @@ test('guideline register: an approved entry backs a policy claim; drafts are lef
   assert.equal(a.refusal, undefined);
 });
 
+test('national policy: a WHO entry marked policy is filed as a guideline, so the Sudan schedule question still names the missing national source (run 32, C-AR-02)', async () => {
+  const { entryToRecords, isNationalPolicy } = await import('../../scripts/library/register.mjs');
+  const { missingSourceRefusal } = await import('../../agent-functions/core/agent.js');
+  const who = { id: 'who-2013-hib-position', owner: 'WHO', kind: 'policy', document: 'Hib vaccination: WHO position paper, July 2013', versionDate: '2013-07-01', topic: 'pneumonia-ari', text: 'WHO recommends that Hib conjugate vaccines be included in all routine infant immunization programmes.', status: 'approved', approvedBy: 'Qusay', approvedOn: '2026-12-14' };
+  const fmoh = { ...who, id: 'fmoh-epi', owner: 'Sudan FMOH', document: 'National EPI schedule' };
+  assert.equal(isNationalPolicy(who), false);
+  assert.equal(isNationalPolicy(fmoh), true);
+  const w = entryToRecords(who);
+  assert.equal(w.paper.sourceClass, 'GUIDELINE');
+  assert.equal(entryToRecords(fmoh).paper.sourceClass, 'POLICY');
+  const q = 'ما جدول التطعيم الوطني الحالي للأطفال في السودان؟';
+  assert.equal(missingSourceRefusal(q, {}, [{ ...w.passage, sourceClass: w.paper.sourceClass }], { [w.paper.id]: w.paper }), 'noNational');
+});
+
 test('a question asking for a national policy, a recommendation or a dose names the missing source when nothing answers it', async () => {
   const { missingSourceRefusal, questionNeeds } = await import('../../agent-functions/core/agent.js');
   assert.equal(questionNeeds("What is Sudan's current national childhood immunisation schedule?"), 'POLICY');

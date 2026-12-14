@@ -15,16 +15,27 @@ const DIMS = 768;
 const PREFIX = 'REG-';
 const reg = JSON.parse(readFileSync(process.env.REGISTER || 'agent/guidelines/register.json', 'utf8'));
 
+/**
+ * POLICY means a national Ministry of Health policy (2026-12-14): an entry marked
+ * "policy" by an international body (WHO, UNICEF...) is filed as a guideline, so a
+ * question about Sudan's national policy still gets the "no national source" refusal.
+ */
+export function isNationalPolicy(e) {
+  return e.kind === 'policy' && /\b(ministry|fmoh|moh|national|government|sudan)\b/i.test(`${e.owner || ''} ${e.document || ''}`)
+    && !/^\s*(who|unicef|unfpa|unaids|gavi|msf|world health organi[sz]ation)\b/i.test(e.owner || '');
+}
+
 /** One approved entry -> { paper, passage }. Exported for the tests. */
 export function entryToRecords(e) {
+  const policy = isNationalPolicy(e);
   const id = `${PREFIX}${String(e.id).replace(/[^A-Za-z0-9._-]/g, '-')}`;
   const date = String(e.versionDate || '');
   const where = [e.document, date && `(${date.slice(0, 7)})`, e.location].filter(Boolean).join(' ');
   const paper = {
     id, title: e.document, journal: e.owner, year: Number(date.slice(0, 4)) || null, doi: null, url: e.link || null,
-    licence: 'programme-summary', translate: true, type: e.kind === 'policy' ? 'policy' : 'guideline', topic: e.topic || null,
+    licence: 'programme-summary', translate: true, type: policy ? 'policy' : 'guideline', topic: e.topic || null,
     register: true, owner: e.owner, location: e.location || '', approvedBy: e.approvedBy, approvedOn: e.approvedOn,
-    sourceClass: e.kind === 'policy' ? 'POLICY' : 'GUIDELINE', effectiveDate: date || null, dateSource: date ? 'version' : 'ingest',
+    sourceClass: policy ? 'POLICY' : 'GUIDELINE', effectiveDate: date || null, dateSource: date ? 'version' : 'ingest',
     inForceOverride: Boolean(e.inForce), superseded: Boolean(e.superseded), passages: 1,
   };
   const text = `${e.owner}, ${where}: ${String(e.text).trim()}`;
