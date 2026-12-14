@@ -39,6 +39,8 @@ test('a Gemini reply carries the pinned model, the version that answered and tem
     assert.equal(r.version, 'gemini-3.5-flash-lite');
     assert.equal(r.temperature, 0);
     assert.equal(urls[0].body.generationConfig.temperature, 0);
+    assert.equal(urls[0].body.generationConfig.seed, 20261214);
+    assert.equal(r.seed, 20261214);
   } finally { globalThis.fetch = realFetch; }
 });
 

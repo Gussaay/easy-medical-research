@@ -161,7 +161,7 @@ for (const q of qs) {
   // model answered each call, with prompt and reply fingerprints. Sealed with
   // the answers, never printed.
   const fp = (x) => createHash('sha256').update(String(x || '')).digest('hex').slice(0, 16);
-  const traceCall = (purpose, prompt, r) => trace.calls.push({ purpose, provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, prompt: fp(prompt), reply: fp(r.text) });
+  const traceCall = (purpose, prompt, r) => trace.calls.push({ purpose, provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null, thoughts: r.thoughts ?? null, prompt: fp(prompt), reply: fp(r.text) });
   const trace = { q: q.id, embedModel: PINNED.embedding, embed: fp(v.map((x) => x.toFixed(6)).join(',')), vector: [], calls: [] };
   const deps = { index, papers, getPassages,
     llm: async (prompt, purpose) => { calls[purpose || 'other'] = (calls[purpose || 'other'] || 0) + 1; const r = await answerLlm(prompt); traceCall(purpose || 'other', prompt, r); return r; },

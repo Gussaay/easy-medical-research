@@ -162,7 +162,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     vectorSearch: (_, k) => vectorSearch(v, k),
     llm: async (prompt, purpose) => {
       const r = await ask(order, prompt, { json: true });
-      modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, prompt: fp(prompt), reply: fp(r.text) });
+      modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null, prompt: fp(prompt), reply: fp(r.text) });
       return r;
     },
   };

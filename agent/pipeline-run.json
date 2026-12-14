@@ -1,6 +1,6 @@
 {
-  "note": "Run 36 (free fix 1 of 3, alone): kept passages in the code's order, not the model's. The four set E questions of run 35 plus a sample of 15 (the 3 gained between runs 32 and 34, and 12 spread across the set), each run three times with the same settings on the run 34 library, pinned model. Measures how many answers still change between passes.",
-  "run": 36,
+  "note": "Run 37 (free fix 2 of 3, alone): a fixed seed on every model call. The same 19 set E questions as run 36, each three times with the same settings on the run 34 library, pinned model. Also records the model's thinking tokens per call, to see whether fix 3 applies.",
+  "run": 37,
   "steps": [
     "register",
     "honesty"
