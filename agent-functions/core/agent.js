@@ -22,6 +22,12 @@ import { classifySource, effectiveDate, checkClaim, refusalFor, REFUSAL_TEXT, re
  *   papers                    -> { [paperId]: { title, journal, year, doi, url, licence } }
  * }
  */
+/** The passages the model chose, then the rest, each group in the order it came in. The model's ranking within its choice is ignored. */
+export function chosenFirst(list, order) {
+  const chosen = new Set(order);
+  return [...list.filter((_, i) => chosen.has(i)), ...list.filter((_, i) => !chosen.has(i))];
+}
+
 export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8, pool = 30, lane = 3 } = {}) {
   const t0 = Date.now();
   const hard = hardTerms(question);
@@ -51,7 +57,11 @@ export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8
       usage.push(r);
       const order = readRerank(r.text, top.length);
       facts = readQuestionFacts(r.text);
-      if (order.length) top = [...order.map((i) => top[i]), ...top.filter((_, i) => !order.includes(i))];
+      // The model chooses which passages are kept, not their order (owner,
+      // 2026-12-14): run 35 sent the same four passages to the answer step in a
+      // different order on a second pass. Chosen passages keep the code's own
+      // order (fused retrieval rank); the code's later steps may still move them.
+      if (order.length) top = chosenFirst(top, order);
     } catch { /* keep the fused order */ }
   }
   top = demote(top, facts, deps.papers || {}, deps.allowList);
