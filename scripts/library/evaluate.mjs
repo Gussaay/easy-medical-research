@@ -13,6 +13,7 @@ import { answer } from '../../agent-functions/core/agent.js';
 import { gemini, groq, ask, embedQuery, Busy, PINNED } from '../../agent-functions/core/llm.js';
 import { REFUSAL_TEXT } from '../../agent-functions/core/honesty.js';
 import { supportPrompt, readJson } from '../../agent-functions/core/prompts.js';
+import { quoteScore, QUOTE_MIN } from '../../agent-functions/core/checks.js';
 
 const OUT = process.env.OUT || 'out/library';
 const KEY = process.env.GEMINI_API_KEY;
@@ -186,6 +187,18 @@ for (const q of qs) {
   }
   appendFileSync(TRACE, `${JSON.stringify({ ...trace, keyword: out.found?.debug?.keyword || [], kept: (out.passages || []).map((p) => p.id), disposition: sentences.length ? 'answered' : 'abstained', refusal: out.refusal?.kind || null, sentences: sentences.length, answer: fp(sentences.map((x) => x.text).join('|')), judged: supported })}\n`);
   const realRefs = (out.references || []).filter((r) => papers[r.paperId]).length;
+  // Pipeline checks (owner, 2026-12-14): code, not the model, so they must hold
+  // in every run and under every seed. Retrieval fingerprint (embedding, vector
+  // and keyword lists); every shown quote re-checked against the passage it
+  // cites; every sentence cites a passage the agent was given.
+  const retrievalFp = fp(JSON.stringify([trace.embed, trace.vector, out.found?.debug?.keyword || []]));
+  const given = new Set((out.passages || []).map((p) => p.id));
+  let quotesOk = 0; let citedNotGiven = 0;
+  for (const s of sentences) {
+    const p = out.passages?.find((x) => x.id === s.quote?.passageId);
+    if (!p || !given.has(p.id)) { citedNotGiven += 1; continue; }
+    if (quoteScore(s.quote?.text || '', p.text) >= QUOTE_MIN) quotesOk += 1;
+  }
   for (const row of out.refusals || []) appendFileSync(REFUSALS, `${JSON.stringify(row)}\n`);
   const honestyDrops = (out.dropped || []).filter((d) => d.why === 'honesty');
   answers.push({
@@ -208,6 +221,7 @@ for (const q of qs) {
     disposition: (out.noEvidence || !sentences.length) ? 'abstained' : 'answered',
     refusalExact: out.refusal ? out.refusal.text === REFUSAL_TEXT[out.refusal.kind]?.[out.language === 'Arabic' ? 'ar' : 'en'] : null,
     routed: Boolean(out.routed), answerCalls: calls.answer || 0, judgeErrors,
+    seed: PINNED.seed, retrievalFp, quotesChecked: sentences.length, quotesOk, citedNotGiven,
     // 2026-12-14: the guideline lane and the kept place, logged for every question
     guidelineLane: out.found?.debug?.guidelineLane ?? 0, keptPlace: Boolean(out.found?.debug?.keptPlace), keptPlaceNeed: out.found?.debug?.keptPlaceNeed || null,
   });
@@ -224,6 +238,7 @@ const score = {
   // every call by provider:model:version, and the pinned names (gate condition 9)
   models,
   pinned: PINNED,
+  seed: PINNED.seed,
   seedAndThinking: seeded,
   library: lib.library,
   corpusVersion,

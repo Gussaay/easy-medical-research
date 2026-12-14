@@ -502,8 +502,15 @@ jobs:
             # a development rerun lists the failed questions in the run file ("rerunOnly"); an acceptance run has none
             IDS=$(jq -r --arg c "$code" '(.rerunOnly // {})[$c] // [] | join(",")' agent/pipeline-run.json)
             if jq -e 'has("rerunOnly")' agent/pipeline-run.json > /dev/null && [ -z "$IDS" ]; then echo "set $code: nothing to rerun"; continue; fi
-            IDS="$IDS" TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
-            jq -c '{set: .score.set, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
+            # three fixed seeds (owner, 2026-12-14): the gate counts the majority and shows the spread;
+            # "seeds" in the run file may lower this for a development run, never for a counting run
+            AGENT_SEED=20261214 IDS="$IDS" TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
+            jq -c '{set: .score.set, seed: .score.seed, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
+            SEEDS_RUN=$(jq -r '.seeds // 3' agent/pipeline-run.json)
+            for n in $(seq 2 "$SEEDS_RUN"); do
+              AGENT_SEED=$((20261213 + n)) IDS="$IDS" TESTSET="$file" RESULT="honesty-$code-s$n" node scripts/library/evaluate.mjs > /dev/null || echo "set $code seed $n stopped with an error"
+              jq -c '{set: .score.set, seed: .score.seed, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking}' "out/library/honesty-$code-s$n.json" || true
+            done
             # determinism check: the same questions again, same settings ("repeat" in the run file)
             for r in $(seq 2 "$(jq -r '.repeat // 1' agent/pipeline-run.json)"); do
               IDS="$IDS" TESTSET="$file" RESULT="honesty-$code-r$r" node scripts/library/evaluate.mjs > /dev/null || echo "set $code repeat $r stopped with an error"

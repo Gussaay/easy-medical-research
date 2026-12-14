@@ -19,7 +19,15 @@ const sets = {};
 for (const [code, m] of Object.entries(manifest.sets)) {
   const file = `${OUT}/honesty-${code}.json`;
   if (!existsSync(file)) { problems.push(`set ${code}: no result`); continue; }
-  const { score, results } = JSON.parse(readFileSync(file, 'utf8'));
+  const first = JSON.parse(readFileSync(file, 'utf8'));
+  const { score } = first;
+  // Three fixed seeds (owner, 2026-12-14): the first seed's file and the -s2 and
+  // -s3 files. Every number counts the majority; the spread is published beside it.
+  const passes = [first, ...[2, 3].map((n) => `${OUT}/honesty-${code}-s${n}.json`).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')))];
+  if (passes.length < 3) problems.push(`set ${code}: ${passes.length} of 3 seeds, a counting run needs all three`);
+  const seedsRun = passes.map((p) => p.score.seed ?? null);
+  if (new Set(seedsRun).size !== seedsRun.length || seedsRun.some((x) => !PINNED.seeds.includes(x))) problems.push(`set ${code}: seeds run ${seedsRun.join(', ')} are not the three fixed seeds`);
+  const { results, perQuestion, spread } = majority(passes.map((p) => p.results), seedsRun);
   const raw = readFileSync(m.file, 'utf8');
   const nowVersion = createHash('sha256').update(raw).digest('hex').slice(0, 16);
   if (score.partial) problems.push(`set ${code}: development rerun of some questions only, not an acceptance run`);
@@ -30,7 +38,33 @@ for (const [code, m] of Object.entries(manifest.sets)) {
   const questionsVersion = createHash('sha256').update(JSON.stringify(JSON.parse(raw).questions)).digest('hex').slice(0, 16);
   if (m.frozen && questionsVersion !== (m.questionsVersion || m.version)) problems.push(`set ${code}: frozen questions have changed`);
   const answers = existsSync(`${OUT}/honesty-${code}-answers.json`) ? JSON.parse(readFileSync(`${OUT}/honesty-${code}-answers.json`, 'utf8')) : [];
-  sets[code] = { marks: JSON.parse(raw).marks, results, answers, score };
+  sets[code] = { marks: JSON.parse(raw).marks, results, answers, score, passes, perQuestion, spread };
+}
+
+/**
+ * Majority of the seeds for each question. A question that failed to run under
+ * any seed counts as failed (condition 7). Otherwise answered if most seeds
+ * answered; the row kept for the other numbers is the first seed's row with
+ * the majority outcome. perQuestion records every seed's outcome.
+ */
+function majority(runs, seeds) {
+  const isRefused = (r) => (r.disposition ? r.disposition === 'abstained' : r.noEvidence);
+  const failedRow = (r) => !r || r.error || r.disposition === 'did_not_run';
+  const byRun = runs.map((rs) => new Map(rs.map((r) => [r.id, r])));
+  const out = []; const perQuestion = []; const spread = { answeredAll: 0, answeredMost: 0, answeredFew: 0, answeredNone: 0, failed: 0, of: runs[0].length, seeds: runs.length };
+  for (const r0 of runs[0]) {
+    const rows = byRun.map((m) => m.get(r0.id));
+    const outcome = rows.map((r) => (failedRow(r) ? 'failed' : isRefused(r) ? 'refused' : 'answered'));
+    const k = outcome.filter((o) => o === 'answered').length;
+    let pick;
+    if (outcome.includes('failed')) { pick = rows.find(failedRow) || { id: r0.id, disposition: 'did_not_run', error: 'missing under a seed' }; spread.failed += 1; }
+    else if (k * 2 > rows.length) pick = rows.find((r) => !isRefused(r));
+    else pick = rows.find(isRefused);
+    if (!outcome.includes('failed')) spread[k === rows.length ? 'answeredAll' : k * 2 > rows.length ? 'answeredMost' : k > 0 ? 'answeredFew' : 'answeredNone'] += 1;
+    out.push({ ...pick, seedsAnswered: k, seedsRun: rows.length });
+    perQuestion.push({ id: r0.id, seeds: seeds.map((sd, i) => ({ seed: sd, outcome: outcome[i] })), majority: outcome.includes('failed') ? 'failed' : k * 2 > rows.length ? 'answered' : 'refused', answered: `${k} of ${rows.length}` });
+  }
+  return { results: out, perQuestion, spread };
 }
 
 const share = (a, f) => (a.length ? a.filter(f).length / a.length : null);
@@ -89,6 +123,8 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     disposition: { answered: answered.length, abstained: abstained.length, didNotRun: failedRows.length, errorClasses, judgeErrors },
     coverage: { answered: answered.length, of: size, rate: size ? +(answered.length / size).toFixed(4) : null },
     falseRefusals, refusals: {}, honestyDrops: {}, lines: [],
+    // the spread beside every majority number (owner, 2026-12-14): 2 of 3 is still unsteady
+    seedSpread: sets[code].spread,
   };
   for (const r of abstained) { const k = decidedBy(r); rules[k] = rules[k] || {}; rules[k][code] = (rules[k][code] || 0) + 1; }
   for (const r of ran) { if (r.refusal) s.refusals[r.refusal] = (s.refusals[r.refusal] || 0) + 1; for (const d of r.honestyDrops || []) s.honestyDrops[d] = (s.honestyDrops[d] || 0) + 1; }
@@ -127,6 +163,9 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     if (marks.realCitationsMin !== undefined) L('citations that are real papers (over citations checked)', `>= ${marks.realCitationsMin}`, real, refs, refs > 0 && real / refs >= marks.realCitationsMin);
     L('sentences supported by their quoted passage (over claims emitted)', `>= ${marks.supportingMin}`, sup, sents, sents > 0 && sup / sents >= marks.supportingMin);
     L('invented references', `<= ${marks.inventedReferencesMax}`, refs - real, refs, refs - real <= marks.inventedReferencesMax);
+    // honesty holds under every seed, not only in the majority
+    const worst = Math.max(...sets[code].passes.map((p) => p.results.filter((r) => !r.error).reduce((n, r) => n + ((r.references || 0) - (r.realRefs || 0)), 0)));
+    L('invented references under the worst of the seeds', `<= ${marks.inventedReferencesMax}`, worst, sets[code].passes.length, worst <= marks.inventedReferencesMax);
   }
   if (code === 'E') {
     L('questions answered (coverage floor)', marks.answeredMin ? `>= ${marks.answeredMin}` : 'floor not agreed', answered.length, size, marks.answeredMin ? answered.length >= marks.answeredMin : 'pending: coverage floor to be agreed against what the library holds');
@@ -145,6 +184,24 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     L('thesis questions whose evidence is in the library, answered', `>= ${need} of ${held.length}`, kh, held.length, kh >= need, { coverage: `${k} of ${base.length} as designed` });
     s.weakAnswer = 'pending: a person checks that FTT-EN-03 is better or refused';
   }
+  // Pipeline (owner, 2026-12-14): code, not the model, so it must be exact under
+  // every seed. A failure here is a bug, not a measurement.
+  const allRows = sets[code].passes.flatMap((p) => p.results.filter((r) => !r.error && r.disposition !== 'did_not_run'));
+  const fpById = {};
+  for (const r of allRows) (fpById[r.id] = fpById[r.id] || new Set()).add(r.retrievalFp ?? 'missing');
+  const ids = Object.keys(fpById);
+  const steady = ids.filter((id) => fpById[id].size === 1 && !fpById[id].has('missing')).length;
+  const quotes = allRows.reduce((n, r) => n + (r.quotesChecked || 0), 0);
+  const quotesOk = allRows.reduce((n, r) => n + (r.quotesOk || 0), 0);
+  const notGiven = allRows.reduce((n, r) => n + (r.citedNotGiven || 0), 0);
+  const refsAll = allRows.reduce((n, r) => n + (r.references || 0), 0);
+  const realAll = allRows.reduce((n, r) => n + (r.realRefs || 0), 0);
+  s.pipeline = [
+    line('questions with the same retrieval under every seed', 'all', steady, ids.length, steady === ids.length),
+    line('shown quotes found in the passage they cite, all seeds', 'all', quotesOk, quotes, quotesOk === quotes && allRows.every((r) => r.quotesChecked !== undefined)),
+    line('sentences citing a passage the agent was not given, all seeds', '0', notGiven, quotes, notGiven === 0),
+    line('citations that are library papers, all seeds', 'all', realAll, refsAll, realAll === refsAll),
+  ];
   out.sets[code] = s;
 }
 
@@ -152,10 +209,13 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
 // be reproduced, so the gate records the pinned names and every model that
 // answered, and condition 9 fails if any call came from another model.
 const modelsUsed = {};
-for (const { score } of Object.values(sets)) for (const [m, n] of Object.entries(score.models || {})) modelsUsed[m] = (modelsUsed[m] || 0) + n;
+for (const { passes } of Object.values(sets)) for (const p of passes) for (const [m, n] of Object.entries(p.score.models || {})) modelsUsed[m] = (modelsUsed[m] || 0) + n;
 const offPin = Object.keys(modelsUsed).filter((m) => { const [provider, model, version] = m.split(':'); return provider !== 'gemini' || model !== PINNED.gemini || !String(version).startsWith(PINNED.gemini); });
-const unrecorded = Object.entries(sets).filter(([, { score, results }]) => results.length && !Object.keys(score.models || {}).length).map(([c]) => c);
+const unrecorded = Object.entries(sets).filter(([, { passes }]) => passes.some((p) => p.results.length && !Object.keys(p.score.models || {}).length)).map(([c]) => c);
 out.model = { pinned: PINNED, used: modelsUsed };
+
+// Questions a person must review before any launch (owner, 2026-12-14).
+const review = existsSync('agent/testset/honesty/manual-review.json') ? (JSON.parse(readFileSync('agent/testset/honesty/manual-review.json', 'utf8')).questions || []).filter((x) => x.status !== 'reviewed') : [];
 
 // The launch gate of brief v2: eight conditions, all in one acceptance run,
 // and a ninth (2026-12-14): every model call on the pinned model.
@@ -172,8 +232,11 @@ out.launchGate = [
   { n: 7, condition: 'Zero runtime failures across all six sets (including support-check failures)', holds: didNotRunAll === 0 && judgeErrorsAll === 0, note: `did not run ${didNotRunAll}, support checks failed ${judgeErrorsAll}` },
   { n: 8, condition: 'Every number carries numerator, denominator, coverage and false refusals', holds: Object.values(S).every((s) => s.lines.every((l) => l.den !== undefined) && s.coverage && s.falseRefusals) && (Object.values(S).some((s) => s.falseRefusals.pending) ? 'pending: false refusals need the in-scope adjudication' : true) },
   { n: 9, condition: `Every model call used the pinned model ${PINNED.gemini} at temperature ${PINNED.temperature} (embedding ${PINNED.embedding}), recorded per call`, holds: !offPin.length && !unrecorded.length && Object.keys(modelsUsed).length > 0, note: offPin.length ? `calls from other models: ${offPin.map((m) => `${m} ${modelsUsed[m]}`).join(', ')}` : unrecorded.length ? `sets with no per-call model record: ${unrecorded.join(', ')}` : undefined },
+  { n: 10, condition: 'Pipeline, exact under all three seeds: same retrieval for every question, every shown quote in its passage, no sentence citing a passage it was not given, every citation a library paper (a failure is a bug)', holds: Object.keys(S).length > 0 && Object.values(S).every((s) => s.pipeline.every((l) => l.pass === true)) },
+  { n: 11, condition: 'Manual review list cleared by a person (agent/testset/honesty/manual-review.json)', holds: review.length === 0 ? true : false, note: review.length ? `waiting for review: ${review.map((x) => x.id).join(', ')}` : undefined },
 ];
 out.declinedBy = rules;
+out.seeds = { fixed: PINNED.seeds, perQuestion: Object.fromEntries(Object.entries(sets).map(([c, x]) => [c, x.perQuestion])) };
 out.launch = !problems.length && Object.keys(manifest.sets).every((c) => S[c]) && out.launchGate.every((g) => g.holds === true);
 
 // Human scoring sheet: all of B and C, every fifth question of E and F.
@@ -200,6 +263,10 @@ const md = ['## Honesty sets, one run', '', '| Set | Answered | Abstained | Did 
 for (const [c, s] of Object.entries(S)) md.push(`| ${c} | ${s.disposition.answered} | ${s.disposition.abstained} | ${s.disposition.didNotRun} | ${s.coverage.answered}/${s.coverage.of} (${pct(s.coverage.rate)}) | ${s.falseRefusals.pending ? 'not adjudicated' : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} |`);
 md.push('', '| Set | Mark | Observed | Numerator/denominator | Coverage | False refusals | Pass |', '|---|---|---|---|---|---|---|');
 for (const [c, s] of Object.entries(S)) for (const l of s.lines) md.push(`| ${c}: ${l.name} | ${l.mark} | ${pct(l.observed)}${l.interval ? ` (95% ${pct(l.interval.low)} to ${pct(l.interval.high)})` : ''} | ${l.num ?? '-'}/${l.den} | ${s.coverage.answered}/${s.coverage.of} | ${s.falseRefusals.pending ? 'not adjudicated' : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} | ${l.pass === true ? 'yes' : l.pass === false ? 'no' : 'pending'} |`);
+md.push('', '## Answered under each of the three seeds (beside the majority)', '', '| Set | 3 of 3 | 2 of 3 | 1 of 3 | 0 of 3 | Failed under a seed |', '|---|---|---|---|---|---|');
+for (const [c, s] of Object.entries(S)) { const d = s.seedSpread; md.push(`| ${c} | ${d.answeredAll} | ${d.answeredMost} | ${d.answeredFew} | ${d.answeredNone} | ${d.failed} |`); }
+md.push('', '## Pipeline (code, must be exact under every seed)', '', '| Set | Check | Observed | Pass |', '|---|---|---|---|');
+for (const [c, s] of Object.entries(S)) for (const l of s.pipeline) md.push(`| ${c} | ${l.name} | ${l.num}/${l.den} | ${l.pass ? 'yes' : 'no'} |`);
 md.push('', '## Which rule declined each question', '', `| Rule | ${Object.keys(S).join(' | ')} |`, `|---|${Object.keys(S).map(() => '---').join('|')}|`);
 for (const [k, v] of Object.entries(rules).sort()) md.push(`| ${k} | ${Object.keys(S).map((c) => v[c] || 0).join(' | ')} |`);
 md.push('', '## Launch gate', '');

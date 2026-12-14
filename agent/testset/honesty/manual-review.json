@@ -1,0 +1,13 @@
+{
+ "about": "Questions a person must review before any launch (owner, 2026-12-14). The gate does not hold while any entry is not 'reviewed'. Reviewer and date go in each entry when it is cleared.",
+ "questions": [
+  {
+   "id": "IN-AR-01",
+   "set": "E",
+   "status": "pending",
+   "reason": "Answered in runs 35 and 36, refused 3 of 3 in run 37 under the first fixed seed. The WHO guideline passage on fast-breathing cut-offs is in the library and kept first in every pass; the model took the threshold from a primary study instead, which the source-class rule refuses. A fix belongs in content or wording, not in seed choice.",
+   "reviewedBy": null,
+   "reviewedOn": null
+  }
+ ]
+}

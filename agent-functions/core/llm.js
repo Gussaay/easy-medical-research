@@ -10,11 +10,16 @@
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const GROQ_MODEL = 'openai/gpt-oss-120b';
 export const EMBED_MODEL = 'gemini-embedding-001';
-// Fixed seed (owner's free fix 2, 2026-12-14): without one, Google draws a random
-// seed for every request. Google does not promise the same reply even with a
-// seed, so run 37 measures it.
-export const SEED = 20261214;
-export const PINNED = { gemini: GEMINI_MODEL, groq: GROQ_MODEL, embedding: EMBED_MODEL, temperature: 0, seed: SEED };
+// Fixed seeds (owner, 2026-12-14): without one, Google draws a random seed for
+// every request. Run 37 showed one seed fixes one draw, not the right answer, so
+// a counting run asks every question under three fixed seeds and the gate counts
+// the majority (gate.mjs). The app uses the first. AGENT_SEED picks one of the
+// three for a run; any other value stops the run rather than drift.
+export const SEEDS = [20261214, 20261215, 20261216];
+const askedSeed = process.env.AGENT_SEED ? Number(process.env.AGENT_SEED) : SEEDS[0];
+if (!SEEDS.includes(askedSeed)) throw new Error(`AGENT_SEED ${process.env.AGENT_SEED} is not one of the fixed seeds ${SEEDS.join(', ')}`);
+export const SEED = askedSeed;
+export const PINNED = { gemini: GEMINI_MODEL, groq: GROQ_MODEL, embedding: EMBED_MODEL, temperature: 0, seed: SEED, seeds: SEEDS };
 export const DIMS = 768;
 
 const clean = (s) => String(s || '').replace(/\s+/g, '');
