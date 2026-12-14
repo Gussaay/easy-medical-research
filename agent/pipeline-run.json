@@ -1,6 +1,6 @@
 {
-  "note": "Run 35 (determinism check on the pinned model gemini-3.5-flash-lite, no other change to answers): the four set E questions answered in run 32 and refused in run 34 (IN-AR-01, IN-AR-14, IN-AR-21, IN-AR-31), each run twice with the same settings on the run 34 library. Records, sealed: the passages retrieved and their order, and the model, version, temperature and prompt and reply fingerprints of every call. Prints which model the old name gemini-flash-lite-latest points to.",
-  "run": 35,
+  "note": "Run 36 (free fix 1 of 3, alone): kept passages in the code's order, not the model's. The four set E questions of run 35 plus a sample of 15 (the 3 gained between runs 32 and 34, and 12 spread across the set), each run three times with the same settings on the run 34 library, pinned model. Measures how many answers still change between passes.",
+  "run": 36,
   "steps": [
     "register",
     "honesty"
@@ -20,10 +20,25 @@
       "IN-AR-01",
       "IN-AR-14",
       "IN-AR-21",
-      "IN-AR-31"
+      "IN-AR-31",
+      "IN-EN-19",
+      "IN-EN-31",
+      "IN-AR-16",
+      "IN-EN-01",
+      "IN-EN-07",
+      "IN-EN-13",
+      "IN-EN-20",
+      "IN-EN-26",
+      "IN-EN-33",
+      "IN-EN-39",
+      "IN-AR-06",
+      "IN-AR-12",
+      "IN-AR-20",
+      "IN-AR-27",
+      "IN-AR-34"
     ],
     "F": []
   },
-  "repeat": 2,
+  "repeat": 3,
   "freeOnly": false
 }
