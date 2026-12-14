@@ -1,5 +1,5 @@
 {
-  "note": "Run 25 (development test, not a counting run): open guideline articles count as guidelines when the index tag and the title both say so, and 8 more such articles are added from one open search. Reruns all of set E (80) and set A (118) at temperature 0.",
+  "note": "Run 25 (development test, not a counting run): open guideline articles count as guidelines when the index tag and the title both say so, and 8 more such articles are added from one open search. Reruns all of set E (80) and set A (118) at temperature 0. Uses the free Gemini key only, because the paid key's prepaid credit ran out (owner's choice 2026-12-14); Groq and Claude stay behind it.",
   "run": 25,
   "steps": [
     "add",
@@ -222,5 +222,6 @@
       "IN-AR-40"
     ],
     "F": []
-  }
+  },
+  "freeOnly": true
 }

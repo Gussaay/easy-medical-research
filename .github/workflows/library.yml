@@ -32,6 +32,7 @@ jobs:
       fromArtifact: ${{ steps.run.outputs.fromArtifact }}
       partsRun: ${{ steps.run.outputs.partsRun }}
       partsNumber: ${{ steps.run.outputs.partsNumber }}
+      freeOnly: ${{ steps.run.outputs.freeOnly }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,6 +48,7 @@ jobs:
           echo "fromArtifact=$(jq -r '.fromRun.artifact // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "partsRun=$(jq -r '.partsFrom.id // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
           echo "partsNumber=$(jq -r '.partsFrom.number // empty' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
+          echo "freeOnly=$(jq -r '.freeOnly // false' agent/pipeline-run.json)" >> "$GITHUB_OUTPUT"
       - name: Agent tests
         run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js src/lib/honesty.test.js
       - name: Which Gemini keys are set (names only, never values)
@@ -111,6 +113,7 @@ jobs:
     timeout-minutes: 360
     outputs:
       steps: ${{ needs.plan.outputs.steps }}
+      freeOnly: ${{ needs.plan.outputs.freeOnly }}
       complete: ${{ steps.embed.outputs.complete || 'true' }}
     steps:
       - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
@@ -159,8 +162,9 @@ jobs:
         if: contains(needs.plan.outputs.steps, 'embed')
         env:
           OUT: out/library
-          # the owner's paid key when it is set (added 2026-12-13), else the free key
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}
+          # the owner's paid key when it is set (added 2026-12-13), else the free key;
+          # "freeOnly" in the run file (owner's choice 2026-12-14) uses the free key only
+          GEMINI_API_KEY: ${{ needs.plan.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: EMBED_MINUTES=$(( 335 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
       - name: Report
         if: always()
@@ -454,7 +458,7 @@ jobs:
         if: contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY) }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/register.mjs
       - uses: actions/upload-artifact@v4
@@ -473,7 +477,7 @@ jobs:
           # paid Gemini, Groq, then Claude; the score counts calls by provider
           ANSWER_MODEL: all
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
-          GEMINI_PAID_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_PAID_KEY: ${{ needs.build.outputs.freeOnly != 'true' && secrets.LIBRARY_GEMINI_KEY || '' }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
