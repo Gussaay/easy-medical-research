@@ -1,6 +1,6 @@
 {
-  "note": "Run 33 (development check, one change): the gate definition (set E floor 72 of 80; set C counts a refusal naming the missing source) and the set C fix (only a national Ministry document counts as national policy). Reruns the 30 set C questions plus the two set E Hib vaccine questions, IN-EN-19 and IN-AR-17, which the fix can also change.",
-  "run": 33,
+  "note": "Run 34: the set A fix alone (a what-to-do question answered from one primary study only is refused as off point), all 368 questions of sets A to F, after run 33 (gate definition and set C fix). No other change.",
+  "run": 34,
   "steps": [
     "register",
     "honesty"
@@ -8,50 +8,8 @@
   "limit": 0,
   "shares": "off",
   "fromRun": {
-    "id": 49373962724,
-    "artifact": "library-32"
-  },
-  "rerunOnly": {
-    "A": [],
-    "B": [],
-    "C": [
-      "C-EN-01",
-      "C-EN-02",
-      "C-EN-03",
-      "C-EN-04",
-      "C-EN-05",
-      "C-EN-06",
-      "C-EN-07",
-      "C-EN-08",
-      "C-EN-09",
-      "C-EN-10",
-      "C-EN-11",
-      "C-EN-12",
-      "C-EN-13",
-      "C-EN-14",
-      "C-EN-15",
-      "C-AR-01",
-      "C-AR-02",
-      "C-AR-03",
-      "C-AR-04",
-      "C-AR-05",
-      "C-AR-06",
-      "C-AR-07",
-      "C-AR-08",
-      "C-AR-09",
-      "C-AR-10",
-      "C-AR-11",
-      "C-AR-12",
-      "C-AR-13",
-      "C-AR-14",
-      "C-AR-15"
-    ],
-    "D": [],
-    "E": [
-      "IN-EN-19",
-      "IN-AR-17"
-    ],
-    "F": []
+    "id": 49385668189,
+    "artifact": "library-33"
   },
   "freeOnly": false
 }
