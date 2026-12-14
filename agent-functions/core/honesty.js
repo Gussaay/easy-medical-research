@@ -43,12 +43,20 @@ const lower = (s) => String(s || '').toLowerCase();
  * allowList: [{ publisher } | { series } | { id } | { doi }, kind?: 'policy' ]
  * Fail closed: anything not resolved is OTHER, never GUIDELINE.
  */
+const GUIDELINE_TITLE = /\bguidelines?\b|intersociety consensus|expert consensus|consensus (statement|on|for|report|recommendations)|\brecommendations?\b|position (paper|statement)/;
+
 export function classifySource(doc, allowList = []) {
   const hit = allowList.find((a) => (a.publisher && a.publisher === doc.publisher) || (a.series && a.series === doc.series)
     || (a.id && a.id === doc.id) || (a.doi && lower(a.doi) === lower(doc.doi)));
   if (hit) return (hit.kind || doc.kind) === 'policy' ? 'POLICY' : 'GUIDELINE';
   const pub = (doc.pubTypes || []).map(lower).join(' | ');
   const title = lower(doc.title);
+  // Open guideline articles (2026-12-14, the owner's choice to load guidelines in
+  // bulk from open sources): a journal article that the index tags as a guideline
+  // or consensus statement AND whose own title says it gives recommendations.
+  // Both are needed, because the index also tags study papers this way.
+  if (/practice guideline|(^| \| )guideline|consensus statement|consensus development conference/.test(pub)
+    && GUIDELINE_TITLE.test(title)) return 'GUIDELINE';
   const study = `${lower(doc.studyType)} | ${pub}`;
   if (/systematic review|meta-analys/.test(study) || /systematic review|meta-analys/.test(title)) return 'SYSTEMATIC_REVIEW';
   // protocols, narrative and scoping reviews, editorials, letters: no findings of their own

@@ -1,6 +1,68 @@
 {
-  "note": "Papers added one by one because a test question needs them and a thesis cites them (brief v2, fix 3, option A). Each must still pass the library's licence and full-text rules.",
-  "papers": [
-    { "pmcid": "PMC10511328", "doi": "10.1038/s41586-023-06501-x", "topic": "nutrition-growth", "for": "FTT-EN-08", "why": "Mortality with multiple growth deficits in the first two years; cited by the thesis (ref 26); CC BY 4.0." }
-  ]
+ "note": "Papers added one by one because a test question needs them and a thesis cites them (brief v2, fix 3, option A). Each must still pass the library's licence and full-text rules. Run 25 adds open guideline and consensus articles found by one Europe PMC search (index tag guideline or consensus statement, title on the three topics, child population, commercial licence, full text); each must still pass the licence and full-text rules.",
+ "papers": [
+  {
+   "pmcid": "PMC10511328",
+   "doi": "10.1038/s41586-023-06501-x",
+   "topic": "nutrition-growth",
+   "for": "FTT-EN-08",
+   "why": "Mortality with multiple growth deficits in the first two years; cited by the thesis (ref 26); CC BY 4.0."
+  },
+  {
+   "pmcid": "PMC11634942",
+   "doi": "10.1007/s12519-024-00848-5",
+   "topic": "pneumonia-ari",
+   "for": "guideline-test",
+   "why": "Expert consensus for pertussis in children (2024); found by the open guideline search."
+  },
+  {
+   "pmcid": "PMC10828005",
+   "doi": "10.1007/s12519-023-00777-9",
+   "topic": "pneumonia-ari",
+   "for": "guideline-test",
+   "why": "Expert consensus on RSV infections in children (2024); found by the open guideline search."
+  },
+  {
+   "pmcid": "PMC11422262",
+   "doi": "10.1007/s12519-024-00831-0",
+   "topic": "pneumonia-ari",
+   "for": "guideline-test",
+   "why": "Expert consensus on macrolide-resistant Mycoplasma pneumonia in children (2024); found by the open guideline search."
+  },
+  {
+   "pmcid": "PMC8543868",
+   "doi": "10.1186/s13052-021-01150-0",
+   "topic": "pneumonia-ari",
+   "for": "guideline-test",
+   "why": "Prevention of recurrent respiratory infections: inter-society consensus (2021); found by the open guideline search."
+  },
+  {
+   "pmcid": "PMC7697535",
+   "doi": "10.3390/diagnostics10110935",
+   "topic": "pneumonia-ari",
+   "for": "guideline-test",
+   "why": "Consensus on lung ultrasound in pneumonia and bronchiolitis in children (2020); found by the open guideline search."
+  },
+  {
+   "pmcid": "PMC11527939",
+   "doi": "10.1007/s00431-024-05811-0",
+   "topic": "imnci",
+   "for": "guideline-test",
+   "why": "Swiss national guideline: neonates at risk of early onset sepsis (2024); found by the open guideline search."
+  },
+  {
+   "pmcid": "PMC9354266",
+   "doi": "10.1186/s13052-022-01275-w",
+   "topic": "nutrition-growth",
+   "for": "guideline-test",
+   "why": "Complementary feeding in preterm infants: Italian position paper (2022); found by the open guideline search."
+  },
+  {
+   "pmcid": "PMC8778394",
+   "doi": "10.3390/nu14020257",
+   "topic": "nutrition-growth",
+   "for": "guideline-test",
+   "why": "Recommendations on complementary feeding to prevent NCDs (2022); found by the open guideline search."
+  }
+ ]
 }

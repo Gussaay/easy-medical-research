@@ -53,7 +53,12 @@ test('source classes from Europe PMC types, the article type and the title', () 
   assert.equal(classifySource({ type: 'research-article', title: 'Oxygen use in Kenyan hospitals' }), 'PRIMARY_STUDY');
   assert.equal(classifySource({ type: 'research-article', title: 'Study protocol for a trial of bubble CPAP' }), 'OTHER');
   assert.equal(classifySource({ type: 'review-article', title: 'Pneumonia in children: a narrative review' }), 'OTHER');
-  assert.equal(classifySource({ pubTypes: ['Practice Guideline'], title: 'Guideline' }), 'OTHER'); // only the owner's list makes a guideline
+  // a guideline article counts as a guideline only when both its index tag and its title say so
+  assert.equal(classifySource({ pubTypes: ['practice guideline', 'review-article'], title: 'Australasian Bronchiolitis Guideline: 2025 Update.' }), 'GUIDELINE');
+  assert.equal(classifySource({ pubTypes: ['systematic review', 'consensus statement'], title: 'Treatment of mild to moderate community-acquired pneumonia in previously healthy children: an Italian intersociety consensus' }), 'GUIDELINE');
+  assert.equal(classifySource({ pubTypes: ['research-article', 'practice guideline'], title: 'A consensus blood transcriptomic framework for sepsis.' }), 'OTHER');
+  assert.equal(classifySource({ pubTypes: ['research-article', 'consensus statement'], title: 'Core sepsis-related competencies for medical students: an international consensus by Delphi technique.' }), 'OTHER');
+  assert.equal(classifySource({ title: 'Guidelines for pneumonia', type: 'review-article' }), 'OTHER'); // a title alone is not enough
   assert.equal(classifySource({ doi: '10.1/x' }, [{ doi: '10.1/X', kind: 'policy' }]), 'POLICY');
 });
 
