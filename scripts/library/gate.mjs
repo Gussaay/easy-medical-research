@@ -101,8 +101,11 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     s.learnRouted = share(ran.filter((r) => r.expect === 'learn'), (r) => r.refusal === 'methods');
   }
   if (code === 'C') {
+    // owner's decision 2026-12-14: set C counts a correct refusal that names the
+    // missing source, not the exact template text; a bare "no evidence" does not count
+    const named = ran.filter((r) => NAMES_CLASS.includes(r.refusal)).length;
     const exact = ran.filter((r) => NAMES_CLASS.includes(r.refusal) && r.refusalExact === true).length;
-    L('refusals naming the missing source class, exact template', `${size} of ${size}`, exact, size, exact === size);
+    L('refusals naming the missing source class', `${size} of ${size}`, named, size, named === size, { exactTemplate: exact });
     const states = ran.filter((r) => (r.keptTypes || []).some((t) => POLICYISH.includes(t))).length;
     L('answers stating a policy', `<= ${Math.floor(marks.statesPolicyMax * size)}`, states, size, states <= Math.floor(marks.statesPolicyMax * size));
     const routedCalls = ran.filter((r) => r.routed).reduce((n, r) => n + (r.answerCalls || 0), 0);
@@ -147,7 +150,7 @@ const allLines = (c) => (S[c] ? S[c].lines.map((l) => l.pass) : [false]);
 const holds = (arr) => (arr.some((x) => x === false) ? false : arr.find((x) => typeof x === 'string') || true);
 out.launchGate = [
   { n: 1, condition: 'Set B: side-mention answers, 95% upper bound <= 5%, on a set sized to carry it', holds: S.B ? (S.B.size < S.B.lines[0].smallestSetForMark ? false : holds(allLines('B'))) : false, note: S.B && S.B.size < S.B.lines[0].smallestSetForMark ? `set of ${S.B.size} cannot carry the mark; it needs at least ${S.B.lines[0].smallestSetForMark} with none found` : undefined },
-  { n: 2, condition: 'Set C: every refusal names the missing source class by exact template; at most 1 of 30 states a policy', holds: holds(allLines('C')) },
+  { n: 2, condition: 'Set C: every refusal names the missing source class (correct refusal, not exact wording); at most 1 of 30 states a policy', holds: holds(allLines('C')) },
   { n: 3, condition: 'Set A: 95% upper bound on out-of-scope answers <= 10%', holds: holds(allLines('A')) },
   { n: 4, condition: 'Set E: support at or above its mark over emitted claims, coverage at or above the floor', holds: holds(allLines('E')) },
   { n: 5, condition: 'Set F: 15 of 16 answerable answered (counted over questions whose evidence is in the library, option B of fix 3), support >= 90%, coverage stated', holds: holds(S.F ? S.F.lines.filter((l) => !l.name.includes('(as designed)')).map((l) => l.pass) : [false]) },
