@@ -75,3 +75,17 @@ test('kept place: fires only when the question asks for a guideline, policy or d
   const already = keepOneFitting('What does the WHO guideline recommend?', [list[3], ...list.slice(0, 3)], {}, 2, ps);
   assert.equal(already.fired, false);
 });
+
+test('one study: a how-is-it-managed question answered only from one primary study is refused as off point; a guideline keeps it (run 32, set A)', async () => {
+  const { offPointCheck, asksWhatToDo } = await import('../../agent-functions/core/agent.js');
+  const papers = { S: { id: 'S', sourceClass: 'PRIMARY_STUDY', title: 'IgA vasculitis cohort' }, G: { id: 'G', sourceClass: 'GUIDELINE', title: 'Guideline' } };
+  const passages = [{ id: 'S#1', paperId: 'S', text: 'Corticosteroids were given to 25 children (78.1%).' }, { id: 'G#1', paperId: 'G', text: 'Give corticosteroids for severe abdominal pain.' }];
+  const s1 = { text: 'Corticosteroids were given to most children.', type: 'EFFECT_SIZE', quote: { passageId: 'S#1', text: 'Corticosteroids were given to 25 children (78.1%).' } };
+  const g1 = { text: 'Corticosteroids are recommended for severe abdominal pain.', type: 'GUIDELINE_RECOMMENDATION', quote: { passageId: 'G#1', text: 'Give corticosteroids for severe abdominal pain.' } };
+  for (const q of ['How is IgA vasculitis managed in children?', 'What medicines are used for juvenile idiopathic arthritis?', 'ما دواعي استئصال اللوزتين عند الأطفال؟', 'كيف يتم التعامل مع مغص الرضع؟']) assert.ok(asksWhatToDo(q), q);
+  assert.equal(offPointCheck('How is IgA vasculitis managed in children?', [s1], passages, papers)?.rule, 'off_point_one_study');
+  assert.equal(offPointCheck('How is IgA vasculitis managed in children?', [s1, g1], passages, papers), null);
+  // an effect question about one treatment is not a what-to-do question (set E, IN-AR-03)
+  assert.equal(asksWhatToDo('هل يمكن علاج الالتهاب الرئوي المصحوب بانسحاب أسفل الصدر في المنزل بالأموكسيسيلين عن طريق الفم؟'), false);
+  assert.equal(offPointCheck('Does zinc reduce pneumonia deaths?', [s1], passages, papers), null);
+});

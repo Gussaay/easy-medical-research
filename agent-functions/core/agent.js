@@ -229,9 +229,18 @@ export function namedStudy(question) {
  * quoted passage that says what is done, becomes the matching refusal; so does
  * a question about a named study answered from a different paper.
  */
-export function offPointCheck(question, sentences, passages) {
+/** A question that asks what to do in general: how X is managed, the indications, which medicines. */
+export function asksWhatToDo(question) {
+  const q = String(question || '');
+  return asksManagement(q)
+    || /\b(indications? for|what (medicines|drugs|treatments?) (are|is)|which (medicines|drugs))\b/i.test(q)
+    || /(ما دواعي|ما الأدوية|ما الادوية|كيف يتم التعامل|كيف نتعامل)/.test(q);
+}
+
+export function offPointCheck(question, sentences, passages, papers, allowList) {
   if (!sentences?.length) return null;
   const pass = (s) => passages.find((p) => p.id === s.quote?.passageId) || {};
+  const classOf = (p) => p.sourceClass || (papers?.[p.paperId] ? sourceOf(papers[p.paperId], allowList).sourceClass : null);
   const named = namedStudy(question);
   if (named) {
     const fits = (p) => Math.abs(Number(p.year) - named.year) <= 1
@@ -243,6 +252,15 @@ export function offPointCheck(question, sentences, passages) {
   // does X reduce, improve, cause Y? Background sentences cannot say (run 21: kangaroo care)
   if (asksEffect(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return { kind: 'offPoint', rule: 'off_point_effect_without_finding' };
   if (asksManagement(question) && !sentences.some((s) => ACTION.test(s.quote?.text || s.quote || pass(s).text || ''))) return { kind: 'offPoint', rule: 'off_point_no_action_quote' };
+  // a general what-to-do question (how is X managed, indications, which medicines)
+  // answered only from one primary study reports that study's practice, not the
+  // management (run 32, set A: 7 of 8 counted answers). A guideline or a review
+  // in the answer keeps it.
+  if (asksWhatToDo(question)) {
+    const ps = sentences.map(pass);
+    const ids = new Set(ps.map((p) => p.paperId));
+    if (ids.size === 1 && !ids.has(undefined) && ps.every((p) => classOf(p) === 'PRIMARY_STUDY')) return { kind: 'offPoint', rule: 'off_point_one_study' };
+  }
   return null;
 }
 
@@ -331,7 +349,7 @@ export async function answer(question, deps, opts = {}) {
     } catch { /* keep the first answer, already checked */ }
   }
   const refusals = honestyDrops.map((d) => log({ kind: 'claim', reason: d.reason, claimType: d.claimType, requiredClass: d.required?.join('|'), matchedClass: d.matched, missingClass: d.reason === 'class_mismatch' ? d.required?.join('|') : null, entity: d.entity, source: d.paperId }));
-  let offCheck = checked.noEvidence ? null : offPointCheck(question, checked.sentences, passages);
+  let offCheck = checked.noEvidence ? null : offPointCheck(question, checked.sentences, passages, deps.papers, deps.allowList);
   if (!offCheck && !checked.noEvidence && checked.sentences.length && deps.llm && opts.onPointCheck !== false) {
     const verdict = await onPointCheck(question, checked.sentences, passages, deps.llm);
     usage.push(...verdict.usage);
