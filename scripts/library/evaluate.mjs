@@ -25,7 +25,10 @@ const PAID = process.env.GEMINI_PAID_KEY && process.env.GEMINI_PAID_KEY !== KEY 
 const tally = {};
 // Which model answered, per call (owner, 2026-12-14): gate condition 9 reads it.
 const models = {};
-const counted = (fn, name) => async (key, prompt, opts) => { const r = await fn(key, prompt, opts); tally[name] = (tally[name] || 0) + 1; const m = `${r.provider}:${r.model}:${r.version || r.model}`; models[m] = (models[m] || 0) + 1; return r; };
+// Seed and thinking on every call (owner, run 37): how many calls carried the
+// fixed seed, and how many spent tokens thinking.
+const seeded = { calls: 0, withSeed: 0, thinking: 0, thoughtTokens: 0 };
+const counted = (fn, name) => async (key, prompt, opts) => { const r = await fn(key, prompt, opts); tally[name] = (tally[name] || 0) + 1; const m = `${r.provider}:${r.model}:${r.version || r.model}`; models[m] = (models[m] || 0) + 1; seeded.calls += 1; if (r.seed != null) seeded.withSeed += 1; if (r.thoughts > 0) { seeded.thinking += 1; seeded.thoughtTokens += r.thoughts; } return r; };
 // Order set by the programme manager on 2026-12-13: paid Gemini, free Gemini, Groq, then Claude last.
 // Pinned model (owner, 2026-12-14): both Gemini keys call the same pinned model.
 // Groq is a different model, so it joins only when ANSWER_MODEL asks for it;
@@ -221,6 +224,7 @@ const score = {
   // every call by provider:model:version, and the pinned names (gate condition 9)
   models,
   pinned: PINNED,
+  seedAndThinking: seeded,
   library: lib.library,
   corpusVersion,
   testset: TESTSET,

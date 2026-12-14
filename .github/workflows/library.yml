@@ -503,11 +503,11 @@ jobs:
             IDS=$(jq -r --arg c "$code" '(.rerunOnly // {})[$c] // [] | join(",")' agent/pipeline-run.json)
             if jq -e 'has("rerunOnly")' agent/pipeline-run.json > /dev/null && [ -z "$IDS" ]; then echo "set $code: nothing to rerun"; continue; fi
             IDS="$IDS" TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
-            jq -c '{set: .score.set, questions: .score.questions, errors: .score.errors, calls: .score.calls, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
+            jq -c '{set: .score.set, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
             # determinism check: the same questions again, same settings ("repeat" in the run file)
             for r in $(seq 2 "$(jq -r '.repeat // 1' agent/pipeline-run.json)"); do
               IDS="$IDS" TESTSET="$file" RESULT="honesty-$code-r$r" node scripts/library/evaluate.mjs > /dev/null || echo "set $code repeat $r stopped with an error"
-              jq -c --arg r "$r" '{set: .score.set, repeat: $r, questions: .score.questions, errors: .score.errors, calls: .score.calls}' "out/library/honesty-$code-r$r.json" || true
+              jq -c --arg r "$r" '{set: .score.set, repeat: $r, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking}' "out/library/honesty-$code-r$r.json" || true
             done
           done
       - name: Launch gate (all marks from this run)
