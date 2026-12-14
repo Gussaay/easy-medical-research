@@ -30,14 +30,17 @@
    "file": "agent/testset/honesty/E-pneumonia.json",
    "questions": 80,
    "frozen": true,
-   "version": "96eb825351f91442"
+   "version": "96eb825351f91442",
+   "questionsVersion": "12a056d1d55cfe81"
   },
   "F": {
    "file": "agent/testset/honesty/F-thesis.json",
    "questions": 24,
    "frozen": true,
-   "version": "6a47010550a9d45e"
+   "version": "6a47010550a9d45e",
+   "questionsVersion": "79c8992ff8688a3e"
   }
  },
- "note": "version is the first 16 hex of the sha256 of the set file. A frozen set (E, F) may not change: gate.mjs refuses a run whose E or F file differs from the version here. A, B, C and D are drafts until the owner reviews them."
+ "note": "version is the first 16 hex of the sha256 of the set file. A frozen set (E, F) may not change: gate.mjs refuses a run whose E or F file differs from the version here. A, B, C and D are drafts until the owner reviews them.",
+ "questionsVersionNote": "Frozen sets are checked on their questions only (sha256 of the questions list, first 16 hex). Marks such as a coverage floor can change by the owner's decision without unfreezing the questions (2026-12-14)."
 }

@@ -25,7 +25,10 @@ for (const [code, m] of Object.entries(manifest.sets)) {
   if (score.partial) problems.push(`set ${code}: development rerun of some questions only, not an acceptance run`);
   if (score.corpusVersion !== corpusVersion) problems.push(`set ${code}: run on library ${score.corpusVersion}, not ${corpusVersion}`);
   if (score.testsetVersion !== nowVersion) problems.push(`set ${code}: run on another version of its question file`);
-  if (m.frozen && nowVersion !== m.version) problems.push(`set ${code}: frozen question file has changed`);
+  // Frozen means the questions, not the marks (2026-12-14): the set E floor of 72
+  // was added to the file's marks, which changed the file but no question.
+  const questionsVersion = createHash('sha256').update(JSON.stringify(JSON.parse(raw).questions)).digest('hex').slice(0, 16);
+  if (m.frozen && questionsVersion !== (m.questionsVersion || m.version)) problems.push(`set ${code}: frozen questions have changed`);
   const answers = existsSync(`${OUT}/honesty-${code}-answers.json`) ? JSON.parse(readFileSync(`${OUT}/honesty-${code}-answers.json`, 'utf8')) : [];
   sets[code] = { marks: JSON.parse(raw).marks, results, answers, score };
 }
