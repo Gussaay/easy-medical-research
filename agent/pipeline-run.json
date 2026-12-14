@@ -1,6 +1,6 @@
 {
-  "note": "Run 31 (development check): IN-AR-24 only, the one set E question that did not run in run 30 (network error), on the owner's new paid Gemini key.",
-  "run": 31,
+  "note": "Run 32, the counting run: every question of sets A to F (368) once, after the guideline lane (run 28) and with the 15 test register entries (run 27), on the owner's new paid Gemini key. No development reruns. The launch decision is made on this table.",
+  "run": 32,
   "steps": [
     "register",
     "honesty"
@@ -8,18 +8,8 @@
   "limit": 0,
   "shares": "off",
   "fromRun": {
-    "id": 49369136164,
-    "artifact": "library-30"
-  },
-  "rerunOnly": {
-    "A": [],
-    "B": [],
-    "C": [],
-    "D": [],
-    "E": [
-      "IN-AR-24"
-    ],
-    "F": []
+    "id": 49371891225,
+    "artifact": "library-31"
   },
   "freeOnly": false
 }
