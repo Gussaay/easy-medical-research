@@ -1,16 +1,10 @@
 {
-  "note": "Run 39 (owner, 2026-12-15): the counting run under the new gate shape. All 368 questions of sets A to F, once under each of the three fixed seeds, pinned model, on the run 34 library. The gate counts the majority, shows the 3/3, 2/3, 1/3, 0/3 spread, and checks the pipeline under every seed.",
-  "run": 39,
-  "steps": [
-    "register",
-    "honesty"
-  ],
+  "note": "Run 40 (proposed, waits for Dr Qusay's yes): measure the search floor on Arabic and English questions, in and out of scope, on the run 34 library. Counts only; no answers are written.",
+  "run": 40,
+  "steps": ["floor"],
   "limit": 0,
   "shares": "off",
-  "fromRun": {
-    "id": 49386973012,
-    "artifact": "library-34"
-  },
-  "seeds": 3,
-  "freeOnly": false
+  "fromRun": { "id": 49386973012, "artifact": "library-34" },
+  "seeds": 1,
+  "freeOnly": true
 }
