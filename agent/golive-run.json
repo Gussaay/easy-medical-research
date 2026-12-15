@@ -1,0 +1,5 @@
+{
+  "note": "Search-only release (owner, 2026-12-15): the library functions with library-34; the app's free and paid AI stay off, and the app writes no answers.",
+  "fromRun": { "id": 49386973012, "artifact": "library-34" },
+  "freeOn": false
+}
