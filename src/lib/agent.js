@@ -11,7 +11,8 @@ import { answerPrompt, readJson } from '../../agent-functions/core/prompts.js';
 import { checkAnswer } from '../../agent-functions/core/checks.js';
 import { isArabic } from '../../agent-functions/core/query.js';
 import { patientData, CONSENT_VERSION } from '../../agent-functions/core/tiers.js';
-import { LIBRARY_ANSWERS_ON, groupBySource } from './librarysearch.js';
+import { LIBRARY_ANSWERS_ON, groupBySource, libraryFirst } from './librarysearch.js';
+import { lookupIdentifier } from './sources.js';
 
 export { CONSENT_VERSION, patientData };
 export const LIBRARY_LABEL = { en: 'Child health library (v1)', ar: 'مكتبة صحة الطفل (الإصدار 1)' };
@@ -43,6 +44,25 @@ export async function searchLibrary(question) {
   const pd = patientData(question);
   if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
   return groupBySource(await call('agentSearch', { question }));
+}
+
+/**
+ * Library sources for one sentence, each with its full record from Crossref
+ * (authors, journal, volume) so it can be cited, and the passage that matched.
+ * Gives [] when the library has nothing close enough or cannot be reached.
+ */
+export async function librarySourcesForClaim(sentence, web = []) {
+  let result = null;
+  try { result = await searchLibrary(sentence); } catch { return libraryFirst(null, web); }
+  const { library, web: rest } = libraryFirst(result, web);
+  const papers = [];
+  for (const s of library) {
+    try {
+      const rec = await lookupIdentifier(s.doi);
+      papers.push({ ...rec, fromLibrary: true, sourceClass: s.sourceClass, libraryQuote: s.passages[0]?.text || '' });
+    } catch { /* a paper Crossref cannot give is left out */ }
+  }
+  return { library: papers, web: rest };
 }
 
 /** Ask the library. tier 0 needs the person's own key on this device. */

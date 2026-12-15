@@ -15,6 +15,7 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
 import { retrieve, answer, labelled } from './core/agent.js';
+import { FLOOR_START, fitFilter } from './core/fit.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
@@ -120,9 +121,16 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
   const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages, vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
   // Register entries (programme summaries) are not shown until Ghassan has
   // audited them and the owner has approved them for people to read (2026-12-15).
-  const shown = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
-  await logCounts(me.uid, { searches: 1 });
-  return { library: lib.version, passages: labelled(shown, lib.papers), missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])) };
+  const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
+  // Only passages close to the question, about the same condition and age group (owner, 2026-12-15).
+  const { shown, hidden } = fitFilter(question, open, lib.papers, FLOOR_START);
+  await logCounts(me.uid, { searches: 1, ...(shown.length ? {} : { searchesEmpty: 1 }) });
+  return {
+    library: lib.version, floor: FLOOR_START, hidden,
+    bestSim: Math.max(0, ...shown.map((p) => (typeof p.similarity === 'number' ? p.similarity : 0))),
+    passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
+    missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])),
+  };
 });
 
 // Tier 1 and 2 ----------------------------------------------------------------

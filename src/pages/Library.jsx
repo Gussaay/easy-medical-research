@@ -13,8 +13,12 @@ import { mapZoteroItems, newPapersOnly, zoteroCollections, zoteroItems, zoteroWh
 import { bibtex } from '../lib/citations.js';
 import { STYLES } from '../lib/citations.js';
 import { JournalClubSection } from '../components/round2b.jsx';
+import { CITE_FLAG_TEXT, citeCheck } from '../lib/refs.js';
+import { useArabic } from '../lib/lang.js';
 
 export default function Library() {
+  const libArabic = useArabic();
+  const LIBL = (en, ar) => (libArabic ? ar : en);
   const navigate = useNavigate();
   const [library, setLibrary] = useStore('library', []);
   const [projects, setProjects] = useStore('projects', []);
@@ -209,6 +213,12 @@ export default function Library() {
                   </span>
                   {(paper.tags || []).length > 0 && (
                     <span className="mt-0.5 block truncate text-[11px] font-semibold text-brand-700">{paper.tags.map((t) => `#${t}`).join(' ')}</span>
+                  )}
+                  {citeCheck(paper).flags.length > 0 && (
+                    <span className="mt-0.5 block text-[11px] font-semibold text-amber-800">
+                      {citeCheck(paper).flags.map((f) => LIBL(...CITE_FLAG_TEXT[f])).join(' ')}
+                      {!citeCheck(paper).ok && LIBL(' Not suggested for citing until it matches.', ' لا يُقترح للاستشهاد حتى يطابق.')}
+                    </span>
                   )}
                 </button>
               </li>

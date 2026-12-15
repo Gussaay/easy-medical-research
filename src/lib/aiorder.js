@@ -1,35 +1,39 @@
 // Which AI to use, in what order. Plain functions with no imports, so tests run them.
 //
-// Four providers:
-//   shared  the app's own AI (Groq and Gemini on the app's keys), for everyone
-//           signed in, up to a daily allowance; nothing to set up
+// Five providers (owner, 2026-12-15: the app's free keys by default for
+// everyone, own keys still allowed, the paid key and Claude for managers):
+//   shared  the app's own AI on its free Gemini and Groq keys, for everyone
+//           signed in, up to a daily allowance; nothing to set up; first by default
 //   gemini  the researcher's own Gemini key, called from their device
 //   groq    the researcher's own Groq key, called from their device
-//   claude  Claude on the owner's key; only the app's owner (super user) sees it
+//   paid    the app's paid Gemini key; managers (super user and admin) only, off until they switch it on
+//   claude  Claude on the owner's key; managers only, off until they switch it on
 //
 // The order is saved in settings.aiProvider as text, such as
 // "claude,shared,gemini,-groq": first is tried first, and the next one takes
 // over when it is busy or fails. A "-" in front means switched off. Keeping it
 // in the old aiProvider field means it syncs with the keys as before.
 
-export const PROVIDERS = ['shared', 'gemini', 'groq', 'claude'];
+export const PROVIDERS = ['shared', 'gemini', 'groq', 'paid', 'claude'];
 
 export const PROVIDER_NAMES = {
   shared: { en: 'App AI (free)', ar: 'ذكاء التطبيق (مجاني)' },
   gemini: { en: 'My Gemini key', ar: 'مفتاح Gemini الخاص بي' },
   groq: { en: 'My Groq key', ar: 'مفتاح Groq الخاص بي' },
-  claude: { en: 'Claude (owner only)', ar: 'Claude (للمالك فقط)' },
+  paid: { en: 'App paid AI (managers)', ar: 'ذكاء التطبيق المدفوع (للمديرين)' },
+  claude: { en: 'Claude (managers)', ar: 'Claude (للمديرين)' },
 };
 
-// Your own keys first, so they spare the shared allowance; then the app's AI.
-const DEFAULT = ['gemini', 'groq', 'shared', 'claude'];
+// The app's free AI first; own keys after it; the paid key and Claude are
+// listed for managers but stay off until they switch them on.
+const DEFAULT = [{ id: 'shared', on: true }, { id: 'gemini', on: true }, { id: 'groq', on: true }, { id: 'paid', on: false }, { id: 'claude', on: false }];
 
 /** The saved order as a list of { id, on }, every provider once. */
 export function parseOrder(saved) {
   const text = String(saved || '').trim();
   let items;
-  if (!text || text === 'auto' || text === 'gemini') items = DEFAULT.map((id) => ({ id, on: true }));
-  else if (text === 'groq') items = ['groq', 'gemini', 'shared', 'claude'].map((id) => ({ id, on: true }));
+  if (!text || text === 'auto' || text === 'gemini') items = DEFAULT.map((i) => ({ ...i }));
+  else if (text === 'groq') items = ['groq', 'gemini', 'shared', 'paid', 'claude'].map((id) => ({ id, on: DEFAULT.find((d) => d.id === id).on }));
   else {
     const seen = new Set();
     items = [];
@@ -40,7 +44,7 @@ export function parseOrder(saved) {
       seen.add(id);
       items.push({ id, on: !off });
     }
-    for (const id of DEFAULT) if (!seen.has(id)) items.push({ id, on: true });
+    for (const d of DEFAULT) if (!seen.has(d.id)) items.push({ ...d });
   }
   return items;
 }
@@ -59,11 +63,12 @@ export function moveProvider(items, id, step) {
 }
 
 /** Why a provider cannot be used right now, or '' when it can. */
-export function unavailable(id, { geminiKey, groqKey, signedIn, owner, sharedOff } = {}) {
+export function unavailable(id, { geminiKey, groqKey, signedIn, owner, manager, sharedOff } = {}) {
+  const mgr = Boolean(manager ?? owner);
   if (id === 'gemini') return geminiKey ? '' : 'needs-key';
   if (id === 'groq') return groqKey ? '' : 'needs-key';
   if (id === 'shared') return !signedIn ? 'sign-in' : sharedOff ? 'off' : '';
-  if (id === 'claude') return owner && signedIn ? '' : 'owner-only';
+  if (id === 'paid' || id === 'claude') return mgr && signedIn ? '' : 'managers-only';
   return 'unknown';
 }
 
@@ -74,3 +79,6 @@ export function usableOrder(saved, state) {
 
 /** Providers that read a long document in one go (Groq's free tier cannot). */
 export const readsWhole = (id) => id !== 'groq';
+
+/** Managers: the super user and admins, not blocked. */
+export const isManagerAccount = (account) => ['super_user', 'admin'].includes(account?.role) && account?.status !== 'blocked';

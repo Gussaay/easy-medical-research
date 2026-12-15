@@ -5,6 +5,15 @@
 // passages the library found, each under its paper, with the kind of source.
 export const LIBRARY_ANSWERS_ON = false;
 
+// How close a passage must be to the question before it is shown (cosine
+// similarity). 0.74 is a starting point, not a fixed number (owner,
+// 2026-12-15): it is to be measured on Arabic and English questions, in and
+// out of the library's scope, so that fitting papers are not lost while wrong
+// ones are kept out. The server applies the same floor, and also hides
+// passages about another condition or another age group
+// (agent-functions/core/fit.js); this is the app's own guard on top.
+export const LIBRARY_MATCH_FLOOR = 0.74;
+
 /**
  * Group what agentSearch returned by paper, in the order the papers first
  * appear in the results (no new ranking). Each paper keeps its passages.
@@ -18,6 +27,8 @@ export function groupBySource(found = {}) {
     if (!p || !p.paperId || !String(p.text || '').trim()) continue;
     // register entries wait for Ghassan's audit and the owner's approval (2026-12-15)
     if (papers[p.paperId]?.register || String(p.paperId).startsWith('REG-')) continue;
+    // a passage the server measured below the floor is not shown
+    if (typeof p.similarity === 'number' && p.similarity < LIBRARY_MATCH_FLOOR) continue;
     if (!at.has(p.paperId)) {
       const paper = papers[p.paperId] || {};
       at.set(p.paperId, out.length);
@@ -38,7 +49,12 @@ export function groupBySource(found = {}) {
     const g = out[at.get(p.paperId)];
     if (!g.passages.some((x) => x.id === p.id)) g.passages.push({ id: p.id, section: p.section || '', text: String(p.text).trim() });
   }
-  return { library: found.library || '', missing: found.missing || '', sources: out, noEvidence: out.length === 0 };
+  const bestSim = Number(found.bestSim) || 0;
+  // A server that checks each passage (it says its floor) has already hidden what does not fit.
+  const strong = out.length > 0 && (found.floor != null || bestSim >= LIBRARY_MATCH_FLOOR);
+  // below the floor nothing is shown: "no suitable results" (owner's review, 2026-12-15)
+  const hidden = found.hidden && typeof found.hidden === 'object' ? { floor: Number(found.hidden.floor) || 0, condition: Number(found.hidden.condition) || 0, age: Number(found.hidden.age) || 0 } : null;
+  return { library: found.library || '', missing: found.missing || '', sources: strong ? out : [], noEvidence: !strong, bestSim, strong, hidden };
 }
 
 /** Plain text for the Copy button: each paper, its link, and its passages. */
@@ -48,4 +64,18 @@ export function sourcesText(result) {
     const head = `${i + 1}. ${s.title}. ${[s.journal, s.year].filter(Boolean).join(', ')}${link ? `. ${link}` : ''}`;
     return [head, ...s.passages.map((p) => `   "${p.text}"`)].join('\n');
   }).join('\n\n');
+}
+
+/**
+ * Library first, then the web (owner, 2026-12-15): when a sentence needs a
+ * source, papers from the library come first, each with the passage that
+ * matched; web papers follow, without those the library already gave.
+ * Only a library result that clears the match floor is offered, and only
+ * papers with a DOI, since a citation needs the paper's full record.
+ */
+export function libraryFirst(result, web = [], max = 3) {
+  const library = result?.strong ? result.sources.filter((s) => s.doi).slice(0, max) : [];
+  const doiOf = (p) => String(p?.doi || '').toLowerCase().replace(/^https?:\/\/doi\.org\//, '');
+  const taken = new Set(library.map(doiOf));
+  return { library, web: (web || []).filter((p) => !doiOf(p) || !taken.has(doiOf(p))) };
 }

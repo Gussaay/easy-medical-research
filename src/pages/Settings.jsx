@@ -216,7 +216,8 @@ function AccountCard({ L }) {
 }
 
 // Which AI to use, in what order: the app's own AI (nothing to set up), the
-// researcher's own Gemini and Groq keys, and Claude for the owner only.
+// researcher's own Gemini and Groq keys, and, for managers only, the app's
+// paid Gemini key and Claude (owner, 2026-12-15), both off until switched on.
 function AiKeys({ L }) {
   const [settings, setSettings] = useStore('settings', {});
   const [account] = useStore('account', null);
@@ -230,9 +231,10 @@ function AiKeys({ L }) {
   useEffect(() => { if (account?.uid) refreshAiQuota(); }, [account?.uid]);
 
   const state = aiState(settings, account);
-  const items = parseOrder(settings.aiProvider).filter((i) => i.id !== 'claude' || state.owner);
+  const managersOnly = (id) => id === 'claude' || id === 'paid';
+  const items = parseOrder(settings.aiProvider).filter((i) => !managersOnly(i.id) || state.manager);
   const saveOrder = (list) => {
-    // Claude stays in the saved order for the owner's other devices even when hidden here.
+    // The managers' choices stay in the saved order even when hidden here.
     const hidden = parseOrder(settings.aiProvider).filter((i) => !list.some((x) => x.id === i.id));
     setSettings({ ...getStore('settings', {}), aiProvider: serializeOrder([...list, ...hidden]) });
   };
@@ -242,7 +244,7 @@ function AiKeys({ L }) {
     ? L('Saved in your account, so it works on any device you sign in on.', 'محفوظ في حسابك، فيعمل على أي جهاز تسجّل الدخول منه.')
     : L('Saved on this device. Sign in to have it on every device.', 'محفوظ على هذا الجهاز. سجّل الدخول ليكون معك على كل جهاز.');
 
-  const NAMES = { shared: 'App AI', gemini: 'Gemini', groq: 'Groq', claude: 'Claude' };
+  const NAMES = { shared: 'App AI', gemini: 'Gemini', groq: 'Groq', paid: L('Paid app AI', 'ذكاء التطبيق المدفوع'), claude: 'Claude' };
   const tryOne = async (which) => {
     setBusy(which); setTest('');
     try {
@@ -287,11 +289,13 @@ function AiKeys({ L }) {
     if (r === 'needs-key') return L('Add your key below', 'أضف مفتاحك أدناه');
     if (r === 'sign-in') return L('Sign in to use it', 'سجّل الدخول لاستخدامه');
     if (r === 'off') return L('Switched off for now', 'متوقف حاليًا');
+    if (r === 'managers-only') return L('For managers only', 'للمديرين فقط');
     if (id === 'shared' && quota?.day === new Date().toDateString() && !quota.unlimited && quota.limit != null) {
       return L(`${quota.left} of ${quota.limit} left today`, `بقي ${quota.left} من ${quota.limit} اليوم`);
     }
     if (id === 'shared') return L('Free, nothing to set up', 'مجاني، لا يحتاج إعدادًا');
-    if (id === 'claude') return L('On your Anthropic key', 'على مفتاح Anthropic الخاص بك');
+    if (id === 'claude') return L('On the app’s Claude key, for managers', 'على مفتاح Claude الخاص بالتطبيق، للمديرين');
+    if (id === 'paid') return L('On the app’s paid Gemini key, for managers', 'على مفتاح Gemini المدفوع الخاص بالتطبيق، للمديرين');
     return L('Your key is saved', 'مفتاحك محفوظ');
   };
 
@@ -345,7 +349,7 @@ function AiKeys({ L }) {
               </label>
               <button type="button" className="btn-soft !min-h-[36px] !px-2" disabled={i === 0} onClick={() => saveOrder(moveProvider(items, item.id, -1))} aria-label={L(`Move ${name} up`, `انقل ${name} للأعلى`)}><ArrowUp size={16} aria-hidden="true" /></button>
               <button type="button" className="btn-soft !min-h-[36px] !px-2" disabled={i === items.length - 1} onClick={() => saveOrder(moveProvider(items, item.id, 1))} aria-label={L(`Move ${name} down`, `انقل ${name} للأسفل`)}><ArrowDown size={16} aria-hidden="true" /></button>
-              {(item.id === 'shared' || item.id === 'claude') && !blocked && (
+              {(item.id === 'shared' || managersOnly(item.id)) && item.on && !blocked && (
                 <button type="button" className="btn-soft !min-h-[36px] !px-2.5 text-[13px]" disabled={Boolean(busy)} onClick={() => tryOne(item.id)}>
                   {busy === item.id ? '…' : L('Test', 'اختبر')}
                 </button>

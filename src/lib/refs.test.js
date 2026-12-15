@@ -43,3 +43,16 @@ test('a reference split over lines is replaced as one tracked change', () => {
   assert.doesNotMatch(out, /undernutrition\. Lancet\. 2012/);
   assert.match(out, /2\. Other A\./);
 });
+
+test('imported references: a short title is a flag, a missing match keeps it out of suggestions', async () => {
+  const { titleLooksBroken, citeCheck } = await import('./refs.js');
+  assert.equal(titleLooksBroken('Am'), true);
+  assert.equal(titleLooksBroken('2012. pp'), true);
+  assert.equal(titleLooksBroken('Revised WHO classification and treatment of pneumonia in children'), false);
+  assert.deepEqual(citeCheck({ id: 'ref:p:1', title: 'Am', refState: 'unchecked' }), { ok: false, flags: ['short-title', 'not-matched'] });
+  // matched to its source record: suggested, even with a one-word title, which stays flagged
+  assert.deepEqual(citeCheck({ id: 'ref:p:2', title: 'Pneumonia', refState: 'verified' }), { ok: true, flags: ['short-title'] });
+  assert.deepEqual(citeCheck({ id: 'ref:p:3', title: 'Zinc for diarrhoea in children', refState: 'partially-verified' }), { ok: false, flags: ['partly-matched'] });
+  // saved from a database search, with its record
+  assert.equal(citeCheck({ id: 'pmid:1', title: 'Zinc for diarrhoea in children' }).ok, true);
+});

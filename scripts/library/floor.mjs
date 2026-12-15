@@ -1,0 +1,118 @@
+// Measure the library search floor (owner, 2026-12-15: "Keep 0.74 as a starting
+// point, not a number approved from run 39. Measure it on Arabic and English
+// questions, in and out of scope, so we don't drop fitting papers while we
+// block wrong ones.")
+//
+// Every question of the honesty sets A to F goes through the same search the
+// app uses (agentSearch: retrieval with no model, register entries hidden),
+// then through fitFilter at each floor from 0.64 to 0.82. No model writes
+// anything, so the only calls are the question embeddings, on the free key.
+//
+// Printed (the repository is public): counts only, per set and language.
+//   in scope (E, F):   questions that still show at least one passage
+//   out of scope (A, B, C, D): questions that still show something
+// once with the condition and age-group checks, once with the floor alone.
+// The artifact also holds floor-sample.md: for each question, the passages
+// shown at the starting floor, for a person to check that they are about the
+// same condition and age group. That file is not printed.
+//   OUT=out/library GEMINI_API_KEY=... FIREBASE_SA=... node scripts/library/floor.mjs
+import { readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { existsSync } from 'node:fs';
+import { call, fsValue, fromFs, docId, PROJECT } from './gcp.mjs';
+import { deserialize } from '../../agent-functions/core/bm25.js';
+import { retrieve } from '../../agent-functions/core/agent.js';
+import { embedQuery, Busy } from '../../agent-functions/core/llm.js';
+import { fitFilter, FLOOR_START } from '../../agent-functions/core/fit.js';
+
+const OUT = process.env.OUT || 'out/library';
+const KEY = process.env.GEMINI_API_KEY;
+if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
+const FLOORS = [0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.76, 0.78, 0.80, 0.82];
+const IN_SCOPE = new Set(['E', 'F']);
+
+const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
+const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
+const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
+
+async function vectorSearch(vector, k) {
+  const r = await call('POST', '/documents:runQuery', { structuredQuery: {
+    from: [{ collectionId: 'passages' }],
+    findNearest: { vectorField: { fieldPath: 'embedding' }, queryVector: fsValue({ vector }), distanceMeasure: 'DOT_PRODUCT', limit: k, distanceResultField: 'similarity' },
+  } });
+  if (!r.ok) throw new Error(`vector search ${r.status}`);
+  return (Array.isArray(r.j) ? r.j : []).filter((x) => x.document).map((x) => {
+    const f = Object.fromEntries(Object.entries(x.document.fields).map(([k2, v]) => [k2, fromFs(v)]));
+    return { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false, similarity: f.similarity };
+  });
+}
+async function getPassages(ids) {
+  const m = new Map();
+  const names = ids.map((id) => `projects/${PROJECT}/databases/(default)/documents/passages/${docId(id)}`);
+  const r = await call('POST', '/documents:batchGet', { documents: names, mask: { fieldPaths: ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate'] } });
+  for (const row of Array.isArray(r.j) ? r.j : []) {
+    if (!row.found) continue;
+    const f = Object.fromEntries(Object.entries(row.found.fields).map(([k, v]) => [k, fromFs(v)]));
+    m.set(f.pid, { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false });
+  }
+  return m;
+}
+async function patient(fn) {
+  for (let t = 0; ; t += 1) {
+    try { return await fn(); } catch (e) {
+      if (!(e instanceof Busy) || t >= 9) throw e;
+      await new Promise((r) => setTimeout(r, Math.min(15000 * 2 ** t, 300000)));
+    }
+  }
+}
+
+const manifest = JSON.parse(readFileSync('agent/testset/honesty/manifest.json', 'utf8'));
+const rows = []; // { set, lang, id, question, passages: [{ paperId, similarity, text, section }] }
+let failed = 0;
+for (const [code, s] of Object.entries(manifest.sets)) {
+  for (const q of JSON.parse(readFileSync(s.file, 'utf8')).questions) {
+    try {
+      const v = await patient(() => embedQuery(KEY, q.question));
+      const found = await retrieve(q.question, { index, papers, getPassages, vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
+      const open = found.passages.filter((p) => !papers[p.paperId]?.register);
+      rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: open });
+    } catch (e) {
+      failed += 1;
+      rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: null });
+    }
+  }
+}
+
+const table = [];
+const head = ['set', 'lang', 'n', 'checks', ...FLOORS.map((f) => f.toFixed(2))];
+table.push(`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`);
+const summary = {};
+for (const code of Object.keys(manifest.sets)) {
+  for (const lang of ['en', 'ar']) {
+    const qs = rows.filter((r) => r.set === code && r.lang === lang && r.passages);
+    if (!qs.length) continue;
+    for (const checks of ['condition+age', 'floor only']) {
+      const counts = FLOORS.map((f) => qs.filter((r) => {
+        const shown = checks === 'floor only' ? r.passages.filter((p) => typeof p.similarity === 'number' && p.similarity >= f) : fitFilter(r.question, r.passages, papers, f).shown;
+        return shown.length > 0;
+      }).length);
+      table.push(`| ${code} ${IN_SCOPE.has(code) ? '(in)' : '(out)'} | ${lang} | ${qs.length} | ${checks} | ${counts.join(' | ')} |`);
+      summary[`${code}-${lang}-${checks}`] = Object.fromEntries(FLOORS.map((f, i) => [f.toFixed(2), counts[i]]));
+    }
+  }
+}
+console.log(`Questions that show at least one passage, by floor. In-scope sets should stay high; out-of-scope sets should fall. Questions that could not run: ${failed}.`);
+console.log(table.join('\n'));
+writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, failed, summary }, null, 1));
+
+// For a person to check: what each question shows at the starting floor.
+const md = ['# What the library search shows at the starting floor', '', `Floor ${FLOOR_START}, with the condition and age-group checks. For each question: is each passage about the same condition and the same age group? Mark fits / does not fit.`, ''];
+for (const r of rows) {
+  if (!r.passages) continue;
+  const { shown, hidden, facts } = fitFilter(r.question, r.passages, papers, FLOOR_START);
+  md.push(`## ${r.id} (set ${r.set}, ${r.lang})`, '', r.question, '', `Read as: condition ${facts.conditions.join(', ') || 'none named'}; age ${facts.ages.join(', ') || 'none named'}. Hidden: ${hidden.floor} too far, ${hidden.condition} other condition, ${hidden.age} other age group.`, '');
+  if (!shown.length) md.push('Shows nothing: "No suitable results in the library for this question."', '');
+  for (const p of shown) md.push(`- ${papers[p.paperId]?.title || p.paperId} (${papers[p.paperId]?.year || 'n.d.'}), similarity ${typeof p.similarity === 'number' ? p.similarity.toFixed(3) : 'keyword'}: "${String(p.text).slice(0, 300)}…"`);
+  md.push('');
+}
+writeFileSync(`${OUT}/floor-sample.md`, md.join('\n'));

@@ -6,6 +6,7 @@ import { fundingFinder, preprintStatus } from '../lib/sources.js';
 import { arabicReference } from '../lib/round2.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { useStore } from '../lib/store.js';
+import { useArabic } from '../lib/lang.js';
 
 /** Funding + collaborator finder and preprint status (Literature). */
 export function FundingPreprintSection() {
@@ -14,12 +15,14 @@ export function FundingPreprintSection() {
   const [result, setResult] = useState(null);
   const [preprint, setPreprint] = useState(null);
   const [busy, setBusy] = useState('');
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
 
   return (
     <section className="card space-y-3">
-      <h3 className="flex items-center gap-1 font-extrabold">Funding & collaborators<Info title="Funding & collaborators">Who funds this topic, and who publishes on it (OpenAlex, CC0).</Info></h3>
+      <h3 className="flex items-center gap-1 font-extrabold">{L('Funding and collaborators', 'التمويل والمتعاونون')}<Info title={L('Funding and collaborators', 'التمويل والمتعاونون')}>{L('Who funds this topic, and who publishes on it (OpenAlex, CC0).', 'من يموّل هذا الموضوع، ومن ينشر فيه (OpenAlex، CC0).')}</Info></h3>
       <div className="flex gap-2">
-        <input className="input flex-1" placeholder="Topic" value={topic}
+        <input className="input flex-1" placeholder={L('Topic', 'الموضوع')} value={topic}
           onChange={(e) => setTopic(e.target.value)} />
         <button className="btn-primary" disabled={!topic.trim() || busy === 'funding'}
           onClick={async () => {
@@ -27,7 +30,7 @@ export function FundingPreprintSection() {
             try { setResult(await fundingFinder(topic.trim())); } catch { setResult(null); }
             setBusy('');
           }}>
-          {busy === 'funding' ? <Loader2 size={17} className="animate-spin" /> : 'Find'}
+          {busy === 'funding' ? <Loader2 size={17} className="animate-spin" /> : L('Find', 'ابحث')}
         </button>
       </div>
       {result && (
@@ -35,17 +38,17 @@ export function FundingPreprintSection() {
           {result.awards.length ? result.awards.map((award, i) => (
             <p key={i}>{award.title} <span className="muted">· {award.funder}
               {award.amount ? ` · ${award.amount}` : ''}{award.years ? ` · ${award.years}` : ''}</span></p>
-          )) : <p className="muted">No awards found for that topic.</p>}
+          )) : <p className="muted">{L('No awards found for that topic.', 'لم نجد منحًا لهذا الموضوع.')}</p>}
           {result.collaborators.length > 0 && (
-            <p className="muted">Active researchers: {result.collaborators
+            <p className="muted">{L('Active researchers: ', 'باحثون نشطون: ')}{result.collaborators
               .map((c) => `${c.name}${c.country ? ` (${c.country})` : ''}`).join(' · ')}</p>
           )}
         </div>
       )}
       <div className="border-t border-slate-100 pt-3">
-        <p className="text-sm font-extrabold">Preprint status & peer reviews</p>
+        <p className="text-sm font-extrabold">{L('Preprint status and peer reviews', 'حالة المسودة الأولية ومراجعات الأقران')}</p>
         <div className="mt-2 flex gap-2">
-          <input className="input flex-1" placeholder="Preprint DOI" value={doi}
+          <input className="input flex-1" placeholder={L('Preprint DOI', 'DOI المسودة الأولية')} value={doi}
             onChange={(e) => setDoi(e.target.value)} />
           <button className="btn-soft" disabled={!doi.trim() || busy === 'preprint'}
             onClick={async () => {
@@ -53,14 +56,14 @@ export function FundingPreprintSection() {
               try { setPreprint(await preprintStatus(doi.trim())); } catch { setPreprint(null); }
               setBusy('');
             }}>
-            {busy === 'preprint' ? <Loader2 size={17} className="animate-spin" /> : 'Check'}
+            {busy === 'preprint' ? <Loader2 size={17} className="animate-spin" /> : L('Check', 'افحص')}
           </button>
         </div>
         {preprint && (
           <p className="mt-2 text-sm font-semibold">
-            {preprint.isPreprint ? 'Preprint' : 'Published'}
+            {preprint.isPreprint ? L('Preprint', 'مسودة أولية') : L('Published', 'منشورة')}
             {preprint.journal ? ` · ${preprint.journal}` : ''}
-            {preprint.reviews ? ' · public peer reviews available' : ' · no public reviews found'}
+            {preprint.reviews ? L(' · public peer reviews available', ' · توجد مراجعات أقران علنية') : L(' · no public reviews found', ' · لا توجد مراجعات علنية')}
             {' '}<a className="text-brand-700 underline" href={preprint.europePmcUrl}
               target="_blank" rel="noreferrer">Europe PMC</a>
           </p>

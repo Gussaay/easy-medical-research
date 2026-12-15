@@ -143,3 +143,40 @@ export function refSuggestion(ref) {
       return { tone: 'muted', en: 'Not checked yet.', ar: 'لم يُفحص بعد.', lines: [], action: 'recheck' };
   }
 }
+
+// Imported references and citation suggestions (owner's review, 2026-12-15):
+// records with titles such as "Am" or "2012. pp" came from reading a reference
+// list. A short title is a flag for review, not a reason to drop the record by
+// itself. What matters is that the reference's title and details match its
+// source record before the app suggests it for citing.
+
+/** A title that reads like a fragment: fewer than two words, or only a year, page or volume mark. */
+export function titleLooksBroken(title) {
+  const t = String(title || '').trim();
+  const words = (t.match(/[A-Za-z؀-ۿ]{2,}/g) || []).filter((w) => !/^(pp|vol|no|ed|eds|in)$/i.test(w));
+  if (words.length < 2) return true;
+  return /^(\d{4}|pp?\.?|vol\.?)\b[\s\d.,;:()-]*$/i.test(t);
+}
+
+/**
+ * May the app suggest this library item for citing? { ok, flags }. Only a
+ * missing match to the source record makes ok false; 'short-title' is shown
+ * as a flag for review and does not by itself keep the item out.
+ * flags: 'short-title' (look at it), 'not-matched' (its title and details have
+ * not been matched to the source record yet), 'partly-matched'.
+ * A paper saved from a database search came with its record, so it is fine.
+ */
+export function citeCheck(paper = {}) {
+  const flags = [];
+  if (titleLooksBroken(paper.title)) flags.push('short-title');
+  const imported = typeof paper.refState === 'string' || String(paper.id || '').startsWith('ref:');
+  if (imported && paper.refState !== 'verified') flags.push(paper.refState === 'partially-verified' ? 'partly-matched' : 'not-matched');
+  // the short-title flag asks for a look; only an unmatched record keeps it out of suggestions
+  return { ok: !flags.some((f) => f !== 'short-title'), flags };
+}
+
+export const CITE_FLAG_TEXT = {
+  'short-title': ['The title looks incomplete. Check it before citing.', 'العنوان يبدو ناقصًا. راجعه قبل الاستشهاد.'],
+  'not-matched': ['Not yet matched to its source record.', 'لم يُطابَق بعد مع سجله في المصدر.'],
+  'partly-matched': ['Only partly matches its source record.', 'يطابق سجله في المصدر جزئيًا فقط.'],
+};

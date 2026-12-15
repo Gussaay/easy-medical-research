@@ -168,17 +168,61 @@ jobs:
       # (see the top of functions/index.js). Each is deployed on its own, so a
       # missing Anthropic key never stops the app AI. A failure here only
       # warns: the web app and the APK still go out.
+      # The app AI's keys live in the server's secret store (Google Secret Manager),
+      # copied there from GitHub's secrets, never in the app or a chat (owner,
+      # 2026-12-15). The free Gemini and Groq keys serve everyone; the paid Gemini
+      # key and Claude are for managers. A key with no GitHub secret is left as it
+      # is on the server, or set to "not-set" when the server has none.
+      - name: Put the AI keys in the server's secret store
+        id: aikeys
+        if: env.HAS_FIREBASE == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FREE_GEMINI: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
+          FREE_GROQ: ${{ secrets.LIBRARY_GROQ_KEY }}
+          PAID_GEMINI: ${{ secrets.AGENT_GEMINI_PAID_KEY }}
+          CLAUDE_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          FB="npx -y firebase-tools@15"
+          put() { # name, value, required
+            if [ -n "$2" ]; then
+              printf '%s' "$2" | $FB functions:secrets:set "$1" --data-file - --project easy-medical-research --force --non-interactive >/dev/null && echo "$1: set from GitHub" || { echo "::error::$1 could not be set"; return 1; }
+            elif $FB functions:secrets:get "$1" --project easy-medical-research >/dev/null 2>&1; then
+              echo "$1: kept as it is on the server"
+            elif [ "$3" = "required" ]; then
+              echo "::error::$1 has no GitHub secret and is not on the server"; return 1
+            else
+              printf 'not-set' | $FB functions:secrets:set "$1" --data-file - --project easy-medical-research --force --non-interactive >/dev/null && echo "$1: not set (switched off)"
+            fi
+          }
+          ok=1
+          put GEMINI_API_KEY "$FREE_GEMINI" required || ok=0
+          put GROQ_API_KEY "$FREE_GROQ" required || ok=0
+          put GEMINI_PAID_API_KEY "$PAID_GEMINI" || ok=0
+          put ANTHROPIC_API_KEY "$CLAUDE_KEY" || ok=0
+          rm -f "$RUNNER_TEMP/sa.json"
+          [ "$ok" = 1 ] || exit 1
+
       - name: Deploy the AI functions
         if: env.HAS_FIREBASE == 'true'
-        continue-on-error: true
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           (cd functions && npm ci --omit=dev)
+          ok=1
           for fn in aiShared aiClaude; do
             npx -y firebase-tools@15 deploy --only "functions:$fn" --project easy-medical-research --force --non-interactive \
-              || echo "::warning::Could not deploy $fn. Check its secret is set and the service account may deploy functions."
+              || { echo "::error::Could not deploy $fn."; ok=0; }
           done
           rm -f "$RUNNER_TEMP/sa.json"
+          [ "$ok" = 1 ] || exit 1
+
+      - name: Check rewriting and critical appraisal from an account with no key
+        if: env.HAS_FIREBASE == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/ai-smoke.mjs

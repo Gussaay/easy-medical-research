@@ -4,6 +4,8 @@ import { BookOpen, ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical
 import { Page, AiText, CopyButton, ErrorNote, Info, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
 import { searchOpenAlex, searchPubMed, searchSemanticScholar } from '../lib/sources.js';
 import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
+import { keywordTerms } from '../../agent-functions/core/query.js';
+import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
 import { isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
@@ -44,6 +46,7 @@ export default function Ask() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  const [searchedFor, setSearchedFor] = useState('');
   const [listening, setListening] = useState(false);
   const [open, setOpen] = useState(null);
   const [history, setHistory] = useStore('askHistory', []);
@@ -78,9 +81,20 @@ export default function Ask() {
     setHistory([{ q: text, mode: m }, ...history.filter((h) => h.q !== text)].slice(0, 8));
     try {
       let query = text;
-      if (/[^\u0000-ɏ]/.test(text) && hasKey()) {
-        try { query = (await questionToQuery(text)).split('\n')[0].replace(/["']/g, '').trim() || text; } catch { /* search with the words as typed */ }
-      }
+      if (/[^\u0000-ɏ]/.test(text)) {
+        // The databases are in English: the app AI turns the question into an English query;
+        // when no AI answers, the app's own Arabic-English medical word list does (owner's review, 2026-12-15).
+        let translated = '';
+        if (hasKey()) { try { translated = (await questionToQuery(text)).split('\n')[0].replace(/["']/g, '').trim(); } catch { /* use the word list */ } }
+        if (!translated) {
+          // the word list leaves out words found in nearly every paper (such as "children"), so the age group is added back here
+          const AGE_WORDS = { newborn: 'newborn', infant: 'infant', child: 'children', adolescent: 'adolescent', adult: 'adult' };
+          const ages = questionFacts(text).ages.map((a) => AGE_WORDS[a]).filter(Boolean);
+          translated = [...keywordTerms(text), ...ages].join(' ');
+        }
+        if (translated) query = translated;
+        setSearchedFor(query === text ? '' : query);
+      } else setSearchedFor('');
       const clinical = m === 'clinical';
       const searches = [
         searchPubMed(query, 15),
@@ -92,10 +106,14 @@ export default function Ask() {
       const lists = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
       const failed = settled.filter((s) => s.status === 'rejected').length;
       if (failed) setNote(L(`${failed} of ${settled.length} sources did not answer this time, so the list may be shorter.`, `لم يستجب ${failed} من ${settled.length} مصادر هذه المرة، فقد تكون القائمة أقصر.`));
-      const ranked = rankPapers(mergePapers(lists), { clinical });
+      // Translation is not a relevance check (owner, 2026-12-15): papers about another
+      // condition or age group than the question go to the end, marked, and the AI does not read them.
+      const facts = questionFacts(text);
+      const ranked = rankPapers(mergePapers(lists), { clinical }).map((p) => ({ ...p, offTopic: paperFits(facts, p).ok ? '' : paperFits(facts, p).why }));
+      ranked.sort((a, b) => Number(Boolean(a.offTopic)) - Number(Boolean(b.offTopic)));
       if (!ranked.length) { setError(L('No papers found. Try English medical terms, for example "zinc diarrhoea children".', 'لم نجد أوراقًا. جرّب مصطلحات طبية بالإنجليزية، مثل "zinc diarrhoea children".')); setBusy(''); return; }
       setPapers(ranked);
-      const readable = ranked.filter((p) => p.abstract).slice(0, 10).map((p) => ({ ...p, kindLabel: kindInfo(p.kind).en }));
+      const readable = ranked.filter((p) => p.abstract && !p.offTopic).slice(0, 10).map((p) => ({ ...p, kindLabel: kindInfo(p.kind).en }));
       if (!hasKey() || !readable.length) { setBusy(''); return; }
       setBusy('answer');
       const language = arabic || /[؀-ۿ]/.test(text) ? 'Arabic' : 'English';
@@ -160,7 +178,7 @@ export default function Ask() {
       {busy && (
         <p className="card flex items-center gap-2 text-sm font-semibold">
           <Loader2 size={17} className="animate-spin" aria-hidden="true" />
-          {busy === 'search' ? L('Searching three databases…', 'أبحث في ثلاث قواعد بيانات…') : L(`Reading the ${Math.min(10, papers.filter((p) => p.abstract).length)} strongest papers…`, `أقرأ أقوى ${Math.min(10, papers.filter((p) => p.abstract).length)} أوراق…`)}
+          {busy === 'search' ? L('Searching three databases…', 'أبحث في ثلاث قواعد بيانات…') : L(`Reading the first ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} papers that match the question…`, `أقرأ أول ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} أوراق مطابقة للسؤال…`)}
         </p>
       )}
 
@@ -194,9 +212,10 @@ export default function Ask() {
       {papers.length > 0 && (
         <section className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5 px-1">
-            <p className="eyebrow me-1">{L(`${papers.length} papers, strongest first`, `${papers.length} ورقة، الأقوى أولًا`)}</p>
+            <p className="eyebrow me-1">{L(`${papers.length} papers, ordered by study type (quality not yet checked)`, `${papers.length} ورقة، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
             {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
           </div>
+          {searchedFor && <p className="muted px-1 text-[13px]" dir="auto">{L('Searched in English for: ', 'بحثنا بالإنجليزية عن: ')}<span dir="ltr">{searchedFor}</span></p>}
           <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
             {shown.map((p, i) => {
               const f = findingFor(p);
@@ -208,6 +227,7 @@ export default function Ask() {
                     <span className="flex flex-wrap items-center gap-1.5 text-[12px]">
                       <span className={`rounded-full px-2 py-0.5 font-semibold ${info.level <= 1 ? 'bg-brand-100 text-brand-800' : info.level === 2 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>{L(info.en, info.ar)}</span>
                       {v && <span className={`rounded-full px-2 py-0.5 font-semibold ${v.cls}`}>{L(v.en, v.ar)}</span>}
+                      {p.offTopic && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')}</span>}
                       <span className="muted">{[p.year, p.n?.studies ? L(`${p.n.studies} studies`, `${p.n.studies} دراسة`) : null, p.n?.people ? `n = ${p.n.people.toLocaleString()}` : null, p.citations != null ? L(`cited ${p.citations}×`, `استُشهد ${p.citations}`) : null].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="block text-[15px] font-semibold leading-snug" dir="auto">{p.title}</span>

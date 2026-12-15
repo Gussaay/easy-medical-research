@@ -6,6 +6,8 @@ import { STYLES, formatReference, inText, bibtex, bibliography } from '../lib/ci
 import { useStore, uid } from '../lib/store.js';
 import { JOURNAL_STYLES, cslBibliography } from '../lib/csl.js';
 import { ArabicReferenceSection } from '../components/round2b.jsx';
+import { citeCheck } from '../lib/refs.js';
+import { useArabic } from '../lib/lang.js';
 
 export default function Citation() {
   const [identifier, setIdentifier] = useState('');
@@ -16,6 +18,8 @@ export default function Citation() {
   const [library] = useStore('library', []);
   const [settings, setSettings] = useStore('settings', {});
   const style = settings.style || 'apa';
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
 
   const [journalStyle, setJournalStyle] = useState('the-lancet');
   const [cslOut, setCslOut] = useState('');
@@ -144,12 +148,17 @@ export default function Citation() {
           {library.length > 0 && (
             <button
               className="text-sm font-bold text-brand-700"
-              onClick={() => setRefs([...refs, ...library.filter((p) => !refs.some((r) => r.id === p.id))])}
+              onClick={() => setRefs([...refs, ...library.filter((p) => citeCheck(p).ok && !refs.some((r) => r.id === p.id))])}
             >
-              Add all from library
+              {L('Add all from library', 'أضف الكل من المكتبة')}
             </button>
           )}
         </div>
+        {library.some((p) => !citeCheck(p).ok) && (
+          <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">
+            {L(`${library.filter((p) => !citeCheck(p).ok).length} references from your paper are not added until their title and details match the source record. Check them in My library.`, `${library.filter((p) => !citeCheck(p).ok).length} مرجعًا من ورقتك لا تُضاف حتى يطابق عنوانها وبياناتها سجل المصدر. راجعها في مكتبتي.`)}
+          </p>
+        )}
         {!refs.length && <p className="muted text-sm font-semibold">Empty for now. Look a paper up above and add it, or pull your whole library in.</p>}
         {refs.map((r, i) => (
           <div key={r.id} className="flex items-start gap-2 rounded-2xl bg-slate-50 p-3.5">

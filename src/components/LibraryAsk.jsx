@@ -119,7 +119,12 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
           {answer.refusal ? (
             <p className="text-[15px] font-semibold" dir="auto">{answer.refusal.text}</p>
           ) : (
-            <p className="text-[15px] font-semibold">{L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.')}</p>
+            <p className="text-[15px] font-semibold">{LIBRARY_ANSWERS_ON ? L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.') : L('No suitable results in the library for this question.', 'لا توجد نتائج مناسبة في المكتبة لهذا السؤال.')}</p>
+          )}
+          {answer.hidden && (answer.hidden.condition + answer.hidden.age + answer.hidden.floor) > 0 && (
+            <p className="muted text-[13px]">{L(
+              `The library found ${answer.hidden.condition + answer.hidden.age + answer.hidden.floor} passages but hid them: ${answer.hidden.condition} about another condition, ${answer.hidden.age} about another age group, ${answer.hidden.floor} not close enough to the question.`,
+              `وجدت المكتبة ${answer.hidden.condition + answer.hidden.age + answer.hidden.floor} مقطعًا لكنها أخفتها: ${answer.hidden.condition} عن حالة أخرى، و${answer.hidden.age} عن فئة عمرية أخرى، و${answer.hidden.floor} غير قريبة كفاية من السؤال.`)}</p>
           )}
           {answer.refusal?.learn && <Link className="btn-soft" to="/learn"><BookOpen size={16} /> {L('Open Learn', 'افتح قسم التعلم')}</Link>}
           <p className="muted text-[14px]">{L('The library covers pneumonia and respiratory infection, malnutrition and growth, and IMNCI in children. You can search the live databases instead.', 'تغطي المكتبة الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو، والمعالجة المتكاملة لأمراض الطفولة. يمكنك البحث في قواعد البيانات المباشرة بدلًا من ذلك.')}</p>

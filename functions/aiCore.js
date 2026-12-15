@@ -28,6 +28,9 @@ export const isStaff = (role) => role === 'super_user' || role === 'admin';
 /** Only the app's owner may use Claude: it runs on their own paid key. */
 export const isOwner = (role) => role === 'super_user';
 
+/** Managers (super user and admins) may use the paid Gemini key and Claude (owner, 2026-12-15). */
+export const isManager = (role) => role === 'super_user' || role === 'admin';
+
 /** May this profile use the AI at all? Mirrors src/lib/permissions.js. */
 export function mayUseAi(profile, roleTable) {
   if (!profile) return false;

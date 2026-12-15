@@ -3,6 +3,7 @@ import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Spa
 import { ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { searchRecent } from '../lib/sources.js';
+import { librarySourcesForClaim } from '../lib/agent.js';
 import { bestSentences, markedPieces, supportFromReply, supportPrompt, supportSentences } from '../lib/cite.js';
 import { findAbstract } from '../lib/panelrunner.js';
 import { claimQuery, parseJsonReply } from '../lib/fixes.js';
@@ -397,7 +398,7 @@ export function WhereItSays({ paper, claim, L }) {
 }
 
 /** One paper, with where in the text to cite it, and one tap to do it. */
-function CiteRow({ paper, body, onCite, L, fixed, section }) {
+function CiteRow({ paper, body, onCite, L, fixed, section, quote }) {
   const spots = useMemo(() => (fixed ? [fixed] : bestSentences(body, `${paper.title} ${paper.abstract || ''}`, 3)), [paper, body, fixed]);
   const [pick, setPick] = useState(0);
   const [done, setDone] = useState('');
@@ -424,7 +425,8 @@ function CiteRow({ paper, body, onCite, L, fixed, section }) {
     <li className="space-y-2 p-3">
       <a href={paper.url} target="_blank" rel="noreferrer" className="text-[14px] font-semibold leading-5 hover:underline" dir="ltr">{paper.title}</a>
       <p className="muted text-[12px]">{[paper.journal, paper.year, paper.source].filter(Boolean).join(' · ')}</p>
-      {!done && !shown && <WhereItSays paper={paper} claim={fixed || spots[pick] || ''} L={L} />}
+      {quote && <blockquote dir="ltr" className="rounded-[10px] border-s-4 border-emerald-600 bg-emerald-50 p-2 text-[12px] leading-5">{quote.length > 420 ? `${quote.slice(0, 420)}…` : quote}</blockquote>}
+      {!done && !shown && !quote && <WhereItSays paper={paper} claim={fixed || spots[pick] || ''} L={L} />}
       {done ? <p className="text-[13px] font-semibold text-emerald-700">{L(`Cited in ${done}, and added to the reference list, as tracked changes.`, `استُشهد به في ${done} وأُضيف إلى قائمة المراجع كتعديلات متتبَّعة.`)}</p>  : shown ? (
         <div className="space-y-2">
           <ChangePreview changes={shown.changes} where={shown.where} L={L} />
@@ -507,10 +509,19 @@ export function SourceForClaim({ sentence, onCite, L }) {
   const [error, setError] = useState('');
   const [results, setResults] = useState(null);
   const [q, setQ] = useState(claimQuery(sentence));
+  const [libResults, setLibResults] = useState(null);
   const run = async (e) => {
     e?.preventDefault();
     setOpen(true); setBusy(true); setError('');
-    try { setResults(await searchRecent(q, 0, 4)); } catch (err) { setError(err.message || String(err)); } finally { setBusy(false); }
+    // The child health library is asked first; the web fills in while the library is still growing.
+    const [lib, web] = await Promise.allSettled([librarySourcesForClaim(sentence, []), searchRecent(q, 0, 4)]);
+    const fromLibrary = lib.status === 'fulfilled' ? lib.value.library : [];
+    const seen = new Set(fromLibrary.map((p) => String(p.doi || '').toLowerCase()).filter(Boolean));
+    const fromWeb = web.status === 'fulfilled' ? web.value.filter((p) => !p.doi || !seen.has(String(p.doi).toLowerCase())) : [];
+    setLibResults(fromLibrary);
+    setResults(fromWeb);
+    if (web.status === 'rejected' && !fromLibrary.length) setError(web.reason?.message || String(web.reason));
+    setBusy(false);
   };
   return (
     <div className="space-y-2 rounded-[14px] border border-line p-3 text-[13px] leading-5">
@@ -524,9 +535,17 @@ export function SourceForClaim({ sentence, onCite, L }) {
             <button type="submit" disabled={busy} className="btn-soft inline-flex min-h-[40px] items-center px-3">{busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Search size={14} aria-hidden="true" />}</button>
           </form>
           <ErrorNote error={error} />
+          {libResults && libResults.length > 0 && (
+            <>
+              <p className="eyebrow inline-flex items-center gap-1.5"><BookOpen size={14} aria-hidden="true" /> {L('From the child health library', 'من مكتبة صحة الطفل')}</p>
+              <ol className="divide-y divide-line rounded-[12px] border border-emerald-600">{libResults.map((p) => <CiteRow key={`lib-${p.doi || p.id}`} paper={p} body="" fixed={sentence} quote={p.libraryQuote} onCite={onCite} L={L} />)}</ol>
+            </>
+          )}
+          {libResults && !libResults.length && results && <p className="muted text-[12px]">{L('The library has no passage on this yet, so these come from the wider web.', 'المكتبة لا تحتوي فقرة عن هذا بعد، لذلك هذه النتائج من الإنترنت.')}</p>}
+          {results && results.length > 0 && libResults && libResults.length > 0 && <p className="eyebrow">{L('From the wider web', 'من الإنترنت')}</p>}
           {results && (results.length
             ? <ol className="divide-y divide-line rounded-[12px] border border-line">{results.map((p) => <CiteRow key={p.id} paper={p} body="" fixed={sentence} onCite={onCite} L={L} />)}</ol>
-            : <p className="muted">{L('Nothing found. Try other words.', 'لم يُعثر على شيء. جرّب كلمات أخرى.')}</p>)}
+            : !(libResults && libResults.length) && <p className="muted">{L('Nothing found. Try other words.', 'لم يُعثر على شيء. جرّب كلمات أخرى.')}</p>)}
         </>
       )}
     </div>

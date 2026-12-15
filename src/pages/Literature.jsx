@@ -9,13 +9,16 @@ import { deepReviewPlan, hasKey, literatureReview, searchStrategy, verifyAgainst
 import { FundingPreprintSection } from '../components/round2b.jsx';
 import { usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
+import { useArabic } from '../lib/lang.js';
 
 const SOURCES = [
-  { id: 'pubmed', name: 'PubMed', note: 'Medicine — full citation details' },
-  { id: 'scholar', name: 'Semantic Scholar', note: 'All fields — citation counts' },
+  { id: 'pubmed', name: 'PubMed', note: ['Medicine, with full citation details', 'الطب، مع بيانات الاستشهاد كاملة'] },
+  { id: 'scholar', name: 'Semantic Scholar', note: ['All fields, with citation counts', 'كل المجالات، مع عدد الاستشهادات'] },
 ];
 
 export default function Literature() {
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
   const [query, setQuery] = useState('');
   const paper = usePaper();
   useFill(paper, query, setQuery, searchTerms);
@@ -39,7 +42,7 @@ export default function Literature() {
 
   const runExtra = async (kind) => {
     const topic = query.trim();
-    if (!topic) { setError('Type a topic in the search box first.'); return; }
+    if (!topic) { setError(L('Type a topic in the search box first.', 'اكتب موضوعًا في مربع البحث أولًا.')); return; }
     setExtrasBusy(kind); setError('');
     try {
       if (kind === 'local') setLocalPapers(await localEvidence(topic));
@@ -52,31 +55,31 @@ export default function Literature() {
 
   const watchSearch = () => {
     const watches = getStore('watches', []);
-    if (watches.some((w) => w.query === query.trim())) { setWatchNote('Already watching this search.'); return; }
+    if (watches.some((w) => w.query === query.trim())) { setWatchNote(L('Already watching this search.', 'تتابع هذا البحث بالفعل.')); return; }
     setStore('watches', [...watches, { id: uid(), query: query.trim(), source, lastChecked: Date.now(), seenIds: (results || []).map((p) => p.id) }]);
-    setWatchNote('Watching — new papers on this search will appear on Home.');
+    setWatchNote(L('Watching: new papers on this search will appear on Home.', 'تتم المتابعة: ستظهر الأوراق الجديدة لهذا البحث في الصفحة الرئيسية.'));
   };
 
   const runDeepReview = async () => {
     if (!deepTopic.trim()) return;
     setError(''); setDeepOut(''); setDeepPapers([]);
     try {
-      setDeepStep('Planning sub-questions…');
+      setDeepStep(L('Planning sub-questions…', 'أخطط للأسئلة الفرعية…'));
       const plan = await deepReviewPlan(deepTopic);
       const grab = (label) => plan.match(new RegExp(`^${label}:\\s*(.+)$`, 'm'))?.[1]?.trim() || '';
       const queries = [grab('QUERY1'), grab('QUERY2'), grab('QUERY3'), grab('QUERY4')].filter(Boolean);
       const collected = new Map();
       for (let i = 0; i < queries.length; i += 1) {
-        setDeepStep(`Searching sub-question ${i + 1} of ${queries.length}…`);
+        setDeepStep(L(`Searching sub-question ${i + 1} of ${queries.length}…`, `أبحث في السؤال الفرعي ${i + 1} من ${queries.length}…`));
         const found = await searchPubMed(queries[i], 5).catch(() => []);
         for (const p of found) if (p.abstract) collected.set(p.id, p);
       }
       const papers = [...collected.values()].slice(0, 16);
-      if (papers.length < 3) throw new Error('Too few papers with abstracts found — try a broader topic.');
+      if (papers.length < 3) throw new Error(L('Too few papers with abstracts were found. Try a broader topic.', 'وُجدت أوراق قليلة جدًا بملخصات. جرّب موضوعًا أوسع.'));
       setDeepPapers(papers);
-      setDeepStep(`Synthesising ${papers.length} papers…`);
+      setDeepStep(L(`Synthesising ${papers.length} papers…`, `أجمع ${papers.length} أوراق في مسودة…`));
       const draft = await literatureReview(papers, deepTopic, 'APA 7th');
-      setDeepStep('Verifying every claim against the sources…');
+      setDeepStep(L('Checking every claim against the sources…', 'أتحقق من كل ادعاء مقابل المصادر…'));
       setDeepOut(await verifyAgainstSources(draft, papers));
       setDeepStep('');
     } catch (e) {
@@ -128,12 +131,12 @@ export default function Literature() {
     <>
       <FromPaper paper={paper} value={query} set={setQuery} pick={searchTerms} what="keywords" whatAr="الكلمات المفتاحية" />
       <input className="input" value={query} onChange={(e) => setQuery(e.target.value)}
-        placeholder="Topic, e.g. zinc childhood diarrhoea" />
+        placeholder={L('Topic, e.g. zinc childhood diarrhoea', 'الموضوع، مثل zinc childhood diarrhoea')} />
     </>
   );
 
   return (
-    <Page title="Literature" subtitle="Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.">
+    <Page title={L('Literature', 'البحث في الأدبيات')} subtitle={L('Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.', 'أوراق حقيقية من PubMed وSemantic Scholar وOpenAlex وEurope PMC وDOAJ، لا تُختلق أبدًا. لا يوجد بحث كامل، لذلك تذكر كل نتيجة مصدرها.')}>
       <form onSubmit={run} className="card space-y-3">
         <div className="flex items-center gap-2">
           {SOURCES.map((s) => (
@@ -141,29 +144,29 @@ export default function Literature() {
               className={`chip ${source === s.id ? 'chip-on' : ''}`}>{s.name}</button>
           ))}
           <Info title={SOURCES.find((s) => s.id === source).name}>
-            {SOURCES.find((s) => s.id === source).note}. PubMed understands field tags like <b>diarrhoea[ti] AND child*[tiab]</b>.
+            {L(...SOURCES.find((s) => s.id === source).note)}. {L('PubMed understands field tags like', 'يفهم PubMed وسوم الحقول مثل')} <b dir="ltr">diarrhoea[ti] AND child*[tiab]</b>.
           </Info>
         </div>
         <div className="flex gap-2">
           <input className="input flex-1" value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. zinc supplementation childhood diarrhoea" enterKeyHint="search" />
+            placeholder={L('e.g. zinc supplementation childhood diarrhoea', 'مثلًا: zinc supplementation childhood diarrhoea')} enterKeyHint="search" />
           <button className="btn-primary shrink-0 px-4" disabled={busy || !query.trim()}>
-            <Search size={19} /> Search
+            <Search size={19} /> {L('Search', 'ابحث')}
           </button>
         </div>
       </form>
 
       <ErrorNote error={error} />
-      {busy && <Spinner label={`Searching ${source === 'pubmed' ? 'PubMed' : 'Semantic Scholar'}…`} />}
+      {busy && <Spinner label={L(`Searching ${source === 'pubmed' ? 'PubMed' : 'Semantic Scholar'}…`, `أبحث في ${source === 'pubmed' ? 'PubMed' : 'Semantic Scholar'}…`)} />}
       {results && !results.length && (
-        <p className="card muted text-sm font-semibold">No papers found. Try fewer words, or the other source.</p>
+        <p className="card muted text-sm font-semibold">{L('No papers found. Try fewer words, or the other source.', 'لم نجد أوراقًا. جرّب كلمات أقل، أو المصدر الآخر.')}</p>
       )}
       {results && results.length > 0 && (
         <div className="flex items-center gap-2">
-          <p className="muted flex-1 text-[13px] font-semibold">{results.length} papers</p>
+          <p className="muted flex-1 text-[13px] font-semibold">{L(`${results.length} papers`, `${results.length} ورقة`)}</p>
           {watchNote && <p className="text-[13px] font-semibold text-brand-800">{watchNote}</p>}
           <button className="btn-soft min-h-[38px] px-3 text-sm" onClick={watchSearch}>
-            <BellPlus size={16} /> Watch
+            <BellPlus size={16} /> {L('Watch', 'تابع')}
           </button>
         </div>
       )}
@@ -171,86 +174,86 @@ export default function Literature() {
         <PaperCard key={paper.id} paper={paper} saved={savedIds.has(paper.id)} />
       ))}
 
-      <FeatureList title="More ways to search">
-        <Feature icon={Sparkles} title="Build my search strategy"
-          info={`Describe the topic in plain words. You get a PubMed query with MeSH terms and synonyms, a Scholar query and keywords to try, and can apply either with one tap.${hasKey() ? '' : ' Needs your Gemini key.'}`}>
+      <FeatureList title={L('More ways to search', 'طرق أخرى للبحث')}>
+        <Feature icon={Sparkles} title={L('Build my search strategy', 'ابنِ استراتيجية البحث')}
+          info={L(`Describe the topic in plain words. You get a PubMed query with MeSH terms and synonyms, a Scholar query and keywords to try, and can apply either with one tap.${hasKey() ? '' : ' Needs the app AI or your own key.'}`, `صف الموضوع بكلمات بسيطة. تحصل على استعلام PubMed بمصطلحات MeSH ومرادفاتها، واستعلام Scholar، وكلمات مفتاحية للتجربة، ويمكنك تطبيق أيٍّ منها بلمسة واحدة.${hasKey() ? '' : ' يحتاج ذكاء التطبيق أو مفتاحك الخاص.'}`)}>
           {!hasKey() && <NeedKeyNote />}
           <div className="flex gap-2">
             <input className="input flex-1" value={topic} onChange={(e) => setTopic(e.target.value)}
-              placeholder="e.g. Does zinc shorten diarrhoea in under-fives?"
+              placeholder={L('e.g. Does zinc shorten diarrhoea in under-fives?', 'مثلًا: هل يقصّر الزنك مدة الإسهال عند الأطفال دون الخامسة؟')}
               onKeyDown={(e) => e.key === 'Enter' && buildStrategy()} />
             <button className="btn-soft shrink-0 px-4" disabled={strategyBusy || !topic.trim()} onClick={buildStrategy}>
-              {strategyBusy ? <Loader2 size={18} className="animate-spin" /> : 'Build'}
+              {strategyBusy ? <Loader2 size={18} className="animate-spin" /> : L('Build', 'ابنِ')}
             </button>
           </div>
           {strategy && (
             <div className="space-y-2.5">
               {strategy.pubmed && (
                 <div className="rounded-2xl bg-slate-50 p-3.5">
-                  <p className="eyebrow">PubMed query</p>
+                  <p className="eyebrow">{L('PubMed query', 'استعلام PubMed')}</p>
                   <p className="mt-1 break-words text-sm font-semibold leading-relaxed">{strategy.pubmed}</p>
-                  <button className="btn-soft mt-2 min-h-[38px] px-3 text-sm" onClick={() => applyStrategy('pubmed')}>Use in PubMed</button>
+                  <button className="btn-soft mt-2 min-h-[38px] px-3 text-sm" onClick={() => applyStrategy('pubmed')}>{L('Use in PubMed', 'استخدمه في PubMed')}</button>
                 </div>
               )}
               {strategy.scholar && (
                 <div className="rounded-2xl bg-slate-50 p-3.5">
-                  <p className="eyebrow">Scholar query</p>
+                  <p className="eyebrow">{L('Scholar query', 'استعلام Scholar')}</p>
                   <p className="mt-1 break-words text-sm font-semibold leading-relaxed">{strategy.scholar}</p>
-                  <button className="btn-soft mt-2 min-h-[38px] px-3 text-sm" onClick={() => applyStrategy('scholar')}>Use in Semantic Scholar</button>
+                  <button className="btn-soft mt-2 min-h-[38px] px-3 text-sm" onClick={() => applyStrategy('scholar')}>{L('Use in Semantic Scholar', 'استخدمه في Semantic Scholar')}</button>
                 </div>
               )}
-              {strategy.keywords && <p className="text-sm"><b>Keywords & synonyms:</b> {strategy.keywords}</p>}
-              {strategy.watch && <p className="text-sm"><b>Don't miss:</b> {strategy.watch}</p>}
+              {strategy.keywords && <p className="text-sm"><b>{L('Keywords and synonyms:', 'الكلمات المفتاحية والمرادفات:')}</b> {strategy.keywords}</p>}
+              {strategy.watch && <p className="text-sm"><b>{L('Do not miss:', 'لا تفوّت:')}</b> {strategy.watch}</p>}
             </div>
           )}
         </Feature>
 
-        <Feature icon={Rocket} title="Deep review: topic to verified draft" meta={deepOut ? `${deepPapers.length} papers` : ''}
-          info="Plans sub-questions, searches PubMed for each, writes a draft from the papers found, then checks every claim against them. Uses your Gemini key; one run is a handful of AI calls.">
+        <Feature icon={Rocket} title={L('Deep review: topic to checked draft', 'مراجعة معمّقة: من الموضوع إلى مسودة مُتحقَّق منها')} meta={deepOut ? L(`${deepPapers.length} papers`, `${deepPapers.length} ورقة`) : ''}
+          info={L('Plans sub-questions, searches PubMed for each, writes a draft from the papers found, then checks every claim against them. Uses the app AI or your own key; one run is a handful of AI calls.', 'يخطط لأسئلة فرعية، ويبحث في PubMed عن كل منها، ويكتب مسودة من الأوراق التي وجدها، ثم يتحقق من كل ادعاء مقابلها. يستخدم ذكاء التطبيق أو مفتاحك الخاص؛ التشغيل الواحد بضع طلبات للذكاء الاصطناعي.')}>
           {!hasKey() && <NeedKeyNote />}
           <div className="flex gap-2">
             <input className="input flex-1" value={deepTopic} onChange={(e) => setDeepTopic(e.target.value)}
-              placeholder="e.g. Zinc supplementation for childhood diarrhoea"
+              placeholder={L('e.g. Zinc supplementation for childhood diarrhoea', 'مثلًا: مكملات الزنك لإسهال الأطفال')}
               onKeyDown={(e) => e.key === 'Enter' && runDeepReview()} />
             <button className="btn-primary shrink-0 px-4" disabled={!deepTopic.trim() || Boolean(deepStep)} onClick={runDeepReview}>
-              {deepStep ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />} Run
+              {deepStep ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />} {L('Run', 'شغّل')}
             </button>
           </div>
           {deepStep && <Spinner label={deepStep} />}
           {deepOut && (
             <div className="rounded-2xl bg-brand-50 p-3.5">
-              <p className="eyebrow mb-1.5">Verified draft · {deepPapers.length} papers</p>
+              <p className="eyebrow mb-1.5">{L(`Checked draft · ${deepPapers.length} papers`, `مسودة مُتحقَّق منها · ${deepPapers.length} ورقة`)}</p>
               <AiText text={deepOut} />
               <div className="mt-2 flex flex-wrap gap-2">
-                <CopyButton text={deepOut} label="Copy draft" />
-                <ListenButton text={deepOut} label="Listen" />
+                <CopyButton text={deepOut} label={L('Copy draft', 'انسخ المسودة')} />
+                <ListenButton text={deepOut} label={L('Listen', 'استمع')} />
               </div>
             </div>
           )}
-          {deepPapers.length > 0 && (<><p className="eyebrow">Papers used: save the keepers</p>{savedNote(deepPapers)}</>)}
+          {deepPapers.length > 0 && (<><p className="eyebrow">{L('Papers used: save the ones to keep', 'الأوراق المستخدمة: احفظ ما تريد الاحتفاظ به')}</p>{savedNote(deepPapers)}</>)}
         </Feature>
 
-        <Feature icon={MapPin} title="Local evidence (Sudan, Egypt)" meta={localPapers ? localPapers.length : ''}
-          info="Finds studies by authors in Sudan and Egypt (OpenAlex), for the local prevalence figures proposals need.">
+        <Feature icon={MapPin} title={L('Local evidence (Sudan, Egypt)', 'الأدلة المحلية (السودان، مصر)')} meta={localPapers ? localPapers.length : ''}
+          info={L('Finds studies by authors in Sudan and Egypt (OpenAlex), for the local prevalence figures proposals need.', 'يجد دراسات لباحثين في السودان ومصر (OpenAlex)، لأرقام الانتشار المحلية التي تحتاجها المقترحات البحثية.')}>
           <div className="flex gap-2">
             <div className="flex-1">{topicBox}</div>
             <button className="btn-soft shrink-0 px-4" disabled={!!extrasBusy || !query.trim()} onClick={() => runExtra('local')}>
-              {extrasBusy === 'local' ? <Loader2 size={16} className="animate-spin" /> : 'Find'}
+              {extrasBusy === 'local' ? <Loader2 size={16} className="animate-spin" /> : L('Find', 'ابحث')}
             </button>
           </div>
           {localPapers && (localPapers.length
             ? savedNote(localPapers)
-            : <p className="muted text-sm font-semibold">None found. Try broader terms, or the WHO Global Index Medicus.</p>)}
+            : <p className="muted text-sm font-semibold">{L('None found. Try broader terms, or the WHO Global Index Medicus.', 'لم نجد شيئًا. جرّب مصطلحات أوسع، أو WHO Global Index Medicus.')}</p>)}
           <a className="btn-ghost" target="_blank" rel="noreferrer"
             href={`https://pesquisa.bvsalud.org/gim/?q=${encodeURIComponent(query)}`}>WHO Global Index Medicus ↗</a>
         </Feature>
 
-        <Feature icon={FlaskConical} title="Trial registries" meta={trials ? trials.length : ''}
-          info="Registered trials on the topic, from ClinicalTrials.gov.">
+        <Feature icon={FlaskConical} title={L('Trial registries', 'سجلات التجارب السريرية')} meta={trials ? trials.length : ''}
+          info={L('Registered trials on the topic, from ClinicalTrials.gov.', 'التجارب المسجلة في الموضوع، من ClinicalTrials.gov.')}>
           <div className="flex gap-2">
             <div className="flex-1">{topicBox}</div>
             <button className="btn-soft shrink-0 px-4" disabled={!!extrasBusy || !query.trim()} onClick={() => runExtra('trials')}>
-              {extrasBusy === 'trials' ? <Loader2 size={16} className="animate-spin" /> : 'Find'}
+              {extrasBusy === 'trials' ? <Loader2 size={16} className="animate-spin" /> : L('Find', 'ابحث')}
             </button>
           </div>
           {trials && trials.map((trial) => (
@@ -261,11 +264,11 @@ export default function Literature() {
           ))}
         </Feature>
 
-        <Feature icon={TrendingUp} title="Topic trend" info="How many papers appear on the topic each year (OpenAlex).">
+        <Feature icon={TrendingUp} title={L('Topic trend', 'اتجاه الموضوع')} info={L('How many papers appear on the topic each year (OpenAlex).', 'عدد الأوراق المنشورة في الموضوع كل عام (OpenAlex).')}>
           <div className="flex gap-2">
             <div className="flex-1">{topicBox}</div>
             <button className="btn-soft shrink-0 px-4" disabled={!!extrasBusy || !query.trim()} onClick={() => runExtra('trend')}>
-              {extrasBusy === 'trend' ? <Loader2 size={16} className="animate-spin" /> : 'Show'}
+              {extrasBusy === 'trend' ? <Loader2 size={16} className="animate-spin" /> : L('Show', 'اعرض')}
             </button>
           </div>
           {trend && trend.length > 0 && (
@@ -280,29 +283,29 @@ export default function Literature() {
                 ))}
               </div>
               <p className="muted mt-1 text-[13px] font-semibold">
-                {trend[trend.length - 1].count.toLocaleString()} papers in {trend[trend.length - 1].year}: {trend[trend.length - 1].count > trend[Math.max(0, trend.length - 6)].count ? 'a growing topic.' : 'a stable or cooling topic.'}
+                {L(`${trend[trend.length - 1].count.toLocaleString()} papers in ${trend[trend.length - 1].year}: `, `${trend[trend.length - 1].count.toLocaleString()} ورقة في ${trend[trend.length - 1].year}: `)}{trend[trend.length - 1].count > trend[Math.max(0, trend.length - 6)].count ? L('a growing topic.', 'موضوع متنامٍ.') : L('a stable or cooling topic.', 'موضوع مستقر أو يتراجع.')}
               </p>
             </div>
           )}
         </Feature>
 
-        <Feature icon={UserPlus} title="Follow an author" info="New papers by this author will appear on your Projects page.">
+        <Feature icon={UserPlus} title={L('Follow an author', 'تابع باحثًا')} info={L('New papers by this author will appear on your Projects page.', 'ستظهر الأوراق الجديدة لهذا الباحث في صفحة مشاريعك.')}>
           <div className="flex gap-2">
-            <input className="input flex-1" value={authorWatch} placeholder="Name or ORCID"
+            <input className="input flex-1" value={authorWatch} placeholder={L('Name or ORCID', 'الاسم أو ORCID')}
               onChange={(e) => setAuthorWatch(e.target.value)} />
             <button className="btn-soft shrink-0" disabled={!authorWatch.trim()} onClick={() => {
               const watches = getStore('watches', []);
               setStore('watches', [...watches, { id: uid(), query: authorWatch.trim(), source: 'scholar', author: true, lastChecked: Date.now(), seenIds: [] }]);
               setAuthorWatch('');
-              setWatchNote('Following this author.');
-            }}>Follow</button>
+              setWatchNote(L('Following this author.', 'تتابع هذا الباحث.'));
+            }}>{L('Follow', 'تابع')}</button>
           </div>
           {watchNote && <p className="text-sm font-semibold text-brand-800">{watchNote}</p>}
         </Feature>
 
-        <Feature icon={Languages} title="Other databases and search log" meta={searchLog.length || ''}
-          info="Rewrites your PubMed query for Embase, Cochrane, Scopus and Web of Science, and keeps a PRISMA-S log of your searches. Check field tags in each database; MeSH needs mapping to Emtree in Embase.">
-          {!query.trim() && <p className="muted text-sm">Type a PubMed query in the search box first.</p>}
+        <Feature icon={Languages} title={L('Other databases and search log', 'قواعد بيانات أخرى وسجل البحث')} meta={searchLog.length || ''}
+          info={L('Rewrites your PubMed query for Embase, Cochrane, Scopus and Web of Science, and keeps a PRISMA-S log of your searches. Check field tags in each database; MeSH needs mapping to Emtree in Embase.', 'يعيد كتابة استعلام PubMed لقواعد Embase وCochrane وScopus وWeb of Science، ويحتفظ بسجل PRISMA-S لعمليات البحث. راجع وسوم الحقول في كل قاعدة؛ مصطلحات MeSH تحتاج إلى مطابقتها مع Emtree في Embase.')}>
+          {!query.trim() && <p className="muted text-sm">{L('Type a PubMed query in the search box first.', 'اكتب استعلام PubMed في مربع البحث أولًا.')}</p>}
           {query.trim() && (() => {
             const translated = translateSearch(query);
             return (
@@ -312,25 +315,25 @@ export default function Literature() {
                   <div key={name} className="rounded-2xl bg-slate-50 p-3">
                     <p className="font-extrabold">{name}</p>
                     <p className="mt-0.5 break-words font-mono text-[13px]">{text}</p>
-                    <CopyButton text={text} label={`Copy ${name}`} />
+                    <CopyButton text={text} label={L(`Copy ${name}`, `انسخ ${name}`)} />
                   </div>
                 ))}
-                <p className="muted text-[13px]">{translated.note}</p>
+                <p className="muted text-[13px]">{L(translated.note, 'تحتاج مصطلحات MeSH إلى مطابقة مع Emtree في Embase، فراجع كل مصطلح موسَّع. المرادفات الحرة تنتقل كما هي؛ وسوم الحقول أعلاه تقريبية، فتحقق منها في كل قاعدة.')}</p>
               </div>
             );
           })()}
           {searchLog.length > 0 && (
             <div>
-              <p className="eyebrow">Search log (PRISMA-S)</p>
+              <p className="eyebrow">{L('Search log (PRISMA-S)', 'سجل البحث (PRISMA-S)')}</p>
               {searchLog.slice(0, 10).map((entry) => (
                 <p key={entry.id} className="text-[13px] font-semibold">{entry.date} · {entry.database} · {entry.query}</p>
               ))}
-              <CopyButton label="Copy full search log" text={searchLog.map((e) => `${e.date}\t${e.database}\t${e.query}`).join('\n')} />
+              <CopyButton label={L('Copy full search log', 'انسخ سجل البحث كاملًا')} text={searchLog.map((e) => `${e.date}\t${e.database}\t${e.query}`).join('\n')} />
             </div>
           )}
         </Feature>
 
-        <Feature icon={HandCoins} title="Funding and preprints">
+        <Feature icon={HandCoins} title={L('Funding and preprints', 'التمويل والمسودات الأولية')}>
           <FundingPreprintSection />
         </Feature>
       </FeatureList>

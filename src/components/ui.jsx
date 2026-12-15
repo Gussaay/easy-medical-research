@@ -155,6 +155,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
   const [relatedBusy, setRelatedBusy] = useState(false);
   const [settings] = useStore('settings', {});
   const style = settings.style || 'apa';
+  const PL = (en, ar) => (settings.lang === 'ar' ? ar : en);
   const isSaved = saved || justSaved;
 
   const runSummary = async () => {
@@ -169,17 +170,17 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
       <div className="flex items-start justify-between gap-2">
         <p className="eyebrow">
           {paper.journal || paper.source}{paper.year ? ` · ${paper.year}` : ''}
-          {paper.citations != null ? ` · cited ${paper.citations}×` : ''}
+          {paper.citations != null ? PL(` · cited ${paper.citations}×`, ` · استُشهد بها ${paper.citations} مرة`) : ''}
         </p>
         {paper.url && (
-          <a href={paper.url} target="_blank" rel="noreferrer" aria-label="Open source" className="shrink-0 text-brand-600">
+          <a href={paper.url} target="_blank" rel="noreferrer" aria-label={PL('Open source', 'افتح المصدر')} className="shrink-0 text-brand-600">
             <ExternalLink size={17} />
           </a>
         )}
       </div>
       {(access?.retracted || paper.retracted) && (
         <p className="mt-2 flex items-center gap-1.5 rounded-xl bg-red-50 px-3 py-2 text-sm font-extrabold text-red-700">
-          <AlertTriangle size={16} /> RETRACTED — do not cite this paper. Check Retraction Watch for the notice.
+          <AlertTriangle size={16} /> {PL('RETRACTED: do not cite this paper. Check Retraction Watch for the notice.', 'مسحوبة: لا تستشهد بهذه الورقة. راجع Retraction Watch لمعرفة السبب.')}
         </p>
       )}
       <h3 className="mt-1 text-[17px] font-extrabold leading-snug">{paper.title}</h3>
@@ -189,7 +190,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
         <>
           <p className={`mt-2 text-sm leading-relaxed text-slate-600 ${open ? '' : 'line-clamp-3'}`}>{paper.abstract}</p>
           <button className="mt-1 text-sm font-bold text-brand-700" onClick={() => setOpen(!open)}>
-            {open ? 'Show less' : 'Read abstract'}
+            {open ? PL('Show less', 'اعرض أقل') : PL('Read abstract', 'اقرأ الملخص')}
           </button>
         </>
       )}
@@ -200,11 +201,11 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
           disabled={isSaved}
           onClick={() => { if (saveToLibrary(paper)) { setJustSaved(true); onSaved?.(); } }}
         >
-          {isSaved ? <Check size={16} /> : <BookMarked size={16} />} {isSaved ? 'In library' : 'Save'}
+          {isSaved ? <Check size={16} /> : <BookMarked size={16} />} {isSaved ? PL('In library', 'في المكتبة') : PL('Save', 'احفظ')}
         </button>
-        <CopyButton text={formatReference(paper, style)} label="Cite" />
+        <CopyButton text={formatReference(paper, style)} label={PL('Cite', 'استشهد')} />
         <button className="btn-soft min-h-[40px] px-3 text-sm" onClick={runSummary} disabled={busy}>
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} AI summary
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {PL('AI summary', 'ملخص بالذكاء الاصطناعي')}
         </button>
         {!hideRelated && (
           <button
@@ -219,7 +220,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
             }}
           >
             {relatedBusy ? <Loader2 size={16} className="animate-spin" /> : <Network size={16} />}
-            {related ? 'Hide related' : 'Related papers'}
+            {related ? PL('Hide related', 'أخفِ المرتبطة') : PL('Related papers', 'أوراق مرتبطة')}
           </button>
         )}
         {paper.doi && !access && (
@@ -234,16 +235,16 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
             }}
           >
             {accessBusy === 'access' ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />}
-            Free PDF?
+            {PL('Free PDF?', 'PDF مجاني؟')}
           </button>
         )}
         {access?.oaPdf && (
           <a className="btn-soft min-h-[40px] px-3 text-sm" href={access.oaPdf} target="_blank" rel="noreferrer">
-            <FileDown size={16} /> Free legal PDF
+            <FileDown size={16} /> {PL('Free legal PDF', 'PDF مجاني وقانوني')}
           </a>
         )}
         {access && !access.oaPdf && !access.retracted && (
-          <span className="muted self-center text-[13px] font-semibold">No free copy found · not retracted</span>
+          <span className="muted self-center text-[13px] font-semibold">{PL('No free copy found · not retracted', 'لا توجد نسخة مجانية · غير مسحوبة')}</span>
         )}
         {(paper.pmid || paper.doi) && !fullText && (
           <button
@@ -254,24 +255,24 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
               try {
                 const text = await europePmcFullText(paper);
                 if (text) setFullText(text);
-                else setError('No open-access full text in Europe PMC for this paper — the abstract is what we can lawfully use.');
-              } catch { setError('Europe PMC could not be reached.'); }
+                else setError(PL('No open-access full text in Europe PMC for this paper. The abstract is what we can lawfully use.', 'لا يوجد نص كامل مفتوح لهذه الورقة في Europe PMC. الملخص هو ما يمكننا استخدامه قانونيًا.'));
+              } catch { setError(PL('Europe PMC could not be reached.', 'تعذّر الوصول إلى Europe PMC.')); }
               setAccessBusy('');
             }}
           >
             {accessBusy === 'full' ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
-            Full text
+            {PL('Full text', 'النص الكامل')}
           </button>
         )}
         {children}
       </div>
       {fullText && (
         <div className="mt-3 rounded-2xl bg-brand-50/60 p-3.5">
-          <p className="eyebrow">Open-access full text (Europe PMC) · {fullText.split(/\s+/).length.toLocaleString()} words</p>
+          <p className="eyebrow">{PL(`Open-access full text (Europe PMC) · ${fullText.split(/\s+/).length.toLocaleString()} words`, `النص الكامل المفتوح (Europe PMC) · ${fullText.split(/\s+/).length.toLocaleString()} كلمة`)}</p>
           <p className="mt-1.5 max-h-64 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{fullText}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <CopyButton text={fullText} label="Copy full text" />
-            <ListenButton text={fullText} label="Listen" />
+            <CopyButton text={fullText} label={PL('Copy full text', 'انسخ النص الكامل')} />
+            <ListenButton text={fullText} label={PL('Listen', 'استمع')} />
           </div>
         </div>
       )}
@@ -279,8 +280,8 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
       <ErrorNote error={error} />
       {related && (
         <div className="mt-3 space-y-3 rounded-2xl bg-brand-50/60 p-3">
-          <p className="eyebrow">Around this paper — the studies keyword search misses</p>
-          {!related.length && <p className="muted text-sm font-semibold">No related papers traced for this one.</p>}
+          <p className="eyebrow">{PL('Around this paper: the studies keyword search misses', 'حول هذه الورقة: دراسات لا يجدها البحث بالكلمات')}</p>
+          {!related.length && <p className="muted text-sm font-semibold">{PL('No related papers traced for this one.', 'لم نجد أوراقًا مرتبطة بهذه الورقة.')}</p>}
           {related.map((r) => (
             <PaperCard key={r.id} paper={r} hideRelated />
           ))}
@@ -289,7 +290,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
       {summary && (
         <div className="mt-3 rounded-2xl bg-brand-50 p-3.5">
           <AiText text={summary} />
-          <div className="mt-2"><CopyButton text={summary} label="Copy summary" /></div>
+          <div className="mt-2"><CopyButton text={summary} label={PL('Copy summary', 'انسخ الملخص')} /></div>
         </div>
       )}
     </article>
@@ -303,7 +304,7 @@ export function NeedKeyNote() {
   return (
     <Link to="/settings" className="flex min-h-[40px] items-center gap-2 rounded-full bg-gold-100 px-3.5 text-[13px] font-semibold text-slate-700">
       <KeyRound size={15} className="shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{ar ? 'أدوات الذكاء الاصطناعي تحتاج مفتاحك' : 'AI tools need your key'}</span>
+      <span className="min-w-0 flex-1 truncate">{ar ? 'سجّل الدخول لاستخدام ذكاء التطبيق المجاني، أو أضف مفتاحك' : 'Sign in to use the free app AI, or add your own key'}</span>
       <span className="shrink-0 text-brand-800 underline">{ar ? 'الإعدادات' : 'Settings'}</span>
     </Link>
   );

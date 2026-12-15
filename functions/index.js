@@ -4,8 +4,8 @@
 //           a daily allowance (config/ai, see aiCore.js). Researchers who add
 //           their own key in Settings call Google or Groq straight from their
 //           device instead, and do not touch this allowance.
-// aiClaude  Claude, on the owner's own Anthropic API key. Only the super user
-//           (the app's owner) may call it.
+// aiClaude  Claude, on the owner's own Anthropic API key. Managers (super user
+//           and admins) may call it (owner, 2026-12-15).
 //
 // The keys are Firebase secrets that only these functions can read.
 // One-time setup, from the project folder (the project must be on the Blaze
@@ -23,7 +23,7 @@ import { logger } from 'firebase-functions';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import Anthropic from '@anthropic-ai/sdk';
-import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isOwner, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
+import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isManager, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
 
 initializeApp();
 const db = getFirestore();
@@ -31,6 +31,8 @@ const db = getFirestore();
 const GROQ_API_KEY = defineSecret('GROQ_API_KEY');
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
+// The app's paid Gemini key, for managers only (owner, 2026-12-15). "not-set" until there is one.
+const GEMINI_PAID_API_KEY = defineSecret('GEMINI_PAID_API_KEY');
 
 // Each free-tier model has its own daily allowance, so the next one takes
 // over when one runs out. Pin one with GROQ_MODEL=... or GEMINI_MODEL=... in
@@ -68,8 +70,8 @@ async function askGroq(prompt) {
   throw last || new Error('Groq did not answer.');
 }
 
-async function askGemini(prompt) {
-  const key = clean(GEMINI_API_KEY.value());
+async function askGemini(prompt, secret = GEMINI_API_KEY) {
+  const key = clean(secret.value());
   if (!key) throw new Error('No Gemini key is set.');
   let last = null;
   for (const model of GEMINI_MODELS) {
@@ -139,13 +141,27 @@ async function giveBack(uid) {
 }
 
 export const aiShared = onCall(
-  { secrets: [GROQ_API_KEY, GEMINI_API_KEY], timeoutSeconds: 300, memory: '512MiB', maxInstances: 5, cors: true },
+  { secrets: [GROQ_API_KEY, GEMINI_API_KEY, GEMINI_PAID_API_KEY], timeoutSeconds: 300, memory: '512MiB', maxInstances: 5, cors: true },
   async (request) => {
     const { uid, profile, cfg } = await caller(request);
     if (request.data?.task === 'quota') {
       const day = today();
       const [d, m] = await Promise.all([db.doc(`aiUsage/${day}`).get(), db.doc(`aiUsage/${day}/users/${uid}`).get()]);
       return { quota: quotaCheck({ mine: Number(m.data()?.count) || 0, all: Number(d.data()?.count) || 0, staff: isStaff(profile.role), cfg }).quota, sharedOn: cfg.sharedOn };
+    }
+    if (request.data?.paid) {
+      // the paid key: managers only, not counted against the free allowance
+      if (!isManager(profile.role)) throw new HttpsError('permission-denied', 'The paid AI is only for managers.');
+      const key = clean(GEMINI_PAID_API_KEY.value());
+      if (!key || key === 'not-set') throw new HttpsError('failed-precondition', 'paid-off');
+      const prompt = promptOf(request, CLAUDE_MAX_PROMPT_CHARS);
+      try {
+        const out = await askGemini(prompt, GEMINI_PAID_API_KEY);
+        return { ...out, provider: 'paid' };
+      } catch (e) {
+        logger.warn('paid AI failed', { error: String(e.message || e) });
+        throw new HttpsError('unavailable', 'busy');
+      }
     }
     if (!cfg.sharedOn) throw new HttpsError('failed-precondition', 'shared-off');
     const prompt = promptOf(request, cfg.maxPromptChars);
@@ -170,7 +186,7 @@ export const aiClaude = onCall(
   { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 540, memory: '512MiB', maxInstances: 2, cors: true },
   async (request) => {
     const { profile } = await caller(request);
-    if (!isOwner(profile.role)) throw new HttpsError('permission-denied', 'Claude is only for the app owner.');
+    if (!isManager(profile.role)) throw new HttpsError('permission-denied', 'Claude is only for managers.');
     const prompt = promptOf(request, CLAUDE_MAX_PROMPT_CHARS);
     const client = new Anthropic({ apiKey: clean(ANTHROPIC_API_KEY.value()) });
     try {

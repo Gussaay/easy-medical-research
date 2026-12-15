@@ -14,7 +14,8 @@
 import { getStore, setStore } from './store.js';
 import { bumpUsage } from './licence.js';
 import { permissionsFor } from './permissions.js';
-import { readsWhole, usableOrder } from './aiorder.js';
+import { isManagerAccount, readsWhole, usableOrder } from './aiorder.js';
+import { appraisalPrompt } from './appraisal.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 // Groq changes its line-up often, so the saved choice comes first and the
@@ -34,6 +35,7 @@ export function aiState(settings = settingsNow(), account = getStore('account', 
     groqKey: settings.groqKey,
     signedIn: Boolean(account?.uid),
     owner: account?.role === 'super_user' && account?.status !== 'blocked',
+    manager: isManagerAccount(account),
     sharedOff,
   };
 }
@@ -128,6 +130,14 @@ function functionError(e, which) {
     if (which === 'shared') sharedOff = true;
     return new Error(which === 'claude' ? 'Claude is not set up on the server yet.' : 'The app AI is not set up yet. Add your own Gemini or Groq key in Settings for now.');
   }
+  if (code === 'failed-precondition' && msg === 'paid-off') return new Error('The app’s paid AI has no key yet. Use the free app AI for now.');
+  if (code === 'internal' && (!msg || /^internal$/i.test(msg))) {
+    // a function that is not deployed answers with a bare "internal" (seen in the owner's review, 2026-12-15)
+    if (which === 'shared') sharedOff = true;
+    const ar = settingsNow().lang === 'ar';
+    if (which === 'claude') return new Error(ar ? 'تعذّر الوصول إلى Claude على الخادم. جرّب ذكاء التطبيق المجاني.' : 'Claude could not be reached on the server. Try the free app AI.');
+    return new Error(ar ? 'تعذّر الوصول إلى ذكاء التطبيق الآن. حاول لاحقًا، أو أضف مفتاح Gemini أو Groq المجاني الخاص بك في الإعدادات.' : 'The app AI could not be reached just now. Try again later, or add your own free Gemini or Groq key in Settings.');
+  }
   if (code === 'failed-precondition' && msg === 'shared-off') {
     sharedOff = true;
     return new Error('The app AI is switched off for now. Add your own Gemini or Groq key in Settings.');
@@ -148,7 +158,7 @@ function functionError(e, which) {
 async function askServer(which, prompt) {
   const { callFunction } = await import('./cloud.js');
   try {
-    const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', { prompt }, which === 'claude' ? 540000 : 300000);
+    const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', which === 'paid' ? { prompt, paid: true } : { prompt }, which === 'shared' ? 300000 : 540000);
     if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString() });
     return String(res?.text || '').trim();
   } catch (e) {
@@ -268,9 +278,7 @@ export const summarizePaper = (paper) => ask(
   `You are a research assistant for a paediatric specialist. Summarise this paper for a busy clinician-researcher, using ONLY the information given. If something is not stated, write "not stated" — never invent numbers or findings.\n\n${paperBlock(paper)}\n\nUse exactly these headings, each 1-3 short lines:\n**Question** — what they asked\n**Design** — study type and setting\n**Population** — who was studied, how many\n**Key findings** — the results that matter, with numbers as given\n**Limitations** — stated or obvious from the abstract\n**Bottom line** — what this changes in practice or research`,
 );
 
-export const appraiseText = (text) => ask(
-  `You are a critical-appraisal tutor. Appraise the study described below. Use only what is written; where information is missing, say what you would look for in the full text. Never invent results.\n\n---\n${text.slice(0, 12000)}\n---\n\nFor every judgement, quote the exact supporting words from the text in "quotation marks" — no quote, no judgement; if the text is silent, write 'not reported'.\n\nStructure:\n**PICO** — Population, Intervention/Exposure, Comparison, Outcome\n**Design & bias risks** — selection, measurement, confounding, attrition\n**Results in plain words**\n**Validity verdict** — how much to trust it, and why\n**Applicability** — to a paediatric clinic in Egypt/Sudan\n**Questions for the authors** — 3 sharp ones`,
-);
+export const appraiseText = (text) => ask(appraisalPrompt(text));
 
 export const evidenceTable = (papers) => ask(
   `Build a synthesis matrix from these papers. Use ONLY their abstracts; write "not stated" where the abstract is silent. Never invent data.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}\n\nFirst, a Markdown table with columns: Author/Year | Theory / framework | Methodology | Findings | Limitations.\n\nThen answer, briefly and only from these papers:\n**Common themes**\n**Where findings agree**\n**Where findings disagree**\n**Methodological differences that may explain the disagreement**\n**Neglected aspects**\n**Research gap** — stated as one evidence-backed sentence a thesis could defend`,
