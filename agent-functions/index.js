@@ -118,8 +118,11 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
   const lib = library();
   const v = await embedQuery(FREE_GEMINI.value(), question);
   const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages, vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
+  // Register entries (programme summaries) are not shown until Ghassan has
+  // audited them and the owner has approved them for people to read (2026-12-15).
+  const shown = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
   await logCounts(me.uid, { searches: 1 });
-  return { library: lib.version, passages: labelled(found.passages, lib.papers), missing: found.missing, papers: Object.fromEntries(found.passages.map((p) => [p.paperId, lib.papers[p.paperId]])) };
+  return { library: lib.version, passages: labelled(shown, lib.papers), missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])) };
 });
 
 // Tier 1 and 2 ----------------------------------------------------------------
@@ -211,7 +214,7 @@ export const agentConsent = onCall(OPTS, async (req) => {
 // Wrong-citation and answer feedback -------------------------------------------
 export const agentFlag = onCall(OPTS, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in');
-  const kind = ['wrong-citation', 'good', 'bad'].includes(req.data?.kind) ? req.data.kind : null;
+  const kind = ['wrong-citation', 'wrong-passage', 'good', 'bad'].includes(req.data?.kind) ? req.data.kind : null;
   if (!kind) throw new HttpsError('invalid-argument', 'kind');
   const passageId = String(req.data?.passageId || '').slice(0, 120);
   const paperId = String(req.data?.paperId || '').slice(0, 120);

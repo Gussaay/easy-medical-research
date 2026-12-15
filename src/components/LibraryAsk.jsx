@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { BookOpen, Flag, Loader2, Quote, Search, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { CopyButton, ErrorNote, Info, Sheet } from './ui.jsx';
 import { hasKey } from '../lib/ai.js';
-import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, reasonText } from '../lib/agent.js';
+import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, reasonText, searchLibrary } from '../lib/agent.js';
+import { LIBRARY_ANSWERS_ON, sourcesText } from '../lib/librarysearch.js';
 import { useStore } from '../lib/store.js';
 
 // "Child health library (v1)": answers only from the app's own library of
@@ -68,7 +69,7 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
     if (!text) return;
     setBusy(true); setError(''); setAnswer(null); setFlagged({});
     try {
-      setAnswer(await askLibrary(text, { tier }));
+      setAnswer(LIBRARY_ANSWERS_ON ? await askLibrary(text, { tier }) : await searchLibrary(text));
     } catch (e) {
       if (e.reason === 'consent-needed') setConsentOpen(true);
       setError(reasonText(e.reason, arabic));
@@ -93,17 +94,21 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
       <section className="card space-y-2.5">
         <p className="eyebrow flex items-center gap-1.5"><BookOpen size={14} aria-hidden="true" /> {L(LIBRARY_LABEL.en, LIBRARY_LABEL.ar)}
           <Info title={L(LIBRARY_LABEL.en, LIBRARY_LABEL.ar)}>
-            {L('About 3,500 open-access papers on child health: pneumonia and respiratory infection, malnutrition, growth and failure to thrive, and IMNCI. Answers use only these papers: every sentence has a citation and a quote checked against the paper. If the library has nothing on your question, it says so and offers a live search.',
+            {!LIBRARY_ANSWERS_ON ? L('About 3,300 open-access papers on child health: pneumonia and respiratory infection, malnutrition, growth and failure to thrive, and IMNCI. A search shows up to 8 passages from these papers, each with its paper, the kind of source and its date. It does not write an answer.', 'نحو 3,300 ورقة مفتوحة الوصول عن صحة الطفل: الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو وتأخر النمو، والمعالجة المتكاملة لأمراض الطفولة. يعرض البحث حتى 8 مقاطع من هذه الأوراق، لكل مقطع ورقته ونوع المصدر وتاريخه. لا يكتب إجابة.') : L('About 3,500 open-access papers on child health: pneumonia and respiratory infection, malnutrition, growth and failure to thrive, and IMNCI. Answers use only these papers: every sentence has a citation and a quote checked against the paper. If the library has nothing on your question, it says so and offers a live search.',
               'نحو 3,500 ورقة مفتوحة الوصول عن صحة الطفل: الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو وتأخر النمو، والمعالجة المتكاملة لأمراض الطفولة وحديثي الولادة. تعتمد الإجابات على هذه الأوراق فقط: لكل جملة مرجع واقتباس متحقَّق منه. إن لم تجد المكتبة شيئًا عن سؤالك تقول ذلك وتعرض البحث المباشر.')}
           </Info>
         </p>
-        <div className="flex gap-2" role="radiogroup" aria-label={L('Which AI writes the answer', 'أي ذكاء يكتب الإجابة')}>
-          {[[0, L('My own key', 'مفتاحي الخاص'), !hasKey()], [1, L('App’s free AI', 'ذكاء التطبيق المجاني'), false], [2, L('App’s paid AI', 'ذكاء التطبيق المدفوع'), false]].map(([id, label, off]) => (
-            <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={off} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
-          ))}
-        </div>
+        {LIBRARY_ANSWERS_ON ? (
+          <div className="flex gap-2" role="radiogroup" aria-label={L('Which AI writes the answer', 'أي ذكاء يكتب الإجابة')}>
+            {[[0, L('My own key', 'مفتاحي الخاص'), !hasKey()], [1, L('App’s free AI', 'ذكاء التطبيق المجاني'), false], [2, L('App’s paid AI', 'ذكاء التطبيق المدفوع'), false]].map(([id, label, off]) => (
+              <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={off} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
+            ))}
+          </div>
+        ) : (
+          <p className="muted text-[13px]">{L('Shows the papers and passages in the library that match your question, with the kind of source and its date. It does not write an answer. Your question is sent to Google to find matching passages, so never type patient details.', 'يعرض الأوراق والمقاطع في المكتبة التي تطابق سؤالك، مع نوع المصدر وتاريخه. لا يكتب إجابة. يُرسل سؤالك إلى Google لإيجاد المقاطع المطابقة، فلا تكتب بيانات مرضى أبدًا.')}</p>
+        )}
         <button type="button" className="btn-primary w-full" disabled={busy || !String(question || '').trim()} onClick={() => run()}>
-          {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} {L('Ask the library', 'اسأل المكتبة')}
+          {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} {LIBRARY_ANSWERS_ON ? L('Ask the library', 'اسأل المكتبة') : L('Search the library', 'ابحث في المكتبة')}
         </button>
       </section>
 
@@ -122,7 +127,37 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
         </section>
       )}
 
-      {answer && !answer.noEvidence && (
+      {!LIBRARY_ANSWERS_ON && answer && !answer.noEvidence && (
+        <section className="card space-y-3">
+          <p className="eyebrow">{L('What the library holds on this question', 'ما تحمله المكتبة عن هذا السؤال')}</p>
+          <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{L('These are passages from papers, not an answer. Check the kind of source: an original study describes what its authors did, not what is recommended.', 'هذه مقاطع من أوراق، وليست إجابة. انتبه لنوع المصدر: الدراسة الأصلية تصف ما فعله مؤلفوها، لا ما هو موصى به.')}</p>
+          <ol className="space-y-3">
+            {answer.sources.map((r, i) => (
+              <li key={r.paperId} className="space-y-1.5 border-t border-line pt-2 text-[13px] leading-snug">
+                <p><span className="font-semibold">{i + 1}.</span> {r.title}. <span className="muted">{[r.journal, r.year].filter(Boolean).join(', ')}</span>{' '}
+                  <span className="mx-1 rounded bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-700">{sourceLabel(r, L)}</span></p>
+                {r.passages.map((p) => (
+                  <div key={p.id} className="rounded-2xl bg-surface-wash p-2.5">
+                    {p.section && <p className="eyebrow text-[11px]">{p.section}</p>}
+                    <blockquote className="text-[14px]" dir="ltr"><Quote size={13} className="mb-1 inline" aria-hidden="true" /> {p.text}</blockquote>
+                    <button type="button" className="mt-1 text-[12px] text-slate-500 underline" disabled={flagged[p.id]} onClick={() => flag(p.id, { kind: 'wrong-passage', passageId: p.id, paperId: r.paperId })}>
+                      {flagged[p.id] ? L('Thanks, we will check it', 'شكرًا، سنراجعه') : L('Off the point?', 'خارج الموضوع؟')}
+                    </button>
+                  </div>
+                ))}
+                {(r.doi || r.url) && <a className="text-brand-700 underline" target="_blank" rel="noreferrer" href={r.doi ? `https://doi.org/${r.doi}` : r.url}>{r.doi ? `doi:${r.doi}` : L('Open the paper', 'افتح الورقة')}</a>}
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={sourcesText(answer)} label={L('Copy papers and passages', 'انسخ الأوراق والمقاطع')} />
+          </div>
+          <p className="text-[12px] text-slate-500">{L('Library version', 'إصدار المكتبة')} {answer.library}</p>
+          <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{L('For research and learning. It does not replace clinical judgement or your national guidelines.', 'للبحث والتعلم. لا يغني عن الحكم السريري أو الأدلة الوطنية.')}</p>
+        </section>
+      )}
+
+      {LIBRARY_ANSWERS_ON && answer && !answer.noEvidence && (
         <section className="card space-y-3">
           <p className="eyebrow">{L('Answer from the library', 'الإجابة من المكتبة')}</p>
           <div className="space-y-2 text-[15px] leading-relaxed" dir="auto">

@@ -11,6 +11,7 @@ import { answerPrompt, readJson } from '../../agent-functions/core/prompts.js';
 import { checkAnswer } from '../../agent-functions/core/checks.js';
 import { isArabic } from '../../agent-functions/core/query.js';
 import { patientData, CONSENT_VERSION } from '../../agent-functions/core/tiers.js';
+import { LIBRARY_ANSWERS_ON, groupBySource } from './librarysearch.js';
 
 export { CONSENT_VERSION, patientData };
 export const LIBRARY_LABEL = { en: 'Child health library (v1)', ar: 'مكتبة صحة الطفل (الإصدار 1)' };
@@ -37,8 +38,16 @@ export const giveConsent = (language) => call('agentConsent', { version: CONSENT
 export const withdrawConsent = () => call('agentConsent', { withdraw: true });
 export const flagCitation = ({ kind = 'wrong-citation', passageId = '', paperId = '', sentence = '' }) => call('agentFlag', { kind, passageId, paperId, sentence });
 
+/** Search the library: papers and passages only, no answer is written. */
+export async function searchLibrary(question) {
+  const pd = patientData(question);
+  if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
+  return groupBySource(await call('agentSearch', { question }));
+}
+
 /** Ask the library. tier 0 needs the person's own key on this device. */
 export async function askLibrary(question, { tier }) {
+  if (!LIBRARY_ANSWERS_ON) { const e = new Error('answers-off'); e.reason = 'answers-off'; throw e; }
   const pd = patientData(question);
   if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
   if (tier === 0) {
@@ -67,6 +76,7 @@ export function reasonText(reason, ar) {
     mine: ['You have used today\'s questions. More tomorrow.', 'استخدمت أسئلة اليوم. المزيد غداً.'],
     pool: ['The app has reached today\'s limit for everyone. Your own key still works.', 'وصل التطبيق إلى حد اليوم للجميع. مفتاحك الخاص ما زال يعمل.'],
     'spend-stop': ['The paid AI has reached today\'s spending limit.', 'وصل الذكاء الاصطناعي المدفوع إلى حد الإنفاق اليومي.'],
+    'answers-off': ['Written answers are not switched on yet. The library shows its papers and passages.', 'الإجابات المكتوبة غير مفعّلة بعد. تعرض المكتبة أوراقها ومقاطعها.'],
     'no-key': ['Add your own Gemini or Groq key in Settings, or use the app\'s AI.', 'أضف مفتاح Gemini أو Groq في الإعدادات، أو استخدم ذكاء التطبيق.'],
   }[reason];
   return t ? t[ar ? 1 : 0] : (ar ? 'تعذّر الوصول إلى المكتبة الآن. حاول لاحقاً.' : 'The library could not be reached just now. Try again later.');
