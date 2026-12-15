@@ -174,9 +174,25 @@ export function questionNeeds(question, given = '') {
   const raise = (to) => { if (RANKQ[to] > RANKQ[t]) t = to; };
   if (/\b(dose|doses|dosage|dosing|mg\s*\/\s*kg|cut-?offs?|thresholds?|criteria)\b/.test(s) || /(جرعه|جرعات|معايير|عتبه|الحد الفاصل)/.test(a)) raise('DOSE_OR_THRESHOLD');
   if (/\b(guidelines?|protocols?|recommend\w*|first[- ]line)/.test(s) || /\bWHO\b/.test(String(question || '')) || /(دليل|بروتوكول|توصي|توصيه|الخط الاول)/.test(a)) raise('GUIDELINE_RECOMMENDATION');
+  // what is done as a rule (first choice, a regimen, a schedule, a policy, a law)
+  // needs a guideline or policy, not a study's own practice (owner, 2026-12-15, set B)
+  if (/\b(treatment of choice|regimens?|schedules?|polic(y|ies)|laws?)\b/.test(s) || /(العلاج الاول|المضاد الحيوي الاول|النظام الوقائي|جدول|سياسه|قوانين|قانون)/.test(a)) raise('GUIDELINE_RECOMMENDATION');
   if (/\b(national|ministry|fmoh|government|sudan'?s?)\b/.test(s) && /\b(guidelines?|protocols?|polic(y|ies)|schedules?|programm?es?|criteria|thresholds?|adopted|cut-?offs?|dose|targets?|indicators?)\b/.test(s)) raise('POLICY');
   if (/(الوطني|الوطنيه|وزاره|السودان)/.test(a) && /(دليل|بروتوكول|سياسه|جدول|برنامج|معايير|اعتمد|جرعه|الهدف|هدف|مؤشر)/.test(a)) raise('POLICY');
   return t;
+}
+
+/**
+ * A research-methods question (sample size, kappa, a funnel plot, study design)
+ * is answered by a methods reference, which the library does not hold; the
+ * study papers it does hold only use these methods. Sent to Learn before any
+ * search (owner, 2026-12-15, set B).
+ */
+export function methodsQuestion(question) {
+  const s = String(question || '').toLowerCase();
+  const a = foldArabic(s);
+  return /\b(sample size|kappa|funnel plot|intention[- ]to[- ]treat|case[- ]control|cohort (study|design)|p[- ]values?|confidence intervals?|regression|study design|publication bias|power calculation)\b/.test(s)
+    || /(حجم العينه|كابا|مخطط القمع|النيه للعلاج|الاتراب|الحالات والشواهد|تحيز النشر|القيمه الاحتماليه|فتره الثقه|الانحدار|تصميم الدراسه)/.test(a);
 }
 
 export function missingSourceRefusal(question, facts, passages, papers, allowList) {
@@ -258,6 +274,10 @@ export function offPointCheck(question, sentences, passages, papers, allowList) 
     if (!sentences.some((s) => fits(pass(s)))) return { kind: 'notInLibrary', rule: 'named_study_absent' };
   }
   if (questionNeeds(question, '') === 'POLICY' && !sentences.some((s) => pass(s).sourceClass === 'POLICY')) return { kind: 'noNational', rule: 'no_national_source' };
+  // a question that asks for a recommendation is answered by a guideline or a
+  // policy, whatever type the answer gives its own sentences (owner, 2026-12-15:
+  // set B's answers were background lines and practice counts from studies)
+  if (questionNeeds(question, '') === 'GUIDELINE_RECOMMENDATION' && !sentences.some((s) => PERMITTED.GUIDELINE_RECOMMENDATION.includes(classOf(pass(s))))) return { kind: 'noGuideline', rule: 'no_source_of_needed_class' };
   if (asksManagement(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return { kind: 'offPoint', rule: 'off_point_background_only' };
   // does X reduce, improve, cause Y? Background sentences cannot say (run 21: kangaroo care)
   if (asksEffect(question) && sentences.every((s) => String(s.type || 'BACKGROUND') === 'BACKGROUND')) return { kind: 'offPoint', rule: 'off_point_effect_without_finding' };
@@ -310,8 +330,12 @@ export function routeMissingSource(question, passages, papers, allowList) {
  * nothing to show, and `refusals` (log rows) for every refused claim.
  */
 export async function answer(question, deps, opts = {}) {
-  const found = await retrieve(question, deps, opts);
   const language = isArabic(question) ? 'Arabic' : 'English';
+  if (methodsQuestion(question)) {
+    const log = (e) => refusalLogRow({ corpusVersion: opts.corpusVersion, model: opts.model, testQuestionId: opts.testQuestionId, nearestScore: null, topicGuess: null, ...e });
+    return { question, language, noEvidence: true, sentences: [], references: [], dropped: [], gaps: '', refusal: refusalOf('methods', language), routed: true, passages: [], usage: [], refusals: [log({ kind: 'methods', reason: 'methods_question_by_its_words' })] };
+  }
+  const found = await retrieve(question, deps, opts);
   const usage = [...found.usage];
   const log = (e) => refusalLogRow({ corpusVersion: opts.corpusVersion, model: opts.model, testQuestionId: opts.testQuestionId, nearestScore: found.bestSim, topicGuess: found.facts?.entity || null, ...e });
   if (!found.passages.length || (opts.minSimilarity && found.bestSim < opts.minSimilarity && !found.keywordHits)) {
