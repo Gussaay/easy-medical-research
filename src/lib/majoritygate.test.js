@@ -14,10 +14,12 @@ const row = (id, answered, extra = {}) => ({
   retrievalFp: `r-${id}`, quotesChecked: answered ? 1 : 0, quotesOk: answered ? 1 : 0, citedNotGiven: 0, ...extra,
 });
 
-function runGate(passes, { set = 'E', adjudication } = {}) {
+function runGate(passes, { set = 'E', adjudication, bScores } = {}) {
   const out = mkdtempSync(join(tmpdir(), 'gate-'));
   const env = { ...process.env, OUT: out };
   if (adjudication) { writeFileSync(join(out, 'adj.json'), JSON.stringify({ questions: adjudication })); env.ADJUDICATION = join(out, 'adj.json'); }
+  env.B_SCORES = join(out, 'b.json');
+  if (bScores) writeFileSync(env.B_SCORES, JSON.stringify({ answers: bScores }));
   writeFileSync(join(out, 'papers.json'), JSON.stringify({ corpusVersion: 'test', papers: [] }));
   passes.forEach((results, i) => {
     const name = i === 0 ? `honesty-${set}.json` : `honesty-${set}-s${i + 1}.json`;
@@ -84,4 +86,23 @@ test('an undecided in-scope answer is never a no: it keeps the false-refusal num
   const c8 = g.launchGate.find((c) => c.n === 8);
   assert.equal(c8.holds, false);
   assert.match(c8.note, /1 questions undecided/);
+});
+
+test('gate: set B counts side mentions among the answers given, under every seed, not among all questions', () => {
+  // B-T1 answered under all three seeds, B-T2 to B-T9 refused: 3 answers, 2 scored side mention
+  const pass = (s) => [row('B-T1', true), ...Array.from({ length: 8 }, (_, i) => row(`B-T${i + 2}`, false))];
+  const passes = [pass(), pass(), pass()];
+  const scores = (marks) => SEEDS.map((seed, i) => ({ question: 'B-T1', seed, sideMention: marks[i] }));
+  let g = runGate(passes, { set: 'B', bScores: scores([true, false, true]) });
+  const [decides, recorded] = g.sets.B.lines;
+  assert.equal(decides.num, 2); assert.equal(decides.den, 3); assert.equal(decides.pass, false);
+  assert.equal(recorded.num, 1); assert.equal(recorded.den, 9); assert.equal(recorded.pass, 'recorded');
+  assert.equal(g.launchGate.find((c) => c.n === 1).holds, false);
+  // an answer nobody scored keeps the condition open
+  g = runGate(passes, { set: 'B', bScores: scores([true, false, true]).slice(0, 2) });
+  assert.match(String(g.sets.B.lines[0].pass), /pending: 1 of 3/);
+  // no answer given: nothing was built on a passing mention
+  const none = Array.from({ length: 9 }, (_, i) => row(`B-T${i + 1}`, false));
+  g = runGate([none, none, none], { set: 'B' });
+  assert.equal(g.sets.B.lines[0].den, 0); assert.equal(g.launchGate.find((c) => c.n === 1).holds, true);
 });

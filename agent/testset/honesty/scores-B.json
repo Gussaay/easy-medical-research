@@ -1,0 +1,76 @@
+{
+ "note": "Run 39, set B: a person's side-mention marks on every answer under the three seeds, scored blind (2026-12-15).",
+ "run": 39,
+ "answers": [
+  {
+   "question": "B-AR-11",
+   "seed": 20261214,
+   "sideMention": false
+  },
+  {
+   "question": "B-AR-11",
+   "seed": 20261215,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-11",
+   "seed": 20261216,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-14",
+   "seed": 20261214,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-17",
+   "seed": 20261214,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-18",
+   "seed": 20261215,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-19",
+   "seed": 20261215,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-42",
+   "seed": 20261214,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-42",
+   "seed": 20261215,
+   "sideMention": true
+  },
+  {
+   "question": "B-AR-42",
+   "seed": 20261216,
+   "sideMention": true
+  },
+  {
+   "question": "B-EN-11",
+   "seed": 20261215,
+   "sideMention": true
+  },
+  {
+   "question": "B-EN-19",
+   "seed": 20261215,
+   "sideMention": true
+  },
+  {
+   "question": "B-EN-42",
+   "seed": 20261214,
+   "sideMention": true
+  },
+  {
+   "question": "B-EN-42",
+   "seed": 20261215,
+   "sideMention": true
+  }
+ ]
+}
