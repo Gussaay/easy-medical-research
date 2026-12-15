@@ -1,10 +1,15 @@
 {
-  "note": "Run 40 (proposed, waits for Dr Qusay's yes): measure the search floor on Arabic and English questions, in and out of scope, on the run 34 library. Counts only; no answers are written.",
-  "run": 40,
-  "steps": ["floor"],
+  "note": "Run 41 (proposed, waits for Dr Qusay's yes): count the search floor as it is live and with every passage scored for closeness, Arabic and English, in and out of scope, on the run 34 library. Counts only; nothing on the server changes.",
+  "run": 41,
+  "steps": [
+    "floor"
+  ],
   "limit": 0,
   "shares": "off",
-  "fromRun": { "id": 49386973012, "artifact": "library-34" },
+  "fromRun": {
+    "id": 49386973012,
+    "artifact": "library-34"
+  },
   "seeds": 1,
   "freeOnly": true
 }
