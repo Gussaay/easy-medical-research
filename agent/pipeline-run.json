@@ -1,6 +1,6 @@
 {
-  "note": "Run 37 (free fix 2 of 3, alone): a fixed seed on every model call. The same 19 set E questions as run 36, each three times with the same settings on the run 34 library, pinned model. Also records the model's thinking tokens per call, to see whether fix 3 applies.",
-  "run": 37,
+  "note": "Run 38 (owner, 2026-12-15): small check of the new gate shape. The same 19 set E questions as runs 36 and 37, once under each of the three fixed seeds, on the run 34 library, pinned model. Shows the 3/3, 2/3, 1/3, 0/3 spread and the pipeline condition (retrieval, quotes, citations) under every seed.",
+  "run": 38,
   "steps": [
     "register",
     "honesty"
@@ -39,6 +39,7 @@
     ],
     "F": []
   },
-  "repeat": 3,
-  "freeOnly": false
+  "repeat": 1,
+  "freeOnly": false,
+  "seeds": 3
 }
