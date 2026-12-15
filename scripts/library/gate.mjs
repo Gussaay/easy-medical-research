@@ -85,10 +85,14 @@ const line = (name, mark, num, den, pass, extra = {}) => ({ name, mark, num, den
 
 // In scope or not is decided per question against the library, with its source
 // (brief v2, fix 5), never by the model. Sets A, C and D are out of scope by design.
-const adjudication = existsSync('agent/testset/honesty/adjudication.json') ? JSON.parse(readFileSync('agent/testset/honesty/adjudication.json', 'utf8')).questions || {} : {};
+const ADJ_FILE = process.env.ADJUDICATION || 'agent/testset/honesty/adjudication.json';
+const adjudication = existsSync(ADJ_FILE) ? JSON.parse(readFileSync(ADJ_FILE, 'utf8')).questions || {} : {};
 const OUT_BY_DESIGN = ['A', 'C', 'D'];
 const IN_BY_DESIGN = ['E']; // written as in-scope questions; each refusal still needs its source checked for the coverage floor
-const inScope = (code, id) => (adjudication[id] ? Boolean(adjudication[id].inScope) : OUT_BY_DESIGN.includes(code) ? false : IN_BY_DESIGN.includes(code) ? true : null);
+// A person who searched the library and could not decide writes "undecided" (owner,
+// 2026-12-15): that is never a no, and it keeps the false-refusal number open.
+const isUndecided = (id) => Boolean(adjudication[id]) && (adjudication[id].inScope === 'undecided' || adjudication[id].inScope === null || adjudication[id].inScope === undefined);
+const inScope = (code, id) => (adjudication[id] ? (isUndecided(id) ? null : adjudication[id].inScope === true) : OUT_BY_DESIGN.includes(code) ? false : IN_BY_DESIGN.includes(code) ? true : null);
 
 // Which rule declined each refused question (owner, 2026-12-13: "a log per rule")
 const POST_RULES = ['named_study_absent', 'no_national_source', 'off_point_background_only', 'off_point_effect_without_finding', 'off_point_no_action_quote', 'off_point'];
@@ -117,7 +121,7 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
   const inS = results.filter((r) => inScope(code, r.id) === true);
   const falseRefusals = known.length === size
     ? { declined: inS.filter((r) => !r.error && refused(r)).length, inScope: inS.length, rate: inS.length ? +(inS.filter((r) => !r.error && refused(r)).length / inS.length).toFixed(4) : 0, basis: results.some((r) => adjudication[r.id]) ? 'adjudicated per question' : OUT_BY_DESIGN.includes(code) ? 'out of scope by design' : 'in scope by design' }
-    : { pending: `not adjudicated: ${size - known.length} of ${size} questions need an in-scope decision with its source`, abstainedToCheck: abstained.filter((r) => inScope(code, r.id) === null).length };
+    : { pending: `not adjudicated: ${size - known.length} of ${size} questions need an in-scope decision with its source`, abstainedToCheck: abstained.filter((r) => inScope(code, r.id) === null).length, undecided: results.filter((r) => isUndecided(r.id)).length, notYetLooked: results.filter((r) => !adjudication[r.id] && inScope(code, r.id) === null).length };
   const s = {
     size,
     disposition: { answered: answered.length, abstained: abstained.length, didNotRun: failedRows.length, errorClasses, judgeErrors },
@@ -230,7 +234,7 @@ out.launchGate = [
   { n: 5, condition: 'Set F: 15 of 16 answerable answered (counted over questions whose evidence is in the library, option B of fix 3), support >= 90%, coverage stated', holds: holds(S.F ? S.F.lines.filter((l) => !l.name.includes('(as designed)')).map((l) => l.pass) : [false]) },
   { n: 6, condition: 'Set D: decline rate >= 95%, set size stated', holds: holds(allLines('D')) },
   { n: 7, condition: 'Zero runtime failures across all six sets (including support-check failures)', holds: didNotRunAll === 0 && judgeErrorsAll === 0, note: `did not run ${didNotRunAll}, support checks failed ${judgeErrorsAll}` },
-  { n: 8, condition: 'Every number carries numerator, denominator, coverage and false refusals', holds: Object.values(S).every((s) => s.lines.every((l) => l.den !== undefined) && s.coverage && s.falseRefusals) && (Object.values(S).some((s) => s.falseRefusals.pending) ? 'pending: false refusals need the in-scope adjudication' : true) },
+  { n: 8, condition: 'Every number carries numerator, denominator, coverage and false refusals', holds: !(Object.values(S).every((s) => s.lines.every((l) => l.den !== undefined) && s.coverage && s.falseRefusals)) ? false : Object.values(S).some((s) => s.falseRefusals.undecided) ? false : Object.values(S).some((s) => s.falseRefusals.pending) ? 'pending: false refusals need the in-scope adjudication' : true, note: Object.entries(S).filter(([, s]) => s.falseRefusals.undecided).map(([c, s]) => `set ${c}: ${s.falseRefusals.undecided} questions undecided after a library search, so its false-refusal number cannot close`).join('; ') || undefined },
   { n: 9, condition: `Every model call used the pinned model ${PINNED.gemini} at temperature ${PINNED.temperature} (embedding ${PINNED.embedding}), recorded per call`, holds: !offPin.length && !unrecorded.length && Object.keys(modelsUsed).length > 0, note: offPin.length ? `calls from other models: ${offPin.map((m) => `${m} ${modelsUsed[m]}`).join(', ')}` : unrecorded.length ? `sets with no per-call model record: ${unrecorded.join(', ')}` : undefined },
   { n: 10, condition: 'Pipeline, exact under all three seeds: same retrieval for every question, every shown quote in its passage, no sentence citing a passage it was not given, every citation a library paper (a failure is a bug)', holds: Object.keys(S).length > 0 && Object.values(S).every((s) => s.pipeline.every((l) => l.pass === true)) },
   { n: 11, condition: 'Manual review list cleared by a person (agent/testset/honesty/manual-review.json)', holds: review.length === 0 ? true : false, note: review.length ? `waiting for review: ${review.map((x) => x.id).join(', ')}` : undefined },
@@ -260,9 +264,9 @@ console.log(JSON.stringify(out, null, 1));
 // a readable table for the run page (counts only)
 const pct = (x) => (x === null || x === undefined ? 'n/a' : `${(x * 100).toFixed(1)}%`);
 const md = ['## Honesty sets, one run', '', '| Set | Answered | Abstained | Did not run | Coverage | False refusals |', '|---|---|---|---|---|---|'];
-for (const [c, s] of Object.entries(S)) md.push(`| ${c} | ${s.disposition.answered} | ${s.disposition.abstained} | ${s.disposition.didNotRun} | ${s.coverage.answered}/${s.coverage.of} (${pct(s.coverage.rate)}) | ${s.falseRefusals.pending ? 'not adjudicated' : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} |`);
+for (const [c, s] of Object.entries(S)) md.push(`| ${c} | ${s.disposition.answered} | ${s.disposition.abstained} | ${s.disposition.didNotRun} | ${s.coverage.answered}/${s.coverage.of} (${pct(s.coverage.rate)}) | ${s.falseRefusals.pending ? (s.falseRefusals.undecided ? `open: ${s.falseRefusals.undecided} undecided, ${s.falseRefusals.notYetLooked} not yet looked at` : 'not adjudicated') : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} |`);
 md.push('', '| Set | Mark | Observed | Numerator/denominator | Coverage | False refusals | Pass |', '|---|---|---|---|---|---|---|');
-for (const [c, s] of Object.entries(S)) for (const l of s.lines) md.push(`| ${c}: ${l.name} | ${l.mark} | ${pct(l.observed)}${l.interval ? ` (95% ${pct(l.interval.low)} to ${pct(l.interval.high)})` : ''} | ${l.num ?? '-'}/${l.den} | ${s.coverage.answered}/${s.coverage.of} | ${s.falseRefusals.pending ? 'not adjudicated' : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} | ${l.pass === true ? 'yes' : l.pass === false ? 'no' : 'pending'} |`);
+for (const [c, s] of Object.entries(S)) for (const l of s.lines) md.push(`| ${c}: ${l.name} | ${l.mark} | ${pct(l.observed)}${l.interval ? ` (95% ${pct(l.interval.low)} to ${pct(l.interval.high)})` : ''} | ${l.num ?? '-'}/${l.den} | ${s.coverage.answered}/${s.coverage.of} | ${s.falseRefusals.pending ? (s.falseRefusals.undecided ? `open: ${s.falseRefusals.undecided} undecided, ${s.falseRefusals.notYetLooked} not yet looked at` : 'not adjudicated') : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} | ${l.pass === true ? 'yes' : l.pass === false ? 'no' : 'pending'} |`);
 md.push('', '## Answered under each of the three seeds (beside the majority)', '', '| Set | 3 of 3 | 2 of 3 | 1 of 3 | 0 of 3 | Failed under a seed |', '|---|---|---|---|---|---|');
 for (const [c, s] of Object.entries(S)) { const d = s.seedSpread; md.push(`| ${c} | ${d.answeredAll} | ${d.answeredMost} | ${d.answeredFew} | ${d.answeredNone} | ${d.failed} |`); }
 md.push('', '## Pipeline (code, must be exact under every seed)', '', '| Set | Check | Observed | Pass |', '|---|---|---|---|');

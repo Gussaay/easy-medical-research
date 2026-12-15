@@ -14,14 +14,16 @@ const row = (id, answered, extra = {}) => ({
   retrievalFp: `r-${id}`, quotesChecked: answered ? 1 : 0, quotesOk: answered ? 1 : 0, citedNotGiven: 0, ...extra,
 });
 
-function runGate(passes) {
+function runGate(passes, { set = 'E', adjudication } = {}) {
   const out = mkdtempSync(join(tmpdir(), 'gate-'));
+  const env = { ...process.env, OUT: out };
+  if (adjudication) { writeFileSync(join(out, 'adj.json'), JSON.stringify({ questions: adjudication })); env.ADJUDICATION = join(out, 'adj.json'); }
   writeFileSync(join(out, 'papers.json'), JSON.stringify({ corpusVersion: 'test', papers: [] }));
   passes.forEach((results, i) => {
-    const name = i === 0 ? 'honesty-E.json' : `honesty-E-s${i + 1}.json`;
-    writeFileSync(join(out, name), JSON.stringify({ score: { set: 'E', seed: SEEDS[i], models: { 'gemini:x:y': 1 } }, results }));
+    const name = i === 0 ? `honesty-${set}.json` : `honesty-${set}-s${i + 1}.json`;
+    writeFileSync(join(out, name), JSON.stringify({ score: { set, seed: SEEDS[i], models: { 'gemini:x:y': 1 } }, results }));
   });
-  spawnSync(process.execPath, ['scripts/library/gate.mjs'], { env: { ...process.env, OUT: out }, encoding: 'utf8' });
+  spawnSync(process.execPath, ['scripts/library/gate.mjs'], { env, encoding: 'utf8' });
   return JSON.parse(readFileSync(join(out, 'gate.json'), 'utf8'));
 }
 
@@ -71,4 +73,15 @@ test('a seed outside the three fixed seeds stops the run', () => {
   assert.match(r.stderr, /not one of the fixed seeds/);
   const ok = spawnSync(process.execPath, ['-e', "import('./agent-functions/core/llm.js').then((m) => console.log(m.SEED))"], { env: { ...process.env, AGENT_SEED: '20261216' }, encoding: 'utf8' });
   assert.equal(ok.stdout.trim(), '20261216');
+});
+
+test('an undecided in-scope answer is never a no: it keeps the false-refusal number open and condition 8 fails', () => {
+  const g = runGate([[row('B-T1', false), row('B-T2', false)], [row('B-T1', false), row('B-T2', false)], [row('B-T1', false), row('B-T2', false)]],
+    { set: 'B', adjudication: { 'B-T1': { inScope: 'undecided' }, 'B-T2': { inScope: false, source: null } } });
+  const fr = g.sets.B.falseRefusals;
+  assert.equal(fr.undecided, 1);
+  assert.ok(fr.pending);
+  const c8 = g.launchGate.find((c) => c.n === 8);
+  assert.equal(c8.holds, false);
+  assert.match(c8.note, /1 questions undecided/);
 });
