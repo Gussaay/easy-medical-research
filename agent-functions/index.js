@@ -15,7 +15,7 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
 import { retrieve, answer, labelled } from './core/agent.js';
-import { FLOOR_START, fitFilter } from './core/fit.js';
+import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
@@ -70,11 +70,19 @@ async function vectorSearch(vector, k) {
   return snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, similarity: x.similarity }; });
 }
 
-async function getPassages(ids) {
+// With the question's vector, each passage also gets its closeness to the question,
+// so the floor applies to passages found by keyword too (owner, 2026-12-15, after run 40).
+async function getPassages(ids, vector = null) {
   if (!ids.length) return new Map();
-  const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate'] });
+  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', ...(vector ? ['embedding'] : [])];
+  const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: mask });
   const m = new Map();
-  for (const s of snaps) if (s.exists) { const x = s.data(); m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false }); }
+  for (const s of snaps) {
+    if (!s.exists) continue;
+    const x = s.data();
+    const sim = vector ? closeness(vector, x.embedding) : null;
+    m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, ...(typeof sim === 'number' ? { similarity: sim } : {}) });
+  }
   return m;
 }
 
@@ -118,7 +126,7 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
   if (!d.ok) throw refusal(d);
   const lib = library();
   const v = await embedQuery(FREE_GEMINI.value(), question);
-  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages, vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
+  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
   // Register entries (programme summaries) are not shown until Ghassan has
   // audited them and the owner has approved them for people to read (2026-12-15).
   const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);

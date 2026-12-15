@@ -23,7 +23,7 @@ import { call, fsValue, fromFs, docId, PROJECT } from './gcp.mjs';
 import { deserialize } from '../../agent-functions/core/bm25.js';
 import { retrieve } from '../../agent-functions/core/agent.js';
 import { embedQuery, Busy } from '../../agent-functions/core/llm.js';
-import { fitFilter, FLOOR_START } from '../../agent-functions/core/fit.js';
+import { closeness, fitFilter, FLOOR_START } from '../../agent-functions/core/fit.js';
 
 const OUT = process.env.OUT || 'out/library';
 const KEY = process.env.GEMINI_API_KEY;
@@ -46,17 +46,23 @@ async function vectorSearch(vector, k) {
     return { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false, similarity: f.similarity };
   });
 }
-async function getPassages(ids) {
+// Passages found by keyword or the guideline lane: their closeness is worked out from
+// their stored vector and kept apart (laterSim), so one run counts the search as it is
+// live now (no closeness for them) and as proposed (closeness for every passage).
+async function getPassages(ids, vector) {
   const m = new Map();
   const names = ids.map((id) => `projects/${PROJECT}/databases/(default)/documents/passages/${docId(id)}`);
-  const r = await call('POST', '/documents:batchGet', { documents: names, mask: { fieldPaths: ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate'] } });
+  const r = await call('POST', '/documents:batchGet', { documents: names, mask: { fieldPaths: ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'embedding'] } });
   for (const row of Array.isArray(r.j) ? r.j : []) {
     if (!row.found) continue;
     const f = Object.fromEntries(Object.entries(row.found.fields).map(([k, v]) => [k, fromFs(v)]));
-    m.set(f.pid, { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false });
+    const laterSim = closeness(vector, f.embedding);
+    m.set(f.pid, { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false, laterSim });
   }
   return m;
 }
+const asLive = (list) => list.map(({ laterSim, ...p }) => p);
+const asProposed = (list) => list.map(({ laterSim, ...p }) => (typeof p.similarity !== 'number' && typeof laterSim === 'number' ? { ...p, similarity: laterSim } : p));
 async function patient(fn) {
   for (let t = 0; ; t += 1) {
     try { return await fn(); } catch (e) {
@@ -73,7 +79,7 @@ for (const [code, s] of Object.entries(manifest.sets)) {
   for (const q of JSON.parse(readFileSync(s.file, 'utf8')).questions) {
     try {
       const v = await patient(() => embedQuery(KEY, q.question));
-      const found = await retrieve(q.question, { index, papers, getPassages, vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
+      const found = await retrieve(q.question, { index, papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
       const open = found.passages.filter((p) => !papers[p.paperId]?.register);
       rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: open });
     } catch (e) {
@@ -91,9 +97,10 @@ for (const code of Object.keys(manifest.sets)) {
   for (const lang of ['en', 'ar']) {
     const qs = rows.filter((r) => r.set === code && r.lang === lang && r.passages);
     if (!qs.length) continue;
-    for (const checks of ['condition+age', 'floor only']) {
+    for (const checks of ['live: condition+age', 'live: floor only', 'scored: condition+age', 'scored: floor only']) {
       const counts = FLOORS.map((f) => qs.filter((r) => {
-        const shown = checks === 'floor only' ? r.passages.filter((p) => typeof p.similarity === 'number' && p.similarity >= f) : fitFilter(r.question, r.passages, papers, f).shown;
+        const list = checks.startsWith('scored') ? asProposed(r.passages) : asLive(r.passages);
+        const shown = checks.endsWith('floor only') ? list.filter((p) => typeof p.similarity === 'number' && p.similarity >= f) : fitFilter(r.question, list, papers, f).shown;
         return shown.length > 0;
       }).length);
       table.push(`| ${code} ${IN_SCOPE.has(code) ? '(in)' : '(out)'} | ${lang} | ${qs.length} | ${checks} | ${counts.join(' | ')} |`);
@@ -106,10 +113,10 @@ console.log(table.join('\n'));
 writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, failed, summary }, null, 1));
 
 // For a person to check: what each question shows at the starting floor.
-const md = ['# What the library search shows at the starting floor', '', `Floor ${FLOOR_START}, with the condition and age-group checks. For each question: is each passage about the same condition and the same age group? Mark fits / does not fit.`, ''];
+const md = ['# What the library search shows at the starting floor', '', `Floor ${FLOOR_START}, with the condition and age-group checks, every passage scored for closeness (proposed). For each question: is each passage about the same condition and the same age group? Mark fits / does not fit.`, ''];
 for (const r of rows) {
   if (!r.passages) continue;
-  const { shown, hidden, facts } = fitFilter(r.question, r.passages, papers, FLOOR_START);
+  const { shown, hidden, facts } = fitFilter(r.question, asProposed(r.passages), papers, FLOOR_START);
   md.push(`## ${r.id} (set ${r.set}, ${r.lang})`, '', r.question, '', `Read as: condition ${facts.conditions.join(', ') || 'none named'}; age ${facts.ages.join(', ') || 'none named'}. Hidden: ${hidden.floor} too far, ${hidden.condition} other condition, ${hidden.age} other age group.`, '');
   if (!shown.length) md.push('Shows nothing: "No suitable results in the library for this question."', '');
   for (const p of shown) md.push(`- ${papers[p.paperId]?.title || p.paperId} (${papers[p.paperId]?.year || 'n.d.'}), similarity ${typeof p.similarity === 'number' ? p.similarity.toFixed(3) : 'keyword'}: "${String(p.text).slice(0, 300)}…"`);

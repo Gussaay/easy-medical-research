@@ -48,3 +48,17 @@ test('every in-scope test question (set E, Arabic and English) names a condition
   const none = qs.filter((q) => !questionFacts(q.question).conditions.length).map((q) => q.id);
   assert.deepEqual(none, []);
 });
+
+test('a passage found by keyword gets its closeness from its stored vector, and the floor then applies to it', async () => {
+  const { closeness } = await import('../../agent-functions/core/fit.js');
+  const q = [0.6, 0.8];
+  assert.equal(closeness(q, [0.6, 0.8]).toFixed(3), '1.000');
+  assert.equal(closeness(q, { toArray: () => [0.8, 0.6] }).toFixed(3), '0.960');
+  assert.equal(closeness(q, [1, 0, 0]), null);
+  assert.equal(closeness(q, undefined), null);
+  const { fitFilter } = await import('../../agent-functions/core/fit.js');
+  const far = { id: 'k1', paperId: 'p', text: 'Pneumonia in children under five: oral amoxicillin.', similarity: 0.61 };
+  const { shown, hidden } = fitFilter('Amoxicillin for pneumonia in children under five?', [far], {}, 0.74);
+  assert.equal(shown.length, 0);
+  assert.equal(hidden.floor, 1);
+});

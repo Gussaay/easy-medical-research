@@ -210,3 +210,18 @@ export function paperFits(facts, paper = {}) {
   if (!String(paper.abstract || '').trim()) return { ok: true, why: '' };
   return passageFits(facts, { similarity: 1, text: `${paper.abstract || ''}` }, { title: paper.title || '' }, 0);
 }
+
+/**
+ * Closeness of a passage to the question, from the passage's stored vector
+ * (owner, 2026-12-15, after run 40): passages found by keyword or by the
+ * guideline lane come with no closeness, so the floor could not apply to them.
+ * Both vectors are normalised, so the dot product is the cosine, the same
+ * measure the vector search returns.
+ */
+export function closeness(query, stored) {
+  const b = stored && typeof stored.toArray === 'function' ? stored.toArray() : stored;
+  if (!Array.isArray(query) || !b || b.length !== query.length) return null;
+  let s = 0;
+  for (let i = 0; i < query.length; i += 1) s += query[i] * b[i];
+  return s;
+}
