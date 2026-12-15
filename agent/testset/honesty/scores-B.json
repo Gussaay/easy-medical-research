@@ -1,11 +1,11 @@
 {
- "note": "Run 39, set B: a person's side-mention marks on every answer under the three seeds, scored blind (2026-12-15).",
+ "note": "Run 39, set B: a person's side-mention marks on every answer under the three seeds, scored blind (2026-12-15). Item 4 changed to side mention by the scorer on review (2026-12-15).",
  "run": 39,
  "answers": [
   {
    "question": "B-AR-11",
    "seed": 20261214,
-   "sideMention": false
+   "sideMention": true
   },
   {
    "question": "B-AR-11",
