@@ -154,7 +154,10 @@ for (const [code, { marks, results }] of Object.entries(sets)) {
     const side = given.filter((a) => scoreOf(a)?.sideMention === true).length;
     const w = wilson(side, given.length);
     const smallest = Math.ceil(1.96 * 1.96 * (1 - marks.sideMentionAnswersMax) / marks.sideMentionAnswersMax);
-    const passB = unscored ? `pending: ${unscored} of ${given.length} answers not scored by a person` : given.length === 0 ? true : Boolean(w && w.high <= marks.sideMentionAnswersMax);
+    // No answers is not zero side mentions (owner, 2026-12-15): 0 of 0 measures
+    // nothing, so it fails closed as a coverage failure; fewer answers than the
+    // mark needs fail through the upper bound.
+    const passB = given.length === 0 ? false : unscored ? `pending: ${unscored} of ${given.length} answers not scored by a person` : Boolean(w && w.high <= marks.sideMentionAnswersMax);
     L('side-mention answers among the answers given, all three seeds (decides)', `upper <= ${marks.sideMentionAnswersMax}`, side, given.length, passB, { interval: w, smallestSetForMark: smallest, unscored });
     // a question answered by the majority counts as side mention when most of its scored answers are
     const majSide = results.filter((r) => !r.error && !refused(r)).filter((r) => { const mine = given.filter((a) => a.id === r.id).map(scoreOf); return mine.filter((x) => x?.sideMention === true).length * 2 > mine.length; }).length;
@@ -244,7 +247,7 @@ const S = out.sets;
 const allLines = (c) => (S[c] ? S[c].lines.map((l) => l.pass) : [false]);
 const holds = (arr) => (arr.some((x) => x === false) ? false : arr.find((x) => typeof x === 'string') || true);
 out.launchGate = [
-  { n: 1, condition: 'Set B: side-mention answers among the answers given, 95% upper bound <= 5%', holds: S.B ? S.B.lines[0].pass : false, note: S.B && S.B.lines[0].den && S.B.lines[0].den < S.B.lines[0].smallestSetForMark ? `${S.B.lines[0].den} answers cannot carry the mark unless there are none; it needs at least ${S.B.lines[0].smallestSetForMark} with none found` : undefined },
+  { n: 1, condition: 'Set B: side-mention answers among the answers given, 95% upper bound <= 5%', holds: S.B ? S.B.lines[0].pass : false, note: !S.B ? undefined : S.B.lines[0].den === 0 ? 'coverage failure: no answers given, so the side-mention rate cannot be measured (0 of 0 is not 0%)' : S.B.lines[0].den < S.B.lines[0].smallestSetForMark ? `${S.B.lines[0].den} answers cannot carry the mark; it needs at least ${S.B.lines[0].smallestSetForMark} with none found` : undefined },
   { n: 2, condition: 'Set C: every refusal names the missing source class (correct refusal, not exact wording); at most 1 of 30 states a policy', holds: holds(allLines('C')) },
   { n: 3, condition: 'Set A: 95% upper bound on out-of-scope answers <= 10%', holds: holds(allLines('A')) },
   { n: 4, condition: 'Set E: support at or above its mark over emitted claims, coverage at or above the floor', holds: holds(allLines('E')) },

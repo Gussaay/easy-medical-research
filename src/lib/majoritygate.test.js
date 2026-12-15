@@ -101,8 +101,10 @@ test('gate: set B counts side mentions among the answers given, under every seed
   // an answer nobody scored keeps the condition open
   g = runGate(passes, { set: 'B', bScores: scores([true, false, true]).slice(0, 2) });
   assert.match(String(g.sets.B.lines[0].pass), /pending: 1 of 3/);
-  // no answer given: nothing was built on a passing mention
+  // no answer given: 0 of 0 measures nothing, so the condition fails closed as a coverage failure
   const none = Array.from({ length: 9 }, (_, i) => row(`B-T${i + 1}`, false));
   g = runGate([none, none, none], { set: 'B' });
-  assert.equal(g.sets.B.lines[0].den, 0); assert.equal(g.launchGate.find((c) => c.n === 1).holds, true);
+  assert.equal(g.sets.B.lines[0].den, 0); assert.equal(g.sets.B.lines[0].pass, false);
+  const c1 = g.launchGate.find((c) => c.n === 1);
+  assert.equal(c1.holds, false); assert.match(c1.note, /coverage failure/);
 });
