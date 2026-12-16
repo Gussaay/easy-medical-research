@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpenCheck, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
+import { BookOpenCheck, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { askLibrary, contradictions, evidenceTable, literatureReview, reviewOutline, verifyAgainstSources, hasKey } from '../lib/ai.js';
@@ -15,6 +15,11 @@ import { STYLES } from '../lib/citations.js';
 import { JournalClubSection } from '../components/round2b.jsx';
 import { CITE_FLAG_TEXT, citeCheck } from '../lib/refs.js';
 import { useArabic } from '../lib/lang.js';
+import { cleanTags, duplicateGroups, issueText, mergeDuplicates, needsReview, recordIssues } from '../lib/recordQuality.js';
+import { countPapers } from '../lib/plural.js';
+
+// Records to look at: details that look broken, or not yet matched to their source record.
+const flagged = (p) => needsReview(p) || citeCheck(p).flags.length > 0;
 
 export default function Library() {
   const libArabic = useArabic();
@@ -42,16 +47,18 @@ export default function Library() {
   const [network, setNetwork] = useState(null);
   const [searchText, setSearchText] = useState('');
   const [semanticIds, setSemanticIds] = useState(null);
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [error, setError] = useState('');
 
   const allTags = useMemo(
-    () => [...new Set(library.flatMap((p) => p.tags || []))].sort(),
+    () => cleanTags(library.flatMap((p) => p.tags || [])).sort((a, b) => a.localeCompare(b)),
     [library],
   );
   const visible = useMemo(() => {
     let list = library.filter((p) =>
       (activeProject === 'all' || (p.projectId || null) === (activeProject === 'none' ? null : activeProject))
-      && (!tagFilter || (p.tags || []).includes(tagFilter)));
+      && (!tagFilter || (p.tags || []).some((t) => String(t).replace(/^#+/, '').trim().toLowerCase() === tagFilter.toLowerCase()))
+      && (!reviewOnly || flagged(p)));
     if (semanticIds) {
       const rank = new Map(semanticIds.map((id, i) => [id, i]));
       list = list.filter((p) => rank.has(p.id)).sort((a, b) => rank.get(a.id) - rank.get(b.id));
@@ -70,7 +77,7 @@ export default function Library() {
         .map((x) => x.p);
     }
     return list;
-  }, [library, activeProject, tagFilter, searchText, semanticIds]);
+  }, [library, activeProject, tagFilter, searchText, semanticIds, reviewOnly]);
 
   const semanticSearch = async () => {
     if (!searchText.trim()) return;
@@ -89,6 +96,12 @@ export default function Library() {
     setBusy('');
   };
   const chosen = visible.filter((p) => selected.has(p.id));
+  // Records whose details look broken stay out of drafts and citations (QA 2026-12-15).
+  const usable = chosen.filter((p) => citeCheck(p).ok);
+  const held = chosen.length - usable.length;
+  const reviewCount = useMemo(() => library.filter(flagged).length, [library]);
+  const dupGroups = useMemo(() => duplicateGroups(library), [library]);
+  const dupCount = dupGroups.reduce((n, g) => n + g.length - 1, 0);
   const styleName = STYLES.find((s) => s.id === (settings.style || 'apa'))?.name || 'APA 7th';
 
   const addProject = () => {
@@ -110,22 +123,22 @@ export default function Library() {
     try {
       if (kind === 'table') {
         setOutputTitle('Synthesis matrix');
-        setOutput(await evidenceTable(chosen));
+        setOutput(await evidenceTable(usable));
       } else if (kind === 'outline') {
         setOutputTitle('Literature review outline');
-        setOutput(await reviewOutline(chosen, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic'));
+        setOutput(await reviewOutline(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic'));
       } else if (kind === 'ask') {
         setOutputTitle('Answer from your sources (verified)');
-        const sources = chosen.length ? chosen : visible;
+        const sources = (chosen.length ? chosen : visible).filter((p) => citeCheck(p).ok);
         const draft = await askLibrary(sources, question);
         setOutput(await verifyAgainstSources(draft, sources));
       } else if (kind === 'clash') {
         setOutputTitle('Where the papers disagree');
-        setOutput(await contradictions(chosen));
+        setOutput(await contradictions(usable));
       } else {
         setOutputTitle('Literature review draft (verified)');
-        const draft = await literatureReview(chosen, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic', styleName);
-        setOutput(await verifyAgainstSources(draft, chosen));
+        const draft = await literatureReview(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic', styleName);
+        setOutput(await verifyAgainstSources(draft, usable));
       }
     } catch (e) {
       setError(e.message);
@@ -195,6 +208,13 @@ export default function Library() {
         </button>
       )}
 
+      {reviewOnly && (
+        <div className="flex items-center gap-2 rounded-2xl bg-amber-50 px-3.5 py-2 text-[13px] font-semibold text-amber-900">
+          <span className="flex-1">Showing records with details under review</span>
+          <button className="btn-ghost min-h-[36px] px-3 text-sm" onClick={() => setReviewOnly(false)}>Show all</button>
+        </div>
+      )}
+
       {!library.length ? (
         <p className="card muted text-sm font-semibold">
           Nothing saved yet. Search in <Link to="/literature" className="font-extrabold text-brand-800 underline">Literature</Link> and tap Save on the papers that matter.
@@ -220,13 +240,14 @@ export default function Library() {
                 <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setSheet(`paper:${paper.id}`)}>
                   <span className="line-clamp-2 text-[14px] font-semibold leading-5">
                     {paper.retracted && <span className="me-1 rounded bg-red-100 px-1 text-[11px] font-bold text-red-700">Retracted</span>}
+                    {needsReview(paper) && <span className="me-1 rounded bg-amber-100 px-1 text-[11px] font-bold text-amber-800">Details under review</span>}
                     {paper.title}
                   </span>
                   <span className="muted mt-0.5 block truncate text-[12px] leading-4">
                     {[authorLine(paper), paper.year, paper.journal].filter(Boolean).join(' · ')}
                   </span>
                   {(paper.tags || []).length > 0 && (
-                    <span className="mt-0.5 block truncate text-[11px] font-semibold text-brand-700">{paper.tags.map((t) => `#${t}`).join(' ')}</span>
+                    <span className="mt-0.5 block truncate text-[11px] font-semibold text-brand-700">{cleanTags(paper.tags).map((t) => `#${t}`).join(' ')}</span>
                   )}
                   {citeCheck(paper).flags.length > 0 && (
                     <span className="mt-0.5 block text-[11px] font-semibold text-amber-800">
@@ -243,7 +264,7 @@ export default function Library() {
 
       {chosen.length > 0 && (
         <div className="sticky bottom-[88px] z-20 flex items-center gap-2 rounded-full border border-line bg-paper/95 p-1.5 ps-4 shadow-card backdrop-blur">
-          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{chosen.length} ticked</p>
+          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{countPapers(chosen.length)} ticked</p>
           <button className="btn-ghost min-h-[40px] px-3 text-sm" onClick={() => setSelected(new Set())}>Clear</button>
           <button className="btn-primary min-h-[40px] px-4 text-sm" onClick={() => setSheet('actions')}>Use them</button>
         </div>
@@ -277,20 +298,25 @@ export default function Library() {
             placeholder="Folder name" onKeyDown={(e) => e.key === 'Enter' && addProject()} />
           <button className="btn-soft shrink-0 px-3" onClick={addProject} disabled={!newProject.trim()}><FolderPlus size={18} /> Add</button>
         </div>
-        <button className="btn-primary w-full" onClick={() => setSheet('')}>Show {visible.length} papers</button>
+        <button className="btn-primary w-full" onClick={() => setSheet('')}>Show {countPapers(visible.length)}</button>
       </Sheet>
 
-      <Sheet open={sheet === 'actions'} onClose={() => setSheet('')} title={`${chosen.length} ticked papers`}
+      <Sheet open={sheet === 'actions'} onClose={() => setSheet('')} title={`${countPapers(chosen.length)} ticked`}
         info={`Drafts and tables cite only the ticked papers, in ${styleName} style. You can change the style in Settings.`}>
         {!hasKey() && <NeedKeyNote />}
+        {held > 0 && (
+          <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900" role="note">
+            {held === 1 ? 'One ticked paper is' : `${held} ticked papers are`} not yet matched to {held === 1 ? 'its' : 'their'} source record, so {held === 1 ? 'it is' : 'they are'} left out of drafts, tables and citations until {held === 1 ? 'it matches' : 'they match'}.
+          </p>
+        )}
         <input className="input" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Review topic (optional)" />
         <div className="overflow-hidden rounded-[18px] border border-line bg-card">
           {ACTIONS.map(({ id, icon: Icon, title, min }, i) => (
-            <button key={id} type="button" disabled={chosen.length < min || Boolean(busy)} onClick={() => run(id)}
+            <button key={id} type="button" disabled={usable.length < min || Boolean(busy)} onClick={() => run(id)}
               className={`flex min-h-[52px] w-full items-center gap-3 px-3.5 text-start hover:bg-surface-wash disabled:opacity-50 ${i ? 'border-t border-line' : ''}`}>
               <Icon size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
               <span className="flex-1 text-[15px] font-semibold">{title}</span>
-              {chosen.length < min && <span className="muted text-[12px]">Tick {min}+</span>}
+              {usable.length < min && <span className="muted text-[12px]">Tick {min}+</span>}
             </button>
           ))}
           <button type="button" disabled={Boolean(busy)} className="flex min-h-[52px] w-full items-center gap-3 border-t border-line px-3.5 text-start hover:bg-surface-wash disabled:opacity-50"
@@ -325,7 +351,7 @@ export default function Library() {
             <option value="none">My saved papers</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <CopyButton text={chosen.map(bibtex).join('\n\n')} label="BibTeX" />
+          <CopyButton text={usable.map(bibtex).join('\n\n')} label="BibTeX" />
         </div>
         <button className="btn-ghost w-full text-red-600" onClick={removeChosen}><Trash2 size={16} /> Remove {chosen.length} from library</button>
       </Sheet>
@@ -382,9 +408,10 @@ export default function Library() {
                 const projectId = activeProject !== 'all' && activeProject !== 'none' ? activeProject : null;
                 setLibrary([...papers.map((x) => ({ ...x, projectId, savedAt: Date.now() })), ...library]);
                 setImportText('');
-                setImportNote(`Imported ${papers.length} paper${papers.length === 1 ? '' : 's'}.`);
+                const review = papers.filter(needsReview).length;
+                setImportNote(`Imported ${countPapers(papers.length)}.${review ? ` ${review === 1 ? 'One has' : `${review} have`} details that look broken and ${review === 1 ? 'is' : 'are'} marked “Details under review”.` : ''}`);
               }}>Import papers</button>
-              {visible.length > 0 && <CopyButton text={visible.map(bibtex).join('\n\n')} label="Copy shown as BibTeX" />}
+              {visible.some((p) => citeCheck(p).ok) && <CopyButton text={visible.filter((p) => citeCheck(p).ok).map(bibtex).join('\n\n')} label="Copy shown as BibTeX" />}
             </div>
             {importNote && <p className="text-sm font-semibold text-brand-800">{importNote}</p>}
           </Feature>
@@ -401,14 +428,39 @@ export default function Library() {
               const bad = [...found.values()].filter((x) => x.retracted).length;
               const missing = withDoi.filter((p) => !found.has(p.doi.toLowerCase()));
               setImportNote([
-                bad ? `${bad} retracted paper${bad === 1 ? '' : 's'} found and marked. Do not cite them.` : 'No retracted papers among those shown.',
-                missing.length ? `${missing.length} DOI(s) could not be found; check them by hand: ${missing.map((p) => p.doi).join(', ')}` : `All ${withDoi.length} DOIs found.`,
+                bad ? `${bad === 1 ? 'One retracted paper was' : `${bad} retracted papers were`} found and marked. Do not cite ${bad === 1 ? 'it' : 'them'}.` : 'No retracted papers among those shown.',
+                missing.length ? `${missing.length === 1 ? 'One DOI' : `${missing.length} DOIs`} could not be found; check by hand: ${missing.map((p) => p.doi).join(', ')}` : `All ${withDoi.length} DOIs found.`,
               ].join(' '));
               setBusy('');
             }}>
-              {busy === 'retract' ? <Loader2 size={16} className="animate-spin" /> : <ShieldAlert size={16} />} Check {visible.filter((p) => p.doi).length} papers
+              {busy === 'retract' ? <Loader2 size={16} className="animate-spin" /> : <ShieldAlert size={16} />} Check {countPapers(visible.filter((p) => p.doi).length)}
             </button>
             {importNote && <p className="text-sm font-semibold text-brand-800">{importNote}</p>}
+          </Feature>
+          <Feature icon={Wand2} title="Tidy records" meta={reviewCount + dupCount || ''}
+            info="Finds records with broken details (a cut title, a fragment of an author name, page text in the year) and the same paper saved twice. Nothing is changed until you press a button.">
+            <p className="text-sm">
+              {reviewCount
+                ? `${reviewCount === 1 ? 'One record has' : `${reviewCount} records have`} details under review. Open ${reviewCount === 1 ? 'it' : 'each one'} to see what looks wrong and check ${reviewCount === 1 ? 'it' : 'them'} before citing.`
+                : 'No records with broken details.'}
+            </p>
+            {reviewCount > 0 && (
+              <button className="btn-soft" onClick={() => { setReviewOnly(true); setActiveProject('all'); setTagFilter(''); setSheet(''); }}>
+                Show the {reviewCount === 1 ? 'record' : `${reviewCount} records`}
+              </button>
+            )}
+            <p className="text-sm">
+              {dupCount
+                ? `${dupCount === 1 ? 'One paper is' : `${dupCount} papers are`} saved twice (same DOI, or same title and year). Merging keeps the fullest record and joins the tags, notes and folder.`
+                : 'No paper is saved twice.'}
+            </p>
+            {dupCount > 0 && (
+              <button className="btn-soft" onClick={() => {
+                const { list, merged } = mergeDuplicates(library);
+                setLibrary(list);
+                setImportNote(`Merged ${merged === 1 ? 'one duplicate' : `${merged} duplicates`}.`);
+              }}>Merge {dupCount === 1 ? 'the duplicate' : `${dupCount} duplicates`}</button>
+            )}
           </Feature>
           <Feature icon={HardDrive} title="Back up or restore"
             info="Keeps a copy of your library on this device that survives clearing browser data and works offline.">
@@ -448,10 +500,16 @@ export default function Library() {
                 <Trash2 size={16} /> Remove
               </button>
             </PaperCard>
+            {needsReview(openPaper) && (
+              <div className="rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-900" role="note">
+                <p className="font-bold">Details under review</p>
+                <p>{recordIssues(openPaper).map((c) => issueText(c)).join('. ')}. Check it before citing: re-import it from PubMed or Zotero, or remove it.</p>
+              </div>
+            )}
             <input key={`t${openPaper.id}`} className="input text-sm" defaultValue={(openPaper.tags || []).join(', ')}
               placeholder="Tags, comma-separated, e.g. RCT, under-five, Sudan"
               onBlur={(e) => setLibrary(library.map((p) => (p.id === openPaper.id
-                ? { ...p, tags: e.target.value.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean) } : p)))} />
+                ? { ...p, tags: cleanTags(e.target.value.split(',')) } : p)))} />
             <textarea key={`n${openPaper.id}`} className="input min-h-[70px] text-sm leading-relaxed" defaultValue={openPaper.note || ''}
               placeholder="Your note on this paper"
               onBlur={(e) => setLibrary(library.map((p) => (p.id === openPaper.id ? { ...p, note: e.target.value } : p)))} />

@@ -11,6 +11,7 @@ import { markdownToDocx } from '../lib/docx.js';
 import { useStore } from '../lib/store.js';
 import { hasKey } from '../lib/ai.js';
 import { useArabic } from '../lib/lang.js';
+import { countPapers } from '../lib/plural.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { COLUMNS, DEFAULT_COLUMNS, SUMMARY_PARTS, columnOf, fileNameFor, metaRows, rankForQuestion, tableRows, toCsv } from '../lib/reading.js';
 import {
@@ -134,7 +135,7 @@ export default function Read() {
       <div className="space-y-2.5">
         {/* 1. Papers */}
         <Fold icon={BookOpenCheck} title={L('1. The papers to read', '١. الأوراق المراد قراءتها')}
-          note={L(`${pool.length} papers: ${counts.pdf} PDFs, ${counts.text} with abstract or text${counts.none ? `, ${counts.none} with nothing to read yet` : ''}`, `${pool.length} ورقة: ${counts.pdf} ملف PDF، و${counts.text} بملخص أو نص${counts.none ? `، و${counts.none} بلا نص بعد` : ''}`)}
+          note={L(`${countPapers(pool.length)}: ${counts.pdf} PDFs, ${counts.text} with abstract or text${counts.none ? `, ${counts.none} with nothing to read yet` : ''}`, `${countPapers(pool.length, true)}: ${counts.pdf} ملف PDF، و${counts.text} بملخص أو نص${counts.none ? `، و${counts.none} بلا نص بعد` : ''}`)}
           open={open.has('papers')} onToggle={() => toggle('papers')}>
           <div className="flex flex-wrap gap-2">
             {pick.length > 0 && <button type="button" className={chip(from === 'picked')} onClick={() => setFrom('picked')}>{L(`Ticked in Library (${pick.length})`, `المحدّدة في المكتبة (${pick.length})`)}</button>}
@@ -230,7 +231,7 @@ export default function Read() {
           </label>
           <button type="button" className="btn-primary min-h-[48px] w-full"
             disabled={!hasKey() || !question.trim() || !columns.length || !chosenForTable.length || busy === 'table'} onClick={build}>
-            <Table2 size={17} /> {L(`Build the table from ${chosenForTable.length} papers`, `ابنِ الجدول من ${chosenForTable.length} ورقة`)}
+            <Table2 size={17} /> {L(`Build the table from ${countPapers(chosenForTable.length)}`, `ابنِ الجدول من ${countPapers(chosenForTable.length, true)}`)}
           </button>
           {!withText.length && <p className="muted text-[12px]">{L('Pick papers with text in section 1 first.', 'اختر أوراقًا ذات نص في القسم ١ أولًا.')}</p>}
           <div className="space-y-2">
@@ -319,7 +320,7 @@ export default function Read() {
           </div>
           <button type="button" className="btn-primary min-h-[46px] w-full" disabled={!hasKey() || cmpKeys.length < 2 || !aspects.length || busy === 'compare'}
             onClick={() => act('compare', async () => { const c = await runCompare({ keys: cmpKeys, aspects: aspects.map(columnOf) }); setOpen((s) => new Set([...s, `c:${c.id}`])); })}>
-            {busy === 'compare' ? <Loader2 size={16} className="animate-spin" /> : <GitCompareArrows size={16} />} {L(`Compare ${cmpKeys.length} papers`, `قارن ${cmpKeys.length} أوراق`)}
+            {busy === 'compare' ? <Loader2 size={16} className="animate-spin" /> : <GitCompareArrows size={16} />} {L(`Compare ${countPapers(cmpKeys.length)}`, `قارن ${countPapers(cmpKeys.length, true)}`)}
           </button>
           {compares.map((c) => <CompareCard key={c.id} c={c} L={L} open={open.has(`c:${c.id}`)} onToggle={() => toggle(`c:${c.id}`)} />)}
         </Fold>
@@ -406,10 +407,10 @@ function TableCard({ t, L, arabic, open, onToggle }) {
     catch (e) { setMsg(e?.message || String(e)); }
   };
   const reviewMd = () => (t.review ? `# ${L('Literature review', 'الدراسات السابقة')}: ${t.question}\n\n${t.review.text}\n\n## ${L('References', 'المراجع')}\n\n${t.review.refLines.join('\n')}` : '');
-  const statusText = state === 'working' ? L(`Reading: ${done} of ${total} papers`, `جارٍ القراءة: ${done} من ${total} ورقة`)
+  const statusText = state === 'working' ? L(`Reading: ${done} of ${countPapers(total)}`, `جارٍ القراءة: ${done} من ${countPapers(total, true)}`)
     : state === 'paused' ? L(`Paused at ${done} of ${total}`, `متوقف عند ${done} من ${total}`)
       : state === 'error' ? L(`Stopped at ${done} of ${total}`, `توقف عند ${done} من ${total}`)
-        : L(`${done} papers, ${rows.filter((r) => r.rel === 'yes').length} answer the question`, `${done} ورقة، ${rows.filter((r) => r.rel === 'yes').length} تجيب عن السؤال`);
+        : L(`${countPapers(done)}, ${rows.filter((r) => r.rel === 'yes').length} answer the question`, `${countPapers(done, true)}، ${rows.filter((r) => r.rel === 'yes').length} تجيب عن السؤال`);
   return (
     <Fold icon={FileSpreadsheet} title={t.question} note={statusText} open={open} onToggle={onToggle}
       badge={state === 'working' ? <Loader2 size={16} className="shrink-0 animate-spin text-brand-600" aria-hidden="true" /> : null}>
@@ -429,7 +430,7 @@ function TableCard({ t, L, arabic, open, onToggle }) {
       {done > 0 && !hasEffect && <p className="muted text-[12px] leading-4">{L('For the meta-analysis file, build a table that includes the “Effect size (95% CI)” and “Numbers in each group” columns.', 'لملف التحليل التلوي، ابنِ جدولًا فيه عمودا «حجم الأثر (فاصل الثقة 95%)» و«الأعداد في كل مجموعة».')}</p>}
       {done > 0 && hasEffect && <p className="muted text-[12px] leading-4">{L('The meta-analysis file holds only the numbers written in each cell, with the words and page they came from. The log estimate and its standard error are worked out from the CI. Check each row against the paper before you pool.', 'يحوي ملف التحليل التلوي الأرقام المكتوبة في كل خلية فقط، مع الكلمات والصفحة التي أُخذت منها. اللوغاريتم والخطأ المعياري محسوبان من فاصل الثقة. راجع كل صف مقابل الورقة قبل الدمج.')}</p>}
       {msg && <p className="text-[12px] font-semibold text-emerald-700">{msg}</p>}
-      {t.missing?.length > 0 && <p className="muted text-[12px]">{L(`${t.missing.length} papers are not on this device (an uploaded PDF from another device), so they were skipped.`, `${t.missing.length} أوراق غير موجودة على هذا الجهاز (ملف مرفوع من جهاز آخر)، فتم تخطيها.`)}</p>}
+      {t.missing?.length > 0 && <p className="muted text-[12px]">{L(`${countPapers(t.missing.length)} ${t.missing.length === 1 ? 'is' : 'are'} not on this device (an uploaded PDF from another device), so ${t.missing.length === 1 ? 'it was' : 'they were'} skipped.`, `${countPapers(t.missing.length, true)} غير موجودة على هذا الجهاز (ملف مرفوع من جهاز آخر)، فتم تخطيها.`)}</p>}
       <ol className="space-y-2">
         {rows.map((r) => (
           <li key={r.key} className="rounded-[14px] border border-line p-3">
@@ -463,7 +464,7 @@ function TableCard({ t, L, arabic, open, onToggle }) {
           {t.reviewError === 'nothing-kept' && <p className="text-[12px] text-amber-800">{L('No paper in this table answers the question with text to quote.', 'لا توجد ورقة في هذا الجدول تجيب عن السؤال ولها نص يُقتبس.')}</p>}
           {t.review && (
             <>
-              <p className="muted text-[12px]">{L(`${t.review.papers} papers used, ${t.review.checked} sentences checked against their paper, ${t.review.dropped} left out because their words were not found.`, `استُخدمت ${t.review.papers} ورقة، وطوبقت ${t.review.checked} جملة مع ورقتها، وحُذفت ${t.review.dropped} لأن كلماتها لم توجد.`)}</p>
+              <p className="muted text-[12px]">{L(`${countPapers(t.review.papers)} used, ${t.review.checked} sentences checked against their paper, ${t.review.dropped} left out because their words were not found.`, `استُخدمت ${countPapers(t.review.papers, true)}، وطوبقت ${t.review.checked} جملة مع ورقتها، وحُذفت ${t.review.dropped} لأن كلماتها لم توجد.`)}</p>
               <div className="max-h-80 space-y-2 overflow-y-auto whitespace-pre-wrap rounded-[12px] bg-surface-wash p-3 text-[13px] leading-6" dir="auto">{t.review.text}</div>
               <ol className="space-y-0.5 text-[12px] leading-4" dir="ltr">{t.review.refLines.map((x) => <li key={x}>{x}</li>)}</ol>
               <div className="flex flex-wrap gap-2">

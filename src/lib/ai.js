@@ -16,6 +16,7 @@ import { bumpUsage } from './licence.js';
 import { permissionsFor } from './permissions.js';
 import { isManagerAccount, readsWhole, usableOrder } from './aiorder.js';
 import { appraisalPrompt } from './appraisal.js';
+import { SEARCH_ONLY } from './librarysearch.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 // Groq changes its line-up often, so the saved choice comes first and the
@@ -30,7 +31,10 @@ const OWN_KEY_MS = 60000;
 const timed = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OWN_KEY_MS) : undefined);
 
 // The app AI was switched off by the owner, or is not deployed: skip it until reload.
-let sharedOff = false;
+// In the search-only release the free and paid app AI are off (owner, 2026-12-15),
+// so the app knows it from the start and tools show that before anyone presses a
+// button, instead of failing afterwards with a server code (QA: "internal [0]").
+let sharedOff = SEARCH_ONLY;
 
 /** What decides which providers can be used now. */
 export function aiState(settings = settingsNow(), account = getStore('account', null)) {
@@ -136,6 +140,20 @@ async function askGroq(prompt, key, preferred) {
   throw lastError || new Error('Could not reach Groq. Check your connection.');
 }
 
+/**
+ * A server code or an empty message is never shown to a person (QA 2026-12-15:
+ * "internal [0]"). Plain words instead, with a short reference to quote.
+ */
+export function plainError(e) {
+  const msg = String(e?.message || '').trim();
+  const raw = !msg || /^(functions\/)?(internal|unknown|undefined|null|error)\b|\[\d+\]|^\d+$|^[a-z-]+\/[a-z-]+$/i.test(msg);
+  if (!raw) return e instanceof Error ? e : new Error(msg);
+  const ref = `ER-${Date.now().toString(36).slice(-5).toUpperCase()}`;
+  // the details stay in the console for the developers
+  try { console.warn('AI error', ref, e?.code || '', msg); } catch { /* no console */ }
+  return new Error(`Something went wrong on the app’s side, so this did not run. Your text is still here. Try again later, and if it happens again, send this reference to support: ${ref}.`);
+}
+
 /** Words for what the app's functions send back when they say no. */
 function functionError(e, which) {
   const code = String(e?.code || '').replace(/^functions\//, '');
@@ -166,7 +184,8 @@ function functionError(e, which) {
   if (code === 'permission-denied') return new KeyError(msg || 'This account cannot use that AI.');
   if (code === 'invalid-argument' && /too long/.test(msg)) return new Error('That is too long for the app AI in one go. Try a shorter text.');
   if (code === 'deadline-exceeded') return new Error('The AI took too long. Try again.');
-  return new Error(msg && !/^(internal|busy|unavailable)$/i.test(msg) ? msg : 'The app AI is busy. Try again in a minute.');
+  if (/^(busy|unavailable)$/i.test(msg) || code === 'unavailable') return new Error('The app AI is busy. Try again in a minute.');
+  return plainError(e);
 }
 
 async function askServer(which, prompt) {
@@ -238,7 +257,7 @@ export async function ask(prompt, { provider, model } = {}) {
       if (e instanceof KeyError && order.length === 1) throw e;
     }
   }
-  throw lastError || new Error('Could not reach the AI service. Check your connection.');
+  throw lastError ? plainError(lastError) : new Error('Could not reach the AI service. Check your connection.');
 }
 
 /** Splits a long text into parts of about `size` characters, at paragraph breaks where it can. */

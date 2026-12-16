@@ -10,6 +10,7 @@ import { PATHWAYS, pathwayById, positionIn, routeFor, stageById } from '../lib/p
 import { StageRange } from '../components/Stages.jsx';
 import { migratePathwayProgress } from '../lib/projects.js';
 import { STALL_DAYS, daysOn, isStalled, progressNudge } from '../lib/nudge.js';
+import { overallProgress, stageProgress } from '../lib/enhance.js';
 import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
 
 // Short pathway names for the chip on each project row.
@@ -59,22 +60,31 @@ export default function Home() {
 
   const voiceAsk = () => {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) { navigate('/clinical'); return; }
+    if (!Recognition) { sessionStorage.setItem('era:voice-failed', '1'); navigate('/clinical'); return; }
     const recognition = new Recognition();
     recognition.lang = arabic ? 'ar-EG' : 'en-GB';
     setListening(true);
-    // No microphone, no permission, or nothing heard: open the question page to type instead.
+    // Any failure (microphone refused, no speech service in the Android app,
+    // nothing heard) opens the question page with a typing box and a short
+    // note, so the card never does nothing (QA 2026-12-15).
     let heard = false;
-    const toTyping = () => { setListening(false); if (!heard) navigate('/clinical'); };
+    let left = false;
+    const typeInstead = () => {
+      setListening(false);
+      if (heard || left) return;
+      left = true;
+      sessionStorage.setItem('era:voice-failed', '1');
+      navigate('/clinical');
+    };
     recognition.onresult = (event) => {
       heard = true;
       sessionStorage.setItem('era:clinical-question', event.results[0][0].transcript);
       setListening(false);
       navigate('/clinical');
     };
-    recognition.onerror = toTyping;
-    recognition.onend = toTyping;
-    try { recognition.start(); } catch { toTyping(); }
+    recognition.onerror = typeInstead;
+    recognition.onend = () => { if (!heard) typeInstead(); };
+    try { recognition.start(); } catch { typeInstead(); }
   };
 
   useEffect(() => {
@@ -147,7 +157,7 @@ export default function Home() {
 
         {stalled && (() => {
           const days = daysOn(stepSeen[stalled.x.id], stalled.step.id, now);
-          const nudge = progressNudge({ route: stalled.route, index: stalled.at });
+          const nudge = progressNudge({ route: stalled.route, index: stalled.at, pct: overallProgress(stageProgress(stalled.route, stalled.x.guide?.log || [])) });
           return (
             <section className={`mod-${stalled.p.tone} rounded-[20px] border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-900/25`} aria-label={L('Reminder', 'تذكير')}>
               <p className="flex items-center gap-2 text-[13px] font-semibold text-amber-900 dark:text-amber-100">

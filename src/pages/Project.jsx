@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
-import { enhanceProgress, stageProgress } from '../lib/enhance.js';
+import { enhanceProgress, overallProgress, stageProgress } from '../lib/enhance.js';
 import ProjectLanding, { stageTools } from '../components/ProjectLanding.jsx';
 import { DATA_START } from '../lib/projectdata.js';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
@@ -92,7 +92,7 @@ export default function Project() {
     const next = seenStep(all[project.id], nowStep.step?.id);
     if (next !== all[project.id]) setStore('stepSeen', { ...all, [project.id]: next });
     if (!nowStep.step || !prefs.reminders) { cancelReminder(project.id); return; }
-    const n = progressNudge(nowStep);
+    const n = progressNudge({ ...nowStep, pct: overallProgress(stageProgress(nowStep.route, project.guide?.log || [])) });
     const ar = prefs.lang === 'ar';
     remindLater(project.id, {
       title: ar ? `بحثك ينتظرك: ${project.name}` : `Your research is waiting: ${project.name}`,
@@ -130,8 +130,7 @@ export default function Project() {
   const items = an.units.flatMap((u) => u.items || []);
   const researchPct = hasPaperNow ? enhanceProgress(an, items) : null;
   const stages = stageProgress(route, state.log, { research: researchPct });
-  const counted = stages.filter((x) => x.pct != null);
-  const overall = counted.length ? Math.round(counted.reduce((n, x) => n + x.pct, 0) / counted.length) : 0;
+  const overall = overallProgress(stages);
   const onStage = Boolean(state.start && view && stageById(view));
   const shownStage = stages.find((x) => x.id === shown?.id) || null;
   // The paper is improved on the research stage; a paper that starts at publishing is improved on the paper stage.
@@ -443,7 +442,7 @@ export default function Project() {
         <SignInNudge />
         <SyncNote className="justify-center text-center" />
 
-        <ProjectAssistant project={project} path={path} start={start} route={assistantRoute} index={index} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} />
+        <ProjectAssistant project={project} path={path} start={start} route={assistantRoute} index={index} pct={finished ? 100 : overall} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} />
       </Page>
     </div>
   );

@@ -10,6 +10,11 @@ import { isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } f
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import LibraryAsk from '../components/LibraryAsk.jsx';
+import { NoSuitableResults, SearchOnlyBanner, SearchOnlyCard, SearchOnlyFooter } from '../components/SearchOnly.jsx';
+import { SEARCH_ONLY } from '../lib/librarysearch.js';
+import { quotedSentence } from '../../agent-functions/core/ontopic.js';
+import { countPapers } from '../lib/plural.js';
+import { hasHealthSubject } from '../../agent-functions/core/scope.js';
 
 // Ask the evidence. Two ways in:
 //  - Research question: a consensus meter across the papers (yes, possibly,
@@ -52,6 +57,7 @@ export default function Ask() {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [searchedFor, setSearchedFor] = useState('');
+  const [none, setNone] = useState('');
   const [listening, setListening] = useState(false);
   const [open, setOpen] = useState(null);
   const [showOff, setShowOff] = useState(false);
@@ -62,7 +68,13 @@ export default function Ask() {
   useEffect(() => { setMode(modeFrom(params.get('mode'))); }, [params]);
   useEffect(() => {
     const pending = sessionStorage.getItem('era:clinical-question');
-    if (pending) { sessionStorage.removeItem('era:clinical-question'); setQuestion(pending); setMode('clinical'); }
+    if (pending) { sessionStorage.removeItem('era:clinical-question'); setQuestion(pending); setMode('clinical'); run(pending, 'clinical'); }
+    // The voice card on Home could not hear the question: say so and offer typing.
+    if (sessionStorage.getItem('era:voice-failed')) {
+      sessionStorage.removeItem('era:voice-failed');
+      setNote(L('I couldn’t hear you. Type your question instead.', 'لم أسمعك. اكتب سؤالك بدلًا من ذلك.'));
+      setTimeout(() => document.getElementById('ask-question')?.focus(), 50);
+    }
   }, []);
 
   const listen = () => {
@@ -73,9 +85,9 @@ export default function Ask() {
     r.interimResults = false;
     setListening(true);
     r.onresult = (e) => { setQuestion(e.results[0][0].transcript); setListening(false); };
-    r.onerror = () => setListening(false);
+    r.onerror = () => { setListening(false); setNote(L('I couldn’t hear you. Type your question instead.', 'لم أسمعك. اكتب سؤالك بدلًا من ذلك.')); };
     r.onend = () => setListening(false);
-    r.start();
+    try { r.start(); } catch { setListening(false); setNote(L('I couldn’t hear you. Type your question instead.', 'لم أسمعك. اكتب سؤالك بدلًا من ذلك.')); }
   };
 
   const run = async (q = question, m = mode) => {
@@ -83,15 +95,17 @@ export default function Ask() {
     if (!text) return;
     if (m === 'library') { setQuestion(text); setLibAsk({ q: text, n: Date.now() }); return; }
     setQuestion(text);
-    setBusy('search'); setError(''); setNote(''); setResult(null); setPapers([]); setShowOff(false);
+    setBusy('search'); setError(''); setNote(''); setNone(''); setResult(null); setPapers([]); setShowOff(false);
     setHistory([{ q: text, mode: m }, ...history.filter((h) => h.q !== text)].slice(0, 8));
+    // A question with no health subject is not searched (QA 2026-12-15).
+    if (!hasHealthSubject(text)) { setNone('outOfScope'); setBusy(''); return; }
     try {
       let query = text;
       if (/[^\u0000-ɏ]/.test(text)) {
         // The databases are in English: the app AI turns the question into an English query;
         // when no AI answers, the app's own Arabic-English medical word list does (owner's review, 2026-12-15).
         let translated = '';
-        if (hasKey()) { try { translated = (await questionToQuery(text)).split('\n')[0].replace(/["']/g, '').trim(); } catch { /* use the word list */ } }
+        if (!SEARCH_ONLY && hasKey()) { try { translated = (await questionToQuery(text)).split('\n')[0].replace(/["']/g, '').trim(); } catch { /* use the word list */ } }
         if (!translated) {
           // the word list leaves out words found in nearly every paper (such as "children"), so the age group is added back here
           const AGE_WORDS = { newborn: 'newborn', infant: 'infant', child: 'children', adolescent: 'adolescent', adult: 'adult' };
@@ -121,10 +135,11 @@ export default function Ask() {
       const ranked = rankPapers(mergePapers(lists), { clinical }).map((p) => ({ ...p, offTopic: paperFits(facts, p).ok ? '' : paperFits(facts, p).why }));
       ranked.sort((a, b) => Number(Boolean(a.offTopic)) - Number(Boolean(b.offTopic)));
       if (!ranked.length && failed) { setNote(''); setError(L(`${failed} of ${settled.length} sources did not answer, so this is not a real "nothing found". Try again in a minute.`, `لم يستجب ${failed} من ${settled.length} مصادر، فهذه ليست نتيجة "لا شيء". جرّب مرة أخرى بعد دقيقة.`)); setBusy(''); return; }
-      if (!ranked.length) { setError(L('No papers found. Try English medical terms, for example "zinc diarrhoea children".', 'لم نجد أوراقًا. جرّب مصطلحات طبية بالإنجليزية، مثل "zinc diarrhoea children".')); setBusy(''); return; }
+      if (!ranked.length) { setNone('noSuitable'); setBusy(''); return; }
       setPapers(ranked);
       const readable = ranked.filter((p) => p.abstract && !p.offTopic).slice(0, 10).map((p) => ({ ...p, kindLabel: kindInfo(p.kind).en }));
-      if (!hasKey() || !readable.length) { setBusy(''); return; }
+      // Search-only release: no answer is written, by the app or with a personal key.
+      if (SEARCH_ONLY || !hasKey() || !readable.length) { setBusy(''); return; }
       setBusy('answer');
       const language = arabic || /[؀-ۿ]/.test(text) ? 'Arabic' : 'English';
       // The papers are already on screen; the written summary gets at most ANSWER_MS, so the page never spins for minutes.
@@ -152,7 +167,7 @@ export default function Ask() {
 
   return (
     <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
-      {!hasKey() && <NeedKeyNote />}
+      {!SEARCH_ONLY && !hasKey() && <NeedKeyNote />}
       <div className="flex gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
         {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Child health library', 'مكتبة صحة الطفل')]].map(([id, Icon, label]) => (
           <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip min-w-0 flex-1 justify-center !whitespace-normal px-2 text-center text-[13px] leading-tight ${mode === id ? 'chip-on' : ''}`}>
@@ -162,6 +177,8 @@ export default function Ask() {
         <Info title={L('Ask the evidence', 'اسأل الأدلة')}>
           {mode === 'library'
             ? L('Answers only from the app’s library of open-access papers on child pneumonia and respiratory infection, malnutrition and growth, and IMNCI, with a checked quote and reference for every sentence.', 'إجابات من مكتبة التطبيق فقط: الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو، والمعالجة المتكاملة لأمراض الطفولة، مع اقتباس ومرجع متحقَّق منهما لكل جملة.')
+            : SEARCH_ONLY
+            ? L('Searches PubMed, Semantic Scholar and OpenAlex at once and shows only the papers that are about your question, with systematic reviews and trials first. Each card quotes the paper’s own words. No answer is written.', 'يبحث في PubMed وSemantic Scholar وOpenAlex معًا ويعرض فقط الأوراق التي تتناول سؤالك، والمراجعات المنهجية والتجارب أولًا. كل بطاقة تقتبس كلمات الورقة نفسها. لا تُكتب إجابة.')
             : mode === 'research'
             ? L('Searches PubMed, Semantic Scholar and OpenAlex at once, puts systematic reviews and trials first, and shows how many papers say yes, possibly, mixed or no. Every finding links to its paper. Nothing is invented.',
               'يبحث في PubMed وSemantic Scholar وOpenAlex معًا، ويقدّم المراجعات المنهجية والتجارب أولًا، ويبيّن كم ورقة تقول نعم أو ربما أو متباين أو لا. كل نتيجة مربوطة بورقتها. لا شيء مختلق.')
@@ -173,7 +190,7 @@ export default function Ask() {
       <section className="card space-y-3">
         <div className="flex gap-2">
           <button type="button" className={`btn-soft shrink-0 px-3.5 ${listening ? 'bg-red-100 text-red-600' : ''}`} onClick={listen} aria-label={L('Ask by voice', 'اسأل بالصوت')}><Mic size={20} /></button>
-          <input className="input flex-1" value={question} dir="auto" onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && run()}
+          <input id="ask-question" className="input flex-1" value={question} dir="auto" onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && run()}
             placeholder={mode === 'clinical' ? L('e.g. First-line antibiotic for severe pneumonia under five', 'مثال: المضاد الحيوي الأول للالتهاب الرئوي الشديد تحت الخامسة') : L('e.g. Does zinc shorten diarrhoea in children?', 'مثال: هل يقصّر الزنك مدة الإسهال عند الأطفال؟')} />
           <button type="button" className="btn-primary shrink-0 px-4" disabled={Boolean(busy) || !question.trim()} onClick={() => run()}>
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} <span className="sr-only sm:not-sr-only">{L('Ask', 'اسأل')}</span>
@@ -227,10 +244,48 @@ export default function Ask() {
         </section>
       )}
 
-      {papers.length > 0 && (
+      {mode !== 'library' && none && !busy && (
+        <>
+          {SEARCH_ONLY && <SearchOnlyBanner arabic={arabic} />}
+          <NoSuitableResults arabic={arabic} reason={none} />
+          {SEARCH_ONLY && <SearchOnlyFooter arabic={arabic} />}
+        </>
+      )}
+
+      {SEARCH_ONLY && mode !== 'library' && papers.length > 0 && (
+        <section className="space-y-2.5">
+          <SearchOnlyBanner arabic={arabic} />
+          {searchedFor && <p className="muted px-1 text-[13px]" dir="auto">{L('Searched in English for: ', 'بحثنا بالإنجليزية عن: ')}<span dir="ltr">{searchedFor}</span></p>}
+          <div className="flex flex-wrap items-center gap-1.5 px-1">
+            <p className="eyebrow me-1">{L(`${countPapers(papers.length)}, ordered by study type (quality not yet checked)`, `${countPapers(papers.length, true)}، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
+            {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
+          </div>
+          <ul className="space-y-2.5">
+            {shown.map((p) => {
+              const info = kindInfo(p.kind);
+              const quote = quotedSentence(question, p.abstract);
+              return (
+                <SearchOnlyCard key={p.id} arabic={arabic} title={p.title} year={p.year} journal={p.journal || p.source} kind={L(info.en, info.ar)}
+                  mark={p.offTopic ? (p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')) : ''}
+                  passages={quote ? [{ id: 'abstract', section: L('From the abstract', 'من الملخص'), text: quote }] : []} doi={p.doi} url={p.url}
+                  footer={<button type="button" className="text-[13px] font-semibold text-brand-700" onClick={() => setOpen(p)}>{L('Paper details', 'تفاصيل الورقة')}</button>} />
+              );
+            })}
+          </ul>
+          {mode === 'clinical' && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <a className="btn-soft min-h-[38px] px-3 text-sm" target="_blank" rel="noreferrer" href={`https://www.nice.org.uk/search?q=${encodeURIComponent(question)}`}>NICE <ExternalLink size={14} /></a>
+              <a className="btn-soft min-h-[38px] px-3 text-sm" target="_blank" rel="noreferrer" href={`https://www.who.int/publications/i?searchQuery=${encodeURIComponent(question)}`}>WHO <ExternalLink size={14} /></a>
+            </div>
+          )}
+          <SearchOnlyFooter arabic={arabic} />
+        </section>
+      )}
+
+      {!SEARCH_ONLY && papers.length > 0 && (
         <section className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5 px-1">
-            <p className="eyebrow me-1">{L(`${onTopic.length} papers, ordered by study type (quality not yet checked)`, `${onTopic.length} ورقة، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
+            <p className="eyebrow me-1">{L(`${countPapers(onTopic.length)}, ordered by study type (quality not yet checked)`, `${countPapers(onTopic.length, true)}، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
             {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
           </div>
           {searchedFor && <p className="muted px-1 text-[13px]" dir="auto">{L('Searched in English for: ', 'بحثنا بالإنجليزية عن: ')}<span dir="ltr">{searchedFor}</span></p>}

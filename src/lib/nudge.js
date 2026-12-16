@@ -62,10 +62,11 @@ export function firstFix(gaps = []) {
 }
 
 /** Progress on a route and the step that comes next. */
-export function progressNudge({ route = [], index = 0 } = {}) {
+export function progressNudge({ route = [], index = 0, pct: overall = null } = {}) {
   if (!route.length) return null;
   const step = route[index] || null;
-  const pct = step ? Math.round((index / route.length) * 100) : 100;
+  // overall: the project's one progress number (overallProgress), when the caller has it
+  const pct = step ? (overall ?? Math.round((index / route.length) * 100)) : 100;
   return {
     pct,
     step,
