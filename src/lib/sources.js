@@ -541,7 +541,7 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   const withDoi = list.filter((r) => r.doi);
   for (let i = 0; i < withDoi.length; i += 25) {
     if (late()) { ranOut = true; break; }
-    onProgress(`abstracts ${Math.min(i + 25, withDoi.length)} of ${withDoi.length}`);
+    onProgress(`abstracts of the ${withDoi.length} with a DOI, ${Math.min(i + 25, withDoi.length)} done`);
     const batch = withDoi.slice(i, i + 25);
     const filter = batch.map((r) => String(r.doi).toLowerCase()).join('|');
     try {
@@ -558,7 +558,7 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   const rest = list.filter((r) => !found.has(r.number) && r.title && r.title.length > 20);
   for (let i = 0; i < rest.length; i += 1) {
     if (late()) { ranOut = true; break; }
-    onProgress(`finding ${i + 1} of ${rest.length} by title`);
+    onProgress(`finding the ${rest.length} without a DOI by title, ${i + 1} done`);
     try {
       const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(rest[i].title.slice(0, 200))}&per-page=1&select=doi,title,ids,abstract_inverted_index`, left(SECOND_LOOK_MS));
       if (!res.ok) continue;
@@ -585,7 +585,7 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
     if (late()) { ranOut = true; break; }
     if (down.epmc >= 3 && down.crossref >= 3) { ranOut = true; break; }
     const r = unread[i];
-    onProgress(`second look ${i + 1} of ${unread.length}`);
+    onProgress(`second look at the ${unread.length} not read yet, ${i + 1} done`);
     const hit = await ask('epmc', () => europePmcAbstract(r, left(SECOND_LOOK_MS))) || (r.doi ? await ask('crossref', () => crossrefAbstract(r.doi, left(SECOND_LOOK_MS))) : null);
     if (hit) found.set(r.number, { number: r.number, title: hit.title || r.title || '', doi: hit.doi || r.doi || '', pmid: hit.pmid || '', text: hit.text, kind: 'abstract', url: hit.doi ? `https://doi.org/${hit.doi}` : hit.url || '', via: hit.via });
     await wait(120);
@@ -594,7 +594,7 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   const candidates = [...found.values()].filter((s) => s.doi || s.pmid).slice(0, fullTexts);
   for (let i = 0; i < candidates.length; i += 1) {
     if (late()) { ranOut = true; break; }
-    onProgress(`open full texts ${i + 1} of ${candidates.length}`);
+    onProgress(`opening the ${candidates.length} open full texts, ${i + 1} done`);
     try {
       const full = await europePmcFullText({ doi: candidates[i].doi, pmid: candidates[i].pmid }, left());
       if (full) found.set(candidates[i].number, { ...candidates[i], text: `${candidates[i].text}\n${full}`, kind: 'full' });

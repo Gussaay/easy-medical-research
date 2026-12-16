@@ -278,6 +278,7 @@ export default function Ask({ start } = {}) {
           <div className="flex flex-wrap items-center gap-1.5 px-1">
             <p className="eyebrow me-1">{L(`${countPapers(papers.length)}, ordered by study type. Grades A to D come from the design only; quality not yet checked`, `${countPapers(papers.length, true)}، مرتبة حسب نوع الدراسة. الدرجات من A إلى D من التصميم فقط؛ لم تُفحص الجودة بعد`)}</p>
             {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
+            {offTopic.length > 0 && <span className="chip !min-h-[26px] !px-2 text-[12px]">{L('Another condition or age group', 'حالة أو فئة عمرية أخرى')} {offTopic.length}</span>}
           </div>
           <ul className="space-y-2.5">
             {shown.map((p) => {
@@ -304,7 +305,7 @@ export default function Ask({ start } = {}) {
       {!SEARCH_ONLY && papers.length > 0 && (
         <section className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5 px-1">
-            <p className="eyebrow me-1">{L(`${countPapers(onTopic.length)}, ordered by study type. Grades A to D come from the design only; quality not yet checked`, `${countPapers(onTopic.length, true)}، مرتبة حسب نوع الدراسة. الدرجات من A إلى D من التصميم فقط؛ لم تُفحص الجودة بعد`)}</p>
+            <p className="eyebrow me-1">{L(`${countPapers(onTopic.length)}${offTopic.length ? ` on your topic (${offTopic.length} more about another condition or age group)` : ''}, ordered by study type. Grades A to D come from the design only; quality not yet checked`, `${countPapers(onTopic.length, true)}${offTopic.length ? ` في موضوعك (و${offTopic.length} عن حالة أو فئة عمرية أخرى)` : ''}، مرتبة حسب نوع الدراسة. الدرجات من A إلى D من التصميم فقط؛ لم تُفحص الجودة بعد`)}</p>
             {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
           </div>
           {searchedFor && <p className="muted px-1 text-[13px]" dir="auto">{L('Searched in English for: ', 'بحثنا بالإنجليزية عن: ')}<span dir="ltr">{searchedFor}</span></p>}

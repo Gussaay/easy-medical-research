@@ -116,7 +116,7 @@ export async function checkOriginality(projectId, { text = null, filters = null 
   setLive(projectId, { en: 'Finding the papers in your reference list…', ar: 'أبحث عن أوراق قائمة مراجعك…' });
   try {
     const refs = (analysis.references || []).map((r) => ({ ...r, title: guessTitle(r.raw) }));
-    const own = await referenceTexts(refs, { onProgress: (s) => setLive(projectId, { en: `Your references: ${s}. The check stops within about 4 minutes and gives its result on what it could read.`, ar: `مراجعك: ${s}. يتوقف الفحص خلال نحو 4 دقائق ويعطي نتيجته على ما أمكن قراءته.` }) });
+    const own = await referenceTexts(refs, { onProgress: (s) => setLive(projectId, { en: `Your ${refs.length} references: ${s}. The whole check ends within about 5 minutes and gives its result on what it could read.`, ar: `مراجعك الـ${refs.length}: ${s}. ينتهي الفحص كله خلال نحو 5 دقائق ويعطي نتيجته على ما أمكن قراءته.` }) });
     setLive(projectId, { en: 'Looking for similar papers on your topic…', ar: 'أبحث عن أوراق مشابهة في موضوعك…' });
     let similar = [];
     try {

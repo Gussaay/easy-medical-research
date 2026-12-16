@@ -7,6 +7,7 @@ import { useStore, uid } from '../lib/store.js';
 import { JOURNAL_STYLES, cslBibliography } from '../lib/csl.js';
 import { ArabicReferenceSection } from '../components/round2b.jsx';
 import { citeCheck } from '../lib/refs.js';
+import { uniqueWorks } from '../lib/recordQuality.js';
 import { useArabic } from '../lib/lang.js';
 import RestyleText from '../components/RestyleText.jsx';
 
@@ -23,6 +24,9 @@ export default function Citation() {
   const L = (en, ar) => (arabic ? ar : en);
 
   const [journalStyle, setJournalStyle] = useState('the-lancet');
+  // The library counted once per paper, not once per folder copy (v1.0.59 report: 179 against Bibliography 0).
+  const libWorks = uniqueWorks([...library].sort((a, b) => Number(citeCheck(b).ok) - Number(citeCheck(a).ok)));
+  const libReady = libWorks.filter((p) => citeCheck(p).ok).length;
   const [cslOut, setCslOut] = useState('');
   const [cslBusy, setCslBusy] = useState(false);
   const [manual, setManual] = useState({ title: '', authors: '', year: '', journal: '', volume: '', issue: '', pages: '', doi: '' });
@@ -145,19 +149,21 @@ export default function Citation() {
 
       <section className="card space-y-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-lg font-extrabold">Bibliography ({refs.length})</h2>
+          <h2 className="text-lg font-extrabold">{L(`Your bibliography list (${refs.length})`, `قائمة مراجعك هنا (${refs.length})`)}</h2>
           {library.length > 0 && (
             <button
               className="text-sm font-bold text-brand-700"
-              onClick={() => setRefs([...refs, ...library.filter((p) => citeCheck(p).ok && !refs.some((r) => r.id === p.id))])}
+              // Each paper once, even when it is saved in several folders (v1.0.59 report).
+              onClick={() => setRefs(uniqueWorks([...refs, ...library.filter((p) => citeCheck(p).ok)]))}
             >
               {L('Add all from library', 'أضف الكل من المكتبة')}
             </button>
           )}
         </div>
-        {library.some((p) => !citeCheck(p).ok) && (
+        <p className="muted text-[13px] leading-5">{L(`This list holds only the papers you add here. Your library has ${libWorks.length} different papers (${libReady} ready to add, ${libWorks.length - libReady} waiting for their details to be checked).`, `هذه القائمة فيها الأوراق التي تضيفها هنا فقط. في مكتبتك ${libWorks.length} ورقة مختلفة (${libReady} جاهزة للإضافة، و${libWorks.length - libReady} تنتظر فحص بياناتها).`)}</p>
+        {libWorks.length - libReady > 0 && (
           <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">
-            {L(`${library.filter((p) => !citeCheck(p).ok).length} references from your paper are not added until their title and details match the source record. Check them in My library.`, `${library.filter((p) => !citeCheck(p).ok).length} مرجعًا من ورقتك لا تُضاف حتى يطابق عنوانها وبياناتها سجل المصدر. راجعها في مكتبتي.`)}
+            {L(`${libWorks.length - libReady} papers in your library are not added until their title and details match the source record. Check them in My library.`, `${libWorks.length - libReady} ورقة في مكتبتك لا تُضاف حتى يطابق عنوانها وبياناتها سجل المصدر. راجعها في مكتبتي.`)}
           </p>
         )}
         {!refs.length && <p className="muted text-sm font-semibold">Empty for now. Look a paper up above and add it, or pull your whole library in.</p>}

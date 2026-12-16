@@ -95,6 +95,27 @@ export function duplicateGroups(list = []) {
     .map((g) => [...g].sort((a, b) => richness(b) - richness(a)));
 }
 
+/**
+ * The different papers in a list, whatever folder each copy is in: same DOI, or the
+ * same title and year, is one paper. The same paper saved in three folders is three
+ * copies and one paper, so "All" never adds the folders together (v1.0.59 report:
+ * All showed 336 for folders of 69, 99, 69 and 99). Returns the first copy of each.
+ */
+export function uniqueWorks(list = []) {
+  const out = [];
+  const seen = new Map();
+  for (const p of list) {
+    if (!p) continue;
+    const doi = normDoi(p.doi);
+    const title = normTitle(p.title);
+    const keys = [doi && `doi:${doi}`, title.length >= 12 && `t:${title}|${p.year || ''}`].filter(Boolean);
+    if (keys.some((k) => seen.has(k))) { for (const k of keys) seen.set(k, true); continue; }
+    for (const k of keys) seen.set(k, true);
+    out.push(p);
+  }
+  return out;
+}
+
 /** Joins each duplicate group into its first record, keeping every tag and note. */
 export function mergeDuplicates(list = []) {
   const groups = duplicateGroups(list);

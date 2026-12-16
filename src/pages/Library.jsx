@@ -16,7 +16,7 @@ import { STYLES } from '../lib/citations.js';
 import { JournalClubSection } from '../components/round2b.jsx';
 import { CITE_FLAG_TEXT, citeCheck } from '../lib/refs.js';
 import { useArabic } from '../lib/lang.js';
-import { cleanTags, duplicateGroups, issueText, mergeDuplicates, needsReview, recordIssues } from '../lib/recordQuality.js';
+import { cleanTags, duplicateGroups, issueText, mergeDuplicates, needsReview, recordIssues, uniqueWorks } from '../lib/recordQuality.js';
 import { countPapers } from '../lib/plural.js';
 import { flagsFor, listSummary, summaryLine } from '../lib/refFlags.js';
 import { deleteProject, updateProject } from '../lib/projects.js';
@@ -60,9 +60,13 @@ export default function Library() {
     () => cleanTags(library.flatMap((p) => p.tags || [])).sort((a, b) => a.localeCompare(b)),
     [library],
   );
+  // Each record is counted in exactly one folder: its project, My saved papers, or (when its project
+  // was deleted on another device) From deleted projects, so the folder counts add up to the copies (v1.0.59 report).
+  const known = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
+  const folderOf = (p) => (!p.projectId ? null : known.has(p.projectId) ? p.projectId : 'gone');
   const visible = useMemo(() => {
     let list = library.filter((p) =>
-      (activeProject === 'all' || (p.projectId || null) === (activeProject === 'none' ? null : activeProject))
+      (activeProject === 'all' || folderOf(p) === (activeProject === 'none' ? null : activeProject))
       && (!tagFilter || (p.tags || []).some((t) => String(t).replace(/^#+/, '').trim().toLowerCase() === tagFilter.toLowerCase()))
       && (!reviewOnly || flagged(p)));
     if (semanticIds) {
@@ -83,7 +87,7 @@ export default function Library() {
         .map((x) => x.p);
     }
     return list;
-  }, [library, activeProject, tagFilter, searchText, semanticIds, reviewOnly]);
+  }, [library, activeProject, tagFilter, searchText, semanticIds, reviewOnly, known]);
 
   const semanticSearch = async () => {
     if (!searchText.trim()) return;
@@ -106,9 +110,9 @@ export default function Library() {
   const usable = chosen.filter((p) => citeCheck(p).ok);
   const held = chosen.length - usable.length;
   // Records under review and duplicates are counted in the folder on screen, so the counts match the papers shown.
-  const inFolder = (p) => activeProject === 'all' || (p.projectId || null) === (activeProject === 'none' ? null : activeProject);
-  const reviewCount = useMemo(() => library.filter((p) => inFolder(p) && flagged(p)).length, [library, activeProject]);
-  const dupGroups = useMemo(() => duplicateGroups(library.filter(inFolder)), [library, activeProject]);
+  const inFolder = (p) => activeProject === 'all' || folderOf(p) === (activeProject === 'none' ? null : activeProject);
+  const reviewCount = useMemo(() => library.filter((p) => inFolder(p) && flagged(p)).length, [library, activeProject, known]);
+  const dupGroups = useMemo(() => duplicateGroups(library.filter(inFolder)), [library, activeProject, known]);
   const dupCount = dupGroups.reduce((n, g) => n + g.length - 1, 0);
   const styleName = STYLES.find((s) => s.id === (settings.style || 'apa'))?.name || 'APA 7th';
 
@@ -156,9 +160,13 @@ export default function Library() {
   };
 
   const filtered = Boolean(tagFilter);
-  const projectName = activeProject === 'all' ? 'All papers'
-    : activeProject === 'none' ? 'My saved papers' : (projects.find((p) => p.id === activeProject)?.name || 'Project');
-  const folderCount = (id) => library.filter((x) => (x.projectId || null) === id).length;
+  const projectName = activeProject === 'all' ? 'All folders'
+    : activeProject === 'none' ? 'My saved papers' : activeProject === 'gone' ? 'From deleted projects' : (projects.find((p) => p.id === activeProject)?.name || 'Project');
+  const folderCount = (id) => library.filter((x) => folderOf(x) === id).length;
+  // "All" counts each paper once; a paper saved in two folders is two copies (v1.0.59 report).
+  const works = useMemo(() => uniqueWorks(library).length, [library]);
+  const goneCount = folderCount('gone');
+  const allLabel = works === library.length ? `All (${works})` : `All (${works} papers · ${library.length} copies)`;
   // A folder made in the Library (no research pathway) with no papers left in it. Research projects are deleted from Projects.
   const emptyFolder = projects.find((p) => p.id === activeProject && !p.pathway && folderCount(p.id) === 0) || null;
   const allTicked = visible.length > 0 && visible.every((p) => selected.has(p.id));
@@ -212,6 +220,11 @@ export default function Library() {
               {p.name} ({folderCount(p.id)})
             </button>
           ))}
+          {goneCount > 0 && (
+            <button type="button" role="tab" aria-selected={activeProject === 'gone'} className={`chip max-w-full !whitespace-normal text-start leading-tight ${activeProject === 'gone' ? 'chip-on' : ''}`} onClick={() => { setActiveProject('gone'); setSelected(new Set()); }}>
+              From deleted projects ({goneCount})
+            </button>
+          )}
         </div>
       )}
       {searchText.trim() && library.length > 3 && (
@@ -237,7 +250,8 @@ export default function Library() {
             <input type="checkbox" className="h-5 w-5 accent-[#233A8C]" checked={allTicked} onChange={tickAll}
               aria-label="Tick all shown papers" disabled={!visible.length} />
             <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-600">
-              {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {visible.length}
+              {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {activeProject === 'all' && !tagFilter && !searchText.trim() && works !== visible.length
+                ? `${works} papers, saved ${visible.length} times across folders` : visible.length}
             </p>
             {filtered && (
               <button className="text-[13px] font-semibold text-brand-800" onClick={() => setTagFilter('')}>Clear filter</button>
@@ -298,15 +312,20 @@ export default function Library() {
       <Sheet open={sheet === 'filter'} onClose={() => setSheet('')} title="Show">
         <p className="eyebrow">Project</p>
         <div className="flex flex-wrap gap-2">
-          <button className={`chip ${activeProject === 'all' ? 'chip-on' : ''}`} onClick={() => setActiveProject('all')}>All ({library.length})</button>
+          <button className={`chip ${activeProject === 'all' ? 'chip-on' : ''}`} onClick={() => setActiveProject('all')}>{allLabel}</button>
           {projects.map((p) => (
             <button key={p.id} className={`chip ${activeProject === p.id ? 'chip-on' : ''}`} onClick={() => setActiveProject(p.id)}>
-              {p.name} ({library.filter((x) => x.projectId === p.id).length})
+              {p.name} ({folderCount(p.id)})
             </button>
           ))}
           <button className={`chip ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => setActiveProject('none')}>
-            My saved papers ({library.filter((x) => !x.projectId).length})
+            My saved papers ({folderCount(null)})
           </button>
+          {goneCount > 0 && (
+            <button className={`chip ${activeProject === 'gone' ? 'chip-on' : ''}`} onClick={() => setActiveProject('gone')}>
+              From deleted projects ({goneCount})
+            </button>
+          )}
         </div>
         {allTags.length > 0 && (<>
           <p className="eyebrow">Tag</p>
@@ -543,7 +562,7 @@ export default function Library() {
             <div className="flex flex-wrap gap-2">
               <button className="btn-soft" onClick={async () => {
                 await backupLibrary(library);
-                setImportNote(`Backed up ${library.length} papers on this device.`);
+                setImportNote(works === library.length ? `Backed up ${works} papers on this device.` : `Backed up ${library.length} saved copies of ${works} different papers on this device.`);
               }}>Back up now</button>
               <button className="btn-soft" onClick={async () => {
                 const backup = await restoreLibrary();
