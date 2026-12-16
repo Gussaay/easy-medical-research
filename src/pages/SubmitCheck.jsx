@@ -11,6 +11,7 @@ import { guessParts } from '../lib/refs.js';
 import { parseReferenceList } from '../lib/thesisWriting.js';
 import { projectSubmitInput, submitReport, submitReportText } from '../lib/submitCheck.js';
 import { getManuscriptText, useDoc } from '../lib/manudoc.js';
+import { changeCount, docText } from '../lib/tracked.js';
 import { originalityKey } from '../lib/originalityrunner.js';
 import { similarityLine, thinCoverage } from '../components/Originality.jsx';
 import { useScopusIndex } from '../components/ScopusWarning.jsx';
@@ -42,6 +43,7 @@ export default function SubmitCheck() {
   const [library] = useStore('library', []);
   const [trust] = useStore('trust', {});
   const [projects] = useStore('projects', []);
+  const [datasets] = useStore('datasets', []);
   // Projects with a paper in them: the report reads what the project already has.
   const withPaper = (projects || []).filter((p) => p.manuscript?.analysis);
   const [projectId, setProjectId] = useState(() => {
@@ -56,14 +58,15 @@ export default function SubmitCheck() {
   const thesisBody = (chapters || []).map((c) => c.body || '').join('\n\n');
   const hasThesis = thesisBody.trim() || String(thesisRefs).trim();
   const [source, setSource] = useState(() => (project ? 'project' : hasThesis ? 'thesis' : 'paste'));
+  const pending = source === 'project' && doc ? changeCount(doc) : 0;
   const [body, setBody] = useState('');
   const [refs, setRefs] = useState('');
   const [note, setNote] = useState('');
   const index = useScopusIndex();
 
   const fromProject = useMemo(() => (source === 'project' && project
-    ? projectSubmitInput(project, { text: getManuscriptText(project.id), library, originality, trust })
-    : null), [source, project, doc, library, originality, trust]); // eslint-disable-line react-hooks/exhaustive-deps
+    ? projectSubmitInput(project, { text: getManuscriptText(project.id), original: doc ? docText(doc, { accepted: true }) : null, library, originality, trust, datasets })
+    : null), [source, project, doc, library, originality, trust, datasets]); // eslint-disable-line react-hooks/exhaustive-deps
   const useBody = fromProject ? fromProject.body : source === 'thesis' ? thesisBody : body;
   const useRefs = fromProject ? fromProject.referencesText : source === 'thesis' ? thesisRefs : refs;
 
@@ -72,7 +75,7 @@ export default function SubmitCheck() {
       papers: fromProject ? fromProject.papers : library,
       verifyRun: fromProject ? fromProject.verifyRun : getStore('checkRuns', []).at(-1) || null,
       decisions: getStore('evidenceDecisions', {}),
-      datasets: getStore('datasets', []),
+      datasets: fromProject ? fromProject.datasets : datasets,
       aiUses: fromProject ? fromProject.aiUses : trust.all?.aiUses ?? null,
       originality: fromProject ? fromProject.originality : trust.all?.originality || null,
     });
@@ -85,8 +88,8 @@ export default function SubmitCheck() {
     const originalityLine = fromProject && originality
       ? { en: similarityLine(originality, (en) => en), ar: similarityLine(originality, (en, ar) => ar), thin: thinCoverage(originality.coverage) }
       : null;
-    return submitReport({ body: useBody, referencesText: useRefs, trustItems: t.items, scopus, originalityLine });
-  }, [useBody, useRefs, library, trust, index, fromProject, originality]);
+    return submitReport({ body: useBody, referencesText: useRefs, trustItems: t.items, scopus, originalityLine, refsBefore: fromProject?.refsBefore ?? null, inProject: Boolean(fromProject) });
+  }, [useBody, useRefs, library, trust, index, fromProject, originality, datasets]);
 
   const title = source === 'project' ? project?.name || '' : source === 'thesis' ? meta.title || '' : '';
   const text = submitReportText(report, title);
@@ -111,8 +114,11 @@ export default function SubmitCheck() {
               </label>
             )}
             <p className="muted text-sm" dir="auto">{L(
-              `Reading "${project.name}" as it reads now, with its reference list, the ${fromProject?.papers.length || 0} papers saved to it, its reference checks and its originality check. Nothing to paste.`,
-              `أقرأ «${project.name}» كما هو الآن، مع قائمة مراجعه، و${fromProject?.papers.length || 0} ورقة محفوظة فيه، وفحص مراجعه، وفحص أصالته. لا حاجة للصق شيء.`)}</p>
+              `Reading "${project.name}" as it reads now, with its reference list, the ${fromProject?.papers.length || 0} papers saved to it, its reference checks, its originality check and its data file. Nothing to paste.`,
+              `أقرأ «${project.name}» كما هو الآن، مع قائمة مراجعه، و${fromProject?.papers.length || 0} ورقة محفوظة فيه، وفحص مراجعه، وفحص أصالته، وملف بياناته. لا حاجة للصق شيء.`)}</p>
+            {pending > 0 && <p className="muted text-sm">{L(
+              `It includes ${pending} suggested change${pending === 1 ? '' : 's'} you have not accepted or rejected yet. Accept or reject them in Your document to check the final text.`,
+              `يشمل ذلك ${pending} تعديلًا مقترحًا لم تقبله أو ترفضه بعد. اقبلها أو ارفضها في مستندك لفحص النص النهائي.`)}</p>}
           </>
         )}
         {source === 'paste' && (
@@ -136,16 +142,20 @@ export default function SubmitCheck() {
       </section>
 
       {report.items.map((raw) => {
-        // In a project, its reference and originality checks live in the project, so the link goes there.
-        const inProject = fromProject && ['trust-verified', 'trust-originality'].includes(raw.id);
-        const item = inProject ? { ...raw, to: `/project/${project.id}`,
+        // In a project, its reference checks, originality check and data file live in the project, so the link goes there.
+        const inProject = fromProject && ['trust-verified', 'trust-originality', 'trust-data'].includes(raw.id);
+        let item = inProject ? { ...raw, to: `/project/${project.id}`,
           ...(raw.id === 'trust-verified' && !fromProject.verifyRun ? { fix: 'Check the references inside this project.', fixAr: 'افحص المراجع داخل هذا المشروع.' } : {}),
-          ...(raw.id === 'trust-originality' && !originality ? { fix: 'Run the originality check inside this project.', fixAr: 'شغّل فحص الأصالة داخل هذا المشروع.' } : {}) } : raw;
+          ...(raw.id === 'trust-originality' && !originality ? { fix: 'Run the originality check inside this project.', fixAr: 'شغّل فحص الأصالة داخل هذا المشروع.' } : {}),
+          ...(raw.id === 'trust-data' && !fromProject.datasets.length ? { fix: 'Add the data file inside this project.', fixAr: 'أضف ملف البيانات داخل هذا المشروع.' } : {}) } : raw;
+        // The statement is written in the Trust report, for the same project.
+        if (raw.id === 'trust-ai') item = { ...item, to: `/trust${fromProject ? `?project=${project.id}` : ''}`, fix: 'Tick what AI helped with in the Trust report, and it writes the statement.', fixAr: 'حدد فيما ساعد الذكاء الاصطناعي في تقرير الموثوقية، فيكتب البيان.' };
         const [Icon, colour, bg] = STATE[item.state];
         return (
           <section key={item.id} className={`card space-y-1.5 ${bg}`}>
             <p className="flex items-center gap-2 font-extrabold"><Icon size={20} className={colour} /> {L(item.en, item.ar)}</p>
             <p className="text-sm" dir="auto">{arabic && item.valueAr ? item.valueAr : item.value}</p>
+            {item.note && <p className="muted text-[13px]">{L(item.note, `${item.before} مرجعًا قبل التعديلات المقترحة التي لم تُقبل بعد`)}</p>}
             {item.id === 'flaws' && flaws.length > 0 && (
               <ul className="space-y-1 text-[13px]">
                 {flaws.slice(0, 12).map((f, i) => (

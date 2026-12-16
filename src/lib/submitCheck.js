@@ -4,6 +4,7 @@
 import { citedNumbers } from './chapters.js';
 import { authorYearKeys, parseReferenceList } from './thesisWriting.js';
 import { splitSections } from './manuscript.js';
+import { projectDataset } from './projectdata.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/^\s*(\[\d+\]|\d+[.)])\s*/, '').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
 
@@ -64,13 +65,15 @@ export function citationMatch(bodyText, referencesText) {
 }
 
 const state = (ok, warn) => (ok ? 'good' : warn ? 'warn' : 'bad');
+// "1 reference", "2 references"
+const refWord = (n) => `${n} reference${n === 1 ? '' : 's'}`;
 
 /**
  * The combined report. trustItems are the Trust report's lines;
  * scopus is a list of reference numbers whose journal Scopus dropped,
  * or null when the list has not loaded.
  */
-export function submitReport({ body = '', referencesText = '', trustItems = [], scopus = null, originalityLine = null }) {
+export function submitReport({ body = '', referencesText = '', trustItems = [], scopus = null, originalityLine = null, refsBefore = null, inProject = false }) {
   const items = [];
   const hasRefs = parseReferenceList(referencesText).length > 0;
   if (!hasRefs) {
@@ -80,9 +83,13 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
     const count = (k) => flaws.filter((f) => f.kind === k).length;
     const bad = count('duplicate') + count('numbering');
     const warn = count('noYear') + count('short');
+    // Suggested changes not yet accepted are part of the text as it reads now; say how many references they add.
+    const added = refsBefore != null && refsBefore !== refs.length;
     items.push({
       id: 'flaws', en: 'Reference list scan', ar: 'فحص قائمة المراجع', state: state(!bad && !warn, !bad), flaws,
-      value: `${refs.length} references: ${count('duplicate')} duplicate, ${count('numbering')} out of sequence, ${count('noYear')} without a year, ${count('short')} too short to find, ${noDoi} without a DOI`,
+      before: added ? refsBefore : null,
+      note: added ? `${refWord(refsBefore)} before the suggested changes not yet accepted` : '',
+      value: `${refWord(refs.length)}: ${count('duplicate')} duplicate, ${count('numbering')} out of sequence, ${count('noYear')} without a year, ${count('short')} too short to find, ${noDoi} without a DOI`,
       valueAr: `${refs.length} مرجعًا: ${count('duplicate')} مكرر، ${count('numbering')} خارج التسلسل، ${count('noYear')} بلا سنة، ${count('short')} أقصر من أن يُعثر عليه، ${noDoi} بلا DOI`,
     });
   }
@@ -95,7 +102,7 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
     items.push({
       id: 'match', en: 'Citations against the list', ar: 'الاستشهادات مقابل القائمة', state: m.style === 'none' ? 'bad' : state(!bad && !warn, !bad), match: m,
       value: m.style === 'none' ? 'No citations found in the text'
-        : `${m.cited} cited: ${bad} with no reference, ${m.uncited.length} references never cited${m.style === 'numbered' ? `, ${m.outOfOrder} cited out of order` : ''}`,
+        : `${m.cited} cited: ${bad} with no reference, ${refWord(m.uncited.length)} never cited${m.style === 'numbered' ? `, ${m.outOfOrder} cited out of order` : ''}`,
       valueAr: m.style === 'none' ? 'لا توجد استشهادات في النص'
         : `${m.cited} استشهادًا: ${bad} بلا مرجع، و${m.uncited.length} مرجعًا لم يُستشهد به${m.style === 'numbered' ? `، و${m.outOfOrder} خارج الترتيب` : ''}`,
     });
@@ -111,6 +118,9 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
   }
   for (const t of trustItems) {
     const item = { id: `trust-${t.id}`, en: t.en, ar: t.ar, state: t.state, value: t.value, to: t.to, fix: t.fix, fixAr: t.fixAr };
+    // In a project: its own data file, and its own originality check, which is kept on the device that ran it.
+    if (inProject && t.id === 'data' && t.state === 'unchecked') item.value = 'No data file added to this project';
+    if (inProject && t.id === 'originality' && t.state === 'unchecked') item.value = 'Not run on this device yet';
     // The project's own originality check: its figure with what it covered, as on the Originality page.
     if (t.id === 'originality' && originalityLine) {
       Object.assign(item, { state: originalityLine.thin ? 'warn' : 'good', value: originalityLine.en, valueAr: originalityLine.ar,
@@ -132,7 +142,7 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
 export function submitReportText(report, title = '', now = new Date()) {
   const mark = { good: '[OK]', warn: '[CHECK]', bad: '[FIX]', unchecked: '[NOT CHECKED]' };
   const lines = [`Before you submit${title ? `: ${title}` : ''}`, `Made with Easy Research Assistant on ${now.toISOString().slice(0, 10)}`, ''];
-  for (const i of report.items) lines.push(`${mark[i.state]} ${i.en}: ${i.value}`);
+  for (const i of report.items) lines.push(`${mark[i.state]} ${i.en}: ${i.value}${i.note ? ` (${i.note})` : ''}`);
   lines.push('', `${report.run} of ${report.total} checks run.`, 'A check not run is shown as not checked, never as passed. Similarity is never a plagiarism verdict.');
   return lines.join('\n');
 }
@@ -140,21 +150,32 @@ export function submitReportText(report, title = '', now = new Date()) {
 /**
  * What the report reads for a project, from what the project already has:
  * the paper as it reads now, its own reference list, the papers saved to it,
- * its reference checks and its originality check. Nothing is pasted again.
+ * its reference checks, its originality check and its data file. Nothing is pasted again.
  */
-export function projectSubmitInput(project, { text = '', library = [], originality = null, trust = {} } = {}) {
+export function projectSubmitInput(project, { text = '', original = null, library = [], originality = null, trust = {}, datasets = [] } = {}) {
   const clean = String(text || '').replace(/\r/g, '');
   const referencesText = splitSections(clean).references || '';
   const at = referencesText ? clean.lastIndexOf(referencesText) : -1;
   const body = at >= 0 ? clean.slice(0, at) + clean.slice(at + referencesText.length) : clean;
   const papers = (library || []).filter((p) => p.projectId === project?.id);
   const counts = {};
-  for (const c of project?.manuscript?.checks || []) if (c?.state) counts[c.state] = (counts[c.state] || 0) + 1;
+  // One check per reference of the paper, as the project page counts them; checks left over from an older reading are not counted.
+  const paperRefs = project?.manuscript?.analysis?.references;
+  const checks = project?.manuscript?.checks || [];
+  const ownChecks = Array.isArray(paperRefs) ? checks.slice(0, paperRefs.length) : checks;
+  for (const c of ownChecks) if (c?.state) counts[c.state] = (counts[c.state] || 0) + 1;
   const mine = (trust || {})[project?.id] || {};
+  // The data file attached to the project, as the project page shows it; not every dataset on the account.
+  const data = projectDataset(project, datasets);
+  // The same paper with no suggested change accepted, to count what those changes add.
+  const before = original != null && String(original).replace(/\r/g, '') !== clean
+    ? parseReferenceList(splitSections(String(original).replace(/\r/g, '')).references || '').length : null;
   return {
     body,
     referencesText,
+    refsBefore: before,
     papers,
+    datasets: data ? [data] : [],
     verifyRun: Object.keys(counts).length ? { counts } : null,
     aiUses: mine.aiUses ?? null,
     originality: originality?.when ? new Date(originality.when).toISOString() : mine.originality || null,

@@ -122,7 +122,7 @@ export function RefsReport({ chapters, references }) {
   return (
     <div id="refs" ref={ref}>
       <Fold icon={BookOpenCheck} open={open} onToggle={() => setOpen(!open)} title="Reference report per chapter"
-        note={r.refs ? `${r.refs} references, ${r.uncited.length} never cited, ${missing} citations with no reference` : 'Paste the reference list first'}>
+        note={r.refs ? `${r.refs} reference${r.refs === 1 ? '' : 's'}, ${r.uncited.length} never cited, ${missing} citation${missing === 1 ? '' : 's'} with no reference` : 'Paste the reference list first'}>
         {!r.refs || !r.parts.length ? <p className="muted text-sm">Paste the chapters and the reference list, and the report reads them here.</p> : (
           <>
             <ul className="space-y-1.5">

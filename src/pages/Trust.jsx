@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CircleAlert, CircleCheck, CircleDashed, CircleX, Download, ShieldCheck } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { useArabic } from '../lib/lang.js';
@@ -21,7 +21,9 @@ export default function Trust() {
   const [projects] = useStore('projects', []);
   const [library] = useStore('library', []);
   const [trust, setTrust] = useStore('trust', {});
-  const [projectId, setProjectId] = useState(() => getStore('activeProject', null) || '');
+  const [params] = useSearchParams();
+  // Before you submit opens this page on the project it reports on.
+  const [projectId, setProjectId] = useState(() => params.get('project') || getStore('activeProject', null) || '');
   const [note, setNote] = useState('');
   const project = projects.find((p) => p.id === projectId);
   const papers = project ? library.filter((p) => p.projectId === project.id) : library;

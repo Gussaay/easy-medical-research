@@ -100,9 +100,10 @@ export function trustReport({ papers = [], verifyRun = null, decisions = {}, dat
   const data = dataCompleteness(datasets);
   items.push({
     id: 'data', en: 'Data completeness', ar: 'اكتمال البيانات',
-    value: data.cells ? `${pct(data.cells - data.empty, data.cells)}% of cells filled across ${data.records} records` : 'No data on this device',
+    value: data.cells ? `${pct(data.cells - data.empty, data.cells)}% of cells filled across ${data.records} record${data.records === 1 ? '' : 's'}` : 'No data file added yet',
     score: data.complete, to: '/data',
-    fix: 'Look at the empty cells: is the value missing, or not recorded?', fixAr: 'راجع الخلايا الفارغة: هل القيمة مفقودة أم لم تُسجَّل؟',
+    fix: data.cells ? 'Look at the empty cells: is the value missing, or not recorded?' : 'Add your data file in Data.',
+    fixAr: data.cells ? 'راجع الخلايا الفارغة: هل القيمة مفقودة أم لم تُسجَّل؟' : 'أضف ملف بياناتك في صفحة البيانات.',
   });
 
   items.push({
