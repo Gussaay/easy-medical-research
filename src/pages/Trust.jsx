@@ -5,7 +5,10 @@ import { Page, CopyButton } from '../components/ui.jsx';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
-import { AI_USES, trustReport, trustReportText } from '../lib/trustReport.js';
+import { AI_USES, transparencyPack, trustReport, trustReportText } from '../lib/trustReport.js';
+import { getEntry } from '../lib/manudoc.js';
+import { logTotals } from '../lib/writingHistory.js';
+import { markdownToDocx } from '../lib/docx.js';
 
 const STATE = {
   good: [CircleCheck, 'text-green-700', 'bg-green-50'],
@@ -117,6 +120,23 @@ export default function Trust() {
         }}><Download size={16} /> {L('Save as a file', 'احفظ كملف')}</button>
         {note && <p className="w-full text-sm font-semibold text-brand-900">{note}</p>}
         <p className="muted w-full text-[13px]">{L('The report itself is in English, ready to attach to a submission or send to your supervisor.', 'التقرير نفسه بالإنجليزية، جاهز لإرفاقه بالإرسال أو إرساله لمشرفك.')}</p>
+      </section>
+
+      <section className="card space-y-2">
+        <h2 className="font-extrabold">{L('Transparency pack', 'ملف الشفافية')}</h2>
+        <p className="muted text-sm">{L(
+          'One Word file to attach to a submission: the checks above, the AI-use statement, how many words you wrote and how many came from changes the app suggested, and the claims you checked against their sources with the quoted passages.',
+          'ملف Word واحد ترفقه بالإرسال: الفحوص أعلاه، وبيان استخدام الذكاء الاصطناعي، وعدد الكلمات التي كتبتها وعدد ما جاء من تعديلات اقترحها التطبيق، والادعاءات التي فحصتها مقابل مصادرها مع النصوص المقتبسة.',
+        )}</p>
+        <button className="btn-primary" onClick={async () => {
+          try {
+            const log = project ? getEntry(project.id)?.log || [] : [];
+            const md = transparencyPack({ title: project?.name || '', report, totals: log.length ? logTotals(log) : null, decisions: getStore('evidenceDecisions', {}) });
+            const name = `transparency-pack${project ? `-${project.name.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 40)}` : ''}.docx`;
+            setNote(await saveToDevice(markdownToDocx(md, 'Transparency pack'), name));
+          } catch (e) { setNote(e.message || String(e)); }
+        }}><Download size={16} /> {L('Save the transparency pack (Word)', 'احفظ ملف الشفافية (Word)')}</button>
+        {!project && <p className="muted text-[13px]">{L('Pick a project above to include its writing history.', 'اختر مشروعًا أعلاه لإدراج سجل كتابته.')}</p>}
       </section>
     </Page>
   );

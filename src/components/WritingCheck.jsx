@@ -59,7 +59,7 @@ export default function WritingCheck({ project, doc, L, onShow }) {
           <p className="text-[16px] font-bold">{L('Writing quality check', 'فحص جودة الكتابة')}</p>
           <p className="text-[13px] leading-5">
             {flags.length
-              ? L(`${flags.length} ${flags.length === 1 ? 'place' : 'places'} an examiner may read as careless or as pasted from a chatbot. Each says why; the rewording is yours.`, `${flags.length} موضعًا قد يقرؤه الممتحن إهمالًا أو نسخًا من روبوت محادثة. كل موضع يبيّن السبب، وإعادة الصياغة لك.`)
+              ? L(`${flags.length} ${flags.length === 1 ? 'place' : 'places'} an examiner may read as careless, overstated or pasted from a chatbot. Each says why; the rewording is yours.`, `${flags.length} موضعًا قد يقرؤه الممتحن إهمالًا أو مبالغة أو نسخًا من روبوت محادثة. كل موضع يبيّن السبب، وإعادة الصياغة لك.`)
               : L('Nothing found: no chat leftovers, empty wording or style breaks.', 'لم أجد شيئًا: لا بقايا محادثة، ولا صياغة فارغة، ولا تغيّر في الأسلوب.')}
           </p>
         </div>

@@ -1,5 +1,5 @@
 // The writing quality check: things in a draft that an examiner reads as
-// careless or as pasted from a chatbot, in English and Arabic. Four groups:
+// careless or as pasted from a chatbot, in English and Arabic. Five groups:
 //   refs      references that could not be found, malformed DOIs or ISBNs,
 //             references listed but never cited and citations with no entry
 //   leftover  chatbot replies, cut-off disclaimers, placeholders and the
@@ -8,9 +8,12 @@
 //             attributions with no citation, formula conclusions
 //   style     heavy dashes, lists of three, "not only … but", and chapters
 //             whose style differs sharply from the rest
+//   claims    cited sentences worded more strongly than a study can carry
+//             ("proves", "causes"), from claimStrength.js
 // Each flag says why, quotes the sentence, and, only where the fix is
 // mechanical, offers one. The lists are our own wording. Pure — tested.
 import { citationAudit } from './verifier.js';
+import { claimStrength } from './claimStrength.js';
 
 const ARABIC = /[؀-ۿ]/;
 const sentencesOf = (text) => String(text || '').split(/\n+/)
@@ -246,6 +249,8 @@ export function writingQuality({ text = '', sections = [], references = [], chec
     }
   }
 
+  // Cited sentences worded more strongly than a study can carry.
+  flags.push(...claimStrength(sentences));
   flags.push(...refFlags({ references, checks, text, refText }));
   const counts = flags.reduce((c, f) => ({ ...c, [f.group]: (c[f.group] || 0) + 1 }), {});
   return { flags, counts, words };
@@ -255,5 +260,6 @@ export const GROUPS = [
   ['refs', 'References', 'المراجع'],
   ['leftover', 'Left over from a chat tool', 'بقايا من أداة محادثة'],
   ['empty', 'Wording that says little', 'صياغة قليلة المعنى'],
+  ['claims', 'Claims stronger than their source', 'ادعاءات أقوى من مصدرها'],
   ['style', 'Style', 'الأسلوب'],
 ];

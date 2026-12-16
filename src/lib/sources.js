@@ -224,7 +224,7 @@ export async function checkRetractionsAndAccess(papers) {
     const filter = batch.map((p) => p.doi.toLowerCase()).join('|');
     try {
       const res = await fetch(
-        `https://api.openalex.org/works?filter=doi:${encodeURIComponent(filter)}&select=doi,is_retracted,is_pulled,open_access,best_oa_location&per-page=25&include_pulled=true`,
+        `https://api.openalex.org/works?filter=doi:${encodeURIComponent(filter)}&select=doi,is_retracted,is_pulled,open_access,best_oa_location,type,cited_by_count,publication_year&per-page=25&include_pulled=true`,
       );
       if (!res.ok) continue;
       const data = await res.json();
@@ -234,6 +234,10 @@ export async function checkRetractionsAndAccess(papers) {
           retracted: Boolean(work.is_retracted || work.is_pulled),
           oaPdf: work.best_oa_location?.pdf_url || work.open_access?.oa_url || '',
           oaStatus: work.open_access?.oa_status || '',
+          // What kind of work it is, how often it is cited, and its year (reference flags).
+          workType: work.type || '',
+          citedBy: Number.isFinite(work.cited_by_count) ? work.cited_by_count : null,
+          year: work.publication_year || null,
         });
       }
     } catch { /* offline or rate-limited: no flags, no harm */ }

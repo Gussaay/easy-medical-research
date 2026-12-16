@@ -54,7 +54,8 @@ export default function Evidence() {
   const decide = (row, status) => {
     const next = {
       ...decisions,
-      [row.id]: { status, note: row.note || '', decidedAt: new Date().toISOString() },
+      // The claim, its source and the quoted passage are kept with the decision, for the transparency pack.
+      [row.id]: { status, note: row.note || '', decidedAt: new Date().toISOString(), claim: String(row.claim || '').slice(0, 400), source: row.sourceLabel || '', passage: String(row.passage || '').slice(0, 600) },
     };
     setDecisions(next);
     setRows(rows.map((r) => (r.id === row.id ? { ...r, status } : r)));

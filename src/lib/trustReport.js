@@ -2,6 +2,8 @@
 // trusted, built only from what this device has checked. Anything not yet
 // checked says so; it never counts as a pass.
 
+import { listSummary, summaryLine } from './refFlags.js';
+
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
 function grade(score) {
@@ -75,6 +77,17 @@ export function trustReport({ papers = [], verifyRun = null, decisions = {}, dat
     fixAr: retracted.length ? 'احذف الأوراق المسحوبة قبل الإرسال.' : 'شغّل فحص السحب في مكتبتك.',
   });
 
+  // Reference flags from the same OpenAlex check: preprints, non-research items, uncited older papers, median year.
+  const flags = listSummary(papers);
+  const flagged = flags.counts.preprint + flags.counts['non-research'] + flags.counts.uncited;
+  items.push({
+    id: 'flags', en: 'Reference list flags', ar: 'علامات قائمة المراجع',
+    value: !flags.checked ? (papers.length ? 'Not checked yet' : 'No saved references yet') : summaryLine(flags),
+    score: !flags.checked ? null : Math.max(0, 1 - flagged / Math.max(flags.checked, 1)), to: '/library',
+    fix: flagged ? 'Look at each flagged reference: a preprint or an editorial may be fine, but say so or replace it with a peer-reviewed paper.' : 'Run Check retractions in your Library; it also marks preprints and non-research items.',
+    fixAr: flagged ? 'راجع كل مرجع عليه علامة: قد تكون النسخة الأولية أو الافتتاحية مقبولة، لكن وضّح ذلك أو استبدلها بورقة محكّمة.' : 'شغّل فحص السحب في مكتبتك، فهو يحدد أيضاً النسخ الأولية والمواد غير البحثية.',
+  });
+
   const counts = verifyRun?.counts || {};
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const good = (counts.verified || 0) + 0.5 * (counts['partially-verified'] || 0);
@@ -139,4 +152,63 @@ export function trustReportText(report, title = '') {
   if (report.disclosure) lines.push('', 'AI-use statement:', report.disclosure);
   lines.push('', 'Each line reflects checks run on this device; a check not run is shown as not checked, never as passed.');
   return lines.join('\n');
+}
+
+const STATUS_EN = { supports: 'Supports', contradicts: 'Contradicts', insufficient: 'Not enough to support it', rejected: 'Not the right passage' };
+
+/**
+ * The transparency pack: one document a researcher can attach to a
+ * submission to show how the work was made. It joins what the app already
+ * keeps: the trust report, the AI-use statement, how many words the author
+ * wrote and how many came from changes the app suggested (from the writing
+ * history), and the claim-to-source decisions with their quoted passages.
+ * Only what this device recorded goes in; a part with no record says so.
+ * Markdown, for the Word export. Pure — tested.
+ */
+export function transparencyPack({ title = '', report, totals = null, decisions = {}, date = new Date() }) {
+  const day = date.toISOString().slice(0, 10);
+  const mark = { good: 'OK', warn: 'Check', bad: 'Fix', unchecked: 'Not checked' };
+  const out = [`# Transparency pack${title ? `: ${title}` : ''}`, '',
+    `Made with Easy Research Assistant on ${day}. It records how this work was checked and written, from what this device kept. A check that was not run is shown as not checked, never as passed.`, ''];
+
+  out.push('## 1. Checks run', '');
+  for (const i of report?.items || []) out.push(`- **${i.en}** (${mark[i.state]}): ${i.value}`);
+  out.push('', `${report?.checked || 0} of ${report?.total || 0} checks run.`, '');
+
+  out.push('## 2. AI-use statement', '');
+  out.push(report?.disclosure || 'Not written yet. Tick what AI helped with on the Trust report page.', '');
+
+  out.push('## 3. Who wrote the words', '');
+  const you = totals?.you?.added || 0;
+  const app = totals?.app?.added || 0;
+  if (!totals || you + app === 0) {
+    out.push('No writing history on this device for this work. The history starts when the paper is opened in the app\'s editor.', '');
+  } else {
+    const share = Math.round((you / (you + app)) * 100);
+    out.push(`- Words the author wrote: ${you}, in ${totals.you.steps} saved steps`);
+    out.push(`- Words from changes the app suggested and the author accepted: ${app}, in ${totals.app.steps} steps`);
+    out.push(`- The author's share of the words added: ${share}%`);
+    if (totals.days) out.push(`- Written on ${totals.days} different ${totals.days === 1 ? 'day' : 'days'}`);
+    out.push('', 'The full step-by-step record, with a SHA-256 fingerprint of each saved draft, is in the writing history export.', '');
+  }
+
+  out.push('## 4. Claims checked against their sources', '');
+  const rows = Object.values(decisions || {}).filter((d) => d && d.status && d.status !== 'rejected');
+  if (!rows.length) {
+    out.push('No claims were checked against their sources on this device.', '');
+  } else {
+    const n = (s) => rows.filter((d) => d.status === s).length;
+    out.push(`${rows.length} decisions by the author: ${n('supports')} supports, ${n('contradicts')} contradicts, ${n('insufficient')} not enough to support it. Each passage below was matched word for word in the source text before the author decided.`, '');
+    for (const d of rows.filter((x) => x.claim).slice(0, 60)) {
+      out.push(`- **${STATUS_EN[d.status] || d.status}**: ${d.claim}`);
+      if (d.passage) out.push(`  - Source${d.source ? ` (${d.source})` : ''}: "${d.passage}"`);
+    }
+    const older = rows.filter((x) => !x.claim).length;
+    if (older) out.push(`- ${older} earlier ${older === 1 ? 'decision was' : 'decisions were'} saved before the claim text was kept with them, so only the count is shown.`);
+    out.push('');
+  }
+
+  out.push('## How to read this pack', '');
+  out.push('Every line comes from a check or a record made in Easy Research Assistant on the author\'s device. The app suggests; the author decides. Nothing in this pack is a verdict on the quality of the research.');
+  return out.join('\n');
 }

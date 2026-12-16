@@ -17,6 +17,7 @@ import { CITE_FLAG_TEXT, citeCheck } from '../lib/refs.js';
 import { useArabic } from '../lib/lang.js';
 import { cleanTags, duplicateGroups, issueText, mergeDuplicates, needsReview, recordIssues } from '../lib/recordQuality.js';
 import { countPapers } from '../lib/plural.js';
+import { flagsFor, listSummary, summaryLine } from '../lib/refFlags.js';
 import { deleteProject } from '../lib/projects.js';
 
 // Records to look at: details that look broken, or not yet matched to their source record.
@@ -254,6 +255,11 @@ export default function Library() {
                   <span className="line-clamp-2 text-[14px] font-semibold leading-5">
                     {paper.retracted && <span className="me-1 rounded bg-red-100 px-1 text-[11px] font-bold text-red-700">Retracted</span>}
                     {needsReview(paper) && <span className="me-1 rounded bg-amber-100 px-1 text-[11px] font-bold text-amber-800">Details under review</span>}
+                    {flagsFor(paper).map((f) => (
+                      <span key={f.id} className={`me-1 rounded px-1 text-[11px] font-bold ${f.tone === 'warn' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`} title="From OpenAlex. Something to look at, not a verdict on the paper.">
+                        {libArabic ? f.ar : f.en}
+                      </span>
+                    ))}
                     {paper.title}
                   </span>
                   <span className="muted mt-0.5 block truncate text-[12px] leading-4">
@@ -429,20 +435,22 @@ export default function Library() {
             {importNote && <p className="text-sm font-semibold text-brand-800">{importNote}</p>}
           </Feature>
           <Feature icon={ShieldAlert} title="Check retractions and references"
-            info="Checks the papers shown against OpenAlex: flags retracted papers, adds free legal PDFs where they exist, and lists any DOI that could not be found.">
+            info="Checks the papers shown against OpenAlex: flags retracted papers, preprints, items that are not research papers and older papers no one has cited, adds free legal PDFs where they exist, and lists any DOI that could not be found.">
             <button className="btn-primary w-full" disabled={!visible.some((p) => p.doi) || Boolean(busy)} onClick={async () => {
               setBusy('retract'); setError('');
               const withDoi = visible.filter((p) => p.doi);
               const found = await checkRetractionsAndAccess(withDoi);
               setLibrary(library.map((p) => {
                 const hit = p.doi && found.get(p.doi.toLowerCase());
-                return hit ? { ...p, retracted: hit.retracted, oaPdf: hit.oaPdf } : p;
+                return hit ? { ...p, retracted: hit.retracted, oaPdf: hit.oaPdf, workType: hit.workType, citedBy: hit.citedBy, year: p.year || hit.year } : p;
               }));
               const bad = [...found.values()].filter((x) => x.retracted).length;
               const missing = withDoi.filter((p) => !found.has(p.doi.toLowerCase()));
+              const after = withDoi.map((p) => { const h = found.get(p.doi.toLowerCase()); return h ? { ...p, workType: h.workType, citedBy: h.citedBy, year: p.year || h.year } : p; });
               setImportNote([
                 bad ? `${bad === 1 ? 'One retracted paper was' : `${bad} retracted papers were`} found and marked. Do not cite ${bad === 1 ? 'it' : 'them'}.` : 'No retracted papers among those shown.',
                 missing.length ? `${missing.length === 1 ? 'One DOI' : `${missing.length} DOIs`} could not be found; check by hand: ${missing.map((p) => p.doi).join(', ')}` : `All ${withDoi.length} DOIs found.`,
+                `Reference flags from OpenAlex: ${summaryLine(listSummary(after))}.`,
               ].join(' '));
               setBusy('');
             }}>

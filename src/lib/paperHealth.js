@@ -155,6 +155,8 @@ function writingPart(analysis, text, checks, review) {
   lines.push(loose
     ? line(`${loose} phrases that say little or read as formula`, `${loose} عبارات قليلة المعنى أو قالبية`, per1000 > 3 ? 'warn' : '')
     : line('No empty or formula wording found', 'لا صياغات فارغة أو قالبية', 'good'));
+  // Cited sentences worded more strongly than a study can carry: shown, not scored.
+  if (c.claims) lines.push(line(`${c.claims} cited ${c.claims === 1 ? 'sentence' : 'sentences'} worded more strongly than a study can carry ("proves", "causes")`, `${c.claims} جمل مستشهد بها بصياغة أقوى مما تحتمله الدراسة ("يثبت"، "يسبب")`, 'warn'));
   const units = (review?.units || []).filter((u) => u.state !== 'skipped');
   if (units.length) {
     const read = units.filter((u) => u.state === 'done').length;
