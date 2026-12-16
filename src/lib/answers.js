@@ -30,7 +30,16 @@ export function studyKind(paper = {}) {
   // A protocol describes a study still to be done, so it has no results (Dr Qusay's retest, 2026-12-16:
   // "Protocol for an Open-Label Randomized Controlled Trial" showed as a guideline).
   if (/\bstudy protocol|trial protocol|clinical trial protocol/.test(types) || /^(a |the )?(study |trial )?protocol\b|\bprotocol (for|of) (an? |the )?(open-label |pilot |multi-?cent(er|re) |cluster )*(randomi[sz]ed|controlled|clinical|cohort|prospective|study|trial)|: (a |the )?(study |trial )?protocol\b/.test(title)) return 'protocol';
-  // The database's own label for the paper's design comes first.
+  // A Cochrane review, or a title that names a systematic review or meta-analysis, is one,
+  // whatever other label a database put on it (Dr Qusay's retest, 2026-12-16: a Cochrane review
+  // showed as a randomised trial).
+  const journal = (paper.journal || '').toLowerCase();
+  if (/meta-?\s?analys/.test(title)) return 'meta';
+  if (/cochrane database|cochrane review/.test(`${journal} ${title}`) || /systematic (literature )?review/.test(title)) return 'sr';
+  // A title that calls the paper a review, scoping or narrative, is a review, even when its
+  // abstract talks about meta-analyses (a literature review showed as a meta-analysis).
+  if (/\b(narrative|literature|scoping|state-of-the-art|clinical|an? (updated? )?|brief) review\b|\breview of\b|: (a )?review\b|\boverview\b/.test(title)) return 'review';
+  // The database's own label for the paper's design comes next.
   if (/practice guideline|(^|\s)guideline\b|consensus statement/.test(types)) return 'guideline';
   if (/meta-?\s?analys/.test(types)) return 'meta';
   if (/systematic review/.test(types)) return 'sr';
@@ -38,9 +47,12 @@ export function studyKind(paper = {}) {
   // A guideline names itself in its title. A trial's abstract often says it followed
   // "WHO recommendations for…", which made trials show as guidelines (Dr Qusay's retest, 2026-12-16).
   if (/\b(clinical practice guideline|guidelines? (for|on)|recommendations? (for|from|on)|consensus statement)\b/.test(title)) return 'guideline';
-  if (has(/meta-?analys/)) return 'meta';
-  if (has(/systematic review|systematic literature review|cochrane/)) return 'sr';
-  if (/randomi[sz]ed controlled trial|clinical trial/.test(types) || /\brandomi[sz]ed\b|\brandomly (assigned|allocated)\b/.test(text)) return 'rct';
+  // From the abstract only what the authors say they did, not a mention of others' meta-analyses.
+  const did = (what) => new RegExp(`\\b(we|this|our|the present|the current) (study |paper )?(conducted|performed|undertook|did|carried out|report|present|is) (a|an|the)? ?(updated )?${what}|\\b${what} (was|were) (conducted|performed|undertaken|carried out)|^[^.]{0,80}\\b${what} (and|of)\\b`, 'i').test(text);
+  if (did('(systematic review and )?meta-?analys[ie]s')) return 'meta';
+  if (did('systematic (literature )?review') || /cochrane/.test(types)) return 'sr';
+  if (/\breview\b/.test(types)) return 'review';
+  if (/\brandomi[sz]ed\b|\brandomly (assigned|allocated)\b/.test(text)) return 'rct';
   if (/\bcohort\b|\bprospective(ly)? (study|followed)|\blongitudinal\b/.test(text)) return 'cohort';
   if (/case-control|case control/.test(text)) return 'case-control';
   if (/cross-sectional|cross sectional|\bsurvey\b|prevalence study/.test(text)) return 'cross-sectional';

@@ -78,3 +78,16 @@ test('a trial protocol shows as a protocol, not a guideline or a trial', async (
   assert.equal(studyKind({ title: 'Anything', abstract: '', types: ['Clinical Trial Protocol'] }), 'protocol');
   assert.equal(studyKind({ title: 'Adherence to the IMCI protocol in Sudanese health centres', abstract: 'A cross-sectional survey.', types: [] }), 'cross-sectional');
 });
+
+test('reviews are named by what they are, not by a word in the abstract or a stray label', async () => {
+  const { studyKind } = await import('./answers.js');
+  // a Cochrane review that a database also labelled a clinical trial
+  assert.equal(studyKind({ title: 'Antibiotics for community-acquired pneumonia in children', journal: 'Cochrane Database of Systematic Reviews', abstract: 'We included randomised controlled trials…', types: ['ClinicalTrial', 'Review'] }), 'sr');
+  // a literature review whose abstract talks about meta-analyses
+  assert.equal(studyKind({ title: 'Zinc in childhood diarrhoea: a literature review', abstract: 'Several meta-analyses have shown that zinc shortens diarrhoea.', types: [] }), 'review');
+  // a review about preterm infants that mentions meta-analyses
+  assert.equal(studyKind({ title: 'Respiratory support in preterm infants', abstract: 'Recent meta-analyses suggest less invasive ventilation. This review summarises the evidence.', types: ['Review'] }), 'review');
+  // real ones still read right
+  assert.equal(studyKind({ title: 'Zinc for diarrhoea: a systematic review and meta-analysis', abstract: '', types: [] }), 'meta');
+  assert.equal(studyKind({ title: 'Short-course amoxicillin in children', abstract: 'We conducted a meta-analysis of six trials.', types: [] }), 'meta');
+});

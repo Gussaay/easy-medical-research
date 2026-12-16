@@ -49,6 +49,7 @@ export default function Ask() {
   const [searchedFor, setSearchedFor] = useState('');
   const [listening, setListening] = useState(false);
   const [open, setOpen] = useState(null);
+  const [showOff, setShowOff] = useState(false);
   const [history, setHistory] = useStore('askHistory', []);
   const [library] = useStore('library', []);
   const savedIds = useMemo(() => new Set(library.map((p) => p.id)), [library]);
@@ -77,7 +78,7 @@ export default function Ask() {
     if (!text) return;
     if (m === 'library') { setQuestion(text); return; }
     setQuestion(text);
-    setBusy('search'); setError(''); setNote(''); setResult(null); setPapers([]);
+    setBusy('search'); setError(''); setNote(''); setResult(null); setPapers([]); setShowOff(false);
     setHistory([{ q: text, mode: m }, ...history.filter((h) => h.q !== text)].slice(0, 8));
     try {
       let query = text;
@@ -130,8 +131,12 @@ export default function Ask() {
     const i = result.read.findIndex((p) => p.id === paper.id);
     return i >= 0 ? result.findings[i] : null;
   };
-  const levels = pyramid(papers);
-  const shown = papers.slice(0, 20);
+  // Papers about another illness or age group are kept out of the list, behind one button
+  // (Dr Qusay's retest, 2026-12-16).
+  const onTopic = papers.filter((p) => !p.offTopic);
+  const offTopic = papers.filter((p) => p.offTopic);
+  const levels = pyramid(onTopic);
+  const shown = [...onTopic.slice(0, 20), ...(showOff ? offTopic : [])];
 
   return (
     <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
@@ -213,7 +218,7 @@ export default function Ask() {
       {papers.length > 0 && (
         <section className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5 px-1">
-            <p className="eyebrow me-1">{L(`${papers.length} papers, ordered by study type (quality not yet checked)`, `${papers.length} ورقة، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
+            <p className="eyebrow me-1">{L(`${onTopic.length} papers, ordered by study type (quality not yet checked)`, `${onTopic.length} ورقة، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
             {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
           </div>
           {searchedFor && <p className="muted px-1 text-[13px]" dir="auto">{L('Searched in English for: ', 'بحثنا بالإنجليزية عن: ')}<span dir="ltr">{searchedFor}</span></p>}
@@ -239,6 +244,11 @@ export default function Ask() {
               );
             })}
           </ul>
+          {offTopic.length > 0 && (
+            <button type="button" className="btn-ghost min-h-[38px] px-3 text-sm" onClick={() => setShowOff(!showOff)}>
+              {showOff ? L('Hide the papers about another condition or age group', 'إخفاء الأوراق عن حالة أو فئة عمرية أخرى') : L(`Show ${offTopic.length} papers about another condition or age group`, `عرض ${offTopic.length} ورقة عن حالة أو فئة عمرية أخرى`)}
+            </button>
+          )}
           {mode === 'clinical' && (
             <div className="flex flex-wrap gap-2 pt-1">
               <a className="btn-soft min-h-[38px] px-3 text-sm" target="_blank" rel="noreferrer" href={`https://www.nice.org.uk/search?q=${encodeURIComponent(question)}`}>NICE <ExternalLink size={14} /></a>

@@ -19,3 +19,13 @@ test('a source that fails once is asked once more, and a second failure still fa
   await assert.rejects(tryTwice(async () => { calls += 1; throw new Error('busy'); }, 1));
   assert.equal(calls, 2);
 });
+
+test('a paper whose title names another illness is off the question, even if its abstract mentions it', async () => {
+  const { paperFits, questionFacts } = await import('../../agent-functions/core/fit.js');
+  const facts = questionFacts('What is the best antibiotic for pneumonia in children under five?');
+  for (const title of ['Bacterial meningitis in Malawian children', 'Mass azithromycin for trachoma and child mortality', 'Asthma exacerbations in school children', 'Acute sinusitis in children']) {
+    assert.equal(paperFits(facts, { title, abstract: 'Children with pneumonia were also seen.' }).ok, false, title);
+  }
+  assert.equal(paperFits(facts, { title: 'Amoxicillin for chest-indrawing pneumonia in children', abstract: '' }).ok, true);
+  assert.equal(paperFits(facts, { title: 'Pneumococcal conjugate vaccine impact in young children', abstract: 'Pneumonia admissions fell.' }).ok, true);
+});

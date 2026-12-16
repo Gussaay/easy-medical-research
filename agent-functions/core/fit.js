@@ -205,10 +205,27 @@ export function fitFilter(question, passages, papers = {}, floor = FLOOR_START) 
  * Used by "Ask the evidence", where a translated Arabic question can still
  * bring back papers about something else.
  */
+// Illnesses a live search brings back that the library's own list does not need (2026-12-16).
+const MORE_TITLE_CONDITIONS = {
+  trachoma: /trachoma/i, sinusitis: /sinusitis/i, conjunctivitis: /conjunctivitis/i, encephalitis: /encephalitis/i,
+  cancer: /cancer|leuk(a)?emia|lymphoma|tumou?r/i, obesity: /obesity|overweight/i, eczema: /eczema|dermatitis/i,
+};
+
 export function paperFits(facts, paper = {}) {
-  // with no abstract there is too little to judge, so the paper is left as it is
+  // The title says what a paper is about. A paper whose title names another illness and none
+  // of the question's is about something else, even when its abstract mentions the question's
+  // illness in passing (Dr Qusay's retest, 2026-12-16: meningitis, trachoma, asthma and
+  // sinusitis papers inside a pneumonia list).
+  const title = String(paper.title || '');
+  if (facts.conditions.length && title) {
+    // only illnesses count here: a title about a vaccine, oxygen or zinc can still be on the question
+    const TOPICS = new Set(['growth', 'cpap', 'imci', 'vaccine', 'vitaminA', 'iron', 'zinc', 'breastfeeding', 'oxygen', 'resuscitation', 'poisoning']);
+    const theirs = [...found(CONDITIONS, title).filter((k) => !TOPICS.has(k)), ...Object.keys(MORE_TITLE_CONDITIONS).filter((k) => MORE_TITLE_CONDITIONS[k].test(title))];
+    if (theirs.length && !facts.conditions.some((c) => theirs.includes(c))) return { ok: false, why: 'condition' };
+  }
+  // with no abstract there is too little more to judge, so the title decides
   if (!String(paper.abstract || '').trim()) return { ok: true, why: '' };
-  return passageFits(facts, { similarity: 1, text: `${paper.abstract || ''}` }, { title: paper.title || '' }, 0);
+  return passageFits(facts, { similarity: 1, text: `${paper.abstract || ''}` }, { title }, 0);
 }
 
 /**
