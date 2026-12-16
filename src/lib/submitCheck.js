@@ -3,6 +3,7 @@
 // so; it never counts as a pass. No text is written for the user.
 import { citedNumbers } from './chapters.js';
 import { authorYearKeys, parseReferenceList } from './thesisWriting.js';
+import { splitSections } from './manuscript.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/^\s*(\[\d+\]|\d+[.)])\s*/, '').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
 
@@ -69,7 +70,7 @@ const state = (ok, warn) => (ok ? 'good' : warn ? 'warn' : 'bad');
  * scopus is a list of reference numbers whose journal Scopus dropped,
  * or null when the list has not loaded.
  */
-export function submitReport({ body = '', referencesText = '', trustItems = [], scopus = null }) {
+export function submitReport({ body = '', referencesText = '', trustItems = [], scopus = null, originalityLine = null }) {
   const items = [];
   const hasRefs = parseReferenceList(referencesText).length > 0;
   if (!hasRefs) {
@@ -108,7 +109,15 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
       valueAr: scopus.length ? `${scopus.length} من المراجع في مجلة أسقطتها Scopus: ${scopus.join('، ')}` : 'لا توجد أي مجلة مذكورة في قائمة المجلات المُسقطة',
     });
   }
-  for (const t of trustItems) items.push({ id: `trust-${t.id}`, en: t.en, ar: t.ar, state: t.state, value: t.value, to: t.to, fix: t.fix, fixAr: t.fixAr });
+  for (const t of trustItems) {
+    const item = { id: `trust-${t.id}`, en: t.en, ar: t.ar, state: t.state, value: t.value, to: t.to, fix: t.fix, fixAr: t.fixAr };
+    // The project's own originality check: its figure with what it covered, as on the Originality page.
+    if (t.id === 'originality' && originalityLine) {
+      Object.assign(item, { state: originalityLine.thin ? 'warn' : 'good', value: originalityLine.en, valueAr: originalityLine.ar,
+        fix: 'Most references could not be read, so the figure covers only part of the sources.', fixAr: 'تعذّرت قراءة أغلب المراجع، فالرقم يغطي جزءًا فقط من المصادر.' });
+    }
+    items.push(item);
+  }
   const run = items.filter((i) => i.state !== 'unchecked');
   return {
     items,
@@ -126,4 +135,28 @@ export function submitReportText(report, title = '', now = new Date()) {
   for (const i of report.items) lines.push(`${mark[i.state]} ${i.en}: ${i.value}`);
   lines.push('', `${report.run} of ${report.total} checks run.`, 'A check not run is shown as not checked, never as passed. Similarity is never a plagiarism verdict.');
   return lines.join('\n');
+}
+
+/**
+ * What the report reads for a project, from what the project already has:
+ * the paper as it reads now, its own reference list, the papers saved to it,
+ * its reference checks and its originality check. Nothing is pasted again.
+ */
+export function projectSubmitInput(project, { text = '', library = [], originality = null, trust = {} } = {}) {
+  const clean = String(text || '').replace(/\r/g, '');
+  const referencesText = splitSections(clean).references || '';
+  const at = referencesText ? clean.lastIndexOf(referencesText) : -1;
+  const body = at >= 0 ? clean.slice(0, at) + clean.slice(at + referencesText.length) : clean;
+  const papers = (library || []).filter((p) => p.projectId === project?.id);
+  const counts = {};
+  for (const c of project?.manuscript?.checks || []) if (c?.state) counts[c.state] = (counts[c.state] || 0) + 1;
+  const mine = (trust || {})[project?.id] || {};
+  return {
+    body,
+    referencesText,
+    papers,
+    verifyRun: Object.keys(counts).length ? { counts } : null,
+    aiUses: mine.aiUses ?? null,
+    originality: originality?.when ? new Date(originality.when).toISOString() : mine.originality || null,
+  };
 }

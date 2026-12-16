@@ -51,3 +51,33 @@ test('a list that skips a number still starts a reference at the skipped number'
   const refs = parseReferenceList('1. Alpha A. One made-up title. Example J. 2019;1:1-5.\n4. Gamma C. Too short');
   assert.deepEqual(refs.map((r) => r.number), [1, 4]);
 });
+
+test('Before you submit reads a project from what the project already has', async () => {
+  const { projectSubmitInput, submitReport } = await import('./submitCheck.js');
+  const text = [
+    'Introduction', 'A made-up claim [1]. Another made-up claim [2].', '',
+    'References', '1. Alpha A. A made-up title. Example J. 2019;1:1-5.', '2. Beta B. Another made-up title. Example J. 2020;2:6-9.',
+  ].join('\n');
+  const project = { id: 'p1', manuscript: { at: 1, checks: [{ state: 'verified' }, { state: 'mismatch' }] } };
+  const library = [{ projectId: 'p1', doi: '10.0000/x' }, { projectId: 'other' }];
+  const input = projectSubmitInput(project, { text, library, originality: { when: Date.UTC(2026, 11, 16) }, trust: { p1: { aiUses: ['language'] } } });
+  assert.equal(input.papers.length, 1);
+  assert.deepEqual(input.verifyRun.counts, { verified: 1, mismatch: 1 });
+  assert.deepEqual(input.aiUses, ['language']);
+  assert.equal(input.originality.slice(0, 10), '2026-12-16');
+  assert.match(input.referencesText, /Alpha A/);
+  assert.doesNotMatch(input.body, /Alpha A/);
+  const report = submitReport({ body: input.body, referencesText: input.referencesText,
+    trustItems: [{ id: 'originality', en: 'Originality check', ar: '', state: 'good', value: 'Run' }],
+    originalityLine: { en: 'Similarity 1% in checked sources (1 of 2 references, plus 0 similar papers)', ar: '', thin: false } });
+  const match = report.items.find((i) => i.id === 'match');
+  assert.equal(match.match.missing.length, 0);
+  assert.equal(report.items.find((i) => i.id === 'trust-originality').value.startsWith('Similarity 1%'), true);
+});
+
+test('a project with no reference checks yet says not checked, never passed', async () => {
+  const { projectSubmitInput } = await import('./submitCheck.js');
+  const input = projectSubmitInput({ id: 'p2', manuscript: { at: 1 } }, { text: 'Text only.' });
+  assert.equal(input.verifyRun, null);
+  assert.equal(input.originality, null);
+});
