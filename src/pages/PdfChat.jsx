@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FileUp, Loader2, MessageCircleQuestion } from 'lucide-react';
 import { Page, AiText, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import { askPdf, hasKey } from '../lib/ai.js';
+import { AiUseNote } from '../components/AiLocked.jsx';
 import { addPdf, runCited } from '../lib/readingrunner.js';
 import { CitedAnswer } from '../components/ReadingParts.jsx';
 import { Link } from 'react-router-dom';
@@ -66,6 +67,7 @@ export default function PdfChat() {
           <input type="file" accept="application/pdf" className="hidden"
             onChange={(e) => loadPdf(e.target.files?.[0])} />
         </label>
+        {doc && hasKey() && <AiUseNote />}
         {doc && (
           <div className="flex gap-2">
             <input

@@ -33,13 +33,32 @@ export function AiLockedNote({ keepsEn, keepsAr }) {
 }
 
 /**
- * One line before a tool that sends text to the AI, so the person knows before
- * they press (consent wording, waiting for Dr Qusay's Decision 8).
+ * One note before a tool that sends the person's own text to an AI, so they
+ * know before they press. Same facts as the library consent screen
+ * (LibraryAsk.jsx): outside service, free services may keep what they get,
+ * no patient identifiers. Final wording: Dr Qusay's Decision 8.
+ * acceptFirst: the tool shows the result for the person to accept before
+ * anything is saved (true for the editing assistant and the research team).
  */
-export function AiUseNote() {
+export const AI_USE_NOTE = {
+  en: {
+    sent: 'This sends your text to the AI chosen in Settings, an outside service such as Google Gemini or Groq. Free AI services may use what they receive to improve their products.',
+    patients: 'Never include patient names, file numbers, phone numbers or dates of birth.',
+    accept: 'Nothing is saved until you accept the result.',
+  },
+  ar: {
+    sent: 'يُرسل هذا نصّك إلى الذكاء الاصطناعي المختار في الإعدادات، وهو خدمة خارجية مثل Google Gemini أو Groq. قد تستخدم الخدمات المجانية ما تستلمه لتحسين منتجاتها.',
+    patients: 'لا تكتب أبدًا أسماء المرضى أو أرقام الملفات أو الهواتف أو تواريخ الميلاد.',
+    accept: 'لا يُحفظ شيء حتى تقبل النتيجة.',
+  },
+};
+
+export function AiUseNote({ acceptFirst = false }) {
+  const arabic = useArabic();
+  const N = AI_USE_NOTE[arabic ? 'ar' : 'en'];
   return (
-    <p className="muted text-[12px] leading-4" role="note">
-      This sends the text to the AI you use (the app's AI counts toward your daily allowance). Nothing is saved or shared until you accept it.
+    <p className="muted text-[12px] leading-4" role="note" dir={arabic ? 'rtl' : 'ltr'}>
+      {N.sent} {N.patients}{acceptFirst ? ` ${N.accept}` : ''}
     </p>
   );
 }

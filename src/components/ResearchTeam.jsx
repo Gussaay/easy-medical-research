@@ -77,7 +77,7 @@ export default function ResearchTeam({ start = '' }) {
         {ready ? (
           <>
             <button type="button" className="btn-primary w-full" disabled={!topic.trim() || Boolean(stage)} onClick={run}>{stage ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} Ask the team</button>
-            <AiUseNote />
+            <AiUseNote acceptFirst />
           </>
         ) : <AiLockedNote keepsEn="The Scout's search still works in Literature search." />}
       </section>

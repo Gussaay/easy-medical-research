@@ -3,6 +3,7 @@ import { ArrowRight, Bell, Clock, Lightbulb, Loader2, MessageCircle, PartyPopper
 import { Sheet } from './ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { ask, hasKey } from '../lib/ai.js';
+import { AiUseNote } from './AiLocked.jsx';
 import { getManuscriptText, useEntry } from '../lib/manudoc.js';
 import { dataFacts, projectDataset } from '../lib/projectdata.js';
 import { STAGES } from '../lib/pathways.js';
@@ -239,6 +240,7 @@ export default function ProjectAssistant({ project, path, start, route, index, p
             <p className="text-[14px] font-semibold">{L('Ask me', 'اسألني')}</p>
             {!hasKey() && <p className="rounded-[14px] bg-amber-50 p-3 text-[14px] leading-5 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100">{L('Add your Gemini or Groq key in Settings to ask questions here. The list above works without it.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتسأل هنا. القائمة أعلاه تعمل دونه.')}</p>}
             {hasKey() && chat.length === 0 && <p className="muted text-[13px] leading-5">{L('I know your route, what the checks found and your paper, so ask in your own words.', 'أعرف مسارك وما وجدته الفحوص وورقتك، فاسأل بكلماتك.')}</p>}
+            {hasKey() && <AiUseNote />}
             {chat.map((m, i) => (m.who === 'me' ? (
               <div key={i} className="flex justify-end">
                 <p dir="auto" className="mod-soft max-w-[85%] whitespace-pre-line rounded-[16px] px-3.5 py-2 text-[15px] leading-6">{m.text}</p>

@@ -5,6 +5,7 @@ import { Page, CopyButton } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 import { ask, hasKey } from '../lib/ai.js';
+import { AiUseNote } from '../components/AiLocked.jsx';
 import { PHRASE_SECTIONS, arabicAbstractPrompt, arabicShare, arabicToEnglishPrompt, findSlips, searchPhrases } from '../lib/arabicWriting.js';
 
 // For researchers who think in Arabic and publish in English: a phrase bank and
@@ -144,6 +145,7 @@ function AiHelp({ L, mode }) {
           {mode === 'translate' ? L('This text looks mostly English.', 'يبدو هذا النص إنجليزيًا في معظمه.') : L('This text looks mostly Arabic.', 'يبدو هذا النص عربيًا في معظمه.')}
         </p>
       )}
+      {keyed && <AiUseNote />}
       <button className="btn-primary w-full" disabled={!keyed || !text.trim() || busy} onClick={run}>
         {busy ? <Loader2 size={18} className="animate-spin" /> : <Languages size={18} />}
         {mode === 'translate' ? L('Write it in English', 'اكتبه بالإنجليزية') : L('Write the Arabic abstract', 'اكتب الملخص العربي')}

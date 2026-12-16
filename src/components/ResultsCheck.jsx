@@ -8,6 +8,7 @@ import { getDoc, saveDoc, textKey } from '../lib/manudoc.js';
 import { applyFix, findSection, sectionEnd } from '../lib/tracked.js';
 import { compareResults, dataFacts, enhancePrompt, runSuggestion, sentenceFor } from '../lib/resultscheck.js';
 import { ask, hasKey } from '../lib/ai.js';
+import { AiUseNote } from './AiLocked.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
 
 const ManuscriptEditor = lazy(() => import('./ManuscriptEditor.jsx'));
@@ -171,6 +172,7 @@ export default function ResultsCheck({ dataset, plan }) {
           <div className="space-y-2 border-t border-line pt-3">
             <p className="font-semibold">Suggest improvements</p>
             <p className="muted text-xs leading-relaxed">Corrects figures that differ, fills [placeholders] the data can answer, adds missing results, using only the numbers above. Each edit goes in as a tracked change.</p>
+            {hasKey() && <AiUseNote acceptFirst />}
             {hasKey() ? (
               <button type="button" className="btn-primary w-full" disabled={busy} onClick={suggest}>
                 {busy ? <Loader2 size={17} className="animate-spin" /> : <Sparkles size={17} />} Suggest improvements

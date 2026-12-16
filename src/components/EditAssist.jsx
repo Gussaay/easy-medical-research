@@ -47,7 +47,7 @@ export default function EditAssist({ chapters, setChapters }) {
           {ready ? (
             <>
               <button type="button" className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]" disabled={busy} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <SpellCheck size={14} />} Suggest edits{withText.length > 1 ? '' : ` to ${chapter.title || 'the chapter'}`}</button>
-              <AiUseNote />
+              <AiUseNote acceptFirst />
             </>
           ) : <AiLockedNote />}
           <ErrorNote error={error} />
