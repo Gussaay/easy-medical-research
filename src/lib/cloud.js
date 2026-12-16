@@ -832,3 +832,14 @@ export async function callFunction(name, data, timeout = 300000) {
   const call = httpsCallable(getFunctions(firebaseApp(), 'us-central1'), name, { timeout });
   return (await call(data)).data;
 }
+
+/** Admin > AI keys (functions/index.js aiKeysAdmin): list, add, update, test or remove a pooled key. */
+export async function aiKeys(action, data = {}) {
+  try {
+    return await callFunction('aiKeysAdmin', { action, ...data }, 120000);
+  } catch (e) {
+    const code = String(e?.code || '').replace(/^functions\//, '');
+    if (code === 'internal' || code === 'not-found' || code === 'unavailable') throw new Error('The AI keys service could not be reached. Try again in a minute.');
+    throw new Error(String(e?.message || '') || cloudMessage(e));
+  }
+}

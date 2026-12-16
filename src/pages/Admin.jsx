@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Activity, Check, Database, Download, Gauge, Globe, KeyRound, LayoutDashboard, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, TrendingDown, UserPlus, Users } from 'lucide-react';
+import { Activity, Check, Database, Download, Gauge, Globe, KeyRound, KeySquare, LayoutDashboard, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, TrendingDown, UserPlus, Users } from 'lucide-react';
 import { Page, ErrorNote, Info, Sheet } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
@@ -8,6 +8,7 @@ import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, PERSONAL_PERMISSIONS, ROLES, ass
 import { summarizeAccounts } from '../lib/adminStats.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { DropOffTab, LimitsTab } from '../components/AdminInsights.jsx';
+import { AiKeysTab } from '../components/AdminKeys.jsx';
 
 // Admin, in the course monitor's shape: Overview, Users and roles,
 // Permissions, Usage, Database. Only people whose role allows it see this
@@ -21,6 +22,8 @@ const TABS = [
   { id: 'usage', icon: Activity, en: 'Usage', ar: 'الاستخدام', need: 'viewUsage' },
   { id: 'dropoff', icon: TrendingDown, en: 'Drop-off', ar: 'التسرّب', need: 'viewUsage' },
   { id: 'limits', icon: Gauge, en: 'Limits', ar: 'الحدود' },
+  // the shared AI keys: managers only (the server checks again)
+  { id: 'aikeys', icon: KeySquare, en: 'AI keys', ar: 'مفاتيح الذكاء', roles: ['super_user', 'admin'] },
   { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات', need: 'manageDatabase' },
 ];
 
@@ -67,7 +70,7 @@ export default function Admin() {
   return (
     <Page title={L('Admin', 'الإدارة')} back="/settings">
       <div className="flex flex-wrap gap-1.5 pb-1" role="tablist">
-        {TABS.filter((t) => !t.need || perms[t.need]).map(({ id, icon: Icon, en, ar }) => (
+        {TABS.filter((t) => (!t.need || perms[t.need]) && (!t.roles || t.roles.includes(account.role))).map(({ id, icon: Icon, en, ar }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`chip shrink-0 ${tab === id ? 'chip-on' : ''}`}>
             <Icon size={15} aria-hidden="true" /> {L(en, ar)}
           </button>
@@ -84,6 +87,7 @@ export default function Admin() {
       {users && tab === 'usage' && <UsageTab L={L} users={users} />}
       {tab === 'dropoff' && perms.viewUsage && <DropOffTab L={L} arabic={arabic} />}
       {tab === 'limits' && <LimitsTab L={L} canEdit={account.role === 'super_user'} />}
+      {tab === 'aikeys' && ['super_user', 'admin'].includes(account.role) && <AiKeysTab L={L} />}
       {users && tab === 'database' && <DatabaseTab L={L} arabic={arabic} users={users} />}
       {open && (
         <UserSheet L={L} arabic={arabic} me={account} perms={perms} busy={busy}
