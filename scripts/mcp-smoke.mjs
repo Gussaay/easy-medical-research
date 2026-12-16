@@ -51,10 +51,18 @@ async function idToken() {
   if (!j.idToken) throw new Error(`sign-in for the check account failed: ${j.error?.message || r.status}`);
   return j.idToken;
 }
+// A function that was just deployed can answer 403 for a minute while its
+// public access settles, so a reply that is not JSON is tried again.
 async function callable(token, fn, data) {
-  const r = await fetch(CALLABLE(fn), { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ data }) });
-  const j = await json(r);
-  return j.error ? { error: `${j.error.status || r.status} ${j.error.message || ''}`.trim() } : j.result || {};
+  for (let i = 0; i < 6; i++) {
+    const r = await fetch(CALLABLE(fn), { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ data }) });
+    const j = await json(r);
+    if (j.error) return { error: `${j.error.status || r.status} ${j.error.message || ''}`.trim() };
+    if (j.result) return j.result;
+    if (i < 5) { await new Promise((res) => setTimeout(res, 15000)); continue; }
+    return { error: `HTTP ${r.status}, not JSON` };
+  }
+  return {};
 }
 const mcp = (token, body) => fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
 
@@ -86,7 +94,7 @@ try {
   await db.doc(`users/${uid}`).set({ role: 'supervisor', status: 'active', name: 'Deploy check', ciSmoke: true });
   const idt = await idToken();
   const shown = await callable(idt, 'agentMcpRequest', { req: reqId });
-  check('approval page reads the request', shown.ok === true && shown.clientName === 'Deploy check' && shown.refusal === null, shown.error || shown.reason || '');
+  check('approval page reads the request', shown.ok === true && shown.clientName === 'Deploy check' && shown.refusal === null, shown.error || shown.reason || `refusal: ${shown.refusal}`);
   const ap = await callable(idt, 'agentMcpApprove', { req: reqId, approve: true });
   const back = ap.redirect ? new URL(ap.redirect) : null;
   const code = back?.searchParams.get('code') || '';
