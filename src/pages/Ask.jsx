@@ -6,7 +6,7 @@ import { plainTerms, searchEuropePmc, searchOpenAlex, searchPubMed, searchSemant
 import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
-import { isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
+import { designGrade, isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
 import { citedFrom, citedText } from '../lib/metricSource.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
@@ -261,7 +261,7 @@ export default function Ask({ start } = {}) {
           <SearchOnlyBanner arabic={arabic} />
           {searchedFor && <p className="muted px-1 text-[13px]" dir="auto">{L('Searched in English for: ', 'بحثنا بالإنجليزية عن: ')}<span dir="ltr">{searchedFor}</span></p>}
           <div className="flex flex-wrap items-center gap-1.5 px-1">
-            <p className="eyebrow me-1">{L(`${countPapers(papers.length)}, ordered by study type (quality not yet checked)`, `${countPapers(papers.length, true)}، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
+            <p className="eyebrow me-1">{L(`${countPapers(papers.length)}, ordered by study type. Grades A to D come from the design only; quality not yet checked`, `${countPapers(papers.length, true)}، مرتبة حسب نوع الدراسة. الدرجات من A إلى D من التصميم فقط؛ لم تُفحص الجودة بعد`)}</p>
             {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
           </div>
           <ul className="space-y-2.5">
@@ -269,7 +269,7 @@ export default function Ask({ start } = {}) {
               const info = kindInfo(p.kind);
               const quote = quotedSentence(question, p.abstract);
               return (
-                <SearchOnlyCard key={p.id} arabic={arabic} title={plainText(p.title)} year={p.year} journal={p.journal || p.source} kind={L(info.en, info.ar)}
+                <SearchOnlyCard key={p.id} arabic={arabic} title={plainText(p.title)} year={p.year} journal={p.journal || p.source} kind={designGrade(p) ? L(`Grade ${designGrade(p)} · ${info.en}`, `الدرجة ${designGrade(p)} · ${info.ar}`) : L(info.en, info.ar)}
                   mark={p.offTopic ? (p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')) : ''}
                   passages={quote ? [{ id: 'abstract', section: L('From the abstract', 'من الملخص'), text: quote }] : []} doi={p.doi} url={p.url}
                   footer={<button type="button" className="text-[13px] font-semibold text-brand-700" onClick={() => setOpen(p)}>{L('Paper details', 'تفاصيل الورقة')}</button>} />
@@ -289,7 +289,7 @@ export default function Ask({ start } = {}) {
       {!SEARCH_ONLY && papers.length > 0 && (
         <section className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5 px-1">
-            <p className="eyebrow me-1">{L(`${countPapers(onTopic.length)}, ordered by study type (quality not yet checked)`, `${countPapers(onTopic.length, true)}، مرتبة حسب نوع الدراسة (لم تُفحص جودتها بعد)`)}</p>
+            <p className="eyebrow me-1">{L(`${countPapers(onTopic.length)}, ordered by study type. Grades A to D come from the design only; quality not yet checked`, `${countPapers(onTopic.length, true)}، مرتبة حسب نوع الدراسة. الدرجات من A إلى D من التصميم فقط؛ لم تُفحص الجودة بعد`)}</p>
             {levels.map((k) => <span key={k.id} className="chip !min-h-[26px] !px-2 text-[12px]">{L(k.en, k.ar)} {k.count}</span>)}
           </div>
           {searchedFor && <p className="muted px-1 text-[13px]" dir="auto">{L('Searched in English for: ', 'بحثنا بالإنجليزية عن: ')}<span dir="ltr">{searchedFor}</span></p>}
@@ -302,7 +302,7 @@ export default function Ask({ start } = {}) {
                 <li key={p.id} className={i ? 'border-t border-line' : ''}>
                   <button type="button" onClick={() => setOpen(p)} className="w-full space-y-1 px-3.5 py-2.5 text-start hover:bg-surface-wash">
                     <span className="flex flex-wrap items-center gap-1.5 text-[12px]">
-                      <span className={`rounded-full px-2 py-0.5 font-semibold ${info.level <= 1 ? 'bg-brand-100 text-brand-800' : info.level === 2 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>{L(info.en, info.ar)}</span>
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${info.level <= 1 ? 'bg-brand-100 text-brand-800' : info.level === 2 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>{designGrade(p) ? L(`Grade ${designGrade(p)} · ${info.en}`, `الدرجة ${designGrade(p)} · ${info.ar}`) : L(info.en, info.ar)}</span>
                       {v && <span className={`rounded-full px-2 py-0.5 font-semibold ${v.cls}`}>{L(v.en, v.ar)}</span>}
                       {p.offTopic && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')}</span>}
                       <span className="muted">{[p.year, p.n?.studies ? L(`${p.n.studies} studies`, `${p.n.studies} دراسة`) : null, p.n?.people ? `n = ${p.n.people.toLocaleString()}` : null, p.citations != null ? L(citedText(p), `استُشهد ${p.citations}${citedFrom(p) ? ` (${citedFrom(p)})` : ''}`) : null].filter(Boolean).join(' · ')}</span>

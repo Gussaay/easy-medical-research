@@ -103,3 +103,14 @@ test('a study drawn from a trial is not shown as the trial (live test, 2026-12-1
   assert.equal(studyKind({ title: 'Amoxicillin dose in pneumonia', types: ['Randomized Controlled Trial'], abstract: 'Children were randomly assigned to two doses.' }), 'rct');
   assert.equal(studyKind({ title: 'Predictors of failure', abstract: 'A secondary analysis of data from a randomized trial of amoxicillin.' }) !== 'rct', true);
 });
+
+test('design grade: A for reviews and guidelines, B trials, C cohorts, D the rest, none for protocols', async () => {
+  const { designGrade } = await import('./answers.js');
+  assert.equal(designGrade({ kind: 'sr' }), 'A');
+  assert.equal(designGrade({ kind: 'guideline' }), 'A');
+  assert.equal(designGrade({ kind: 'rct' }), 'B');
+  assert.equal(designGrade({ kind: 'case-control' }), 'C');
+  assert.equal(designGrade({ kind: 'cross-sectional' }), 'D');
+  assert.equal(designGrade({ kind: 'review' }), 'D');
+  assert.equal(designGrade({ kind: 'protocol' }), '');
+});

@@ -9,6 +9,7 @@ import { SyncPill } from './SyncStatus.jsx';
 import { citedFrom, citedText } from '../lib/metricSource.js';
 import { summarizePaper } from '../lib/ai.js';
 import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../lib/sources.js';
+import { designGrade } from '../lib/answers.js';
 import { plainText } from '../lib/plainText.js';
 
 export function Page({ title, subtitle, back, action, children }) {
@@ -172,6 +173,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
       <div className="flex items-start justify-between gap-2">
         <p className="eyebrow">
           {paper.journal || paper.source}{paper.year ? ` · ${paper.year}` : ''}
+          {designGrade(paper) ? PL(` · Grade ${designGrade(paper)} (design)`, ` · الدرجة ${designGrade(paper)} (التصميم)`) : ''}
           {paper.citations != null ? PL(` · ${citedText(paper)}`, ` · استُشهد بها ${paper.citations} مرة${citedFrom(paper) ? ` (${citedFrom(paper)})` : ''}`) : ''}
         </p>
         {paper.url && (

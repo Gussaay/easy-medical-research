@@ -130,6 +130,18 @@ export function rankPapers(papers, { now = new Date().getFullYear(), clinical = 
 }
 
 /** How many papers sit at each level of the evidence pyramid. */
+/**
+ * A grade from the study design alone (Musa's package, C6): A for guidelines, systematic
+ * reviews and meta-analyses, B for randomised trials, C for cohort and case-control
+ * studies, D for the rest. A protocol has no results, so it gets no grade.
+ * It says nothing about how well a study was done.
+ */
+export function designGrade(paper = {}) {
+  const kind = paper.kind || studyKind(paper);
+  if (kind === 'protocol') return '';
+  return ['', 'A', 'B', 'C', 'D', 'D'][kindInfo(kind).level] || 'D';
+}
+
 export function pyramid(papers) {
   const counts = {};
   for (const p of papers) counts[p.kind || studyKind(p)] = (counts[p.kind || studyKind(p)] || 0) + 1;
