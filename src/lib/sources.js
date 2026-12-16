@@ -84,12 +84,38 @@ async function ncbi(url, tries = 3) {
   }
 }
 
-export async function searchPubMed(query, limit = 20) {
+// Words that carry no search meaning. PubMed joins every word with AND, so a question typed
+// as a sentence ("What is the best antibiotic for pneumonia in children under five?") finds
+// nothing, while its content words find over a thousand papers (Dr Qusay's retest, 2026-12-16).
+const FILLER = new Set(('what which who whom whose when where why how is are was were be been being do does did '
+  + 'can could should would will shall may might must the a an of in on at to for with by from as and or than '
+  + 'that this these those there their its it best better most more less any some about into under over '
+  + 'versus vs compared compare role use using used i we you my our please tell me give show').split(' '));
+
+/** The content words of a question, for databases that need every word to match. */
+export function plainTerms(query = '') {
+  return String(query).toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, ' ').split(/\s+/)
+    .filter((w) => w && !FILLER.has(w)).join(' ');
+}
+
+const isSentence = (query) => !/[[\]()"]/.test(query) && plainTerms(query) !== String(query).toLowerCase().trim();
+
+async function pubmedIds(term, limit) {
   const search = await ncbi(
-    `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=${limit}&retmode=json&sort=relevance`,
+    `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(term)}&retmax=${limit}&retmode=json&sort=relevance`,
   );
   if (!search.ok) throw new Error(`PubMed search failed (${search.status}).`);
-  const ids = (await search.json())?.esearchresult?.idlist || [];
+  return (await search.json())?.esearchresult?.idlist || [];
+}
+
+/** One more try after a short pause, for free databases that turn a busy browser away now and then. */
+export async function tryTwice(run, pause = 1500) {
+  try { return await run(); } catch { await wait(pause); return run(); }
+}
+
+export async function searchPubMed(query, limit = 20) {
+  let ids = await pubmedIds(query, limit);
+  if (!ids.length && isSentence(query) && plainTerms(query)) { await wait(400); ids = await pubmedIds(plainTerms(query), limit); }
   if (!ids.length) return [];
   await wait(400);
   const summaryRes = await ncbi(`${EUTILS}/esummary.fcgi?db=pubmed&id=${ids.join(',')}&retmode=json`);

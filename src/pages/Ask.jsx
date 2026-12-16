@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, Info, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
-import { searchOpenAlex, searchPubMed, searchSemanticScholar } from '../lib/sources.js';
+import { plainTerms, searchOpenAlex, searchPubMed, searchSemanticScholar, tryTwice } from '../lib/sources.js';
 import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
@@ -97,10 +97,10 @@ export default function Ask() {
       } else setSearchedFor('');
       const clinical = m === 'clinical';
       const searches = [
-        searchPubMed(query, 15),
-        searchSemanticScholar(query, 15),
-        searchOpenAlex(query, 15),
-        ...(clinical ? [searchPubMed(`(${query}) AND (guideline[pt] OR practice guideline[pt] OR systematic[sb] OR meta-analysis[pt])`, 10)] : []),
+        tryTwice(() => searchPubMed(query, 15)),
+        tryTwice(() => searchSemanticScholar(query, 15)),
+        tryTwice(() => searchOpenAlex(query, 15)),
+        ...(clinical ? [tryTwice(() => searchPubMed(`(${plainTerms(query) || query}) AND (guideline[pt] OR practice guideline[pt] OR systematic[sb] OR meta-analysis[pt])`, 10))] : []),
       ];
       const settled = await Promise.allSettled(searches);
       const lists = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
@@ -111,6 +111,7 @@ export default function Ask() {
       const facts = questionFacts(text);
       const ranked = rankPapers(mergePapers(lists), { clinical }).map((p) => ({ ...p, offTopic: paperFits(facts, p).ok ? '' : paperFits(facts, p).why }));
       ranked.sort((a, b) => Number(Boolean(a.offTopic)) - Number(Boolean(b.offTopic)));
+      if (!ranked.length && failed) { setNote(''); setError(L(`${failed} of ${settled.length} sources did not answer, so this is not a real "nothing found". Try again in a minute.`, `لم يستجب ${failed} من ${settled.length} مصادر، فهذه ليست نتيجة "لا شيء". جرّب مرة أخرى بعد دقيقة.`)); setBusy(''); return; }
       if (!ranked.length) { setError(L('No papers found. Try English medical terms, for example "zinc diarrhoea children".', 'لم نجد أوراقًا. جرّب مصطلحات طبية بالإنجليزية، مثل "zinc diarrhoea children".')); setBusy(''); return; }
       setPapers(ranked);
       const readable = ranked.filter((p) => p.abstract && !p.offTopic).slice(0, 10).map((p) => ({ ...p, kindLabel: kindInfo(p.kind).en }));

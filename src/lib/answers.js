@@ -21,10 +21,19 @@ const kindById = Object.fromEntries(KINDS.map((k) => [k.id, k]));
 
 /** The study type, from the database's own labels first, then the words. */
 export function studyKind(paper = {}) {
-  const types = (paper.types || []).join(' ').toLowerCase();
-  const text = `${paper.title || ''} ${(paper.abstract || '').slice(0, 1500)}`.toLowerCase();
+  // "ClinicalTrial" and "MetaAnalysis" (Semantic Scholar's labels) read as "clinical trial" and "meta analysis"
+  const types = (paper.types || []).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const title = (paper.title || '').toLowerCase();
+  const text = `${title} ${(paper.abstract || '').slice(0, 1500)}`.toLowerCase();
   const has = (re) => re.test(types) || re.test(text);
-  if (/guideline|consensus statement|recommendation/.test(types) || /\b(clinical practice guideline|guidelines? (for|on)|recommendations? (for|from)|consensus statement)\b/.test(text)) return 'guideline';
+  // The database's own label for the paper's design comes first.
+  if (/practice guideline|(^|\s)guideline\b|consensus statement/.test(types)) return 'guideline';
+  if (/meta-?\s?analys/.test(types)) return 'meta';
+  if (/systematic review/.test(types)) return 'sr';
+  if (/randomi[sz]ed controlled trial|clinical trial/.test(types)) return 'rct';
+  // A guideline names itself in its title. A trial's abstract often says it followed
+  // "WHO recommendations for…", which made trials show as guidelines (Dr Qusay's retest, 2026-12-16).
+  if (/\b(clinical practice guideline|guidelines? (for|on)|recommendations? (for|from|on)|consensus statement)\b/.test(title)) return 'guideline';
   if (has(/meta-?analys/)) return 'meta';
   if (has(/systematic review|systematic literature review|cochrane/)) return 'sr';
   if (/randomi[sz]ed controlled trial|clinical trial/.test(types) || /\brandomi[sz]ed\b|\brandomly (assigned|allocated)\b/.test(text)) return 'rct';

@@ -60,3 +60,13 @@ test('yes or no questions', () => {
   assert.ok(isYesNo('هل يقلل الزنك مدة الإسهال؟'));
   assert.ok(!isYesNo('What is the dose of zinc?'));
 });
+
+test('a trial that mentions WHO recommendations in its abstract stays a trial', async () => {
+  const { studyKind } = await import('./answers.js');
+  const trial = { title: 'Amoxicillin for 3 or 5 days for chest-indrawing pneumonia in Malawian children', abstract: 'Children were treated according to WHO recommendations for the management of pneumonia. In this randomised trial, 3000 children were randomly assigned…', types: ['Journal Article'] };
+  assert.equal(studyKind(trial), 'rct');
+  assert.equal(studyKind({ title: 'A study', abstract: 'Following national guidelines for care…', types: ['Randomized Controlled Trial'] }), 'rct');
+  assert.equal(studyKind({ title: 'Effect of zinc', abstract: '', types: ['ClinicalTrial', 'JournalArticle'] }), 'rct');
+  assert.equal(studyKind({ title: 'WHO guidelines for the management of pneumonia in children', abstract: '', types: [] }), 'guideline');
+  assert.equal(studyKind({ title: 'Anything', abstract: '', types: ['Practice Guideline'] }), 'guideline');
+});
