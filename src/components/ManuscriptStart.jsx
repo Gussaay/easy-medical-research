@@ -12,6 +12,7 @@ import ProjectData from './ProjectData.jsx';
 import PaperHealth from './PaperHealth.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
+import { ResultsAnalyses } from './AnalysisView.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, undoByText, useDoc, useEntry } from '../lib/manudoc.js';
@@ -697,6 +698,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       return (
         <>
           <ProjectData project={project} L={L} onOpen={onOpen} slim />
+          <PanelPart title={L('Analyses for this chapter', 'التحليلات المقترحة لهذا الفصل')}>
+            <ResultsAnalyses text={currentText} data={projectDataset(project, dataSets)} L={L} onApply={put} onOpen={onOpen} />
+          </PanelPart>
           {hasData && <PanelPart title={L('Your results against your data', 'نتائجك مقابل بياناتك')}><ResultsWithData prefer={project.dataId} /></PanelPart>}
           <ChapterTools id="results" chapter={CHAPTERS.find((c) => c.id === 'results')} {...chapterProps} bare />
         </>

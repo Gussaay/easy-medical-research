@@ -22,6 +22,7 @@ import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
 import { levelsOf, nice, outcomePlan, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
 import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
+import { guessOutcome } from '../lib/analysissuggest.js';
 
 // Tests that run through the checked engine: group tables, direction in words, weight and outlier checks.
 const CHECKED = new Set(['compare', 'paired', 'categorical', 'correlation', 'linear', 'logistic']);
@@ -113,7 +114,8 @@ export default function Analysis() {
   );
 
   const column = (name) => dataset.records.map((r) => r.values[name]);
-  const outcome = (dataset && outcomes && outcomes[dataset.id]) || '';
+  // The main outcome the person chose, or else the one the data suggest, so the plan is there without asking.
+  const outcome = (dataset && outcomes && outcomes[dataset.id]) || (dataset ? guessOutcome(dataset, '') : '');
   const setOutcome = (name) => setOutcomes({ ...(outcomes || {}), [dataset.id]: name });
   const history = (dataset && histories && Array.isArray(histories[dataset.id]) ? histories[dataset.id] : []);
   const setHistory = (items) => setHistories({ ...(histories || {}), [dataset.id]: items.slice(0, 30) });

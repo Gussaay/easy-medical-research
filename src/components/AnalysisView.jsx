@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
-import { FlaskConical, History, ListChecks, Trash2 } from 'lucide-react';
+import { CheckCircle2, FlaskConical, History, ListChecks, Plus, Trash2 } from 'lucide-react';
 import { nice, outcomePlan, pText, runAll } from '../lib/analysisplus.js';
 import { CopyButton } from './ui.jsx';
+import { useStore } from '../lib/store.js';
+import { normalizeDataset } from '../lib/datacollection.js';
+import { guessOutcome, suggestFromText } from '../lib/analysissuggest.js';
 
 const pct = (part, whole) => (whole ? `${nice((part / whole) * 100, 1)}%` : '–');
 
@@ -168,5 +171,84 @@ export function ResultsHistory({ items, onOpen, onRemove }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/**
+ * The analyses the results chapter needs, shown in the chapter itself without
+ * being asked: run on the data around the main outcome when a data file is
+ * attached, and drawn from the objectives and methods either way. Each
+ * finding can go into the chapter as a tracked change.
+ */
+export function ResultsAnalyses({ text, data, L, onApply, onOpen }) {
+  const dataset = useMemo(() => (data ? normalizeDataset(data) : null), [data]);
+  const [outcomes, setOutcomes] = useStore('analysisOutcome', {});
+  const [added, setAdded] = useState({});
+  const [error, setError] = useState('');
+  const fromText = useMemo(() => suggestFromText(text || ''), [text]);
+  const chosen = (dataset && outcomes && outcomes[dataset.id]) || '';
+  const outcome = useMemo(() => (dataset ? chosen || guessOutcome(dataset, text || '') : ''), [dataset, chosen, text]);
+  const all = useMemo(() => {
+    if (!dataset || !outcome) return null;
+    try { return runAll(dataset, outcome); } catch { return null; }
+  }, [dataset, outcome]);
+  const binary = dataset ? dataset.fields.filter((f) => ['choice', 'yesno', 'number', 'scale'].includes(f.type)) : [];
+  const add = (row) => {
+    setError('');
+    try {
+      onApply({ kind: 'append', section: 'results', text: [row.direction, row.adjusted].filter(Boolean).join(' '), why: `Analysis: ${row.field.label}` });
+      setAdded((a) => ({ ...a, [row.field.name]: true }));
+    } catch (e) { setError(e.message || String(e)); }
+  };
+  return (
+    <div className="space-y-3">
+      {dataset ? (
+        <>
+          <label className="block text-[13px] font-semibold">{L('Main outcome of the study', 'النتيجة الرئيسية للدراسة')}
+            <select className="input mt-1 min-h-[40px] text-[14px]" value={outcome} onChange={(e) => setOutcomes({ ...(outcomes || {}), [dataset.id]: e.target.value })}>
+              <option value="">{L('Choose the main outcome', 'اختر النتيجة الرئيسية')}</option>
+              {binary.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
+            </select>
+          </label>
+          {!chosen && outcome && <p className="muted text-[12px]">{L('Chosen from your title and objectives; change it if it is not the main outcome.', 'اخترتها من العنوان والأهداف؛ غيّرها إن لم تكن النتيجة الرئيسية.')}</p>}
+          {all && (
+            <>
+              <p className="text-[13px] leading-5">
+                {L(`${all.rows.length} analyses against ${all.outcome.label}, run on your data. ${all.skipped.length} variables are left out because they define the outcome or repeat another column.`,
+                  `${all.rows.length} تحليلاً مقابل ${all.outcome.label}، على بياناتك. استُبعد ${all.skipped.length} متغيرات لأنها تعرّف النتيجة أو تكرر عموداً آخر.`)}
+              </p>
+              {all.rows.map((r) => (
+                <div key={r.field.name} className="rounded-2xl bg-slate-50 p-3">
+                  <p className="text-sm font-bold leading-snug">{r.field.label}</p>
+                  <p className="mt-0.5 text-[12px]">{r.test || r.error} · {pText(r.p)} · <span className={r.holmP < 0.05 ? 'font-bold text-green-800' : ''}>Holm {pText(r.holmP)}</span></p>
+                  {r.direction && <p className="mt-1 text-[13px] leading-relaxed" dir="ltr">{r.direction}</p>}
+                  {r.adjusted && <p className="mt-1 text-[12px] font-semibold leading-relaxed text-amber-800" dir="ltr">⚖ {r.adjusted}</p>}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {r.direction && (added[r.field.name]
+                      ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700"><CheckCircle2 size={15} /> {L('Added as a tracked change', 'أُضيف كتعديل متتبَّع')}</span>
+                      : <button type="button" className="btn-soft !min-h-[34px] px-3 text-xs" onClick={() => add(r)}><Plus size={14} /> {L('Add to results', 'أضف إلى النتائج')}</button>)}
+                    {onOpen && <button type="button" className="btn-ghost !min-h-[34px] px-3 text-xs" onClick={() => onOpen(`/analysis?data=${dataset.id}`)}>{L('Open in Analysis', 'افتح في التحليل')}</button>}
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      ) : (
+        <p className="text-[13px] leading-5">{L('No data file is attached yet, so these come from your objectives and methods. Attach the data file above to run each one.', 'لم يُرفق ملف بيانات بعد، لذا هذه من أهدافك ومنهجيتك. أرفق ملف البيانات أعلاه لتشغيل كل تحليل.')}</p>
+      )}
+      <details className="rounded-2xl bg-slate-50 p-3 text-[13px]" open={!dataset}>
+        <summary className="cursor-pointer font-bold">{L('What the chapter needs, from your objectives and methods', 'ما يحتاجه الفصل، من أهدافك ومنهجيتك')}</summary>
+        <ol className="mt-2 space-y-2">
+          {fromText.map((s) => (
+            <li key={s.id} className="leading-relaxed">
+              {s.objective && <span className="block text-[12px] font-semibold text-brand-800" dir="auto">{s.objective}</span>}
+              {L(s.en, s.ar)}
+            </li>
+          ))}
+        </ol>
+      </details>
+      {error && <p className="text-[13px] font-semibold text-red-700">{error}</p>}
+    </div>
   );
 }

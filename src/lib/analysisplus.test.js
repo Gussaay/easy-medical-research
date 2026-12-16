@@ -107,3 +107,23 @@ test('compare with my results: one sentence is not taken for another variable', 
   assert.notEqual(row('weight1'), 'differs');
   assert.equal(row('feedperkg'), 'differs');
 });
+
+test('results chapter: analyses suggested from the text, and the main outcome found in the data', async () => {
+  const { objectivesOf, suggestFromText, guessOutcome } = await import('./analysissuggest.js');
+  const text = [
+    'Underweight among Children Attending a Clinic',
+    'Objectives',
+    '1. To determine the prevalence of underweight (UW) among children.',
+    '2. To identify factors associated with UW.',
+    '3. To assess weight change over the follow up visits.',
+    'Methods',
+    'Chi-square test was used. Logistic regression was planned.',
+    'Results',
+    'Underweight was found in 50%.',
+  ].join('\n');
+  assert.equal(objectivesOf(text).length, 3);
+  const ids = suggestFromText(text).map((s) => s.kind || s.id);
+  for (const id of ['table1', 'prevalence', 'association', 'change', 'missing', 'promised-logistic', 'fisher', 'holm']) assert.ok(ids.includes(id), id);
+  assert.equal(guessOutcome(cohort(), text), 'status');
+  assert.ok(suggestFromText('').some((s) => s.id === 'objectives'));
+});
