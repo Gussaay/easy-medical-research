@@ -1,8 +1,8 @@
 {
-  "note": "Redeploy (owner, 2026-12-15 evening): library search now hides passages about another condition or age group and below the starting floor; same library-34; the app's free and paid AI stay off, and the app writes no answers.",
+  "note": "Agent launch for testing (owner, 2026-12-16: \"launch the agent\"; nobody uses the app yet): library answers on with the free key, every passage scored for closeness at the 0.74 floor, same library-34; the paid tier stays off.",
   "fromRun": {
     "id": 49386973012,
     "artifact": "library-34"
   },
-  "freeOn": false
+  "freeOn": true
 }
