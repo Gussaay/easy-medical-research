@@ -1,6 +1,6 @@
 import { Link, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { ArrowRight, BellRing, ChevronRight, Clock, FolderKanban, Loader2, Mic, Settings } from 'lucide-react';
+import { ArrowRight, BellRing, BookMarked, ChevronRight, Clock, FolderKanban, Loader2, Mic, Settings, ListChecks, Sparkles } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { useNavigate } from 'react-router-dom';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -11,9 +11,9 @@ import { daysOn, isStalled, progressNudge } from '../lib/nudge.js';
 import { overallProgress, stageProgress } from '../lib/enhance.js';
 import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
 import { MODULES } from '../lib/modules.js';
-import { uniqueWorks } from '../lib/recordQuality.js';
 import StudyBlock from '../components/StudyBlock.jsx';
 import ProjectList, { projectWhere } from '../components/ProjectList.jsx';
+import { greeting, homeFacts, homeKpis } from '../lib/homefacts.js';
 
 export default function Home() {
   const sharedText = new URLSearchParams(window.location.search).get('text')
@@ -29,6 +29,7 @@ export default function Home() {
   const [snooze, setSnooze] = useStore('stallSnooze', {});
   const [fresh, setFresh] = useState([]);
   const [checking, setChecking] = useState(false);
+  const [pick, setPick] = useState(0);
 
   const checkWatches = async () => {
     const current = getStore('watches', []);
@@ -99,6 +100,11 @@ export default function Home() {
   // Where each project stands, and which one has waited longest on one step.
   const now = Date.now();
   const where = projectWhere;
+  const kpis = homeKpis({ projects, library });
+  const facts = homeFacts({ projects, library, watches, now });
+  const fact = facts.length ? facts[pick % facts.length] : null;
+  const hello = greeting(new Date().getHours(), account?.name || '');
+  const latestId = sorted.find((x) => where(x).step)?.id || sorted[0]?.id || '';
   const stalled = sorted
     .map((x) => ({ x, ...where(x) }))
     .filter(({ x, step }) => step && isStalled((stepSeen || {})[x.id], step.id, now, (snooze || {})[x.id]))
@@ -131,6 +137,20 @@ export default function Home() {
               <Settings size={20} />
             </Link>
           </div>
+          {/* The welcome, as in the child health course monitor: greeting by name, today's date,
+              and one highlight from their own work; a tap shows the next one. */}
+          <section className="er-welcome" aria-label={L('Welcome', 'ترحيب')}>
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="er-welcome-title" dir="auto">{L(hello.en, hello.ar)}</h2>
+              <span className="er-welcome-chip">{new Date().toLocaleDateString(arabic ? 'ar' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+            </div>
+            {fact && (
+              <button type="button" className="er-welcome-fact" onClick={() => setPick((x) => x + 1)} title={L('Show another highlight', 'اعرض معلومة أخرى')}>
+                <Sparkles size={14} className="shrink-0" aria-hidden="true" />
+                <span className="truncate" dir="auto">{L(fact.en, fact.ar)}</span>
+              </button>
+            )}
+          </section>
           <button type="button" className="er-voice" aria-pressed={listening} onClick={voiceAsk}>
             <span className="er-voice-mic"><Mic aria-hidden="true" /></span>
             <span className="min-w-0 flex-1">
@@ -141,20 +161,20 @@ export default function Home() {
             </span>
             {listening && <span className="er-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
           </button>
-          {/* Headline figures, as on the Easy Science of MCH hero. Each names what it counts. */}
+          {/* Headline figures, as on the Easy Science of MCH hero. Each names what it counts, with a line under it. */}
           <div className="st-stats">
-            <Link to="/projects">
-              <b className="tabular">{projects.length}</b>
-              <span>{L(projects.length === 1 ? 'project' : 'projects', 'مشاريعك')}</span>
-            </Link>
-            <Link to="/library">
-              <b className="tabular">{uniqueWorks(library).length}</b>
-              <span>{L('different papers in your library', 'ورقة مختلفة في مكتبتك')}</span>
-            </Link>
-            <Link to="/tools">
-              <b className="tabular">{MODULES.length}</b>
-              <span>{L('research modules', 'وحدات البحث')}</span>
-            </Link>
+            {[
+              { k: kpis.projects, to: '/projects', icon: FolderKanban, n: kpis.projects.n },
+              { k: kpis.papers, to: '/library', icon: BookMarked, n: kpis.papers.n },
+              { k: kpis.steps, to: latestId ? `/project/${latestId}` : '/projects', icon: ListChecks, n: kpis.steps.n },
+            ].map(({ k, to, icon: Icon, n }) => (
+              <Link key={to + k.en} to={to}>
+                <Icon size={16} className="st-stat-icon" aria-hidden="true" />
+                <b className="tabular">{n}</b>
+                <span>{L(k.en, k.ar)}</span>
+                <small>{L(k.subEn, k.subAr)}</small>
+              </Link>
+            ))}
           </div>
         </div>
       </header>

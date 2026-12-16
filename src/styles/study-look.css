@@ -268,3 +268,11 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .st-proj-name { display: block; font: 600 19px/1.25 var(--font-display); }
 .st-proj-sub { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--hero-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-proj-count { flex: none; min-width: 34px; height: 34px; padding: 0 8px; display: grid; place-items: center; border-radius: 99px; background: var(--coral); color: #fff; font: 700 16px var(--font-display); }
+
+/* The welcome card, as in the child health course monitor: greeting, a date chip, one highlight. */
+.er-welcome { border-radius: 18px; background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); padding: 12px 14px; }
+.er-welcome-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 18px/1.3 var(--font-display); color: #fff; }
+.er-welcome-chip { flex: none; border-radius: 99px; background: #fff; color: #1E293B; padding: 1px 9px; font-size: 12px; font-weight: 600; line-height: 20px; }
+.er-welcome-fact { margin-top: 4px; display: flex; width: 100%; min-width: 0; align-items: center; gap: 6px; text-align: start; font-size: 13.5px; line-height: 1.45; color: var(--hero-text); }
+.st-stats .st-stat-icon { color: var(--hero-text); opacity: 0.85; margin-bottom: 4px; }
+.st-stats small { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.3; color: rgb(255 255 255 / 0.7); }

@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { greeting, homeFacts, homeKpis } from './homefacts.js';
+
+test('the greeting follows the hour and uses the first name', () => {
+  assert.equal(greeting(9, 'Qusay Eltayeb').en, 'Good morning, Qusay');
+  assert.equal(greeting(14, '').en, 'Good afternoon');
+  assert.equal(greeting(21, 'Qusay').en, 'Good evening, Qusay');
+});
+
+test('figures count projects under way, papers once each and steps done in started projects', () => {
+  const projects = [
+    { id: 'p1', name: 'Stunting', pathway: 'publish', guide: { start: 'paper', log: [] } },
+    { id: 'p2', name: 'Zinc', pathway: 'develop', guide: { start: null, log: [] } },
+  ];
+  const library = [{ id: 'a', doi: '10.1/x', title: 'A', projectId: 'p1' }, { id: 'b', doi: '10.1/x', title: 'A' }, { id: 'c', doi: '10.1/y', title: 'B' }];
+  const k = homeKpis({ projects, library });
+  assert.equal(k.projects.n, 2);
+  assert.equal(k.projects.subEn, '1 under way');
+  assert.equal(k.papers.n, 2);
+  assert.equal(k.papers.subEn, '1 in your projects');
+  assert.equal(k.steps.n, '0/6');
+  assert.equal(k.steps.subEn, 'in 1 started project');
+});
+
+test('highlights start with the next step of the latest project, and there is always one', () => {
+  const projects = [{ id: 'p1', name: 'Stunting', pathway: 'publish', updated: 2, guide: { start: 'paper', log: [] } }];
+  const f = homeFacts({ projects, library: [] });
+  assert.match(f[0].en, /^Next in Stunting: /);
+  assert.equal(homeFacts({}).length, 1);
+});

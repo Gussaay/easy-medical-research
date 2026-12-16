@@ -1,0 +1,68 @@
+// The welcome on Home, as in the child health course monitor: a greeting by name and
+// one highlight at a time from the person's own work (tap for the next), and the
+// figures under it (16 Dec). Each figure names what it counts.
+import { pathwayById, positionIn, routeFor, stageById } from './pathways.js';
+import { uniqueWorks } from './recordQuality.js';
+
+const DAY = 24 * 3600 * 1000;
+
+/** Good morning / afternoon / evening, with the first name when there is one. */
+export function greeting(hour, name = '') {
+  const first = String(name || '').trim().split(/\s+/)[0] || '';
+  const en = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const ar = hour < 12 ? 'صباح الخير' : 'مساء الخير';
+  return { en: first ? `${en}, ${first}` : en, ar: first ? `${ar} يا ${first}` : ar };
+}
+
+function standing(x) {
+  const p = pathwayById(x.pathway);
+  const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
+  const at = positionIn(route, x.guide?.log);
+  return { p, route, at, step: route[at] };
+}
+
+/** The three figures under the greeting. */
+export function homeKpis({ projects = [], library = [] } = {}) {
+  const all = projects.map((x) => ({ x, ...standing(x) }));
+  const started = all.filter((s) => s.route.length);
+  const underway = started.filter((s) => s.step).length;
+  const works = uniqueWorks(library);
+  const inProjects = uniqueWorks(library.filter((p) => p.projectId)).length;
+  const stepsDone = started.reduce((n, s) => n + Math.min(s.at, s.route.length), 0);
+  const stepsAll = started.reduce((n, s) => n + s.route.length, 0);
+  return {
+    projects: { n: projects.length, en: projects.length === 1 ? 'project' : 'projects', ar: 'مشاريعك',
+      subEn: `${underway} under way`, subAr: `${underway} قيد العمل` },
+    papers: { n: works.length, en: works.length === 1 ? 'paper in your library' : 'papers in your library', ar: 'ورقة في مكتبتك',
+      subEn: `${inProjects} in your projects`, subAr: `${inProjects} في مشاريعك` },
+    steps: { n: `${stepsDone}/${stepsAll}`, en: 'steps done', ar: 'خطوات منجزة',
+      subEn: started.length ? `in ${started.length} started ${started.length === 1 ? 'project' : 'projects'}` : 'no project started yet',
+      subAr: started.length ? `في ${started.length} مشاريع بدأت` : 'لم يبدأ مشروع بعد' },
+  };
+}
+
+/** Highlights from the person's own work, the most useful first. */
+export function homeFacts({ projects = [], library = [], watches = [], now = Date.now() } = {}) {
+  const facts = [];
+  const sorted = [...projects].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const latest = sorted.find((x) => standing(x).step);
+  if (latest) {
+    const { step } = standing(latest);
+    const st = stageById(step.stage);
+    facts.push({ kind: 'next', to: `/project/${latest.id}`,
+      en: `Next in ${latest.name}: ${step.en}${st ? ` (stage ${st.n})` : ''}`,
+      ar: `التالي في ${latest.name}: ${step.ar}${st ? ` (المرحلة ${st.n})` : ''}` });
+  }
+  const week = library.filter((p) => (p.savedAt || 0) > now - 7 * DAY).length;
+  const works = uniqueWorks(library).length;
+  if (works) facts.push({ kind: 'library', to: '/library',
+    en: week ? `${works} papers in your library, ${week} saved this week` : `${works} papers in your library`,
+    ar: week ? `${works} ورقة في مكتبتك، ${week} حُفظت هذا الأسبوع` : `${works} ورقة في مكتبتك` });
+  if (watches.length) facts.push({ kind: 'watch', to: '/alerts',
+    en: `${watches.length} watched ${watches.length === 1 ? 'search brings' : 'searches bring'} you new papers`,
+    ar: `${watches.length} بحث متابع يأتيك بالجديد` });
+  const done = projects.filter((x) => { const s = standing(x); return s.route.length && !s.step; }).length;
+  if (done) facts.push({ kind: 'done', to: '/projects', en: `${done} ${done === 1 ? 'project has' : 'projects have'} every step done`, ar: `${done} مشروع اكتملت كل خطواته` });
+  if (!facts.length) facts.push({ kind: 'start', to: '/project/new', en: 'Start a project, or ask a clinical question below', ar: 'ابدأ مشروعًا، أو اسأل سؤالًا سريريًا' });
+  return facts;
+}
