@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Flag, Loader2, Quote, Search, ShieldCheck, Square, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { CopyButton, ErrorNote, Info, Sheet } from './ui.jsx';
-import { hasOwnKey } from '../lib/ai.js';
-import { libraryTier, libraryTiers } from '../lib/aiorder.js';
-import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, libraryMissNote, reasonText, searchLibrary, withinTime } from '../lib/agent.js';
+import { aiState } from '../lib/ai.js';
+import { usableOrder } from '../lib/aiorder.js';
+import { aiLabel, allFailedText, askLibraryInOrder, flagCitation, giveConsent, LIBRARY_LABEL, libraryMissNote, reasonText, searchLibrary, withinTime } from '../lib/agent.js';
 import { LIBRARY_ANSWERS_ON, sourcesText } from '../lib/librarysearch.js';
 import { useStore } from '../lib/store.js';
 
@@ -53,6 +53,14 @@ const CONSENT = {
   },
 };
 
+const aiName = (id, L) => ({
+  shared: L('the app’s free AI', 'ذكاء التطبيق المجاني'),
+  gemini: L('Gemini with your key', 'Gemini بمفتاحك'),
+  groq: L('Groq with your key', 'Groq بمفتاحك'),
+  paid: L('the app’s paid AI', 'ذكاء التطبيق المدفوع'),
+  claude: 'Claude',
+}[id] || id);
+
 export default function LibraryAsk({ question, asked = null, arabic, onLiveSearch }) {
   const L = (en, ar) => (arabic ? ar : en);
   const [answer, setAnswer] = useState(null);
@@ -63,11 +71,11 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
   const [flagged, setFlagged] = useState({});
   const [quoteOpen, setQuoteOpen] = useState(null);
   const [account] = useStore('account', null);
-  // The app's free AI first; the paid AI shows to managers only (owner, 2026-12-16).
-  const [pref, setPref] = useStore('agentTier', 1);
-  const offered = libraryTiers(account);
-  const ownKey = hasOwnKey();
-  const tier = libraryTier(pref, account, ownKey);
+  // The AI chosen in Settings writes the answer; the page does not ask (owner, 2026-12-16).
+  const [settings] = useStore('settings', {});
+  const order = usableOrder(settings.aiProvider, aiState(settings, account));
+  const aiId = order[0] || 'shared';
+  const [switched, setSwitched] = useState([]);
   const [stage, setStage] = useState('');
   const [startedAt, setStartedAt] = useState(0);
   const [, tick] = useState(0);
@@ -87,15 +95,24 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
     const id = runId.current + 1;
     runId.current = id;
     const mine = () => runId.current === id;
-    setBusy(true); setError(''); setAnswer(null); setFlagged({}); setStage('search'); setStartedAt(Date.now());
+    setBusy(true); setError(''); setAnswer(null); setFlagged({}); setStage('search'); setStartedAt(Date.now()); setSwitched([]);
     try {
-      const res = await withinTime(LIBRARY_ANSWERS_ON ? askLibrary(text, { tier, onStage: (st) => mine() && setStage(st) }) : searchLibrary(text));
+      // Each AI chosen in Settings, in its order; a failed one hands on to the next, and the screen says so.
+      const res = LIBRARY_ANSWERS_ON
+        ? await askLibraryInOrder(text, {
+          order,
+          onStage: (st) => mine() && setStage(st),
+          onSwitch: (sw) => mine() && setSwitched((x) => [...x, sw]),
+          each: (p) => withinTime(p),
+        })
+        : await withinTime(searchLibrary(text));
       if (mine()) setAnswer({ ...res, question: text });
     } catch (e) {
       if (!mine()) return;
       if (e.reason === 'consent-needed') setConsentOpen(true);
-      // An own-key error says what the key service said; other reasons have fixed words.
-      setError(e.reason === 'own-key-failed' ? `${reasonText(e.reason, arabic)} ${e.detail || ''}`.trim() : reasonText(e.reason, arabic));
+      // When every AI failed, one message names each and why; other reasons have fixed words.
+      setError(e.reason === 'all-failed' ? allFailedText(e.tried || [], arabic)
+        : e.reason === 'own-key-failed' ? `${reasonText(e.reason, arabic)} ${e.detail || ''}`.trim() : reasonText(e.reason, arabic));
     }
     if (mine()) { setBusy(false); setStage(''); }
   };
@@ -131,20 +148,27 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
           </Info>
         </p>
         {LIBRARY_ANSWERS_ON ? (
-          <div className="flex gap-2" role="radiogroup" aria-label={L('Which AI writes the answer', 'أي ذكاء يكتب الإجابة')}>
-            {[[1, L('App’s free AI', 'ذكاء التطبيق المجاني')], [0, L('My own key', 'مفتاحي الخاص')], [2, L('App’s paid AI (managers)', 'ذكاء التطبيق المدفوع (للمديرين)')]].filter(([id]) => offered.includes(id)).map(([id, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={id === 0 && !ownKey} title={id === 0 && !ownKey ? L('Add your key in Settings first', 'أضف مفتاحك في الإعدادات أولًا') : undefined} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
-            ))}
-          </div>
+          <p className="muted text-[13px] leading-5">
+            {L(`Written by ${aiName(aiId, L)}, the AI chosen in Settings.`, `يكتب الإجابة ${aiName(aiId, L)}، الذكاء المختار في الإعدادات.`)}{' '}
+            <Link to="/settings" className="font-semibold text-indigo-800 underline">{L('Change', 'غيّر')}</Link>
+          </p>
         ) : (
           <p className="muted text-[13px]">{L('Shows the papers and passages in the library that match your question, with the kind of source and its date. It does not write an answer. Your question is sent to Google to find matching passages, so never type patient details.', 'يعرض الأوراق والمقاطع في المكتبة التي تطابق سؤالك، مع نوع المصدر وتاريخه. لا يكتب إجابة. يُرسل سؤالك إلى Google لإيجاد المقاطع المطابقة، فلا تكتب بيانات مرضى أبدًا.')}</p>
+        )}
+        {switched.length > 0 && (
+          <div className="space-y-1 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">
+            {switched.map((sw, i) => { const why = (ar) => (sw.reason === 'own-key-failed' || !sw.reason ? String(sw.detail || '') : reasonText(sw.reason, ar)).replace(/\.$/, ''); return (
+              <p key={i}>{L(`${aiLabel(sw.from, false)} did not answer${why(false) ? ` (${why(false)})` : ''}, so I moved on to ${aiLabel(sw.to, false)}, next in Settings.`,
+                `${aiLabel(sw.from, true)} لم يُجب${why(true) ? ` (${why(true)})` : ''}، فانتقلت إلى ${aiLabel(sw.to, true)}، التالي في الإعدادات.`)}</p>
+            ); })}
+          </div>
         )}
         {busy ? (
           <div className="flex items-center gap-2 rounded-2xl bg-brand-50 p-3 text-[14px] text-brand-900" role="status" aria-live="polite">
             <Loader2 size={18} className="shrink-0 animate-spin" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               {stage === 'write'
-                ? (tier === 0 ? L('Writing the answer with your key…', 'أكتب الإجابة بمفتاحك…') : L('Writing the answer from the library…', 'أكتب الإجابة من المكتبة…'))
+                ? L(`Writing the answer with ${aiLabel(switched.length ? switched[switched.length - 1].to : aiId, false)}…`, `أكتب الإجابة بـ${aiLabel(switched.length ? switched[switched.length - 1].to : aiId, true)}…`)
                 : L('Finding passages in the library…', 'أبحث عن المقاطع في المكتبة…')}
               {' '}<span className="tabular text-brand-700">{Math.round((Date.now() - startedAt) / 1000)} {L('s', 'ث')}</span>
             </span>

@@ -109,7 +109,7 @@ export function ErrorNote({ error }) {
   if (!error) return null;
   return (
     <p role="alert" className="er-banner er-banner-danger">
-      <AlertTriangle aria-hidden="true" /> <span>{error}</span>
+      <AlertTriangle aria-hidden="true" /> <span className="whitespace-pre-line">{error}</span>
     </p>
   );
 }

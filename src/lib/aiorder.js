@@ -95,3 +95,15 @@ export function libraryTiers(account) {
 
 /** The tier to use: the saved pick when it is offered and usable, otherwise the app's free AI. */
 export const libraryTier = (pref, account, ownKey) => (libraryTiers(account).includes(pref) && (pref !== 0 || ownKey) ? pref : 1);
+
+/**
+ * The library's AI follows the choice in Settings: the first AI there that is
+ * switched on and usable. The library page no longer asks which key to use
+ * (owner, 2026-12-16: "use the key that is selected in the settings").
+ * Returns { tier, id }: tier 1 app's free AI, 0 own key, 2 app's paid AI.
+ */
+export function settingsTier(saved, state) {
+  const id = usableOrder(saved, state)[0] || '';
+  const tier = id === 'gemini' || id === 'groq' ? 0 : id === 'paid' || id === 'claude' ? 2 : 1;
+  return { tier, id: id || 'shared' };
+}

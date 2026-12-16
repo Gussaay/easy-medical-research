@@ -34,6 +34,17 @@ test('references are saved to the library under the project', () => {
   assert.equal(lib[0].title, 'A study of growth');
 });
 
+test('two references with the same number both reach the library', () => {
+  captureReferences('p2', [
+    { number: 7, raw: 'Smith J. One paper. BMJ. 2020.', year: 2020 },
+    { number: 7, raw: 'Jones K. Another paper. Lancet. 2021.', year: 2021 },
+    { number: 8, raw: 'Ali A. Third. JAMA. 2019.', year: 2019 },
+  ]);
+  const mine = getStore('library', []).filter((p) => p.projectId === 'p2');
+  assert.equal(mine.length, 3);
+  assert.equal(new Set(mine.map((p) => p.id)).size, 3);
+});
+
 test('a reference split over lines is replaced as one tracked change', () => {
   const text = 'Title\nIntroduction\nSome text here.\nReferences\n1. Black RE, Victora CG. Maternal and child\nundernutrition. Lancet. 2012;382:427-51.\n2. Other A. Next one. BMJ. 2020.';
   let doc = newDoc(text, { lines: true });

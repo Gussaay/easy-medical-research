@@ -226,7 +226,9 @@ export async function ask(prompt, { provider, model } = {}) {
   const order = provider ? [provider] : providerOrder(settings);
   if (!order.length) throw new Error(NO_AI);
   let lastError = null;
-  for (const p of order) {
+  const failed = [];
+  for (let i = 0; i < order.length; i += 1) {
+    const p = order[i];
     try {
       const text = await askOne(p, prompt, settings, model);
       if (!text) throw new Error('The AI returned an empty answer. Try again.');
@@ -236,10 +238,20 @@ export async function ask(prompt, { provider, model } = {}) {
       lastError = e;
       // A wrong key is worth saying at once when there is no other provider.
       if (e instanceof KeyError && order.length === 1) throw e;
+      failed.push({ id: p, why: String(e?.message || e).slice(0, 160) });
+      // The next AI in Settings takes over, and the person is told (owner, 2026-12-16).
+      if (i + 1 < order.length) setStore('aiNotice', { at: Date.now(), from: p, to: order[i + 1], why: failed[failed.length - 1].why });
     }
+  }
+  if (failed.length > 1) {
+    setStore('aiNotice', null);
+    throw new Error(`None of the AIs chosen in Settings could answer:\n${failed.map((f) => `- ${AI_NAMES[f.id] || f.id}: ${f.why}`).join('\n')}\nCheck your keys in Settings, or try again later.`);
   }
   throw lastError || new Error('Could not reach the AI service. Check your connection.');
 }
+
+/** Names of the AIs, for messages about which one answered. */
+export const AI_NAMES = { shared: "The app's free AI", gemini: 'Gemini (your key)', groq: 'Groq (your key)', paid: "The app's paid AI", claude: 'Claude' };
 
 /** Splits a long text into parts of about `size` characters, at paragraph breaks where it can. */
 export function splitForAi(text, size = 9000) {

@@ -5,6 +5,7 @@ import AppUpdate from './components/AppUpdate.jsx';
 import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
 import PageError from './components/PageError.jsx';
+import AiNotice from './components/AiNotice.jsx';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { BookMarked, FolderKanban, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
@@ -230,6 +231,7 @@ export default function App() {
       </PageError>
       <DocButton />
       <NewVersionBar />
+      <AiNotice />
       <AppUpdate />
       <BottomNav />
       <PageViews />

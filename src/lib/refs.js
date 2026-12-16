@@ -48,8 +48,13 @@ export function captureReferences(projectId, refs) {
   const old = new Map(library.filter((p) => p.id.startsWith(prefix)).map((p) => [p.id, p]));
   const now = Date.now();
   let changes = old.size !== refs.length;
+  // Two references can carry the same number (owner's test, 2026-12-16: two
+  // numbered 7). Each still gets its own place, so the folder holds every one.
+  const used = new Map();
   const items = refs.map((ref) => {
-    const id = refId(projectId, ref.number);
+    const n = (used.get(ref.number) || 0) + 1;
+    used.set(ref.number, n);
+    const id = n === 1 ? refId(projectId, ref.number) : `${refId(projectId, ref.number)}-${n}`;
     const before = old.get(id);
     const details = refDetails(ref);
     if (before && before.raw === ref.raw && before.refState === (ref.state || 'unchecked') && before.title === details.title && (before.doi || '') === (details.doi || '')) return before;

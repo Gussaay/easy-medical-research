@@ -77,8 +77,8 @@ export function withinTime(promise, ms = LIBRARY_ASK_MS) {
 }
 
 /** The person's own key only: never the app's AI, which needs the consent screen. */
-async function askOwnKey(prompt) {
-  const order = ownKeyOrder();
+async function askOwnKey(prompt, only = null) {
+  const order = only ? ownKeyOrder().filter((p) => p === only) : ownKeyOrder();
   if (!order.length) { const e = new Error('no-key'); e.reason = 'no-key'; throw e; }
   let last = null;
   for (const provider of order) {
@@ -94,7 +94,7 @@ async function askOwnKey(prompt) {
  * Ask the library. tier 0 needs the person's own key on this device.
  * onStage('search' | 'write') says what is happening, for the screen.
  */
-export async function askLibrary(question, { tier, onStage = () => {} }) {
+export async function askLibrary(question, { tier, provider = null, onStage = () => {} }) {
   if (!LIBRARY_ANSWERS_ON) { const e = new Error('answers-off'); e.reason = 'answers-off'; throw e; }
   const pd = patientData(question);
   if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
@@ -105,12 +105,56 @@ export async function askLibrary(question, { tier, onStage = () => {} }) {
     if (!found.passages.length) return { library: found.library, noEvidence: true, hidden: found.hidden || null, sentences: [], references: [], gaps: '' };
     const language = isArabic(question) ? 'Arabic' : 'English';
     onStage('write');
-    const reply = await askOwnKey(answerPrompt(question, found.passages, language, found.missing));
+    const reply = await askOwnKey(answerPrompt(question, found.passages, language, found.missing), provider);
     const checked = checkAnswer(readJson(reply) || { no_evidence: true }, found.passages, found.papers);
     return { library: found.library, language, ...checked, noEvidence: checked.noEvidence || !checked.sentences.length, dropped: checked.dropped.length };
   }
   onStage('write');
   return call('agentAsk', { question, tier, task: 'library-question' });
+}
+
+// Reasons that are a step for the person, not a failed AI: the next AI would
+// meet the same one, so the app stops and says it.
+const STOPS = new Set(['consent-needed', 'patient-data', 'too-long', 'answers-off', 'sign-in', 'ai-off']);
+
+const NAMES = { shared: ["the app's free AI", 'ذكاء التطبيق المجاني'], gemini: ['Gemini (your key)', 'Gemini (مفتاحك)'], groq: ['Groq (your key)', 'Groq (مفتاحك)'], paid: ["the app's paid AI", 'ذكاء التطبيق المدفوع'], claude: ['Claude', 'Claude'] };
+export const aiLabel = (id, ar) => (NAMES[id] || [id, id])[ar ? 1 : 0];
+
+/**
+ * Ask the library with each AI chosen in Settings, in its order: when one
+ * fails, say so with onSwitch and go to the next; when all fail, throw one
+ * error that names each and why (owner, 2026-12-16).
+ * order: provider ids from Settings, already switched on and usable.
+ */
+export async function askLibraryInOrder(question, { order, onStage = () => {}, onSwitch = () => {}, each = (x) => x }) {
+  const tried = [];
+  const list = order.length ? order : ['shared'];
+  for (let i = 0; i < list.length; i += 1) {
+    const id = list[i];
+    const tier = id === 'gemini' || id === 'groq' ? 0 : id === 'paid' || id === 'claude' ? 2 : 1;
+    try {
+      const out = await each(askLibrary(question, { tier, provider: tier === 0 ? id : null, onStage }));
+      return { ...out, writtenBy: id, tried };
+    } catch (e) {
+      if (STOPS.has(e?.reason)) throw e;
+      tried.push({ id, reason: e?.reason || '', detail: e?.detail || e?.message || String(e) });
+      if (i + 1 < list.length) onSwitch({ from: id, to: list[i + 1], reason: e?.reason || '', detail: e?.message || '' });
+    }
+  }
+  const e = new Error('all-failed');
+  e.reason = 'all-failed';
+  e.tried = tried;
+  throw e;
+}
+
+/** One line for each AI that failed, for the message after all of them did. */
+export function allFailedText(tried, ar) {
+  const why = (t) => (t.reason && t.reason !== 'own-key-failed' ? reasonText(t.reason, ar) : String(t.detail || '').slice(0, 160));
+  return [
+    ar ? 'لم يُجب أي ذكاء من المختارة في الإعدادات:' : 'None of the AIs chosen in Settings could answer:',
+    ...tried.map((t) => `- ${aiLabel(t.id, ar)}: ${why(t) || (ar ? 'لم يُجب.' : 'no answer.')}`),
+    ar ? 'تحقق من مفاتيحك في الإعدادات، أو اسأل لاحقًا.' : 'Check your keys in Settings, or ask again later.',
+  ].join('\n');
 }
 
 // Topics the library is built on (v1), in words for the screen.

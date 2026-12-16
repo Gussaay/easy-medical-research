@@ -327,7 +327,7 @@ function AiKeys({ L }) {
       </h2>
       <p className="muted text-sm leading-relaxed">
         {hasKey()
-          ? L('Tried from the top. When one is busy, the next one takes over.', 'يُجرَّب من الأعلى، وعند انشغال واحد يتولى التالي.')
+          ? L('Tried from the top, everywhere in the app, the library too. When one fails, the next one takes over and you see a message; if all fail, the app tells you why for each.', 'يُجرَّب من الأعلى في كل التطبيق، والمكتبة كذلك. إذا فشل واحد يتولى التالي وتظهر لك رسالة، وإذا فشلت كلها يخبرك التطبيق بسبب كل واحد.')
           : L('Sign in to use the app AI for free, or add your own Gemini or Groq key.', 'سجّل الدخول لتستخدم ذكاء التطبيق مجانًا، أو أضف مفتاح Gemini أو Groq الخاص بك.')}
       </p>
       <ol className="space-y-2" aria-label={L('Order of use', 'ترتيب الاستخدام')}>
