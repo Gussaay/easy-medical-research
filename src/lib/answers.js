@@ -99,7 +99,11 @@ export function mergePapers(lists) {
     for (const field of ['abstract', 'doi', 'pmid', 'journal', 'url']) {
       if (!existing[field] && paper[field]) existing[field] = paper[field];
     }
-    if ((paper.citations ?? -1) > (existing.citations ?? -1)) existing.citations = paper.citations;
+    if ((paper.citations ?? -1) > (existing.citations ?? -1)) {
+      if (!existing.citationsFrom) existing.citationsFrom = existing.source;
+      existing.citations = paper.citations;
+      existing.citationsFrom = paper.citationsFrom || paper.source;
+    }
     existing.types = [...new Set([...(existing.types || []), ...(paper.types || [])])];
   }
   return [...new Set(byKey.values())];

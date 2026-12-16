@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, FileSearch, Loader2, ShieldCheck, Wand2 } from 'lucide-react';
-import { Page, CopyButton, AiText, ErrorNote, NeedKeyNote, Info, Feature, FeatureList } from '../components/ui.jsx';
+import { Page, CopyButton, AiText, ErrorNote, Info, Feature, FeatureList } from '../components/ui.jsx';
 import { similarity, distinctivePhrases } from '../lib/originality.js';
 import { similarityReport, reportToText } from '../lib/similarityReport.js';
 import { downloadDocx } from '../lib/docx.js';
-import { appraiseText, editToStyle, hasKey, humanize, paraphraseHelp, styleProfile } from '../lib/ai.js';
+import { appraiseText, editToStyle, humanize, paraphraseHelp, styleProfile } from '../lib/ai.js';
 import { patchwriting, plainEnglish, styleMetrics } from '../lib/voice2.js';
 import { useStore } from '../lib/store.js';
 import { semanticOverlap } from '../lib/embeddings.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
+import { AiLockedNote, useAiReady } from '../components/AiLocked.jsx';
 
 const TABS = [
   { id: 'voice', name: 'Human voice', icon: Wand2 },
@@ -29,6 +30,7 @@ const TONES = [
 const appraisable = (p) => [p.title, p.abstract, p.methods].filter(Boolean).join('\n\n');
 
 function Voice() {
+  const aiReady = useAiReady();
   const [samples, setSamples] = useState('');
   const [profile, setProfile] = useStore('styleProfile', '');
   const [profileBusy, setProfileBusy] = useState('');
@@ -83,7 +85,7 @@ function Voice() {
             vocabulary richness {sampleMetrics.vocabularyRichness}% · long words {sampleMetrics.longWordPercent}%
           </p>
         )}
-        <button className="btn-soft w-full" disabled={samples.trim().length < 400 || Boolean(profileBusy)} onClick={buildProfile}>
+        <button className="btn-soft w-full" disabled={!aiReady || samples.trim().length < 400 || Boolean(profileBusy)} onClick={buildProfile}>
           {profileBusy === 'profile' ? <Loader2 size={17} className="animate-spin" /> : <Wand2 size={17} />}
           Build my style profile
         </button>
@@ -111,11 +113,13 @@ function Voice() {
             </button>
           ))}
         </div>
-        <button className="btn-primary w-full" disabled={text.trim().length < 80 || busy} onClick={run}>
-          {busy ? <Loader2 size={18} className="animate-spin" /> : <Wand2 size={18} />}
-          Rewrite in a human voice
-        </button>
-        {profile && (
+        {aiReady ? (
+          <button className="btn-primary w-full" disabled={text.trim().length < 80 || busy} onClick={run}>
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <Wand2 size={18} />}
+            Rewrite in a human voice
+          </button>
+        ) : <AiLockedNote keepsEn="The readability check below still works: paste your text to see it." keepsAr="فحص سهولة القراءة أدناه ما زال يعمل: الصق نصك لتراه." />}
+        {aiReady && profile && (
           <button className="btn-soft w-full" disabled={text.trim().length < 80 || Boolean(profileBusy)} onClick={runStyled}>
             {profileBusy === 'edit' ? <Loader2 size={17} className="animate-spin" /> : <Wand2 size={17} />}
             Edit to match my style profile
@@ -160,6 +164,7 @@ function Voice() {
 }
 
 function Analysis() {
+  const aiReady = useAiReady();
   const [text, setText] = useState('');
   const [library] = useStore('library', []);
   const paper = usePaper();
@@ -200,10 +205,12 @@ function Analysis() {
           onChange={(e) => setText(e.target.value)}
           placeholder="Paste the abstract or text to appraise…"
         />
-        <button className="btn-primary w-full" disabled={text.trim().length < 120 || busy} onClick={run}>
-          {busy ? <Loader2 size={18} className="animate-spin" /> : <FileSearch size={18} />}
-          Appraise critically
-        </button>
+        {aiReady ? (
+          <button className="btn-primary w-full" disabled={text.trim().length < 120 || busy} onClick={run}>
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <FileSearch size={18} />}
+            Appraise critically
+          </button>
+        ) : <AiLockedNote />}
         <ErrorNote error={error} />
       </div>
       {out && (
@@ -477,7 +484,6 @@ export default function Studio() {
   const asked = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : '';
   return (
     <Page title="Writing studio" subtitle="Tools that edit your writing in your own voice, appraise a paper, and check originality before you submit.">
-      {!hasKey() && <NeedKeyNote />}
       <FeatureList>
         {TABS.map(({ id, icon }) => (
           <Feature key={id} icon={icon} title={TOOL_TITLE[id]} info={TOOL_INFO[id]} defaultOpen={asked === id}>

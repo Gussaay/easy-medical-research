@@ -7,6 +7,7 @@ import { usableOrder } from '../lib/aiorder.js';
 import { aiLabel, allFailedText, askLibraryInOrder, flagCitation, giveConsent, LIBRARY_LABEL, libraryMissNote, reasonText, searchLibrary, withinTime } from '../lib/agent.js';
 import { LIBRARY_ANSWERS_ON, sourcesText } from '../lib/librarysearch.js';
 import { useStore } from '../lib/store.js';
+import { NoSuitableResults, SearchOnlyBanner, SearchOnlyCard, SearchOnlyFooter } from './SearchOnly.jsx';
 
 // "Child health library (v1)": answers only from the app's own library of
 // open-access papers on childhood pneumonia and respiratory infection,
@@ -186,7 +187,17 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
 
       <ErrorNote error={error} />
 
-      {answer?.noEvidence && (
+      {!LIBRARY_ANSWERS_ON && answer?.noEvidence && (
+        <>
+          <SearchOnlyBanner arabic={arabic} />
+          <NoSuitableResults arabic={arabic} reason={answer.noSuitable}>
+            {answer.noSuitable !== 'outOfScope' && <button type="button" className="btn-soft" onClick={onLiveSearch}><Search size={16} /> {L('Search live databases', 'ابحث في القواعد المباشرة')}</button>}
+          </NoSuitableResults>
+          <SearchOnlyFooter arabic={arabic} />
+        </>
+      )}
+
+      {LIBRARY_ANSWERS_ON && answer?.noEvidence && (
         <section className="card space-y-2">
           {answer.refusal ? (
             <p className="text-[15px] font-semibold" dir="auto">{answer.refusal.text}</p>
@@ -208,32 +219,28 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
       )}
 
       {!LIBRARY_ANSWERS_ON && answer && !answer.noEvidence && (
-        <section className="card space-y-3">
-          <p className="eyebrow">{L('What the library holds on this question', 'ما تحمله المكتبة عن هذا السؤال')}</p>
-          <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{L('These are passages from papers, not an answer. Check the kind of source: an original study describes what its authors did, not what is recommended.', 'هذه مقاطع من أوراق، وليست إجابة. انتبه لنوع المصدر: الدراسة الأصلية تصف ما فعله مؤلفوها، لا ما هو موصى به.')}</p>
-          <ol className="space-y-3">
+        <section className="space-y-3">
+          <SearchOnlyBanner arabic={arabic} />
+          <ol className="space-y-2.5">
             {answer.sources.map((r, i) => (
-              <li key={r.paperId} className="space-y-1.5 border-t border-line pt-2 text-[13px] leading-snug">
-                <p><span className="font-semibold">{i + 1}.</span> {r.title}. <span className="muted">{[r.journal, r.year].filter(Boolean).join(', ')}</span>{' '}
-                  <span className="mx-1 rounded bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-700">{sourceLabel(r, L)}</span></p>
-                {r.passages.map((p) => (
-                  <div key={p.id} className="rounded-2xl bg-surface-wash p-2.5">
-                    {p.section && <p className="eyebrow text-[11px]">{p.section}</p>}
-                    <blockquote className="text-[14px]" dir="ltr"><Quote size={13} className="mb-1 inline" aria-hidden="true" /> {p.text}</blockquote>
-                    <button type="button" className="mt-1 text-[12px] text-slate-500 underline" disabled={flagged[p.id]} onClick={() => flag(p.id, { kind: 'wrong-passage', passageId: p.id, paperId: r.paperId })}>
-                      {flagged[p.id] ? L('Thanks, we will check it', 'شكرًا، سنراجعه') : L('Off the point?', 'خارج الموضوع؟')}
-                    </button>
+              <SearchOnlyCard key={r.paperId} arabic={arabic} index={i + 1} title={r.title} year={r.year} journal={r.journal} kind={sourceLabel(r, L)}
+                passages={r.passages} doi={r.doi} url={r.url}
+                footer={(
+                  <div className="flex flex-wrap gap-3">
+                    {r.passages.map((p, j) => (
+                      <button key={p.id} type="button" className="text-[12px] text-slate-500 underline" disabled={flagged[p.id]} onClick={() => flag(p.id, { kind: 'wrong-passage', passageId: p.id, paperId: r.paperId })}>
+                        {flagged[p.id] ? L('Thanks, we will check it', 'شكرًا، سنراجعه') : r.passages.length > 1 ? L(`Passage ${j + 1} off the point?`, `المقطع ${j + 1} خارج الموضوع؟`) : L('Off the point?', 'خارج الموضوع؟')}
+                      </button>
+                    ))}
                   </div>
-                ))}
-                {(r.doi || r.url) && <a className="text-brand-700 underline" target="_blank" rel="noreferrer" href={r.doi ? `https://doi.org/${r.doi}` : r.url}>{r.doi ? `doi:${r.doi}` : L('Open the paper', 'افتح الورقة')}</a>}
-              </li>
+                )} />
             ))}
           </ol>
           <div className="flex flex-wrap gap-2">
             <CopyButton text={sourcesText(answer)} label={L('Copy papers and passages', 'انسخ الأوراق والمقاطع')} />
           </div>
           <p className="text-[12px] text-slate-500">{L('Library version', 'إصدار المكتبة')} {answer.library}</p>
-          <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{L('For research and learning. It does not replace clinical judgement or your national guidelines.', 'للبحث والتعلم. لا يغني عن الحكم السريري أو الأدلة الوطنية.')}</p>
+          <SearchOnlyFooter arabic={arabic} />
         </section>
       )}
 

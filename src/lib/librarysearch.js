@@ -6,6 +6,8 @@
 // Switched on for testing on the owner's word, 2026-12-16 ("افتح ask"): answers use the same
 // floor and register rule as the search, and every sentence keeps its checked quote.
 export const LIBRARY_ANSWERS_ON = true;
+/** The search-only release: no page writes an answer while answers are off. */
+export const SEARCH_ONLY = !LIBRARY_ANSWERS_ON;
 
 // How close a passage must be to the question before it is shown (cosine
 // similarity). 0.74 is a starting point, not a fixed number (owner,

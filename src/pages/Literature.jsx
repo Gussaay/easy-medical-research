@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { BellPlus, FlaskConical, HandCoins, Languages, Loader2, MapPin, Rocket, Search, Sparkles, TrendingUp, UserPlus } from 'lucide-react';
-import { Page, PaperCard, Spinner, ErrorNote, AiText, CopyButton, ListenButton, Feature, FeatureList, Info, NeedKeyNote } from '../components/ui.jsx';
+import { Page, PaperCard, Spinner, ErrorNote, AiText, CopyButton, ListenButton, Feature, FeatureList, Info } from '../components/ui.jsx';
 import { searchPubMed, searchSemanticScholar, localEvidence, searchTrials, topicTrend } from '../lib/sources.js';
 import { translateSearch } from '../lib/searchTranslate.js';
 import { dedupePapers } from '../lib/voice2.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
+import { AiLockedNote, useAiReady } from '../components/AiLocked.jsx';
+import { countPapers } from '../lib/plural.js';
 import { deepReviewPlan, hasKey, literatureReview, searchStrategy, verifyAgainstSources } from '../lib/ai.js';
 import { FundingPreprintSection } from '../components/round2b.jsx';
 import { usePaper, useFill, searchTerms } from '../lib/paper.js';
@@ -19,6 +21,7 @@ const SOURCES = [
 export default function Literature() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
+  const aiReady = useAiReady();
   const [query, setQuery] = useState('');
   const paper = usePaper();
   useFill(paper, query, setQuery, searchTerms);
@@ -77,7 +80,7 @@ export default function Literature() {
       const papers = [...collected.values()].slice(0, 16);
       if (papers.length < 3) throw new Error(L('Too few papers with abstracts were found. Try a broader topic.', 'وُجدت أوراق قليلة جدًا بملخصات. جرّب موضوعًا أوسع.'));
       setDeepPapers(papers);
-      setDeepStep(L(`Synthesising ${papers.length} papers…`, `أجمع ${papers.length} أوراق في مسودة…`));
+      setDeepStep(L(`Synthesising ${countPapers(papers.length)}…`, `أجمع ${countPapers(papers.length, true)} في مسودة…`));
       const draft = await literatureReview(papers, deepTopic, 'APA 7th');
       setDeepStep(L('Checking every claim against the sources…', 'أتحقق من كل ادعاء مقابل المصادر…'));
       setDeepOut(await verifyAgainstSources(draft, papers));
@@ -163,7 +166,7 @@ export default function Literature() {
       )}
       {results && results.length > 0 && (
         <div className="flex items-center gap-2">
-          <p className="muted flex-1 text-[13px] font-semibold">{L(`${results.length} papers`, `${results.length} ورقة`)}</p>
+          <p className="muted flex-1 text-[13px] font-semibold">{countPapers(results.length, arabic)}</p>
           {watchNote && <p className="text-[13px] font-semibold text-brand-800">{watchNote}</p>}
           <button className="btn-soft min-h-[38px] px-3 text-sm" onClick={watchSearch}>
             <BellPlus size={16} /> {L('Watch', 'تابع')}
@@ -177,12 +180,12 @@ export default function Literature() {
       <FeatureList title={L('More ways to search', 'طرق أخرى للبحث')}>
         <Feature icon={Sparkles} title={L('Build my search strategy', 'ابنِ استراتيجية البحث')}
           info={L(`Describe the topic in plain words. You get a PubMed query with MeSH terms and synonyms, a Scholar query and keywords to try, and can apply either with one tap.${hasKey() ? '' : ' Needs the app AI or your own key.'}`, `صف الموضوع بكلمات بسيطة. تحصل على استعلام PubMed بمصطلحات MeSH ومرادفاتها، واستعلام Scholar، وكلمات مفتاحية للتجربة، ويمكنك تطبيق أيٍّ منها بلمسة واحدة.${hasKey() ? '' : ' يحتاج ذكاء التطبيق أو مفتاحك الخاص.'}`)}>
-          {!hasKey() && <NeedKeyNote />}
+          {!aiReady && <AiLockedNote keepsEn="The plain search at the top still works." keepsAr="البحث العادي في أعلى الصفحة ما زال يعمل." />}
           <div className="flex gap-2">
             <input className="input flex-1" value={topic} onChange={(e) => setTopic(e.target.value)}
               placeholder={L('e.g. Does zinc shorten diarrhoea in under-fives?', 'مثلًا: هل يقصّر الزنك مدة الإسهال عند الأطفال دون الخامسة؟')}
               onKeyDown={(e) => e.key === 'Enter' && buildStrategy()} />
-            <button className="btn-soft shrink-0 px-4" disabled={strategyBusy || !topic.trim()} onClick={buildStrategy}>
+            <button className="btn-soft shrink-0 px-4" disabled={!aiReady || strategyBusy || !topic.trim()} onClick={buildStrategy}>
               {strategyBusy ? <Loader2 size={18} className="animate-spin" /> : L('Build', 'ابنِ')}
             </button>
           </div>
@@ -208,21 +211,21 @@ export default function Literature() {
           )}
         </Feature>
 
-        <Feature icon={Rocket} title={L('Deep review: topic to checked draft', 'مراجعة معمّقة: من الموضوع إلى مسودة مُتحقَّق منها')} meta={deepOut ? L(`${deepPapers.length} papers`, `${deepPapers.length} ورقة`) : ''}
+        <Feature icon={Rocket} title={L('Deep review: topic to checked draft', 'مراجعة معمّقة: من الموضوع إلى مسودة مُتحقَّق منها')} meta={deepOut ? countPapers(deepPapers.length, arabic) : ''}
           info={L('Plans sub-questions, searches PubMed for each, writes a draft from the papers found, then checks every claim against them. Uses the app AI or your own key; one run is a handful of AI calls.', 'يخطط لأسئلة فرعية، ويبحث في PubMed عن كل منها، ويكتب مسودة من الأوراق التي وجدها، ثم يتحقق من كل ادعاء مقابلها. يستخدم ذكاء التطبيق أو مفتاحك الخاص؛ التشغيل الواحد بضع طلبات للذكاء الاصطناعي.')}>
-          {!hasKey() && <NeedKeyNote />}
+          {!aiReady && <AiLockedNote keepsEn="The plain search at the top still works." keepsAr="البحث العادي في أعلى الصفحة ما زال يعمل." />}
           <div className="flex gap-2">
             <input className="input flex-1" value={deepTopic} onChange={(e) => setDeepTopic(e.target.value)}
               placeholder={L('e.g. Zinc supplementation for childhood diarrhoea', 'مثلًا: مكملات الزنك لإسهال الأطفال')}
               onKeyDown={(e) => e.key === 'Enter' && runDeepReview()} />
-            <button className="btn-primary shrink-0 px-4" disabled={!deepTopic.trim() || Boolean(deepStep)} onClick={runDeepReview}>
+            <button className="btn-primary shrink-0 px-4" disabled={!aiReady || !deepTopic.trim() || Boolean(deepStep)} onClick={runDeepReview}>
               {deepStep ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />} {L('Run', 'شغّل')}
             </button>
           </div>
           {deepStep && <Spinner label={deepStep} />}
           {deepOut && (
             <div className="rounded-2xl bg-brand-50 p-3.5">
-              <p className="eyebrow mb-1.5">{L(`Checked draft · ${deepPapers.length} papers`, `مسودة مُتحقَّق منها · ${deepPapers.length} ورقة`)}</p>
+              <p className="eyebrow mb-1.5">{L('Checked draft', 'مسودة مُتحقَّق منها')} · {countPapers(deepPapers.length, arabic)}</p>
               <AiText text={deepOut} />
               <div className="mt-2 flex flex-wrap gap-2">
                 <CopyButton text={deepOut} label={L('Copy draft', 'انسخ المسودة')} />
@@ -283,7 +286,7 @@ export default function Literature() {
                 ))}
               </div>
               <p className="muted mt-1 text-[13px] font-semibold">
-                {L(`${trend[trend.length - 1].count.toLocaleString()} papers in ${trend[trend.length - 1].year}: `, `${trend[trend.length - 1].count.toLocaleString()} ورقة في ${trend[trend.length - 1].year}: `)}{trend[trend.length - 1].count > trend[Math.max(0, trend.length - 6)].count ? L('a growing topic.', 'موضوع متنامٍ.') : L('a stable or cooling topic.', 'موضوع مستقر أو يتراجع.')}
+                {L(`${countPapers(trend[trend.length - 1].count)} in ${trend[trend.length - 1].year}: `, `${countPapers(trend[trend.length - 1].count, true)} في ${trend[trend.length - 1].year}: `)}{trend[trend.length - 1].count > trend[Math.max(0, trend.length - 6)].count ? L('a growing topic.', 'موضوع متنامٍ.') : L('a stable or cooling topic.', 'موضوع مستقر أو يتراجع.')}
               </p>
             </div>
           )}

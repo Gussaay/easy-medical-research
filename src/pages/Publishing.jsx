@@ -22,6 +22,7 @@ import { usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { ScopusCheck, ScopusNote, useScopusIndex } from '../components/ScopusWarning.jsx';
 import { findJournal } from '../lib/scopus.js';
+import { METRICS_DIFFER } from '../lib/metricSource.js';
 
 // Publishing studio: journal matching with quality/price/waiver
 // sorting, manuscript readiness + editing, and submission tracking.
@@ -146,9 +147,9 @@ export default function Publishing() {
           {journal.hasWaiver && <span className="chip bg-green-100 text-green-800">Fee waiver available</span>}
           {journal.weeks && <span className="chip bg-slate-100 text-slate-600">~{journal.weeks} weeks to publish</span>}
           {journal.citedness != null && (
-            <span className="chip bg-slate-100 text-slate-600">Citedness {journal.citedness.toFixed(2)}</span>
+            <span className="chip bg-slate-100 text-slate-600" title={METRICS_DIFFER}>2-year citedness {journal.citedness.toFixed(2)} (OpenAlex)</span>
           )}
-          {journal.hIndex != null && <span className="chip bg-slate-100 text-slate-600">h-index {journal.hIndex}</span>}
+          {journal.hIndex != null && <span className="chip bg-slate-100 text-slate-600" title={METRICS_DIFFER}>h-index {journal.hIndex} (OpenAlex)</span>}
           <span className="chip bg-slate-100 text-slate-600">DOAJ ✓</span>
           {abstract.trim().length >= 100 && (
             <span className="chip bg-brand-50 text-brand-800">Match {matchScore(abstract, journal)}%</span>
@@ -251,6 +252,7 @@ export default function Publishing() {
                 <span className="muted self-center text-[13px] font-semibold">{sorted.length} journals</span>
               </div>
             )}
+            {journals && <p className="muted text-[13px]">{METRICS_DIFFER}</p>}
           </section>
 
           {compared.length >= 2 && (
@@ -269,8 +271,8 @@ export default function Publishing() {
                     ['APC', (j) => j.apcText],
                     ['Fee waiver', (j) => (j.hasWaiver ? 'Yes' : 'No')],
                     ['Weeks to publish', (j) => j.weeks ?? '—'],
-                    ['Citedness', (j) => (j.citedness != null ? j.citedness.toFixed(2) : '—')],
-                    ['h-index', (j) => j.hIndex ?? '—'],
+                    ['2-year citedness (OpenAlex)', (j) => (j.citedness != null ? j.citedness.toFixed(2) : '—')],
+                    ['h-index (OpenAlex)', (j) => j.hIndex ?? '—'],
                     ['Publisher', (j) => j.publisher || '—'],
                   ].map(([label, get]) => (
                     <tr key={label} className="border-b border-slate-100">

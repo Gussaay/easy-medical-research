@@ -11,6 +11,7 @@ import { answerPrompt, readJson } from '../../agent-functions/core/prompts.js';
 import { checkAnswer } from '../../agent-functions/core/checks.js';
 import { isArabic } from '../../agent-functions/core/query.js';
 import { questionFacts } from '../../agent-functions/core/fit.js';
+import { hasHealthSubject } from '../../agent-functions/core/scope.js';
 import { patientData, CONSENT_VERSION } from '../../agent-functions/core/tiers.js';
 import { LIBRARY_ANSWERS_ON, groupBySource, libraryFirst } from './librarysearch.js';
 import { lookupIdentifier } from './sources.js';
@@ -44,7 +45,12 @@ export const flagCitation = ({ kind = 'wrong-citation', passageId = '', paperId 
 export async function searchLibrary(question) {
   const pd = patientData(question);
   if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
-  return groupBySource(await call('agentSearch', { question }));
+  // A question with no health subject gets "outside the library's scope" at once
+  // (QA 2026-12-15). Passages about another condition or age group, or not close
+  // enough, are hidden by the server's fit check (agent-functions/core/fit.js).
+  if (!hasHealthSubject(question)) return { library: '', missing: '', sources: [], noEvidence: true, noSuitable: 'outOfScope' };
+  const grouped = groupBySource(await call('agentSearch', { question }));
+  return { ...grouped, noSuitable: grouped.noEvidence ? 'noSuitable' : null };
 }
 
 /**

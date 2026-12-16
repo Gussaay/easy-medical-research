@@ -25,7 +25,7 @@ const KEEP = 30;
  * current step, and a chat about the route, the results and the paper.
  * The chat is kept per project on the device.
  */
-export default function ProjectAssistant({ project, path, start, route, index, log, refJob, L, arabic, onOpen }) {
+export default function ProjectAssistant({ project, path, start, route, index, pct, log, refJob, L, arabic, onOpen }) {
   const [open, setOpen] = useState(false);
   usePanelOpen('assistant', () => setOpen(true));
   const [all] = useStore(KEY, {});
@@ -37,7 +37,7 @@ export default function ProjectAssistant({ project, path, start, route, index, l
   useEffect(() => { if (open && chat.length) end.current?.scrollIntoView?.({ block: 'end' }); }, [open, chat.length, thinking]);
 
   // The guide part: how far along, what is next, and a nudge when the project stalls.
-  const nudge = progressNudge({ route, index });
+  const nudge = progressNudge({ route, index, pct });
   const [seen] = useStore('stepSeen', {});
   const [snooze] = useStore('stallSnooze', {});
   const [settings] = useStore('settings', {});
