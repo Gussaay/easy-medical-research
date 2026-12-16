@@ -18,15 +18,23 @@ const DEFAULT_CHAPTERS = [
   'Chapter 5: Discussion', 'Chapter 6: Conclusion and Recommendations',
 ];
 
+const META_DEFAULTS = {
+  university: '', faculty: '', degree: 'MSc', title: '', author: '', supervisor: '', year: '2026',
+};
+// Fixed ids, so two devices that both start from the defaults have the same chapters, not twelve.
+const defaultChapters = () => DEFAULT_CHAPTERS.map((title, i) => ({ id: `chapter-${i + 1}`, title, body: '' }));
+
 export default function Thesis() {
-  const [meta, setMeta] = useStore('thesisMeta', {
-    university: '', faculty: '', degree: 'MSc', title: '', author: '', supervisor: '', year: '2026',
-  });
-  const [abstract, setAbstract] = useStore('thesisAbstract', '');
-  const [chapters, setChapters] = useStore('thesisChapters',
-    // Fixed ids, so two devices that both start from the defaults have the same chapters, not twelve.
-    DEFAULT_CHAPTERS.map((title, i) => ({ id: `chapter-${i + 1}`, title, body: '' })));
-  const [references, setReferences] = useStore('thesisReferences', '');
+  const [savedMeta, setMeta] = useStore('thesisMeta', META_DEFAULTS);
+  const [savedAbstract, setAbstract] = useStore('thesisAbstract', '');
+  const [savedChapters, setChapters] = useStore('thesisChapters', defaultChapters());
+  const [savedReferences, setReferences] = useStore('thesisReferences', '');
+  // A new device can receive an empty (null) value from the account; the page then starts
+  // from the defaults instead of stopping with an error.
+  const meta = savedMeta && typeof savedMeta === 'object' ? { ...META_DEFAULTS, ...savedMeta } : META_DEFAULTS;
+  const abstract = typeof savedAbstract === 'string' ? savedAbstract : '';
+  const chapters = Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : defaultChapters();
+  const references = typeof savedReferences === 'string' ? savedReferences : '';
   const paper = usePaper();
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, references, setReferences, 'references');

@@ -45,7 +45,7 @@ export default function Hub() {
         <p className="muted text-[13px]">Type a slash and a command, with your topic after it. The command opens the tool with your words filled in; nothing runs until you press the tool's own button.</p>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); go(text); }}>
           <input className="input min-w-0 flex-1" dir="ltr" value={text} onChange={(e) => setText(e.target.value)} placeholder="/lit-search zinc diarrhoea children" aria-label="Command" />
-          <button type="submit" className="mod-solid inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 text-[14px] font-semibold" disabled={!parsed}><CornerDownLeft size={15} /> Go</button>
+          <button type="submit" className="btn-primary shrink-0" disabled={!parsed}><CornerDownLeft size={15} /> Go</button>
         </form>
         {parsed && <p className="text-[13px]">Opens: <b>{parsed.command.say}</b>{parsed.words ? <> with "{parsed.words}"</> : null}</p>}
         {text.trim() && !parsed && !hints.length && <p className="text-[13px] text-amber-800">No command by that name. The list is below.</p>}

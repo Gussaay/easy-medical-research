@@ -30,9 +30,12 @@ const FLAW = {
 export default function SubmitCheck() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
-  const [chapters] = useStore('thesisChapters', []);
-  const [thesisRefs] = useStore('thesisReferences', '');
-  const [meta] = useStore('thesisMeta', {});
+  const [savedChapters] = useStore('thesisChapters', []);
+  const chapters = Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : [];
+  const [savedThesisRefs] = useStore('thesisReferences', '');
+  const thesisRefs = typeof savedThesisRefs === 'string' ? savedThesisRefs : '';
+  const [savedMeta] = useStore('thesisMeta', {});
+  const meta = savedMeta && typeof savedMeta === 'object' ? savedMeta : {};
   const [library] = useStore('library', []);
   const [trust] = useStore('trust', {});
   const [source, setSource] = useState('paste');

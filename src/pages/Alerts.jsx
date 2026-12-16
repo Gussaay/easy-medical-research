@@ -76,7 +76,7 @@ export default function Alerts() {
         <label className="block text-[13px] font-semibold">Search words (optional, English)
           <input className="input mt-1 w-full" dir="ltr" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Left empty, the topic is used" />
         </label>
-        <button type="button" className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold" disabled={!topic.trim()} onClick={add}><BellPlus size={16} /> Save the alert</button>
+        <button type="button" className="btn-primary" disabled={!topic.trim()} onClick={add}><BellPlus size={16} /> Save the alert</button>
       </section>
 
       {feed.length > 0 && (
