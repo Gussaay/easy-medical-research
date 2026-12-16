@@ -4,6 +4,7 @@
 // tied to a screen: the Originality card shows what this saves, and the
 // analysis starts it in the background once the references are checked.
 import { useSyncExternalStore } from 'react';
+import { withinTime } from './timelimit.js';
 import { europePmcFullText, referenceTexts, searchRecent } from './sources.js';
 import { guessTitle, splitSections } from './manuscript.js';
 import { bodyForChecklist, topicQuery } from './fixes.js';
@@ -102,6 +103,8 @@ export function compareOriginality(projectId, text, sources, coverage, filters =
  * Reads the papers in the reference list, then similar papers on the topic,
  * and compares the text with them. Returns the saved report.
  */
+const SIMILAR_MS = 60000;
+
 export async function checkOriginality(projectId, { text = null, filters = null } = {}) {
   if (live.has(projectId)) return null;
   const project = projectOf(projectId);
@@ -113,19 +116,21 @@ export async function checkOriginality(projectId, { text = null, filters = null 
   setLive(projectId, { en: 'Finding the papers in your reference list…', ar: 'أبحث عن أوراق قائمة مراجعك…' });
   try {
     const refs = (analysis.references || []).map((r) => ({ ...r, title: guessTitle(r.raw) }));
-    const own = await referenceTexts(refs, { onProgress: (s) => setLive(projectId, { en: `Your references: ${s}`, ar: `مراجعك: ${s}` }) });
+    const own = await referenceTexts(refs, { onProgress: (s) => setLive(projectId, { en: `Your references: ${s}. The check stops within about 4 minutes and gives its result on what it could read.`, ar: `مراجعك: ${s}. يتوقف الفحص خلال نحو 4 دقائق ويعطي نتيجته على ما أمكن قراءته.` }) });
     setLive(projectId, { en: 'Looking for similar papers on your topic…', ar: 'أبحث عن أوراق مشابهة في موضوعك…' });
     let similar = [];
     try {
-      const q = topicQuery(analysis.facts?.title || '', 0, analysis.facts?.places || []);
-      const found = q ? await searchRecent(q, 0, 10) : [];
+      // When the reference list already used the whole time, similar papers are left out; otherwise
+      // their search gets one minute at most, so the check always ends with a result (review 1.0.55, 19:00 round).
+      const q = own.ranOut ? '' : topicQuery(analysis.facts?.title || '', 0, analysis.facts?.places || []);
+      const found = q ? await withinTime(searchRecent(q, 0, 10), SIMILAR_MS, []) : [];
       const known = new Set(own.sources.map((s) => String(s.doi || '').toLowerCase()).filter(Boolean));
       similar = found.filter((p) => !known.has(String(p.doi || '').toLowerCase()) && (p.abstract || '').split(/\s+/).length > 30)
         .map((p) => ({ title: p.title, text: p.abstract, kind: 'abstract', url: p.url, paper: p }));
       for (let i = 0; i < Math.min(3, similar.length); i += 1) {
         setLive(projectId, { en: `Similar papers: open full text ${i + 1} of 3`, ar: `أوراق مشابهة: النص الكامل ${i + 1} من 3` });
         try {
-          const full = await europePmcFullText(similar[i].paper);
+          const full = await europePmcFullText(similar[i].paper, 15000);
           if (full) similar[i] = { ...similar[i], text: `${similar[i].text}\n${full}`, kind: 'full' };
         } catch { /* abstract only */ }
       }

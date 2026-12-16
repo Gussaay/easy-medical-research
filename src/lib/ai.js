@@ -12,6 +12,7 @@
 // Ground rule baked into every prompt: never invent a reference,
 // a number, or a finding. Work only from what was fetched or pasted.
 import { getStore, setStore } from './store.js';
+import { timeLimit } from './timelimit.js';
 import { bumpUsage } from './licence.js';
 import { permissionsFor } from './permissions.js';
 import { isManagerAccount, readsWhole, usableOrder } from './aiorder.js';
@@ -28,7 +29,7 @@ const settingsNow = () => getStore('settings', {});
 
 // One model on an own key gets this long before the next one is tried.
 const OWN_KEY_MS = 60000;
-const timed = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OWN_KEY_MS) : undefined);
+const timed = () => timeLimit(OWN_KEY_MS);
 
 // The app AI was switched off by the owner, or is not deployed: skip it until reload.
 // In the search-only release the free and paid app AI are off (owner, 2026-12-15),

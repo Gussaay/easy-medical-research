@@ -4,12 +4,15 @@
 // engine and the library.
 
 import { plainText } from './plainText.js';
+import { timeLimit } from './timelimit.js';
 
 // A request that never answers is stopped after this long, so no check waits for ever (review 1.0.55).
 export const REQUEST_MS = 20000;
+// One reference's second look is a quick question; a service slower than this counts as not answering.
+const SECOND_LOOK_MS = 10000;
 /** fetch with a time limit: a service that does not answer in time counts as unread. */
 export function timedFetch(url, ms = REQUEST_MS, init = {}) {
-  const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  const signal = timeLimit(ms);
   return fetch(url, signal ? { ...init, signal } : init);
 }
 
@@ -243,7 +246,7 @@ export async function checkRetractionsAndAccess(papers) {
  * Returns plain text with section headings, or null when no lawful
  * open copy exists — the honest answer, never a pirated one.
  */
-export async function europePmcFullText(paper) {
+export async function europePmcFullText(paper, ms = REQUEST_MS) {
   const query = paper.pmid
     ? `EXT_ID:${paper.pmid} AND SRC:MED`
     : paper.doi
@@ -251,12 +254,12 @@ export async function europePmcFullText(paper) {
       : null;
   if (!query) return null;
   const search = await timedFetch(
-    `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core`,
+    `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core`, ms,
   );
   if (!search.ok) return null;
   const hit = (await search.json())?.resultList?.result?.[0];
   if (!hit?.pmcid || hit.isOpenAccess !== 'Y') return null;
-  const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/${hit.pmcid}/fullTextXML`);
+  const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/${hit.pmcid}/fullTextXML`, ms);
   if (!res.ok) return null;
   const doc = new DOMParser().parseFromString(await res.text(), 'text/xml');
   const sections = [...doc.querySelectorAll('body sec')].map((sec) => {
@@ -525,6 +528,9 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   // A time budget for the whole list: past it, the rest is left unread and said so (review 1.0.55).
   const until = Date.now() + budgetMs;
   const late = () => Date.now() > until;
+  // No one request may run past the budget, so the check ends close to it (review 1.0.55, 19:00 round:
+  // it sat on "second look 6 of 69" for minutes).
+  const left = (cap = REQUEST_MS) => Math.max(1000, Math.min(cap, until - Date.now()));
   let ranOut = false;
   const found = new Map();
   // 1. Abstracts by DOI, 25 at a time.
@@ -535,7 +541,7 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
     const batch = withDoi.slice(i, i + 25);
     const filter = batch.map((r) => String(r.doi).toLowerCase()).join('|');
     try {
-      const res = await timedFetch(`https://api.openalex.org/works?filter=doi:${encodeURIComponent(filter)}&select=doi,title,ids,abstract_inverted_index&per-page=25`);
+      const res = await timedFetch(`https://api.openalex.org/works?filter=doi:${encodeURIComponent(filter)}&select=doi,title,ids,abstract_inverted_index&per-page=25`, left());
       if (!res.ok) continue;
       for (const w of (await res.json()).results || []) {
         const doi = (w.doi || '').replace(/^https?:\/\/doi\.org\//i, '').toLowerCase();
@@ -550,7 +556,7 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
     if (late()) { ranOut = true; break; }
     onProgress(`finding ${i + 1} of ${rest.length} by title`);
     try {
-      const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(rest[i].title.slice(0, 200))}&per-page=1&select=doi,title,ids,abstract_inverted_index`);
+      const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(rest[i].title.slice(0, 200))}&per-page=1&select=doi,title,ids,abstract_inverted_index`, left(SECOND_LOOK_MS));
       if (!res.ok) continue;
       const w = (await res.json()).results?.[0];
       const same = w && String(w.title || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 40) === rest[i].title.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40);
@@ -565,11 +571,18 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   // Crossref's abstract by DOI. OpenAlex alone left 60 of 70 unread in the owner's
   // test (2026-12-16), because it turns the app away without a key.
   const unread = list.filter((r) => !found.has(r.number) || !found.get(r.number).text);
+  // A service that keeps timing out is left for the rest of this check, so one slow service cannot hold it.
+  const down = { epmc: 0, crossref: 0 };
+  const ask = async (name, fn) => {
+    if (down[name] >= 3) return null;
+    try { const hit = await fn(); down[name] = 0; return hit; } catch { down[name] += 1; return null; }
+  };
   for (let i = 0; i < unread.length; i += 1) {
     if (late()) { ranOut = true; break; }
+    if (down.epmc >= 3 && down.crossref >= 3) { ranOut = true; break; }
     const r = unread[i];
     onProgress(`second look ${i + 1} of ${unread.length}`);
-    const hit = await europePmcAbstract(r).catch(() => null) || (r.doi ? await crossrefAbstract(r.doi).catch(() => null) : null);
+    const hit = await ask('epmc', () => europePmcAbstract(r, left(SECOND_LOOK_MS))) || (r.doi ? await ask('crossref', () => crossrefAbstract(r.doi, left(SECOND_LOOK_MS))) : null);
     if (hit) found.set(r.number, { number: r.number, title: hit.title || r.title || '', doi: hit.doi || r.doi || '', pmid: hit.pmid || '', text: hit.text, kind: 'abstract', url: hit.doi ? `https://doi.org/${hit.doi}` : hit.url || '', via: hit.via });
     await wait(120);
   }
@@ -579,7 +592,7 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
     if (late()) { ranOut = true; break; }
     onProgress(`open full texts ${i + 1} of ${candidates.length}`);
     try {
-      const full = await europePmcFullText({ doi: candidates[i].doi, pmid: candidates[i].pmid });
+      const full = await europePmcFullText({ doi: candidates[i].doi, pmid: candidates[i].pmid }, left());
       if (full) found.set(candidates[i].number, { ...candidates[i], text: `${candidates[i].text}\n${full}`, kind: 'full' });
     } catch { /* abstract only */ }
   }
@@ -604,11 +617,11 @@ export function unreadReason(r, found = null) {
 }
 
 /** An abstract from Europe PMC, by DOI or by exact title. */
-async function europePmcAbstract(r) {
+async function europePmcAbstract(r, ms = REQUEST_MS) {
   const title = String(r.title || '').replace(/["\[\]]/g, ' ').trim();
   const query = r.doi ? `DOI:"${r.doi}"` : title.length > 20 ? `TITLE:"${title.slice(0, 200)}"` : '';
   if (!query) return null;
-  const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core&pageSize=1`);
+  const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core&pageSize=1`, ms);
   if (!res.ok) return null;
   const w = (await res.json())?.resultList?.result?.[0];
   if (!w?.abstractText) return null;
@@ -618,8 +631,8 @@ async function europePmcAbstract(r) {
 }
 
 /** An abstract from Crossref, where the publisher deposited one. */
-async function crossrefAbstract(doi) {
-  const res = await timedFetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
+async function crossrefAbstract(doi, ms = REQUEST_MS) {
+  const res = await timedFetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, ms);
   if (!res.ok) return null;
   const m = (await res.json())?.message;
   const text = String(m?.abstract || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();

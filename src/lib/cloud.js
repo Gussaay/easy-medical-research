@@ -121,6 +121,9 @@ async function connect() {
     status({ busy: 1, offline: false });
     const user = (await fb()).auth.currentUser;
     if (!user) return;
+    // Deletes made on another device are applied first, before the slower account checks below,
+    // so a deleted project does not show again for the first seconds after opening (review 1.0.55, 19:00 round).
+    await applyAccountDeletes().catch(() => {});
     await loadProfile(user);
     await loadPermissionTable();
     await loadLimits();
@@ -478,6 +481,16 @@ async function readGone() {
   const snap = await timed(F.getDocFromServer(F.doc(db, 'users', uidNow(), 'store', GONE_DOC)), READ_MS);
   if (!snap.exists()) return {};
   try { return JSON.parse(snap.data().data || '{}') || {}; } catch { return {}; }
+}
+
+/** Read the account's delete notes and apply them here, saving nothing; syncAll saves the result later. */
+async function applyAccountDeletes() {
+  const cloud = await readGone();
+  if (!Object.keys(cloud).length) return;
+  setStore('syncGone', unionGone(cloud, getStore('syncGone', {}) || {}), { fromCloud: true });
+  for (const key of allKeys()) {
+    if (dropGone(key) && !stateOf(key).dirty) setState(key, { dirty: true });
+  }
 }
 
 /** Join this device's delete notes with the account's, save the join, and apply it here. */
