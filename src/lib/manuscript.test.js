@@ -147,7 +147,7 @@ test('a thesis cover: skips the council line and names the design', () => {
   assert.match(a.facts.title, /^Prevalence of Failure to Thrive among Infants less than 6 Months in Mygoma Orphanage Center/);
   assert.equal(a.design.id, 'cross-sectional');
   assert.equal(a.design.guideline, 'STROBE');
-  assert.equal(a.v, 4);
+  assert.equal(a.v, 5);
   assert.match(analyseManuscript(THESIS.replace('\nin Mygoma', '\nIn Mygoma')).facts.title, /Months In Mygoma Orphanage/);
   // one-line cover, no file name
   const one = THESIS.replace('Months\nin Mygoma', 'Months in Mygoma');

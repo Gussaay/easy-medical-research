@@ -8,6 +8,8 @@ import { claimsToCite, readinessScan } from './readiness.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
 import { makeRow } from './tables.js';
+import { methodChecks } from './methodcheck.js';
+
 
 // ---------------------------------------------------------------- reading files
 
@@ -380,7 +382,7 @@ const T = {
 
 const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
 
-export const ANALYSIS_VERSION = 4;
+export const ANALYSIS_VERSION = 5;
 
 const MISSING = { keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
 
@@ -435,6 +437,7 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
     if (audit.findings.length) add('cite-audit', 'medium', `${audit.findings.length} problems between in-text citations and the reference list, such as numbers cited but not listed.`, `${audit.findings.length} مشكلات بين الاستشهادات في النص وقائمة المراجع، مثل أرقام مستشهد بها وغير موجودة في القائمة.`, T.verify);
   }
   if (claims.length >= 3) add('uncited', 'medium', `${claims.length} sentences make claims with no citation.`, `${claims.length} جمل فيها ادعاءات بلا استشهاد.`, T.evidence);
+  for (const m of methodChecks(clean, { sections, design: design?.id || null, kind })) add(m.id, m.severity, m.en, m.ar, T[m.to] || T.appraise);
   add('originality', 'low', 'Check originality against your sources before you submit.', 'افحص الأصالة مقابل مصادرك قبل الإرسال.', T.originality);
 
   const order = { high: 0, medium: 1, low: 2 };
