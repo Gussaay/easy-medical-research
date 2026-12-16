@@ -14,7 +14,10 @@ import { protect, paraphrasePrompt, restore } from '../src/lib/paraphrase.js';
 import { appraisalPrompt } from '../src/lib/appraisal.js';
 
 const require = createRequire(new URL('../functions/package.json', import.meta.url));
-const admin = require('firebase-admin');
+// firebase-admin 14 has only the modular API (no admin.credential or admin.auth()).
+const { initializeApp, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore } = require('firebase-admin/firestore');
 
 const PROJECT = 'easy-medical-research';
 const WEB_KEY = 'AIzaSyBPSs1zRypmuInLvYheStH53F9siXeX-kU'; // public web identifier, as in src/lib/firebase.js
@@ -22,8 +25,8 @@ const URL_OF = (fn) => `https://us-central1-${PROJECT}.cloudfunctions.net/${fn}`
 
 const sa = JSON.parse(process.env.FIREBASE_SA || '{}');
 if (!sa.private_key) { console.log('No service account given, skipping.'); process.exit(0); }
-admin.initializeApp({ credential: admin.credential.cert(sa), projectId: PROJECT });
-const db = admin.firestore();
+initializeApp({ credential: cert(sa), projectId: PROJECT });
+const db = getFirestore();
 const uid = `ci-smoke-${process.env.GITHUB_RUN_ID || Date.now()}`;
 
 const SAMPLE_REWRITE = 'In a sample hospital, 120 children aged 2 to 59 months with fast breathing were followed for 14 days. Treatment failure occurred in 9% of children (Smith et al., 2020), mostly in the first 3 days.';
@@ -32,7 +35,7 @@ const SAMPLE_STUDY = 'A made-up cohort for a software check: 200 children aged 1
 const words = (t) => (String(t || '').match(/\S+/g) || []).length;
 
 async function idToken() {
-  const custom = await admin.auth().createCustomToken(uid);
+  const custom = await getAuth().createCustomToken(uid);
   const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${WEB_KEY}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: custom, returnSecureToken: true }),
   });
@@ -78,7 +81,7 @@ try {
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); // as functions/aiCore.js today()
   await Promise.allSettled([
     db.doc(`users/${uid}`).delete(),
-    admin.auth().deleteUser(uid),
+    getAuth().deleteUser(uid),
     db.doc(`aiUsage/${day}/users/${uid}`).delete(),
   ]);
 }
