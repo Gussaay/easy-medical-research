@@ -12,6 +12,7 @@ import { FundingPreprintSection } from '../components/round2b.jsx';
 import { usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { useArabic } from '../lib/lang.js';
+import { searchError } from '../lib/netError.js';
 
 const SOURCES = [
   { id: 'pubmed', name: 'PubMed', note: ['Medicine, with full citation details', 'الطب، مع بيانات الاستشهاد كاملة'] },
@@ -52,7 +53,7 @@ export default function Literature() {
       if (kind === 'trials') setTrials(await searchTrials(topic));
       if (kind === 'trend') setTrend(await topicTrend(topic));
       setSearchLog([{ id: uid(), date: new Date().toISOString().slice(0, 10), database: kind, query: topic }, ...searchLog].slice(0, 100));
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(searchError(e, kind === 'trials' ? L('The trial registry', 'سجل التجارب') : L('The database', 'قاعدة البيانات'), '', arabic)); }
     setExtrasBusy('');
   };
 
@@ -122,7 +123,8 @@ export default function Literature() {
       const found = source === 'pubmed' ? await searchPubMed(query) : await searchSemanticScholar(query);
       setResults(dedupePapers(found));
     } catch (err) {
-      setError(err.message);
+      const [name, other] = source === 'pubmed' ? ['PubMed', 'Semantic Scholar'] : ['Semantic Scholar', 'PubMed'];
+      setError(searchError(err, name, other, arabic));
     }
     setBusy(false);
   };

@@ -3,6 +3,8 @@
 // lookup). Everything normalises to one paper shape for the citation
 // engine and the library.
 
+import { plainText } from './plainText.js';
+
 const splitName = (name = '') => {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 1) return { family: parts[0], given: '' };
@@ -18,7 +20,7 @@ const S2_FIELDS = 'title,authors,year,venue,abstract,externalIds,citationCount,p
 function fromSemanticScholar(p) {
   return {
     id: p.paperId,
-    title: p.title || '',
+    title: plainText(p.title),
     authors: (p.authors || []).map((a) => splitName(a.name)),
     year: p.year || null,
     journal: p.venue || '',
@@ -128,7 +130,7 @@ export async function searchPubMed(query, limit = 20) {
     const doi = (s.articleids || []).find((x) => x.idtype === 'doi')?.value || '';
     return {
       id: `pmid-${id}`,
-      title: (s.title || '').replace(/\.$/, ''),
+      title: plainText(s.title).replace(/\.$/, ''),
       authors: (s.authors || []).map((a) => splitName(a.name)),
       year: s.pubdate ? Number(s.pubdate.slice(0, 4)) : null,
       journal: s.fulljournalname || s.source || '',
@@ -173,7 +175,7 @@ export async function lookupIdentifier(raw) {
     const m = (await res.json()).message;
     return {
       id: `doi-${doi}`,
-      title: (m.title?.[0] || '').replace(/\.$/, ''),
+      title: plainText(m.title?.[0]).replace(/\.$/, ''),
       authors: (m.author || []).map((a) => ({ family: a.family || a.name || '', given: a.given || '' })),
       year: m.issued?.['date-parts']?.[0]?.[0] || m.published?.['date-parts']?.[0]?.[0] || null,
       journal: m['container-title']?.[0] || '',
@@ -309,7 +311,7 @@ export async function localEvidence(topic, countries = ['SD', 'EG']) {
   const data = await response.json();
   return (data.results || []).map((work) => ({
     id: work.id,
-    title: work.title || 'Untitled',
+    title: plainText(work.title) || 'Untitled',
     authors: (work.authorships || []).map((a) => {
       const name = a.author?.display_name || '';
       const parts = name.split(' ');
@@ -434,7 +436,7 @@ export async function searchOpenAlex(query, limit = 20) {
     const pmid = (w.ids?.pmid || '').replace(/\D/g, '');
     return {
       id: `oa-${(w.id || '').split('/').pop()}`,
-      title: w.title || '',
+      title: plainText(w.title),
       authors: (w.authorships || []).map((a) => splitName(a.author?.display_name || '')),
       year: w.publication_year || null,
       journal: w.primary_location?.source?.display_name || '',
@@ -458,7 +460,7 @@ export async function searchEuropePmc(query, limit = 20, sinceYear = 0) {
   const data = await res.json();
   return (data.resultList?.result || []).map((r) => ({
     id: `epmc-${r.id}`,
-    title: String(r.title || '').replace(/\.$/, ''),
+    title: plainText(r.title).replace(/\.$/, ''),
     authors: (r.authorList?.author || []).map((a) => ({ family: a.lastName || a.collectiveName || '', given: (a.initials || '').split('').join(' ') })).filter((a) => a.family),
     year: r.pubYear ? Number(r.pubYear) : null,
     journal: r.journalInfo?.journal?.title || r.journalTitle || '',
@@ -467,7 +469,7 @@ export async function searchEuropePmc(query, limit = 20, sinceYear = 0) {
     pages: r.pageInfo || '',
     doi: r.doi || '',
     pmid: r.pmid || '',
-    abstract: String(r.abstractText || '').replace(/<[^>]+>/g, ''),
+    abstract: plainText(r.abstractText),
     citations: r.citedByCount ?? null,
     // The same publication types PubMed gives ("Randomized Controlled Trial", "Review"), so labels match.
     types: [].concat(r.pubTypeList?.pubType || []).filter((t) => typeof t === 'string'),
@@ -647,7 +649,7 @@ export async function harvestPubMed(query, max = 300, onPage = () => {}) {
         const s = summary[id] || {};
         const ids2 = s.articleids || [];
         out.push({
-          title: (s.title || '').replace(/\.$/, ''),
+          title: plainText(s.title).replace(/\.$/, ''),
           authors: (s.authors || []).map((a) => splitName(a.name)),
           year: s.pubdate ? Number(s.pubdate.slice(0, 4)) : null,
           journal: s.fulljournalname || s.source || '',
@@ -681,7 +683,7 @@ export async function harvestEuropePmc(query, max = 300, onPage = () => {}) {
       for (const r of list) {
         const pdf = (r.fullTextUrlList?.fullTextUrl || []).find((u) => u.documentStyle === 'pdf' && ['OA', 'Free'].includes(u.availabilityCode));
         out.push({
-          title: String(r.title || '').replace(/\.$/, ''),
+          title: plainText(r.title).replace(/\.$/, ''),
           authors: (r.authorList?.author || []).map((a) => ({ family: a.lastName || a.collectiveName || '', given: (a.initials || '').split('').join(' ') })).filter((a) => a.family),
           year: r.pubYear ? Number(r.pubYear) : null,
           journal: r.journalInfo?.journal?.title || r.journalTitle || '',
@@ -689,7 +691,7 @@ export async function harvestEuropePmc(query, max = 300, onPage = () => {}) {
           doi: r.doi || '', pmid: r.pmid || '',
           pmcid: r.isOpenAccess === 'Y' ? r.pmcid || '' : '',
           oaPdf: pdf?.url || '',
-          abstract: String(r.abstractText || '').replace(/<[^>]+>/g, ''),
+          abstract: plainText(r.abstractText),
         });
       }
       onPage(out.length, total);
@@ -718,7 +720,7 @@ export async function harvestOpenAlex(query, max = 300, onPage = () => {}, { fil
       const list = data.results || [];
       for (const w of list) {
         out.push({
-          title: w.title || '',
+          title: plainText(w.title),
           authors: (w.authorships || []).map((a) => splitName(a.author?.display_name || '')),
           year: w.publication_year || null,
           journal: w.primary_location?.source?.display_name || '',

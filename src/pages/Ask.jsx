@@ -16,6 +16,7 @@ import { SEARCH_ONLY } from '../lib/librarysearch.js';
 import { quotedSentence } from '../../agent-functions/core/ontopic.js';
 import { countPapers } from '../lib/plural.js';
 import { hasHealthSubject } from '../../agent-functions/core/scope.js';
+import { plainText } from '../lib/plainText.js';
 
 // Ask the evidence. Two ways in:
 //  - Research question: a consensus meter across the papers (yes, possibly,
@@ -53,6 +54,8 @@ export default function Ask({ start } = {}) {
   // The top Ask button and Enter, in library mode, start the library question.
   const [libAsk, setLibAsk] = useState(null);
   const [papers, setPapers] = useState([]);
+  // PubMed, Semantic Scholar, OpenAlex and Europe PMC, plus a guideline search in clinical mode
+  const searchCount = mode === 'clinical' ? 5 : 4;
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -214,7 +217,7 @@ export default function Ask({ start } = {}) {
       {busy && (
         <p className="card flex items-center gap-2 text-sm font-semibold">
           <Loader2 size={17} className="animate-spin" aria-hidden="true" />
-          {busy === 'search' ? L('Searching three databases…', 'أبحث في ثلاث قواعد بيانات…') : L(`Reading the first ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} papers that match the question…`, `أقرأ أول ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} أوراق مطابقة للسؤال…`)}
+          {busy === 'search' ? L(`Searching ${searchCount} databases…`, `أبحث في ${searchCount} قواعد بيانات…`) : L(`Reading the first ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} papers that match the question…`, `أقرأ أول ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} أوراق مطابقة للسؤال…`)}
         </p>
       )}
 
@@ -266,7 +269,7 @@ export default function Ask({ start } = {}) {
               const info = kindInfo(p.kind);
               const quote = quotedSentence(question, p.abstract);
               return (
-                <SearchOnlyCard key={p.id} arabic={arabic} title={p.title} year={p.year} journal={p.journal || p.source} kind={L(info.en, info.ar)}
+                <SearchOnlyCard key={p.id} arabic={arabic} title={plainText(p.title)} year={p.year} journal={p.journal || p.source} kind={L(info.en, info.ar)}
                   mark={p.offTopic ? (p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')) : ''}
                   passages={quote ? [{ id: 'abstract', section: L('From the abstract', 'من الملخص'), text: quote }] : []} doi={p.doi} url={p.url}
                   footer={<button type="button" className="text-[13px] font-semibold text-brand-700" onClick={() => setOpen(p)}>{L('Paper details', 'تفاصيل الورقة')}</button>} />
@@ -304,7 +307,7 @@ export default function Ask({ start } = {}) {
                       {p.offTopic && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')}</span>}
                       <span className="muted">{[p.year, p.n?.studies ? L(`${p.n.studies} studies`, `${p.n.studies} دراسة`) : null, p.n?.people ? `n = ${p.n.people.toLocaleString()}` : null, p.citations != null ? L(citedText(p), `استُشهد ${p.citations}${citedFrom(p) ? ` (${citedFrom(p)})` : ''}`) : null].filter(Boolean).join(' · ')}</span>
                     </span>
-                    <span className="block text-[15px] font-semibold leading-snug" dir="auto">{p.title}</span>
+                    <span className="block text-[15px] font-semibold leading-snug" dir="auto">{plainText(p.title)}</span>
                     {f?.finding && <span className="block text-[14px] leading-snug text-slate-700" dir="auto">{f.finding}</span>}
                     <span className="muted block truncate text-[12px]">{p.journal || p.source}</span>
                   </button>

@@ -9,6 +9,7 @@ import { SyncPill } from './SyncStatus.jsx';
 import { citedFrom, citedText } from '../lib/metricSource.js';
 import { summarizePaper } from '../lib/ai.js';
 import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../lib/sources.js';
+import { plainText } from '../lib/plainText.js';
 
 export function Page({ title, subtitle, back, action, children }) {
   const navigate = useNavigate();
@@ -184,7 +185,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
           <AlertTriangle size={16} /> {PL('RETRACTED: do not cite this paper. Check Retraction Watch for the notice.', 'مسحوبة: لا تستشهد بهذه الورقة. راجع Retraction Watch لمعرفة السبب.')}
         </p>
       )}
-      <h3 className="mt-1 text-[17px] font-extrabold leading-snug">{paper.title}</h3>
+      <h3 className="mt-1 text-[17px] font-extrabold leading-snug">{plainText(paper.title)}</h3>
       <p className="muted mt-0.5 text-sm">{authorLine(paper)}</p>
 
       {paper.abstract && (

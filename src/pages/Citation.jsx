@@ -8,6 +8,7 @@ import { JOURNAL_STYLES, cslBibliography } from '../lib/csl.js';
 import { ArabicReferenceSection } from '../components/round2b.jsx';
 import { citeCheck } from '../lib/refs.js';
 import { useArabic } from '../lib/lang.js';
+import RestyleText from '../components/RestyleText.jsx';
 
 export default function Citation() {
   const [identifier, setIdentifier] = useState('');
@@ -178,6 +179,8 @@ export default function Citation() {
           </div>
         )}
       </section>
+
+      <RestyleText refs={refs} style={style} arabic={arabic} />
 
       <section className="card space-y-3">
         <h2 className="flex items-center gap-1 text-lg font-extrabold">Journal styles (CSL)<Info title="Journal styles (CSL)">The exact house style of your target journal, from the CSL repository Zotero uses —
