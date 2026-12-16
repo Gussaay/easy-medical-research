@@ -5,6 +5,7 @@ import { Page } from '../components/ui.jsx';
 import { MODULES, moduleById } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 // The pastel circles of the Easy Science of MCH modules list; text on them is always dark.
+import { PASTELS } from '../lib/pastel.js';
 import StudyBlock from '../components/StudyBlock.jsx';
 
 // One research module: a short intro, then each of its components as a row.
@@ -48,13 +49,13 @@ export default function Module() {
 
         <StudyBlock id={`module-${mod.id}`} icon={Icon} title={L('Tools in this step', 'أدوات هذه الخطوة')} sub={L(`${count} tools, in the order you use them`, `${count} أدوات، بترتيب استخدامها`)} bodyClassName="" className="shadow-card">
         <ul>
-          {mod.components.map(({ to, icon: CIcon, title, ar, tag, tagAr }) => (
+          {mod.components.map(({ to, icon: CIcon, title, ar, tag, tagAr }, i) => (
             <li key={title} className="border-t border-line">
               <Link
                 to={to}
                 className="flex min-h-[72px] items-center gap-3 px-4 py-3 transition-colors duration-quick ease-standard hover:bg-surface-wash"
               >
-                <span className="st-num">
+                <span className="st-num" style={{ background: PASTELS[i % PASTELS.length] }}>
                   <CIcon size={20} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">

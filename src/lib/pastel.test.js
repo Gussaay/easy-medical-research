@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BAND, pastel } from './pastel.js';
+import { PASTELS, pastel } from './pastel.js';
 
-test('every block band is the one blue of the theme', () => {
-  assert.equal(pastel(0), BAND);
-  assert.equal(pastel(5), BAND);
-  assert.equal(pastel('originality'), BAND);
+test('pastel bands go in order and wrap round', () => {
+  assert.equal(pastel(0), '#ffd166');
+  assert.equal(pastel(1), '#9ad7e8');
+  assert.equal(pastel(PASTELS.length), '#ffd166');
+});
+
+test('a block with a name always gets the same band', () => {
+  assert.equal(pastel('originality'), pastel('originality'));
+  assert.ok(PASTELS.includes(pastel('health')));
 });

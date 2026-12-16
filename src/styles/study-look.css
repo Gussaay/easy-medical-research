@@ -1,5 +1,5 @@
 /* The study look (Dr Qusay, 16 Dec 2026): the layout of the "revision workbook" look of
-   Easy Science of MCH, in three colours only (16 Dec): blue is the theme, red marks numbers, yellow marks notes. Only the colour values change; every
+   Easy Science of MCH, in a calm steel blue with coral (blue, not green: 16 Dec). Only the colour values change; every
    screen keeps its own classes (brand, slate, paper, card), so nothing else moves.
    Headings use Fredoka (Latin) with Readex Pro behind it for Arabic. Imported after
    tokens.css and app-theme.css, so these values win. */
@@ -69,11 +69,6 @@
   --coral: #FF6B57;
   --coral-ink: #D9442F;
   --sun: #FFF3D1;
-  --yellow: #F2B705;
-  --band: #DDEBF7;
-  --band-ink: #141E2C;
-  --band-mut: #3A4658;
-  --num-on-dark: #FF8C7A;
   --sky: #DDEBF7;
   --hero-text: #D3E2F2;
   --hero-figure: #FFD7CF;
@@ -138,11 +133,6 @@
   --coral: #FF6B57;
   --coral-ink: #FF8F7F;
   --sun: #3A3016;
-  --yellow: #FFD166;
-  --band: #17304A;
-  --band-ink: #E7EEF6;
-  --band-mut: #BCD6F0;
-  --num-on-dark: #FF8C7A;
   --sky: #17304A;
 }
 /* Dark: brand-coloured text and borders take the light blue, as the indigo ones took light indigo. */
@@ -208,11 +198,6 @@
     --coral: #FF6B57;
     --coral-ink: #FF8F7F;
     --sun: #3A3016;
-    --yellow: #FFD166;
-    --band: #17304A;
-    --band-ink: #E7EEF6;
-    --band-mut: #BCD6F0;
-    --num-on-dark: #FF8C7A;
     --sky: #17304A;
   }
   [data-theme="system"] .text-brand-500, [data-theme="system"] .text-brand-600, [data-theme="system"] .text-brand-700, [data-theme="system"] .text-brand-800, [data-theme="system"] .text-brand-900, [data-theme="system"] .hover\:text-brand-800:hover { color: #9CC3EA; }
@@ -230,7 +215,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .st-sub { color: var(--hero-text, #D3E2F2); }
 .st-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .st-stats > a, .st-stats > div { display: block; background: rgb(255 255 255 / 0.08); border-radius: 14px; padding: 9px 11px; color: inherit; text-decoration: none; }
-.st-stats b { display: block; font: 700 22px/1.05 var(--font-display); color: var(--num-on-dark); }
+.st-stats b { display: block; font: 700 22px/1.05 var(--font-display); color: #FFD7CF; }
 .st-stats span { display: block; font-size: 12px; line-height: 1.35; color: #D3E2F2; margin-top: 3px; }
 
 /* Module tiles, as in the course monitor: a grid of the same tile, big tinted icon, bold name. */
@@ -250,34 +235,28 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 /* Numbered rows inside a module, with the pastel circle of the MCH modules list. */
 .st-num { display: grid; place-items: center; height: 40px; width: 40px; flex: none; border-radius: 99px; color: #10292F; font: 700 15px var(--font-display); }
 
-/* The Nubian band in blue and yellow. */
-.er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%23173B61'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FFD166'/%3E%3C/svg%3E"); }
-[data-theme="dark"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FFD166'/%3E%3C/svg%3E"); }
+/* The Nubian band in blue and coral. */
+.er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%23173B61'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF6B57'/%3E%3C/svg%3E"); }
+[data-theme="dark"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF8F7F'/%3E%3C/svg%3E"); }
 @media (prefers-color-scheme: dark) {
-  [data-theme="system"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FFD166'/%3E%3C/svg%3E"); }
+  [data-theme="system"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF8F7F'/%3E%3C/svg%3E"); }
 }
 
 /* Sections and boxes as on the lecture pages of Easy Science of MCH (Dr Qusay, 16 Dec):
    a rounded block with a pastel band (numbered circle and heading) that folds away,
-   and the sun box with a yellow edge for notes that matter. */
+   and the sun box with a coral edge for notes that matter. */
 .st-blk { border-radius: 20px; overflow: hidden; border: 1px solid rgb(var(--c-line)); background: rgb(var(--c-app-card)); }
-.st-bh { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; text-align: start; color: var(--band-ink); }
+.st-bh { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; text-align: start; color: #141E2C; }
 .st-bh:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
-.st-n { flex: none; display: grid; place-items: center; height: 30px; width: 30px; border-radius: 99px; background: var(--coral); color: #fff; font: 700 14px var(--font-display); }
+.st-n { flex: none; display: grid; place-items: center; height: 30px; width: 30px; border-radius: 99px; background: rgb(255 255 255 / 0.7); color: #141E2C; font: 700 14px var(--font-display); }
 .st-bh-title { display: block; font: 600 17px/1.25 var(--font-display); overflow-wrap: anywhere; }
-.st-bh-sub { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.4; color: var(--band-mut); overflow-wrap: anywhere; }
-.st-chev { flex: none; color: var(--band-mut); transition: transform var(--duration-quick) var(--ease-standard); }
+.st-bh-sub { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.4; color: #3A4658; overflow-wrap: anywhere; }
+.st-chev { flex: none; color: #3A4658; transition: transform var(--duration-quick) var(--ease-standard); }
 .st-bb { padding: 14px; }
-.st-bh .st-count { flex: none; border-radius: 99px; background: var(--coral); color: #fff; padding: 1px 9px; font-size: 12px; font-weight: 700; }
-.st-bh .st-done { flex: none; height: 10px; width: 10px; border-radius: 99px; background: var(--brand); }
-.st-ans { border-inline-start: 5px solid var(--yellow); background: var(--sun); border-start-end-radius: 12px; border-end-end-radius: 12px; padding: 10px 14px; font-size: 14px; line-height: 1.55; color: rgb(var(--c-ink)); }
-.st-ans b, .st-ans strong { color: rgb(var(--c-ink)); }
+.st-bh .st-count { flex: none; border-radius: 99px; background: rgb(255 255 255 / 0.85); color: #8A2A1C; padding: 1px 9px; font-size: 12px; font-weight: 700; }
+.st-bh .st-done { flex: none; height: 10px; width: 10px; border-radius: 99px; background: #2F6B4F; }
+.st-ans { border-inline-start: 5px solid var(--coral); background: var(--sun); border-start-end-radius: 12px; border-end-end-radius: 12px; padding: 10px 14px; font-size: 14px; line-height: 1.55; color: rgb(var(--c-ink)); }
+.st-ans b, .st-ans strong { color: var(--coral-ink); }
 .st-soft { background: var(--surface-wash); border: 1px solid rgb(var(--c-line)); border-radius: 18px; padding: 12px 14px; }
 .st-locked { border-style: dashed; }
 .st-locked .st-bh { background: var(--surface-wash) !important; color: rgb(var(--c-ink-muted)); cursor: default; }
-
-/* Three colours only (Dr Qusay, 16 Dec): the tool circles on a module page are blue too. */
-.st-num { background: var(--band) !important; color: var(--brand); }
-.st-tile-count { color: var(--coral-ink); font-weight: 600; }
-/* Red is for numbers only: a circle that holds an icon is blue. */
-.st-n.st-n-icon { background: var(--brand); color: #fff; }

@@ -19,7 +19,7 @@ export default function Panel({ id, n, icon: Icon, title, status, count, tone = 
     // A band as on the lecture pages of Easy Science of MCH: pastel header, icon in its circle, folds away.
     <section ref={ref} id={`panel-${id}`} className="st-blk scroll-mt-24 shadow-card">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="st-bh" style={{ background: pastel(n != null ? n - 1 : id) }}>
-        <span className={Icon ? "st-n st-n-icon" : "st-n"} aria-hidden="true">{Icon ? <Icon size={16} /> : n}</span>
+        <span className="st-n" aria-hidden="true">{Icon ? <Icon size={16} /> : n}</span>
         <span className="min-w-0 flex-1">
           <span className="st-bh-title">{title}</span>
           {status && <span className="st-bh-sub">{status}</span>}
