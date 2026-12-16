@@ -496,6 +496,9 @@ function ProjectSettings({ project, L, onMove }) {
   const navigate = useNavigate();
   const [name, setName] = useState(project.name);
   const [sure, setSure] = useState(false);
+  const [library] = useStore('library', []);
+  const own = library.filter((x) => x.projectId === project.id).length;
+  const remove = (withPapers) => { deleteProject(project.id, { withPapers }); navigate('/'); };
   return (
     <details className="rounded-[20px] border border-line bg-card px-4 py-3 shadow-card">
       <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-2 text-[15px] font-semibold">
@@ -516,8 +519,15 @@ function ProjectSettings({ project, L, onMove }) {
         </div>
         {sure ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px]">{L('Delete this project? Its papers stay in your library.', 'حذف هذا المشروع؟ تبقى أوراقه في مكتبتك.')}</span>
-            <button className="btn-soft min-h-[44px] px-4 text-red-600" onClick={() => { deleteProject(project.id); navigate('/'); }}>{L('Delete', 'حذف')}</button>
+            <span className="text-[14px]">{own
+              ? L(`Delete this project? It has ${own} papers in your library.`, `حذف هذا المشروع؟ له ${own} ورقة في مكتبتك.`)
+              : L('Delete this project?', 'حذف هذا المشروع؟')}</span>
+            <button className="btn-soft min-h-[44px] px-4 text-red-600" onClick={() => remove(true)}>
+              {own ? L(`Delete it and its ${own} papers`, `احذفه مع أوراقه الـ${own}`) : L('Delete', 'حذف')}
+            </button>
+            {own > 0 && (
+              <button className="btn-ghost min-h-[44px] px-4" onClick={() => remove(false)}>{L('Delete it, keep the papers', 'احذفه وأبقِ الأوراق')}</button>
+            )}
             <button className="btn-ghost min-h-[44px] px-4" onClick={() => setSure(false)}>{L('Keep it', 'أبقِه')}</button>
           </div>
         ) : (

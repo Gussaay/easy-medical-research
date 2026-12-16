@@ -70,7 +70,7 @@ export default function Welcome() {
       finish();
       setResult({ project, analysis });
     } catch (e) {
-      if (project) deleteProject(project.id);
+      if (project) deleteProject(project.id, { withPapers: true });
       setError(e.message || String(e));
     } finally { setBusy(false); }
   };

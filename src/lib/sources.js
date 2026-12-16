@@ -469,7 +469,8 @@ export async function searchEuropePmc(query, limit = 20, sinceYear = 0) {
     pmid: r.pmid || '',
     abstract: String(r.abstractText || '').replace(/<[^>]+>/g, ''),
     citations: r.citedByCount ?? null,
-    types: [],
+    // The same publication types PubMed gives ("Randomized Controlled Trial", "Review"), so labels match.
+    types: [].concat(r.pubTypeList?.pubType || []).filter((t) => typeof t === 'string'),
     url: r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : r.doi ? `https://doi.org/${r.doi}` : '',
     source: 'Europe PMC',
   }));

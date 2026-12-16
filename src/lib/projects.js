@@ -4,6 +4,7 @@
 //   { id, name, pathway, createdAt, updated, guide: { start, index, log, help } }
 import { getStore, setStore, uid } from './store.js';
 import { pathwayById } from './pathways.js';
+import { libraryAfterDelete } from './projectdelete.js';
 
 export const EMPTY_GUIDE = { start: null, index: 0, log: [], help: [] };
 
@@ -19,10 +20,10 @@ export function updateProject(id, change) {
   setStore('projects', getStore('projects', []).map((p) => (p.id === id ? { ...p, ...change, updated: Date.now() } : p)));
 }
 
-export function deleteProject(id) {
+export function deleteProject(id, { withPapers = false } = {}) {
   setStore('projects', getStore('projects', []).filter((p) => p.id !== id));
-  // Papers filed under it stay in the Library, unfiled.
-  setStore('library', getStore('library', []).map((p) => (p.projectId === id ? { ...p, projectId: null } : p)));
+  // With withPapers its papers go too; otherwise they stay in the Library, unfiled.
+  setStore('library', libraryAfterDelete(getStore('library', []), id, withPapers));
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
 }
 

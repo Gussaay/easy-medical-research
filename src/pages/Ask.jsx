@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, Info, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
-import { plainTerms, searchOpenAlex, searchPubMed, searchSemanticScholar, tryTwice } from '../lib/sources.js';
+import { plainTerms, searchEuropePmc, searchOpenAlex, searchPubMed, searchSemanticScholar, tryTwice } from '../lib/sources.js';
 import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
@@ -104,6 +104,9 @@ export default function Ask() {
         tryTwice(() => searchPubMed(query, 15)),
         tryTwice(() => searchSemanticScholar(query, 15)),
         tryTwice(() => searchOpenAlex(query, 15)),
+        // Europe PMC answers without a key from any website, so the list stays full when
+        // Semantic Scholar or OpenAlex turn a busy network away (owner's retest, 2026-12-16).
+        tryTwice(() => searchEuropePmc(query, 15)),
         ...(clinical ? [tryTwice(() => searchPubMed(`(${plainTerms(query) || query}) AND (guideline[pt] OR practice guideline[pt] OR systematic[sb] OR meta-analysis[pt])`, 10))] : []),
       ];
       const settled = await Promise.allSettled(searches);
