@@ -99,9 +99,9 @@ export default function Library() {
   // Records whose details look broken stay out of drafts and citations (QA 2026-12-15).
   const usable = chosen.filter((p) => citeCheck(p).ok);
   const held = chosen.length - usable.length;
-  const reviewCount = useMemo(() => library.filter(flagged).length, [library]);
-  // Duplicates are counted and merged in the folder on screen, so the count matches the papers shown.
+  // Records under review and duplicates are counted in the folder on screen, so the counts match the papers shown.
   const inFolder = (p) => activeProject === 'all' || (p.projectId || null) === (activeProject === 'none' ? null : activeProject);
+  const reviewCount = useMemo(() => library.filter((p) => inFolder(p) && flagged(p)).length, [library, activeProject]);
   const dupGroups = useMemo(() => duplicateGroups(library.filter(inFolder)), [library, activeProject]);
   const dupCount = dupGroups.reduce((n, g) => n + g.length - 1, 0);
   const styleName = STYLES.find((s) => s.id === (settings.style || 'apa'))?.name || 'APA 7th';
@@ -212,7 +212,7 @@ export default function Library() {
 
       {reviewOnly && (
         <div className="flex items-center gap-2 rounded-2xl bg-amber-50 px-3.5 py-2 text-[13px] font-semibold text-amber-900">
-          <span className="flex-1">Showing records with details under review</span>
+          <span className="flex-1">Showing records with details under review{activeProject === 'all' ? '' : ' in this folder'}</span>
           <button className="btn-ghost min-h-[36px] px-3 text-sm" onClick={() => setReviewOnly(false)}>Show all</button>
         </div>
       )}
@@ -443,11 +443,11 @@ export default function Library() {
             info="Finds records with broken details (a cut title, a fragment of an author name, page text in the year) and the same paper saved twice. Nothing is changed until you press a button.">
             <p className="text-sm">
               {reviewCount
-                ? `${reviewCount === 1 ? 'One record has' : `${reviewCount} records have`} details under review. Open ${reviewCount === 1 ? 'it' : 'each one'} to see what looks wrong and check ${reviewCount === 1 ? 'it' : 'them'} before citing.`
-                : 'No records with broken details.'}
+                ? `${reviewCount === 1 ? 'One record' : `${reviewCount} records`} ${activeProject === 'all' ? 'in your library' : 'in this folder'} ${reviewCount === 1 ? 'has' : 'have'} details under review. Open ${reviewCount === 1 ? 'it' : 'each one'} to see what looks wrong and check ${reviewCount === 1 ? 'it' : 'them'} before citing.`
+                : `No records with broken details ${activeProject === 'all' ? 'in your library' : 'in this folder'}.`}
             </p>
             {reviewCount > 0 && (
-              <button className="btn-soft" onClick={() => { setReviewOnly(true); setActiveProject('all'); setTagFilter(''); setSheet(''); }}>
+              <button className="btn-soft" onClick={() => { setReviewOnly(true); setTagFilter(''); setSheet(''); }}>
                 Show the {reviewCount === 1 ? 'record' : `${reviewCount} records`}
               </button>
             )}
