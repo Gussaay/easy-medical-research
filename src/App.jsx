@@ -101,8 +101,9 @@ function BottomNav() {
   const [settings] = useStore('settings', {});
   const arabic = settings.lang === 'ar';
   const { pathname } = useLocation();
-  // A project page has its own back button and guide buttons, so the tab bar would only stack on top of them.
-  if (/^\/project\/(?!new)/.test(pathname) || pathname === '/welcome') return null;
+  // Shown on project pages too (Malaz thesis test, 2026-12-16: the bar vanished there); the
+  // Assistant and Document buttons sit in a strip just above it.
+  if (pathname === '/welcome') return null;
   // Nile and Nubia bottom bar: full width, a soft pill behind the current section.
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" aria-label="Main">

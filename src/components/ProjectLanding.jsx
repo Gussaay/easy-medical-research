@@ -15,7 +15,7 @@ export function stageTools(stageId) {
 export default function ProjectLanding({ path, stages, overall, finished, L, onPick, hasPaper, analysis }) {
   const Icon = path.icon;
   const line = (st) => {
-    if (st.state === 'done') return L('Done', 'تم');
+    if (st.state === 'done') return L(`All ${st.steps.length} ${st.steps.length === 1 ? 'step' : 'steps'} done`, `أُنجزت كل الخطوات (${st.steps.length})`);
     if (st.state === 'before') return L('Before your starting point · open its tools', 'قبل نقطة بدايتك · افتح أدواتها');
     if (st.state === 'now') {
       if (st.id === 'research' && hasPaper) {

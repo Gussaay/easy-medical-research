@@ -125,9 +125,11 @@ export default function ProjectAssistant({ project, path, start, route, index, l
 
   return (
     <>
-      {!ms?.analysis && <div className="h-20" aria-hidden="true" />}
+      {!ms?.analysis && <div className="h-40" aria-hidden="true" />}
+      {/* A solid strip behind the Assistant and Document buttons, so they never sit over a card. */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 z-20 h-[5.25rem] border-t border-line bg-surface/95 backdrop-blur bottom-[calc(3.9rem+env(safe-area-inset-bottom))]" />
       {bubble && nudge && (
-        <div role="status" className={`mod-${path.tone} fixed start-4 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-[18px] border border-line bg-card p-3.5 shadow-lg bottom-[calc(5rem+env(safe-area-inset-bottom))]`}>
+        <div role="status" className={`mod-${path.tone} fixed start-4 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-[18px] border border-line bg-card p-3.5 shadow-lg bottom-[calc(9.5rem+env(safe-area-inset-bottom))]`}>
           <button type="button" onClick={() => dismiss()} className="absolute end-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500" aria-label={L('Close', 'إغلاق')}>
             <X size={16} aria-hidden="true" />
           </button>
@@ -156,7 +158,7 @@ export default function ProjectAssistant({ project, path, start, route, index, l
         </div>
       )}
       <button type="button" onClick={() => { setOpen(true); if (bubble) dismiss(); }}
-        className="fixed start-4 z-30 inline-flex min-h-[52px] max-w-[calc(100vw-10rem)] items-center gap-2 rounded-full border border-line bg-card py-1.5 pe-4 ps-3 text-start text-ink shadow-lg bottom-[calc(1rem+env(safe-area-inset-bottom))]"
+        className="fixed start-4 z-30 inline-flex min-h-[52px] max-w-[calc(100vw-10rem)] items-center gap-2 rounded-full border border-line bg-card py-1.5 pe-4 ps-3 text-start text-ink shadow-lg bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
         aria-label={L('Open the assistant', 'افتح المساعد')}>
         <MessageCircle size={20} className="mod-ink shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1">

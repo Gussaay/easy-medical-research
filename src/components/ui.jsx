@@ -45,8 +45,8 @@ export function Page({ title, subtitle, back, action, children }) {
                   : (settings.lang === 'ar' ? home.ar : home.title)}
               </p>
             )}
-            <h1 className="flex min-w-0 items-center gap-1 text-[19px] font-semibold leading-[30px]">
-              <span className="truncate">{title}</span>
+            <h1 className="flex min-w-0 items-center gap-1 text-[19px] font-semibold leading-[26px]">
+              <span className="line-clamp-2 break-words">{title}</span>
               {subtitle && <Info title={title}>{subtitle}</Info>}
             </h1>
           </div>
@@ -411,7 +411,7 @@ export function Info({ title, children }) {
           <div role="dialog" aria-modal="true" className="m-3 w-full max-w-md rounded-[20px] bg-paper p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center gap-2">
               <InfoIcon size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
-              <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</p>
+              <p className="line-clamp-2 min-w-0 flex-1 break-words text-[15px] font-semibold">{title}</p>
               <button type="button" onClick={() => setOpen(false)} aria-label={ar ? 'إغلاق' : 'Close'} className="grid h-9 w-9 place-items-center rounded-full hover:bg-surface-wash"><X size={18} /></button>
             </div>
             <div className="text-[14px] font-normal leading-[22px] text-slate-700">{children}</div>
@@ -431,7 +431,7 @@ export function Feature({ icon: Icon, title, meta, info, defaultOpen = false, ch
       <button type="button" onClick={() => setOpen(true)}
         className="flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash">
         {Icon && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-brand-100 text-brand-800"><Icon size={18} aria-hidden="true" /></span>}
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-6">{title}</span>
+        <span className="line-clamp-2 min-w-0 flex-1 break-words text-[15px] font-semibold leading-6">{title}</span>
         {meta != null && meta !== '' && <span className="muted shrink-0 text-[12px] tabular">{meta}</span>}
         <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
       </button>

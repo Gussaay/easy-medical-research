@@ -200,7 +200,7 @@ export default function Home() {
                     <Link to={`/project/${x.id}`} className="flex min-h-[64px] items-center gap-3 px-3.5 py-2.5 hover:bg-surface-wash">
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className={`min-w-0 truncate text-[15px] font-semibold leading-6 ${untitled ? 'text-slate-500' : ''}`} dir="auto">
+                          <span className={`line-clamp-2 min-w-0 break-words text-[15px] font-semibold leading-6 ${untitled ? 'text-slate-500' : ''}`} dir="auto">
                             {untitled ? L('Untitled project', 'مشروع بلا اسم') : x.name}
                           </span>
                           {short && (
@@ -212,8 +212,11 @@ export default function Home() {
                         </span>
                         <span className="muted block truncate text-[12px] leading-5">{status}</span>
                         {route.length > 0 && (
-                          <span className="mt-1 block h-1 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.15)]">
-                            <span className="mod-rule block h-full rounded-full" style={{ width: `${pct}%` }} />
+                          <span className="mt-1 flex items-center gap-2">
+                            <span className="block h-1 flex-1 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.15)]" role="progressbar" aria-valuemin={0} aria-valuemax={route.length} aria-valuenow={Math.min(at, route.length)} aria-label={L('Steps done', 'الخطوات المنجزة')}>
+                              <span className="mod-rule block h-full rounded-full" style={{ width: `${pct}%` }} />
+                            </span>
+                            <span className="muted shrink-0 text-[11px] leading-4 tabular">{L(`${Math.min(at, route.length)} of ${route.length} done`, `${Math.min(at, route.length)} من ${route.length} منجزة`)}</span>
                           </span>
                         )}
                       </span>

@@ -29,10 +29,10 @@ export default function DocButton() {
 
   return (
     <>
-      <div className="h-20" aria-hidden="true" />
+      <div className="h-40" aria-hidden="true" />
       {/* It sits outside the project's page, so it takes the pathway's colours itself; without them the button was white on white. */}
       <button type="button" onClick={() => setOpen(true)}
-        className={`mod-${pathwayById(project.pathway)?.tone || 'writing'} mod-solid fixed end-4 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold shadow-lg ${onProject ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'}`}
+        className={`mod-${pathwayById(project.pathway)?.tone || 'writing'} mod-solid fixed end-4 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold shadow-lg bottom-[calc(5.25rem+env(safe-area-inset-bottom))]`}
         aria-label={L('Open your document', 'افتح مستندك')}>
         <FilePenLine size={20} aria-hidden="true" />
         <span className="hidden min-[360px]:inline">{L('Document', 'المستند')}</span>
