@@ -5,6 +5,9 @@ import { Page } from '../components/ui.jsx';
 import { MODULES, moduleById } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 
+// The pastel circles of the Easy Science of MCH modules list; text on them is always dark.
+const PASTELS = ['#ffd166', '#9ad7e8', '#c7e9b0', '#ffb4a8', '#e3d4ff', '#ffe0b8', '#b8e6d9', '#f9c6e0'];
+
 // One research module: a short intro, then each of its components as a row.
 export default function Module() {
   const { id } = useParams();
@@ -26,18 +29,19 @@ export default function Module() {
   return (
     <div className={`mod-${mod.id}`}>
       <Page title={L(mod.title, mod.ar)} back="/tools">
-        <section className="mod-soft flex items-center gap-4 rounded-[20px] p-4">
-          <span className="mod-solid grid h-14 w-14 shrink-0 place-items-center rounded-[16px]">
+        {/* The deep teal hero of the Easy Science of MCH lectures, with the module's own icon. */}
+        <section className="hero flex items-center gap-4 rounded-[24px] p-4">
+          <span className="mod-soft grid h-14 w-14 shrink-0 place-items-center rounded-[16px]">
             <Icon size={28} aria-hidden="true" />
           </span>
           <span className="min-w-0">
-            <span className="block text-[13px] font-medium leading-5 opacity-80">
+            <span className="st-tag">
               {mod.id === 'learning'
                 ? L('Alongside every step', 'مع كل خطوة')
                 : L(`Step ${mod.step} of 6`, `الخطوة ${mod.step} من 6`)}
             </span>
-            <span className="block text-[17px] font-semibold leading-7">{L(mod.tag, mod.tagAr)}</span>
-            <span className="block text-[13px] leading-5 opacity-80">
+            <span className="font-display mt-1.5 block text-[19px] font-semibold leading-7">{L(mod.tag, mod.tagAr)}</span>
+            <span className="st-sub block text-[13px] leading-5">
               {L(`${count} tools`, `${count} أدوات`)}
             </span>
           </span>
@@ -50,8 +54,8 @@ export default function Module() {
                 to={to}
                 className="flex min-h-[72px] items-center gap-3 px-4 py-3 transition-colors duration-quick ease-standard hover:bg-surface-wash"
               >
-                <span className="mod-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px]">
-                  <CIcon size={22} aria-hidden="true" />
+                <span className="st-num" style={{ background: PASTELS[i % PASTELS.length] }}>
+                  <CIcon size={20} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[16px] font-semibold leading-6">{L(title, ar)}</span>

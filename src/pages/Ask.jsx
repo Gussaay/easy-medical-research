@@ -318,7 +318,7 @@ export default function Ask({ start } = {}) {
                 <li key={p.id} className={i ? 'border-t border-line' : ''}>
                   <button type="button" onClick={() => setOpen(p)} className="w-full space-y-1 px-3.5 py-2.5 text-start hover:bg-surface-wash">
                     <span className="flex flex-wrap items-center gap-1.5 text-[12px]">
-                      <span className={`rounded-full px-2 py-0.5 font-semibold ${info.level <= 1 ? 'bg-brand-100 text-brand-800' : info.level === 2 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>{designGrade(p) ? L(`Grade ${designGrade(p)} · ${info.en}`, `الدرجة ${designGrade(p)} · ${info.ar}`) : L(info.en, info.ar)}</span>
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${info.level <= 1 ? 'bg-brand-100 text-brand-800' : info.level === 2 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{designGrade(p) ? L(`Grade ${designGrade(p)} · ${info.en}`, `الدرجة ${designGrade(p)} · ${info.ar}`) : L(info.en, info.ar)}</span>
                       {v && <span className={`rounded-full px-2 py-0.5 font-semibold ${v.cls}`}>{L(v.en, v.ar)}</span>}
                       {p.offTopic && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')}</span>}
                       <span className="muted">{[p.year, p.n?.studies ? L(`${p.n.studies} studies`, `${p.n.studies} دراسة`) : null, p.n?.people ? `n = ${p.n.people.toLocaleString()}` : null, p.citations != null ? L(citedText(p), `استُشهد ${p.citations}${citedFrom(p) ? ` (${citedFrom(p)})` : ''}`) : null].filter(Boolean).join(' · ')}</span>

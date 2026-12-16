@@ -126,7 +126,7 @@ export function ReportHead({ result, L }) {
         <div className="flex items-center gap-2 border-t border-line bg-slate-50 px-3 py-2 text-[12px] leading-4">
           <span className="rounded-full border border-line bg-white px-2 py-0.5 font-semibold">{L('First check', 'أول فحص')} {result.before.index}%</span>
           <span aria-hidden="true">→</span>
-          <span className="rounded-full border border-indigo-300 bg-white px-2 py-0.5 font-semibold text-indigo-900">{L('Now', 'الآن')} {result.index}%</span>
+          <span className="rounded-full border border-brand-300 bg-white px-2 py-0.5 font-semibold text-brand-900">{L('Now', 'الآن')} {result.index}%</span>
           {result.before.read !== read && <span className="muted">{L(`(${result.before.read} then, ${read} now references read)`, `(${result.before.read} مقروءة وقتها، ${read} الآن)`)}</span>}
         </div>
       )}
@@ -152,7 +152,7 @@ export function PrimarySources({ result, body, text, L, onApply, onCite }) {
                 <span className="flex-none text-[22px] font-semibold leading-none tabular-nums">{m.percent}<span className="text-[13px]">%</span></span>
               </summary>
               <div className="space-y-2 px-3 pb-3">
-                {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-indigo-800 hover:underline">{L('Open the source', 'افتح المصدر')}</a>}
+                {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-brand-800 hover:underline">{L('Open the source', 'افتح المصدر')}</a>}
                 {m.passages.map((p) => <Passage key={p} passage={p} body={body} source={m} text={text} L={L} onApply={onApply} onCite={onCite} />)}
               </div>
             </details>

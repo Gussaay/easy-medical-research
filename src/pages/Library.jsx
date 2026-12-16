@@ -247,7 +247,7 @@ export default function Library() {
       ) : (
         <div className="overflow-hidden rounded-[18px] border border-line bg-card">
           <div className="flex min-h-[44px] items-center gap-3 border-b border-line bg-surface-wash px-3.5">
-            <input type="checkbox" className="h-5 w-5 accent-[#233A8C]" checked={allTicked} onChange={tickAll}
+            <input type="checkbox" className="h-5 w-5 accent-[#0B5E6B]" checked={allTicked} onChange={tickAll}
               aria-label="Tick all shown papers" disabled={!visible.length} />
             <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-600">
               {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {activeProject === 'all' && !tagFilter && !searchText.trim() && works !== visible.length
@@ -269,7 +269,7 @@ export default function Library() {
           <ul>
             {visible.map((paper, i) => (
               <li key={paper.id} className={`flex items-start gap-3 px-3.5 py-2.5 ${i ? 'border-t border-line' : ''} ${selected.has(paper.id) ? 'bg-brand-50/60' : ''}`}>
-                <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[#233A8C]" checked={selected.has(paper.id)}
+                <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[#0B5E6B]" checked={selected.has(paper.id)}
                   onChange={() => toggle(paper.id)} aria-label={`Tick ${paper.title}`} />
                 <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setSheet(`paper:${paper.id}`)}>
                   <span className="line-clamp-2 text-[14px] font-semibold leading-5">

@@ -1,10 +1,10 @@
 // Easy Research Assistant mark: the letter ث with its three dots joined.
-// variant "brand" = indigo tile (light grounds), "light" = white tile (indigo or dark grounds).
+// variant "brand" = deep teal tile (light grounds), "light" = white tile (teal or dark grounds).
 // animate = the dots link up (splash screen, long searches only). Honours prefers-reduced-motion via motion.css.
 export default function Logo({ size = 40, variant = 'brand', animate = false, title = 'Easy Research Assistant' }) {
-  const tile = variant === 'light' ? '#FFFFFF' : '#233A8C';
-  const bowl = variant === 'light' ? '#233A8C' : '#FFFFFF';
-  const dot = variant === 'light' ? '#B7791F' : '#F0C27B';
+  const tile = variant === 'light' ? '#FFFFFF' : '#0B4F5C';
+  const bowl = variant === 'light' ? '#0B4F5C' : '#FFFFFF';
+  const dot = variant === 'light' ? '#FF6B57' : '#FF8F7F';
   return (
     <svg width={size} height={size} viewBox="0 0 88 88" role="img" aria-label={title} className={animate ? 'er-logo-anim' : undefined}>
       <rect width="88" height="88" rx="28" fill={tile} />

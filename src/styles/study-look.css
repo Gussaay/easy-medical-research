@@ -1,0 +1,243 @@
+/* The study look (Dr Qusay, 16 Dec 2026): the teal and coral "revision workbook" colours of
+   Easy Science of MCH in place of the indigo blue. Only the colour values change; every
+   screen keeps its own classes (brand, slate, paper, card), so nothing else moves.
+   Headings use Fredoka (Latin) with Readex Pro behind it for Arabic. Imported after
+   tokens.css and app-theme.css, so these values win. */
+@import '@fontsource/fredoka/latin-500.css';
+@import '@fontsource/fredoka/latin-600.css';
+@import '@fontsource/fredoka/latin-700.css';
+
+:root, [data-theme="light"] {
+  /* Teal in place of indigo */
+  --c-app-brand-50: 238 248 250;
+  --c-app-brand-100: 217 241 245;
+  --c-app-brand-200: 181 225 233;
+  --c-app-brand-300: 138 203 216;
+  --c-app-brand-400: 79 167 184;
+  --c-app-brand-500: 47 138 153;
+  --c-app-brand-600: 22 112 127;
+  --c-app-brand-700: 11 94 107;
+  --c-app-brand-800: 11 94 107;
+  --c-app-brand-900: 11 79 92;
+  /* Neutrals with a teal cast in place of the blue cast */
+  --c-app-slate-50: 244 250 251;
+  --c-app-slate-100: 234 243 245;
+  --c-app-slate-200: 213 230 233;
+  --c-app-slate-300: 179 205 210;
+  --c-app-slate-400: 135 163 169;
+  --c-app-slate-500: 75 100 105;
+  --c-app-slate-600: 58 84 89;
+  --c-app-slate-700: 43 68 73;
+  --c-app-slate-800: 28 54 60;
+  --c-app-slate-900: 16 41 47;
+  --c-app-paper: 244 249 250;
+  --c-app-card: 255 255 255;
+  --c-app-ink: 16 41 47;
+
+  --surface: #FFFFFF;
+  --c-surface: 255 255 255;
+  --surface-wash: #EAF3F5;
+  --c-surface-wash: 234 243 245;
+  --surface-raised: #FFFFFF;
+  --c-surface-raised: 255 255 255;
+  --line: #D5E6E9;
+  --c-line: 213 230 233;
+  --line-strong: #87A3A9;
+  --c-line-strong: 135 163 169;
+  --ink: #10292F;
+  --c-ink: 16 41 47;
+  --ink-secondary: #2B4449;
+  --c-ink-secondary: 43 68 73;
+  --ink-muted: #4B6469;
+  --c-ink-muted: 75 100 105;
+  --brand: #0B5E6B;
+  --c-brand: 11 94 107;
+  --brand-hover: #0B4F5C;
+  --c-brand-hover: 11 79 92;
+  --brand-ink: #0B5E6B;
+  --c-brand-ink: 11 94 107;
+  --brand-soft: #D9F1F5;
+  --c-brand-soft: 217 241 245;
+  --focus: #FF6B57;
+  --c-focus: 255 107 87;
+  --scrim: rgba(16,41,47,0.48);
+  --shadow-card: 0 1px 2px rgba(16,41,47,0.06), 0 4px 14px rgba(16,41,47,0.06);
+  --shadow-sheet: 0 -8px 32px rgba(16,41,47,0.16);
+
+  /* The study look's own colours */
+  --deep: #0B4F5C;
+  --coral: #FF6B57;
+  --coral-ink: #D9442F;
+  --sun: #FFF3D1;
+  --sky: #D9F1F5;
+  --hero-text: #CFE8EC;
+  --hero-figure: #FFD7CF;
+}
+
+[data-theme="dark"] {
+  --c-app-brand-50: 18 58 66;
+  --c-app-brand-100: 21 68 77;
+  --c-app-brand-200: 29 85 96;
+  --c-app-brand-300: 47 127 141;
+  --c-app-brand-400: 95 179 195;
+  --c-app-brand-500: 154 215 232;
+  --c-app-brand-600: 31 122 136;
+  --c-app-brand-700: 26 108 121;
+  --c-app-brand-800: 26 108 121;
+  --c-app-brand-900: 21 91 102;
+  --c-app-slate-50: 15 36 42;
+  --c-app-slate-100: 23 50 56;
+  --c-app-slate-200: 36 65 72;
+  --c-app-slate-300: 77 111 118;
+  --c-app-slate-400: 125 156 162;
+  --c-app-slate-500: 166 192 196;
+  --c-app-slate-600: 195 214 217;
+  --c-app-slate-700: 213 228 230;
+  --c-app-slate-800: 232 243 244;
+  --c-app-slate-900: 242 248 249;
+  --c-app-paper: 11 29 34;
+  --c-app-card: 17 41 47;
+  --c-app-ink: 232 243 244;
+
+  --surface: #0B1D22;
+  --c-surface: 11 29 34;
+  --surface-wash: #123A42;
+  --c-surface-wash: 18 58 66;
+  --surface-raised: #11292F;
+  --c-surface-raised: 17 41 47;
+  --line: #244148;
+  --c-line: 36 65 72;
+  --line-strong: #4D6F76;
+  --c-line-strong: 77 111 118;
+  --ink: #E8F3F4;
+  --c-ink: 232 243 244;
+  --ink-secondary: #C3D6D9;
+  --c-ink-secondary: 195 214 217;
+  --ink-muted: #A6C0C4;
+  --c-ink-muted: 166 192 196;
+  --brand: #9AD7E8;
+  --c-brand: 154 215 232;
+  --brand-hover: #B8E4EF;
+  --c-brand-hover: 184 228 239;
+  --on-brand: #0B1D22;
+  --c-on-brand: 11 29 34;
+  --brand-ink: #9AD7E8;
+  --c-brand-ink: 154 215 232;
+  --brand-soft: #123A42;
+  --c-brand-soft: 18 58 66;
+  --focus: #FF8F7F;
+  --c-focus: 255 143 127;
+  --scrim: rgba(3,12,14,0.64);
+
+  --deep: #06323A;
+  --coral: #FF6B57;
+  --coral-ink: #FF8F7F;
+  --sun: #3A3016;
+  --sky: #123A42;
+}
+/* Dark: brand-coloured text and borders take the light teal, as the indigo ones took light indigo. */
+[data-theme="dark"] .text-brand-500, [data-theme="dark"] .text-brand-600, [data-theme="dark"] .text-brand-700, [data-theme="dark"] .text-brand-800, [data-theme="dark"] .text-brand-900, [data-theme="dark"] .hover\:text-brand-800:hover { color: #9AD7E8; }
+[data-theme="dark"] .ai-text strong { color: #B8E4EF; }
+[data-theme="dark"] .border-brand-700, [data-theme="dark"] .border-brand-800 { border-color: #9AD7E8; }
+
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] {
+    --c-app-brand-50: 18 58 66;
+    --c-app-brand-100: 21 68 77;
+    --c-app-brand-200: 29 85 96;
+    --c-app-brand-300: 47 127 141;
+    --c-app-brand-400: 95 179 195;
+    --c-app-brand-500: 154 215 232;
+    --c-app-brand-600: 31 122 136;
+    --c-app-brand-700: 26 108 121;
+    --c-app-brand-800: 26 108 121;
+    --c-app-brand-900: 21 91 102;
+    --c-app-slate-50: 15 36 42;
+    --c-app-slate-100: 23 50 56;
+    --c-app-slate-200: 36 65 72;
+    --c-app-slate-300: 77 111 118;
+    --c-app-slate-400: 125 156 162;
+    --c-app-slate-500: 166 192 196;
+    --c-app-slate-600: 195 214 217;
+    --c-app-slate-700: 213 228 230;
+    --c-app-slate-800: 232 243 244;
+    --c-app-slate-900: 242 248 249;
+    --c-app-paper: 11 29 34;
+    --c-app-card: 17 41 47;
+    --c-app-ink: 232 243 244;
+    --surface: #0B1D22;
+    --c-surface: 11 29 34;
+    --surface-wash: #123A42;
+    --c-surface-wash: 18 58 66;
+    --surface-raised: #11292F;
+    --c-surface-raised: 17 41 47;
+    --line: #244148;
+    --c-line: 36 65 72;
+    --line-strong: #4D6F76;
+    --c-line-strong: 77 111 118;
+    --ink: #E8F3F4;
+    --c-ink: 232 243 244;
+    --ink-secondary: #C3D6D9;
+    --c-ink-secondary: 195 214 217;
+    --ink-muted: #A6C0C4;
+    --c-ink-muted: 166 192 196;
+    --brand: #9AD7E8;
+    --c-brand: 154 215 232;
+    --brand-hover: #B8E4EF;
+    --c-brand-hover: 184 228 239;
+    --on-brand: #0B1D22;
+    --c-on-brand: 11 29 34;
+    --brand-ink: #9AD7E8;
+    --c-brand-ink: 154 215 232;
+    --brand-soft: #123A42;
+    --c-brand-soft: 18 58 66;
+    --focus: #FF8F7F;
+    --c-focus: 255 143 127;
+    --scrim: rgba(3,12,14,0.64);
+    --deep: #06323A;
+    --coral: #FF6B57;
+    --coral-ink: #FF8F7F;
+    --sun: #3A3016;
+    --sky: #123A42;
+  }
+  [data-theme="system"] .text-brand-500, [data-theme="system"] .text-brand-600, [data-theme="system"] .text-brand-700, [data-theme="system"] .text-brand-800, [data-theme="system"] .text-brand-900, [data-theme="system"] .hover\:text-brand-800:hover { color: #9AD7E8; }
+  [data-theme="system"] .ai-text strong { color: #B8E4EF; }
+  [data-theme="system"] .border-brand-700, [data-theme="system"] .border-brand-800 { border-color: #9AD7E8; }
+}
+
+/* Headings: Fredoka for Latin letters, Readex Pro for Arabic (Fredoka has none). */
+:root { --font-display: Fredoka, "Readex Pro", "Noto Sans Arabic", system-ui, sans-serif; }
+h1, h2, h3, .font-display { font-family: var(--font-display); }
+
+/* The deep teal hero, as on the Lectures page of Easy Science of MCH. */
+.hero { background: var(--deep) !important; color: #fff; }
+.st-tag { display: inline-block; background: var(--coral); color: #fff; border-radius: 99px; padding: 2px 11px; font-weight: 700; font-size: 12px; line-height: 20px; }
+.st-sub { color: var(--hero-text, #CFE8EC); }
+.st-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.st-stats > a, .st-stats > div { display: block; background: rgb(255 255 255 / 0.08); border-radius: 14px; padding: 9px 11px; color: inherit; text-decoration: none; }
+.st-stats b { display: block; font: 700 22px/1.05 var(--font-display); color: #FFD7CF; }
+.st-stats span { display: block; font-size: 12px; line-height: 1.35; color: #CFE8EC; margin-top: 3px; }
+
+/* Module tiles, as in the course monitor: a grid of the same tile, big tinted icon, bold name. */
+.st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 560px) { .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.st-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 124px; padding: 14px 8px;
+  border-radius: 18px; border: 1px solid rgb(var(--c-line)); background: rgb(var(--c-app-card)); box-shadow: var(--shadow-card);
+  text-align: center; text-decoration: none; color: rgb(var(--c-app-ink));
+  transition: transform var(--duration-quick) var(--ease-standard), border-color var(--duration-quick) var(--ease-standard); }
+.st-tile:hover { border-color: rgb(var(--mod-solid) / 0.5); }
+.st-tile:active { transform: scale(0.98); }
+.st-tile-icon { display: grid; place-items: center; height: 52px; width: 52px; border-radius: 16px; }
+.st-tile-name { font: 600 16px/1.25 var(--font-display); }
+.st-tile-count { font-size: 12px; line-height: 16px; color: rgb(var(--c-ink-muted)); }
+.st-h { font: 600 20px/1.2 var(--font-display); }
+
+/* Numbered rows inside a module, with the pastel circle of the MCH modules list. */
+.st-num { display: grid; place-items: center; height: 40px; width: 40px; flex: none; border-radius: 99px; color: #10292F; font: 700 15px var(--font-display); }
+
+/* The Nubian band in teal and coral. */
+.er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230B4F5C'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF6B57'/%3E%3C/svg%3E"); }
+[data-theme="dark"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%2306323A'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF8F7F'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%2306323A'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF8F7F'/%3E%3C/svg%3E"); }
+}

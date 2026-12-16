@@ -227,7 +227,7 @@ export default function Read() {
             </select>
           </label>
           <label className="flex items-start gap-2 text-[13px]">
-            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#233A8C]" checked={fullText} onChange={(e) => setFullText(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5E6B]" checked={fullText} onChange={(e) => setFullText(e.target.checked)} />
             <span>{L('Also read the free full text where Europe PMC has it (slower, finds more numbers)', 'اقرأ أيضًا النص الكامل المجاني حيث يتوفر في Europe PMC (أبطأ، ويجد أرقامًا أكثر)')}</span>
           </label>
           <button type="button" className="btn-primary min-h-[48px] w-full"
@@ -304,7 +304,7 @@ export default function Read() {
               return (
                 <li key={s.key}>
                   <label className={`flex items-start gap-2 rounded-[10px] px-2 py-1.5 ${on ? 'bg-brand-50 dark:bg-slate-800' : ''}`}>
-                    <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#233A8C]" checked={on} disabled={!on && cmpKeys.length >= 4}
+                    <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5E6B]" checked={on} disabled={!on && cmpKeys.length >= 4}
                       onChange={() => setCmpKeys(on ? cmpKeys.filter((k) => k !== s.key) : [...cmpKeys, s.key])} />
                     <span className="min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]"><b>{s.cite}</b> {String(s.title).slice(0, 90)}</span>
                   </label>

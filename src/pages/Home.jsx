@@ -12,6 +12,8 @@ import { migratePathwayProgress } from '../lib/projects.js';
 import { STALL_DAYS, daysOn, isStalled, progressNudge } from '../lib/nudge.js';
 import { overallProgress, stageProgress } from '../lib/enhance.js';
 import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
+import { MODULES } from '../lib/modules.js';
+import { uniqueWorks } from '../lib/recordQuality.js';
 
 // Short pathway names for the chip on each project row.
 const SHORT = { develop: ['New study', 'دراسة جديدة'], enhance: ['Improve', 'تحسين'], publish: ['Publish', 'نشر'] };
@@ -140,6 +142,21 @@ export default function Home() {
             </span>
             {listening && <span className="er-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
           </button>
+          {/* Headline figures, as on the Easy Science of MCH hero. Each names what it counts. */}
+          <div className="st-stats">
+            <Link to="/">
+              <b className="tabular">{projects.length}</b>
+              <span>{L(projects.length === 1 ? 'project' : 'projects', 'مشاريعك')}</span>
+            </Link>
+            <Link to="/library">
+              <b className="tabular">{uniqueWorks(library).length}</b>
+              <span>{L('different papers in your library', 'ورقة مختلفة في مكتبتك')}</span>
+            </Link>
+            <Link to="/tools">
+              <b className="tabular">{MODULES.length}</b>
+              <span>{L('research modules', 'وحدات البحث')}</span>
+            </Link>
+          </div>
         </div>
       </header>
       <span className="er-band" aria-hidden="true" />
@@ -261,6 +278,26 @@ export default function Home() {
               </ul>
             </>
           )}
+        </section>
+
+        {/* Every module as the same tile, as on the course monitor's main menu. */}
+        <section aria-labelledby="modules-title" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="modules-title" className="text-[19px] font-semibold leading-[30px]">{L('Research modules', 'وحدات البحث')}</h2>
+            <Link to="/tools" className="text-[14px] font-semibold text-brand-800">{L('All tools', 'كل الأدوات')}</Link>
+          </div>
+          <div className="st-grid">
+            {MODULES.map((m) => {
+              const Icon = m.icon;
+              return (
+                <Link key={m.id} to={`/module/${m.id}`} className={`mod-${m.id} st-tile`}>
+                  <span className="mod-soft st-tile-icon"><Icon size={28} strokeWidth={1.8} aria-hidden="true" /></span>
+                  <span className="st-tile-name">{L(m.title, m.ar)}</span>
+                  <span className="st-tile-count">{L(`${m.components.length} tools`, `${m.components.length} أدوات`)}</span>
+                </Link>
+              );
+            })}
+          </div>
         </section>
 
         {watches.length > 0 && (

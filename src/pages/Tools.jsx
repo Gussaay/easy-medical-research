@@ -5,7 +5,7 @@ import { Page } from '../components/ui.jsx';
 import { MODULES } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 
-// Every tool in one place: the seven modules as short rows, and a filter
+// Every tool in one place: the seven modules as tiles (as on the course monitor), and a filter
 // that finds any tool by name when you already know what you want.
 export default function Tools() {
   const arabic = useArabic();
@@ -69,24 +69,19 @@ export default function Tools() {
           <p className="muted px-1 text-[14px]">{L('No tool matches that. Try another word.', 'لا توجد أداة بهذا الاسم. جرّب كلمة أخرى.')}</p>
         )
       ) : (
-        <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
-          {MODULES.map((m, i) => {
+        <div className="st-grid">
+          {MODULES.map((m) => {
             const Icon = m.icon;
             return (
-              <li key={m.id} className={`mod-${m.id} ${i ? 'border-t border-line' : ''}`}>
-                <Link to={`/module/${m.id}`} className="flex min-h-[60px] items-center gap-3 px-3.5 py-2 hover:bg-surface-wash">
-                  <span className="mod-solid grid h-9 w-9 shrink-0 place-items-center rounded-[11px]"><Icon size={18} aria-hidden="true" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold leading-6">{L(m.title, m.ar)}</span>
-                    <span className="muted block truncate text-[12px] leading-4">{L(m.tag, m.tagAr)}</span>
-                  </span>
-                  <span className="muted shrink-0 text-[12px] tabular">{m.components.length}</span>
-                  <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-                </Link>
-              </li>
+              <Link key={m.id} to={`/module/${m.id}`} className={`mod-${m.id} st-tile`}>
+                <span className="mod-soft st-tile-icon"><Icon size={28} strokeWidth={1.8} aria-hidden="true" /></span>
+                <span className="st-tile-name">{L(m.title, m.ar)}</span>
+                <span className="st-tile-count">{L(m.tag, m.tagAr)}</span>
+                <span className="mod-ink text-[12px] font-semibold tabular">{L(`${m.components.length} tools`, `${m.components.length} أدوات`)}</span>
+              </Link>
             );
           })}
-        </ul>
+        </div>
       )}
     </Page>
   );

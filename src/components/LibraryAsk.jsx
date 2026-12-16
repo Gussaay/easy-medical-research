@@ -154,7 +154,7 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
             {answer?.writtenBy && answer.writtenBy !== aiId
               ? L(`Written by ${aiName(answer.writtenBy, L)}, next in Settings after ${aiName(aiId, L)} did not answer.`, `كتب الإجابة ${aiName(answer.writtenBy, L)}، التالي في الإعدادات بعد أن لم يُجب ${aiName(aiId, L)}.`)
               : L(`Written by ${aiName(answer?.writtenBy || aiId, L)}, the AI chosen in Settings.`, `يكتب الإجابة ${aiName(answer?.writtenBy || aiId, L)}، الذكاء المختار في الإعدادات.`)}{' '}
-            <Link to="/settings" className="font-semibold text-indigo-800 underline">{L('Change', 'غيّر')}</Link>
+            <Link to="/settings" className="font-semibold text-brand-800 underline">{L('Change', 'غيّر')}</Link>
           </p>
         ) : (
           <p className="muted text-[13px]">{L('Shows the papers and passages in the library that match your question, with the kind of source and its date. It does not write an answer. Your question is sent to Google to find matching passages, so never type patient details.', 'يعرض الأوراق والمقاطع في المكتبة التي تطابق سؤالك، مع نوع المصدر وتاريخه. لا يكتب إجابة. يُرسل سؤالك إلى Google لإيجاد المقاطع المطابقة، فلا تكتب بيانات مرضى أبدًا.')}</p>
