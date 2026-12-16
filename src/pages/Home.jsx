@@ -1,6 +1,6 @@
 import { Link, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { ArrowRight, BellRing, Clock, FolderKanban, Loader2, Mic, Settings } from 'lucide-react';
+import { ArrowRight, BellRing, ChevronRight, Clock, FolderKanban, Loader2, Mic, Settings } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { useNavigate } from 'react-router-dom';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -193,6 +193,19 @@ export default function Home() {
           );
         })()}
         <SignInNudge />
+
+        {/* Projects stand alone as one big icon at the top of Home, opening their own page (16 Dec). */}
+        {projects.length > 0 && (
+          <Link to="/projects" className="st-proj" aria-label={L(`Your projects, ${projects.length}`, `مشاريعك، ${projects.length}`)}>
+            <span className="st-proj-icon"><FolderKanban size={30} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="st-proj-name">{L('Your projects', 'مشاريعك')}</span>
+              <span className="st-proj-sub" dir="auto">{L(`${projects.length} ${projects.length === 1 ? 'project' : 'projects'} · latest: ${sorted[0]?.name || 'Untitled project'}`, `${projects.length} مشروع · الأحدث: ${sorted[0]?.name || 'مشروع بلا اسم'}`)}</span>
+            </span>
+            <span className="st-proj-count tabular" aria-hidden="true">{projects.length}</span>
+            <ChevronRight size={20} className="flip-rtl shrink-0 opacity-70" aria-hidden="true" />
+          </Link>
+        )}
 
         {/* Projects have their own page, opened from the icon at the top. Home lists none;
             with no project yet, it offers the pathways to start one. */}

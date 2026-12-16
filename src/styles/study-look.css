@@ -260,3 +260,11 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .st-soft { background: var(--surface-wash); border: 1px solid rgb(var(--c-line)); border-radius: 18px; padding: 12px 14px; }
 .st-locked { border-style: dashed; }
 .st-locked .st-bh { background: var(--surface-wash) !important; color: rgb(var(--c-ink-muted)); cursor: default; }
+
+/* Projects as one stand-alone icon at the top of Home: a deep blue card with the count in coral. */
+.st-proj { display: flex; align-items: center; gap: 14px; min-height: 84px; padding: 14px 16px; border-radius: 20px; background: var(--deep); color: #fff; text-decoration: none; box-shadow: var(--shadow-card); }
+.st-proj:active { transform: scale(0.99); }
+.st-proj-icon { display: grid; place-items: center; height: 54px; width: 54px; flex: none; border-radius: 16px; background: #FFD166; color: #10292F; }
+.st-proj-name { display: block; font: 600 19px/1.25 var(--font-display); }
+.st-proj-sub { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--hero-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-proj-count { flex: none; min-width: 34px; height: 34px; padding: 0 8px; display: grid; place-items: center; border-radius: 99px; background: var(--coral); color: #fff; font: 700 16px var(--font-display); }
