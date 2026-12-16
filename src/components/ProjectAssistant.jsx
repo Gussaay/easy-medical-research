@@ -158,7 +158,7 @@ export default function ProjectAssistant({ project, path, start, route, index, p
         </div>
       )}
       <button type="button" onClick={() => { setOpen(true); if (bubble) dismiss(); }}
-        className="fixed start-4 z-30 inline-flex min-h-[52px] max-w-[calc(100vw-10rem)] items-center gap-2 rounded-full border border-line bg-card py-1.5 pe-4 ps-3 text-start text-ink shadow-lg bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
+        className="fixed start-4 z-30 inline-flex min-h-[52px] max-w-[calc(100vw-14rem)] min-[360px]:max-w-[calc(100vw-14rem)] max-[359px]:max-w-[calc(100vw-9.5rem)] items-center gap-2 rounded-full border border-line bg-card py-1.5 pe-4 ps-3 text-start text-ink shadow-lg bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
         aria-label={L('Open the assistant', 'افتح المساعد')}>
         <MessageCircle size={20} className="mod-ink shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1">
