@@ -248,7 +248,7 @@ export function suggestPlan(fields, records) {
   for (let i = 0; i < categorical.length; i += 1) {
     for (let j = i + 1; j < categorical.length; j += 1) {
       plan.push({
-        step: `${categorical[i].label} × ${categorical[j].label}`,
+        step: `${categorical[i].label || categorical[i].name} × ${categorical[j].label || categorical[j].name}`,
         run: { test: 'categorical', a: categorical[i].name, b: categorical[j].name },
         detail: 'Chi-square test of independence (Fisher exact if any expected count < 5); report Cramér\'s V, and odds/risk ratios for 2×2 tables.',
       });
