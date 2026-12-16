@@ -314,7 +314,7 @@ function SectionCard({ node, depth }) {
       return (
         <section ref={here} className="st-blk st-locked scroll-mt-24" aria-disabled="true">
           <div className="st-bh">
-            <span className="st-n" aria-hidden="true"><Lock size={14} /></span>
+            <span className="st-n st-n-icon" aria-hidden="true"><Lock size={14} /></span>
             <span className="st-bh-title min-w-0 flex-1" dir="auto">{title}</span>
             {stateOf === 'working'
               ? <span className="mod-ink inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold"><Loader2 size={13} className="animate-spin" aria-hidden="true" /> {L('Analysing', 'قيد التحليل')}</span>

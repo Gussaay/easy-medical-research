@@ -7,7 +7,7 @@ import Logo from './components/Logo.jsx';
 import PageError from './components/PageError.jsx';
 import AiNotice from './components/AiNotice.jsx';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { BookMarked, FolderKanban, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
+import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
@@ -36,6 +36,7 @@ const Gallery = lazy(() => import('./pages/Gallery.jsx'));
 const Council = lazy(() => import('./pages/Council.jsx'));
 const Portfolio = lazy(() => import('./pages/Portfolio.jsx'));
 const Module = lazy(() => import('./pages/Module.jsx'));
+const Projects = lazy(() => import('./pages/Projects.jsx'));
 const Project = lazy(() => import('./pages/Project.jsx'));
 const NewProject = lazy(() => import('./pages/NewProject.jsx'));
 const Figures = lazy(() => import('./pages/Figures.jsx'));
@@ -90,7 +91,8 @@ function AuthGate({ children }) {
 }
 
 const ITEMS = [
-  { to: '/', icon: FolderKanban, label: 'Projects', ar: 'المشاريع', end: true },
+  // Projects have their own page, opened from the icon at the top of Home (16 Dec).
+  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', end: true },
   { to: '/literature', icon: ScanSearch, label: 'Search', ar: 'بحث' },
   { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة' },
   { to: '/studio', icon: PenLine, label: 'Write', ar: 'كتابة' },
@@ -236,6 +238,7 @@ export default function App() {
         <Route path="/mcp-connect" element={<McpConnect />} />
         <Route path="/tools" element={<Tools />} />
         <Route path="/module/:id" element={<Module />} />
+        <Route path="/projects" element={<Projects />} />
         <Route path="/project/new" element={<NewProject />} />
         <Route path="/project/:id" element={<Project />} />
         <Route path="/path/:id" element={<PathRedirect />} />

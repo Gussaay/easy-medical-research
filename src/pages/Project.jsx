@@ -462,7 +462,7 @@ function Guide({ children, muted }) {
 // A project that has no pathway yet (for example one made in the Library) picks one here.
 function ChoosePathway({ project, L }) {
   return (
-    <Page title={project.name} back="/">
+    <Page title={project.name} back="/projects">
       <p className="text-[17px] font-semibold leading-7">{L('Which pathway is this project on?', 'على أي مسار هذا المشروع؟')}</p>
       <PathwayChoice L={L} onPick={(id) => updateProject(project.id, { pathway: id, guide: { ...EMPTY_GUIDE } })} />
     </Page>
@@ -497,7 +497,7 @@ function ProjectSettings({ project, L, onMove }) {
   const [sure, setSure] = useState(false);
   const [library] = useStore('library', []);
   const own = library.filter((x) => x.projectId === project.id).length;
-  const remove = (withPapers) => { deleteProject(project.id, { withPapers }); navigate('/'); };
+  const remove = (withPapers) => { deleteProject(project.id, { withPapers }); navigate('/projects'); };
   return (
     <details className="rounded-[20px] border border-line bg-card px-4 py-3 shadow-card">
       <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-2 text-[15px] font-semibold">

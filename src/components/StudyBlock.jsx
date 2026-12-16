@@ -22,7 +22,7 @@ export default function StudyBlock({ id, n, icon: Icon, title, sub, side, band, 
   return (
     <section className={`st-blk ${className}`} id={id ? `block-${id}` : undefined}>
       <button type="button" className="st-bh" style={{ background: band || pastel(n != null ? n - 1 : id) }} onClick={flip} aria-expanded={open}>
-        <span className="st-n" aria-hidden="true">{Icon ? <Icon size={16} /> : n}</span>
+        <span className={Icon ? "st-n st-n-icon" : "st-n"} aria-hidden="true">{Icon ? <Icon size={16} /> : n}</span>
         <span className="min-w-0 flex-1">
           <H className="st-bh-title">{title}</H>
           {sub && <span className="st-bh-sub">{sub}</span>}

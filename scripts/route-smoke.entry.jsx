@@ -3,6 +3,7 @@
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Home from '../src/pages/Home.jsx';
+import Projects from '../src/pages/Projects.jsx';
 import Supervisor from '../src/pages/Supervisor.jsx';
 import SubmitCheck from '../src/pages/SubmitCheck.jsx';
 import Project from '../src/pages/Project.jsx';
@@ -12,7 +13,7 @@ import Council from '../src/pages/Council.jsx';
 import Thesis from '../src/pages/Thesis.jsx';
 import Portfolio from '../src/pages/Portfolio.jsx';
 
-const pages = { '/': Home, '/supervisor': Supervisor, '/submit-check': SubmitCheck, '/library': Library, '/trust': Trust, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio };
+const pages = { '/': Home, '/projects': Projects, '/supervisor': Supervisor, '/submit-check': SubmitCheck, '/library': Library, '/trust': Trust, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio };
 
 export function renderAll(projectId) {
   const out = [];
