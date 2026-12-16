@@ -2,6 +2,8 @@
 // recommendations 6 to 10). They look at numbers, dates, wording and design,
 // never at clinical content. Each finding says where it is and what to check.
 
+import { directionAgainstTables } from './direction.js';
+
 const sentences = (text) => String(text || '').replace(/\b\d{1,4}\s*\|\s*P\s?a\s?g\s?e\b/gi, '. ').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z(])/);
 const near = (text, i, span = 120) => text.slice(Math.max(0, i - span), i + span);
 const fmt = (x) => (Math.round(x * 10) / 10).toFixed(1);
@@ -248,6 +250,25 @@ export function methodChecks(text, { sections = {}, design = null, kind = 'draft
       const quote = d.sentence.length > 160 ? `${d.sentence.slice(0, 157)}…` : d.sentence;
       add('results-table', 'high', `${cmp.differ.length === 1 ? 'A figure in the results text does' : `${cmp.differ.length} figures in the results text do`} not match the table row ${cmp.differ.length === 1 ? 'it describes' : 'they describe'}. For example, "${quote}" gives ${d.stated}%, but ${where}, row "${d.row}", gives ${d.values.join(', ')}. Check which is right.`,
         `${cmp.differ.length === 1 ? 'رقم في نص النتائج لا يطابق' : `${cmp.differ.length} أرقام في نص النتائج لا تطابق`} صف الجدول الذي ${cmp.differ.length === 1 ? 'يصفه' : 'تصفه'}. مثلًا: "${quote}" يذكر ${d.stated}٪، لكن ${whereAr}، صف "${d.row}"، يذكر ${d.values.join('، ')}. تحقق أيهما الصحيح.`, 'analysis');
+    }
+  }
+
+  // 8b. The direction of each comparison in the results against the tables (Dr Qusay, 16 Dec 2026).
+  if (kind === 'draft' && results) {
+    const dir = directionAgainstTables(results, clean);
+    if (dir.differ.length) {
+      const d = dir.differ[0];
+      const quote = d.sentence.length > 160 ? `${d.sentence.slice(0, 157)}…` : d.sentence;
+      const word = d.up ? 'higher' : 'lower';
+      const wordAr = d.up ? 'أعلى' : 'أقل';
+      const many = dir.differ.length > 1;
+      const en = d.from === 'sentence'
+        ? `${many ? `${dir.differ.length} sentences in the results say` : 'A sentence in the results says'} the opposite of ${many ? 'their' : 'its'} own figures. For example, "${quote}" puts "${d.a}" ${word} than "${d.b}", but gives ${d.aValue}% and ${d.bValue}%. Check which is right.`
+        : `${many ? `${dir.differ.length} sentences in the results give` : 'A sentence in the results gives'} the opposite direction to the table. For example, "${quote}" puts "${d.a}" ${word} than "${d.b}", but ${d.table || 'the table'}, ${d.whereKind} "${d.where}", gives ${d.aLabel} ${d.aValue} and ${d.bLabel} ${d.bValue}. Check which is right.`;
+      const ar = d.from === 'sentence'
+        ? `${many ? `${dir.differ.length} جمل في النتائج تقول` : 'جملة في النتائج تقول'} عكس أرقامها. مثلًا: "${quote}" تضع "${d.a}" ${wordAr} من "${d.b}"، لكنها تذكر ${d.aValue}٪ و${d.bValue}٪. تحقق أيهما الصحيح.`
+        : `${many ? `${dir.differ.length} جمل في النتائج تعطي` : 'جملة في النتائج تعطي'} اتجاهًا عكس الجدول. مثلًا: "${quote}" تضع "${d.a}" ${wordAr} من "${d.b}"، لكن ${d.table ? d.table.replace(/Table/i, 'الجدول') : 'الجدول'}، ${d.whereKind === 'row' ? 'الصف' : 'العمود'} "${d.where}"، يعطي ${d.aLabel} ${d.aValue} و${d.bLabel} ${d.bValue}. تحقق أيهما الصحيح.`;
+      add('results-direction', 'high', en, ar, 'analysis');
     }
   }
 

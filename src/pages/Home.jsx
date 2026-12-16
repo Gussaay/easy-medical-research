@@ -14,6 +14,7 @@ import { overallProgress, stageProgress } from '../lib/enhance.js';
 import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
 import { MODULES } from '../lib/modules.js';
 import { uniqueWorks } from '../lib/recordQuality.js';
+import StudyBlock from '../components/StudyBlock.jsx';
 
 // Short pathway names for the chip on each project row.
 const SHORT = { develop: ['New study', 'دراسة جديدة'], enhance: ['Improve', 'تحسين'], publish: ['Publish', 'نشر'] };
@@ -195,20 +196,18 @@ export default function Home() {
         })()}
         <SignInNudge />
 
-        <section aria-labelledby="projects-title" className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="projects-title" className="text-[19px] font-semibold leading-[30px]">
-              {projects.length ? L('Your projects', 'مشاريعك') : L('Start your first project', 'ابدأ مشروعك الأول')}
-            </h2>
+        {/* Each part of Home is a band that folds away, as on the lecture pages of Easy Science of MCH. */}
+        <StudyBlock id="home-projects" n={1} title={projects.length ? L('Your projects', 'مشاريعك') : L('Start your first project', 'ابدأ مشروعك الأول')}
+          sub={projects.length ? L(`${projects.length} ${projects.length === 1 ? 'project' : 'projects'}, the most recent first`, `${projects.length} مشروع، الأحدث أولًا`) : null}
+          bodyClassName="st-bb space-y-3">
             {projects.length > 0 && (
-              <Link to="/project/new" className="btn-primary min-h-[44px] shrink-0 px-4 text-[15px]">
+              <Link to="/project/new" className="btn-primary min-h-[44px] w-full px-4 text-[15px]">
                 <Plus size={18} aria-hidden="true" /> {L('New project', 'مشروع جديد')}
               </Link>
             )}
-          </div>
 
           {projects.length > 0 ? (
-            <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
+            <ul className="overflow-hidden rounded-[16px] border border-line bg-card">
               {sorted.map((x, i) => {
                 const { p, route, at, step } = where(x);
                 const waited = step ? daysOn((stepSeen || {})[x.id], step.id, now) : 0;
@@ -258,7 +257,7 @@ export default function Home() {
               <p className="muted text-[14px] leading-[22px]">
                 {L('Pick the pathway that fits where you are. You can add more projects later.', 'اختر المسار الذي يناسب ما وصلت إليه. يمكنك إضافة مشاريع أخرى لاحقًا.')}
               </p>
-              <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
+              <ul className="overflow-hidden rounded-[16px] border border-line bg-card">
                 {PATHWAYS.map((p, i) => {
                   const Icon = p.icon;
                   return (
@@ -278,14 +277,10 @@ export default function Home() {
               </ul>
             </>
           )}
-        </section>
+        </StudyBlock>
 
         {/* Every module as the same tile, as on the course monitor's main menu. */}
-        <section aria-labelledby="modules-title" className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="modules-title" className="text-[19px] font-semibold leading-[30px]">{L('Research modules', 'وحدات البحث')}</h2>
-            <Link to="/tools" className="text-[14px] font-semibold text-brand-800">{L('All tools', 'كل الأدوات')}</Link>
-          </div>
+        <StudyBlock id="home-modules" n={2} title={L('Research modules', 'وحدات البحث')} sub={L(`${MODULES.filter((m) => m.id !== 'learning').length} steps from the proposal to publishing, and learning alongside`, `${MODULES.filter((m) => m.id !== 'learning').length} خطوات من المقترح إلى النشر، والتعلم معها`)} bodyClassName="st-bb space-y-3">
           <div className="st-grid">
             {MODULES.map((m) => {
               const Icon = m.icon;
@@ -298,7 +293,8 @@ export default function Home() {
               );
             })}
           </div>
-        </section>
+          <Link to="/tools" className="btn-soft min-h-[44px] w-full px-4 text-[15px]">{L('All tools', 'كل الأدوات')}</Link>
+        </StudyBlock>
 
         {watches.length > 0 && (
           <section className="card space-y-3">

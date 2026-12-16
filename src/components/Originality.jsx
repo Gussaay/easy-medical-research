@@ -9,6 +9,7 @@ import { citeMarker, citeStyle, withCitation } from '../lib/cite.js';
 import { useStore } from '../lib/store.js';
 import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityFailure, useOriginalityStep } from '../lib/originalityrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
+import { originalityVerdict, thinCoverage } from '../lib/originalityverdict.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { LimitError, spend } from '../lib/limits.js';
 import UsageMeter from './UsageMeter.jsx';
@@ -40,8 +41,8 @@ export function similarityLine(result, L) {
 
 /** True when under half the references were read, so the figure says little. */
 // No reference read at all, also when the list could not be split, is thin too: a green "no match"
-// then says nothing (review 1.0.55).
-export const thinCoverage = (c = {}) => ((c.full || 0) + (c.abstracts || 0)) === 0 || ((c.refs || 0) > 0 && ((c.full || 0) + (c.abstracts || 0)) < c.refs / 2);
+// then says nothing (review 1.0.55). The rule lives in originalityverdict.js.
+export { thinCoverage };
 
 /** Why the figure covers little, in words for the warning. */
 export function thinWords(c = {}, L) {
@@ -56,6 +57,7 @@ function reportMarkdown(result, L) {
   return [
     `# ${L('Originality report', 'تقرير الأصالة')}`,
     '',
+    `${L(originalityVerdict(result).en, originalityVerdict(result).ar)}.`,
     `${similarityLine(result, L)}.`,
     L(`Your references ${result.byFrom?.ref || 0}%, similar papers ${result.byFrom?.similar || 0}%.`, `مراجعك ${result.byFrom?.ref || 0}%، أوراق مشابهة ${result.byFrom?.similar || 0}%.`),
     ...(result.before ? [L(`First check ${result.before.index}%, now ${result.index}%.`, `أول فحص ${result.before.index}%، الآن ${result.index}%.`)] : []),
@@ -94,17 +96,29 @@ export function ReportHead({ result, L }) {
   const read = (c.full || 0) + (c.abstracts || 0);
   const by = result.byFrom || {};
   const thin = thinCoverage(c);
+  const verdict = originalityVerdict(result);
   const tiles = [
     [by.ref ?? null, L('Your references', 'مراجعك')],
     [by.similar ?? null, L('Similar papers', 'أوراق مشابهة')],
   ];
   return (
     <section className="overflow-hidden rounded-[16px] border border-line bg-white" aria-label={L('Similarity report', 'تقرير التشابه')}>
-      {thin && <p className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-[13px] font-semibold leading-5 text-amber-900" role="status">{thinWords(c, L)}</p>}
+      {/* The verdict: a band only when half the references or more were read (Dr Qusay, 16 Dec). */}
+      {thin ? (
+        <div className="st-ans m-3 mb-0" role="status">
+          <p className="text-[15px] font-bold leading-6">{L(verdict.en, verdict.ar)}.</p>
+          <p className="text-[13px] leading-5">{L(`The ${result.index}% below is the overlap in what was read only. `, `الـ${result.index}% أدناه هي التشابه فيما قُرئ فقط. `)}{thinWords(c, L)}</p>
+        </div>
+      ) : (
+        <p className="flex flex-wrap items-center gap-2 px-3 pt-3 text-[13px] leading-5">
+          <span className="rounded-full px-2.5 py-0.5 text-[13px] font-bold text-white" style={{ background: verdict.color }}>{verdict.band}</span>
+          <span className="muted">{L(`with ${read} of ${c.refs || 0} references read`, `مع قراءة ${read} من ${c.refs || 0} مرجعًا`)}</span>
+        </p>
+      )}
       <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] items-end gap-2 px-3 pb-2 pt-3">
         <div>
-          <p className="text-[38px] font-semibold leading-none tabular-nums" style={{ color: thin ? '#475569' : '#DC2626' }}>{result.index}<span className="text-[16px]">%</span></p>
-          <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-700">{L('Similarity in checked sources', 'التشابه في المصادر المفحوصة')}</p>
+          <p className="text-[38px] font-semibold leading-none tabular-nums" style={{ color: thin ? '#64748B' : verdict.color }}>{result.index}<span className="text-[16px]">%</span></p>
+          <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-700">{thin ? L('Overlap in what was read', 'التشابه فيما قُرئ') : L('Similarity in checked sources', 'التشابه في المصادر المفحوصة')}</p>
         </div>
         {tiles.map(([n, label]) => (
           <div key={label}>
@@ -236,7 +250,7 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
           const on = inverted ? !filters[name] : filters[name];
           return (
             <button key={name} type="button" aria-pressed={on} onClick={() => setFilter(name)}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[13px] ${on ? 'border-teal-700 bg-teal-700 text-white' : 'border-line'}`}>
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[13px] ${on ? 'border-brand-700 bg-brand-700 text-white' : 'border-line'}`}>
               {on && <Check size={13} aria-hidden="true" />} {label}
             </button>
           );

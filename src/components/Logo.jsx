@@ -2,8 +2,8 @@
 // variant "brand" = deep teal tile (light grounds), "light" = white tile (teal or dark grounds).
 // animate = the dots link up (splash screen, long searches only). Honours prefers-reduced-motion via motion.css.
 export default function Logo({ size = 40, variant = 'brand', animate = false, title = 'Easy Research Assistant' }) {
-  const tile = variant === 'light' ? '#FFFFFF' : '#0B4F5C';
-  const bowl = variant === 'light' ? '#0B4F5C' : '#FFFFFF';
+  const tile = variant === 'light' ? '#FFFFFF' : '#173B61';
+  const bowl = variant === 'light' ? '#173B61' : '#FFFFFF';
   const dot = variant === 'light' ? '#FF6B57' : '#FF8F7F';
   return (
     <svg width={size} height={size} viewBox="0 0 88 88" role="img" aria-label={title} className={animate ? 'er-logo-anim' : undefined}>

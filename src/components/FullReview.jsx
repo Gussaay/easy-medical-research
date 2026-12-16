@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Lock, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Lock, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import ResultsCheck from './ResultsCheck.jsx';
 import { SyncNote } from './SyncStatus.jsx';
@@ -23,6 +23,7 @@ import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
 import { usePanelOpen } from '../lib/panels.js';
+import { pastel } from '../lib/pastel.js';
 import { docFile } from '../lib/figurefiles.js';
 import UsageMeter from './UsageMeter.jsx';
 
@@ -204,7 +205,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     // The enhance page: only the chapters, in the paper's own order. The
     // analysis counter above them says how far the review has gone.
     return (
-      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
+      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
         {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
         <ErrorNote error={error} />
         <div className="space-y-2">
@@ -282,7 +283,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
 const ReviewCtx = createContext(null);
 
 function SectionCard({ node, depth }) {
-  const { project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main } = useContext(ReviewCtx);
+  const { project, L, doc, entry, tree, shown, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main } = useContext(ReviewCtx);
+    // Numbered among the chapters on screen, so a hidden title page doesn't make the first one 2.
+    const order = Math.max(0, (shown || tree).findIndex((t) => t.key === node.key));
     const isOpen = open.has(node.key);
     const top = depth === 0;
     const here = useRef(null);
@@ -309,10 +312,10 @@ function SectionCard({ node, depth }) {
     if (locked) {
       // Opens once its review is finished, so what is shown is complete.
       return (
-        <section ref={here} className="scroll-mt-24 rounded-[16px] border border-dashed border-line bg-card/60" aria-disabled="true">
-          <div className="flex min-h-[52px] w-full items-start gap-2 p-3 text-start">
-            <Lock size={15} className="mt-1 shrink-0 text-slate-400" aria-hidden="true" />
-            <span className="muted min-w-0 flex-1 text-[15px] font-semibold [overflow-wrap:anywhere]" dir="auto">{title}</span>
+        <section ref={here} className="st-blk st-locked scroll-mt-24" aria-disabled="true">
+          <div className="st-bh">
+            <span className="st-n" aria-hidden="true"><Lock size={14} /></span>
+            <span className="st-bh-title min-w-0 flex-1" dir="auto">{title}</span>
             {stateOf === 'working'
               ? <span className="mod-ink inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold"><Loader2 size={13} className="animate-spin" aria-hidden="true" /> {L('Analysing', 'قيد التحليل')}</span>
               : <span className="muted shrink-0 text-[12px]">{L('Waiting', 'في الانتظار')}</span>}
@@ -321,19 +324,24 @@ function SectionCard({ node, depth }) {
       );
     }
     return (
-      <section ref={here} className={top ? 'scroll-mt-24 rounded-[16px] border border-line bg-card' : 'border-s-2 border-line ps-3'}>
+      <section ref={here} className={top ? 'st-blk scroll-mt-24' : 'border-s-2 border-line ps-3'}>
+        {/* A chapter is a band as on the lecture pages of Easy Science of MCH: number, heading, folds away. */}
         <button type="button" onClick={() => toggle(node.key)} aria-expanded={isOpen}
-          className={`flex w-full items-start gap-2 text-start ${top ? 'min-h-[52px] p-3' : 'min-h-[40px] py-1.5'}`}>
-          <ChevronRight size={16} className={`mt-1 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
-          <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${top ? 'text-[15px] font-semibold' : 'text-[14px] font-medium'}`} dir="auto">{title}</span>
+          className={top ? 'st-bh' : 'flex min-h-[40px] w-full items-start gap-2 py-1.5 text-start'}
+          style={top ? { background: pastel(order) } : undefined}>
+          {top
+            ? <span className="st-n" aria-hidden="true">{order + 1}</span>
+            : <ChevronRight size={16} className={`mt-1 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />}
+          <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${top ? 'st-bh-title' : 'text-[14px] font-medium'}`} dir="auto">{title}</span>
           {top && stateOf === 'working' && <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-brand-700" aria-label={L('Reading', 'أقرأ')} />}
           {top && stateOf === 'waiting' && <CircleDashed size={16} className="mt-0.5 shrink-0 text-slate-400" aria-label={L('Waiting', 'ينتظر')} />}
           {top && stateOf === 'failed' && <span className="shrink-0 text-[12px] font-semibold text-amber-700">{L('Will try again', 'ستُعاد')}</span>}
           {openCount > 0 && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">{openCount}</span>}
-          {top && stateOf === 'done' && !openCount && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Done', 'تم')} />}
+          {top && stateOf === 'done' && !openCount && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-800" aria-label={L('Done', 'تم')} />}
+          {top && <ChevronDown size={18} className={`st-chev ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />}
         </button>
         {isOpen && (
-          <div className={`space-y-3 ${top ? 'border-t border-line p-3' : 'pb-2'}`}>
+          <div className={`space-y-3 ${top ? 'st-bb' : 'pb-2'}`}>
             {top && parts.map((u) => (
               <div key={u.key} className="space-y-1">
                 {u.parts > 1 && <p className="muted text-[12px] font-semibold">{L(`Part ${u.part} of ${u.parts}`, `الجزء ${u.part} من ${u.parts}`)}</p>}

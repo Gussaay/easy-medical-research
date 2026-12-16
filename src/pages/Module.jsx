@@ -4,9 +4,9 @@ import { ArrowRight, ChevronRight } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import { MODULES, moduleById } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
-
 // The pastel circles of the Easy Science of MCH modules list; text on them is always dark.
-const PASTELS = ['#ffd166', '#9ad7e8', '#c7e9b0', '#ffb4a8', '#e3d4ff', '#ffe0b8', '#b8e6d9', '#f9c6e0'];
+import { PASTELS } from '../lib/pastel.js';
+import StudyBlock from '../components/StudyBlock.jsx';
 
 // One research module: a short intro, then each of its components as a row.
 export default function Module() {
@@ -29,7 +29,7 @@ export default function Module() {
   return (
     <div className={`mod-${mod.id}`}>
       <Page title={L(mod.title, mod.ar)} back="/tools">
-        {/* The deep teal hero of the Easy Science of MCH lectures, with the module's own icon. */}
+        {/* The deep blue hero of the Easy Science of MCH lectures, with the module's own icon. */}
         <section className="hero flex items-center gap-4 rounded-[24px] p-4">
           <span className="mod-soft grid h-14 w-14 shrink-0 place-items-center rounded-[16px]">
             <Icon size={28} aria-hidden="true" />
@@ -47,9 +47,10 @@ export default function Module() {
           </span>
         </section>
 
-        <ul className="overflow-hidden rounded-[20px] border border-line bg-card shadow-card">
+        <StudyBlock id={`module-${mod.id}`} icon={Icon} title={L('Tools in this step', 'أدوات هذه الخطوة')} sub={L(`${count} tools, in the order you use them`, `${count} أدوات، بترتيب استخدامها`)} bodyClassName="" className="shadow-card">
+        <ul>
           {mod.components.map(({ to, icon: CIcon, title, ar, tag, tagAr }, i) => (
-            <li key={title} className={i ? 'border-t border-line' : ''}>
+            <li key={title} className="border-t border-line">
               <Link
                 to={to}
                 className="flex min-h-[72px] items-center gap-3 px-4 py-3 transition-colors duration-quick ease-standard hover:bg-surface-wash"
@@ -66,6 +67,7 @@ export default function Module() {
             </li>
           ))}
         </ul>
+        </StudyBlock>
 
         {next && (
           <Link

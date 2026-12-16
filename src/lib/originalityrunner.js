@@ -9,6 +9,7 @@ import { europePmcFullText, referenceTexts, searchRecent } from './sources.js';
 import { guessTitle, splitSections } from './manuscript.js';
 import { bodyForChecklist, topicQuery } from './fixes.js';
 import { similarityReport } from './similarityReport.js';
+import { originalityVerdict } from './originalityverdict.js';
 import { getStore, setStore } from './store.js';
 import { textFingerprint } from './paperHealth.js';
 import { getManuscriptText } from './manudoc.js';
@@ -80,8 +81,10 @@ export function compareOriginality(projectId, text, sources, coverage, filters =
     filters,
     exemptWords: report.exemptWords,
     index: report.index,
-    band: report.band,
-    bandColor: report.bandColor,
+    // No band when under half the references were read (originalityverdict.js).
+    band: originalityVerdict({ index: report.index, coverage }).band,
+    bandColor: originalityVerdict({ index: report.index, coverage }).color,
+    judged: originalityVerdict({ index: report.index, coverage }).judged,
     totalWords: report.totalWords,
     coverage,
     matches: report.perSource.slice(0, 12).map((s) => ({
@@ -94,7 +97,7 @@ export function compareOriginality(projectId, text, sources, coverage, filters =
   // The headline goes with the paper, so the account keeps it too.
   const now = projectOf(projectId);
   if (now?.manuscript) {
-    updateProject(projectId, { manuscript: { ...now.manuscript, originality: { index: out.index, band: out.band, when: out.when, at: out.at, matches: out.matches.length } } });
+    updateProject(projectId, { manuscript: { ...now.manuscript, originality: { index: out.index, band: out.band, judged: out.judged, read: (coverage?.full || 0) + (coverage?.abstracts || 0), refs: coverage?.refs || 0, when: out.when, at: out.at, matches: out.matches.length } } });
   }
   return out;
 }

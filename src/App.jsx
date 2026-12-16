@@ -147,7 +147,7 @@ function useTheme() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     const dark = theme === 'dark' || (theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B1D22' : '#0B4F5C');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0D1724' : '#173B61');
   }, [theme]);
 }
 

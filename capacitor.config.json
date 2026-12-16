@@ -2,7 +2,7 @@
   "appId": "com.easy.research",
   "appName": "Easy Research",
   "webDir": "dist",
-  "backgroundColor": "#0B4F5C",
+  "backgroundColor": "#173B61",
   "plugins": {
     "CapacitorUpdater": {
       "autoUpdate": false,

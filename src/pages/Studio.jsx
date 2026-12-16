@@ -313,17 +313,19 @@ function Originality() {
       {report && (
         <section className="card space-y-3">
           <div className="flex items-center gap-4">
+            {/* A band only against a source pasted here; saved abstracts alone are too few to judge (Dr Qusay, 16 Dec). */}
             <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full text-white"
-              style={{ background: report.bandColor }}>
+              style={{ background: source.trim() ? report.bandColor : '#64748B' }}>
               <div className="text-center">
                 <p className="text-[26px] font-extrabold leading-none">{report.index}%</p>
-                <p className="text-[11px] font-bold">{report.band}</p>
+                <p className="text-[11px] font-bold">{source.trim() ? report.band : 'Not judged'}</p>
               </div>
             </div>
             <div>
               <h3 className="text-lg font-extrabold">Similarity screen report</h3>
               <p className="muted text-sm">{report.matchedWords} of {report.totalWords} words match your sources.
                 Every point of this percentage is expandable below.</p>
+              {!source.trim() && <p className="st-ans mt-2 text-sm">Compared only with the abstracts saved in your library, which is too little to judge originality. Paste the source you drew from, or run the check inside your project, where your references are read.</p>}
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">

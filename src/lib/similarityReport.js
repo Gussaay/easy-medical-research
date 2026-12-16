@@ -80,11 +80,7 @@ export function similarityReport(draft, sources, options = {}) {
     }
   }
 
-  const band = index === 0 ? ['No matches', '#2563EB']
-    : index < 10 ? ['Low', '#16A34A']
-      : index < 25 ? ['Moderate', '#D97706']
-        : index < 50 ? ['High', '#EA580C']
-          : ['Very high', '#DC2626'];
+  const band = bandFor(index);
 
   return {
     index,
@@ -197,4 +193,13 @@ export function reportToText(report, title = 'Similarity screen report') {
       + 'Matched text may be correctly quoted and cited; judgement is yours.',
   ];
   return lines.join('\n');
+}
+
+/** The band a similarity figure falls in, with its colour. */
+export function bandFor(index) {
+  return index === 0 ? ['No matches', '#2F6B4F']
+    : index < 10 ? ['Low', '#16A34A']
+      : index < 25 ? ['Moderate', '#D97706']
+        : index < 50 ? ['High', '#EA580C']
+          : ['Very high', '#DC2626'];
 }

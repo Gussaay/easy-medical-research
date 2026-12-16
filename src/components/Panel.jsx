@@ -1,36 +1,34 @@
 import { useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { usePanelOpen } from '../lib/panels.js';
+import { pastel } from '../lib/pastel.js';
 
 /**
  * One tool panel on the project page: an icon, a title, one line that says
  * where things stand, and a count of what waits. Tapping it opens every
  * suggestion and tool for that part of the paper in one place.
  */
-export default function Panel({ id, icon: Icon, title, status, count, tone = 'warn', done = false, defaultOpen = false, children }) {
+export default function Panel({ id, n, icon: Icon, title, status, count, tone = 'warn', done = false, defaultOpen = false, children }) {
   const [open, setOpen] = useState(defaultOpen);
   const ref = useRef(null);
   usePanelOpen(id, () => {
     setOpen(true);
     setTimeout(() => ref.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
   });
-  const badge = tone === 'bad'
-    ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'
-    : 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200';
   return (
-    <section ref={ref} id={`panel-${id}`} className="scroll-mt-24 overflow-hidden rounded-[18px] border border-line bg-card shadow-card">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-        className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-start">
-        <span className="mod-soft grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><Icon size={20} aria-hidden="true" /></span>
+    // A band as on the lecture pages of Easy Science of MCH: pastel header, icon in its circle, folds away.
+    <section ref={ref} id={`panel-${id}`} className="st-blk scroll-mt-24 shadow-card">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="st-bh" style={{ background: pastel(n != null ? n - 1 : id) }}>
+        <span className="st-n" aria-hidden="true">{Icon ? <Icon size={16} /> : n}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold leading-6">{title}</span>
-          {status && <span className="muted block text-[13px] leading-5 [overflow-wrap:anywhere]">{status}</span>}
+          <span className="st-bh-title">{title}</span>
+          {status && <span className="st-bh-sub">{status}</span>}
         </span>
-        {count > 0 && <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-bold ${badge}`}>{count}</span>}
-        {!count && done && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />}
-        <ChevronDown size={18} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        {count > 0 && <span className="st-count" data-tone={tone}>{count}</span>}
+        {!count && done && <span className="st-done" aria-hidden="true" />}
+        <ChevronDown size={18} className={`st-chev ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
-      {open && <div className="space-y-4 border-t border-line p-4">{children}</div>}
+      {open && <div className="st-bb space-y-4">{children}</div>}
     </section>
   );
 }

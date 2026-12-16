@@ -2,28 +2,28 @@
    --mod-solid fills an icon tile (white icon on it), --mod-soft is the tint behind,
    --mod-ink is text on the tint. Dark values follow <html data-theme>. */
 .mod-proposal   { --mod-solid: 183 121 31; --mod-soft: 251 240 220; --mod-ink: 122 78 15; }
-.mod-literature { --mod-solid: 11 94 107;  --mod-soft: 217 241 245; --mod-ink: 11 79 92; }
+.mod-literature { --mod-solid: 31 79 130;  --mod-soft: 221 235 247; --mod-ink: 23 59 97; }
 .mod-data       { --mod-solid: 168 69 107; --mod-soft: 249 225 234; --mod-ink: 130 48 79; }
 .mod-analysis   { --mod-solid: 47 107 79;  --mod-soft: 230 242 236; --mod-ink: 31 74 54; }
 .mod-writing    { --mod-solid: 164 80 47;  --mod-soft: 248 231 223; --mod-ink: 126 58 32; }
 .mod-publishing { --mod-solid: 107 63 140; --mod-soft: 239 230 245; --mod-ink: 82 48 107; }
-.mod-learning   { --mod-solid: 58 84 89;   --mod-soft: 234 243 245; --mod-ink: 43 68 73; }
+.mod-learning   { --mod-solid: 62 78 98;   --mod-soft: 236 241 246; --mod-ink: 46 61 81; }
 
 [data-theme="dark"] .mod-proposal   { --mod-solid: 183 121 31; --mod-soft: 58 50 32;  --mod-ink: 242 196 109; }
-[data-theme="dark"] .mod-literature { --mod-solid: 31 122 136; --mod-soft: 18 58 66;  --mod-ink: 154 215 232; }
+[data-theme="dark"] .mod-literature { --mod-solid: 44 100 158; --mod-soft: 23 48 74;  --mod-ink: 156 195 234; }
 [data-theme="dark"] .mod-data       { --mod-solid: 168 69 107; --mod-soft: 66 34 47;  --mod-ink: 240 182 204; }
 [data-theme="dark"] .mod-analysis   { --mod-solid: 47 107 79;  --mod-soft: 28 59 54;  --mod-ink: 168 235 216; }
 [data-theme="dark"] .mod-writing    { --mod-solid: 164 80 47;  --mod-soft: 67 42 34;  --mod-ink: 240 180 155; }
 [data-theme="dark"] .mod-publishing { --mod-solid: 107 63 140; --mod-soft: 53 42 69;  --mod-ink: 210 182 236; }
-[data-theme="dark"] .mod-learning   { --mod-solid: 77 111 118; --mod-soft: 23 50 56;  --mod-ink: 195 214 217; }
+[data-theme="dark"] .mod-learning   { --mod-solid: 80 102 130; --mod-soft: 24 39 57;  --mod-ink: 196 210 226; }
 @media (prefers-color-scheme: dark) {
   [data-theme="system"] .mod-proposal   { --mod-solid: 183 121 31; --mod-soft: 58 50 32;  --mod-ink: 242 196 109; }
-  [data-theme="system"] .mod-literature { --mod-solid: 31 122 136; --mod-soft: 18 58 66;  --mod-ink: 154 215 232; }
+  [data-theme="system"] .mod-literature { --mod-solid: 44 100 158; --mod-soft: 23 48 74;  --mod-ink: 156 195 234; }
   [data-theme="system"] .mod-data       { --mod-solid: 168 69 107; --mod-soft: 66 34 47;  --mod-ink: 240 182 204; }
   [data-theme="system"] .mod-analysis   { --mod-solid: 47 107 79;  --mod-soft: 28 59 54;  --mod-ink: 168 235 216; }
   [data-theme="system"] .mod-writing    { --mod-solid: 164 80 47;  --mod-soft: 67 42 34;  --mod-ink: 240 180 155; }
   [data-theme="system"] .mod-publishing { --mod-solid: 107 63 140; --mod-soft: 53 42 69;  --mod-ink: 210 182 236; }
-  [data-theme="system"] .mod-learning   { --mod-solid: 77 111 118; --mod-soft: 23 50 56;  --mod-ink: 195 214 217; }
+  [data-theme="system"] .mod-learning   { --mod-solid: 80 102 130; --mod-soft: 24 39 57;  --mod-ink: 196 210 226; }
 }
 
 .mod-solid { background-color: rgb(var(--mod-solid)); color: #fff; }

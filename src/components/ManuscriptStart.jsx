@@ -36,6 +36,7 @@ import WritingCheck from './WritingCheck.jsx';
 import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
 import { allIds } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
+import { originalityVerdict } from '../lib/originalityverdict.js';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -868,7 +869,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           <h2 className="px-1 pt-2 text-[17px] font-bold leading-6">{L('Improve it chapter by chapter', 'حسّنه فصلًا فصلًا')}</h2>
           <FullReview project={project} L={L} onShow={showDoc} clean ready={isReady} main={chapterMain} hide={(n) => HIDDEN.includes(n.kind)} />
           <Panel id="originality" icon={ScanSearch} title={L('Originality', 'الأصالة')}
-            status={origSaved ? L(`${origSaved.index}% overlap with open sources`, `تشابه ${origSaved.index}% مع المصادر المفتوحة`) : an.originality === 'running' ? L('Checking…', 'أفحص…') : L('Waiting its turn', 'ينتظر دوره')}
+            status={origSaved ? (origSaved.refs != null && origSaved.judged != null
+              ? L(originalityVerdict({ index: origSaved.index, coverage: { refs: origSaved.refs, full: origSaved.read } }).shortEn, originalityVerdict({ index: origSaved.index, coverage: { refs: origSaved.refs, full: origSaved.read } }).shortAr)
+              : L(`${origSaved.index}% overlap with open sources`, `تشابه ${origSaved.index}% مع المصادر المفتوحة`)) : an.originality === 'running' ? L('Checking…', 'أفحص…') : L('Waiting its turn', 'ينتظر دوره')}
             done={Boolean(origSaved)}>
             <ChapterTools id="originality" chapter={CHAPTERS.find((c) => c.id === 'originality')} {...chapterProps} />
           </Panel>

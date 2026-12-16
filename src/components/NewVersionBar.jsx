@@ -16,7 +16,7 @@ export default function NewVersionBar() {
       role="status"
       dir={ar ? 'rtl' : 'ltr'}
       className="fixed inset-x-3 z-[60] mx-auto flex max-w-md items-center gap-3 rounded-2xl px-4 py-3 shadow-lg"
-      style={{ bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))', background: 'var(--brand, #0B5E6B)', color: 'var(--on-brand, #fff)' }}
+      style={{ bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))', background: 'var(--brand, #1F4F82)', color: 'var(--on-brand, #fff)' }}
     >
       <RefreshCw size={18} aria-hidden="true" />
       <span className="flex-1 text-sm">
