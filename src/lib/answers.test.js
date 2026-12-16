@@ -91,3 +91,15 @@ test('reviews are named by what they are, not by a word in the abstract or a str
   assert.equal(studyKind({ title: 'Zinc for diarrhoea: a systematic review and meta-analysis', abstract: '', types: [] }), 'meta');
   assert.equal(studyKind({ title: 'Short-course amoxicillin in children', abstract: 'We conducted a meta-analysis of six trials.', types: [] }), 'meta');
 });
+
+test('a study drawn from a trial is not shown as the trial (live test, 2026-12-16)', () => {
+  const ecuador = {
+    title: 'Etiology of severe pneumonia in Ecuadorian children',
+    types: ['JournalArticle', 'ClinicalTrial'],
+    abstract: 'BACKGROUND: In Latin America, community-acquired pneumonia remains a major cause. METHODS: This observational study was part of a randomized, double blind, placebo-controlled clinical trial conducted among children aged 2-59 months with severe pneumonia in Quito, Ecuador.',
+  };
+  assert.notEqual(studyKind(ecuador), 'rct');
+  assert.equal(studyKind({ title: 'Zinc for severe pneumonia: a randomized controlled trial', abstract: 'This secondary analysis…' }), 'rct');
+  assert.equal(studyKind({ title: 'Amoxicillin dose in pneumonia', types: ['Randomized Controlled Trial'], abstract: 'Children were randomly assigned to two doses.' }), 'rct');
+  assert.equal(studyKind({ title: 'Predictors of failure', abstract: 'A secondary analysis of data from a randomized trial of amoxicillin.' }) !== 'rct', true);
+});

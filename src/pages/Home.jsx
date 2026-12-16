@@ -63,14 +63,18 @@ export default function Home() {
     const recognition = new Recognition();
     recognition.lang = arabic ? 'ar-EG' : 'en-GB';
     setListening(true);
+    // No microphone, no permission, or nothing heard: open the question page to type instead.
+    let heard = false;
+    const toTyping = () => { setListening(false); if (!heard) navigate('/clinical'); };
     recognition.onresult = (event) => {
+      heard = true;
       sessionStorage.setItem('era:clinical-question', event.results[0][0].transcript);
       setListening(false);
       navigate('/clinical');
     };
-    recognition.onerror = () => setListening(false);
-    recognition.onend = () => setListening(false);
-    recognition.start();
+    recognition.onerror = toTyping;
+    recognition.onend = toTyping;
+    try { recognition.start(); } catch { toTyping(); }
   };
 
   useEffect(() => {

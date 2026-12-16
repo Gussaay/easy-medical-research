@@ -50,16 +50,35 @@ const clean = (s) => String(s || '').replace(/\s+/g, '');
 
 class TooLong extends Error {}
 
-async function askGroq(prompt) {
+// One model gets this long before the next one is tried, and the whole request
+// stops trying new models after TOTAL_MS, so a stuck provider never keeps the
+// researcher waiting for minutes.
+const PER_MODEL_MS = 45000;
+const TOTAL_MS = 120000;
+const timeLeft = (start) => TOTAL_MS - (Date.now() - start);
+async function post(url, init, start) {
+  const left = Math.min(PER_MODEL_MS, timeLeft(start));
+  if (left < 5000) throw new Error('out of time');
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(left) });
+  } catch (e) {
+    throw new Error(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timed out' : String(e?.message || e));
+  }
+}
+
+async function askGroq(prompt, start = Date.now()) {
   const key = clean(GROQ_API_KEY.value());
   if (!key) throw new Error('No Groq key is set.');
   let last = null;
   for (const model of GROQ_MODELS) {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: 'user', content: prompt }] }),
-    });
+    let res;
+    try {
+      res = await post('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: 'user', content: prompt }] }),
+      }, start);
+    } catch (e) { last = new Error(`Groq ${model}: ${e.message}`); if (timeLeft(start) < 5000) break; continue; }
     if (res.status === 413) throw new TooLong('Too long for Groq.');
     if (!res.ok) { last = new Error(`Groq ${model}: ${res.status}`); continue; }
     const data = await res.json();
@@ -70,16 +89,19 @@ async function askGroq(prompt) {
   throw last || new Error('Groq did not answer.');
 }
 
-async function askGemini(prompt, secret = GEMINI_API_KEY) {
+async function askGemini(prompt, secret = GEMINI_API_KEY, start = Date.now()) {
   const key = clean(secret.value());
   if (!key) throw new Error('No Gemini key is set.');
   let last = null;
   for (const model of GEMINI_MODELS) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.4 } }),
-    });
+    let res;
+    try {
+      res = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.4 } }),
+      }, start);
+    } catch (e) { last = new Error(`Gemini ${model}: ${e.message}`); if (timeLeft(start) < 5000) break; continue; }
     if (!res.ok) { last = new Error(`Gemini ${model}: ${res.status}`); continue; }
     const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
@@ -168,9 +190,11 @@ export const aiShared = onCall(
     const counted = await take(uid, isStaff(profile.role), cfg);
     if (!counted.ok) throw new HttpsError('resource-exhausted', counted.reason, { quota: counted.quota });
     let last = null;
+    const start = Date.now();
     for (const provider of sharedOrder(prompt.length, cfg)) {
+      if (timeLeft(start) < 5000) break;
       try {
-        const out = provider === 'groq' ? await askGroq(prompt) : await askGemini(prompt);
+        const out = provider === 'groq' ? await askGroq(prompt, start) : await askGemini(prompt, GEMINI_API_KEY, start);
         return { ...out, provider, quota: counted.quota };
       } catch (e) {
         last = e;

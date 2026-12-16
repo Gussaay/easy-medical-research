@@ -25,6 +25,10 @@ const GROQ = 'https://api.groq.com/openai/v1';
 
 const settingsNow = () => getStore('settings', {});
 
+// One model on an own key gets this long before the next one is tried.
+const OWN_KEY_MS = 60000;
+const timed = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OWN_KEY_MS) : undefined);
+
 // The app AI was switched off by the owner, or is not deployed: skip it until reload.
 let sharedOff = false;
 
@@ -67,6 +71,7 @@ async function askGemini(prompt, key) {
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.4 },
           }),
+          signal: timed(),
         },
       );
       if (res.status === 400 || res.status === 403) {
@@ -96,6 +101,7 @@ async function askGroq(prompt, key, preferred) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
         body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: 'user', content: prompt }] }),
+        signal: timed(),
       });
       if (res.status === 401 || res.status === 403) {
         throw new KeyError('Groq rejected the key. Check it in Settings (it should start with "gsk_").');
@@ -158,7 +164,7 @@ function functionError(e, which) {
 async function askServer(which, prompt) {
   const { callFunction } = await import('./cloud.js');
   try {
-    const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', which === 'paid' ? { prompt, paid: true } : { prompt }, which === 'shared' ? 300000 : 540000);
+    const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', which === 'paid' ? { prompt, paid: true } : { prompt }, which === 'shared' ? 150000 : 540000);
     if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString() });
     return String(res?.text || '').trim();
   } catch (e) {

@@ -43,7 +43,10 @@ export function studyKind(paper = {}) {
   if (/practice guideline|(^|\s)guideline\b|consensus statement/.test(types)) return 'guideline';
   if (/meta-?\s?analys/.test(types)) return 'meta';
   if (/systematic review/.test(types)) return 'sr';
-  if (/randomi[sz]ed controlled trial|clinical trial/.test(types)) return 'rct';
+  // A study that only drew its children from a trial is not the trial (Dr Qusay's live test, 2026-12-16:
+  // "This observational study was part of a randomized … trial" showed as a randomised trial).
+  const fromATrial = !/randomi[sz]|\btrial\b/.test(title) && /\b(this|the present|our|the current) (observational|cross-sectional|cohort|case-control|prospective|retrospective) (study|analysis)\b|\b(secondary|post[- ]hoc|ancillary|nested) (analysis|analyses|study)\b|\b(was|were) (part of|nested (in|within)|conducted within|embedded in) (a|an|the) [^.]{0,80}(randomi[sz]ed|trial)\b|\bdata (from|of) (a|an|the) [^.]{0,60}(randomi[sz]ed|trial)\b/.test(text);
+  if (!fromATrial && /randomi[sz]ed controlled trial|clinical trial/.test(types)) return 'rct';
   // A guideline names itself in its title. A trial's abstract often says it followed
   // "WHO recommendations for…", which made trials show as guidelines (Dr Qusay's retest, 2026-12-16).
   if (/\b(clinical practice guideline|guidelines? (for|on)|recommendations? (for|from|on)|consensus statement)\b/.test(title)) return 'guideline';
@@ -52,7 +55,7 @@ export function studyKind(paper = {}) {
   if (did('(systematic review and )?meta-?analys[ie]s')) return 'meta';
   if (did('systematic (literature )?review') || /cochrane/.test(types)) return 'sr';
   if (/\breview\b/.test(types)) return 'review';
-  if (/\brandomi[sz]ed\b|\brandomly (assigned|allocated)\b/.test(text)) return 'rct';
+  if (!fromATrial && /\brandomi[sz]ed\b|\brandomly (assigned|allocated)\b/.test(text)) return 'rct';
   if (/\bcohort\b|\bprospective(ly)? (study|followed)|\blongitudinal\b/.test(text)) return 'cohort';
   if (/case-control|case control/.test(text)) return 'case-control';
   if (/cross-sectional|cross sectional|\bsurvey\b|prevalence study/.test(text)) return 'cross-sectional';

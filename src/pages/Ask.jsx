@@ -19,6 +19,9 @@ import LibraryAsk from '../components/LibraryAsk.jsx';
 // Papers come live from PubMed, Semantic Scholar and OpenAlex; the AI reads
 // only those. Without a key you still get the ranked papers and the pyramid.
 
+// Longest wait for the written summary before the page gives up on it (the papers stay).
+const ANSWER_MS = 150000;
+
 const VERDICT_UI = {
   yes: { en: 'Yes', ar: 'نعم', cls: 'bg-green-100 text-green-800', bar: 'bg-green-500' },
   possibly: { en: 'Possibly', ar: 'ربما', cls: 'bg-lime-100 text-lime-800', bar: 'bg-lime-400' },
@@ -119,7 +122,11 @@ export default function Ask() {
       if (!hasKey() || !readable.length) { setBusy(''); return; }
       setBusy('answer');
       const language = arabic || /[؀-ۿ]/.test(text) ? 'Arabic' : 'English';
-      const reply = clinical ? await clinicalEvidenceAnswer(text, readable, language) : await consensusAnswer(text, readable, language);
+      // The papers are already on screen; the written summary gets at most ANSWER_MS, so the page never spins for minutes.
+      const reply = await Promise.race([
+        clinical ? clinicalEvidenceAnswer(text, readable, language) : consensusAnswer(text, readable, language),
+        new Promise((_, no) => { setTimeout(() => no(new Error(L('The written summary took too long, so it was stopped. The papers below are complete; ask again in a minute for the summary.', 'الملخص المكتوب أخذ وقتًا طويلًا فتوقف. قائمة الأوراق تحت كاملة؛ اسأل مرة أخرى بعد دقيقة للملخص.'))), ANSWER_MS); }),
+      ]);
       const parsed = parseConsensus(reply, readable.length);
       setResult({ ...parsed, read: readable, yesNo: isYesNo(text) || Boolean(parsed.meter) });
     } catch (e) { setError(e.message); }
