@@ -7,6 +7,7 @@ import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
 import { isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
+import { citedFrom, citedText } from '../lib/metricSource.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import LibraryAsk from '../components/LibraryAsk.jsx';
@@ -301,7 +302,7 @@ export default function Ask() {
                       <span className={`rounded-full px-2 py-0.5 font-semibold ${info.level <= 1 ? 'bg-brand-100 text-brand-800' : info.level === 2 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>{L(info.en, info.ar)}</span>
                       {v && <span className={`rounded-full px-2 py-0.5 font-semibold ${v.cls}`}>{L(v.en, v.ar)}</span>}
                       {p.offTopic && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{p.offTopic === 'age' ? L('Another age group', 'فئة عمرية أخرى') : L('Another condition', 'حالة أخرى')}</span>}
-                      <span className="muted">{[p.year, p.n?.studies ? L(`${p.n.studies} studies`, `${p.n.studies} دراسة`) : null, p.n?.people ? `n = ${p.n.people.toLocaleString()}` : null, p.citations != null ? L(`cited ${p.citations}×`, `استُشهد ${p.citations}`) : null].filter(Boolean).join(' · ')}</span>
+                      <span className="muted">{[p.year, p.n?.studies ? L(`${p.n.studies} studies`, `${p.n.studies} دراسة`) : null, p.n?.people ? `n = ${p.n.people.toLocaleString()}` : null, p.citations != null ? L(citedText(p), `استُشهد ${p.citations}${citedFrom(p) ? ` (${citedFrom(p)})` : ''}`) : null].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="block text-[15px] font-semibold leading-snug" dir="auto">{p.title}</span>
                     {f?.finding && <span className="block text-[14px] leading-snug text-slate-700" dir="auto">{f.finding}</span>}

@@ -6,6 +6,7 @@ import { AlertTriangle, BookMarked, Check, ChevronLeft, ChevronRight, Info as In
 import { formatReference } from '../lib/citations.js';
 import { getStore, setStore, uid, useStore } from '../lib/store.js';
 import { SyncPill } from './SyncStatus.jsx';
+import { citedFrom, citedText } from '../lib/metricSource.js';
 import { summarizePaper } from '../lib/ai.js';
 import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../lib/sources.js';
 
@@ -170,7 +171,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
       <div className="flex items-start justify-between gap-2">
         <p className="eyebrow">
           {paper.journal || paper.source}{paper.year ? ` · ${paper.year}` : ''}
-          {paper.citations != null ? PL(` · cited ${paper.citations}×`, ` · استُشهد بها ${paper.citations} مرة`) : ''}
+          {paper.citations != null ? PL(` · ${citedText(paper)}`, ` · استُشهد بها ${paper.citations} مرة${citedFrom(paper) ? ` (${citedFrom(paper)})` : ''}`) : ''}
         </p>
         {paper.url && (
           <a href={paper.url} target="_blank" rel="noreferrer" aria-label={PL('Open source', 'افتح المصدر')} className="shrink-0 text-brand-600">
