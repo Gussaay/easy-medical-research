@@ -382,7 +382,8 @@ const T = {
 
 const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
 
-export const ANALYSIS_VERSION = 5;
+// 6: results text held against the paper's tables; one word count (review 1.0.55).
+export const ANALYSIS_VERSION = 6;
 
 const MISSING = { keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
 

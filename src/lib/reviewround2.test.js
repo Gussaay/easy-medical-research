@@ -135,3 +135,69 @@ test('a request that never answers is stopped by its time limit', async () => {
     await assert.rejects(timedFetch('https://example.invalid', 30), /timed out/);
   } finally { globalThis.fetch = real; clearTimeout(awake); }
 });
+
+test('results numbers are held against the row of the table they describe', async () => {
+  const { paperTables, resultsAgainstTables, methodChecks } = await import('./methodcheck.js');
+  const text = [
+    'Results',
+    'Table 1: Characteristics of the infants (n = 70)',
+    '| Variable | n (%) |',
+    '| Male | 38 (54.3) |',
+    '| Female | 32 (45.7) |',
+    '| Exclusive breastfeeding | 45 (64.3) |',
+    'Of the infants, 54.3% were male (Table 1). Exclusive breastfeeding was reported for 60.0% of infants.',
+    'A made-up figure of 12.5% has no row here.',
+  ].join('\n');
+  const tabs = paperTables(text);
+  assert.equal(tabs.length, 1);
+  assert.equal(tabs[0].name, 'Table 1');
+  assert.deepEqual(tabs[0].rows.map((r) => r.label), ['Male', 'Female', 'Exclusive breastfeeding']);
+  const cmp = resultsAgainstTables(text, tabs);
+  assert.equal(cmp.differ.length, 1);
+  assert.equal(cmp.differ[0].stated, 60);
+  assert.equal(cmp.differ[0].row, 'Exclusive breastfeeding');
+  const gaps = methodChecks(text, { sections: { results: text }, kind: 'draft' });
+  assert.match(gaps.find((g) => g.id === 'results-table').en, /gives 60%, but Table 1, row "Exclusive breastfeeding", gives 45, 64.3/);
+});
+
+test('the direction check quotes the paper and stays quiet when the paper already says it', async () => {
+  const { methodChecks } = await import('./methodcheck.js');
+  const disc = 'Stunting was associated with poor feeding practice in this group.';
+  const one = methodChecks(disc, { sections: { discussion: disc }, design: 'cross-sectional', kind: 'draft' }).find((g) => g.id === 'method-direction');
+  assert.match(one.en, /Stunting was associated with poor feeding practice/);
+  const said = `${disc} The cross-sectional design of this study cannot establish the direction of this association.`;
+  assert.equal(methodChecks(said, { sections: { discussion: said }, design: 'cross-sectional', kind: 'draft' }).some((g) => g.id === 'method-direction'), false);
+});
+
+test('tables vs text on a real thesis layout: finds the formula mismatch, no false alarm for column groups', async () => {
+  const { paperTables, resultsAgainstTables } = await import('./methodcheck.js');
+  const text = [
+    'Chapter (4) Result',
+    'At the beginning of the study, 97.1% of infants received adequate feeding (more than 180 ml/kg/day). However, by the end of the study, this percentage declined to 85.7%. See table (8) figure (7)',
+    'Table 6 : amount of feeding formula /kg/day',
+    '| Date | Infant Who Feed more than 180 ml/kg/day | Infant Who Feeding less than 180 ml kg |',
+    '| 15 January 2023 | 68 (97.1%) | 2 (2.9%) |',
+    '| 15 February 2024 | 60 (85.7%) | 10 (14.3%) |',
+    'All infants were exclusively fed on milk formula of different types, 26 (37.1%) of infants received standard milk formula while 44 (62.9%) received high calories formula. See table (9) figure (8)',
+    'Table 7 : type of Formula milk',
+    '| | Frequency | Percent |',
+    '| high calorie infant formula | 14 | 20 % |',
+    '| regular infant formula | 56 | 80 % |',
+    '| Total | 70 | 100 % |',
+    'Out of 70 infants, 45 (64.3%) were considered as having failure to thrive.',
+    'Table 9 : frequency of failure to thrive in study population',
+    '| | Frequency | Percent |',
+    '| failure to thrive | 45 | 64.3 % |',
+    '| no failure to thrive | 25 | 35.7 % |',
+    'Table 13 : association between mean feeding amount per /kg/day and FTT',
+    '| mean amount of milk/kg/day | no failure to thrive | failure to thrive | Total | P value |',
+    '| feeding less than 180 ml/kg/day | 5 (7.1%) | 1 (1.4%) | 6 (8.6%) | 0.011 |',
+    '| feeding more than 180 ml/kg/day | 20 (28.6%) | 44 (62.9%) | 64 (91.4%) | |',
+  ].join('\n');
+  const tabs = paperTables(text);
+  assert.equal(tabs.length, 4);
+  const r = resultsAgainstTables(text, tabs);
+  assert.equal(r.differ.length, 1);
+  assert.equal(r.differ[0].stated, 37.1);
+  assert.match(r.differ[0].row, /high calorie/);
+});

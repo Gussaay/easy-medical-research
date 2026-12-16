@@ -28,6 +28,87 @@ export function percentMismatches(text) {
   return out;
 }
 
+// ---------- the results text against the paper's own tables (review 1.0.55) ----------
+const TABLE_ROW = /^\|.*\|$/;
+const cellsOf = (line) => line.trim().slice(1, -1).split('|').map((c) => c.trim());
+const LABEL_STOP = new Set('the and of in on for with to a an by or was were is are from this that total number mean median yes no other none all not variable variables characteristic characteristics frequency percentage percent value values table'.split(' '));
+const labelWords = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !LABEL_STOP.has(w) && !/^\d+$/.test(w));
+const valuesIn = (s) => (String(s || '').match(/\d+(?:\.\d+)?/g) || []).map(Number);
+const same = (stated, inTable) => Math.abs(stated - inTable) <= 0.15 || (Number.isInteger(stated) && Math.round(inTable) === stated && Math.abs(stated - inTable) < 0.5);
+
+/**
+ * The tables in the text (rows written "| a | b |"), with their captions:
+ * [{ name: 'Table 2' | '', rows: [{ label, values: [numbers] }] }]. The first
+ * row of each table is its heading and is not checked.
+ */
+export function paperTables(text) {
+  const lines = String(text || '').split('\n');
+  const tables = [];
+  let cur = null;
+  let caption = '';
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (TABLE_ROW.test(line) && line.length > 2) {
+      if (!cur) { cur = { name: caption, rows: [], head: true }; tables.push(cur); }
+      const cells = cellsOf(line);
+      if (cur.head) { cur.head = false; continue; }
+      if (/^[-:\s|]+$/.test(cells.join(''))) continue;
+      const values = valuesIn(cells.slice(1).join(' '));
+      if (cells[0] && values.length) cur.rows.push({ label: cells[0], values });
+      continue;
+    }
+    cur = null;
+    if (line) { const m = line.match(/^(table\s+\d+)/i); caption = m ? m[1].replace(/^t/, 'T') : ''; }
+  }
+  return tables.filter((t) => t.rows.length);
+}
+
+/**
+ * Each percentage the results text gives for a row of a table, held against
+ * that row: [{ sentence, stated, table, row, values }] where they differ.
+ * Only a figure whose sentence names the row (and its table, when it says
+ * "Table N") is checked, so a figure the tables do not hold is never called wrong.
+ */
+export function resultsAgainstTables(results, tables) {
+  if (!tables.length) return { checked: 0, differ: [] };
+  // One line is one paragraph: end each with a stop, and leave out table rows and
+  // captions, so "See table (8)" and the next caption never run into the next sentence.
+  const prose = String(results || '').split('\n').map((l) => l.trim())
+    .filter((l) => l && !TABLE_ROW.test(l) && !/^(table|figure|fig\.)\s*\d+/i.test(l))
+    .map((l) => (/[.!?:]$/.test(l) ? l : `${l}.`)).join(' ');
+  const all = tables.flatMap((t) => t.rows.map((r) => ({ ...r, table: t.name })));
+  const anyTable = all.flatMap((r) => r.values);
+  const differ = [];
+  let checked = 0;
+  for (const sentence of sentences(prose)) {
+    const stated = [...sentence.matchAll(/(\d{1,3}(?:\.\d+)?)\s?%/g)].filter((m) => !/95\s?%$/.test(sentence.slice(0, m.index + m[0].length)) || !/ci|confidence/i.test(sentence.slice(m.index, m.index + 40))).map((m) => Number(m[1]));
+    if (!stated.length) continue;
+    const named = sentence.match(/\bTable\s+(\d+)/i);
+    const pool = named ? all.filter((r) => r.table.toLowerCase() === `table ${named[1]}`) : all;
+    const words = new Set(labelWords(sentence));
+    let best = 0;
+    let rows = [];
+    for (const r of pool) {
+      const lw = labelWords(r.label);
+      const score = lw.filter((w) => words.has(w)).length;
+      if (!lw.length || !score) continue;
+      if (score > best) { best = score; rows = [r]; } else if (score === best) rows.push(r);
+    }
+    if (!rows.length) continue;
+    for (const v of stated) {
+      if (v === 100 || v === 0) continue;
+      checked += 1;
+      if (rows.some((r) => r.values.some((x) => same(v, x)))) continue;
+      // Held in another row the sentence may also mean: not called wrong. A table
+      // can put the groups in its columns and the dates in its rows (his Table 6),
+      // so a figure held anywhere in the tables it may mean is never called wrong.
+      if (rows.length > 1 || pool.some((r) => r.values.some((x) => same(v, x))) || (!named && anyTable.some((x) => same(v, x)))) continue;
+      differ.push({ sentence: sentence.trim(), stated: v, table: rows[0].table, row: rows[0].label, values: rows[0].values });
+    }
+  }
+  return { checked, differ };
+}
+
 const PEOPLE = '(?:children|child|participants|patients|respondents|mothers|caregivers|infants|neonates|newborns|students|subjects|cases|households|women|orphans)';
 
 /** Every place the text states how many took part, with the number. */
@@ -146,8 +227,28 @@ export function methodChecks(text, { sections = {}, design = null, kind = 'draft
   if (design === 'cross-sectional' && tail) {
     const s = sentences(tail).find((x) => CAUSAL.test(x) && /associat|factor|related|significant/i.test(x));
     const assoc = sentences(tail).find((x) => /significant(ly)? associat|associated with|association between/i.test(x));
-    if (!s && assoc) add('method-direction', 'low', 'This is a cross-sectional study, so it cannot tell which came first. Where an association looks backwards, for example more of a treatment going with more of the problem, the treatment may have been given because of the problem (confounding by indication). Say that the direction is unknown.', 'هذه دراسة مقطعية، فلا يمكنها تحديد أيهما سبق الآخر. حيث يبدو الارتباط معكوسًا، مثل أن يرتبط علاج أكثر بمشكلة أكثر، ربما أُعطي العلاج بسبب المشكلة نفسها (الإرباك بالإشارة). وضّح أن الاتجاه غير معروف.', 'appraise');
+    // Quote the paper's own sentence, and stay quiet when the paper already says the direction is unknown
+    // (review 1.0.55: the same fixed sentence came up for every cross-sectional paper).
+    const said = /\b(direction|temporal(ity)?|reverse causation|causal (relationship|inference|association)s? cannot|cannot (establish|determine|infer|show) (a )?(caus|the direction|temporal)|cross-sectional (nature|design) (of|does|cannot|limits|precludes))/i.test(clean);
+    if (!s && assoc && !said) {
+      const q = assoc.length > 160 ? `${assoc.slice(0, 157)}…` : assoc;
+      add('method-direction', 'low', `This is a cross-sectional study, so it cannot tell which came first. This sentence reports an association: "${q}". Say that the direction is unknown, and whether one may have caused the other the other way round.`, `هذه دراسة مقطعية، فلا يمكنها تحديد أيهما سبق الآخر. هذه الجملة تذكر ارتباطًا: "${q}". وضّح أن الاتجاه غير معروف، وهل يمكن أن يكون السبب في الاتجاه المعاكس.`, 'appraise');
+    }
     if (s) { const i = s.search(CAUSAL); const q = (i > 80 ? '…' : '') + s.slice(Math.max(0, i - 80), i + 80).trim() + (i + 80 < s.length ? '…' : ''); add('method-causal', 'medium', `A cross-sectional study cannot show cause or direction, but this sentence reads as cause: "${q}". Write "was associated with" instead.`, `الدراسة المقطعية لا تثبت السبب ولا الاتجاه، وهذه الجملة تقرأ كأنها سبب: "${q}". اكتب "ارتبط بـ" بدلًا من ذلك.`, 'appraise'); }
+  }
+
+  // 8a. The results text against the paper's own tables (review 1.0.55).
+  if (kind === 'draft' && results) {
+    const tabs = paperTables(clean);
+    const cmp = resultsAgainstTables(results, tabs);
+    if (cmp.differ.length) {
+      const d = cmp.differ[0];
+      const where = d.table || 'the table';
+      const whereAr = d.table ? d.table.replace(/Table/i, 'الجدول') : 'الجدول';
+      const quote = d.sentence.length > 160 ? `${d.sentence.slice(0, 157)}…` : d.sentence;
+      add('results-table', 'high', `${cmp.differ.length === 1 ? 'A figure in the results text does' : `${cmp.differ.length} figures in the results text do`} not match the table row ${cmp.differ.length === 1 ? 'it describes' : 'they describe'}. For example, "${quote}" gives ${d.stated}%, but ${where}, row "${d.row}", gives ${d.values.join(', ')}. Check which is right.`,
+        `${cmp.differ.length === 1 ? 'رقم في نص النتائج لا يطابق' : `${cmp.differ.length} أرقام في نص النتائج لا تطابق`} صف الجدول الذي ${cmp.differ.length === 1 ? 'يصفه' : 'تصفه'}. مثلًا: "${quote}" يذكر ${d.stated}٪، لكن ${whereAr}، صف "${d.row}"، يذكر ${d.values.join('، ')}. تحقق أيهما الصحيح.`, 'analysis');
+    }
   }
 
   // 8. Contradictions inside the text.
