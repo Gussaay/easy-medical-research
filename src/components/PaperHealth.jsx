@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Download, Loader2, Share2 } from 'lucide-react';
 import { CopyButton, ErrorNote } from './ui.jsx';
 import { useEntry } from '../lib/manudoc.js';
-import { getStore } from '../lib/store.js';
+import { ENGLISH_ONLY, getStore } from '../lib/store.js';
 import { paperHealth, paperHealthText } from '../lib/paperHealth.js';
 import { drawPaperHealth, paperHealthPdf, paperHealthPng } from '../lib/paperHealthPdf.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -53,14 +53,14 @@ export default function PaperHealth({ project, text, L, arabic }) {
             `لم يُفحص بعد: ${unchecked.map((p) => p.ar).join('، ')}. أجرِ ${unchecked.length === 1 ? 'هذا الفحص' : 'هذه الفحوص'} في صفحة الورقة لتقرير أكمل؛ الأجزاء غير المفحوصة لا تدخل في النتيجة.`)}
         </p>
       )}
-      <div className="flex gap-2" role="radiogroup" aria-label={L('Report language', 'لغة التقرير')}>
+      {!ENGLISH_ONLY && <div className="flex gap-2" role="radiogroup" aria-label={L('Report language', 'لغة التقرير')}>
         {[['en', 'English'], ['ar', 'العربية']].map(([id, label]) => (
           <button key={id} type="button" role="radio" aria-checked={lang === id} onClick={() => setLang(id)}
             className={`min-h-[40px] flex-1 rounded-full px-3 text-[14px] font-semibold ${lang === id ? 'mod-solid' : 'btn-soft'}`}>
             {label}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" disabled={Boolean(busy)} onClick={() => run('share')} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-3 text-[15px] font-semibold">
           {busy === 'share' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Share2 size={18} aria-hidden="true" />} {L('Share as image', 'شارك كصورة')}

@@ -8,6 +8,7 @@ import {
   ShieldCheck, Sigma, Sparkles, Stethoscope, Timer, Users, Wand2, EyeOff, Scale, Palette, Shapes, Workflow,
   Languages, UserCheck, BadgeCheck,
 } from 'lucide-react';
+import { ENGLISH_ONLY } from './store.js';
 
 export const MODULES = [
   {
@@ -68,7 +69,7 @@ export const MODULES = [
     components: [
       { to: '/studio?tab=voice', icon: Wand2, title: 'Human voice', ar: 'الصياغة الطبيعية', tag: 'Natural academic English', tagAr: 'إنجليزية أكاديمية طبيعية' },
       { to: '/studio?tab=analysis', icon: Layers, title: 'Critical appraisal', ar: 'التقييم النقدي', tag: 'Appraise a paper, frame the PICO', tagAr: 'تقييم الورقة وصياغة PICO' },
-      { to: '/arabic-writing', icon: Languages, title: 'Arabic writing assistant', ar: 'مساعد الكتابة بالعربية', tag: 'Think in Arabic, write in academic English', tagAr: 'فكّر بالعربية واكتب بإنجليزية أكاديمية' },
+      ...(ENGLISH_ONLY ? [] : [{ to: '/arabic-writing', icon: Languages, title: 'Arabic writing assistant', ar: 'مساعد الكتابة بالعربية', tag: 'Think in Arabic, write in academic English', tagAr: 'فكّر بالعربية واكتب بإنجليزية أكاديمية' }]),
       { to: '/citation', icon: Quote, title: 'Citation studio', ar: 'الاستشهاد والمراجع', tag: 'DOI or PMID to any style', tagAr: 'من DOI أو PMID إلى أي نمط' },
       { to: '/verify', icon: ShieldCheck, title: 'Verify references', ar: 'التحقق من المراجع', tag: 'Every reference checked against the index', tagAr: 'فحص كل مرجع في قواعد البيانات' },
       { to: '/studio?tab=originality', icon: EyeOff, title: 'Originality check', ar: 'فحص الأصالة', tag: 'Check yourself before you submit', tagAr: 'افحص نصك قبل الإرسال' },

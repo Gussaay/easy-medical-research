@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { Languages, Loader2, Lock, Mail, User } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { ErrorNote } from '../components/ui.jsx';
-import { useStore } from '../lib/store.js';
+import { ENGLISH_ONLY, useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { resetPassword, signIn, signInWithGoogle, signUp, startCloud } from '../lib/cloud.js';
 
@@ -61,9 +61,9 @@ export default function SignIn() {
   return (
     <main className="pt-safe pb-safe mx-auto flex min-h-screen max-w-md flex-col px-5">
       <div className="flex justify-end pt-3">
-        <button type="button" className="chip !min-h-[36px] text-[13px]" onClick={() => setSettings({ ...settings, lang: arabic ? 'en' : 'ar' })}>
+        {!ENGLISH_ONLY && <button type="button" className="chip !min-h-[36px] text-[13px]" onClick={() => setSettings({ ...settings, lang: arabic ? 'en' : 'ar' })}>
           <Languages size={15} aria-hidden="true" /> {arabic ? 'English' : 'العربية'}
-        </button>
+        </button>}
       </div>
 
       <div className="flex flex-col items-center pb-6 pt-6 text-center">

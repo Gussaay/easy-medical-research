@@ -14,11 +14,17 @@ export function onStoreChange(fn) {
   return () => watchers.delete(fn);
 }
 
+// English only for now (owner, 2026-12-16: "English only at first, without any Arabic").
+// Every screen and every AI answer is in English, and the language choices are hidden.
+// Set to false to bring Arabic back; the Arabic text is still in the code.
+export const ENGLISH_ONLY = true;
+const english = (key, value) => (ENGLISH_ONLY && key === 'settings' && value && typeof value === 'object' && value.lang !== 'en' ? { ...value, lang: 'en' } : value);
+
 function read(key, fallback) {
   if (cache.has(key)) return cache.get(key);
   try {
     const raw = localStorage.getItem(`era:${key}`);
-    const value = raw == null ? fallback : JSON.parse(raw);
+    const value = english(key, raw == null ? fallback : JSON.parse(raw));
     cache.set(key, value);
     return value;
   } catch {
@@ -67,7 +73,8 @@ export async function preloadStore() {
   } catch { /* the small store's copy, if any, is used */ }
 }
 
-export function setStore(key, value, meta = {}) {
+export function setStore(key, given, meta = {}) {
+  const value = english(key, given);
   cache.set(key, value);
   try {
     localStorage.setItem(`era:${key}`, JSON.stringify(value));

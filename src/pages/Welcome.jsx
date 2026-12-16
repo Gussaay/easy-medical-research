@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ClipboardPaste, FileUp, Lightbulb, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { ErrorNote } from '../components/ui.jsx';
-import { getStore, setStore, useStore } from '../lib/store.js';
+import { ENGLISH_ONLY, getStore, setStore, useStore } from '../lib/store.js';
 import { EMPTY_GUIDE, createProject, deleteProject, updateProject } from '../lib/projects.js';
 import { readManuscript, suggestedStart } from '../lib/manuscript.js';
 import { pathwayById, routeFor } from '../lib/pathways.js';
@@ -100,9 +100,9 @@ export default function Welcome() {
             <Logo size={36} variant="light" title={L('Easy Research Assistant', 'مساعد البحث السهل')} />
             <span className="text-[16px] font-semibold">{L('Easy Research Assistant', 'مساعد البحث السهل')}</span>
           </span>
-          <button type="button" onClick={() => setLang(arabic ? 'en' : 'ar')} className="min-h-[40px] rounded-full bg-white/10 px-3.5 text-[14px] font-semibold ring-1 ring-white/25">
+          {!ENGLISH_ONLY && <button type="button" onClick={() => setLang(arabic ? 'en' : 'ar')} className="min-h-[40px] rounded-full bg-white/10 px-3.5 text-[14px] font-semibold ring-1 ring-white/25">
             {arabic ? 'English' : 'العربية'}
-          </button>
+          </button>}
         </div>
       </header>
       <span className="er-band" aria-hidden="true" />

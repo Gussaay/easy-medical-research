@@ -4,6 +4,7 @@
 // all five; enhancing starts at writing the research; publishing starts at the paper.
 // Every string has an English and an Arabic form; a screen shows one of them.
 import { FlaskConical, PenLine, Send } from 'lucide-react';
+import { ENGLISH_ONLY } from './store.js';
 
 const tool = (to, en, ar) => ({ to, en, ar });
 
@@ -14,7 +15,7 @@ const WRITE = {
   sayAr: 'اكتب الرسالة أو تقرير البحث. اجعل اللغة طبيعية، واستشهد أثناء الكتابة، وتأكد أن كل مرجع حقيقي.',
   tips: ['Write methods and results first, introduction last.', 'Run the reference check before anyone reads the draft.'],
   tipsAr: ['اكتب المنهجية والنتائج أولًا، والمقدمة أخيرًا.', 'افحص المراجع قبل أن يقرأ أحد المسودة.'],
-  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية'), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
+  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), ...(ENGLISH_ONLY ? [] : [tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية')]), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
 };
 
 const PAPER = {
@@ -23,7 +24,7 @@ const PAPER = {
   sayAr: 'الآن حوّل البحث إلى ورقة لمجلة: أقصر، برسالة رئيسية واحدة، وبالشكل الذي تطلبه المجلة.',
   tips: ['Keep to the word limit; most papers are 3000 to 4000 words.', 'Follow the reporting guideline for your design, such as STROBE or CONSORT.', 'One clear figure often says more than two tables.'],
   tipsAr: ['التزم بحد الكلمات؛ معظم الأوراق من 3000 إلى 4000 كلمة.', 'اتبع دليل الإبلاغ الخاص بنوع دراستك، مثل STROBE أو CONSORT.', 'شكل واحد واضح يقول أحيانًا أكثر من جدولين.'],
-  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع')],
+  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), ...(ENGLISH_ONLY ? [] : [tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية')]), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع')],
 };
 
 const MANUSCRIPT = {

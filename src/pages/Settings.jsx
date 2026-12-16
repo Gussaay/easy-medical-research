@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpenCheck, Check, CloudUpload, Download, FolderPlus, KeyRound, Languages, LogOut, RefreshCw, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Info, Page } from '../components/ui.jsx';
-import { getStore, setStore, useStore } from '../lib/store.js';
+import { ENGLISH_ONLY, getStore, setStore, useStore } from '../lib/store.js';
 import { STYLES } from '../lib/citations.js';
 import { aiState, ask, hasKey, pickGroqModel, refreshAiQuota } from '../lib/ai.js';
 import { PROVIDER_NAMES, moveProvider, parseOrder, serializeOrder, unavailable } from '../lib/aiorder.js';
@@ -43,7 +43,7 @@ export default function Settings() {
   return (
     <Page title={L('Settings', 'الإعدادات')}>
       <AccountCard L={L} />
-      <section className="card space-y-3">
+      {!ENGLISH_ONLY && <section className="card space-y-3">
         <h2 className="flex items-center gap-2 text-[17px] font-semibold">
           <Languages size={20} className="text-brand-700" aria-hidden="true" /> {L('Language', 'اللغة')}
         </h2>
@@ -51,7 +51,7 @@ export default function Settings() {
           <Choice on={!arabic} onClick={() => set({ lang: 'en' })}>English</Choice>
           <Choice on={arabic} onClick={() => set({ lang: 'ar' })}>العربية</Choice>
         </div>
-      </section>
+      </section>}
 
       <section className="card space-y-3">
         <h2 className="flex items-center gap-2 text-[17px] font-semibold">

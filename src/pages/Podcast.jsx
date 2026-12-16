@@ -7,7 +7,7 @@ import { EDGE_VOICES, generateEdgePodcast } from '../lib/edgeTts.js';
 import { KOKORO_VOICES, generateKokoroPodcast } from '../lib/kokoroTts.js';
 import { generateVoxcpmPodcast } from '../lib/voxcpmTts.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
-import { useStore, uid } from '../lib/store.js';
+import { ENGLISH_ONLY, useStore, uid } from '../lib/store.js';
 
 // Open Notebook's podcast, grounded in your own library: pick papers
 // (or paste text), two hosts discuss only what the sources say,
@@ -166,7 +166,7 @@ export default function Podcast() {
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="eyebrow">Language</span>
-          {['English', 'Arabic'].map((l) => (
+          {(ENGLISH_ONLY ? ['English'] : ['English', 'Arabic']).map((l) => (
             <button
               key={l}
               className={`chip ${language === l ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
