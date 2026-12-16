@@ -97,6 +97,14 @@ async function onUser(user) {
     status({ state: 'signed-out', rulesOpen: null, lastSync: null, busy: 0 });
     return;
   }
+  // The projects, papers and library kept on this device belong to one account.
+  // When another account signs in here, they are cleared before anything is
+  // shown or saved, so nobody sees or takes over another person's work
+  // (owner, 2026-12-16). A device with no recorded owner (from before this
+  // check) keeps its data for the first account that signs in.
+  const owner = getStore('dataOwner', null);
+  if (owner && owner !== user.uid) clearDeviceData();
+  if (owner !== user.uid) setStore('dataOwner', user.uid);
   const basic = { uid: user.uid, email: user.email || '', name: user.displayName || (user.email || '').split('@')[0] };
   setStore('account', { ...(getStore('account', null) || {}), ...basic });
   status({ state: 'signed-in', error: '', note: '' });
@@ -592,12 +600,25 @@ export async function signInWithGoogle() {
   try { await A.signInWithPopup(auth, new A.GoogleAuthProvider(), A.browserPopupRedirectResolver); } catch (e) { throw new Error(cloudMessage(e)); }
 }
 
-/** Sign out. The AI keys leave this device too, so a shared phone keeps nothing of yours. */
+/** Clear this device's copy of one account's projects, papers and library (the account copy stays). */
+function clearDeviceData() {
+  for (const key of allKeys()) clearStore(key);
+  clearStore('syncAt');
+  clearStore('syncState');
+}
+
+/** Sign out. The AI keys, projects and library leave this device too, so a shared phone keeps nothing of yours. */
 export async function signOutHere({ keepKeys = false } = {}) {
   const { A, auth } = await fb();
+  // Send what is waiting first. Only when everything has reached the account is
+  // this device's copy cleared; otherwise it stays, and only this account gets it back.
+  try { await Promise.race([sendWaiting(), new Promise((r) => setTimeout(r, 8000))]); } catch { /* kept below */ }
+  const all = getStore('syncState', {}) || {};
+  const saved = !Object.keys(all).some((k) => all[k]?.dirty);
   ready = false;
   stopWatching();
   await A.signOut(auth);
+  if (saved) { clearDeviceData(); clearStore('dataOwner'); }
   if (!keepKeys) {
     const settings = { ...getStore('settings', {}) };
     for (const k of KEY_FIELDS) delete settings[k];
