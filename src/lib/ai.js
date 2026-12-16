@@ -18,6 +18,7 @@ import { permissionsFor } from './permissions.js';
 import { isManagerAccount, readsWhole, usableOrder } from './aiorder.js';
 import { appraisalPrompt } from './appraisal.js';
 import { SEARCH_ONLY } from './librarysearch.js';
+import { instructionsNote } from './reviewBuilder.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 // Groq changes its line-up often, so the saved choice comes first and the
@@ -334,12 +335,17 @@ export const askLibrary = (papers, question) => ask(
   `Answer the question using ONLY the papers below — your sources. Cite every claim with (First author, Year) so the reader can verify it. If the papers do not answer the question, say exactly that and name what is missing. Never use outside knowledge and never invent findings.\n\nQuestion: ${question}\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
 );
 
-export const reviewOutline = (papers, topic) => ask(
-  `Build an outline for a literature review on "${topic}" from the papers below — and ONLY these papers. First, under **Questions this review must answer**, list 5-7 sharp questions from different expert perspectives (clinician, methodologist, policymaker, parent/patient, sceptic). Then organise the outline by theme, not by author, so each section answers one or more of those questions. For each section: a heading, the 2-4 points it must make, and which papers support each point as (First author, Year). End with: the research gap these papers leave, and the 3 strongest papers to anchor the review. Do not invent references or findings.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+export const reviewOutline = (papers, topic, projectId) => ask(
+  `Build an outline for a literature review on "${topic}" from the papers below — and ONLY these papers. First, under **Questions this review must answer**, list 5-7 sharp questions from different expert perspectives (clinician, methodologist, policymaker, parent/patient, sceptic). Then organise the outline by theme, not by author, so each section answers one or more of those questions. For each section: a heading, the 2-4 points it must make, and which papers support each point as (First author, Year). End with: the research gap these papers leave, and the 3 strongest papers to anchor the review. Do not invent references or findings.${instructionsNote(projectId)}\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
 );
 
-export const literatureReview = (papers, topic, styleName) => ask(
-  `Draft a literature-review section on "${topic}" from the papers below — and ONLY these papers. Cite every claim in ${styleName} in-text style using the real authors and years given. Do not invent references, findings, or numbers; if the papers do not cover something, say so.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}\n\nStructure: opening paragraph framing the topic; thematic paragraphs synthesising (not one paragraph per paper); a paragraph on disagreements and gaps; closing paragraph on what remains unknown. Academic tone, 600-900 words. End with "References used:" listing the papers you cited, author–year only.`,
+export const literatureReview = (papers, topic, styleName, projectId) => ask(
+  `Draft a literature-review section on "${topic}" from the papers below — and ONLY these papers. Cite every claim in ${styleName} in-text style using the real authors and years given. Do not invent references, findings, or numbers; if the papers do not cover something, say so.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}\n\nStructure: opening paragraph framing the topic; thematic paragraphs synthesising (not one paragraph per paper); a paragraph on disagreements and gaps; closing paragraph on what remains unknown. Academic tone, 600-900 words. End with "References used:" listing the papers you cited, author–year only.${instructionsNote(projectId)}`,
+);
+
+/** One section of an outline-first review, drafted only from the papers chosen for it. */
+export const reviewSection = ({ topic, type, heading, purpose, papers, styleName, projectId }) => ask(
+  `You are drafting ONE section of a ${type.en.toLowerCase()} literature review on "${topic}". ${type.how}\n\nSection: "${heading}". Its job: ${purpose}\n\nUse ONLY the papers below. Cite every claim in ${styleName} in-text style with the real first author and year given, for example (Ahmed et al., 2021). Never invent a reference, finding or number; if these papers do not cover something the section needs, write [GAP: what is missing] instead. Synthesise across papers rather than one paragraph per paper. 200-400 words, academic tone. Return only the section text, no heading.${instructionsNote(projectId)}\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
 );
 
 export const humanize = (text, tone) => ask(
@@ -387,7 +393,7 @@ export const podcastScriptFromText = (text, { language = 'English', minutes = 5,
 
 /** Draft one proposal section, grounded in the researcher's papers. */
 export const proposalSection = ({ sectionName, hint, words, proposalTitle, pico, existing, papers, language = 'English' }) => ask(
-  `Draft the "${sectionName}" section of a research proposal titled "${proposalTitle}". Purpose of this section: ${hint}. Target about ${words} words. Language: ${language}.\n\n${pico?.population ? `PICO — Population: ${pico.population}; Intervention/Exposure: ${pico.intervention || '—'}; Comparator: ${pico.comparator || '—'}; Outcome: ${pico.outcome || '—'}.\n` : ''}${existing ? `The researcher's own notes for this section (keep every fact in them, build around them):\n${existing}\n` : ''}${papers?.length ? `Ground every factual claim in these papers and cite (First author, Year); invent no numbers, no references:\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}` : 'No papers supplied: write with [cite] placeholders where evidence is needed rather than inventing references or statistics.'}\n\nWrite only the section text, ready to paste. Where a decision belongs to the researcher (site, dates, exact tool), write [DECIDE: ...] inline.`,
+  `Draft the "${sectionName}" section of a research proposal titled "${proposalTitle}". Purpose of this section: ${hint}. Target about ${words} words. Language: ${language}.\n\n${pico?.population ? `PICO — Population: ${pico.population}; Intervention/Exposure: ${pico.intervention || '—'}; Comparator: ${pico.comparator || '—'}; Outcome: ${pico.outcome || '—'}.\n` : ''}${existing ? `The researcher's own notes for this section (keep every fact in them, build around them):\n${existing}\n` : ''}${papers?.length ? `Ground every factual claim in these papers and cite (First author, Year); invent no numbers, no references:\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}` : 'No papers supplied: write with [cite] placeholders where evidence is needed rather than inventing references or statistics.'}\n\nWrite only the section text, ready to paste. Where a decision belongs to the researcher (site, dates, exact tool), write [DECIDE: ...] inline.${instructionsNote()}`,
 );
 
 /** ResearchPal's refiner + FINER, in one pass. */

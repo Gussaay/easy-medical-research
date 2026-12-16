@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpenCheck, FileDown, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
+import { BookOpenCheck, ClipboardList, FileDown, LayoutList, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { askLibrary, contradictions, evidenceTable, literatureReview, reviewOutline, verifyAgainstSources, hasKey } from '../lib/ai.js';
@@ -19,7 +19,8 @@ import { useArabic } from '../lib/lang.js';
 import { cleanTags, duplicateGroups, issueText, mergeDuplicates, needsReview, recordIssues } from '../lib/recordQuality.js';
 import { countPapers } from '../lib/plural.js';
 import { flagsFor, listSummary, summaryLine } from '../lib/refFlags.js';
-import { deleteProject } from '../lib/projects.js';
+import { deleteProject, updateProject } from '../lib/projects.js';
+import SectionBuilder from '../components/SectionBuilder.jsx';
 
 // Records to look at: details that look broken, or not yet matched to their source record.
 const flagged = (p) => needsReview(p) || citeCheck(p).flags.length > 0;
@@ -125,6 +126,7 @@ export default function Library() {
     return next;
   });
 
+  const folderProjectId = activeProject !== 'all' && activeProject !== 'none' ? activeProject : null;
   const runAi = async (kind) => {
     setBusy(kind); setError(''); setOutput('');
     try {
@@ -133,7 +135,7 @@ export default function Library() {
         setOutput(await evidenceTable(usable));
       } else if (kind === 'outline') {
         setOutputTitle('Literature review outline');
-        setOutput(await reviewOutline(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic'));
+        setOutput(await reviewOutline(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic', folderProjectId));
       } else if (kind === 'ask') {
         setOutputTitle('Answer from your sources (verified)');
         const sources = (chosen.length ? chosen : visible).filter((p) => citeCheck(p).ok);
@@ -144,7 +146,7 @@ export default function Library() {
         setOutput(await contradictions(usable));
       } else {
         setOutputTitle('Literature review draft (verified)');
-        const draft = await literatureReview(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic', styleName);
+        const draft = await literatureReview(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic', styleName, folderProjectId);
         setOutput(await verifyAgainstSources(draft, usable));
       }
     } catch (e) {
@@ -178,6 +180,7 @@ export default function Library() {
     { id: 'review', icon: Sparkles, title: 'Draft literature review', min: 2 },
     { id: 'table', icon: Table2, title: 'Synthesis matrix', min: 2 },
     { id: 'outline', icon: ListTree, title: 'Review outline', min: 2 },
+    { id: 'builder', icon: LayoutList, title: 'Build a review section by section', min: 2 },
     { id: 'clash', icon: Swords, title: 'Find contradictions', min: 2 },
   ];
 
@@ -334,7 +337,7 @@ export default function Library() {
         <input className="input" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Review topic (optional)" />
         <div className="overflow-hidden rounded-[18px] border border-line bg-card">
           {ACTIONS.map(({ id, icon: Icon, title, min }, i) => (
-            <button key={id} type="button" disabled={usable.length < min || Boolean(busy)} onClick={() => run(id)}
+            <button key={id} type="button" disabled={usable.length < min || Boolean(busy)} onClick={() => (id === 'builder' ? setSheet('builder') : run(id))}
               className={`flex min-h-[52px] w-full items-center gap-3 px-3.5 text-start hover:bg-surface-wash disabled:opacity-50 ${i ? 'border-t border-line' : ''}`}>
               <Icon size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
               <span className="flex-1 text-[15px] font-semibold">{title}</span>
@@ -378,6 +381,12 @@ export default function Library() {
         <button className="btn-ghost w-full text-red-600" onClick={removeChosen}><Trash2 size={16} /> Remove {chosen.length} from library</button>
       </Sheet>
 
+      <Sheet open={sheet === 'builder'} onClose={() => setSheet('actions')} title="Build a review section by section"
+        info="Pick a review type, then the papers for each section. Each section is drafted only from its papers, checked against them, and shown with its citations linked to the paper and the abstract sentence they rest on. Only sections you approve go into the Word file.">
+        {!hasKey() && <NeedKeyNote />}
+        <SectionBuilder key={folderProjectId || 'none'} papers={usable} topic={topic || projects.find((p) => p.id === activeProject)?.name || ''} styleName={styleName} projectId={folderProjectId} />
+      </Sheet>
+
       <Sheet open={sheet === 'stance'} onClose={() => setSheet('')} title="How later papers cite them"
         info="Each sentence in a later paper that cites your paper, labelled supporting, contrasting or mentioning. The AI suggests the label from the sentence alone; you can change it. No label is shown without its sentence.">
         {chosen.filter((p) => p.doi).length === 0 && <p className="muted text-sm font-semibold">None of the ticked papers has a DOI, so their citing sentences cannot be looked up.</p>}
@@ -414,6 +423,17 @@ export default function Library() {
 
       <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title="Library tools">
         <FeatureList>
+          {folderProjectId && (
+            <Feature icon={ClipboardList} title="Project instructions" meta={projects.find((p) => p.id === folderProjectId)?.instructions ? 'On' : ''}
+              info="Standing instructions for this project: the target journal, citation style, language, words to use or avoid. They are added to every review, outline and proposal draft for this project. They never let the AI invent a reference, number or finding.">
+              <textarea className="input min-h-[100px] text-sm leading-relaxed" dir="auto"
+                defaultValue={projects.find((p) => p.id === folderProjectId)?.instructions || ''}
+                key={folderProjectId}
+                onBlur={(e) => updateProject(folderProjectId, { instructions: e.target.value.trim() })}
+                placeholder="For example: target journal Sudanese Journal of Paediatrics; British English; say 'under-five children', not 'infants'; Vancouver style." />
+              <p className="muted text-[12px]">Saved when you leave the box.</p>
+            </Feature>
+          )}
           <Feature icon={Upload} title="Import from Zotero">
             <ZoteroImport library={library}
               projectId={activeProject !== 'all' && activeProject !== 'none' ? activeProject : null}
