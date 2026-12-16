@@ -1,5 +1,5 @@
 {
-  "note": "Written answers open for testing (owner, 2026-12-16: \"افتح ask\"; redeployed on \"Push all\" the same day so the server keeps the app's paid AI for managers only): same rules as the search (0.74 closeness floor, same condition and age group, no register entries until audited and approved); free key only, the paid tier stays off; same library-34.",
+  "note": "Written answers open for testing (owner, 2026-12-16: \"افتح ask\"; redeployed on \"Push all\" the same day so the server keeps the app's paid AI for managers only): same rules as the search (0.74 closeness floor, same condition and age group, no register entries until audited and approved); free key only, the paid tier stays off; same library-34. Redeployed 2026-12-16 on the owner's \"Push live and check\" to add the MCP server (agentMcp and its approval functions): library search and paper details only, read-only, signed in, managers and supervisors first; same library-34, same search rules.",
   "fromRun": {
     "id": 49386973012,
     "artifact": "library-34"
