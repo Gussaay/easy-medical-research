@@ -1,5 +1,5 @@
 {
-  "note": "Written answers opened for testing (owner, 2026-12-16: \"افتح ask\"): the answer step uses the same rules as the search (0.74 closeness floor, same condition and age group, no register entries until audited and approved); free key only, the paid tier stays off; same library-34.",
+  "note": "Written answers open for testing (owner, 2026-12-16: \"افتح ask\"; redeployed on \"Push all\" the same day so the server keeps the app's paid AI for managers only): same rules as the search (0.74 closeness floor, same condition and age group, no register entries until audited and approved); free key only, the paid tier stays off; same library-34.",
   "fromRun": {
     "id": 49386973012,
     "artifact": "library-34"
