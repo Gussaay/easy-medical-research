@@ -19,17 +19,43 @@ export function parseReferenceList(text) {
   // Page footers such as "71 | P a g e" are not part of any reference.
   const lines = String(text || '').split(/\n/).map((l) => l.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim()).filter((l) => l && !/^\d{1,4}\s*\|\s*p\s?a\s?g\s?e$/i.test(l));
   const NUMBERED = /^\[?(\d{1,3})[\].)]\s+(.*)$/;
+  // A number alone on its line ("1.", "[1]", "2)") opens the reference written on the
+  // lines under it, as PDFs and Word lists often export them (review round 1, 2026-12-16:
+  // the Malaz thesis read as 63 references instead of 69).
+  const BARE = /^\[?(\d{1,3})[\].)]?$/;
   // In a numbered list only a number starts a reference; every other line belongs to the
   // reference above it (Dr Qusay's retest, 2026-12-16: 16 references read as 19).
-  const numberedList = lines.filter((l) => NUMBERED.test(l)).length >= 2;
+  const numberedList = lines.filter((l) => NUMBERED.test(l) || BARE.test(l)).length >= 2;
   const entries = [];
   let current = null;
   for (const line of lines) {
     if (/^(references|bibliography|reference list)$/i.test(line)) continue;
-    const numbered = line.match(NUMBERED);
-    if (numbered) {
+    // A number counts as the next reference only when it is the number that comes next,
+    // or opens with authors: "188." or "7. doi:10…" left over from a wrapped page range
+    // stays with the reference above it (it made the same thesis read as 70).
+    const next = (n, rest) => !current || n === current.number + 1 || (rest !== undefined && looksLikeStart(rest));
+    const bare = numberedList && line.match(BARE);
+    if (bare && !next(Number(bare[1]))) {
+      current.raw += ` ${line}`;
+      continue;
+    }
+    if (bare) {
       if (current) entries.push(current);
-      current = { number: Number(numbered[1]), raw: numbered[2] };
+      current = { number: Number(bare[1]), raw: '', numbered: true };
+      continue;
+    }
+    const numbered = line.match(NUMBERED);
+    if (numbered && current && current.raw === '') {
+      // the text under a bare number carries a second number of its own ("[5. Cogill B")
+      current.raw = numbered[2];
+      if (Number(numbered[1]) !== current.number) current.markedAs = Number(numbered[1]);
+    } else if (numbered && numberedList && !next(Number(numbered[1]), numbered[2])) {
+      current.raw += ` ${line}`;
+    } else if (numbered) {
+      if (current) entries.push(current);
+      current = { number: Number(numbered[1]), raw: numbered[2], numbered: true };
+    } else if (current && current.raw === '') {
+      current.raw = line;
     } else if (!current) {
       current = { number: 1, raw: line };
     } else if (!numberedList && line.length > 3 && looksLikeStart(line) && complete(current.raw)) {
@@ -42,7 +68,7 @@ export function parseReferenceList(text) {
     }
   }
   if (current) entries.push(current);
-  return entries.map((entry) => ({ ...entry, ...extractFields(entry.raw) }));
+  return entries.filter((entry) => entry.raw).map((entry) => ({ ...entry, ...extractFields(entry.raw) }));
 }
 
 const YEAR = /\b(?:19|20)\d{2}\b/g;

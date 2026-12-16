@@ -17,6 +17,8 @@ export function referenceFlaws(referencesText) {
     else seen.set(id, r.index);
     if (!r.year) flaws.push({ kind: 'noYear', index: r.index, raw: r.raw });
     if (r.raw.length < 35) flaws.push({ kind: 'short', index: r.index, raw: r.raw });
+    // the reference's own text carries a different number ("3." then "[5. Cogill B")
+    if (r.markedAs != null) flaws.push({ kind: 'numbering', index: r.index, expected: r.number, got: r.markedAs, raw: r.raw });
   }
   const numbered = refs.filter((r) => r.numbered);
   if (numbered.length > 1) {

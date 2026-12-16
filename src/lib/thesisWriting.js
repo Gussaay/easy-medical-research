@@ -3,6 +3,7 @@
 // cites, a check for the "one study after another" literature review, and
 // a reference report per chapter. Pure functions, tested.
 import { citedNumbers } from './chapters.js';
+import { parseReferenceList as readList } from './verifier.js';
 
 const lower = (s) => String(s || '').toLowerCase();
 
@@ -133,14 +134,14 @@ export function themeOutline(paragraphs = [], tags = {}) {
 
 /** Split a pasted reference list into entries, keeping the number each line gives. */
 export function parseReferenceList(text) {
-  return String(text || '').split(/\n+/).map((l) => l.trim()).filter((l) => l.length > 3).map((line, i) => {
-    const m = line.match(/^\s*(?:\[(\d{1,3})\]|(\d{1,3})[.)]|(\d{1,3})\s+(?=[A-Z]))\s*/);
-    const number = m ? Number(m[1] || m[2] || m[3]) : null;
-    const raw = m ? line.slice(m[0].length).trim() : line;
-    const year = (raw.match(/\b(19|20)\d{2}\b/) || [])[0] || '';
+  // One reader for every reference list in the app: a reference that wraps over two
+  // or three lines stays one reference (review round 1, 2026-12-16: the Malaz
+  // thesis's 69 references read as 192 here, with 64 false numbering errors).
+  return readList(text).map((r, i) => {
+    const raw = r.raw.trim();
     const first = (raw.match(/^([A-Z][A-Za-z'’-]+)/) || [])[1] || '';
-    const doi = (raw.match(/\b10\.\d{4,9}\/[^\s,;]+/i) || [])[0]?.replace(/[.)]+$/, '') || '';
-    return { index: i + 1, number: number ?? i + 1, numbered: number != null, raw, year: year ? Number(year) : null, first, doi, key: first && year ? `${first} ${year}` : '' };
+    const year = r.year || null;
+    return { index: i + 1, number: r.number, numbered: Boolean(r.numbered), markedAs: r.markedAs ?? null, raw, year, first, doi: r.doi || '', key: first && year ? `${first} ${year}` : '' };
   });
 }
 
