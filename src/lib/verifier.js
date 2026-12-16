@@ -16,7 +16,8 @@ const complete = (raw) => {
 };
 
 export function parseReferenceList(text) {
-  const lines = String(text || '').split(/\n/).map((l) => l.trim()).filter(Boolean);
+  // Page footers such as "71 | P a g e" are not part of any reference.
+  const lines = String(text || '').split(/\n/).map((l) => l.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim()).filter((l) => l && !/^\d{1,4}\s*\|\s*p\s?a\s?g\s?e$/i.test(l));
   const NUMBERED = /^\[?(\d{1,3})[\].)]\s+(.*)$/;
   // In a numbered list only a number starts a reference; every other line belongs to the
   // reference above it (Dr Qusay's retest, 2026-12-16: 16 references read as 19).

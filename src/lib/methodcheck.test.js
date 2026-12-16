@@ -68,3 +68,10 @@ test('stigmatising wording in the text is named with a plainer phrase; the refer
   assert.equal(stigmaWords('Most are the result of illegitimate pregnancies.')[0].en, 'births outside marriage');
   assert.equal(stigmaWords('Text.\nReferences\n1. Growth of retarded children. 1980.').length, 0);
 });
+
+test('page footers inside the reference list are not read as part of a reference', async () => {
+  const { parseReferenceList } = await import('./verifier.js');
+  const refs = parseReferenceList('1. Frank DA. Failure to thrive. Pediatr Clin North Am. 1988;35:1187-206.\n71 | P a g e\n2. Cole SZ. Failure to thrive: an update. AFP. 2011;83:829-34.');
+  assert.equal(refs.length, 2);
+  assert.ok(!/P a g e/.test(refs[0].raw));
+});
