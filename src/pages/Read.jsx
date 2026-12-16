@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  BookOpenCheck, Copy, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, GitCompareArrows, Loader2, MessagesSquare,
+  BookOpenCheck, Copy, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, GitCompareArrows, GraduationCap, Loader2, MessagesSquare,
   Plus, Table2, Trash2, X,
 } from 'lucide-react';
 import { Page, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { Cell, CitedAnswer, Fold, RunPlan } from '../components/ReadingParts.jsx';
+import GuidedReading from '../components/GuidedReading.jsx';
 import { runTableReview, stopTableReview } from '../lib/pipelinerunner.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { useStore } from '../lib/store.js';
@@ -350,6 +351,13 @@ export default function Read() {
               <button type="button" onClick={() => removeItem(a.id)} aria-label={L('Delete this answer', 'احذف هذه الإجابة')} className="absolute end-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-surface-wash"><Trash2 size={15} /></button>
             </div>
           ))}
+        </Fold>
+
+        {/* 6. Guided reading */}
+        <Fold icon={GraduationCap} title={L('6. Guided reading: three passes, a self-check and flashcards', '٦. قراءة موجّهة: ثلاث قراءات واختبار ذاتي وبطاقات')}
+          note={L('Works without the AI. Questions and cards are the paper’s own sentences.', 'تعمل دون الذكاء الاصطناعي. الأسئلة والبطاقات جمل الورقة نفسها.')}
+          open={open.has('guided')} onToggle={() => toggle('guided')}>
+          <GuidedReading sources={withText} L={L} />
         </Fold>
       </div>
     </Page>
