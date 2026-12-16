@@ -11,6 +11,7 @@ import { summarizePaper } from '../lib/ai.js';
 import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../lib/sources.js';
 import { designGrade } from '../lib/answers.js';
 import { plainText } from '../lib/plainText.js';
+import ShareCard from './ShareCard.jsx';
 
 export function Page({ title, subtitle, back, action, children }) {
   const navigate = useNavigate();
@@ -268,6 +269,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
             {PL('Full text', 'النص الكامل')}
           </button>
         )}
+        <ShareCard paper={{ ...paper, retracted: access?.retracted ?? paper.retracted, oaPdf: access?.oaPdf || paper.oaPdf }} ar={settings.lang === 'ar'} />
         {children}
       </div>
       {fullText && (

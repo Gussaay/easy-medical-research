@@ -67,7 +67,7 @@ export default function Screening() {
     const papers = dedupePapers(found);
     setDupeNote(found.length !== papers.length
       ? `${found.length - papers.length} duplicates removed.` : '');
-    if (!papers.length) { setError('Nothing recognised — paste a BibTeX or RIS export.'); return; }
+    if (!papers.length) { setError('Nothing recognised — paste a BibTeX, RIS, Scopus CSV, Web of Science or PubMed CSV export.'); return; }
     setPool(papers);
     setLabelled([]);
     setPaste('');
@@ -113,7 +113,7 @@ export default function Screening() {
           </button>
         </div>
         <details>
-          <summary className="cursor-pointer text-sm font-extrabold text-brand-800">…or paste a BibTeX / RIS export</summary>
+          <summary className="cursor-pointer text-sm font-extrabold text-brand-800">…or paste an export (BibTeX, RIS, Scopus CSV, Web of Science, PubMed CSV)</summary>
           <textarea
             className="input mt-2 min-h-[90px] text-sm"
             value={paste}

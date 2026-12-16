@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpenCheck, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
+import { BookOpenCheck, FileDown, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { askLibrary, contradictions, evidenceTable, literatureReview, reviewOutline, verifyAgainstSources, hasKey } from '../lib/ai.js';
@@ -8,7 +8,8 @@ import { checkRetractionsAndAccess, citationNetwork } from '../lib/sources.js';
 import { CitationStance } from '../components/CitationStance.jsx';
 import { backupLibrary, restoreLibrary } from '../lib/idb.js';
 import { embedTexts, cosine } from '../lib/embeddings.js';
-import { parseImport } from '../lib/importers.js';
+import { FORMAT_NAMES, importFormat, parseImport } from '../lib/importers.js';
+import { copyLinks, copySummary, findOpenCopies } from '../lib/openAccess.js';
 import { mapZoteroItems, newPapersOnly, zoteroCollections, zoteroItems, zoteroWhoAmI } from '../lib/zotero.js';
 import { bibtex } from '../lib/citations.js';
 import { STYLES } from '../lib/citations.js';
@@ -45,6 +46,8 @@ export default function Library() {
   const [question, setQuestion] = useState('');
   const [importText, setImportText] = useState('');
   const [importNote, setImportNote] = useState('');
+  const [copies, setCopies] = useState(null);
+  const [copyProgress, setCopyProgress] = useState('');
   const [tagFilter, setTagFilter] = useState('');
   const [network, setNetwork] = useState(null);
   const [searchText, setSearchText] = useState('');
@@ -417,9 +420,10 @@ export default function Library() {
               onImport={(papers) => setLibrary([...papers, ...(getStore('library') || [])])} />
           </Feature>
           <Feature icon={FileUp} title="Import a file, export BibTeX"
-            info="In Zotero or Mendeley, export a collection as BibTeX or RIS and paste the file's text here. Papers go into the folder you are viewing.">
+            info="Paste an export's text here: BibTeX or RIS from Zotero or Mendeley, a Scopus CSV, a Web of Science export (plain text or tab-delimited) or a PubMed CSV. Scopus and Web of Science citation counts are kept and labelled with their source. Papers go into the folder you are viewing.">
             <textarea className="input min-h-[110px] text-sm leading-relaxed" value={importText}
-              onChange={(e) => setImportText(e.target.value)} placeholder="@article{...}  or  TY  - JOUR ..." />
+              onChange={(e) => setImportText(e.target.value)} placeholder="BibTeX, RIS, Scopus CSV, Web of Science or PubMed CSV" />
+            {importText.trim() && <p className="muted text-[13px] font-semibold">Recognised as: {FORMAT_NAMES[importFormat(importText)] || 'RIS'}</p>}
             <div className="flex flex-wrap gap-2">
               <button className="btn-primary px-4" disabled={!importText.trim()} onClick={() => {
                 const papers = parseImport(importText);
@@ -428,7 +432,7 @@ export default function Library() {
                 setLibrary([...papers.map((x) => ({ ...x, projectId, savedAt: Date.now() })), ...library]);
                 setImportText('');
                 const review = papers.filter(needsReview).length;
-                setImportNote(`Imported ${countPapers(papers.length)}.${review ? ` ${review === 1 ? 'One has' : `${review} have`} details that look broken and ${review === 1 ? 'is' : 'are'} marked “Details under review”.` : ''}`);
+                setImportNote(`Imported ${countPapers(papers.length)} from ${FORMAT_NAMES[importFormat(importText)] || 'the file'}.${review ? ` ${review === 1 ? 'One has' : `${review} have`} details that look broken and ${review === 1 ? 'is' : 'are'} marked “Details under review”.` : ''}`);
               }}>Import papers</button>
               {visible.some((p) => citeCheck(p).ok) && <CopyButton text={visible.filter((p) => citeCheck(p).ok).map(bibtex).join('\n\n')} label="Copy shown as BibTeX" />}
             </div>
@@ -457,6 +461,36 @@ export default function Library() {
               {busy === 'retract' ? <Loader2 size={16} className="animate-spin" /> : <ShieldAlert size={16} />} Check {countPapers(visible.filter((p) => p.doi).length)}
             </button>
             {importNote && <p className="text-sm font-semibold text-brand-800">{importNote}</p>}
+          </Feature>
+          <Feature icon={FileDown} title="Find free legal PDFs"
+            info="Looks up a free legal copy for each paper shown (up to 60 at a time): a PDF, the Europe PMC full text or an open page, from OpenAlex and Europe PMC, the same sources as each paper's Free PDF button. Papers without a free copy are listed as having none.">
+            <button className="btn-primary w-full" disabled={!visible.some((p) => p.doi || p.pmid) || Boolean(busy)} onClick={async () => {
+              setBusy('copies'); setCopies(null); setCopyProgress('');
+              const { results, skipped } = await findOpenCopies(visible, { onProgress: (d, t) => setCopyProgress(`${d} of ${t}`) });
+              const pdfs = new Map(results.filter((r) => r.status === 'pdf').map((r) => [r.id, r.url]));
+              setLibrary((getStore('library') || library).map((p) => (pdfs.has(p.id) && !p.oaPdf ? { ...p, oaPdf: pdfs.get(p.id) } : p)));
+              setCopies({ results, skipped });
+              setBusy(''); setCopyProgress('');
+            }}>
+              {busy === 'copies' ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />}
+              {busy === 'copies' ? `Looking ${copyProgress}` : `Find free copies for ${countPapers(Math.min(60, visible.length))}`}
+            </button>
+            {copies && (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-brand-800">{copySummary(copies.results, libArabic)}{copies.skipped ? ` ${copies.skipped} more not looked up; narrow the folder and run again.` : ''}</p>
+                <ul className="max-h-72 space-y-1.5 overflow-y-auto text-sm">
+                  {copies.results.map((r) => (
+                    <li key={r.id} className="flex items-start justify-between gap-2 rounded-xl bg-white/70 px-2.5 py-1.5">
+                      <span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span>
+                      {r.url
+                        ? <a className="shrink-0 font-bold text-brand-800 underline" href={r.url} target="_blank" rel="noreferrer">{r.status === 'pdf' ? 'PDF' : r.status === 'pmc' ? 'Europe PMC' : 'Open page'}</a>
+                        : <span className="muted shrink-0 text-[13px] font-semibold">{r.status === 'skip' ? 'No DOI or PMID' : 'No free copy'}</span>}
+                    </li>
+                  ))}
+                </ul>
+                {copies.results.some((r) => r.url) && <CopyButton text={copyLinks(copies.results)} label="Copy all links" />}
+              </div>
+            )}
           </Feature>
           <Feature icon={Wand2} title="Tidy records" meta={reviewCount + dupCount || ''}
             info="Finds records with broken details (a cut title, a fragment of an author name, page text in the year) and the same paper saved twice. Nothing is changed until you press a button.">
