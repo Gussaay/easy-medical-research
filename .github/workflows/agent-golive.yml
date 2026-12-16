@@ -65,3 +65,10 @@ jobs:
         if: steps.run.outputs.freeOn == 'true'
         env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}', FREE_ON: 'true' }
         run: node scripts/library/agent-switch.mjs
+      # The MCP server on the function's own address (Hosting points /mcp at it
+      # once main deploys): discovery, sign-in, one search, removal, clean-up.
+      - name: Check the MCP server end to end
+        env:
+          FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+          MCP_BASE: https://us-central1-easy-medical-research.cloudfunctions.net/agentMcp
+        run: node scripts/mcp-smoke.mjs

@@ -3,10 +3,15 @@
 //   agentAsk     Tier 1 (app free AI, after consent) and Tier 2 (app paid AI, when switched on).
 //   agentConsent record or withdraw the consent for Tier 1.
 //   agentFlag    a reader marks a citation as wrong (or an answer as good/bad).
+//   agentMcp     the app's MCP server for outside AI programs: library search and
+//                paper details only, read-only, OAuth sign-in (core/mcp.js), reached
+//                at https://easy-medical-research.web.app/mcp through Hosting.
+//   agentMcpRequest / agentMcpApprove / agentMcpGrants  the app's approval page
+//                and the Settings list of connected programs.
 // Every call: signed in, account active with the AI permission, App Check when
 // AGENT_APPCHECK=enforce, tier and consent decided here, daily allowance,
 // spending stop, answer cache for library questions, counts-only logs.
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
@@ -19,6 +24,8 @@ import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
+import { hasHealthSubject } from './core/scope.js';
+import { oauth, rpc, mcpRefusal, mcpAllowance, protectedResource, authServer, WWW_AUTHENTICATE, PAPER_PASSAGES } from './core/mcp.js';
 
 initializeApp();
 const db = getFirestore();
@@ -88,16 +95,20 @@ async function getPassages(ids, vector = null) {
 
 async function who(req) {
   if (!req.auth) return { signedIn: false };
+  return whoUid(req.auth.uid);
+}
+
+async function whoUid(uid) {
   const [u, perms, consent] = await Promise.all([
-    db.doc(`users/${req.auth.uid}`).get(),
+    db.doc(`users/${uid}`).get(),
     db.doc('config/permissions').get(),
-    db.doc(`users/${req.auth.uid}/agent/consent`).get(),
+    db.doc(`users/${uid}/agent/consent`).get(),
   ]);
   const d = u.exists ? u.data() : {};
   const role = d.role || 'user';
   const table = perms.exists ? perms.data().roles || {} : {};
   const mayUseAi = role === 'super_user' || Boolean({ ...DEFAULT_ROLE_PERMISSIONS[role], ...(table[role] || {}) }.useAi);
-  return { signedIn: true, uid: req.auth.uid, active: u.exists && (d.status || 'active') === 'active', mayUseAi, staff: ['super_user', 'admin'].includes(role), consent: consent.exists ? consent.data() : null };
+  return { signedIn: true, uid, role, active: u.exists && (d.status || 'active') === 'active', mayUseAi, staff: ['super_user', 'admin'].includes(role), consent: consent.exists ? consent.data() : null };
 }
 
 async function config() {
@@ -118,12 +129,8 @@ async function logCounts(uid, fields) {
 }
 
 // Tier 0 ----------------------------------------------------------------------
-export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (req) => {
-  const question = String(req.data?.question || '').trim();
-  const me = await who(req);
-  const cfg = await config();
-  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
-  if (!d.ok) throw refusal(d);
+/** The library search itself, shared by agentSearch and the MCP server (same pipeline, unchanged). */
+async function runSearch(question) {
   const lib = library();
   const v = await embedQuery(FREE_GEMINI.value(), question);
   const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
@@ -132,13 +139,23 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
   const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
   // Only passages close to the question, about the same condition and age group (owner, 2026-12-15).
   const { shown, hidden } = fitFilter(question, open, lib.papers, FLOOR_START);
-  await logCounts(me.uid, { searches: 1, ...(shown.length ? {} : { searchesEmpty: 1 }) });
   return {
     library: lib.version, floor: FLOOR_START, hidden,
     bestSim: Math.max(0, ...shown.map((p) => (typeof p.similarity === 'number' ? p.similarity : 0))),
     passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
     missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])),
   };
+}
+
+export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (req) => {
+  const question = String(req.data?.question || '').trim();
+  const me = await who(req);
+  const cfg = await config();
+  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
+  if (!d.ok) throw refusal(d);
+  const result = await runSearch(question);
+  await logCounts(me.uid, { searches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
+  return result;
 });
 
 // Tier 1 and 2 ----------------------------------------------------------------
@@ -241,4 +258,118 @@ export const agentFlag = onCall(OPTS, async (req) => {
   const sentence = kind === 'wrong-citation' ? String(req.data?.sentence || '').slice(0, 600) : '';
   await db.collection('agentFlags').add({ kind, passageId, paperId, sentence, library: library().version, uid: req.auth.uid, at: FieldValue.serverTimestamp() });
   return { ok: true };
+});
+
+// The MCP server for outside AI programs (core/mcp.js) ------------------------
+const store = {
+  get: async (col, id) => { const x = await db.collection(col).doc(id).get(); return x.exists ? x.data() : null; },
+  set: (col, id, data) => db.collection(col).doc(id).set(data),
+  update: (col, id, patch) => db.collection(col).doc(id).set(patch, { merge: true }),
+  del: (col, id) => db.collection(col).doc(id).delete(),
+  where: async (col, field, value) => (await db.collection(col).where(field, '==', value).limit(50).get()).docs.map((x) => ({ id: x.id, ...x.data() })),
+};
+const auth = oauth(store);
+
+async function mcpSearch(uid, question) {
+  const me = await whoUid(uid);
+  const cfg = await config();
+  const no = mcpRefusal(me, cfg);
+  if (no) return { refused: no };
+  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
+  if (!d.ok) return { refused: d.reason };
+  // the same scope check the app makes before it searches (src/lib/agent.js)
+  if (!hasHealthSubject(question)) return { refused: 'out-of-scope' };
+  const day = today();
+  const [all, mine] = await Promise.all([db.doc(`agentUsage/${day}`).get(), db.doc(`agentUsage/${day}/people/${uid}`).get()]);
+  const a = mcpAllowance({ mine: mine.data()?.mcpSearches || 0, all: all.data()?.mcpSearches || 0 }, cfg);
+  if (!a.ok) return { refused: a.reason };
+  const result = await runSearch(question);
+  // counted with the app's searches, and on their own as MCP searches
+  await logCounts(uid, { searches: 1, mcpSearches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
+  return result;
+}
+
+async function mcpPaper(uid, paperId) {
+  const me = await whoUid(uid);
+  const no = mcpRefusal(me, await config());
+  if (no) return { refused: no };
+  const paper = library().papers[paperId];
+  // register entries stay hidden here too, until audited and approved
+  if (!paper || paper.register || String(paperId).startsWith('REG-')) return { refused: 'not-found' };
+  let passages = [];
+  try {
+    const snap = await db.collection('passages').where('paperId', '==', paperId).select('pid', 'section', 'text').limit(PAPER_PASSAGES).get();
+    passages = snap.docs.map((x) => x.data());
+  } catch (e) {
+    console.error('agentMcp paper passages', e?.message || e); // the paper's details still go back
+  }
+  await logCounts(uid, { mcpPapers: 1 });
+  return { paper, passages };
+}
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version, Accept',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
+};
+
+// Outside AI programs cannot pass App Check, so this function has its own sign-in gate (OAuth).
+const { enforceAppCheck: _appCheck, ...HTTP_OPTS } = OPTS;
+export const agentMcp = onRequest({ ...HTTP_OPTS, invoker: 'public', secrets: [FREE_GEMINI] }, async (req, res) => {
+  for (const [k, v] of Object.entries(CORS)) res.set(k, v);
+  res.set('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
+  // Through Hosting the path is /mcp; on the function's own address it may start with /agentMcp.
+  const path = (req.path || '/').replace(/^\/agentMcp(?=\/|$)/, '') || '/';
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  try {
+    if (req.method === 'GET' && path.startsWith('/.well-known/oauth-protected-resource')) { res.json(protectedResource()); return; }
+    if (req.method === 'GET' && (path.startsWith('/.well-known/oauth-authorization-server') || path.startsWith('/.well-known/openid-configuration'))) { res.json(authServer()); return; }
+    if (path === '/oauth/register' && req.method === 'POST') { const r = await auth.register(body); res.status(r.status).json(r.body); return; }
+    if (path === '/oauth/authorize' && req.method === 'GET') {
+      const r = await auth.authorize(req.query || {});
+      if (r.location) res.redirect(r.status, r.location);
+      else res.status(r.status).type('text/plain').send(r.text);
+      return;
+    }
+    if (path === '/oauth/token' && req.method === 'POST') { const r = await auth.token(body); res.status(r.status).json(r.body); return; }
+    if (path === '/mcp' || path === '/mcp/') {
+      if (req.method !== 'POST') { res.status(405).set('Allow', 'POST, OPTIONS').json({ error: 'Use POST with JSON-RPC. This server does not open event streams.' }); return; }
+      const who = await auth.bearer(req.get('authorization'));
+      if (!who) { res.status(401).set('WWW-Authenticate', WWW_AUTHENTICATE).json({ error: 'invalid_token', error_description: 'Sign in to Easy Research from your AI program.' }); return; }
+      const tools = { search: (q) => mcpSearch(who.uid, q), paper: (id) => mcpPaper(who.uid, id) };
+      const batch = Array.isArray(body);
+      const msgs = (batch ? body : [body]).slice(0, 10);
+      const out = (await Promise.all(msgs.map((m) => rpc(m, tools)))).filter(Boolean);
+      if (!out.length) { res.status(202).send(''); return; }
+      res.json(batch ? out : out[0]);
+      return;
+    }
+    res.status(404).json({ error: 'not_found' });
+  } catch (e) {
+    console.error('agentMcp', path, e?.message || e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+// The approval page in the app (#/mcp-connect) and Settings.
+export const agentMcpRequest = onCall(OPTS, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
+  const r = await auth.request(String(req.data?.req || ''));
+  const no = mcpRefusal(await whoUid(req.auth.uid), await config());
+  return { ...r, refusal: no };
+});
+
+export const agentMcpApprove = onCall(OPTS, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
+  const approve = req.data?.approve === true;
+  const no = approve ? mcpRefusal(await whoUid(req.auth.uid), await config()) : null;
+  return auth.decideRequest(String(req.data?.req || ''), req.auth.uid, approve, no);
+});
+
+export const agentMcpGrants = onCall(OPTS, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
+  if (req.data?.revoke) await auth.revoke(req.auth.uid, String(req.data.revoke));
+  return { grants: await auth.grants(req.auth.uid) };
 });

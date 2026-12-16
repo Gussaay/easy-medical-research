@@ -226,3 +226,12 @@ jobs:
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/ai-smoke.mjs
+
+      # The app's MCP server for outside AI programs (agent-functions/core/mcp.js),
+      # through the web app's own address: discovery, sign-in, one search, removal.
+      - name: Check the app's MCP server end to end
+        if: always() && env.HAS_FIREBASE == 'true'
+        continue-on-error: true
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/mcp-smoke.mjs

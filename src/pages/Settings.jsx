@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpenCheck, Check, CloudUpload, Download, FolderPlus, KeyRound, Languages, LogOut, RefreshCw, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, BookOpenCheck, Copy, PlugZap, Trash2, Check, CloudUpload, Download, FolderPlus, KeyRound, Languages, LogOut, RefreshCw, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Info, Page } from '../components/ui.jsx';
 import { ENGLISH_ONLY, getStore, setStore, useStore } from '../lib/store.js';
@@ -65,6 +65,7 @@ export default function Settings() {
       </section>
 
       <AiKeys L={L} />
+      <AiPrograms L={L} />
       <section className="card space-y-3">
         <h2 className="text-[17px] font-semibold">{L('Default citation style', 'نمط الاستشهاد الافتراضي')}</h2>
         <div className="flex flex-wrap gap-2">
@@ -104,6 +105,62 @@ export default function Settings() {
         </p>
       </section>
     </Page>
+  );
+}
+
+// AI programs (Claude, ChatGPT, Cursor...) this account approved for the app's
+// MCP server: read-only library search (agent-functions/core/mcp.js). Removing
+// one stops its access at once. Managers and supervisors first (owner, 2026-12-16).
+const MCP_ROLES = ['super_user', 'admin', 'supervisor'];
+function AiPrograms({ L }) {
+  const [account] = useStore('account', null);
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [address, setAddress] = useState('');
+  const load = useCallback(async (revoke = '') => {
+    setError('');
+    try {
+      const m = await import('../lib/agent.js');
+      setAddress(m.MCP_ADDRESS);
+      setRows((await m.mcpGrants(revoke)).grants || []);
+    } catch (e) { setError(e.message); setRows([]); }
+  }, []);
+  const allowed = Boolean(account?.uid) && MCP_ROLES.includes(account?.role);
+  useEffect(() => { if (allowed) load(); }, [allowed, load]);
+  if (!allowed) return null;
+  const copy = async () => { try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the address stays on screen */ } };
+  const remove = async (id) => { setBusy(id); await load(id); setBusy(''); };
+  const day = (ms) => (ms ? new Date(ms).toLocaleDateString() : '');
+  return (
+    <section className="card space-y-3">
+      <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+        <PlugZap size={20} className="text-brand-700" aria-hidden="true" /> {L('AI programs connected to your account', 'برامج الذكاء الاصطناعي المرتبطة بحسابك')}
+      </h2>
+      <p className="muted text-sm leading-relaxed">
+        {L('Add this address as a connector (MCP server) in Claude, ChatGPT or Cursor. The program can then search the child health library and read paper details, nothing else. Open to managers and supervisors first.',
+          'أضف هذا العنوان كموصل (خادم MCP) في Claude أو ChatGPT أو Cursor. يمكن للبرنامج عندها البحث في مكتبة صحة الطفل وقراءة تفاصيل الأوراق فقط. متاح للمديرين والمشرفين أولًا.')}
+      </p>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-xl border border-line px-3 py-2 text-[13px]" dir="ltr">{address || '…'}</code>
+        <button type="button" className="btn-soft shrink-0" onClick={copy} disabled={!address}><Copy size={16} aria-hidden="true" /> {copied ? L('Copied', 'نُسخ') : L('Copy', 'نسخ')}</button>
+      </div>
+      {error && <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{error}</p>}
+      {rows && rows.length === 0 && !error && <p className="muted text-[13px]">{L('No AI program is connected.', 'لا يوجد برنامج مرتبط.')}</p>}
+      {rows && rows.length > 0 && (
+        <ul className="divide-y divide-line">
+          {rows.map((g) => (
+            <li key={g.id} className="flex items-center gap-2 py-2 text-[13px]">
+              <span className="min-w-0 flex-1"><b>{g.clientName}</b> <span className="muted" dir="ltr">{g.returnHost}</span>
+                <span className="muted block text-[12px]">{L(`Connected ${day(g.createdAt)}`, `رُبط في ${day(g.createdAt)}`)}{g.lastUsedAt ? L(`, last used ${day(g.lastUsedAt)}`, `، آخر استخدام ${day(g.lastUsedAt)}`) : ''}</span>
+              </span>
+              <button type="button" className="btn-soft shrink-0" disabled={Boolean(busy)} onClick={() => remove(g.id)}><Trash2 size={16} aria-hidden="true" /> {busy === g.id ? L('Removing…', 'جارٍ الإزالة…') : L('Remove', 'إزالة')}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

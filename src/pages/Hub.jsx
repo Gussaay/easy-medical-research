@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CircleCheck, CircleDashed, CornerDownLeft, Plus, Trash2, Lock } from 'lucide-react';
+import { CircleCheck, CircleDashed, CornerDownLeft, Plus, Trash2, PlugZap } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { COMMANDS, RECIPES, cleanRecipe, parseCommand, suggestCommands } from '../lib/commands.js';
@@ -98,8 +98,9 @@ export default function Hub() {
             );
           })}
           <li className="flex items-center gap-2 py-2 text-[13px]">
-            <Lock size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
-            <span className="min-w-0 flex-1"><b>The app's own server for other AI tools (MCP)</b> <span className="muted">Not built yet: it would let outside programs reach the app, so it waits for a security review and the owner's decision.</span></span>
+            <PlugZap size={16} className="shrink-0 text-green-700" aria-hidden="true" />
+            <span className="min-w-0 flex-1"><b>The app's own server for other AI tools (MCP)</b> <span className="muted">Library search and paper details only, read-only, with your own sign-in. Managers and supervisors first.</span></span>
+            <span className="shrink-0 text-[12px]"><Link className="font-semibold text-brand-700 underline" to="/settings">Set up in Settings</Link></span>
           </li>
         </ul>
       </section>

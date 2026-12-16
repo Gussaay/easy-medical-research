@@ -53,6 +53,7 @@ const SpecificAims = lazy(() => import('./pages/SpecificAims.jsx'));
 const ResponseBuilder = lazy(() => import('./pages/ResponseBuilder.jsx'));
 const Alerts = lazy(() => import('./pages/Alerts.jsx'));
 const Hub = lazy(() => import('./pages/Hub.jsx'));
+const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 
 // Until Firebase says who is here, the app does not know whether to show the
 // sign-in page; an account kept on the device from last time lets them straight in.
@@ -232,6 +233,7 @@ export default function App() {
         <Route path="/response-builder" element={<ResponseBuilder />} />
         <Route path="/alerts" element={<Alerts />} />
         <Route path="/hub" element={<Hub />} />
+        <Route path="/mcp-connect" element={<McpConnect />} />
         <Route path="/tools" element={<Tools />} />
         <Route path="/module/:id" element={<Module />} />
         <Route path="/project/new" element={<NewProject />} />

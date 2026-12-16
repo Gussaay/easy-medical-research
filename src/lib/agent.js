@@ -39,6 +39,11 @@ async function call(name, data) {
 
 export const giveConsent = (language) => call('agentConsent', { version: CONSENT_VERSION, adult: true, language });
 export const withdrawConsent = () => call('agentConsent', { withdraw: true });
+// The app's MCP server for outside AI programs (agent-functions/core/mcp.js).
+export const MCP_ADDRESS = 'https://easy-medical-research.web.app/mcp';
+export const mcpRequest = (req) => call('agentMcpRequest', { req });
+export const mcpApprove = (req, approve) => call('agentMcpApprove', { req, approve });
+export const mcpGrants = (revoke = '') => call('agentMcpGrants', revoke ? { revoke } : {});
 export const flagCitation = ({ kind = 'wrong-citation', passageId = '', paperId = '', sentence = '' }) => call('agentFlag', { kind, passageId, paperId, sentence });
 
 /** Search the library: papers and passages only, no answer is written. */

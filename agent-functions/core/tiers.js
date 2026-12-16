@@ -19,16 +19,22 @@ export const AGENT_DEFAULTS = {
   maxQuestionChars: 1500, // a library question (Tier 1 limit on text sent)
   rerank: true, // LLM listwise rerank; the test set decides whether it stays
   corpusVersion: 'child-core-v1',
+  // The app's MCP server for outside AI programs (agent-functions/core/mcp.js):
+  // 'managers' (managers and supervisors first, owner 2026-12-16), 'all' or 'off'.
+  mcp: 'managers',
+  mcpPerUserDaily: 100, // searches one person's AI programs may make a day
+  mcpDailyPool: 1000, // searches all AI programs together may make a day
 };
 
 export function agentConfig(saved = {}) {
   const c = { ...AGENT_DEFAULTS };
   for (const k of ['freeOn', 'paidOn', 'rerank']) if (typeof saved?.[k] === 'boolean') c[k] = saved[k];
-  for (const k of ['perUserDaily', 'dailyPool', 'dailySpendUsd', 'maxQuestionChars']) {
+  for (const k of ['perUserDaily', 'dailyPool', 'dailySpendUsd', 'maxQuestionChars', 'mcpPerUserDaily', 'mcpDailyPool']) {
     const v = Number(saved?.[k]);
     if (Number.isFinite(v) && v >= 0) c[k] = v;
   }
   if (typeof saved?.corpusVersion === 'string' && saved.corpusVersion) c.corpusVersion = saved.corpusVersion;
+  if (['off', 'managers', 'all'].includes(saved?.mcp)) c.mcp = saved.mcp;
   return c;
 }
 

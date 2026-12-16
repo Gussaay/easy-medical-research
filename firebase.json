@@ -30,6 +30,10 @@
       }
     ],
     "rewrites": [
+      { "source": "/mcp", "function": { "functionId": "agentMcp", "region": "us-central1" } },
+      { "source": "/oauth/**", "function": { "functionId": "agentMcp", "region": "us-central1" } },
+      { "source": "/.well-known/oauth-*", "function": { "functionId": "agentMcp", "region": "us-central1" } },
+      { "source": "/.well-known/oauth-*/**", "function": { "functionId": "agentMcp", "region": "us-central1" } },
       {
         "source": "**",
         "destination": "/index.html"
