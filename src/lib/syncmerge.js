@@ -195,7 +195,10 @@ export function unionGone(a = {}, b = {}, now = Date.now()) {
  * its delete (a newer edit time) stays, and its delete note is no longer needed.
  * Returns { value, dropped, revived }.
  */
-export function applyGone(value, notes = {}) {
+/** How far ahead of this device's clock an edit time may be and still count. */
+const FUTURE_SLACK = 5 * 60_000;
+
+export function applyGone(value, notes = {}, now = Date.now()) {
   if (!Array.isArray(value) || !notes || !Object.keys(notes).length) return { value, dropped: 0, revived: [] };
   const revived = [];
   let dropped = 0;
@@ -203,7 +206,10 @@ export function applyGone(value, notes = {}) {
     if (!item || item.id == null) return true;
     const at = notes[String(item.id)];
     if (!at) return true;
-    if (stamp(item) > at) { revived.push(String(item.id)); return true; }
+    // An edit time in the future comes from a device whose clock runs ahead: it cannot show that
+    // the item was saved again after the delete, so the delete holds (review 1.0.55, deletes coming back).
+    const t = stamp(item);
+    if (t > at && t <= now + FUTURE_SLACK) { revived.push(String(item.id)); return true; }
     dropped += 1;
     return false;
   });

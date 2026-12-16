@@ -17,6 +17,7 @@ import { CITE_FLAG_TEXT, citeCheck } from '../lib/refs.js';
 import { useArabic } from '../lib/lang.js';
 import { cleanTags, duplicateGroups, issueText, mergeDuplicates, needsReview, recordIssues } from '../lib/recordQuality.js';
 import { countPapers } from '../lib/plural.js';
+import { deleteProject } from '../lib/projects.js';
 
 // Records to look at: details that look broken, or not yet matched to their source record.
 const flagged = (p) => needsReview(p) || citeCheck(p).flags.length > 0;
@@ -152,6 +153,8 @@ export default function Library() {
   const projectName = activeProject === 'all' ? 'All papers'
     : activeProject === 'none' ? 'My saved papers' : (projects.find((p) => p.id === activeProject)?.name || 'Project');
   const folderCount = (id) => library.filter((x) => (x.projectId || null) === id).length;
+  // A folder made in the Library (no research pathway) with no papers left in it. Research projects are deleted from Projects.
+  const emptyFolder = projects.find((p) => p.id === activeProject && !p.pathway && folderCount(p.id) === 0) || null;
   const allTicked = visible.length > 0 && visible.every((p) => selected.has(p.id));
   const tickAll = () => setSelected(allTicked ? new Set() : new Set(visible.map((p) => p.id)));
   const [sheet, setSheet] = useState(''); // which pop-up is open: filter, actions, result, paper:<id>
@@ -233,7 +236,15 @@ export default function Library() {
               <button className="text-[13px] font-semibold text-brand-800" onClick={() => setTagFilter('')}>Clear filter</button>
             )}
           </div>
-          {!visible.length && <p className="muted px-3.5 py-4 text-sm">No papers match.</p>}
+          {!visible.length && (emptyFolder ? (
+            // A Library folder left with no papers (after a move or a delete) can be removed here (review 1.0.55).
+            <div className="flex flex-wrap items-center gap-2 px-3.5 py-3">
+              <p className="muted min-w-0 flex-1 text-sm">This folder is empty.</p>
+              <button type="button" className="btn-ghost min-h-[40px] px-3 text-sm text-red-700" onClick={() => { deleteProject(emptyFolder.id); setActiveProject('none'); setSelected(new Set()); }}>
+                <Trash2 size={16} aria-hidden="true" /> Delete folder
+              </button>
+            </div>
+          ) : <p className="muted px-3.5 py-4 text-sm">No papers match.</p>)}
           <ul>
             {visible.map((paper, i) => (
               <li key={paper.id} className={`flex items-start gap-3 px-3.5 py-2.5 ${i ? 'border-t border-line' : ''} ${selected.has(paper.id) ? 'bg-brand-50/60' : ''}`}>

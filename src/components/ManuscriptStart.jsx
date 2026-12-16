@@ -572,6 +572,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const reviewUnits = (reviewEntry?.review?.units || []).filter((u) => u.state !== 'skipped');
   const reviewWaiting = reviewUnits.flatMap((u) => u.items || []).filter((i) => !i.status || i.status === 'open').length;
   const reviewRead = reviewUnits.filter((u) => u.state === 'done').length;
+  const unread = reviewUnits.filter((u) => u.state === 'failed').length;
   const [dataSets] = useStore('datasets', []);
   const hasData = Boolean(projectDataset(project, dataSets));
   const [chapterOpen, setChapterOpen] = useState('');
@@ -764,6 +765,13 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         <CheckCircle2 size={16} className="shrink-0" aria-hidden="true" />
         {L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)}
       </p>
+      {/* Sections the AI gave up on count as finished so the bar reaches 100%; say so and offer to read them again (review 1.0.55). */}
+      {unread > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">
+          <span className="min-w-0 flex-1">{L(`${unread === 1 ? 'One section was' : `${unread} sections were`} not read because the AI did not answer. Their suggestions are missing.`, `لم يُقرأ ${unread === 1 ? 'قسم واحد' : `${unread} أقسام`} لأن الذكاء الاصطناعي لم يُجب، فاقتراحاتها ناقصة.`)}</span>
+          <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Try again', 'حاول مجددًا')}</button>
+        </div>
+      )}
       {originalityStopped}
     </div>
   ) : (
@@ -796,6 +804,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         // Only while the check really runs, with what it is reading (review 1.0.55: it said this for ever).
         else if (an.originality === 'running') now = an.originalityStep ? L(`Now checking originality: ${an.originalityStep.en}`, `أفحص الأصالة الآن: ${an.originalityStep.ar}`) : L('Now checking originality', 'أفحص الأصالة الآن');
         else if (an.review?.status === 'paused') now = L('Paused. Nothing was lost.', 'متوقفة مؤقتًا. لم يضع شيء.');
+        else if (an.review?.status === 'running' && !reviewLive) now = L('The section review is not moving. Try again to carry on from where it stopped.', 'مراجعة الأقسام متوقفة. اضغط حاول مجددًا لتتابع من حيث توقفت.');
         const stamps = an.units.map((u) => u.at).filter(Boolean).sort((a, b) => a - b);
         const left = an.units.filter((u) => u.state === 'waiting' || u.state === 'working').length;
         let eta = '';
@@ -806,12 +815,18 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         }
         const running = an.review?.status === 'running';
         const paused = an.review?.status === 'paused';
+        // Saved as running but nothing is reading in this app (it stopped, or the paper reached this
+        // device after the app opened): offer to carry on instead of a spinner that never moves (review 1.0.55).
+        const stalled = running && !reviewLive;
+        // Stopped on an AI error although a key is set (the provider failed): try again without a trip to Settings.
+        const keyStop = an.review?.status === 'needs-key' && !an.needsKey;
         return (
           <div className="mt-2 space-y-2">
             {now && <p className="text-[14px] font-semibold leading-5" dir="auto">{now}{eta && <span className="muted font-normal"> {eta}</span>}</p>}
             <div className="flex flex-wrap gap-2">
               {wait && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => tryNow(project.id)}>{L('Try now', 'حاول الآن')}</button>}
-              {running && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => pauseReview(project.id)}>{L('Pause the analysis', 'أوقف التحليل مؤقتًا')}</button>}
+              {running && !stalled && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => pauseReview(project.id)}>{L('Pause the analysis', 'أوقف التحليل مؤقتًا')}</button>}
+              {(stalled || keyStop) && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Try again', 'حاول مجددًا')}</button>}
               {paused && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Carry on', 'تابع')}</button>}
             </div>
           </div>
@@ -825,7 +840,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         </button>
       )}
       {an.review?.status === 'needs-key' && !an.needsKey && (
-        <p className="mt-2 text-[13px] leading-5 text-amber-700">{L(`The review stopped: ${an.review.error || 'the AI key was refused'}. Fix it in Settings and it carries on.`, `توقفت المراجعة: ${an.review.error || 'رُفض مفتاح الذكاء الاصطناعي'}. أصلحه في الإعدادات وستتابع.`)}</p>
+        <p className="mt-2 text-[13px] leading-5 text-amber-700">{L(`The review stopped: ${an.review.error || 'the AI key was refused'}. Try again, or check the AI in Settings.`, `توقفت المراجعة: ${an.review.error || 'رُفض مفتاح الذكاء الاصطناعي'}. حاول مجددًا، أو راجع الذكاء الاصطناعي في الإعدادات.`)}</p>
       )}
     </section>
   );

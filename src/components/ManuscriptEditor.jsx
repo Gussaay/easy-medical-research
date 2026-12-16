@@ -309,8 +309,8 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
             <div className="flex flex-wrap items-center gap-1">
               <span className="shrink-0 px-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{L('Review', 'مراجعة')}</span>
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
-              <button type="button" className={tool} disabled={!n} onClick={() => step(-1)}><ChevronUp size={16} aria-hidden="true" /> {L('Previous', 'السابق')}</button>
-              <button type="button" className={tool} disabled={!n} onClick={() => step(1)}><ChevronDown size={16} aria-hidden="true" /> {L('Next', 'التالي')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={() => step(-1)}><ChevronUp size={16} aria-hidden="true" /> {L('Previous change', 'التعديل السابق')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={() => step(1)}><ChevronDown size={16} aria-hidden="true" /> {L('Next change', 'التعديل التالي')}</button>
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <button type="button" className={tool} disabled={!current} onClick={() => decide(accept, current)}><Check size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept', 'اقبل')}</button>
               <button type="button" className={tool} disabled={!current} onClick={() => decide(reject, current)}><X size={16} className="text-red-700" aria-hidden="true" /> {L('Reject', 'ارفض')}</button>
@@ -329,11 +329,12 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                 <input value={find} onChange={(e) => { setFind(e.target.value); setHit(-1); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); nextHit(e.shiftKey ? -1 : 1); } }}
                   placeholder={L('Find', 'بحث')} dir="auto" aria-label={L('Find in the paper', 'ابحث في الورقة')} className="min-h-[36px] w-40 rounded-[6px] border border-slate-300 bg-white pe-2 ps-7 text-[13px] text-slate-800" />
               </label>
+              {/* Find has its own labelled Previous match / Next match, apart from the change buttons (review 1.0.55). */}
               {q && (
                 <span className="inline-flex shrink-0 items-center gap-0.5">
                   <span className="min-w-[64px] px-1 text-center text-[12px] text-slate-600" aria-live="polite">{hitCount ? L(`${hit < 0 ? 0 : hit + 1} of ${hitCount}`, `${hit < 0 ? 0 : hit + 1} من ${hitCount}`) : L('No matches', 'لا نتائج')}</span>
-                  <button type="button" className={tool} disabled={!hitCount} onClick={() => nextHit(-1)} aria-label={L('Previous match', 'النتيجة السابقة')} title={L('Previous (Shift+Enter)', 'السابقة')}><ChevronUp size={16} aria-hidden="true" /></button>
-                  <button type="button" className={tool} disabled={!hitCount} onClick={() => nextHit(1)} aria-label={L('Next match', 'النتيجة التالية')} title={L('Next (Enter)', 'التالية')}><ChevronDown size={16} aria-hidden="true" /></button>
+                  <button type="button" className={tool} disabled={!hitCount} onClick={() => nextHit(-1)} aria-label={L('Previous match', 'النتيجة السابقة')} title={L('Previous match (Shift+Enter)', 'النتيجة السابقة')}><ChevronUp size={16} aria-hidden="true" /> {L('Previous match', 'السابقة')}</button>
+                  <button type="button" className={tool} disabled={!hitCount} onClick={() => nextHit(1)} aria-label={L('Next match', 'النتيجة التالية')} title={L('Next match (Enter)', 'النتيجة التالية')}><ChevronDown size={16} aria-hidden="true" /> {L('Next match', 'التالية')}</button>
                 </span>
               )}
               <span className="flex-1" />

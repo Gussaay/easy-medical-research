@@ -54,3 +54,12 @@ test('delete notes always fit in one account document', () => {
   assert.ok(JSON.stringify(u).length <= 280_000);
   assert.ok(Object.keys(u.key0).length > 100);
 });
+
+test('a delete holds against an edit time from a clock running ahead (review 1.0.55)', () => {
+  const now = 1_000_000_000;
+  const ahead = applyGone([{ id: 'x', savedAt: now + 3 * 3_600_000 }], { x: now - 1000 }, now);
+  assert.equal(ahead.dropped, 1);
+  assert.deepEqual(ahead.value, []);
+  const savedAgain = applyGone([{ id: 'x', savedAt: now - 10 }], { x: now - 1000 }, now);
+  assert.deepEqual(savedAgain.revived, ['x']);
+});

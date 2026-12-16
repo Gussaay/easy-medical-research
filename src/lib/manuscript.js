@@ -171,7 +171,8 @@ const HEADINGS = [
   ['ethics', /^(ethical considerations?|ethics( approval| statement)?)$/],
   ['acknowledgements', /^acknowledge?ments?$/],
   ['references', /^(references?|bibliography|literature cited|works cited)$/],
-  ['appendix', /^(appendix|appendices|annex(es)?|supplementary|questionnaire|data collection (sheet|form|tool))/],
+  // Arabic: the singular ملحق ("ملحق 1") is an appendix too, as is الملاحق (review 1.0.55).
+  ['appendix', /^(appendix|appendices|annex(es)?|supplementary|questionnaire|data collection (sheet|form|tool)|(?:ال)?ملحق|(?:ال)?ملاحق|(?:ال)?استبيان|استمارة)/],
   // A thesis's contents pages and lists, and the Arabic abstract of an English
   // paper, are parts of their own, so tools that take the abstract do not get
   // contents lines or Arabic with it (owner's test, 2026-12-16).

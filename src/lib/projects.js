@@ -2,7 +2,7 @@
 // pathways, and keeps its own place in that pathway's guide.
 // Stored under 'projects' (the same list the Library files papers into):
 //   { id, name, pathway, createdAt, updated, guide: { start, index, log, help } }
-import { getStore, setStore, uid } from './store.js';
+import { clearStore, getStore, setStore, uid } from './store.js';
 import { pathwayById } from './pathways.js';
 import { libraryAfterDelete } from './projectdelete.js';
 
@@ -25,6 +25,8 @@ export function deleteProject(id, { withPapers = false } = {}) {
   // With withPapers its papers go too; otherwise they stay in the Library, unfiled.
   setStore('library', libraryAfterDelete(getStore('library', []), id, withPapers));
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
+  // The paper's text and the inserted-text list kept for this project go too, so nothing of it is left behind.
+  for (const prefix of ['manuscriptText:', 'inserted:']) { try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ } }
 }
 
 export function setActiveProject(id) {

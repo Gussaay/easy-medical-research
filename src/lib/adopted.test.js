@@ -43,3 +43,19 @@ test('WHO z-scores near medians', () => {
   assert.ok(wasted.weightForLength < -2);
   assert.match(interpretZ(wasted.weightForLength, 'weightForLength'), /wasting|malnutrition/i);
 });
+
+test('Arabic text: sentences split at Arabic punctuation and lines, no English score (review 1.0.55)', async () => {
+  const { plainEnglish: pe, splitSentences } = await import('./voice2.js');
+  const ar = 'هدفت هذه الدراسة إلى تحديد مدى انتشار فشل النمو بين الأطفال؟ شملت الدراسة سبعين طفلا؛ وتم جمع البيانات باستبيان.\nالنتائج\nكان معظم الأطفال من الذكور.';
+  assert.ok(splitSentences(ar).length >= 4);
+  const r = pe(ar);
+  assert.equal(r.arabic, true);
+  assert.equal(r.flesch, null);
+  assert.deepEqual(r.longSentences, []);
+});
+
+test('the readability score stays between 0 and 100', async () => {
+  const { plainEnglish: pe } = await import('./voice2.js');
+  const r = pe('Immunohistochemical characterisation demonstrated heterogeneous neuroinflammatory microenvironmental abnormalities. Electroencephalographic investigations corroborated multidimensional pathophysiological interpretations.');
+  assert.ok(r.flesch >= 0 && r.flesch <= 100, String(r.flesch));
+});

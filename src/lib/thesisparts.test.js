@@ -48,3 +48,13 @@ test('the cover page is not a chapter, and "CHAPTER ONE" starts the introduction
   assert.ok(units.filter((u) => u.kind === 'cover').every((u) => u.skip === 'cover'));
   assert.ok(!units.find((u) => u.kind === 'abstract').ids.includes('p13'), 'the introduction is not read as part of the abstract');
 });
+
+test('the Arabic singular ملحق is an appendix, in the outline and in the sections (review 1.0.55)', () => {
+  const doc = docOf(['INTRODUCTION', filler, 'METHODS', filler, 'REFERENCES', '1. Ali A. A paper. 2020.',
+    'ملحق 1: الاستبيان', 'القسم أ: البيانات الديموغرافية', '1. عمر الأم']);
+  const top = outline(doc);
+  assert.equal(top.at(-1).kind, 'appendix');
+  assert.equal(reviewUnits(doc, top).find((u) => u.kind === 'appendix').skip, 'appendix');
+  const s = splitSections(['Introduction', 'Text here.', 'ملحق (2)', 'نموذج الموافقة'].join('\n'));
+  assert.ok(Object.keys(s).includes('appendix') || JSON.stringify(s).includes('appendix'), 'splitSections finds the appendix');
+});

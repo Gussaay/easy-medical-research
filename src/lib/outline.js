@@ -9,7 +9,7 @@ const cur = (p) => (p.t === undefined ? p.o : p.t);
 const NUMBERED = /^(\d{1,2}(?:\.\d{1,2}){0,3})[.)]?\s+(\S.*)$/;
 const CHAPTER = /^chapter\s*\(?\s*([\divx]+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
 const CAPTION = /^(table|figure|fig\.?|chart|graph|map|box|appendix table)\s*\(?\d/i;
-const TOP_WORDS = /^(abstract|summary|executive summary|acknowledg|dedication|declaration|approval|certificate|table of contents|contents|list of (tables|figures|abbreviations|acronyms|annex)|abbreviations|acronyms|definitions? of terms|operational definitions|introduction|background|literature review|review of (the )?literature|justification|rationale|objectives|methods?|methodology|materials and methods|patients and methods|subjects and methods|results?|findings|discussion|conclusions?|recommendations|limitations|references|bibliography|appendi|annex|الملخص|المستخلص|المقدمة|المنهجية|النتائج|المناقشة|الخلاصة|التوصيات|المراجع|الملاحق)/i;
+const TOP_WORDS = /^(abstract|summary|executive summary|acknowledg|dedication|declaration|approval|certificate|table of contents|contents|list of (tables|figures|abbreviations|acronyms|annex)|abbreviations|acronyms|definitions? of terms|operational definitions|introduction|background|literature review|review of (the )?literature|justification|rationale|objectives|methods?|methodology|materials and methods|patients and methods|subjects and methods|results?|findings|discussion|conclusions?|recommendations|limitations|references|bibliography|appendi|annex|الملخص|المستخلص|المقدمة|المنهجية|النتائج|المناقشة|الخلاصة|التوصيات|المراجع|(?:ال)?ملاحق|(?:ال)?ملحق)/i;
 
 const MONTH = /^\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b/i;
 
@@ -26,7 +26,7 @@ const KINDS = [
   ['discussion', /^(discussion|المناقشة)/i],
   ['conclusion', /^(conclusions?|recommendations|conclusion and recommendations|الخلاصة|التوصيات)/i],
   ['references', /^(references|bibliography|literature cited|المراجع)/i],
-  ['appendix', /^(appendi|annex|questionnaire|data collection (sheet|form|tool)|consent form|الملاحق|الاستبيان|استمارة)/i],
+  ['appendix', /^(appendi|annex|questionnaire|data collection (sheet|form|tool)|consent form|(?:ال)?ملاحق|(?:ال)?ملحق|(?:ال)?استبيان|استمارة)/i],
 ];
 
 const ARABIC = /[\u0600-\u06FF]/g;
@@ -62,7 +62,7 @@ const allCaps = (s) => { const l = lettersOf(s); return l.length >= 4 && l === l
 export function headingLevel(text) {
   const t = String(text || '').trim();
   // "Chapter Three: Methodology" keeps its colon; any other "Label: text" line is a sentence.
-  if (!isHeading(t) || (/:\s+\S/.test(t) && !CHAPTER.test(t) && !/^(appendi|annex)/i.test(t)) || CAPTION.test(t)) return 0;
+  if (!isHeading(t) || (/:\s+\S/.test(t) && !CHAPTER.test(t) && !/^(appendi|annex|(?:ال)?ملحق|(?:ال)?ملاحق)/i.test(t)) || CAPTION.test(t)) return 0;
   const name = headingName(t);
   // A row of a table read from a PDF: numbers and percentages, not a heading.
   if (/%|\d+\s*\(\d/.test(name) || (name.match(/\d+(\.\d+)?/g) || []).length > 1) return 0;

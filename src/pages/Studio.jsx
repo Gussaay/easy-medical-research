@@ -130,6 +130,11 @@ function Voice() {
             <p className="font-extrabold">
               Plain-English check{plain.flesch !== null ? ` · readability ${plain.flesch}/100` : ''}
             </p>
+            {plain.arabic && (
+              <p className="mt-1 text-slate-600">
+                Your text is in Arabic. Sentences are split at Arabic punctuation and new lines. The readability score, filler list and passive check are for English, so they are left out.
+              </p>
+            )}
             {plain.filler.length > 0 && (
               <p className="mt-1 font-semibold text-amber-700">
                 Filler phrases: {plain.filler.map((f) => `“${f}”`).join(', ')}
@@ -145,8 +150,12 @@ function Voice() {
                 Passive voice in {plain.passive.length} sentence(s) — fine in Methods, weaker elsewhere.
               </p>
             )}
-            {!plain.filler.length && !plain.longSentences.length && (
-              <p className="mt-1 font-semibold text-green-700">Clean — no filler, no over-long sentences.</p>
+            {/* "Clean" only when the score agrees: a low score with no filler means short words and sentences would still help (review 1.0.55). */}
+            {!plain.filler.length && !plain.longSentences.length && (plain.flesch === null || plain.flesch >= 30) && (
+              <p className="mt-1 font-semibold text-green-700">Clean: no filler and no over-long sentences.</p>
+            )}
+            {!plain.filler.length && !plain.longSentences.length && plain.flesch !== null && plain.flesch < 30 && (
+              <p className="mt-1 text-slate-600">No filler and no over-long sentences, but the readability score is low. Long technical words lower it: medical writing usually scores 10 to 30, so use shorter words where a plain one says the same.</p>
             )}
           </div>
         )}
