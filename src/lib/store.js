@@ -79,6 +79,9 @@ function idb() {
 function idbPut(key, value) {
   idb().then((db) => { db.transaction('kv', 'readwrite').objectStore('kv').put(value, key); }).catch(() => {});
 }
+function idbDelete(key) {
+  idb().then((db) => { db.transaction('kv', 'readwrite').objectStore('kv').delete(key); }).catch(() => {});
+}
 
 /** Read back the values that were too big for the small store. Call once before the app starts. */
 export async function preloadStore() {
@@ -113,8 +116,34 @@ export function setStore(key, given, meta = {}) {
 /** Remove a value completely. */
 export function clearStore(key) {
   cache.delete(key);
-  try { localStorage.removeItem(`era:${key}`); } catch { /* blocked */ }
+  // A value too big for the small store sits in the larger database: remove it there too,
+  // or it is read back on the next start (a long thesis left for the next account).
+  let big = false;
+  try { localStorage.removeItem(`era:${key}`); big = Boolean(localStorage.getItem(BIG(key))); localStorage.removeItem(BIG(key)); } catch { /* blocked */ }
+  if (big) idbDelete(key);
   (listeners.get(key) || []).forEach((fn) => fn(undefined));
+}
+
+/** Every key this device holds, in the small store and the larger one. */
+export function storedKeys() {
+  const out = new Set(cache.keys());
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('era:@big:')) out.add(k.slice(9));
+      else if (k.startsWith('era:')) out.add(k.slice(4));
+    }
+  } catch { /* blocked */ }
+  return [...out];
+}
+
+/**
+ * Remove everything on this device except the keys kept for the device itself
+ * (its settings, sign-in state). Used when another account signs in or the
+ * person signs out, so each account sees only its own projects and files.
+ */
+export function clearAllExcept(keep = []) {
+  const kept = new Set(keep);
+  for (const key of storedKeys()) if (!kept.has(key)) clearStore(key);
 }
 
 export function useStore(key, fallback) {

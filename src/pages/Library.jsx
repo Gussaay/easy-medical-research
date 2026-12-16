@@ -561,12 +561,14 @@ export default function Library() {
             info="Keeps a copy of your library on this device that survives clearing browser data and works offline.">
             <div className="flex flex-wrap gap-2">
               <button className="btn-soft" onClick={async () => {
-                await backupLibrary(library);
+                await backupLibrary(library, getStore('account', null)?.uid || '');
                 setImportNote(works === library.length ? `Backed up ${works} papers on this device.` : `Backed up ${library.length} saved copies of ${works} different papers on this device.`);
               }}>Back up now</button>
               <button className="btn-soft" onClick={async () => {
                 const backup = await restoreLibrary();
                 if (!backup?.library?.length) { setImportNote('No backup found on this device yet.'); return; }
+                // A backup belongs to the account that made it; another account's is never restored here.
+                if (!backup.owner || backup.owner !== (getStore('account', null)?.uid || '')) { setImportNote('The backup on this device was not made by this account, so it was not restored. Back up now to make one for this account.'); return; }
                 const known = new Set(library.map((p) => p.id));
                 const restored = backup.library.filter((p) => !known.has(p.id));
                 setLibrary([...restored, ...library]);

@@ -21,3 +21,26 @@ test('saved data keeps the shape pages expect (null, objects and empty slots fro
   assert.equal(shaped(false, true), false);
   assert.equal(shaped('p1', null), 'p1');
 });
+
+test('clearing for another account removes every saved work, big values included, and keeps the device keys', async () => {
+  // Like a browser's localStorage: the stored keys are its own properties.
+  const ls = {};
+  Object.defineProperties(ls, {
+    getItem: { value: (k) => (Object.hasOwn(ls, k) ? ls[k] : null) },
+    setItem: { value: (k, v) => { ls[k] = String(v); } },
+    removeItem: { value: (k) => { delete ls[k]; } },
+  });
+  globalThis.localStorage = ls;
+  const { setStore, getStore, clearAllExcept, storedKeys } = await import('./store.js');
+  setStore('projects', [{ id: 'p1' }]);
+  setStore('analysisHistory', [{ id: 'a' }]);
+  setStore('settings', { lang: 'en' });
+  ls['era:@big:manuscripts'] = '1';
+  assert.ok(storedKeys().includes('manuscripts'));
+  clearAllExcept(['settings']);
+  assert.equal(getStore('projects', null), null);
+  assert.equal(getStore('analysisHistory', null), null);
+  assert.equal(Object.hasOwn(ls, 'era:@big:manuscripts'), false);
+  assert.deepEqual(getStore('settings', {}), { lang: 'en' });
+  delete globalThis.localStorage;
+});

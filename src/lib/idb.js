@@ -12,13 +12,13 @@ function openDb() {
   });
 }
 
-export async function backupLibrary(library) {
+export async function backupLibrary(library, owner = '') {
   try {
     const db = await openDb();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).put(
-        { library, savedAt: Date.now() }, 'library',
+        { library, owner, savedAt: Date.now() }, 'library',
       );
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
@@ -37,4 +37,17 @@ export async function restoreLibrary() {
   } catch {
     return null;
   }
+}
+
+/** Remove the backup, when the device's work is cleared for another account. */
+export async function clearLibraryBackup() {
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete('library');
+      tx.oncomplete = resolve;
+      tx.onerror = resolve;
+    });
+  } catch { /* nothing to clear */ }
 }

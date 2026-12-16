@@ -313,6 +313,14 @@ export function positionIn(route, log = []) {
   return at === -1 ? route.length : at;
 }
 
+/** How many of the route's steps are done or skipped, wherever they sit on it.
+ *  A step added at the front (the data steps once a file is attached) does not
+ *  hide the work done after it, as positionIn alone would (1.0.67 live check). */
+export function doneIn(route, log = []) {
+  const seen = new Set((log || []).map((l) => l.step));
+  return route.filter((s) => seen.has(s.id)).length;
+}
+
 // The ordered steps for a pathway, given the answer to the guide's first question.
 export function routeFor(pathway, startId) {
   const start = pathway.starts.find((s) => s.id === startId);

@@ -1,7 +1,7 @@
 // The welcome on Home, as in the child health course monitor: a greeting by name and
 // one highlight at a time from the person's own work (tap for the next), and the
 // figures under it (16 Dec). Each figure names what it counts.
-import { pathwayById, positionIn, routeFor, stageById } from './pathways.js';
+import { doneIn, pathwayById, positionIn, routeFor, stageById } from './pathways.js';
 import { uniqueWorks } from './recordQuality.js';
 
 const DAY = 24 * 3600 * 1000;
@@ -18,7 +18,7 @@ function standing(x) {
   const p = pathwayById(x.pathway);
   const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
   const at = positionIn(route, x.guide?.log);
-  return { p, route, at, step: route[at] };
+  return { p, route, at, done: doneIn(route, x.guide?.log), step: route[at] };
 }
 
 /** The three figures under the greeting. */
@@ -28,7 +28,7 @@ export function homeKpis({ projects = [], library = [] } = {}) {
   const underway = started.filter((s) => s.step).length;
   const works = uniqueWorks(library);
   const inProjects = uniqueWorks(library.filter((p) => p.projectId)).length;
-  const stepsDone = started.reduce((n, s) => n + Math.min(s.at, s.route.length), 0);
+  const stepsDone = started.reduce((n, s) => n + s.done, 0);
   const stepsAll = started.reduce((n, s) => n + s.route.length, 0);
   return {
     projects: { n: projects.length, en: projects.length === 1 ? 'project' : 'projects', ar: 'مشاريعك',

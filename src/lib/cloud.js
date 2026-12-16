@@ -12,12 +12,13 @@
 //   config/permissions          the role × permission table (super users edit it)
 //   config/limits               free vs paid limits: mode and numbers (super users edit it)
 //   funnel/{uid}                the shape of each project's progress, for Admin > Drop-off
-import { clearStore, getStore, onStoreChange, setStore } from './store.js';
+import { clearAllExcept, clearStore, getStore, onStoreChange, setStore } from './store.js';
 import { firebaseApp } from './firebase.js';
 import { KEY_FIELDS, applyGone, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, removedIds, sigOf, syncPlan, unionGone } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
+import { clearLibraryBackup } from './idb.js';
 
 // Everything a person would miss on their other device: projects, the paper's
 // editable copy and its first upload, proposals, figures, the thesis builder,
@@ -696,12 +697,28 @@ export async function signInWithGoogle() {
   try { await A.signInWithPopup(auth, new A.GoogleAuthProvider(), A.browserPopupRedirectResolver); } catch (e) { throw new Error(cloudMessage(e)); }
 }
 
-/** Clear this device's copy of one account's projects, papers and library (the account copy stays). */
+// What stays on a device when the account changes: the device's own settings
+// (language, look, with the AI keys taken out), sign-in state and app-wide
+// lists. Everything else is one person's work and leaves with them.
+export const DEVICE_KEYS = ['settings', 'cloud', 'account', 'permTable', 'limitsConfig', 'scopusDiscontinued',
+  'pathwaysMigrated', 'aiNotice', 'analyticsOff', 'signInNudgeUntil', 'dataOwner', 'aiQuota', 'aiUsage', 'meters'];
+
+/**
+ * Clear this device's copy of one account's work (the account copy stays):
+ * projects, papers, library, data files, and every tool's saved work and history,
+ * so the next account on this device starts with only its own (owner, 2026-12-16:
+ * "every account has its own project and files, no one else sees them").
+ */
 function clearDeviceData() {
   for (const key of allKeys()) clearStore(key);
-  clearStore('syncAt');
-  clearStore('syncState');
-  clearStore('syncGone');
+  clearAllExcept(DEVICE_KEYS);
+  const settings = getStore('settings', null);
+  if (settings && typeof settings === 'object' && KEY_FIELDS.some((k) => k in settings)) {
+    const clean = { ...settings };
+    for (const k of KEY_FIELDS) delete clean[k];
+    setStore('settings', clean, { fromCloud: true });
+  }
+  clearLibraryBackup();
   for (const key of Object.keys(seen)) delete seen[key];
 }
 

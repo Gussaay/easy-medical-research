@@ -41,3 +41,13 @@ test('papers saved this week count each paper once, never more than the library 
   assert.equal(lib.en, '2 papers in your library (3 copies), 2 saved this week');
   assert.equal(homeKpis({ library }).papers.subEn, '3 copies · 1 in your projects');
 });
+
+test('steps done count the steps in the log, even when an earlier step is still open', async () => {
+  const { pathwayById, routeFor, doneIn, positionIn } = await import('./pathways.js');
+  const route = routeFor(pathwayById('publish'), 'paper');
+  const log = route.slice(1, 4).map((s) => ({ step: s.id, kind: 'done' }));
+  assert.equal(positionIn(route, log), 0);
+  assert.equal(doneIn(route, log), 3);
+  const k = homeKpis({ projects: [{ id: 'p1', pathway: 'publish', guide: { start: 'paper', log } }], library: [] });
+  assert.equal(k.steps.n, `3/${route.length}`);
+});
