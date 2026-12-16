@@ -7,6 +7,7 @@
 
 import { getStore } from './store.js';
 import { sentencesWithOffsets } from './evidence.js';
+import { closestSentence } from './sentenceSplit.js';
 
 export const REVIEW_TYPES = [
   {
@@ -115,19 +116,8 @@ export function citationChips(text = '', papers = []) {
   return chips;
 }
 
-const words = (s) => fold(s).match(/[a-z]{4,}/g) || [];
-
 /** The abstract sentence sharing the most words with the citing sentence, or ''. */
-export function bestSentence(citing, abstract) {
-  const want = new Set(words(citing));
-  let best = '';
-  let score = 1;
-  for (const s of sentencesWithOffsets(abstract)) {
-    const n = words(s.text).filter((w) => want.has(w)).length;
-    if (n > score) { best = s.text; score = n; }
-  }
-  return best;
-}
+export const bestSentence = (citing, abstract) => closestSentence(citing, abstract, 600);
 
 /** The approved sections as one Markdown review, with the papers cited listed at the end. */
 export function assembleReview({ title, sections = [], papers = [] }) {

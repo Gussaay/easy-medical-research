@@ -17,6 +17,7 @@ import { quotedSentence } from '../../agent-functions/core/ontopic.js';
 import { countPapers } from '../lib/plural.js';
 import { hasHealthSubject } from '../../agent-functions/core/scope.js';
 import { plainText } from '../lib/plainText.js';
+import EvidenceMap from '../components/EvidenceMap.jsx';
 
 // Ask the evidence. Two ways in:
 //  - Research question: a consensus meter across the papers (yes, possibly,
@@ -246,6 +247,8 @@ export default function Ask({ start } = {}) {
           </ul>
         </section>
       )}
+
+      {result?.meter && result.yesNo && <EvidenceMap question={question} result={result} ar={arabic} onOpen={setOpen} />}
 
       {result?.summary && (
         <section className="card">

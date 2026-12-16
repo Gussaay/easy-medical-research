@@ -348,6 +348,11 @@ export const reviewSection = ({ topic, type, heading, purpose, papers, styleName
   `You are drafting ONE section of a ${type.en.toLowerCase()} literature review on "${topic}". ${type.how}\n\nSection: "${heading}". Its job: ${purpose}\n\nUse ONLY the papers below. Cite every claim in ${styleName} in-text style with the real first author and year given, for example (Ahmed et al., 2021). Never invent a reference, finding or number; if these papers do not cover something the section needs, write [GAP: what is missing] instead. Synthesise across papers rather than one paragraph per paper. 200-400 words, academic tone. Return only the section text, no heading.${instructionsNote(projectId)}\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
 );
 
+/** A faithful translation of one abstract, for reading only; numbers, units and names unchanged. */
+export const translateAbstract = (text, target) => ask(
+  `Translate this research abstract into ${target === 'Arabic' ? 'clear Modern Standard Arabic' : 'plain English'}. Translate faithfully: keep every number, unit, p-value, confidence interval, drug name and study name exactly as written; add nothing, leave nothing out, and do not summarise. Keep medical terms accurate${target === 'Arabic' ? ', with the English term in brackets the first time it appears where that helps' : ''}. Return only the translation.\n\n---\n${String(text).slice(0, 6000)}`,
+);
+
 export const humanize = (text, tone) => ask(
   `Rewrite the text below so it reads as natural, human academic writing (${tone}). Rules:\n- Keep every fact, number, and citation exactly as written. Do not add or remove claims.\n- Vary sentence length the way a person does: some short, some longer.\n- Remove stock AI phrases (delve, furthermore, moreover, in conclusion, it is important to note, plays a crucial role, landscape, tapestry, comprehensive, robust, leverage, utilize).\n- Prefer plain verbs and concrete words. Keep the author's meaning and voice; this is editing, not ghost-writing new content.\n- Return ONLY the rewritten text, no preamble.\n\n---\n${text.slice(0, 12000)}`,
 );

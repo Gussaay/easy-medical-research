@@ -12,6 +12,7 @@ import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../
 import { designGrade } from '../lib/answers.js';
 import { plainText } from '../lib/plainText.js';
 import ShareCard from './ShareCard.jsx';
+import AbstractTools from './AbstractTools.jsx';
 
 export function Page({ title, subtitle, back, action, children }) {
   const navigate = useNavigate();
@@ -197,6 +198,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
           <button className="mt-1 text-sm font-bold text-brand-700" onClick={() => setOpen(!open)}>
             {open ? PL('Show less', 'اعرض أقل') : PL('Read abstract', 'اقرأ الملخص')}
           </button>
+          <AbstractTools paper={paper} ar={settings.lang === 'ar'} />
         </>
       )}
 
