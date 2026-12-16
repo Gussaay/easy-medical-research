@@ -77,6 +77,15 @@ export function attachData(project, dataset) {
   return { dataset: kept, moved: Boolean(move) };
 }
 
+/**
+ * Deletes a data file for good: it leaves Data and Analysis, and any project that
+ * used it goes back to its draft-only route (1.0.65 report: no way to delete one).
+ */
+export function deleteDataset(id) {
+  for (const p of getStore('projects', []) || []) if (p && p.dataId === id) detachData(p);
+  setStore('datasets', (getStore('datasets', []) || []).filter((d) => d && d.id !== id));
+}
+
 /** Takes the data off the project; the dataset stays in Data. */
 export function detachData(project) {
   const start = project.pathway === 'enhance' ? 'draft' : project.pathway === 'publish' ? 'choose' : null;

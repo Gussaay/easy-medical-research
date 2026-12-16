@@ -125,6 +125,19 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     return map;
   }, [doc, units, tree]);
 
+  // "N suggested edits wait in the full review" (assistant, reminders): open every
+  // chapter that holds one and go to the first (owner's test on 1.0.65: it opened nothing).
+  const latest = useRef({});
+  latest.current = { tree: clean && hide ? tree.filter((n) => !hide(n)) : tree, placed };
+  usePanelOpen('review', () => {
+    const { tree: t, placed: p } = latest.current;
+    const withEdits = t.filter((n) => flatten([n]).some((x) => (p.get(x.key) || []).some((y) => y.state === 'open')));
+    const keys = (withEdits.length ? withEdits : t.slice(0, 1)).map((n) => n.key);
+    if (!keys.length) return;
+    setOpen((s) => new Set([...s, ...keys]));
+    setTimeout(() => document.querySelector(`[data-review-key="${keys[0]}"]`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 120);
+  });
+
   if (!doc) return null;
   const reviewable = units.filter((u) => u.state !== 'skipped');
   const finished = reviewable.filter((u) => u.state === 'done').length;
@@ -136,6 +149,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const status = review?.status;
 
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const reveal = (key) => setOpen((s) => (s.has(key) ? s : new Set([...s, key])));
   const typeName = (t) => L((TYPE[t] || TYPE.language)[0], (TYPE[t] || TYPE.language)[1]);
 
   /** Put suggestions in, each as its own step, so each can be undone alone. */
@@ -205,7 +219,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     // The enhance page: only the chapters, in the paper's own order. The
     // analysis counter above them says how far the review has gone.
     return (
-      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
+      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
         {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
         <ErrorNote error={error} />
         <div className="space-y-2">
@@ -270,7 +284,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         </div>
       )}
       {review && (
-        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools }}>
+        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools }}>
           <div className="space-y-2">
             {tree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
           </div>
@@ -283,7 +297,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
 const ReviewCtx = createContext(null);
 
 function SectionCard({ node, depth }) {
-  const { project, L, doc, entry, tree, shown, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main } = useContext(ReviewCtx);
+  const { project, L, doc, entry, tree, shown, reveal, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main } = useContext(ReviewCtx);
     // Numbered among the chapters on screen, so a hidden title page doesn't make the first one 2.
     const order = Math.max(0, (shown || tree).findIndex((t) => t.key === node.key));
     const isOpen = open.has(node.key);
@@ -291,7 +305,7 @@ function SectionCard({ node, depth }) {
     const here = useRef(null);
     // The assistant or a nudge can open a chapter by its kind ("results", "references" …).
     usePanelOpen(clean && top ? `chapter-${node.kind || node.key}` : '', () => {
-      if (!open.has(node.key)) toggle(node.key);
+      reveal(node.key);
       setTimeout(() => here.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
     });
     const mine = placed.get(node.key) || [];
@@ -324,7 +338,7 @@ function SectionCard({ node, depth }) {
       );
     }
     return (
-      <section ref={here} className={top ? 'st-blk scroll-mt-24' : 'border-s-2 border-line ps-3'}>
+      <section ref={here} data-review-key={top ? node.key : undefined} className={top ? 'st-blk scroll-mt-24' : 'border-s-2 border-line ps-3'}>
         {/* A chapter is a band as on the lecture pages of Easy Science of MCH: number, heading, folds away. */}
         <button type="button" onClick={() => toggle(node.key)} aria-expanded={isOpen}
           className={top ? 'st-bh' : 'flex min-h-[40px] w-full items-start gap-2 py-1.5 text-start'}

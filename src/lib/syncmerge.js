@@ -76,10 +76,28 @@ export function mergeById(local = [], cloud = [], baseIds = null, baseSig = null
     const mineChanged = was ? hashOf(item) !== was : true;
     const theirsChanged = was ? hashOf(had) !== was : true;
     if (mineChanged && !theirsChanged) out.set(id, item);
-    else if (theirsChanged && !mineChanged) { /* keep theirs */ } else if (stamp(item) >= stamp(had)) out.set(id, item);
+    else if (theirsChanged && !mineChanged) { /* keep theirs */ } else {
+      const [win, lose] = stamp(item) >= stamp(had) ? [item, had] : [had, item];
+      out.set(id, keepNewerDoc(win, lose));
+    }
   }
   const order = [...local, ...cloud].map((x) => x && x.id != null && String(x.id)).filter(Boolean);
   return [...new Set(order)].map((id) => out.get(id)).filter(Boolean);
+}
+
+/**
+ * A paper's entry holds the document and things that change without it (the
+ * review's progress). The newer entry wins, but the document, its history and
+ * its step record come from the side whose document changed last, so a device
+ * with an old copy that only saved review progress never puts that old copy
+ * back over newer edits (owner's test on 1.0.65: 14 tracked changes became 61).
+ */
+export function keepNewerDoc(win, lose) {
+  if (!win || !lose || !('doc' in win || 'doc' in lose)) return win;
+  if (Number(lose.docAt || 0) > Number(win.docAt || 0)) {
+    return { ...win, doc: lose.doc, history: lose.history, log: lose.log, docAt: lose.docAt };
+  }
+  return win;
 }
 
 /**

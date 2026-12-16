@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Undo2, Wand2,
+  ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Trash2, Undo2, Wand2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
@@ -13,6 +13,7 @@ import {
 import { CLEAN_OPS, auditData, cleanData, suggestPlan } from '../lib/quality.js';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
 import { normalizeDataset, summarize } from '../lib/datacollection.js';
+import { deleteDataset } from '../lib/projectdata.js';
 import { setStore, useStore } from '../lib/store.js';
 import { csvFileName, datasetCsv, jmvSupported, rCodeFor } from '../lib/rcode.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -168,7 +169,7 @@ export default function Analysis() {
           const ratios = oddsRiskRatios(table);
           out = {
             ...out,
-            _note: `Table ${JSON.stringify(table)} (${rowLevels.join('/')} × ${colLevels.join('/')}). Fisher exact ${fmtP(fisher.p)}. OR = ${fmt(ratios.oddsRatio)} (95% CI ${fmt(ratios.orCi95[0])}–${fmt(ratios.orCi95[1])}), RR = ${fmt(ratios.riskRatio)} (95% CI ${fmt(ratios.rrCi95[0])}–${fmt(ratios.rrCi95[1])}), NNT ≈ ${fmt(ratios.nnt, 1)}.`,
+            _note: `Table ${JSON.stringify(table)} (${rowLevels.join('/')} × ${colLevels.join('/')}). Fisher exact ${fmtP(fisher.p)}. OR = ${fmt(ratios.oddsRatio)} (95% CI ${fmt(ratios.orCi95[0])}–${fmt(ratios.orCi95[1])}), RR = ${fmt(ratios.riskRatio)} (95% CI ${fmt(ratios.rrCi95[0])}–${fmt(ratios.rrCi95[1])})${ratios.haldane ? ' (one cell is zero, so 0.5 was added to every cell (Haldane correction) for OR and RR)' : ''}.${fisher.p < 0.05 && ratios.nnt ? ` NNT ≈ ${fmt(ratios.nnt, 1)}.` : ' NNT not reported because the difference is not significant.'}`,
           };
         }
       } else if (test === 'correlation') {
@@ -315,11 +316,18 @@ export default function Analysis() {
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 
-      {datasets.length > 1 && (
-        <select className="input" value={dataset.id} onChange={(e) => setActiveId(e.target.value)}>
-          {list.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.records?.length || 0})</option>)}
-        </select>
-      )}
+      <div className="flex items-center gap-2">
+        {datasets.length > 1 ? (
+          <select className="input min-w-0 flex-1" value={dataset.id} onChange={(e) => setActiveId(e.target.value)}>
+            {list.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.records?.length || 0})</option>)}
+          </select>
+        ) : <p className="min-w-0 flex-1 truncate text-sm font-semibold">{dataset.name}</p>}
+        {/* A data file can be deleted from here too (1.0.65 report). */}
+        <button type="button" className="btn-ghost inline-flex min-h-[42px] shrink-0 items-center gap-1.5 px-3 text-[13px] text-red-600"
+          onClick={() => { if (window.confirm(`Delete the data file ${dataset.name} for good? It goes from Data too, and from any project that uses it.`)) { deleteDataset(dataset.id); setActiveId(null); setResult(null); } }}>
+          <Trash2 size={15} aria-hidden="true" /> Delete file
+        </button>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         {[['plan', 'Analysis plan'], ['compare', 'Compare with my results'], ['quality', 'Data quality'], ['clean', 'Clean data'], ['analyse', 'Add new analysis'], ['tables', 'Tables & figures']].map(([id, label]) => (

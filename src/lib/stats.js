@@ -351,7 +351,11 @@ export function kruskalWallis(groups) {
 
 export function chiSquare(table) {
   const rows = table.length;
-  const cols = table[0].length;
+  const cols = table[0]?.length || 0;
+  const cells = table.flat().reduce((a, b) => a + b, 0);
+  if (rows < 2 || cols < 2 || !cells) {
+    throw new Error('These two variables give no table to test: each needs at least two answers with data in the selected rows.');
+  }
   const rowTotals = table.map((r) => r.reduce((a, b) => a + b, 0));
   const colTotals = Array.from({ length: cols }, (_, j) => table.reduce((a, r) => a + r[j], 0));
   const total = rowTotals.reduce((a, b) => a + b, 0);
@@ -468,7 +472,8 @@ export function oddsRiskRatios(table) {
     riskRatio: rr, rrCi95: [Math.exp(Math.log(rr) - 1.96 * seRr), Math.exp(Math.log(rr) + 1.96 * seRr)],
     // Risk difference and number needed from the counts as they are.
     riskDifference: table[0][0] / (table[0][0] + table[0][1]) - table[1][0] / (table[1][0] + table[1][1]),
-    nnt: Math.abs(1 / (table[0][0] / (table[0][0] + table[0][1]) - table[1][0] / (table[1][0] + table[1][1]))),
+    // No NNT when the two risks are the same (1 / 0).
+    nnt: (() => { const rd = table[0][0] / (table[0][0] + table[0][1]) - table[1][0] / (table[1][0] + table[1][1]); return rd ? Math.abs(1 / rd) : null; })(),
   };
 }
 

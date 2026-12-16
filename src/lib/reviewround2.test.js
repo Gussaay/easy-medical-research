@@ -203,3 +203,26 @@ test('tables vs text on a real thesis layout: finds the formula mismatch, no fal
   assert.equal(r.differ[0].stated, 37.1);
   assert.match(r.differ[0].row, /high calorie/);
 });
+
+test('when OpenAlex turns the app away, every reference still gets its look within the time (owner test 1.0.65: 7 of 69)', async () => {
+  const { referenceTexts } = await import('./sources.js');
+  const real = globalThis.fetch;
+  const words = Array.from({ length: 40 }, (_, i) => `word${i}`).join(' ');
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('openalex')) return { ok: false, status: 403, json: async () => ({}) };
+    if (u.includes('europepmc') && u.includes('fullTextXML')) return { ok: false, status: 404 };
+    if (u.includes('europepmc')) {
+      await new Promise((r) => setTimeout(r, 60));
+      const title = (decodeURIComponent(u).match(/TITLE:"([^"]+)"/) || [])[1] || 'T';
+      return { ok: true, status: 200, json: async () => ({ resultList: { result: [{ abstractText: words, title, doi: '' }] } }) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  try {
+    const refs = Array.from({ length: 69 }, (_, i) => ({ number: i + 1, title: `A long enough reference title number ${i + 1} here`, ...(i % 2 ? { doi: `10.1/${i}` } : {}) }));
+    const out = await referenceTexts(refs, { budgetMs: 6000, fullTexts: 0 });
+    assert.equal(out.sources.length, 69);
+    assert.equal(out.ranOut, false);
+  } finally { globalThis.fetch = real; }
+});

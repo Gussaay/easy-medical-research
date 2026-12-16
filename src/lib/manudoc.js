@@ -32,7 +32,9 @@ function putEntry(projectId, change) {
   const list = all();
   const old = list.find((m) => m.id === projectId) || { id: projectId };
   const rest = list.filter((m) => m.id !== projectId);
-  setStore('manuscripts', [{ ...old, ...change, id: projectId, updatedAt: Date.now() }, ...rest]);
+  const now = Date.now();
+  // docAt changes only when the document itself does, so sync can tell a newer document from newer progress.
+  setStore('manuscripts', [{ ...old, ...change, id: projectId, updatedAt: now, ...('doc' in change ? { docAt: now } : {}) }, ...rest]);
 }
 
 /** Make sure the editable copy is saved, so every later step can be undone. */

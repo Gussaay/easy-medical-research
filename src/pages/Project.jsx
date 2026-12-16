@@ -13,7 +13,7 @@ import { getStore, setStore, useStore } from '../lib/store.js';
 import { progressNudge, seenStep } from '../lib/nudge.js';
 import { cancelReminder, remindLater } from '../lib/reminders.js';
 import { useArabic } from '../lib/lang.js';
-import { STEP_PANEL, openPanel, toolsOutside } from '../lib/panels.js';
+import { STEP_PANEL, openPanel, toolsOutside, useAnyPanel } from '../lib/panels.js';
 import ProjectAssistant from '../components/ProjectAssistant.jsx';
 import { track, trackStep } from '../lib/analytics.js';
 import UsageMeter from '../components/UsageMeter.jsx';
@@ -41,6 +41,9 @@ function routeStage(project, path) {
 // One research project. It follows one pathway, and its guide is a
 // conversation: it asks where you are, then takes you one step at a time.
 // Progress is kept with the project, on the device.
+// The panels that sit on the paper's page, not on the landing page.
+const PAPER_PANELS = ['review', 'references', 'results', 'methods', 'readiness', 'originality', 'health', 'writing'];
+
 export default function Project() {
   const { id } = useParams();
   const [projects] = useStore('projects', []);
@@ -80,6 +83,11 @@ export default function Project() {
     }, 450);
     return () => clearTimeout(t);
   }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A paper's panels live on the stage page where the paper is improved. Asked
+  // for one from elsewhere (the assistant on the landing page), go there first
+  // (owner's test on 1.0.65: "suggested edits wait in the full review" opened nothing).
+  const paperNav = useRef(null);
+  useAnyPanel((id) => paperNav.current?.(id));
   // The analysis of the paper runs once, in the background, and carries on here if it was cut off.
   useEffect(() => { if (project?.manuscript?.analysis) startAnalysis(project); }, [project?.id, project?.manuscript?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   // When the current step started, so the assistant can tell when a project stalls,
@@ -135,6 +143,11 @@ export default function Project() {
   const shownStage = stages.find((x) => x.id === shown?.id) || null;
   // The paper is improved on the research stage; a paper that starts at publishing is improved on the paper stage.
   const enhancing = onStage && hasPaperNow && (shown?.id === 'research' || (shown?.id === 'paper' && !route.some((s) => s.stage === 'research')));
+  paperNav.current = (id) => {
+    if (!hasPaperNow || enhancing || !PAPER_PANELS.includes(id)) return;
+    setParams({ stage: route.some((s) => s.stage === 'research') ? 'research' : 'paper' });
+    for (const ms of [700, 1600]) setTimeout(() => openPanel(id), ms);
+  };
   // With a paper, the research stage is one piece of work on the enhance page, so the assistant names it that way.
   const assistantRoute = hasPaperNow
     ? route.map((s) => (s.stage === 'research' ? { ...s, en: an.finished ? 'Improve your research chapter by chapter' : 'Analysing your research', ar: an.finished ? 'حسّن بحثك فصلًا فصلًا' : 'تحليل بحثك' } : s))

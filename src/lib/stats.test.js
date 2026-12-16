@@ -71,3 +71,21 @@ test('alpha, AUC, Kaplan-Meier', () => {
   near(km.steps[0].survival, 0.75);
   assert.equal(km.medianSurvival, 2);
 });
+
+test('mean difference CI uses t, not 1.96 (owner check on 1.0.65)', async () => {
+  const { tCritical } = await import('./stats.js');
+  assert.ok(Math.abs(tCritical(51.5) - 2.0071) < 1e-3);
+  const se = 17.053 / 4.052;
+  const low = 17.053 - tCritical(51.5) * se; const high = 17.053 + tCritical(51.5) * se;
+  assert.ok(Math.abs(low - 8.606) < 0.01 && Math.abs(high - 25.5) < 0.01);
+});
+
+test('a zero cell gives finite OR with the Haldane correction, and an empty table is refused', async () => {
+  const { oddsRiskRatios, fisherExact, chiSquare } = await import('./stats.js');
+  const r = oddsRiskRatios([[0, 10], [3, 7]]);
+  assert.ok(Number.isFinite(r.oddsRatio) && Number.isFinite(r.orCi95[0]) && r.haldane);
+  assert.ok(Number.isFinite(fisherExact([[0, 10], [3, 7]]).ci95[0]));
+  assert.equal(oddsRiskRatios([[2, 2], [2, 2]]).nnt, null);
+  assert.throws(() => chiSquare([[0, 0], [0, 0]]));
+  assert.throws(() => chiSquare([[4]]));
+});

@@ -29,3 +29,14 @@ test('With data attached, Enhance and Publish start by rerunning the analysis', 
   assert.equal(routeFor(pathwayById('publish'), 'data')[0].id, 'datacheck');
   assert.ok(!routeFor(pathwayById('publish'), 'paper').some((s) => s.id === 'datacheck'));
 });
+
+test('deleting a data file removes it and takes it off the project that used it', async () => {
+  const { deleteDataset } = await import('./projectdata.js');
+  const { getStore, setStore } = await import('./store.js');
+  setStore('datasets', [{ id: 'd1', name: 'analysis-d17793e9' }, { id: 'd2', name: 'other' }]);
+  setStore('projects', [{ id: 'p1', pathway: 'enhance', dataId: 'd1', guide: { start: 'both' } }]);
+  deleteDataset('d1');
+  assert.deepEqual(getStore('datasets', []).map((d) => d.id), ['d2']);
+  assert.equal(getStore('projects', [])[0].dataId, null);
+  assert.equal(getStore('projects', [])[0].guide.start, 'draft');
+});

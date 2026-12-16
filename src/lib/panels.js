@@ -1,7 +1,7 @@
 // The paper's tools sit in panels on the project page (References, Results
 // and analysis, and so on). Anything on the page, the step card or the
 // assistant, can open one by its id: the panel opens and comes into view.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const EVENT = 'era:panel';
 
@@ -18,6 +18,17 @@ export function usePanelOpen(id, fn) {
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Calls fn(id) whenever any panel is asked to open; fn may change between renders. */
+export function useAnyPanel(fn) {
+  const latest = useRef(fn);
+  latest.current = fn;
+  useEffect(() => {
+    const on = (e) => latest.current?.(e.detail?.id);
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
+  }, []);
 }
 
 /** The panel that holds the tools for each guide step, where there is one. */

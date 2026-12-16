@@ -97,3 +97,15 @@ test('permissions and who may manage whom', () => {
   assert.equal(canManage({ uid: 1, role: 'admin' }, { uid: 2, role: 'user' }), true);
   assert.equal(canManage({ uid: 1, role: 'super_user' }, { uid: 1, role: 'user' }), false);
 });
+
+test('an old document with newer review progress never wins over a newer document', async () => {
+  const { mergeById } = await import('./syncmerge.js');
+  const newer = { id: 'p1', doc: { v: 'fourteen changes' }, history: ['a', 'b'], log: ['x'], docAt: 200, updatedAt: 200, review: { done: 3 } };
+  const stale = { id: 'p1', doc: { v: 'sixty-one changes' }, history: ['a'], log: [], docAt: 100, updatedAt: 300, review: { done: 5 } };
+  const [out] = mergeById([stale], [newer], ['p1'], { p1: 'base' });
+  assert.equal(out.doc.v, 'fourteen changes');
+  assert.deepEqual(out.history, ['a', 'b']);
+  assert.equal(out.review.done, 5);
+  const [out2] = mergeById([newer], [stale], ['p1'], { p1: 'base' });
+  assert.equal(out2.doc.v, 'fourteen changes');
+});

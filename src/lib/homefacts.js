@@ -34,7 +34,9 @@ export function homeKpis({ projects = [], library = [] } = {}) {
     projects: { n: projects.length, en: projects.length === 1 ? 'project' : 'projects', ar: 'مشاريعك',
       subEn: `${underway} under way`, subAr: `${underway} قيد العمل` },
     papers: { n: works.length, en: works.length === 1 ? 'paper in your library' : 'papers in your library', ar: 'ورقة في مكتبتك',
-      subEn: `${inProjects} in your projects`, subAr: `${inProjects} في مشاريعك` },
+      // Same words as the library's "All (82 papers · 138 copies)", so Home and the library never disagree (1.0.65 report).
+      subEn: works.length === library.length ? `${inProjects} in your projects` : `${library.length} copies · ${inProjects} in your projects`,
+      subAr: works.length === library.length ? `${inProjects} في مشاريعك` : `${library.length} نسخة · ${inProjects} في مشاريعك` },
     steps: { n: `${stepsDone}/${stepsAll}`, en: 'steps done', ar: 'خطوات منجزة',
       subEn: started.length ? `in ${started.length} started ${started.length === 1 ? 'project' : 'projects'}` : 'no project started yet',
       subAr: started.length ? `في ${started.length} مشاريع بدأت` : 'لم يبدأ مشروع بعد' },
@@ -55,9 +57,11 @@ export function homeFacts({ projects = [], library = [], watches = [], now = Dat
   }
   const week = uniqueWorks(library.filter((p) => (p.savedAt || 0) > now - 7 * DAY)).length;
   const works = uniqueWorks(library).length;
+  const copies = works === library.length ? '' : ` (${library.length} copies)`;
+  const copiesAr = works === library.length ? '' : ` (${library.length} نسخة)`;
   if (works) facts.push({ kind: 'library', to: '/library',
-    en: week ? `${works} papers in your library, ${week} saved this week` : `${works} papers in your library`,
-    ar: week ? `${works} ورقة في مكتبتك، ${week} حُفظت هذا الأسبوع` : `${works} ورقة في مكتبتك` });
+    en: week ? `${works} papers in your library${copies}, ${week} saved this week` : `${works} papers in your library${copies}`,
+    ar: week ? `${works} ورقة في مكتبتك${copiesAr}، ${week} حُفظت هذا الأسبوع` : `${works} ورقة في مكتبتك${copiesAr}` });
   if (watches.length) facts.push({ kind: 'watch', to: '/alerts',
     en: `${watches.length} watched ${watches.length === 1 ? 'search brings' : 'searches bring'} you new papers`,
     ar: `${watches.length} بحث متابع يأتيك بالجديد` });

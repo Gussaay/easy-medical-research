@@ -537,59 +537,74 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   const left = (cap = REQUEST_MS) => Math.max(1000, Math.min(cap, until - Date.now()));
   let ranOut = false;
   const found = new Map();
+  // OpenAlex turns the app away without a key at times (403/429). Once it does, its title search is
+  // skipped, so it cannot use up the time the other services need (owner's test on 1.0.65: 7 of 69 read).
+  let openAlexAway = false;
   // 1. Abstracts by DOI, 25 at a time.
   const withDoi = list.filter((r) => r.doi);
   for (let i = 0; i < withDoi.length; i += 25) {
     if (late()) { ranOut = true; break; }
+    if (openAlexAway) break;
     onProgress(`abstracts of the ${withDoi.length} with a DOI, ${Math.min(i + 25, withDoi.length)} done`);
     const batch = withDoi.slice(i, i + 25);
     const filter = batch.map((r) => String(r.doi).toLowerCase()).join('|');
     try {
       const res = await timedFetch(`https://api.openalex.org/works?filter=doi:${encodeURIComponent(filter)}&select=doi,title,ids,abstract_inverted_index&per-page=25`, left());
-      if (!res.ok) continue;
+      if (!res.ok) { if ([401, 403, 429].includes(res.status)) openAlexAway = true; continue; }
       for (const w of (await res.json()).results || []) {
         const doi = (w.doi || '').replace(/^https?:\/\/doi\.org\//i, '').toLowerCase();
         const r = batch.find((x) => String(x.doi).toLowerCase() === doi);
         if (r) found.set(r.number, { number: r.number, title: w.title || '', doi, pmid: (w.ids?.pmid || '').replace(/\D/g, ''), text: abstractOf(w.abstract_inverted_index), kind: 'abstract', url: `https://doi.org/${doi}` });
       }
-    } catch { /* offline: these stay unread */ }
+    } catch { openAlexAway = true; /* offline or turned away: these stay for the other services */ }
   }
-  // 2. The rest by their title, one search each.
-  const rest = list.filter((r) => !found.has(r.number) && r.title && r.title.length > 20);
-  for (let i = 0; i < rest.length; i += 1) {
-    if (late()) { ranOut = true; break; }
-    onProgress(`finding the ${rest.length} without a DOI by title, ${i + 1} done`);
-    try {
-      const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(rest[i].title.slice(0, 200))}&per-page=1&select=doi,title,ids,abstract_inverted_index`, left(SECOND_LOOK_MS));
-      if (!res.ok) continue;
-      const w = (await res.json()).results?.[0];
-      const same = w && String(w.title || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 40) === rest[i].title.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40);
-      if (same) {
-        const doi = (w.doi || '').replace(/^https?:\/\/doi\.org\//i, '');
-        found.set(rest[i].number, { number: rest[i].number, title: w.title, doi, pmid: (w.ids?.pmid || '').replace(/\D/g, ''), text: abstractOf(w.abstract_inverted_index), kind: 'abstract', url: doi ? `https://doi.org/${doi}` : '' });
-      }
-    } catch { /* skip */ }
-    await wait(150);
-  }
-  // 2b. Still unread: Europe PMC (answers without a key), by DOI or by title, then
-  // Crossref's abstract by DOI. OpenAlex alone left 60 of 70 unread in the owner's
-  // test (2026-12-16), because it turns the app away without a key.
+  // 2. Every reference not read yet gets one look, four at a time: Europe PMC (answers
+  // without a key) by DOI or title, then OpenAlex by title, then Crossref's abstract by DOI.
+  // One after another, a slow service used up the 4 minutes on the first references and
+  // the rest were never asked (owner's test on 1.0.65). In parallel each reference gets its turn.
   const unread = list.filter((r) => !found.has(r.number) || !found.get(r.number).text);
   // A service that keeps timing out is left for the rest of this check, so one slow service cannot hold it.
-  const down = { epmc: 0, crossref: 0 };
+  const down = { epmc: 0, crossref: 0, openalex: openAlexAway ? 3 : 0 };
   const ask = async (name, fn) => {
     if (down[name] >= 3) return null;
     try { const hit = await fn(); down[name] = 0; return hit; } catch { down[name] += 1; return null; }
   };
-  for (let i = 0; i < unread.length; i += 1) {
-    if (late()) { ranOut = true; break; }
-    if (down.epmc >= 3 && down.crossref >= 3) { ranOut = true; break; }
-    const r = unread[i];
-    onProgress(`second look at the ${unread.length} not read yet, ${i + 1} done`);
-    const hit = await ask('epmc', () => europePmcAbstract(r, left(SECOND_LOOK_MS))) || (r.doi ? await ask('crossref', () => crossrefAbstract(r.doi, left(SECOND_LOOK_MS))) : null);
-    if (hit) found.set(r.number, { number: r.number, title: hit.title || r.title || '', doi: hit.doi || r.doi || '', pmid: hit.pmid || '', text: hit.text, kind: 'abstract', url: hit.doi ? `https://doi.org/${hit.doi}` : hit.url || '', via: hit.via });
-    await wait(120);
-  }
+  const byTitle = async (r) => {
+    if (!r.title || r.title.length <= 20) return null;
+    const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(r.title.slice(0, 200))}&per-page=1&select=doi,title,ids,abstract_inverted_index`, left(SECOND_LOOK_MS));
+    if (!res.ok) { if ([401, 403, 429].includes(res.status)) down.openalex = 3; return null; }
+    const w = (await res.json()).results?.[0];
+    const same = w && String(w.title || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 40) === r.title.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40);
+    if (!same) return null;
+    const doi = (w.doi || '').replace(/^https?:\/\/doi\.org\//i, '');
+    const text = abstractOf(w.abstract_inverted_index);
+    return { title: w.title, doi, pmid: (w.ids?.pmid || '').replace(/\D/g, ''), text, url: doi ? `https://doi.org/${doi}` : '', foundOnly: !text };
+  };
+  let looked = 0;
+  const lookOnce = async (r) => {
+    const keep = (hit) => {
+      if (hit) found.set(r.number, { number: r.number, title: hit.title || r.title || '', doi: hit.doi || r.doi || '', pmid: hit.pmid || '', text: hit.text || '', kind: 'abstract', url: hit.doi ? `https://doi.org/${hit.doi}` : hit.url || '', via: hit.via });
+    };
+    let hit = await ask('epmc', () => europePmcAbstract(r, left(SECOND_LOOK_MS)));
+    if (!hit && !r.doi) {
+      const t = await ask('openalex', () => byTitle(r));
+      if (t?.foundOnly) { if (!found.has(r.number)) keep(t); } else hit = t;
+    }
+    if (!hit && (r.doi || found.get(r.number)?.doi)) hit = await ask('crossref', () => crossrefAbstract(r.doi || found.get(r.number).doi, left(SECOND_LOOK_MS)));
+    if (hit?.text) keep(hit);
+  };
+  const queue = [...unread];
+  const worker = async () => {
+    while (queue.length) {
+      if (late() || (down.epmc >= 3 && down.crossref >= 3 && down.openalex >= 3)) { ranOut = true; return; }
+      const r = queue.shift();
+      looked += 1;
+      onProgress(`second look at the ${unread.length} not read yet, ${looked} done`);
+      await lookOnce(r);
+      await wait(120);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, unread.length) }, worker));
   // 3. Open full texts, where Europe PMC has them.
   const candidates = [...found.values()].filter((s) => s.doi || s.pmid).slice(0, fullTexts);
   for (let i = 0; i < candidates.length; i += 1) {
