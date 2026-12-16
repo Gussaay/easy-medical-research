@@ -442,7 +442,7 @@ function AppVersionCard({ L }) {
         <RefreshCw size={20} className="text-brand-700" aria-hidden="true" /> {L('App version', 'إصدار التطبيق')}
       </h2>
       <p className="muted text-sm">
-        {L('Version', 'الإصدار')} {APP_VERSION}
+        {`${L('Version', 'الإصدار')} ${APP_VERSION}`}
         {s.installed?.build ? ` · ${L('installed app build', 'بناء التطبيق المثبَّت')} ${s.installed.build}` : ''}
       </p>
       {IS_NATIVE ? (

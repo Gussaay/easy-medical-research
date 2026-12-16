@@ -14,6 +14,7 @@ const plain = (s) => squash(s).toLowerCase().replace(/[‘’`´]/g, "'").replac
 
 /** Sections left out of the AI review, with the reason shown to the person. */
 export const SKIP = {
+  cover: 'The cover page is left as it is.',
   contents: 'Contents and lists are left as they are.',
   front: 'Acknowledgements and declarations are left as they are.',
   references: 'References are checked one by one in the References and citations panel.',

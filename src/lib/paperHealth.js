@@ -94,11 +94,15 @@ function originalityPart(result, manuscriptAt, text) {
     lines.push(line(`The paper changed after the last check (${result.index}% then). Run it again to add it here.`, `تغيّرت الورقة بعد آخر فحص (${result.index}% حينها). أعد الفحص لإضافته هنا.`, 'warn'));
     return part;
   }
-  part.score = originalityScore(result.index);
-  lines.push(line(`${result.index}% of the text overlaps with other sources`, `${result.index}% من النص يتشابه مع مصادر أخرى`, stateOf(part.score)));
   const c = result.coverage || {};
   const read = (c.full || 0) + (c.abstracts || 0);
-  if (c.refs != null) lines.push(line(`Compared with ${read} of ${c.refs} cited papers and ${c.similar || 0} similar papers`, `قورن مع ${read} من ${c.refs} أوراق مستشهد بها، ومع ${c.similar || 0} أوراق مشابهة`));
+  // The figure is only as good as what was read: under half the references read,
+  // it gets no score, so a low figure cannot pass as "original" (owner's test, 2026-12-16).
+  const thin = c.refs > 0 && read < c.refs / 2;
+  part.score = thin ? null : originalityScore(result.index);
+  lines.push(line(`Similarity ${result.index}% in checked sources${c.refs != null ? ` (${read} of ${c.refs} references)` : ''}`, `التشابه ${result.index}% في المصادر المفحوصة${c.refs != null ? ` (${read} من ${c.refs} مرجعًا)` : ''}`, thin ? 'warn' : stateOf(part.score)));
+  if (thin) lines.push(line('Most references could not be read, so this figure says little. A low figure does not show that the paper is original.', 'تعذّرت قراءة أغلب المراجع، فهذا الرقم لا يقول الكثير. الرقم المنخفض لا يثبت أصالة الورقة.', 'warn'));
+  if (c.refs != null) lines.push(line(`Also compared with ${c.similar || 0} similar papers on the topic`, `وقورن أيضًا مع ${c.similar || 0} أوراق مشابهة في الموضوع`));
   const top = (result.matches || [])[0];
   if (top?.percent) lines.push(line(`Largest single source: ${top.percent}%`, `أكبر مصدر منفرد: ${top.percent}%`, top.percent > 5 ? 'warn' : ''));
   lines.push(line('A similarity screen against open sources, not a plagiarism verdict.', 'فحص تشابه مقابل مصادر مفتوحة، وليس حكمًا بالسرقة العلمية.'));

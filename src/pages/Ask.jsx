@@ -37,12 +37,12 @@ const EXAMPLES = {
   clinicalAr: ['المضاد الحيوي الأول للالتهاب الرئوي الشديد تحت الخامسة', 'هل يقلل محلول الإرواء منخفض الأسمولية الحاجة إلى السوائل الوريدية؟', 'متى يبدأ العلاج الضوئي لحديث الولادة المصاب باليرقان؟'],
 };
 
-export default function Ask() {
+export default function Ask({ start } = {}) {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const [params] = useSearchParams();
   const modeFrom = (m) => (['clinical', 'library'].includes(m) ? m : 'research');
-  const [mode, setMode] = useState(modeFrom(params.get('mode')));
+  const [mode, setMode] = useState(modeFrom(params.get('mode') || start));
   const [question, setQuestion] = useState('');
   // The top Ask button and Enter, in library mode, start the library question.
   const [libAsk, setLibAsk] = useState(null);
@@ -59,7 +59,7 @@ export default function Ask() {
   const [library] = useStore('library', []);
   const savedIds = useMemo(() => new Set(library.map((p) => p.id)), [library]);
 
-  useEffect(() => { setMode(modeFrom(params.get('mode'))); }, [params]);
+  useEffect(() => { setMode(modeFrom(params.get('mode') || start)); }, [params, start]);
   useEffect(() => {
     const pending = sessionStorage.getItem('era:clinical-question');
     if (pending) { sessionStorage.removeItem('era:clinical-question'); setQuestion(pending); setMode('clinical'); }

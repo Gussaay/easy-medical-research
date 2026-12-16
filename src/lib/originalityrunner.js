@@ -52,10 +52,18 @@ export function compareOriginality(projectId, text, sources, coverage, filters =
   const project = projectOf(projectId);
   const draft = originalityBody(text, { keepReferences: filters.references });
   const report = similarityReport(draft, sources, { minMatchWords: 8, excludeQuotes: filters.quotes, excludeMethods: filters.methods });
+  // The first check of this paper stays as "Before", so a revised version can be set beside it.
+  const prev = getStore(originalityKey(projectId), null);
+  const textKey = textFingerprint(text);
+  const before = prev?.before || (prev && prev.textKey && prev.textKey !== textKey
+    ? { index: prev.index, when: prev.when, read: (prev.coverage?.full || 0) + (prev.coverage?.abstracts || 0), refs: prev.coverage?.refs || 0 }
+    : null);
   const out = {
     at: project?.manuscript?.at,
-    textKey: textFingerprint(text),
+    textKey,
     when: Date.now(),
+    before,
+    byFrom: report.byFrom || {},
     filters,
     exemptWords: report.exemptWords,
     index: report.index,
@@ -120,6 +128,8 @@ export async function checkOriginality(projectId, { text = null, filters = null 
       full: own.sources.filter((s) => s.kind === 'full').length,
       abstracts: own.sources.filter((s) => s.kind === 'abstract').length,
       missing: own.missing.length,
+      // Each reference: full, abstract, book, website, no-abstract, not-found or not-read, with the reason.
+      status: own.status || [],
       similar: similar.length,
       similarFull: similar.filter((s) => s.kind === 'full').length,
     };

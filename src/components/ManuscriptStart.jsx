@@ -700,7 +700,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const ch = CHAPTERS.find((c) => c.id === kind && !['references', 'originality'].includes(c.id));
     return ch ? <ChapterTools id={kind} chapter={ch} {...chapterProps} bare /> : null;
   };
-  const HIDDEN = ['contents', 'front', 'appendix'];
+  const HIDDEN = ['cover', 'contents', 'front', 'appendix'];
   const isReady = (node, parts) => chapterReady(parts, { refsChecked: an.refsChecked, hasKey: hasKey(), kind: node.kind || '' });
   const origSaved = ms.originality && ms.originality.at === ms.at ? ms.originality : null;
 

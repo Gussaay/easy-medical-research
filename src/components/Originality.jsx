@@ -15,6 +15,31 @@ import UsageMeter from './UsageMeter.jsx';
 
 // The check itself lives in originalityrunner.js, so it can run in the background.
 export { originalityBody };
+
+const STATE_WORDS = {
+  full: ['full text read', 'نص كامل مقروء'],
+  abstract: ['abstract read', 'ملخص مقروء'],
+  book: ['book, report or guideline (no text online)', 'كتاب أو تقرير أو دليل (بلا نص متاح)'],
+  website: ['web page', 'صفحة ويب'],
+  'no-abstract': ['found, no abstract published', 'موجود، بلا ملخص منشور'],
+  'not-found': ['not found', 'غير موجود'],
+  'not-read': ['not read (past the first 150)', 'لم يُقرأ (بعد أول 150)'],
+};
+
+/**
+ * The figure always goes with what it covers: "Similarity 0.8% in checked
+ * sources (35 of 70 references)", never an originality verdict (owner's test,
+ * 2026-12-16: "No matches" when 60 of 70 references were never read).
+ */
+export function similarityLine(result, L) {
+  const c = result.coverage || {};
+  const checked = (c.full || 0) + (c.abstracts || 0);
+  return L(`Similarity ${result.index}% in checked sources (${checked} of ${c.refs || 0} references, plus ${c.similar || 0} similar papers)`,
+    `التشابه ${result.index}% في المصادر المفحوصة (${checked} من ${c.refs || 0} مرجعًا، و${c.similar || 0} أوراق مشابهة)`);
+}
+
+/** True when under half the references were read, so the figure says little. */
+export const thinCoverage = (c = {}) => (c.refs || 0) > 0 && ((c.full || 0) + (c.abstracts || 0)) < c.refs / 2;
 /** The report, by source, as a Word-ready text. */
 function reportMarkdown(result, L) {
   const f = result.filters || DEFAULT_FILTERS;
@@ -22,19 +47,110 @@ function reportMarkdown(result, L) {
   return [
     `# ${L('Originality report', 'تقرير الأصالة')}`,
     '',
-    L(`Overall overlap: ${result.index}% (${result.band}).`, `نسبة التشابه الكلية: ${result.index}% (${result.band}).`),
-    L(`Checked against ${c.full + c.abstracts} of ${c.refs} references and ${c.similar} similar papers.`, `فُحص مقابل ${c.full + c.abstracts} من ${c.refs} مراجع و${c.similar} أوراق مشابهة.`),
+    `${similarityLine(result, L)}.`,
+    L(`Your references ${result.byFrom?.ref || 0}%, similar papers ${result.byFrom?.similar || 0}%.`, `مراجعك ${result.byFrom?.ref || 0}%، أوراق مشابهة ${result.byFrom?.similar || 0}%.`),
+    ...(result.before ? [L(`First check ${result.before.index}%, now ${result.index}%.`, `أول فحص ${result.before.index}%، الآن ${result.index}%.`)] : []),
+    ...(thinCoverage(c) ? [L('Most references could not be read, so this figure covers only part of the sources. A low figure does not show that the paper is original.', 'تعذّرت قراءة أغلب المراجع، فهذا الرقم يغطي جزءًا فقط من المصادر. الرقم المنخفض لا يثبت أصالة الورقة.')] : []),
+    ...(c.status || []).filter((x) => x.state !== 'full' && x.state !== 'abstract').map((x) => L(`- Reference ${x.number}: ${STATE_WORDS[x.state]?.[0] || x.state}`, `- المرجع ${x.number}: ${STATE_WORDS[x.state]?.[1] || x.state}`)),
     L(`Left out: ${[f.references ? '' : 'the reference list', f.quotes ? 'quotations in quote marks' : '', f.methods ? 'standard methods and ethics wording' : ''].filter(Boolean).join(', ') || 'nothing'}.`,
       `مستبعد: ${[f.references ? '' : 'قائمة المراجع', f.quotes ? 'الاقتباسات بين علامات التنصيص' : '', f.methods ? 'الصيغ القياسية للمنهجية والأخلاقيات' : ''].filter(Boolean).join('، ') || 'لا شيء'}.`),
     '',
-    `## ${L('By source', 'حسب المصدر')}`,
+    `## ${L('Primary sources', 'المصادر الأساسية')}`,
     ...result.matches.flatMap((m, i) => [
-      `${i + 1}. ${m.percent}% ${m.title}${m.url ? ` (${m.url})` : ''}`,
+      `${i + 1}. ${m.percent}% ${sourceLine(m)}${m.url ? ` (${m.url})` : ''}`,
       ...m.passages.map((p) => `- "${p}"`),
     ]),
     '',
     L('This is a similarity screen against open sources, not a plagiarism verdict. Matched text may be correctly quoted and cited.', 'هذا فحص تشابه مقابل مصادر مفتوحة، وليس حكمًا بالسرقة العلمية. قد يكون النص المتطابق مقتبسًا وموثقًا بشكل صحيح.'),
   ].join('\n');
+}
+
+const RANK_COLORS = ['#DC2626', '#7C3AED', '#0E7490', '#C2410C', '#15803D', '#BE185D', '#1D4ED8', '#A16207'];
+
+/** A source as the report lists it: authors, "title", journal, year. */
+export function sourceLine(m) {
+  const p = m.paper || {};
+  const authors = (p.authors || []).slice(0, 4).map((a) => (typeof a === 'string' ? a : a?.name || '')).filter(Boolean);
+  const bits = [authors.length ? `${authors.join(', ')}${(p.authors || []).length > 4 ? ' et al.' : ''}.` : '', `"${m.title}"`, p.journal || '', p.year || ''].filter(Boolean);
+  return bits.join(' ').replace(/" (\d{4})$/, '", $1');
+}
+
+/**
+ * The top of the report, laid out like the reports people know: one large
+ * figure, then the parts that make it up, then how much could be read. The
+ * figure is always "in checked sources", never an originality verdict.
+ */
+export function ReportHead({ result, L }) {
+  const c = result.coverage || {};
+  const read = (c.full || 0) + (c.abstracts || 0);
+  const by = result.byFrom || {};
+  const thin = thinCoverage(c);
+  const tiles = [
+    [by.ref ?? null, L('Your references', 'مراجعك')],
+    [by.similar ?? null, L('Similar papers', 'أوراق مشابهة')],
+  ];
+  return (
+    <section className="overflow-hidden rounded-[16px] border border-line bg-white" aria-label={L('Similarity report', 'تقرير التشابه')}>
+      <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] items-end gap-2 px-3 pb-2 pt-3">
+        <div>
+          <p className="text-[38px] font-semibold leading-none tabular-nums" style={{ color: thin ? '#475569' : '#DC2626' }}>{result.index}<span className="text-[16px]">%</span></p>
+          <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-700">{L('Similarity in checked sources', 'التشابه في المصادر المفحوصة')}</p>
+        </div>
+        {tiles.map(([n, label]) => (
+          <div key={label}>
+            <p className="text-[24px] font-semibold leading-none tabular-nums text-slate-800">{n == null ? 0 : n}<span className="text-[12px]">%</span></p>
+            <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-600">{label}</p>
+          </div>
+        ))}
+        <div>
+          <p className="text-[24px] font-semibold leading-none tabular-nums text-slate-800">{read}<span className="text-[13px] text-slate-500">/{c.refs || 0}</span></p>
+          <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-600">{L('References read', 'مراجع مقروءة')}</p>
+        </div>
+      </div>
+      <p className="border-t border-line px-3 py-2 text-[12px] leading-4 text-slate-700">
+        {L(`${c.full || 0} full texts and ${c.abstracts || 0} abstracts of your ${c.refs || 0} references, plus ${c.similar || 0} similar papers (${c.similarFull || 0} full texts).`,
+          `${c.full || 0} نصوص كاملة و${c.abstracts || 0} ملخصات من مراجعك الـ${c.refs || 0}، و${c.similar || 0} أوراق مشابهة (${c.similarFull || 0} نصوص كاملة).`)}
+        {c.missing > 0 && ` ${L(`${c.missing} could not be found or read online.`, `تعذّر العثور على ${c.missing} أو قراءتها.`)}`}
+      </p>
+      {result.before && (
+        <div className="flex items-center gap-2 border-t border-line bg-slate-50 px-3 py-2 text-[12px] leading-4">
+          <span className="rounded-full border border-line bg-white px-2 py-0.5 font-semibold">{L('First check', 'أول فحص')} {result.before.index}%</span>
+          <span aria-hidden="true">→</span>
+          <span className="rounded-full border border-indigo-300 bg-white px-2 py-0.5 font-semibold text-indigo-900">{L('Now', 'الآن')} {result.index}%</span>
+          {result.before.read !== read && <span className="muted">{L(`(${result.before.read} then, ${read} now references read)`, `(${result.before.read} مقروءة وقتها، ${read} الآن)`)}</span>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The sources that matched, largest first, each opening to its passages. */
+export function PrimarySources({ result, body, text, L, onApply, onCite }) {
+  return (
+    <section className="overflow-hidden rounded-[16px] border border-line bg-white">
+      <p className="border-b border-line px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-rose-700">{L('Primary sources', 'المصادر الأساسية')}</p>
+      <ol>
+        {result.matches.map((m, i) => (
+          <li key={i} className="border-b border-line last:border-b-0">
+            <details>
+              <summary className="flex cursor-pointer list-none items-start gap-2.5 px-3 py-2.5">
+                <span className="mt-0.5 inline-flex h-6 w-6 flex-none items-center justify-center rounded text-[12px] font-bold text-white" style={{ background: RANK_COLORS[i % RANK_COLORS.length] }}>{i + 1}</span>
+                <span className="min-w-0 flex-1 text-[13px] leading-5">
+                  <span className="block font-semibold" style={{ color: RANK_COLORS[i % RANK_COLORS.length] }} dir="ltr">{sourceLine(m)}</span>
+                  <span className="muted block text-[12px]">{m.from === 'ref' ? L(`Your reference ${m.number}`, `مرجعك ${m.number}`) : L('Similar paper, not in your list', 'ورقة مشابهة ليست في قائمتك')} · {m.kind === 'full' ? L('full text', 'نص كامل') : L('abstract only', 'ملخص فقط')} · {L(`${m.passages.length} passage${m.passages.length === 1 ? '' : 's'}, tap to see`, `${m.passages.length} مقاطع، اضغط للعرض`)}</span>
+                </span>
+                <span className="flex-none text-[22px] font-semibold leading-none tabular-nums">{m.percent}<span className="text-[13px]">%</span></span>
+              </summary>
+              <div className="space-y-2 px-3 pb-3">
+                {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-indigo-800 hover:underline">{L('Open the source', 'افتح المصدر')}</a>}
+                {m.passages.map((p) => <Passage key={p} passage={p} body={body} source={m} text={text} L={L} onApply={onApply} onCite={onCite} />)}
+              </div>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 /**
@@ -79,15 +195,30 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
   const c = result.coverage;
   return (
     <div className="space-y-3">
-      <div className="flex items-end gap-3">
-        <p className="text-[32px] font-bold leading-none" style={{ color: result.bandColor }}>{result.index}%</p>
-        <p className="pb-1 text-[14px] font-semibold">{L(`${result.band} overlap`, `تشابه ${result.band}`)}</p>
-      </div>
-      <p className="text-[13px] leading-5">
-        {L(`Checked against ${c.full + c.abstracts} of your ${c.refs} references (${c.full} full texts, ${c.abstracts} abstracts only) and ${c.similar} similar papers (${c.similarFull} full texts).`,
-          `فُحص مقابل ${c.full + c.abstracts} من مراجعك الـ${c.refs} (${c.full} نصوص كاملة، ${c.abstracts} ملخصات فقط) و${c.similar} أوراق مشابهة (${c.similarFull} نصوص كاملة).`)}
-        {c.missing > 0 && ` ${L(`${c.missing} references could not be found or read online.`, `تعذّر العثور على ${c.missing} مراجع أو قراءتها.`)}`}
-      </p>
+      <ReportHead result={result} L={L} />
+      {thinCoverage(c) && (
+        <p className="rounded-xl bg-amber-50 p-2.5 text-[13px] font-semibold leading-5 text-amber-900">{L('Most of your references could not be read, so this figure covers only part of your sources. A low figure here does not show that the paper is original.', 'تعذّرت قراءة أغلب مراجعك، فهذا الرقم يغطي جزءًا فقط من مصادرك. الرقم المنخفض هنا لا يثبت أصالة الورقة.')}</p>
+      )}
+      {result.matches.length === 0
+        ? <p className={`text-[14px] font-semibold ${thinCoverage(c) ? 'text-slate-700' : 'text-emerald-700'}`}>{L('No passage of 8 or more words matched the sources that could be read.', 'لم يطابق أي مقطع من 8 كلمات أو أكثر المصادر التي أمكن قراءتها.')}</p>
+        : (
+          <PrimarySources result={result} body={body} text={text} L={L} onApply={onApply} onCite={onCite} />
+        )}
+      {(c.status || []).length > 0 && (() => {
+        const counts = {};
+        c.status.forEach((x) => { counts[x.state] = (counts[x.state] || 0) + 1; });
+        const unread = c.status.filter((x) => x.state !== 'full' && x.state !== 'abstract');
+        return (
+          <details className="rounded-xl border border-line p-2.5 text-[13px] leading-5">
+            <summary className="cursor-pointer font-semibold">{L(`Each reference: ${Object.entries(counts).map(([k, n]) => `${n} ${STATE_WORDS[k]?.[0] || k}`).join(', ')}`, `كل مرجع: ${Object.entries(counts).map(([k, n]) => `${n} ${STATE_WORDS[k]?.[1] || k}`).join('، ')}`)}</summary>
+            {unread.length > 0 && (
+              <ul className="mt-2 space-y-0.5">
+                {unread.map((x) => <li key={x.number}>{L(`Reference ${x.number}: ${STATE_WORDS[x.state]?.[0] || x.state}`, `المرجع ${x.number}: ${STATE_WORDS[x.state]?.[1] || x.state}`)}</li>)}
+              </ul>
+            )}
+          </details>
+        );
+      })()}
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={L('What to leave out', 'ما يُستبعد')}>
         {[
           ['references', L('Leave out the reference list', 'استبعد قائمة المراجع'), true],
@@ -106,22 +237,6 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
       {result.stale && <p className="text-[12px] font-semibold leading-4 text-amber-700">{L('Check again to apply this change.', 'افحص مجددًا لتطبيق هذا التغيير.')}</p>}
       {(result.filters || filters).methods && result.exemptWords > 0 && <p className="muted text-[12px] leading-4">{L(`${result.exemptWords} words of standard methods and ethics wording (for example "informed consent was obtained from") were not counted.`, `لم تُحسب ${result.exemptWords} كلمة من الصيغ القياسية للمنهجية والأخلاقيات (مثل "تم الحصول على موافقة مستنيرة من").`)}</p>}
       <p className="muted text-[12px] leading-4">{L('Front matter and the appendix are always left out. Paywalled papers and student theses cannot be read here, so a commercial checker may find more.', 'تُستبعد الصفحات الأولى والملاحق دائمًا. لا يمكن قراءة الأوراق المدفوعة ورسائل الطلاب هنا، فقد يجد الفاحص التجاري أكثر.')}</p>
-      {result.matches.length === 0
-        ? <p className="text-[14px] font-semibold text-emerald-700">{L('No passage of 8 or more words matched these sources.', 'لم يطابق أي مقطع من 8 كلمات أو أكثر هذه المصادر.')}</p>
-        : (
-          <ol className="space-y-3">
-            {result.matches.map((m, i) => (
-              <li key={i} className="space-y-2 rounded-[16px] border border-line p-3">
-                <p className="text-[13px] leading-5">
-                  <span className="font-semibold" style={{ color: result.bandColor }}>{m.percent}%</span>{' '}
-                  <a href={m.url} target="_blank" rel="noreferrer" className="font-semibold hover:underline" dir="ltr">{m.title}</a>
-                  <span className="muted block text-[12px]">{m.from === 'ref' ? L(`Your reference ${m.number}`, `مرجعك ${m.number}`) : L('Similar paper, not in your list', 'ورقة مشابهة ليست في قائمتك')} · {m.kind === 'full' ? L('full text', 'نص كامل') : L('abstract only', 'ملخص فقط')}</span>
-                </p>
-                {m.passages.map((p) => <Passage key={p} passage={p} body={body} source={m} text={text} L={L} onApply={onApply} onCite={onCite} />)}
-              </li>
-            ))}
-          </ol>
-        )}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => run()} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><RefreshCw size={14} aria-hidden="true" /> {L('Check again', 'افحص مجددًا')}</button>
         <button type="button" onClick={saveReport} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><FileDown size={14} aria-hidden="true" /> {L('Report by source (Word)', 'التقرير حسب المصدر (Word)')}</button>

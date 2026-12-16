@@ -196,7 +196,8 @@ export default function App() {
         <Route path="/analysis" element={<Analysis />} />
         <Route path="/publishing" element={<Publishing />} />
         <Route path="/meta" element={<Meta />} />
-        <Route path="/clinical" element={<Navigate to="/ask?mode=clinical" replace />} />
+        {/* The home page's voice button opens this. A redirect here drew a blank page (live check, 2026-12-16), so it opens the page itself. */}
+        <Route path="/clinical" element={<Ask start="clinical" />} />
         <Route path="/ask" element={<Ask />} />
         <Route path="/signin" element={<SignIn />} />
         <Route path="/admin" element={<Admin />} />

@@ -510,7 +510,7 @@ const abstractOf = (index) => {
  * from OpenAlex. refs: [{ number, raw, doi, title }]. Returns
  * { sources: [{ number, title, text, kind: 'full' | 'abstract', url }], missing: [numbers] }.
  */
-export async function referenceTexts(refs, { onProgress = () => {}, limit = 60, fullTexts = 20 } = {}) {
+export async function referenceTexts(refs, { onProgress = () => {}, limit = 150, fullTexts = 20 } = {}) {
   const list = refs.slice(0, limit);
   const found = new Map();
   // 1. Abstracts by DOI, 25 at a time.
@@ -545,6 +545,17 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 60, 
     } catch { /* skip */ }
     await wait(150);
   }
+  // 2b. Still unread: Europe PMC (answers without a key), by DOI or by title, then
+  // Crossref's abstract by DOI. OpenAlex alone left 60 of 70 unread in the owner's
+  // test (2026-12-16), because it turns the app away without a key.
+  const unread = list.filter((r) => !found.has(r.number) || !found.get(r.number).text);
+  for (let i = 0; i < unread.length; i += 1) {
+    const r = unread[i];
+    onProgress(`second look ${i + 1} of ${unread.length}`);
+    const hit = await europePmcAbstract(r).catch(() => null) || (r.doi ? await crossrefAbstract(r.doi).catch(() => null) : null);
+    if (hit) found.set(r.number, { number: r.number, title: hit.title || r.title || '', doi: hit.doi || r.doi || '', pmid: hit.pmid || '', text: hit.text, kind: 'abstract', url: hit.doi ? `https://doi.org/${hit.doi}` : hit.url || '', via: hit.via });
+    await wait(120);
+  }
   // 3. Open full texts, where Europe PMC has them.
   const candidates = [...found.values()].filter((s) => s.doi || s.pmid).slice(0, fullTexts);
   for (let i = 0; i < candidates.length; i += 1) {
@@ -555,7 +566,46 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 60, 
     } catch { /* abstract only */ }
   }
   const sources = [...found.values()].filter((s) => s.text && s.text.split(/\s+/).length > 30);
-  return { sources, missing: list.filter((r) => !sources.some((s) => s.number === r.number)).map((r) => r.number), total: refs.length, looked: list.length };
+  const status = refs.map((r, i) => {
+    const got = sources.find((x) => x.number === r.number);
+    if (got) return { number: r.number, state: got.kind === 'full' ? 'full' : 'abstract', why: '' };
+    if (i >= list.length) return { number: r.number, state: 'not-read', why: 'past-limit' };
+    return { number: r.number, ...unreadReason(r, found.get(r.number)) };
+  });
+  return { sources, status, missing: list.filter((r) => !sources.some((s) => s.number === r.number)).map((r) => r.number), total: refs.length, looked: list.length };
+}
+
+/** Why one reference could not be read: { state, why }. */
+export function unreadReason(r, found = null) {
+  const raw = `${r.raw || ''} ${r.title || ''}`;
+  if (/https?:\/\/(?!doi\.org)/i.test(raw) && !r.doi) return { state: 'website', why: 'a web page, not a paper' };
+  if (!r.doi && /\b(edition|ed\.|press|publishers?|handbook|textbook|manual|guidelines?|world health organi[sz]ation|ministry of health|unicef|isbn)\b/i.test(raw)) return { state: 'book', why: 'a book, report or guideline with no abstract online' };
+  if (found && !found.text) return { state: 'no-abstract', why: 'found, but no abstract is published' };
+  return { state: 'not-found', why: r.doi ? 'the DOI did not lead to a readable record' : 'no DOI, and the title was not found' };
+}
+
+/** An abstract from Europe PMC, by DOI or by exact title. */
+async function europePmcAbstract(r) {
+  const title = String(r.title || '').replace(/["\[\]]/g, ' ').trim();
+  const query = r.doi ? `DOI:"${r.doi}"` : title.length > 20 ? `TITLE:"${title.slice(0, 200)}"` : '';
+  if (!query) return null;
+  const res = await fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core&pageSize=1`);
+  if (!res.ok) return null;
+  const w = (await res.json())?.resultList?.result?.[0];
+  if (!w?.abstractText) return null;
+  const squashT = (t) => String(t || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 40);
+  if (!r.doi && squashT(w.title) !== squashT(title)) return null;
+  return { title: w.title, doi: w.doi || r.doi || '', pmid: w.pmid || '', text: String(w.abstractText).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), via: 'europepmc' };
+}
+
+/** An abstract from Crossref, where the publisher deposited one. */
+async function crossrefAbstract(doi) {
+  const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
+  if (!res.ok) return null;
+  const m = (await res.json())?.message;
+  const text = String(m?.abstract || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  return { title: (m.title || [])[0] || '', doi, text, via: 'crossref' };
 }
 
 // ---------- bulk harvest for the literature pipeline ----------

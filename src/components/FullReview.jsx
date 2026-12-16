@@ -11,6 +11,9 @@ import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByTe
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
 import { allIds, flatten, outline, topOf } from '../lib/outline.js';
 import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, paperFacts } from '../lib/fullreview.js';
+
+/** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
+const needsCheck = (item) => item?.flag === 'numbers' || (item?.kind === 'replace' && changesName(item.find, item.replace));
 import { withDataFacts } from '../lib/projectdata.js';
 import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
@@ -132,8 +135,14 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const typeName = (t) => L((TYPE[t] || TYPE.language)[0], (TYPE[t] || TYPE.language)[1]);
 
   /** Put suggestions in, each as its own step, so each can be undone alone. */
-  const putIn = (rows) => {
+  const putIn = (rows, { bulk = false } = {}) => {
     setError(''); setMsg('');
+    // "Put all in" never takes a suggestion that changes a number, a date or a name:
+    // those wait to be checked one by one (owner's test, 2026-12-16).
+    const held = bulk ? rows.filter((r) => needsCheck(r.item)) : [];
+    if (held.length) rows = rows.filter((r) => !needsCheck(r.item));
+    const heldNote = held.length ? ` ${L(`${held.length} that change a number, date or name were left for you to check one by one.`, `تُرك ${held.length} يغيّر رقمًا أو تاريخًا أو اسمًا لتراجعه واحدًا واحدًا.`)}` : '';
+    if (!rows.length) { setMsg(heldNote.trim()); return; }
     let d = getEntry(project.id)?.doc || ensureDoc(project.id, project.manuscript?.name || '');
     const done = [];
     let failed = 0;
@@ -146,10 +155,10 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         markItem(project.id, r.unit.key, r.item.id, { status: 'in', paraId: out.id, step: step?.id || '' });
       } catch { failed += 1; markItem(project.id, r.unit.key, r.item.id, { status: 'gone' }); }
     }
-    if (!done.length) { setError(L('Your text here has changed, so these no longer fit.', 'تغيّر نصك هنا، فلم تعد هذه تناسبه.')); return; }
-    setMsg(failed
+    if (!done.length) { setError(L('Your text here has changed, so these no longer fit.', 'تغيّر نصك هنا، فلم تعد هذه تناسبه.') + heldNote); return; }
+    setMsg((failed
       ? L(`${done.length} put in as tracked changes. ${failed} no longer fit your text.`, `أُضيف ${done.length} كتعديلات متتبَّعة. ${failed} لم تعد تناسب نصك.`)
-      : L(done.length === 1 ? 'Put in as a tracked change.' : `${done.length} put in as tracked changes.`, done.length === 1 ? 'أُضيف كتعديل متتبَّع.' : `أُضيف ${done.length} كتعديلات متتبَّعة.`));
+      : L(done.length === 1 ? 'Put in as a tracked change.' : `${done.length} put in as tracked changes.`, done.length === 1 ? 'أُضيف كتعديل متتبَّع.' : `أُضيف ${done.length} كتعديلات متتبَّعة.`)) + heldNote);
   };
 
   /** Undo one suggestion that is in, and let it wait again. */
@@ -229,7 +238,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Carry on', 'تابع')}</button>
           )}
           {waiting.length > 1 && (
-            <button type="button" onClick={() => putIn(waiting)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(`Put all ${waiting.length} in`, `أضف الـ${waiting.length} كلها`)}</button>
+            <button type="button" onClick={() => putIn(waiting, { bulk: true })} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(`Put all ${waiting.length} in`, `أضف الـ${waiting.length} كلها`)}</button>
           )}
           {review && hasKey() && (confirmAgain ? (
             <span className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -351,7 +360,7 @@ function SectionCard({ node, depth }) {
             {top && (
               <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                 {openCount > 1 && (
-                  <button type="button" onClick={() => putIn(deep.filter((x) => x.state === 'open'))} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
+                  <button type="button" onClick={() => putIn(deep.filter((x) => x.state === 'open'), { bulk: true })} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
                     <Wand2 size={14} aria-hidden="true" /> {L(`Put all ${openCount} in`, `أضف الـ${openCount} كلها`)}
                   </button>
                 )}

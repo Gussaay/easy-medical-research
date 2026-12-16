@@ -59,18 +59,18 @@ export default function Home() {
 
   const voiceAsk = () => {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) { navigate('/clinical'); return; }
+    if (!Recognition) { navigate('/ask?mode=clinical'); return; }
     const recognition = new Recognition();
     recognition.lang = arabic ? 'ar-EG' : 'en-GB';
     setListening(true);
     // No microphone, no permission, or nothing heard: open the question page to type instead.
     let heard = false;
-    const toTyping = () => { setListening(false); if (!heard) navigate('/clinical'); };
+    const toTyping = () => { setListening(false); if (!heard) navigate('/ask?mode=clinical'); };
     recognition.onresult = (event) => {
       heard = true;
       sessionStorage.setItem('era:clinical-question', event.results[0][0].transcript);
       setListening(false);
-      navigate('/clinical');
+      navigate('/ask?mode=clinical');
     };
     recognition.onerror = toTyping;
     recognition.onend = toTyping;

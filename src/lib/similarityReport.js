@@ -62,6 +62,10 @@ export function similarityReport(draft, sources, options = {}) {
 
   const matchedTotal = owner.filter((o) => o !== -1).length;
   const index = totalWords ? Math.round((matchedTotal / totalWords) * 1000) / 10 : 0;
+  // The index split by kind of source, each word counted once (so the parts add up to the index).
+  const fromCount = {};
+  owner.forEach((o) => { if (o !== -1) { const k = sources[o]?.from || 'other'; fromCount[k] = (fromCount[k] || 0) + 1; } });
+  const byFrom = Object.fromEntries(Object.entries(fromCount).map(([k, n]) => [k, Math.round((n / totalWords) * 1000) / 10]));
 
   // Highlighted segments: runs of same owner
   const segments = [];
@@ -88,6 +92,7 @@ export function similarityReport(draft, sources, options = {}) {
     bandColor: band[1],
     totalWords,
     matchedWords: matchedTotal,
+    byFrom,
     perSource: perSource.filter((s) => s.matchedWords > 0),
     segments,
     coverage: `Checked against ${sources.length} source(s) you provided `

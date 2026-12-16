@@ -104,20 +104,34 @@ export function outline(doc) {
   // Numbered first-level headings count as headings only when the paper numbers its sections that way.
   const firsts = new Set();
   paras.forEach((p) => { const m = cur(p).trim().match(/^(\d{1,2})\.\d/); if (m) firsts.add(m[1]); });
+  // "CHAPTER ONE" on a line of its own belongs to the heading under it, which
+  // starts a new chapter, even when that heading reads like a part of the abstract.
+  let chapterLine = null;
   paras.forEach((p, k) => {
     const text = cur(p).trim();
     if (!text) { if (node) node.ids.push(p.id); return; }
+    if (CHAPTER.test(text) && !headingLevel(text) && text.split(/\s+/).length <= 3) {
+      if (stack[0]?.kind === 'abstract') stack[0].closed = true;
+      chapterLine = p.id;
+      return;
+    }
     let level = isContentsLine(doc, k) ? 0 : headingLevel(text);
+    const afterChapter = chapterLine;
+    if (afterChapter) {
+      chapterLine = null;
+      if (level) level = 1;
+      else { if (!node) { node = lone('start', '', 1); top.push(node); stack.length = 0; stack.push(node); } node.ids.push(afterChapter); }
+    }
     if (level === 1) {
       const m = text.match(/^(\d{1,2})[.)]?\s+(\S.*)$/);
       if (m && !TOP_WORDS.test(m[2]) && !allCaps(m[2]) && !firsts.has(m[1]) && /\s/.test(m[2])) level = 2;
     }
     const topNow = stack[0];
     // "Results" right under "Chapter Four: Results" is the same chapter, not a new one.
-    if (level === 1 && topNow?.kind && topNow.kind !== 'abstract' && sectionKind(text) === topNow.kind && !CHAPTER.test(text)) level = 2;
+    if (level === 1 && !afterChapter && topNow?.kind && topNow.kind !== 'abstract' && sectionKind(text) === topNow.kind && !CHAPTER.test(text)) level = 2;
     // Background, Methods, Results … inside a structured abstract are its parts, not new chapters.
     // Once the abstract has its keywords, or was written as one block with its parts inline, it is over.
-    if (level === 1 && topNow?.kind === 'abstract' && !topNow.closed && ABSTRACT_PART.test(text)) {
+    if (level === 1 && !afterChapter && topNow?.kind === 'abstract' && !topNow.closed && ABSTRACT_PART.test(text)) {
       const part = text.toLowerCase().replace(/[:\s]+$/, '');
       if (!topNow.parts) topNow.parts = new Set();
       if (!topNow.parts.has(part)) { topNow.parts.add(part); level = 2; }
@@ -134,6 +148,7 @@ export function outline(doc) {
     const inAppendix = stack[0]?.kind === 'appendix';
     if (inAppendix && level === 1 && !['appendix', 'references'].includes(sectionKind(text))) level = 2;
     const fresh = lone(p.id, text, level);
+    if (afterChapter && level) fresh.ids.push(afterChapter);
     fresh.ids.push(p.id);
     // An Arabic abstract in an English paper has no English parts under it.
     if (englishDoc && arabicHead(text)) fresh.closed = true;
@@ -156,6 +171,15 @@ export function outline(doc) {
   const textOf = (n) => allIds(n).map((id) => byId.get(id) || '').join('\n');
   if (englishDoc) {
     for (const n of top) if (mostlyArabic(textOf(n))) n.arabic = true;
+  }
+  // The cover page of a thesis (university, faculty, title, author, supervisor)
+  // comes before the first named part and is short: it is not a chapter to
+  // review (owner's test, 2026-12-16: the review read only the cover).
+  const firstNamed = top.findIndex((n) => n.kind);
+  if (firstNamed > 0) {
+    const before = top.slice(0, firstNamed);
+    const words = before.reduce((w, n) => w + (textOf(n).match(/\S+/g) || []).length, 0);
+    if (words <= 160) before.forEach((n) => { n.kind = 'cover'; });
   }
   return top;
 }

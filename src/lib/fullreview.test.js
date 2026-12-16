@@ -159,7 +159,8 @@ test('an abstract written as one block ends at its keywords, so Introduction and
     'A total of 120 infants were studied.',
   ];
   const tree = outline(newDoc(lines.join('\n'), { lines: true }));
-  assert.deepEqual(tree.map((n) => n.kind).filter(Boolean), ['abstract', 'introduction', 'methods', 'results']);
+  // The title line above the abstract is the paper's cover, left as it is.
+  assert.deepEqual(tree.map((n) => n.kind).filter(Boolean), ['cover', 'abstract', 'introduction', 'methods', 'results']);
 });
 
 test('a keywords line with no full stop still ends its paragraph, so the next heading stands', () => {

@@ -37,3 +37,14 @@ test('in a paper written in Arabic the Arabic abstract is the abstract', () => {
   const s = splitSections(['الملخص', 'هدفت هذه الدراسة إلى تحديد مدى انتشار فشل النمو بين الأطفال في الخرطوم'].join('\n'));
   assert.match(s.abstract, /هدفت/);
 });
+
+test('the cover page is not a chapter, and "CHAPTER ONE" starts the introduction after a structured abstract', () => {
+  const lines = ['UNIVERSITY OF KHARTOUM', 'FACULTY OF MEDICINE', 'Prevalence of Failure to Thrive among Infants in an Orphanage, Khartoum', 'By Dr A B', 'Supervisor: Dr C D', '2025',
+    'ABSTRACT', 'Background', filler, 'Methods', filler, 'CHAPTER ONE', 'INTRODUCTION', filler, 'CHAPTER TWO', 'LITERATURE REVIEW', filler];
+  const doc = docOf(lines);
+  const top = outline(doc);
+  assert.deepEqual(top.map((n) => n.kind), ['cover', 'cover', 'abstract', 'introduction', 'literature']);
+  const units = reviewUnits(doc, top);
+  assert.ok(units.filter((u) => u.kind === 'cover').every((u) => u.skip === 'cover'));
+  assert.ok(!units.find((u) => u.kind === 'abstract').ids.includes('p13'), 'the introduction is not read as part of the abstract');
+});
