@@ -11,8 +11,8 @@ import { hasKey } from './ai.js';
 import { getStore, onStoreChange, useStore } from './store.js';
 import { updateProject } from './projects.js';
 import { analysisCounts, checkedCount, checksFromJob } from './enhance.js';
-import { spend } from './limits.js';
-import { checkOriginality, originalityKey, originalityRunning, savedOriginality, useOriginalityStep } from './originalityrunner.js';
+import { LimitError, spend } from './limits.js';
+import { checkOriginality, markOriginalityStopped, originalityKey, originalityRunning, savedOriginality, useOriginalityFailure, useOriginalityStep } from './originalityrunner.js';
 
 const projectOf = (id) => (getStore('projects', []) || []).find((p) => p.id === id) || null;
 
@@ -54,7 +54,18 @@ export function startAnalysis(project) {
     const review = getReview(project.id);
     if (!review || review.status === 'running') startReview(project.id, { name: ms.name || '' });
   }
-  if (!savedOriginality(project) && !originalityRunning(project.id) && spend('originality')) checkOriginality(project.id).catch(() => {});
+  if (!savedOriginality(project) && !originalityRunning(project.id)) {
+    // A check the monthly limit stops says so, rather than waiting for ever (review 1.0.55).
+    if (spend('originality')) checkOriginality(project.id).catch(() => {});
+    else markOriginalityStopped(project.id, { en: new LimitError('originality', false).message, ar: new LimitError('originality', true).message, limit: true });
+  }
+}
+
+/** Try the originality check of this project again, from its card. */
+export function retryOriginality(projectId) {
+  if (originalityRunning(projectId)) return;
+  if (!spend('originality')) { markOriginalityStopped(projectId, { en: new LimitError('originality', false).message, ar: new LimitError('originality', true).message, limit: true }); return; }
+  checkOriginality(projectId).catch(() => {});
 }
 
 /** When the app opens: carry on every analysis that was not finished. */
@@ -71,11 +82,12 @@ export function useAnalysis(project) {
   const [jobs] = useStore('verifyJobs', {});
   useStore(originalityKey(project?.id), null);
   const origStep = useOriginalityStep(project?.id);
+  const origFailure = useOriginalityFailure(project?.id);
   const job = (jobs || {})[`project:${project?.id}`] || null;
   const refsTotal = ms?.analysis?.references?.length || 0;
   const jobDone = job && (!job.paperAt || job.paperAt === ms?.at) ? (job.state === 'done' ? refsTotal : Math.min(job.done || 0, refsTotal)) : 0;
   const refsDone = Math.max(checkedCount(ms?.checks), jobDone);
-  const originality = savedOriginality(project) ? 'done' : origStep ? 'running' : 'waiting';
+  const originality = savedOriginality(project) ? 'done' : origStep ? 'running' : origFailure ? 'stopped' : 'waiting';
   const units = entry?.review?.units || [];
   const counts = analysisCounts({ refsTotal, refsDone, units, hasKey: hasKey(), originality });
   return {
@@ -85,6 +97,7 @@ export function useAnalysis(project) {
     review: entry?.review || null,
     originality,
     originalityStep: origStep,
+    originalityFailure: origFailure,
     job,
   };
 }

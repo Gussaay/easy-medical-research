@@ -150,7 +150,10 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
         </p>
         {LIBRARY_ANSWERS_ON ? (
           <p className="muted text-[13px] leading-5">
-            {L(`Written by ${aiName(aiId, L)}, the AI chosen in Settings.`, `يكتب الإجابة ${aiName(aiId, L)}، الذكاء المختار في الإعدادات.`)}{' '}
+            {/* After a fallback, name the AI that actually wrote the answer, not the first in Settings (review 1.0.55). */}
+            {answer?.writtenBy && answer.writtenBy !== aiId
+              ? L(`Written by ${aiName(answer.writtenBy, L)}, next in Settings after ${aiName(aiId, L)} did not answer.`, `كتب الإجابة ${aiName(answer.writtenBy, L)}، التالي في الإعدادات بعد أن لم يُجب ${aiName(aiId, L)}.`)
+              : L(`Written by ${aiName(answer?.writtenBy || aiId, L)}, the AI chosen in Settings.`, `يكتب الإجابة ${aiName(answer?.writtenBy || aiId, L)}، الذكاء المختار في الإعدادات.`)}{' '}
             <Link to="/settings" className="font-semibold text-indigo-800 underline">{L('Change', 'غيّر')}</Link>
           </p>
         ) : (

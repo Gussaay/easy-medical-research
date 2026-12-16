@@ -386,6 +386,15 @@ export const ANALYSIS_VERSION = 5;
 
 const MISSING = { keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
 
+/**
+ * The one word count of a paper, everywhere in the app: the words before the
+ * reference list, so the references are not counted (review 1.0.55: the card
+ * said 9,214 and the editor 11,566).
+ */
+export function paperWords(text) {
+  return countWords(String(text || '').replace(/\r/g, '').split(/\n\s*(references?|bibliography)\s*\n/i)[0]);
+}
+
 /** Everything the app can tell from the text alone. */
 export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   const clean = String(text || '').replace(/\r/g, '');
@@ -393,7 +402,7 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   const kind = documentKind(clean, sections);
   const facts = keyFacts(clean, sections, name);
   const design = detectDesign(clean, [facts.title, sections.abstract, sections.methods, sections.front, clean]);
-  const words = countWords(clean.split(/\n\s*(references?|bibliography)\s*\n/i)[0]);
+  const words = paperWords(clean);
   const abstractWords = countWords(sections.abstract);
   const referenceText = sections.references || '';
   const references = referenceText ? parseReferenceList(referenceText).filter((r) => r.raw.length > 20) : [];

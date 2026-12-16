@@ -20,7 +20,9 @@ export function analysisCounts({ refsTotal = 0, refsDone = 0, units = [], hasKey
   const parts = [
     { id: 'references', done: Math.min(refsDone, refsTotal), total: refsTotal },
     { id: 'sections', done: read.filter((u) => unitFinished(u)).length, total: read.length },
-    { id: 'originality', done: originality === 'done' ? 1 : 0, total: 1 },
+    // A stopped check counts as finished, as a section the AI gave up on does, so the analysis can
+    // reach 100%; the card says it stopped and offers Try again (review 1.0.55).
+    { id: 'originality', done: originality === 'done' || originality === 'stopped' ? 1 : 0, total: 1, stopped: originality === 'stopped' },
   ].filter((p) => p.total > 0);
   const total = parts.reduce((n, p) => n + p.total, 0);
   const done = parts.reduce((n, p) => n + p.done, 0);

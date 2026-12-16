@@ -20,7 +20,7 @@ import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/t
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
 import { captureReferences, PAPER_TAG, refDetails, refSuggestion, verifiedNote } from '../lib/refs.js';
-import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, readManuscript, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
+import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, paperWords, readManuscript, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
 import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -29,7 +29,7 @@ import { track, trackStep } from '../lib/analytics.js';
 import { pathwayById, routeFor } from '../lib/pathways.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { nextSteps, planFor } from '../lib/pathlist.js';
-import { useAnalysis } from '../lib/analysisrunner.js';
+import { retryOriginality, useAnalysis } from '../lib/analysisrunner.js';
 import { chapterReady, keepCheck } from '../lib/enhance.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import WritingCheck from './WritingCheck.jsx';
@@ -189,6 +189,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   useEffect(() => { ensureDoc(project.id, ms.name || ''); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const edits = changeCount(doc);
   const currentText = doc ? docText(doc) : getManuscriptText(project.id);
+  // The same word count as the editor: the text as it reads now, without the reference list.
+  const nowWords = currentText ? paperWords(currentText) : (ms?.analysis?.words || 0);
   const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
   // A review made by an older version is read again with the current one, from the saved text.
   useEffect(() => {
@@ -562,7 +564,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     [L('Setting', 'المكان'), a.facts.places.join(', ')],
     [L('Period', 'الفترة'), a.facts.period],
     [L('Keywords', 'الكلمات المفتاحية'), a.facts.keywords.join(', ')],
-    [L('Length', 'الطول'), L(`${a.words.toLocaleString()} words, ${a.sections.length} sections`, `${a.words.toLocaleString()} كلمة، ${a.sections.length} أقسام`)],
+    [L('Length', 'الطول'), L(`${nowWords.toLocaleString()} words without references, ${a.sections.length} sections`, `${nowWords.toLocaleString()} كلمة بدون المراجع، ${a.sections.length} أقسام`)],
   ].filter(([, v]) => v);
 
   const reviewEntry = useEntry(project.id);
@@ -712,7 +714,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           <p className="muted text-[12px] font-semibold uppercase tracking-wide">{L('Your paper', 'ورقتك')}</p>
           <p className="text-[15px] font-semibold leading-6 [overflow-wrap:anywhere]" dir="auto">{a.facts.title || ms.name}</p>
           <p className="muted text-[13px] leading-5">
-            {[kindName, a.design ? L(a.design.en, a.design.ar) : '', L(`${a.words.toLocaleString()} words`, `${a.words.toLocaleString()} كلمة`)].filter(Boolean).join(' · ')}
+            {[kindName, a.design ? L(a.design.en, a.design.ar) : '', L(`${nowWords.toLocaleString()} words without references`, `${nowWords.toLocaleString()} كلمة بدون المراجع`)].filter(Boolean).join(' · ')}
           </p>
         </div>
       </div>
@@ -749,11 +751,20 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     sections: ['Sections', 'الأقسام'],
     originality: ['Originality', 'الأصالة'],
   };
+  const originalityStopped = an.originality === 'stopped' && an.originalityFailure ? (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">
+      <span className="min-w-0 flex-1">{L(an.originalityFailure.en, an.originalityFailure.ar)}</span>
+      {!an.originalityFailure.limit && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => retryOriginality(project.id)}>{L('Try again', 'حاول مجددًا')}</button>}
+    </div>
+  ) : null;
   const analysisCard = an.finished ? (
-    <p className="flex items-center gap-2 px-1 text-[13px] font-semibold text-emerald-700">
-      <CheckCircle2 size={16} className="shrink-0" aria-hidden="true" />
-      {L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)}
-    </p>
+    <div className="space-y-2">
+      <p className="flex items-center gap-2 px-1 text-[13px] font-semibold text-emerald-700">
+        <CheckCircle2 size={16} className="shrink-0" aria-hidden="true" />
+        {L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)}
+      </p>
+      {originalityStopped}
+    </div>
   ) : (
     <section className="rounded-[20px] border border-line bg-card p-4 shadow-card" aria-live="polite">
       <div className="flex items-baseline justify-between gap-3">
@@ -769,7 +780,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       <p className="muted mt-2 text-[13px] leading-5">
         {L(`${an.done} of ${an.total} checks`, `${an.done} من ${an.total} فحصًا`)}
         {' · '}
-        {an.parts.map((pt) => `${L(PART[pt.id][0], PART[pt.id][1])} ${pt.done}/${pt.total}`).join(' · ')}
+        {an.parts.map((pt) => (pt.stopped ? `${L(PART[pt.id][0], PART[pt.id][1])} ${L('stopped', 'توقف')}` : `${L(PART[pt.id][0], PART[pt.id][1])} ${pt.done}/${pt.total}`)).join(' · ')}
       </p>
       {(() => {
         // What it is doing now, a rough time left, and a way to pause (owner's test, 2026-12-16:
@@ -781,7 +792,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         if (wait) now = L(`The AI is busy. Trying again in ${Math.ceil((wait.until - Date.now()) / 1000)} s.`, `الذكاء الاصطناعي مشغول. أحاول مجددًا بعد ${Math.ceil((wait.until - Date.now()) / 1000)} ث.`);
         else if (unit) now = L(`Now reading: ${unit.title || 'the opening pages'}`, `أقرأ الآن: ${unit.title || 'الصفحات الأولى'}`);
         else if (parts.references && parts.references.done < parts.references.total) now = L(`Now checking references: ${parts.references.done + 1} of ${parts.references.total}`, `أراجع المراجع الآن: ${parts.references.done + 1} من ${parts.references.total}`);
-        else if (parts.originality && !parts.originality.done) now = L('Now checking originality', 'أفحص الأصالة الآن');
+        // Only while the check really runs, with what it is reading (review 1.0.55: it said this for ever).
+        else if (an.originality === 'running') now = an.originalityStep ? L(`Now checking originality: ${an.originalityStep.en}`, `أفحص الأصالة الآن: ${an.originalityStep.ar}`) : L('Now checking originality', 'أفحص الأصالة الآن');
         else if (an.review?.status === 'paused') now = L('Paused. Nothing was lost.', 'متوقفة مؤقتًا. لم يضع شيء.');
         const stamps = an.units.map((u) => u.at).filter(Boolean).sort((a, b) => a - b);
         const left = an.units.filter((u) => u.state === 'waiting' || u.state === 'working').length;
@@ -804,6 +816,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           </div>
         );
       })()}
+      {originalityStopped && <div className="mt-2">{originalityStopped}</div>}
       <p className="muted mt-1 text-[12px] leading-4">{L('References, language, citations, results and originality, checked once in the background and saved to your account. Each chapter opens as soon as its review is done.', 'المراجع واللغة والاستشهادات والنتائج والأصالة، تُفحص مرة واحدة في الخلفية وتُحفظ في حسابك. يُفتح كل فصل فور انتهاء مراجعته.')}</p>
       {an.needsKey && (
         <button type="button" onClick={() => onOpen('/settings')} className="mod-ink mt-2 text-[13px] font-semibold underline">

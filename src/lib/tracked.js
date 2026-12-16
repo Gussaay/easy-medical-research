@@ -152,6 +152,23 @@ export function accept(doc, id) {
   });
 }
 
+/**
+ * Accept every change except those hold(p) keeps for the author to check one
+ * by one. Returns { doc, held: number of changes left waiting }.
+ */
+export function acceptExcept(doc, hold) {
+  let held = 0;
+  const next = stamp({
+    ...doc,
+    paras: doc.paras.flatMap((p) => {
+      if (!changed(p)) return [{ id: p.id, o: p.o }];
+      if (hold(p)) { held += 1; return [p]; }
+      return p.t === '' ? [] : [{ id: p.id, o: p.t }];
+    }),
+  });
+  return { doc: next, held };
+}
+
 export function reject(doc, id) {
   return stamp({
     ...doc,

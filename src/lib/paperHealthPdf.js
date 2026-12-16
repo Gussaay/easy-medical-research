@@ -127,7 +127,7 @@ export async function drawPaperHealth(report, lang = 'en') {
     ctx.fillText(l, X(M), y);
     y += 46;
   }
-  const meta = [t(report.kind), t(report.design), ar ? `${report.words.toLocaleString('en')} كلمة` : `${report.words.toLocaleString('en')} words`].filter(Boolean).join('  ·  ');
+  const meta = [t(report.kind), t(report.design), ar ? `${report.words.toLocaleString('en')} كلمة بدون المراجع` : `${report.words.toLocaleString('en')} words without references`].filter(Boolean).join('  ·  ');
   text(meta, X(M), y + 4, { size: 22, color: C.muted });
   y += 58;
 

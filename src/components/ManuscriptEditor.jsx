@@ -2,7 +2,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, History, Loader2, Search, Sparkles, X, XCircle } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { useStore } from '../lib/store.js';
-import { accept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject, wordDiff } from '../lib/tracked.js';
+import { accept, acceptExcept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject, wordDiff } from '../lib/tracked.js';
+import { needsOwnCheck } from '../lib/fullreview.js';
+import { paperWords } from '../lib/manuscript.js';
 import { docParts, getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
 import { isTableRow, makeRow, rowCells, tableRuns } from '../lib/tables.js';
 import { docFile } from '../lib/figurefiles.js';
@@ -65,11 +67,21 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [rewordBusy, setRewordBusy] = useState(false);
   const [rewordError, setRewordError] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [heldNote, setHeldNote] = useState('');
   const page = useRef(null);
   const n = doc ? changeCount(doc) : 0;
   const q = find.trim();
 
   const save = (next, label = '') => saveDoc(project.id, next, { label });
+  // Accept all never takes a change to the numbers (their order included) or one that brings in a
+  // name: those stay for the author to accept one by one (review 1.0.55).
+  const acceptAll = () => {
+    const out = acceptExcept(doc, (p) => needsOwnCheck(p.o, p.t));
+    if (out.held < changeCount(doc)) save(out.doc, L('Accepted all', 'قبول الكل'));
+    setPicked(null);
+    setHeldNote(out.held ? L(`${out.held} ${out.held === 1 ? 'change that changes a number or adds a name was' : 'changes that change a number or add a name were'} left for you to accept or reject one by one.`,
+      `تُرك ${out.held} تعديل يغيّر رقمًا أو يضيف اسمًا لتقبله أو ترفضه واحدًا واحدًا.`) : '');
+  };
 
   const goTo = (id, flash = true) => {
     const el = page.current?.querySelector(`[data-id="${id}"]`);
@@ -158,11 +170,12 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     } catch (e) { setRewordError(e.message || String(e)); } finally { setRewordBusy(false); }
   };
 
-  const words = doc ? docText(doc).split(/\s+/).filter(Boolean).length : 0;
+  // The same count as the paper's card: the words before the reference list.
+  const words = doc ? paperWords(docText(doc)) : 0;
   const footer = doc && (
     <div className="flex flex-wrap items-center gap-2">
       <p className="muted min-w-0 flex-1 text-[12px] leading-4">
-        {L(`${words.toLocaleString()} words · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة · ${n} تعديلات`)}
+        {L(`${words.toLocaleString()} words without references · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة بدون المراجع · ${n} تعديلات`)}
       </p>
       <SyncNote className="w-full" />
       <button type="button" onClick={() => download(false)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
@@ -301,7 +314,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <button type="button" className={tool} disabled={!current} onClick={() => decide(accept, current)}><Check size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept', 'اقبل')}</button>
               <button type="button" className={tool} disabled={!current} onClick={() => decide(reject, current)}><X size={16} className="text-red-700" aria-hidden="true" /> {L('Reject', 'ارفض')}</button>
-              <button type="button" className={tool} disabled={!n} onClick={() => { save(accept(doc), L('Accepted all', 'قبول الكل')); setPicked(null); }}><CheckCheck size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept all', 'اقبل الكل')}</button>
+              <button type="button" className={tool} disabled={!n} onClick={acceptAll}><CheckCheck size={16} className="text-emerald-700" aria-hidden="true" /> {L('Accept all', 'اقبل الكل')}</button>
               <button type="button" className={tool} disabled={!n} onClick={() => { save(reject(doc), L('Rejected all', 'رفض الكل')); setPicked(null); }}><XCircle size={16} className="text-red-700" aria-hidden="true" /> {L('Reject all', 'ارفض الكل')}</button>
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <label className="inline-flex shrink-0 items-center gap-1.5 text-[13px]">
@@ -326,6 +339,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
               <span className="flex-1" />
               <span className="shrink-0 px-2 text-[12px] text-slate-500">{n ? L(`${n} ${n === 1 ? 'change' : 'changes'}`, `${n} تعديلات`) : L('No changes', 'لا تعديلات')}</span>
             </div>
+            {heldNote && n > 0 && <p className="mt-1 rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status">{heldNote}</p>}
           </div>
 
           {/* The page, with the markup pane on the side on wide screens */}

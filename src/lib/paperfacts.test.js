@@ -40,7 +40,8 @@ test('a new sentence may use a number stated elsewhere in the paper, not an inve
   const out = checkReply(reply, passage, 'u1', paperFacts(paper, {}));
   assert.equal(out.items.length, 1);
   assert.match(out.items[0].text, /120/);
-  assert.equal(out.items[0].flag, '');
+  // Kept, but checked one by one: a new sentence with a figure is never put in with the rest (review 1.0.55).
+  assert.equal(out.items[0].flag, 'numbers');
 });
 
 test('brackets are filled only with numbers the paper states', () => {

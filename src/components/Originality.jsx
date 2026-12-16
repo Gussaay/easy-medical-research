@@ -7,7 +7,7 @@ import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
 import { locatePassage } from '../lib/originality.js';
 import { citeMarker, citeStyle, withCitation } from '../lib/cite.js';
 import { useStore } from '../lib/store.js';
-import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityStep } from '../lib/originalityrunner.js';
+import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityFailure, useOriginalityStep } from '../lib/originalityrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { LimitError, spend } from '../lib/limits.js';
@@ -23,7 +23,7 @@ const STATE_WORDS = {
   website: ['web page', 'صفحة ويب'],
   'no-abstract': ['found, no abstract published', 'موجود، بلا ملخص منشور'],
   'not-found': ['not found', 'غير موجود'],
-  'not-read': ['not read (past the first 150)', 'لم يُقرأ (بعد أول 150)'],
+  'not-read': ['not read (past the first 150, or the sources took too long)', 'لم يُقرأ (بعد أول 150، أو تأخرت المصادر)'],
 };
 
 /**
@@ -39,7 +39,16 @@ export function similarityLine(result, L) {
 }
 
 /** True when under half the references were read, so the figure says little. */
-export const thinCoverage = (c = {}) => (c.refs || 0) > 0 && ((c.full || 0) + (c.abstracts || 0)) < c.refs / 2;
+// No reference read at all, also when the list could not be split, is thin too: a green "no match"
+// then says nothing (review 1.0.55).
+export const thinCoverage = (c = {}) => ((c.full || 0) + (c.abstracts || 0)) === 0 || ((c.refs || 0) > 0 && ((c.full || 0) + (c.abstracts || 0)) < c.refs / 2);
+
+/** Why the figure covers little, in words for the warning. */
+export function thinWords(c = {}, L) {
+  if (!(c.refs || 0)) return L('Your reference list could not be read, so none of your references was compared. A low figure here does not show that the paper is original.', 'تعذّرت قراءة قائمة مراجعك، فلم يُقارن أي مرجع. الرقم المنخفض هنا لا يثبت أصالة الورقة.');
+  if (c.ranOut) return L('The sources took too long to answer, so the check stopped before reading most of your references. A low figure here does not show that the paper is original. Check again later.', 'تأخرت المصادر في الرد، فتوقف الفحص قبل قراءة أغلب مراجعك. الرقم المنخفض هنا لا يثبت أصالة الورقة. افحص مجددًا لاحقًا.');
+  return L('Most of your references could not be read, so this figure covers only part of your sources. A low figure here does not show that the paper is original.', 'تعذّرت قراءة أغلب مراجعك، فهذا الرقم يغطي جزءًا فقط من مصادرك. الرقم المنخفض هنا لا يثبت أصالة الورقة.');
+}
 /** The report, by source, as a Word-ready text. */
 function reportMarkdown(result, L) {
   const f = result.filters || DEFAULT_FILTERS;
@@ -50,7 +59,7 @@ function reportMarkdown(result, L) {
     `${similarityLine(result, L)}.`,
     L(`Your references ${result.byFrom?.ref || 0}%, similar papers ${result.byFrom?.similar || 0}%.`, `مراجعك ${result.byFrom?.ref || 0}%، أوراق مشابهة ${result.byFrom?.similar || 0}%.`),
     ...(result.before ? [L(`First check ${result.before.index}%, now ${result.index}%.`, `أول فحص ${result.before.index}%، الآن ${result.index}%.`)] : []),
-    ...(thinCoverage(c) ? [L('Most references could not be read, so this figure covers only part of the sources. A low figure does not show that the paper is original.', 'تعذّرت قراءة أغلب المراجع، فهذا الرقم يغطي جزءًا فقط من المصادر. الرقم المنخفض لا يثبت أصالة الورقة.')] : []),
+    ...(thinCoverage(c) ? [thinWords(c, L)] : []),
     ...(c.status || []).filter((x) => x.state !== 'full' && x.state !== 'abstract').map((x) => L(`- Reference ${x.number}: ${STATE_WORDS[x.state]?.[0] || x.state}`, `- المرجع ${x.number}: ${STATE_WORDS[x.state]?.[1] || x.state}`)),
     L(`Left out: ${[f.references ? '' : 'the reference list', f.quotes ? 'quotations in quote marks' : '', f.methods ? 'standard methods and ethics wording' : ''].filter(Boolean).join(', ') || 'nothing'}.`,
       `مستبعد: ${[f.references ? '' : 'قائمة المراجع', f.quotes ? 'الاقتباسات بين علامات التنصيص' : '', f.methods ? 'الصيغ القياسية للمنهجية والأخلاقيات' : ''].filter(Boolean).join('، ') || 'لا شيء'}.`),
@@ -91,6 +100,7 @@ export function ReportHead({ result, L }) {
   ];
   return (
     <section className="overflow-hidden rounded-[16px] border border-line bg-white" aria-label={L('Similarity report', 'تقرير التشابه')}>
+      {thin && <p className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-[13px] font-semibold leading-5 text-amber-900" role="status">{thinWords(c, L)}</p>}
       <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] items-end gap-2 px-3 pb-2 pt-3">
         <div>
           <p className="text-[38px] font-semibold leading-none tabular-nums" style={{ color: thin ? '#475569' : '#DC2626' }}>{result.index}<span className="text-[16px]">%</span></p>
@@ -167,6 +177,7 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
   const result = fresh ? { ...fresh, stale } : null;
   const live = useOriginalityStep(project.id);
   const step = live ? L(live.en, live.ar) : '';
+  const stopped = useOriginalityFailure(project.id);
   const [error, setError] = useState('');
 
   const run = async (auto = false) => {
@@ -191,14 +202,11 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
   useEffect(() => { if (!result && !live && body.split(/\s+/).length > 50) run(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (step) return <p className="flex items-center gap-2 text-[14px]"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {step}</p>;
-  if (!result) return (<><UsageMeter id="originality" className="mb-2" /><ErrorNote error={error} /><button type="button" onClick={() => run()} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold"><RefreshCw size={16} aria-hidden="true" /> {L('Check originality', 'افحص الأصالة')}</button></>);
+  if (!result) return (<><UsageMeter id="originality" className="mb-2" />{stopped && !error && <p className="mb-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">{L(stopped.en, stopped.ar)}</p>}<ErrorNote error={error} /><button type="button" onClick={() => run()} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold"><RefreshCw size={16} aria-hidden="true" /> {stopped ? L('Try again', 'حاول مجددًا') : L('Check originality', 'افحص الأصالة')}</button></>);
   const c = result.coverage;
   return (
     <div className="space-y-3">
       <ReportHead result={result} L={L} />
-      {thinCoverage(c) && (
-        <p className="rounded-xl bg-amber-50 p-2.5 text-[13px] font-semibold leading-5 text-amber-900">{L('Most of your references could not be read, so this figure covers only part of your sources. A low figure here does not show that the paper is original.', 'تعذّرت قراءة أغلب مراجعك، فهذا الرقم يغطي جزءًا فقط من مصادرك. الرقم المنخفض هنا لا يثبت أصالة الورقة.')}</p>
-      )}
       {result.matches.length === 0
         ? <p className={`text-[14px] font-semibold ${thinCoverage(c) ? 'text-slate-700' : 'text-emerald-700'}`}>{L('No passage of 8 or more words matched the sources that could be read.', 'لم يطابق أي مقطع من 8 كلمات أو أكثر المصادر التي أمكن قراءتها.')}</p>
         : (

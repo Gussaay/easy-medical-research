@@ -172,9 +172,9 @@ ${text}
 }
 
 const TYPES = ['accuracy', 'content', 'claim', 'clarity', 'language'];
-const numbersIn = (s) => (String(s || '').replace(/\[[^\]]*\]/g, ' ').match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(',', '.'));
+export const numbersIn = (s) => (String(s || '').replace(/\[[^\]]*\]/g, ' ').match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(',', '.'));
 // Words that look like names: capitalised mid-sentence, or with capitals inside (MoH, McDonald).
-const namesIn = (s) => {
+export const namesIn = (s) => {
   const out = [];
   const text = String(s || '').replace(/\[[^\]]*\]/g, ' ');
   const re = /(^|[^A-Za-z])([A-Z][A-Za-z'’-]{2,})/g;
@@ -199,6 +199,25 @@ export function changesName(find, replace) {
   const lost = a.filter((n) => !b.map(low).includes(low(n)));
   const added = b.filter((n) => !a.map(low).includes(low(n)) && !String(find).toLowerCase().includes(low(n)));
   return lost.length > 0 && added.length > 0;
+}
+
+/** Names in after that before does not have: a place, a hospital or a person the change brings in. */
+export function addedNames(before, after) {
+  const low = String(before || '').toLowerCase();
+  const had = namesIn(before).map((n) => n.toLowerCase());
+  return namesIn(after).filter((n) => !had.includes(n.toLowerCase()) && !low.includes(n.toLowerCase()));
+}
+
+/**
+ * True when a change has to be checked by the author one by one, never put in
+ * or accepted with the rest: its numbers are not the same numbers in the same
+ * order (45 of 70 -> 70 of 45 counts), or it brings in a name (review 1.0.55).
+ */
+export function needsOwnCheck(before, after) {
+  const a = numbersIn(before);
+  const b = numbersIn(after);
+  if (a.length !== b.length || a.some((n, i) => n !== b[i])) return true;
+  return addedNames(before, after).length > 0;
 }
 
 const citesIn = (s) => String(s || '').match(/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]|\([A-Z][^()]{1,60}?\d{4}[a-z]?\)/g) || [];
@@ -239,7 +258,9 @@ export function checkReply(reply, passage, unitKey = '', known = '') {
     if (added.length) { dropped += 1; return; }
     const lost = numbersIn(find).filter((n) => !numbersIn(replace).includes(n));
     seen.add(plain(find));
-    items.push({ id: `${unitKey}#${items.length}`, kind: 'replace', find, replace, type, why, flag: lost.length ? 'numbers' : '' });
+    // Any change to the numbers, their order included, is checked one by one; so is a name brought in.
+    const flag = lost.length || numbersIn(find).join('|') !== numbersIn(replace).join('|') ? 'numbers' : addedNames(find, replace).length ? 'name' : '';
+    items.push({ id: `${unitKey}#${items.length}`, kind: 'replace', find, replace, type, why, flag });
   });
   (Array.isArray(json.add) ? json.add : []).slice(0, 5).forEach((a) => {
     const text = squash(a?.text);
@@ -248,7 +269,9 @@ export function checkReply(reply, passage, unitKey = '', known = '') {
     if (text.length < 12 || locate(passage, text) >= 0) { dropped += 1; return; }
     if (numbersIn(text).some((n) => !knownNumbers.has(n))) { dropped += 1; return; }
     if (after && locate(passage, after) < 0) { dropped += 1; return; }
-    items.push({ id: `${unitKey}#${items.length}`, kind: 'add', after, text, type: 'content', why, flag: /\[[^\]]+\]/.test(text) ? 'fill' : '' });
+    // A new sentence with a figure or a name is checked one by one too (review 1.0.55).
+    const flag = /\[[^\]]+\]/.test(text) ? 'fill' : numbersIn(text).length ? 'numbers' : addedNames(passage, text).length ? 'name' : '';
+    items.push({ id: `${unitKey}#${items.length}`, kind: 'add', after, text, type: 'content', why, flag });
   });
   return { summary: squash(json.summary).slice(0, 400), items, dropped };
 }

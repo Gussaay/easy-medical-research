@@ -39,6 +39,18 @@ export function useOriginalityStep(projectId) {
 }
 export const originalityRunning = (projectId) => live.has(projectId);
 
+// ---------- a check that stopped (only while the app is open) ----------
+// So the screen never says "Now checking originality" when nothing runs, and offers Try again (review 1.0.55).
+const failed = new Map();
+const setFailed = (id, why) => { if (why) failed.set(id, why); else failed.delete(id); subs.forEach((fn) => fn()); };
+/** Mark the check of this project as stopped: why is { en, ar }. */
+export const markOriginalityStopped = (id, why) => setFailed(id, why);
+/** { en, ar } when the last check of this project stopped, else null. */
+export function useOriginalityFailure(projectId) {
+  const snap = () => failed.get(projectId) || null;
+  return useSyncExternalStore(subscribe, snap, snap);
+}
+
 const projectOf = (id) => (getStore('projects', []) || []).find((p) => p.id === id) || null;
 
 /** The saved report, when it belongs to the paper as uploaded now. */
@@ -95,6 +107,7 @@ export async function checkOriginality(projectId, { text = null, filters = null 
   const project = projectOf(projectId);
   const analysis = project?.manuscript?.analysis;
   if (!analysis) return null;
+  setFailed(projectId, null);
   const body = text ?? getManuscriptText(projectId);
   const f = filters || getStore(originalityKey(projectId), null)?.filters || DEFAULT_FILTERS;
   setLive(projectId, { en: 'Finding the papers in your reference list…', ar: 'أبحث عن أوراق قائمة مراجعك…' });
@@ -133,8 +146,12 @@ export async function checkOriginality(projectId, { text = null, filters = null 
       similar: similar.length,
       similarFull: similar.filter((s) => s.kind === 'full').length,
     };
+    if (own.ranOut) coverage.ranOut = true;
     SOURCES.set(projectId, { sources, coverage });
     return compareOriginality(projectId, body, sources, coverage, f);
+  } catch (e) {
+    setFailed(projectId, { en: `The originality check stopped: ${e?.message || 'a source did not answer'}.`, ar: `توقف فحص الأصالة: ${e?.message || 'لم يُجب أحد المصادر'}.` });
+    throw e;
   } finally {
     setLive(projectId, null);
   }

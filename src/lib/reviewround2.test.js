@@ -70,3 +70,68 @@ test('an originality check not run on this device says so inside a project', () 
   const outside = submitReport({ trustItems: t.items });
   assert.equal(outside.items.find((i) => i.id === 'trust-originality').value, 'Not marked as run');
 });
+
+// ---------- review 1.0.55 (P0) ----------
+import { addedNames, checkReply, needsOwnCheck } from './fullreview.js';
+import { acceptExcept, changeCount } from './tracked.js';
+import { paperWords } from './manuscript.js';
+import { analysisCounts } from './enhance.js';
+
+test('swapping numbers, or bringing in a place name, is checked one by one', () => {
+  assert.equal(needsOwnCheck('45 of 70 mothers', '70 of 45 mothers'), true);
+  assert.equal(needsOwnCheck('the study was done in the hospital', 'the study was done in Omdurman hospital'), true);
+  assert.deepEqual(addedNames('in the hospital', 'in Omdurman hospital'), ['Omdurman']);
+  assert.equal(needsOwnCheck('45 of 70 mothers was breastfed', '45 of 70 mothers were breastfed'), false);
+  const passage = 'Of the infants, 45 of 70 were exclusively breastfed in the hospital.';
+  const out = checkReply({ summary: '', fixes: [
+    { find: '45 of 70 were', replace: '70 of 45 were', why: 'x' },
+    { find: 'in the hospital', replace: 'in Omdurman hospital', why: 'x' },
+    { find: 'were exclusively breastfed', replace: 'were breastfed exclusively', why: 'x' },
+  ] }, passage, 'u');
+  assert.deepEqual(out.items.map((i) => i.flag), ['numbers', 'name', '']);
+});
+
+test('Accept all leaves changes to numbers and added names for one by one', () => {
+  const doc = { paras: [
+    { id: 'a', o: '45 of 70 mothers', t: '70 of 45 mothers' },
+    { id: 'b', o: 'in the hospital', t: 'in Omdurman hospital' },
+    { id: 'c', o: 'the mothers was happy', t: 'the mothers were happy' },
+    { id: 'd', o: 'no change' },
+  ] };
+  const out = acceptExcept(doc, (p) => needsOwnCheck(p.o, p.t));
+  assert.equal(out.held, 2);
+  assert.equal(changeCount(out.doc), 2);
+  assert.equal(out.doc.paras.find((p) => p.id === 'c').o, 'the mothers were happy');
+});
+
+test('one word count: the words before the reference list', () => {
+  assert.equal(paperWords('One two three.\nReferences\n1. Alpha A. A title. J. 2019.'), 3);
+});
+
+test('a stopped originality check lets the analysis reach 100% and is named', () => {
+  const c = analysisCounts({ refsTotal: 2, refsDone: 2, units: [], hasKey: false, originality: 'stopped' });
+  assert.equal(c.finished, true);
+  assert.equal(c.parts.find((p) => p.id === 'originality').stopped, true);
+});
+
+test('the originality reading stops at its time budget and says which references were not read', async () => {
+  const { referenceTexts } = await import('./sources.js');
+  const real = globalThis.fetch;
+  globalThis.fetch = () => Promise.reject(new Error('offline'));
+  try {
+    const out = await referenceTexts([{ number: 1, doi: '10.1/x', title: 'A made-up title long enough to search' }], { budgetMs: -1 });
+    assert.equal(out.ranOut, true);
+    assert.deepEqual(out.status[0], { number: 1, state: 'not-read', why: 'time' });
+  } finally { globalThis.fetch = real; }
+});
+
+test('a request that never answers is stopped by its time limit', async () => {
+  const { timedFetch } = await import('./sources.js');
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('timed out'))));
+  // AbortSignal.timeout does not keep the test process awake on its own.
+  const awake = setTimeout(() => {}, 1000);
+  try {
+    await assert.rejects(timedFetch('https://example.invalid', 30), /timed out/);
+  } finally { globalThis.fetch = real; clearTimeout(awake); }
+});

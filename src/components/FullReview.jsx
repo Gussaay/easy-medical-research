@@ -10,10 +10,13 @@ import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
 import { allIds, flatten, outline, topOf } from '../lib/outline.js';
-import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, paperFacts } from '../lib/fullreview.js';
+import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, needsOwnCheck, numbersIn, paperFacts } from '../lib/fullreview.js';
 
 /** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
-const needsCheck = (item) => item?.flag === 'numbers' || (item?.kind === 'replace' && changesName(item.find, item.replace));
+// Also a change of order (45 of 70 -> 70 of 45) and a name brought in, and a new sentence with either (review 1.0.55).
+const needsCheck = (item) => item?.flag === 'numbers' || item?.flag === 'name'
+  || (item?.kind === 'replace' && (changesName(item.find, item.replace) || needsOwnCheck(item.find, item.replace)))
+  || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 import { withDataFacts } from '../lib/projectdata.js';
 import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
@@ -141,7 +144,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     // those wait to be checked one by one (owner's test, 2026-12-16).
     const held = bulk ? rows.filter((r) => needsCheck(r.item)) : [];
     if (held.length) rows = rows.filter((r) => !needsCheck(r.item));
-    const heldNote = held.length ? ` ${L(`${held.length} that change a number, date or name were left for you to check one by one.`, `تُرك ${held.length} يغيّر رقمًا أو تاريخًا أو اسمًا لتراجعه واحدًا واحدًا.`)}` : '';
+    const heldNote = held.length ? ` ${L(`${held.length} that change or add a number, date or name were left for you to check one by one.`, `تُرك ${held.length} يغيّر أو يضيف رقمًا أو تاريخًا أو اسمًا لتراجعه واحدًا واحدًا.`)}` : '';
     if (!rows.length) { setMsg(heldNote.trim()); return; }
     let d = getEntry(project.id)?.doc || ensureDoc(project.id, project.manuscript?.name || '');
     const done = [];
