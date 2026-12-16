@@ -29,3 +29,14 @@ test('highlights start with the next step of the latest project, and there is al
   assert.match(f[0].en, /^Next in Stunting: /);
   assert.equal(homeFacts({}).length, 1);
 });
+
+test('papers saved this week count each paper once, never more than the library holds', () => {
+  const now = 1_000_000_000_000;
+  const library = [
+    { id: 'a', doi: '10.1/x', title: 'A', projectId: 'p1', savedAt: now - 1000 },
+    { id: 'b', doi: '10.1/x', title: 'A', projectId: 'p2', savedAt: now - 1000 },
+    { id: 'c', doi: '10.1/y', title: 'B', savedAt: now - 1000 },
+  ];
+  const lib = homeFacts({ projects: [], library, now }).find((x) => /papers in your library/.test(x.en));
+  assert.equal(lib.en, '2 papers in your library, 2 saved this week');
+});

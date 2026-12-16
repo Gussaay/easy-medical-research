@@ -53,7 +53,7 @@ export function homeFacts({ projects = [], library = [], watches = [], now = Dat
       en: `Next in ${latest.name}: ${step.en}${st ? ` (stage ${st.n})` : ''}`,
       ar: `التالي في ${latest.name}: ${step.ar}${st ? ` (المرحلة ${st.n})` : ''}` });
   }
-  const week = library.filter((p) => (p.savedAt || 0) > now - 7 * DAY).length;
+  const week = uniqueWorks(library.filter((p) => (p.savedAt || 0) > now - 7 * DAY)).length;
   const works = uniqueWorks(library).length;
   if (works) facts.push({ kind: 'library', to: '/library',
     en: week ? `${works} papers in your library, ${week} saved this week` : `${works} papers in your library`,
