@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LIBRARY_ANSWERS_ON, groupBySource, libraryFirst, sourcesText } from './librarysearch.js';
 
-test('answers stay off in this release', () => {
-  assert.equal(LIBRARY_ANSWERS_ON, false);
+test('written answers are on for testing (owner, 2026-12-16)', () => {
+  assert.equal(LIBRARY_ANSWERS_ON, true);
 });
 
 test('passages are grouped under their paper, in the order the papers first appear', () => {

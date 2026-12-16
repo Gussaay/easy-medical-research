@@ -39,7 +39,10 @@ export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8
   const have = new Map(vec.map((v) => [v.id, v]));
   const need = fused.map((f) => f.id).filter((id) => !have.has(id));
   if (need.length) for (const [id, p] of await deps.getPassages(need)) have.set(id, p);
-  const cands = fused.map((f) => ({ ...have.get(f.id), id: f.id, fused: f.score })).filter((c) => c.text);
+  const all = fused.map((f) => ({ ...have.get(f.id), id: f.id, fused: f.score })).filter((c) => c.text);
+  // deps.keepOnly: the caller's own filter on what may be used at all (the app's
+  // written answers use the same floor and register rule as its search, 2026-12-16)
+  const cands = deps.keepOnly ? deps.keepOnly(all) : all;
   const { list, missing } = hardTermFilter(cands, hard, (c) => c.text);
   // Passages from sources that can back no claim at all (narrative reviews,
   // protocols, commentary: OTHER) go after the rest before the reranker sees

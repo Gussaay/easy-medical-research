@@ -177,8 +177,12 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   const deps = {
     index: lib.index,
     papers: lib.papers,
-    getPassages,
+    getPassages: (ids) => getPassages(ids, v),
     vectorSearch: (_, k) => vectorSearch(v, k),
+    // The same rules as the library search (owner, 2026-12-15 and 2026-12-16): no register entry
+    // until Ghassan's audit and the owner's approval, and only passages close to the question,
+    // about the same condition and age group.
+    keepOnly: (cands) => fitFilter(question, cands.filter((p) => !lib.papers[p.paperId]?.register), lib.papers, FLOOR_START).shown,
     llm: async (prompt, purpose) => {
       const r = await ask(order, prompt, { json: true });
       modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null, prompt: fp(prompt), reply: fp(r.text) });

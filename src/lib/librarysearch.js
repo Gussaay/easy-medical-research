@@ -3,7 +3,9 @@
 // until the library holds the guidelines it is missing. While this is false the
 // app never writes an answer, on the server or on the device: it shows the
 // passages the library found, each under its paper, with the kind of source.
-export const LIBRARY_ANSWERS_ON = false;
+// Switched on for testing on the owner's word, 2026-12-16 ("افتح ask"): answers use the same
+// floor and register rule as the search, and every sentence keeps its checked quote.
+export const LIBRARY_ANSWERS_ON = true;
 
 // How close a passage must be to the question before it is shown (cosine
 // similarity). 0.74 is a starting point, not a fixed number (owner,

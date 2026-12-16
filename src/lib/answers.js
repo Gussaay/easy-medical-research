@@ -13,6 +13,7 @@ export const KINDS = [
   { id: 'case-control', en: 'Case-control', ar: 'دراسة حالات وشواهد', level: 3 },
   { id: 'cross-sectional', en: 'Cross-sectional', ar: 'دراسة مقطعية', level: 4 },
   { id: 'case', en: 'Case report', ar: 'تقرير حالة', level: 5 },
+  { id: 'protocol', en: 'Study protocol (no results)', ar: 'بروتوكول دراسة (بلا نتائج)', level: 5 },
   { id: 'review', en: 'Narrative review', ar: 'مراجعة سردية', level: 5 },
   { id: 'other', en: 'Other study', ar: 'دراسة أخرى', level: 5 },
 ];
@@ -26,6 +27,9 @@ export function studyKind(paper = {}) {
   const title = (paper.title || '').toLowerCase();
   const text = `${title} ${(paper.abstract || '').slice(0, 1500)}`.toLowerCase();
   const has = (re) => re.test(types) || re.test(text);
+  // A protocol describes a study still to be done, so it has no results (Dr Qusay's retest, 2026-12-16:
+  // "Protocol for an Open-Label Randomized Controlled Trial" showed as a guideline).
+  if (/\bstudy protocol|trial protocol|clinical trial protocol/.test(types) || /^(a |the )?(study |trial )?protocol\b|\bprotocol (for|of) (an? |the )?(open-label |pilot |multi-?cent(er|re) |cluster )*(randomi[sz]ed|controlled|clinical|cohort|prospective|study|trial)|: (a |the )?(study |trial )?protocol\b/.test(title)) return 'protocol';
   // The database's own label for the paper's design comes first.
   if (/practice guideline|(^|\s)guideline\b|consensus statement/.test(types)) return 'guideline';
   if (/meta-?\s?analys/.test(types)) return 'meta';

@@ -1,5 +1,5 @@
 {
-  "note": "Agent launch for testing (owner, 2026-12-16: \"launch the agent\"; nobody uses the app yet): library answers on with the free key, every passage scored for closeness at the 0.74 floor, same library-34; the paid tier stays off.",
+  "note": "Written answers opened for testing (owner, 2026-12-16: \"افتح ask\"): the answer step uses the same rules as the search (0.74 closeness floor, same condition and age group, no register entries until audited and approved); free key only, the paid tier stays off; same library-34.",
   "fromRun": {
     "id": 49386973012,
     "artifact": "library-34"

@@ -70,3 +70,11 @@ test('a trial that mentions WHO recommendations in its abstract stays a trial', 
   assert.equal(studyKind({ title: 'WHO guidelines for the management of pneumonia in children', abstract: '', types: [] }), 'guideline');
   assert.equal(studyKind({ title: 'Anything', abstract: '', types: ['Practice Guideline'] }), 'guideline');
 });
+
+test('a trial protocol shows as a protocol, not a guideline or a trial', async () => {
+  const { studyKind } = await import('./answers.js');
+  assert.equal(studyKind({ title: 'Protocol for an Open-Label Randomized Controlled Trial of amoxicillin in children', abstract: 'This trial follows WHO recommendations for…', types: ['Journal Article'] }), 'protocol');
+  assert.equal(studyKind({ title: 'Zinc for diarrhoea: a study protocol', abstract: '', types: [] }), 'protocol');
+  assert.equal(studyKind({ title: 'Anything', abstract: '', types: ['Clinical Trial Protocol'] }), 'protocol');
+  assert.equal(studyKind({ title: 'Adherence to the IMCI protocol in Sudanese health centres', abstract: 'A cross-sectional survey.', types: [] }), 'cross-sectional');
+});
