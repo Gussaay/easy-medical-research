@@ -7,6 +7,7 @@ import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import Journey from '../components/Journey.jsx';
 import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
+import EditAssist from '../components/EditAssist.jsx';
 import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
 
 // Thesis formatter: title page, abstract, contents, chapters,
@@ -119,6 +120,7 @@ export default function Thesis() {
             placeholder="One reference per line, in your university's style (build them in Citation studio)" />
         </label>
       </section>
+      <EditAssist chapters={chapters} setChapters={setChapters} />
       <LitCoach chapters={chapters} />
       <RefsReport chapters={chapters} references={references} />
       <section className="card space-y-2">

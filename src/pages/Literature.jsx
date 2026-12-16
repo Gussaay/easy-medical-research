@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BellPlus, FlaskConical, HandCoins, Languages, Loader2, MapPin, Rocket, Search, Sparkles, TrendingUp, UserPlus } from 'lucide-react';
 import { Page, PaperCard, Spinner, ErrorNote, AiText, CopyButton, ListenButton, Feature, FeatureList, Info } from '../components/ui.jsx';
 import { searchPubMed, searchSemanticScholar, localEvidence, searchTrials, topicTrend } from '../lib/sources.js';
@@ -23,7 +24,9 @@ export default function Literature() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const aiReady = useAiReady();
-  const [query, setQuery] = useState('');
+  const [params] = useSearchParams();
+  // /lit-search fills the box (the search runs only when the user presses Search)
+  const [query, setQuery] = useState(() => params.get('q') || '');
   const paper = usePaper();
   useFill(paper, query, setQuery, searchTerms);
   const [source, setSource] = useState('pubmed');

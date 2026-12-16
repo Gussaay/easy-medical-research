@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { BookOpen, ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, Info, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
 import { plainTerms, searchEuropePmc, searchOpenAlex, searchPubMed, searchSemanticScholar, tryTwice } from '../lib/sources.js';
-import { clinicalEvidenceAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
+import { clinicalEvidenceAnswer, clinicalQuickAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
 import { designGrade, isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
@@ -50,7 +50,8 @@ export default function Ask({ start } = {}) {
   const [params] = useSearchParams();
   const modeFrom = (m) => (['clinical', 'library'].includes(m) ? m : 'research');
   const [mode, setMode] = useState(modeFrom(params.get('mode') || start));
-  const [question, setQuestion] = useState('');
+  // /ask fills the box; the question is asked only when the user presses Ask
+  const [question, setQuestion] = useState(() => params.get('q') || '');
   // The top Ask button and Enter, in library mode, start the library question.
   const [libAsk, setLibAsk] = useState(null);
   const [papers, setPapers] = useState([]);
@@ -65,6 +66,9 @@ export default function Ask({ start } = {}) {
   const [listening, setListening] = useState(false);
   const [open, setOpen] = useState(null);
   const [showOff, setShowOff] = useState(false);
+  // Clinical answers: quick reads the five strongest papers for a short bedside reply; deep reads ten.
+  const [depth, setDepth] = useStore('askDepth', 'deep');
+  const quick = mode === 'clinical' && depth === 'quick';
   const [history, setHistory] = useStore('askHistory', []);
   const [library] = useStore('library', []);
   const savedIds = useMemo(() => new Set(library.map((p) => p.id)), [library]);
@@ -141,14 +145,14 @@ export default function Ask({ start } = {}) {
       if (!ranked.length && failed) { setNote(''); setError(L(`${failed} of ${settled.length} sources did not answer, so this is not a real "nothing found". Try again in a minute.`, `لم يستجب ${failed} من ${settled.length} مصادر، فهذه ليست نتيجة "لا شيء". جرّب مرة أخرى بعد دقيقة.`)); setBusy(''); return; }
       if (!ranked.length) { setNone('noSuitable'); setBusy(''); return; }
       setPapers(ranked);
-      const readable = ranked.filter((p) => p.abstract && !p.offTopic).slice(0, 10).map((p) => ({ ...p, kindLabel: kindInfo(p.kind).en }));
+      const readable = ranked.filter((p) => p.abstract && !p.offTopic).slice(0, clinical && depth === 'quick' ? 5 : 10).map((p) => ({ ...p, kindLabel: kindInfo(p.kind).en }));
       // Search-only release: no answer is written, by the app or with a personal key.
       if (SEARCH_ONLY || !hasKey() || !readable.length) { setBusy(''); return; }
       setBusy('answer');
       const language = arabic || /[؀-ۿ]/.test(text) ? 'Arabic' : 'English';
       // The papers are already on screen; the written summary gets at most ANSWER_MS, so the page never spins for minutes.
       const reply = await Promise.race([
-        clinical ? clinicalEvidenceAnswer(text, readable, language) : consensusAnswer(text, readable, language),
+        clinical ? (depth === 'quick' ? clinicalQuickAnswer : clinicalEvidenceAnswer)(text, readable, language) : consensusAnswer(text, readable, language),
         new Promise((_, no) => { setTimeout(() => no(new Error(L('The written summary took too long, so it was stopped. The papers below are complete; ask again in a minute for the summary.', 'الملخص المكتوب أخذ وقتًا طويلًا فتوقف. قائمة الأوراق تحت كاملة؛ اسأل مرة أخرى بعد دقيقة للملخص.'))), ANSWER_MS); }),
       ]);
       const parsed = parseConsensus(reply, readable.length);
@@ -191,6 +195,14 @@ export default function Ask({ start } = {}) {
         </Info>
       </div>
 
+      {mode === 'clinical' && !SEARCH_ONLY && (
+        <div className="flex items-center gap-2" role="radiogroup" aria-label={L('How long an answer', 'طول الإجابة')}>
+          {[['quick', L('Quick: 5 papers, short', 'سريعة: 5 أوراق، مختصرة')], ['deep', L('Deep: 10 papers, full', 'مفصلة: 10 أوراق، كاملة')]].map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={depth === id} onClick={() => setDepth(id)} className={`chip min-w-0 flex-1 justify-center !min-h-[34px] text-[13px] ${depth === id ? 'chip-on' : ''}`}>{label}</button>
+          ))}
+        </div>
+      )}
+
       <section className="card space-y-3">
         <div className="flex gap-2">
           <button type="button" className={`btn-soft shrink-0 px-3.5 ${listening ? 'bg-red-100 text-red-600' : ''}`} onClick={listen} aria-label={L('Ask by voice', 'اسأل بالصوت')}><Mic size={20} /></button>
@@ -217,7 +229,7 @@ export default function Ask({ start } = {}) {
       {busy && (
         <p className="card flex items-center gap-2 text-sm font-semibold">
           <Loader2 size={17} className="animate-spin" aria-hidden="true" />
-          {busy === 'search' ? L(`Searching ${searchCount} databases…`, `أبحث في ${searchCount} قواعد بيانات…`) : L(`Reading the first ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} papers that match the question…`, `أقرأ أول ${Math.min(10, papers.filter((p) => p.abstract && !p.offTopic).length)} أوراق مطابقة للسؤال…`)}
+          {busy === 'search' ? L(`Searching ${searchCount} databases…`, `أبحث في ${searchCount} قواعد بيانات…`) : L(`Reading the first ${Math.min(quick ? 5 : 10, papers.filter((p) => p.abstract && !p.offTopic).length)} papers that match the question…`, `أقرأ أول ${Math.min(quick ? 5 : 10, papers.filter((p) => p.abstract && !p.offTopic).length)} أوراق مطابقة للسؤال…`)}
         </p>
       )}
 

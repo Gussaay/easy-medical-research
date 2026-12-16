@@ -14,6 +14,14 @@ function useAnchor(id) {
   return [ref, hit];
 }
 
+// A section that starts closed but opens when a link names it, also on the same page.
+function useAnchoredOpen(id) {
+  const [ref, hit] = useAnchor(id);
+  const [open, setOpen] = useState(hit);
+  useEffect(() => { if (hit) setOpen(true); }, [hit]);
+  return [ref, open, setOpen];
+}
+
 // Questions to answer while writing a chapter, and the "not enough sources" line.
 // Answering the questions is writing; it never counts as a check.
 export function ChapterPrompts({ chapter }) {
@@ -48,8 +56,7 @@ export function ChapterPrompts({ chapter }) {
 // The literature review coach: how much of the review lists one study per
 // sentence, and a theme outline from the themes the user gives each paragraph.
 export function LitCoach({ chapters }) {
-  const [ref, hit] = useAnchor('coach');
-  const [open, setOpen] = useState(hit);
+  const [ref, open, setOpen] = useAnchoredOpen('coach');
   const [themes, setThemes] = useStore('thesisThemes', {});
   const withText = chapters.filter((c) => String(c.body || '').trim());
   const guess = withText.find((c) => chapterKind(c.title) === 'literature') || withText[0];
@@ -109,8 +116,7 @@ export function LitCoach({ chapters }) {
 
 // Which references each chapter cites, which none cites, and citations with no reference.
 export function RefsReport({ chapters, references }) {
-  const [ref, hit] = useAnchor('refs');
-  const [open, setOpen] = useState(hit);
+  const [ref, open, setOpen] = useAnchoredOpen('refs');
   const r = refsPerPart(chapters, references);
   const missing = r.parts.reduce((a, p) => a + p.missing.length, 0);
   return (

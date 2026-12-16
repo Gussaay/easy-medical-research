@@ -6,7 +6,7 @@ import {
   FileText, FileUp, Filter, GraduationCap, Image, Layers, Library, Lightbulb, ListChecks,
   MessageCircleQuestion, Network, PenLine, Podcast, Quote, Ruler, ScanSearch, ScrollText, Send,
   ShieldCheck, Sigma, Sparkles, Stethoscope, Timer, Users, Wand2, EyeOff, Scale, Palette, Shapes, Workflow,
-  Languages, UserCheck, BadgeCheck,
+  Languages, UserCheck, BadgeCheck, Target, MessageSquareReply, Bell, Terminal,
 } from 'lucide-react';
 import { ENGLISH_ONLY } from './store.js';
 
@@ -18,8 +18,10 @@ export const MODULES = [
     components: [
       { to: '/wizard', icon: Sparkles, title: 'Start my research', ar: 'ابدأ بحثي', tag: 'A guided start, from idea to plan', tagAr: 'بداية موجهة من الفكرة إلى الخطة' },
       { to: '/proposal', icon: ScrollText, title: 'Proposal builder', ar: 'بناء المقترح', tag: 'Build it, strengthen it, size the sample', tagAr: 'كتابة المقترح وتقويته وحساب حجم العينة' },
+      { to: '/specific-aims', icon: Target, title: 'Specific aims', ar: 'الأهداف المحددة', tag: 'A one-page aims page, with what is still missing', tagAr: 'صفحة الأهداف في صفحة واحدة، مع ما ينقصها' },
       { to: '/supervisor', icon: UserCheck, title: 'Supervisor review', ar: 'مراجعة المشرف', tag: 'Send your work, get comments and a sign-off', tagAr: 'أرسل عملك واستلم الملاحظات والاعتماد' },
-      { to: '/council', icon: Users, title: 'Research council', ar: 'مجلس البحث', tag: 'Four minds propose and critique hypotheses', tagAr: 'أربعة آراء تقترح الفرضيات وتنقدها' },
+      { to: '/council', icon: Users, title: 'Research council', ar: 'مجلس البحث', tag: 'A research team that reads and checks, or four minds on hypotheses', tagAr: 'فريق بحث يقرأ ويراجع، أو أربعة آراء في الفرضيات' },
+      { to: '/hub', icon: Terminal, title: 'Commands & connections', ar: 'الأوامر والاتصالات', tag: 'Type /lit-search and go, saved recipes, what is connected', tagAr: 'اكتب أمرًا وانطلق، ووصفات محفوظة، وما هو متصل' },
     ],
   },
   {
@@ -29,6 +31,7 @@ export const MODULES = [
     components: [
       { to: '/pipeline', icon: Workflow, title: 'Literature pipeline', ar: 'مسار الأدبيات', tag: 'Gather from 4 databases and Arabic studies, screen, PRISMA, open PDFs, the review chapter', tagAr: 'اجمع من 4 قواعد ومن الدراسات العربية، وافرز، وPRISMA، والملفات المفتوحة، وفصل الدراسات السابقة' },
       { to: '/literature', icon: ScanSearch, title: 'Literature search', ar: 'البحث في الأدبيات', tag: 'PubMed and Semantic Scholar, never invented', tagAr: 'من PubMed وSemantic Scholar مباشرة' },
+      { to: '/alerts', icon: Bell, title: 'Alerts', ar: 'التنبيهات', tag: 'New papers and trials on your topics, with a reading list', tagAr: 'أوراق وتجارب جديدة في مواضيعك، مع قائمة قراءة' },
       { to: '/library', icon: Library, title: 'Library & review', ar: 'المكتبة والمراجعة', tag: 'Saved papers, projects, evidence tables', tagAr: 'الأوراق المحفوظة والمشاريع وجداول الأدلة' },
       { to: '/screening', icon: Filter, title: 'Screening', ar: 'فرز الدراسات', tag: 'Screening that learns, with a second reviewer', tagAr: 'فرز يتعلم، مع مراجع ثانٍ' },
       { to: '/meta?tab=prisma', icon: ListChecks, title: 'PRISMA & extraction', ar: 'مخطط PRISMA والاستخلاص', tag: 'Flow diagram and data extraction', tagAr: 'مخطط التدفق واستخلاص البيانات' },
@@ -89,6 +92,7 @@ export const MODULES = [
       { to: '/figures?tab=abstract', icon: Palette, title: 'Graphical abstract', ar: 'الملخص المصور', tag: 'Your study as one journal-ready picture', tagAr: 'دراستك في صورة واحدة جاهزة للمجلة' },
       { to: '/trust', icon: BadgeCheck, title: 'Trust report', ar: 'تقرير الموثوقية', tag: 'What was checked, and the AI-use statement', tagAr: 'ما الذي فُحص وبيان استخدام الذكاء الاصطناعي' },
       { to: '/submit-check', icon: ListChecks, title: 'Before you submit', ar: 'قبل الإرسال', tag: 'References, citations and Scopus in one report', tagAr: 'المراجع والاستشهادات وScopus في تقرير واحد' },
+      { to: '/response-builder', icon: MessageSquareReply, title: 'Response to reviewers', ar: 'الرد على المراجعين', tag: 'Every comment answered, as one letter', tagAr: 'الرد على كل ملاحظة في رسالة واحدة' },
       { to: '/supervisor', icon: UserCheck, title: 'Supervisor sign-off', ar: 'اعتماد المشرف', tag: 'A final read before you submit', tagAr: 'قراءة أخيرة قبل الإرسال' },
       { to: '/publishing?tab=tracker', icon: Timer, title: 'Submission tracker', ar: 'متابعة الإرسال', tag: 'Where each paper stands', tagAr: 'أين وصلت كل ورقة' },
       { to: '/portfolio', icon: Award, title: 'ORCID & portfolio', ar: 'ملفك البحثي', tag: 'Your research CV from your record', tagAr: 'سيرتك البحثية من سجلك العام' },

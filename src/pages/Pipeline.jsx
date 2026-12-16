@@ -54,7 +54,7 @@ export default function Pipeline() {
   const chip = (on) => `chip ${on ? 'chip-on' : ''}`;
 
   // ---------- 1. gather ----------
-  const [topic, setTopic] = useState('');
+  const [topic, setTopic] = useState(() => params.get('topic') || '');
   const [query, setQuery] = useState('');
   const [sources, setSources] = useState(['pubmed', 'europepmc', 'openalex', 's2']);
   const [withArabic, setWithArabic] = useState(arabic);

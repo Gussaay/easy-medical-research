@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import ResearchTeam from '../components/ResearchTeam.jsx';
 import { Loader2, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { councilCritique, councilPropose, councilSynthesize, hasKey } from '../lib/ai.js';
@@ -33,7 +35,7 @@ const PERSONAS = [
   },
 ];
 
-export default function Council() {
+function CouncilBoard() {
   const [topic, setTopic] = useState('');
   const paper = usePaper();
   useFill(paper, topic, setTopic, 'title');
@@ -84,7 +86,7 @@ export default function Council() {
   };
 
   return (
-    <Page title="Research council" subtitle="Four minds propose, critique, and rank hypotheses">
+    <>
       {!hasKey() && <NeedKeyNote />}
       <ErrorNote error={error} />
       <section className="card space-y-3">
@@ -164,6 +166,22 @@ export default function Council() {
           ))}
         </section>
       )}
+    </>
+  );
+}
+
+// Two ways to use the council: the research team answers a question from papers,
+// the hypothesis council proposes new questions.
+export default function Council() {
+  const [params] = useSearchParams();
+  const [team, setTeam] = useState(params.get('team') === '1');
+  return (
+    <Page title="Research council" subtitle={team ? 'Scout, Synthesis and Critic answer from papers' : 'Four minds propose, critique, and rank hypotheses'}>
+      <div className="flex gap-2" role="radiogroup" aria-label="Kind of work">
+        <button type="button" role="radio" aria-checked={team} className={`chip flex-1 justify-center ${team ? 'chip-on' : ''}`} onClick={() => setTeam(true)}>Research team</button>
+        <button type="button" role="radio" aria-checked={!team} className={`chip flex-1 justify-center ${!team ? 'chip-on' : ''}`} onClick={() => setTeam(false)}>Hypothesis council</button>
+      </div>
+      {team ? <ResearchTeam start={params.get('q') || ''} /> : <CouncilBoard />}
     </Page>
   );
 }

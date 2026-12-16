@@ -556,6 +556,14 @@ export const clinicalEvidenceAnswer = (question, papers, language = 'English') =
   `A clinician asks: "${question}"\n\nAnswer ONLY from the papers below, in ${language}. Put guidelines, systematic reviews and trials ahead of smaller studies. Never invent a dose, threshold, number or guideline; if a dose is not in the papers, say "dose not stated in these papers, check your national formulary".\n\nFirst line: "TYPE: YESNO" or "TYPE: OPEN".\nThen one line per paper, in order: "P1: YES | finding in under 20 words" (YES, POSSIBLY, MIXED, NO, UNCLEAR, or N/A for an open question).\n\nThen a line "SUMMARY:" and:\n**Bottom line** — one or two sentences to act on.\n**What to do** — short practical points, each cited (First author, Year).\n**Evidence** — the strongest sources first, with numbers as given.\n**Strength** — strong / moderate / weak, and why.\n**Cautions** — who this may not apply to (age, setting, comorbidity), and what the papers do not answer.\n\n${papers.map((p, i) => `--- P${i + 1} (${p.kindLabel || 'study'}) ---\n${paperBlock(p)}`).join('\n\n')}`,
 );
 
+/**
+ * Quick clinical answer: the same rules as the full one, read from the five strongest
+ * papers, with a short reply for the bedside. parseConsensus() reads it the same way.
+ */
+export const clinicalQuickAnswer = (question, papers, language = 'English') => ask(
+  `A clinician asks: "${question}"\n\nAnswer ONLY from the papers below, in ${language}, briefly. Never invent a dose, threshold, number or guideline; if a dose is not in the papers, say "dose not stated in these papers, check your national formulary".\n\nFirst line: "TYPE: YESNO" or "TYPE: OPEN".\nThen one line per paper, in order: "P1: YES | finding in under 15 words" (YES, POSSIBLY, MIXED, NO, UNCLEAR, or N/A for an open question).\n\nThen a line "SUMMARY:" and, in under 90 words:\n**Bottom line**: one or two sentences, cited (First author, Year).\n**Strength**: strong / moderate / weak, in a few words.\n**Check before you act**: one line on who this may not apply to.\n\n${papers.map((p, i) => `--- P${i + 1} (${p.kindLabel || 'study'}) ---\n${paperBlock(p)}`).join('\n\n')}`,
+);
+
 /** Turn a question in any language into a short English search query. */
 export const questionToQuery = (question) => ask(
   `Turn this question into one short English literature-search query (5 to 10 words, medical terms, no quotes, no explanation). Return only the query.\n\nQuestion: ${question}`,

@@ -49,6 +49,10 @@ const Ask = lazy(() => import('./pages/Ask.jsx'));
 const SignIn = lazy(() => import('./pages/SignIn.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Welcome = lazy(() => import('./pages/Welcome.jsx'));
+const SpecificAims = lazy(() => import('./pages/SpecificAims.jsx'));
+const ResponseBuilder = lazy(() => import('./pages/ResponseBuilder.jsx'));
+const Alerts = lazy(() => import('./pages/Alerts.jsx'));
+const Hub = lazy(() => import('./pages/Hub.jsx'));
 
 // Until Firebase says who is here, the app does not know whether to show the
 // sign-in page; an account kept on the device from last time lets them straight in.
@@ -224,6 +228,10 @@ export default function App() {
         <Route path="/plans" element={<Plans />} />
         <Route path="/trust" element={<Trust />} />
         <Route path="/submit-check" element={<SubmitCheck />} />
+        <Route path="/specific-aims" element={<SpecificAims />} />
+        <Route path="/response-builder" element={<ResponseBuilder />} />
+        <Route path="/alerts" element={<Alerts />} />
+        <Route path="/hub" element={<Hub />} />
         <Route path="/tools" element={<Tools />} />
         <Route path="/module/:id" element={<Module />} />
         <Route path="/project/new" element={<NewProject />} />

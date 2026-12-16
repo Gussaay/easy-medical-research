@@ -31,3 +31,15 @@ export function AiLockedNote({ keepsEn, keepsAr }) {
     </div>
   );
 }
+
+/**
+ * One line before a tool that sends text to the AI, so the person knows before
+ * they press (consent wording, waiting for Dr Qusay's Decision 8).
+ */
+export function AiUseNote() {
+  return (
+    <p className="muted text-[12px] leading-4" role="note">
+      This sends the text to the AI you use (the app's AI counts toward your daily allowance). Nothing is saved or shared until you accept it.
+    </p>
+  );
+}
