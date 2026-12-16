@@ -84,13 +84,17 @@ export function stageProgress(route = [], log = [], { research = null } = {}) {
 }
 
 /**
- * How far along the whole route is, as one number: the average of the stages
- * that have steps. The project header, the assistant, Home and reminders all
- * use this, so they never show two different numbers (QA 2026-12-15: 33% vs 45%).
+ * How far along the whole route is, as one number: the share of the route's
+ * steps that are done, each stage weighted by its steps, so 5 of 11 steps is
+ * 45%, the same as the project's row on Home and the Projects page. The
+ * project header, the assistant, Home and reminders all use this, so they
+ * never show two different numbers (QA 2026-12-15, 2026-12-16).
  */
 export function overallProgress(stages = []) {
-  const counted = stages.filter((x) => x.pct != null);
-  return counted.length ? Math.round(counted.reduce((n, x) => n + x.pct, 0) / counted.length) : 0;
+  const counted = stages.filter((x) => x.pct != null && x.steps?.length);
+  const total = counted.reduce((n, x) => n + x.steps.length, 0);
+  if (!total) return 0;
+  return Math.round(counted.reduce((n, x) => n + (x.pct / 100) * x.steps.length, 0) / total * 100);
 }
 
 /** One reference check, kept small enough to save with the paper. */

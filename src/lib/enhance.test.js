@@ -66,3 +66,15 @@ test('checksFromJob lines the background results up with the paper by number', (
   assert.equal(checkedCount(checks), 1);
   assert.equal(checksFromJob(refs, []), null);
 });
+
+test('the project percentage is the share of route steps done, matching "5 of 11 done"', async () => {
+  const { overallProgress, stageProgress } = await import('./enhance.js');
+  const { pathwayById, routeFor } = await import('./pathways.js');
+  const p = pathwayById('enhance');
+  const route = routeFor(p, 'draft');
+  assert.ok(route.length > 5);
+  const log = route.slice(0, 5).map((s) => ({ step: s.id }));
+  const pct = overallProgress(stageProgress(route, log));
+  assert.equal(pct, Math.round((5 / route.length) * 100));
+  assert.equal(overallProgress([]), 0);
+});
