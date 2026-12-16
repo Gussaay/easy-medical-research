@@ -3,30 +3,48 @@
 // audit: no model. Pure parts tested; fetch parts fail to
 // "could-not-check", never to "verified".
 
+// A line that opens a reference: a family name and initials ("Smith J,", "Al-Amin AB.",
+// "Smith, J.", "van der Berg JM,"), or a group author in capitals ("WHO.").
+const AUTHOR_START = /^(?:(?:van|von|de|del|der|da|di|la|le|al|el|bin|ibn)\s+)*[A-Z][A-Za-z'’\-]+(?:\s+[A-Z][A-Za-z'’\-]+)?(?:,\s*|\s+)(?:[A-Z]\.?\s?){1,3}[.,]/;
+const GROUP_START = /^(?:[A-Z]{2,}|World Health Organi[sz]ation|Ministry of Health|UNICEF)\b/;
+const looksLikeStart = (line) => AUTHOR_START.test(line) || GROUP_START.test(line);
+
+/** A reference has ended when it has its year and either its DOI or its pages. */
+const complete = (raw) => {
+  const f = extractFields(raw);
+  return Boolean(f.doi || (f.year && f.pages) || /https?:\/\/\S+\s*\.?$/.test(raw.trim()));
+};
+
 export function parseReferenceList(text) {
-  const lines = text.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = String(text || '').split(/\n/).map((l) => l.trim()).filter(Boolean);
+  const NUMBERED = /^\[?(\d{1,3})[\].)]\s+(.*)$/;
+  // In a numbered list only a number starts a reference; every other line belongs to the
+  // reference above it (Dr Qusay's retest, 2026-12-16: 16 references read as 19).
+  const numberedList = lines.filter((l) => NUMBERED.test(l)).length >= 2;
   const entries = [];
   let current = null;
   for (const line of lines) {
-    const numbered = line.match(/^\[?(\d{1,3})[\].)]\s+(.*)$/);
+    if (/^(references|bibliography|reference list)$/i.test(line)) continue;
+    const numbered = line.match(NUMBERED);
     if (numbered) {
       if (current) entries.push(current);
       current = { number: Number(numbered[1]), raw: numbered[2] };
-    } else if (current && line.length > 3 && !/^(references|bibliography)$/i.test(line)) {
-      // continuation line of previous entry, or unnumbered entry
-      if (current.raw.length > 40 && /^[A-Z]/.test(line) && /\b(19|20)\d{2}\b/.test(line)) {
-        entries.push(current);
-        current = { number: entries.length + 1, raw: line };
-      } else {
-        current.raw += ` ${line}`;
-      }
-    } else if (!current && !/^(references|bibliography)$/i.test(line)) {
+    } else if (!current) {
       current = { number: 1, raw: line };
+    } else if (!numberedList && line.length > 3 && looksLikeStart(line) && complete(current.raw)) {
+      // an unnumbered list: a new reference only when the one above has ended
+      // and this line opens like a reference, with its authors
+      entries.push(current);
+      current = { number: entries.length + 1, raw: line };
+    } else {
+      current.raw += ` ${line}`;
     }
   }
   if (current) entries.push(current);
   return entries.map((entry) => ({ ...entry, ...extractFields(entry.raw) }));
 }
+
+const YEAR = /\b(?:19|20)\d{2}\b/g;
 
 export function extractFields(raw) {
   const doiMatch = raw.match(/10\.\d{4,9}\/[^\s"'<>\]]+/i);
@@ -34,13 +52,39 @@ export function extractFields(raw) {
   while (doi.endsWith(')') && (doi.match(/\)/g) || []).length > (doi.match(/\(/g) || []).length) {
     doi = doi.slice(0, -1);
   }
-  const yearMatch = raw.match(/\b(19|20)\d{2}\b/);
-  const pagesMatch = raw.match(/\b(\d{1,5})\s*[-–]\s*(\d{1,5})\b/);
-  return {
-    doi: doi.toLowerCase(),
-    year: yearMatch ? Number(yearMatch[0]) : null,
-    pages: pagesMatch ? `${pagesMatch[1]}-${pagesMatch[2]}` : '',
-  };
+  // Year and pages are read with the DOI and web addresses taken out, so a DOI's
+  // digits are never read as pages or a year (2026-12-16).
+  const bare = raw.replace(/https?:\/\/\S+/gi, ' ').replace(/\b(?:doi:\s*)?10\.\d{4,9}\/\S+/gi, ' ');
+  return { doi: doi.toLowerCase(), year: readYear(bare), pages: readPages(bare) };
+}
+
+/** The year of publication: where a citation puts it, not the first year in the title ("2014-2022"). */
+function readYear(text) {
+  const placed = text.match(/\((?:19|20)\d{2}[a-z]?\)/) // APA: (2024)
+    || text.match(/\b(?:19|20)\d{2}[a-z]?(?=\s*(?:[A-Z][a-z]{2}\b[^;]{0,12})?;)/) // Vancouver: 2024;12 or 2024 Mar 5;12
+    || text.match(/\.\s*(?:19|20)\d{2}[a-z]?\s*[.,:](?!\d)/); // Harvard: . 2024.
+  if (placed) return Number(placed[0].match(/(?:19|20)\d{2}/)[0]);
+  // otherwise the first year that is not one end of a range such as 2014-2022
+  for (const m of text.matchAll(YEAR)) {
+    const before = text.slice(Math.max(0, m.index - 2), m.index);
+    const after = text.slice(m.index + 4, m.index + 6);
+    if (/[-–—\/]\s?$/.test(before) && /\d$/.test(text.slice(0, m.index).replace(/[-–—\/]\s?$/, ''))) continue;
+    if (/^\s?[-–—\/]\s?\d/.test(after + text.slice(m.index + 6, m.index + 7))) continue;
+    return Number(m[0]);
+  }
+  return null;
+}
+
+/** Pages from the volume, issue and pages part only. */
+function readPages(text) {
+  const span = String.raw`([A-Za-z]?\d{1,6})\s*[-–—]\s*([A-Za-z]?\d{1,6})\b`;
+  const m = text.match(new RegExp(String.raw`:\s*` + span)) // Vancouver: 12(3):45-50
+    || text.match(new RegExp(String.raw`\bpp?\.?\s*` + span, 'i')) // pp. 45-50
+    || text.match(new RegExp(String.raw`\d\s*(?:\([^)]{1,12}\))?,\s*` + span)); // APA: 12(3), 45–50
+  if (!m) return '';
+  const isYear = (x) => /^(19|20)\d{2}$/.test(x);
+  if (isYear(m[1]) && isYear(m[2])) return '';
+  return `${m[1]}-${m[2]}`;
 }
 
 const normalise = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');

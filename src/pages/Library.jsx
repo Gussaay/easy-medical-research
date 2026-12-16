@@ -23,10 +23,11 @@ export default function Library() {
   const [library, setLibrary] = useStore('library', []);
   const [projects, setProjects] = useStore('projects', []);
   const [settings] = useStore('settings', {});
-  // Opens on the project you are working in, when there is one.
+  // Each project's papers and references are kept apart (owner, 2026-12-16): the library opens on
+  // the project you are working in, or on your own saved papers, never on everything mixed together.
   const [activeProject, setActiveProject] = useState(() => {
     const current = getStore('activeProject', null);
-    return getStore('projects', []).some((p) => p.id === current) ? current : 'all';
+    return getStore('projects', []).some((p) => p.id === current) ? current : 'none';
   });
   const [newProject, setNewProject] = useState('');
   const [selected, setSelected] = useState(new Set());
@@ -132,9 +133,10 @@ export default function Library() {
     setBusy('');
   };
 
-  const filtered = activeProject !== 'all' || tagFilter;
+  const filtered = Boolean(tagFilter);
   const projectName = activeProject === 'all' ? 'All papers'
-    : activeProject === 'none' ? 'Unfiled' : (projects.find((p) => p.id === activeProject)?.name || 'Project');
+    : activeProject === 'none' ? 'My saved papers' : (projects.find((p) => p.id === activeProject)?.name || 'Project');
+  const folderCount = (id) => library.filter((x) => (x.projectId || null) === id).length;
   const allTicked = visible.length > 0 && visible.every((p) => selected.has(p.id));
   const tickAll = () => setSelected(allTicked ? new Set() : new Set(visible.map((p) => p.id)));
   const [sheet, setSheet] = useState(''); // which pop-up is open: filter, actions, result, paper:<id>
@@ -175,6 +177,18 @@ export default function Library() {
           <MoreHorizontal size={18} />
         </button>
       </div>
+      {library.length > 0 && (
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Folders">
+          <button type="button" role="tab" aria-selected={activeProject === 'none'} className={`chip shrink-0 ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => { setActiveProject('none'); setSelected(new Set()); }}>
+            My saved papers ({folderCount(null)})
+          </button>
+          {projects.map((p) => (
+            <button key={p.id} type="button" role="tab" aria-selected={activeProject === p.id} className={`chip shrink-0 ${activeProject === p.id ? 'chip-on' : ''}`} onClick={() => { setActiveProject(p.id); setSelected(new Set()); }}>
+              {p.name} ({folderCount(p.id)})
+            </button>
+          ))}
+        </div>
+      )}
       {searchText.trim() && library.length > 3 && (
         <button className="chip" disabled={Boolean(busy)} onClick={semanticSearch}>
           {busy === 'search' ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Search by meaning instead
@@ -194,7 +208,7 @@ export default function Library() {
               {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {visible.length}
             </p>
             {filtered && (
-              <button className="text-[13px] font-semibold text-brand-800" onClick={() => { setActiveProject('all'); setTagFilter(''); }}>Clear filter</button>
+              <button className="text-[13px] font-semibold text-brand-800" onClick={() => setTagFilter('')}>Clear filter</button>
             )}
           </div>
           {!visible.length && <p className="muted px-3.5 py-4 text-sm">No papers match.</p>}
@@ -245,7 +259,7 @@ export default function Library() {
             </button>
           ))}
           <button className={`chip ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => setActiveProject('none')}>
-            Unfiled ({library.filter((x) => !x.projectId).length})
+            My saved papers ({library.filter((x) => !x.projectId).length})
           </button>
         </div>
         {allTags.length > 0 && (<>
@@ -308,7 +322,7 @@ export default function Library() {
         <div className="flex gap-2">
           <select className="input min-w-0 flex-1" defaultValue="" onChange={(e) => { if (e.target.value !== '') { moveChosen(e.target.value === 'none' ? null : e.target.value); e.target.value = ''; } }} aria-label="Move to folder">
             <option value="" disabled>Move to folder…</option>
-            <option value="none">Unfiled</option>
+            <option value="none">My saved papers</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <CopyButton text={chosen.map(bibtex).join('\n\n')} label="BibTeX" />
@@ -426,7 +440,7 @@ export default function Library() {
             <PaperCard key={openPaper.id} paper={openPaper} saved>
               <select className="input min-h-[40px] w-auto px-2 text-sm" value={openPaper.projectId || ''} aria-label="Folder"
                 onChange={(e) => setLibrary(library.map((p) => (p.id === openPaper.id ? { ...p, projectId: e.target.value || null } : p)))}>
-                <option value="">Unfiled</option>
+                <option value="">My saved papers</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <button className="btn-ghost min-h-[40px] px-3 text-sm text-red-600"
