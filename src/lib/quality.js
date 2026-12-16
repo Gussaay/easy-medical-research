@@ -236,8 +236,8 @@ export function suggestPlan(fields, records) {
         run: { test: 'compare', a: outcome.name, b: group.name },
         detail: levels.size === 2
           ? (normal
-            ? `${outcome.label} looks approximately normal (Jarque–Bera p = ${d.normality.p.toFixed(3)}): Welch's t-test, report mean difference with 95% CI and Cohen's d.`
-            : `${outcome.label} departs from normality (Jarque–Bera p = ${d?.normality.p.toFixed(3)}): Mann–Whitney U, report medians and rank-biserial correlation.`)
+            ? `${outcome.label} looks approximately normal (Shapiro–Wilk p = ${d.normality.p.toFixed(3)}): Welch's t-test, report mean difference with 95% CI and Cohen's d.`
+            : `${outcome.label} departs from normality (Shapiro–Wilk p = ${d?.normality.p.toFixed(3)}): Mann–Whitney U, report medians and rank-biserial correlation.`)
           : (normal
             ? `One-way ANOVA across ${levels.size} groups with η²; post-hoc pairwise tests with multiplicity correction.`
             : `Kruskal–Wallis across ${levels.size} groups; Dunn-style pairwise follow-up.`),

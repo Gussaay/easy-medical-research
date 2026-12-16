@@ -13,8 +13,47 @@ export const round = (x, d = 1) => {
 };
 const pText = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
 
-const STOP = new Set('the and of at in on for with to a an by or was were is are from this that study age group type total number mean median'.split(' '));
-const wordsOf = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w));
+const STOP = new Set('the and of at in on for with to a an by or was were is are from this that study total number mean median amount'.split(' '));
+// Words only: "weight15january" as a name says nothing a sentence would.
+const wordsOf = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w) && !/\d/.test(w));
+
+// One letter off counts as the same word, for long words (congental / congenital).
+const oneOff = (a, b) => {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; let j = 0; let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    edits += 1; if (edits > 1) return false;
+    if (a.length > b.length) i += 1; else if (b.length > a.length) j += 1; else { i += 1; j += 1; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+};
+
+// The label's words; the column name only when the label has none, since a
+// name like "meanofmilk" is one run-together word a sentence never contains.
+const factWords = (label, name) => { const w = wordsOf(label); return [...new Set(w.length ? w : wordsOf(name))]; };
+
+/**
+ * How strongly each sentence is about each variable: the share of the
+ * variable's words found in the sentence, rare words counting more. A word
+ * like "january" shared by many variables counts little, so a sentence about
+ * weight on 15 January is no longer taken for age on 15 January.
+ */
+function aboutScores(sentences, facts) {
+  const docFreq = new Map();
+  facts.forEach((f) => new Set(f.words).forEach((w) => docFreq.set(w, (docFreq.get(w) || 0) + 1)));
+  const weightOf = (w) => Math.log(1 + facts.length / (docFreq.get(w) || 1));
+  return sentences.map((sentence) => {
+    const tokens = wordsOf(sentence);
+    return facts.map((f) => {
+      const words = [...new Set(f.words)];
+      const total = words.reduce((a, w) => a + weightOf(w), 0);
+      if (!total) return 0;
+      return words.filter((w) => tokens.some((t) => oneOff(t, w))).reduce((a, w) => a + weightOf(w), 0) / total;
+    });
+  });
+}
 
 /** The sentences of a passage. */
 export const sentencesOf = (text) => String(text || '').replace(/\s+/g, ' ')
@@ -31,14 +70,14 @@ export function dataFacts(fields, records) {
         name: s.field.name, label, kind: 'number', n: s.n, missing: s.missing,
         mean: s.mean, sd: s.sd, median: s.median, min: s.min, max: s.max,
         line: `${label}: mean ${round(s.mean, 2)} (SD ${round(s.sd, 2)}), median ${round(s.median, 2)}, range ${round(s.min, 2)} to ${round(s.max, 2)}; n = ${s.n}${s.missing ? `, ${s.missing} missing` : ''}.`,
-        words: wordsOf(label).concat(wordsOf(s.field.name)),
+        words: factWords(label, s.field.name),
       });
     } else if (s.frequencies.length >= 2 && s.frequencies.length <= 12) {
       const levels = s.frequencies.map((f) => ({ value: f.value, count: f.count, pct: f.pct }));
       out.push({
         name: s.field.name, label, kind: 'categorical', n: s.n, missing: s.missing, levels,
         line: `${label}: ${levels.map((l) => `${l.value} ${l.count} (${round(l.pct)}%)`).join(', ')}; n = ${s.n}${s.missing ? `, ${s.missing} missing` : ''}.`,
-        words: wordsOf(label).concat(wordsOf(s.field.name)),
+        words: factWords(label, s.field.name),
         levelWords: levels.flatMap((l) => wordsOf(l.value)),
       });
     }
@@ -54,24 +93,37 @@ const numbersIn = (s) => (String(s).match(/-?\d+(?:\.\d+)?/g) || []).map(Number)
  * Compare the results chapter with the facts. Returns
  * { rows: [{ fact, status: 'matches'|'differs'|'missing', sentence }], unmatched: [{ value, sentence }], placeholders: [sentence] }.
  */
-export function compareResults(text, facts) {
+export function compareResults(text, facts, crossPcts = []) {
   const sentences = sentencesOf(text);
   const lower = sentences.map((s) => s.toLowerCase());
-  const allPcts = facts.flatMap((f) => (f.levels || []).map((l) => l.pct));
-  const rows = facts.map((fact) => {
-    const about = sentences.filter((s, i) => fact.words.some((w) => lower[i].includes(w))
-      || (fact.levelWords || []).some((w) => w.length >= 4 && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(s|es)?\\b`).test(lower[i])));
+  const allPcts = facts.flatMap((f) => (f.levels || []).map((l) => l.pct)).concat(crossPcts);
+  const allNums = facts.flatMap((f) => [f.mean, f.median, f.sd].filter(Number.isFinite));
+  const scores = aboutScores(sentences, facts);
+  const best = scores.map((row) => Math.max(0, ...row));
+  // A sentence with a percentage speaks of a categorical variable, one without of a number.
+  const hasPct = sentences.map((x) => /\d\s?%/.test(x));
+  const kindFits = (i, f) => (f.kind === 'categorical') === hasPct[i];
+  const rows = facts.map((fact, k) => {
+    const levelHit = (i) => (fact.levelWords || []).some((w) => w.length >= 4 && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(s|es)?\\b`).test(lower[i]));
+    // A sentence is about this variable when no other variable fits it better.
+    // and it is the only variable that fits that well; a sentence shared by
+    // several variables is never used to call one of them different.
+    const owns = (i) => scores[i][k] >= 0.5 && scores[i][k] >= best[i] - 1e-9
+      && scores[i].filter((x, j) => x >= best[i] - 1e-9 && kindFits(i, facts[j])).length === 1;
+    const about = sentences.filter((s, i) => owns(i) || (best[i] === 0 && levelHit(i)));
+    const mentions = sentences.filter((s, i) => scores[i][k] > 0 || levelHit(i));
     if (fact.kind === 'categorical') {
-      const ok = about.find((s) => [...s.matchAll(PCT)].some((m) => fact.levels.some((l) => near(Number(m[1]), l.pct, 0.15))));
+      const ok = mentions.find((s) => [...s.matchAll(PCT)].some((m) => fact.levels.some((l) => near(Number(m[1]), l.pct, 0.15))));
       if (ok) return { fact, status: 'matches', sentence: ok };
-      const off = about.find((s) => PCT.test(s) && (PCT.lastIndex = 0, true));
-      PCT.lastIndex = 0;
+      // Only a percentage that matches nothing in the data counts against it.
+      const off = about.find((s) => [...s.matchAll(PCT)].some((m) => !allPcts.some((p) => near(Number(m[1]), p, 0.15))));
       return off ? { fact, status: 'differs', sentence: off } : { fact, status: 'missing' };
     }
     const want = [fact.mean, fact.median].filter(Number.isFinite);
-    const ok = about.find((s) => numbersIn(s).some((x) => want.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
+    const ok = mentions.find((s) => numbersIn(s).some((x) => want.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
     if (ok) return { fact, status: 'matches', sentence: ok };
-    const off = about.find((s) => /\b(mean|median|average|sd|standard deviation)\b/i.test(s) && numbersIn(s).length);
+    const off = about.find((s) => /\b(mean|median|average|sd|standard deviation)\b/i.test(s)
+      && numbersIn(s).some((x) => !allNums.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
     return off ? { fact, status: 'differs', sentence: off } : { fact, status: 'missing' };
   });
   const unmatched = [];
@@ -84,6 +136,34 @@ export function compareResults(text, facts) {
   });
   const placeholders = sentences.filter((s) => /\[(?:[A-Z]|SD|N|n|mean|median|type|number|x|value|p|[a-z ]{2,20})\]/.test(s));
   return { rows, unmatched, placeholders };
+}
+
+/**
+ * Every row and column percentage of every pair of categorical variables,
+ * so a correct cross-table percentage in the chapter is not called unmatched.
+ */
+export function crossPercents(fields, records) {
+  const cats = fields.filter((f) => ['choice', 'yesno'].includes(f.type));
+  const out = new Set();
+  const val = (r, name) => { const v = rowValues(r)[name]; return v === null || v === undefined || v === '' ? null : String(v); };
+  for (let i = 0; i < cats.length; i += 1) {
+    for (let j = i + 1; j < cats.length; j += 1) {
+      const counts = new Map(); const rowT = new Map(); const colT = new Map();
+      for (const r of records) {
+        const a = val(r, cats[i].name); const b = val(r, cats[j].name);
+        if (a === null || b === null) continue;
+        counts.set(`${a}\u0000${b}`, (counts.get(`${a}\u0000${b}`) || 0) + 1);
+        rowT.set(a, (rowT.get(a) || 0) + 1); colT.set(b, (colT.get(b) || 0) + 1);
+      }
+      if (rowT.size > 8 || colT.size > 8) continue;
+      for (const [key, c] of counts) {
+        const [a, b] = key.split('\u0000');
+        out.add(Number(((c / rowT.get(a)) * 100).toFixed(2)));
+        out.add(Number(((c / colT.get(b)) * 100).toFixed(2)));
+      }
+    }
+  }
+  return [...out];
 }
 
 /** A results sentence for a variable the chapter does not report, in the data's own figures. */

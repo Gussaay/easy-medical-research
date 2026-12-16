@@ -20,6 +20,11 @@ import { markdownToDocx } from '../lib/docx.js';
 import { JournalExport } from '../components/JournalExport.jsx';
 import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
+import { levelsOf, nice, outcomePlan, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
+import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
+
+// Tests that run through the checked engine: group tables, direction in words, weight and outlier checks.
+const CHECKED = new Set(['compare', 'paired', 'categorical', 'correlation', 'linear', 'logistic']);
 
 const fmt = (v, digits = 3) => (typeof v === 'number'
   ? (Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(2) : Number(v.toFixed(digits)).toString())
@@ -41,6 +46,7 @@ function resultLines(result) {
   if (result.r !== undefined) lines.push(`r = ${fmt(result.r)} (95% CI ${fmt(result.ci95[0])} to ${fmt(result.ci95[1])}), n = ${result.n}`);
   if (result.terms) {
     for (const term of result.terms) {
+      if (term.name === '(Intercept)' && term.oddsRatio !== undefined) continue;
       lines.push(term.oddsRatio !== undefined
         ? `${term.name}: OR = ${fmt(term.oddsRatio)} (95% CI ${fmt(term.ci95[0])} to ${fmt(term.ci95[1])}), ${fmtP(term.p)}`
         : `${term.name}: β = ${fmt(term.coef)} (95% CI ${fmt(term.ci95[0])} to ${fmt(term.ci95[1])}), ${fmtP(term.p)}`);
@@ -87,6 +93,9 @@ export default function Analysis() {
   const [result, setResult] = useState(null);
   const [diag, setDiag] = useState({ tp: '', fp: '', fn: '', tn: '' });
   const [pending, setPending] = useState(0);
+  const [event, setEvent] = useState('');
+  const [outcomes, setOutcomes] = useStore('analysisOutcome', {});
+  const [histories, setHistories] = useStore('analysisHistory', {});
 
   const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
   const storedSet = list.find((d) => d.id === activeId) || list[0] || null;
@@ -104,6 +113,16 @@ export default function Analysis() {
   );
 
   const column = (name) => dataset.records.map((r) => r.values[name]);
+  const outcome = (dataset && outcomes && outcomes[dataset.id]) || '';
+  const setOutcome = (name) => setOutcomes({ ...(outcomes || {}), [dataset.id]: name });
+  const history = (dataset && histories && Array.isArray(histories[dataset.id]) ? histories[dataset.id] : []);
+  const setHistory = (items) => setHistories({ ...(histories || {}), [dataset.id]: items.slice(0, 30) });
+  const extraIssues = useMemo(() => {
+    if (!dataset) return [];
+    const out = trajectoryIssues(dataset.fields, dataset.records).map((t) => ({ severity: 'high', message: t.message }));
+    for (const u of unlabelledCodes(dataset)) out.push({ severity: 'medium', message: u.message });
+    return out;
+  }, [dataset]);
   const groupsOf = (numericName, groupName) => {
     const groups = new Map();
     for (const record of dataset.records) {
@@ -119,7 +138,10 @@ export default function Analysis() {
     setError(''); setResult(null);
     try {
       let out = null;
-      if (test === 'compare') {
+      if (CHECKED.has(test)) {
+        if (!varA || (['compare', 'paired', 'categorical', 'correlation'].includes(test) && !varB)) throw new Error('Pick both variables first.');
+        out = runAnalysis(dataset, { test, varA, varB, predictors: [...predictors], event });
+      } else if (test === 'compare') {
         const groups = groupsOf(varA, varB);
         if (groups.length < 2) throw new Error('Pick a numeric outcome and a grouping variable with at least two groups.');
         const values = groups.map(([, v]) => v);
@@ -197,15 +219,24 @@ export default function Analysis() {
           out = { test: 'Kaplan–Meier', ...kaplanMeier(column(varA), column(varB)) };
         }
       }
-      const levelsOf = (name) => [...new Set(column(name).map(String).filter((v) => v && v !== 'null'))];
+      const levelList = (name) => levelsOf(dataset, name).levels;
       out = {
         ...out,
         _spec: {
-          test, ran: out.test || '', varA, varB, predictors: [...predictors], diag,
-          levels: test === 'logistic' || test === 'roc' ? levelsOf(varA) : [],
+          test, ran: out.test || '', varA, varB, predictors: [...predictors], diag, event,
+          // [reference, event], so the R code models the same event as the app.
+          levels: test === 'logistic' && out.event ? [out.reference, out.event] : test === 'logistic' || test === 'roc' ? levelList(varA) : [],
         },
       };
       setResult(out);
+      // Kept by name for this dataset, so the result is still here after a reload.
+      if (test !== 'diagnostic') {
+        const label = (name) => dataset.fields.find((f) => f.name === name)?.label || name;
+        const name = [label(varA), varB && label(varB), [...predictors].map(label).join(', ')].filter(Boolean).join(test === 'compare' ? ' by ' : ' × ');
+        const key = JSON.stringify([test, varA, varB, [...predictors].sort(), event]);
+        const brief = `${out.test || test}, ${out.p === undefined ? '' : fmtP(out.p)}`;
+        setHistory([{ id: key, name, summary: brief, spec: { test, varA, varB, predictors: [...predictors], event }, at: Date.now() }, ...history.filter((h) => h.id !== key)]);
+      }
       // The graphical abstract builder offers this as the key result.
       const summary = resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
       setStore('lastResult', { line: summary, test: out.test || test, dataset: dataset?.name || '', at: Date.now() });
@@ -216,7 +247,8 @@ export default function Analysis() {
 
   // A suggestion from the plan sets the test and its variables, then runs it.
   const runSuggested = (r) => {
-    setTest(r.test); setVarA(r.a || ''); setVarB(r.b || ''); setPredictors(new Set(r.predictors || []));
+    setTest(r.test); setVarA(r.a ?? r.varA ?? ''); setVarB(r.b ?? r.varB ?? ''); setPredictors(new Set(r.predictors || []));
+    setEvent(r.event || ''); setTab('analyse');
     setResult(null); setPending((x) => x + 1);
   };
   useEffect(() => { if (pending) run(); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -249,6 +281,18 @@ export default function Analysis() {
       </Page>
     );
   }
+
+  const suggestions = (() => {
+    if (outcome) {
+      try {
+        return outcomePlan(dataset, outcome).plan.map(({ field, spec }) => ({
+          step: field.label, detail: spec.test === 'categorical' ? 'Cross-table with the outcome' : spec.test === 'compare' ? 'Compare the outcome groups' : 'Correlation with the outcome',
+          run: { test: spec.test, a: spec.varA, b: spec.varB },
+        }));
+      } catch { /* fall back to the general plan */ }
+    }
+    return plan.filter((s) => s.run);
+  })();
 
   const TESTS = [
     ['compare', 'Compare groups'],
@@ -286,6 +330,10 @@ export default function Analysis() {
           </button>
         ))}
       </div>
+
+      {tab === 'plan' && (
+        <OutcomePlanSection dataset={dataset} outcome={outcome} setOutcome={setOutcome} onOpen={runSuggested} />
+      )}
 
       {tab === 'plan' && (
         <section className="card space-y-3">
@@ -337,10 +385,19 @@ export default function Analysis() {
               Score {audit.score}/100
             </span>
           </div>
-          {!audit.issues.length && <p className="text-sm font-semibold text-green-700">No issues found — clean dataset. 🎉</p>}
+          {!audit.issues.length && !extraIssues.length && <p className="text-sm font-semibold text-green-700">No issues found — clean dataset. 🎉</p>}
           {audit.issues.map((issue, i) => (
             <p
               key={i}
+              className={`rounded-2xl p-3.5 text-sm font-semibold leading-relaxed ${
+                issue.severity === 'high' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}
+            >
+              {issue.severity === 'high' ? '🔴' : '🟠'} {issue.message}
+            </p>
+          ))}
+          {extraIssues.map((issue, i) => (
+            <p
+              key={`x${i}`}
               className={`rounded-2xl p-3.5 text-sm font-semibold leading-relaxed ${
                 issue.severity === 'high' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}
             >
@@ -394,10 +451,10 @@ export default function Analysis() {
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
             <FlaskConical size={20} className="text-brand-700" /> Add new analysis
           </h2>
-          {plan.some((s) => s.run) && (
+          {suggestions.length > 0 && (
             <div className="space-y-1.5">
-              <p className="eyebrow">Suggested from your analysis plan</p>
-              {plan.filter((s) => s.run).slice(0, 10).map((s) => (
+              <p className="eyebrow">{outcome ? `Suggested for ${dataset.fields.find((f) => f.name === outcome)?.label || outcome}` : 'Suggested from your analysis plan'}</p>
+              {suggestions.slice(0, 10).map((s) => (
                 <div key={s.step} className="flex items-center gap-2 rounded-2xl bg-slate-50 p-2.5">
                   <p className="min-w-0 flex-1 text-sm leading-snug"><span className="font-semibold">{s.step}</span><span className="muted block text-xs">{s.detail.split(':')[0].split(';')[0]}</span></p>
                   <button type="button" className="btn-soft shrink-0 !min-h-[36px] px-3 text-xs" onClick={() => runSuggested(s.run)}>
@@ -413,7 +470,7 @@ export default function Analysis() {
               <button
                 key={id}
                 className={`chip ${test === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
-                onClick={() => { setTest(id); setResult(null); }}
+                onClick={() => { setTest(id); setResult(null); setEvent(''); }}
               >
                 {label}
               </button>
@@ -444,6 +501,13 @@ export default function Analysis() {
               {test === 'roc' && fieldSelect(varB, setVarB, numericFields, 'Score / marker')}
             </div>
           )}
+          {test === 'logistic' && varA && levelsOf(dataset, varA).levels.length === 2 && (
+            <label className="block text-[13px] font-bold">Event to model (odds of)
+              <select className="input mt-1" value={event || levelsOf(dataset, varA).levels[1]} onChange={(e) => setEvent(e.target.value)}>
+                {levelsOf(dataset, varA).levels.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </label>
+          )}
           {test === 'survival' && (
             <div className="flex gap-2">
               {fieldSelect(varA, setVarA, numericFields, 'Time to event')}
@@ -456,7 +520,7 @@ export default function Analysis() {
                 {test === 'alpha' ? 'Scale items' : test === 'survival' ? 'Group (optional, for log-rank)' : 'Predictors'}
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {(test === 'survival' ? catFields : numericFields).map((f) => (
+                {(test === 'survival' ? catFields : test === 'linear' || test === 'logistic' ? [...numericFields, ...catFields].filter((f) => f.name !== varA) : numericFields).map((f) => (
                   <button
                     key={f.name}
                     className={`chip ${predictors.has(f.name) ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
@@ -493,8 +557,9 @@ export default function Analysis() {
             <div className="rounded-2xl bg-brand-50 p-3.5">
               {result._note && <p className="muted mb-1.5 text-[13px] font-semibold leading-relaxed">{result._note}</p>}
               <AiText text={resultLines(result)} />
+              <ResultDetails view={result.view} />
               <div className="mt-2 flex flex-wrap gap-2">
-                <CopyButton text={`${result._note ? `${result._note}\n` : ''}${resultLines(result).replace(/\*\*/g, '')}`} label="Copy result" />
+                <CopyButton text={[result._note, result.view?.direction, resultLines(result).replace(/\*\*/g, ''), ...(result.view?.notes || []), result.view?.adjusted?.message].filter(Boolean).join('\n')} label="Copy result" />
                 <button
                   className="btn-soft px-3 text-sm"
                   disabled={Boolean(busy)}
@@ -515,6 +580,10 @@ export default function Analysis() {
         </section>
       )}
 
+      {tab === 'analyse' && (
+        <ResultsHistory items={history} onOpen={runSuggested} onRemove={(id) => setHistory(history.filter((h) => h.id !== id))} />
+      )}
+
       {tab === 'tables' && dataset && (
         <section className="card space-y-3">
           <h2 className="flex items-center gap-1 text-lg font-extrabold">Publication-ready Table 1<Info title="Publication-ready Table 1">Baseline characteristics: mean ± SD for symmetric variables,
@@ -526,15 +595,15 @@ export default function Analysis() {
               if (values.length < 3) continue;
               const d = describe(values);
               lines.push(d.normality.normal
-                ? `${field.name}: ${d.mean.toFixed(1)} ± ${d.sd.toFixed(1)} (n=${d.n})`
-                : `${field.name}: ${d.median} (${d.q1}–${d.q3}) (n=${d.n})`);
+                ? `${field.label || field.name}: ${nice(d.mean)} ± ${nice(d.sd)} (n=${d.n})`
+                : `${field.label || field.name}: ${nice(d.median)} (${nice(d.q1)}–${nice(d.q3)}) (n=${d.n})`);
             }
             for (const field of catFields) {
-              const values = column(field.name).filter((v) => v !== '' && v != null);
-              const counts = {};
-              values.forEach((v) => { counts[v] = (counts[v] || 0) + 1; });
-              for (const [level, count] of Object.entries(counts)) {
-                lines.push(`${field.name} — ${level}: ${count} (${(count / values.length * 100).toFixed(1)}%)`);
+              const values = column(field.name).filter((v) => v !== '' && v != null).map(String);
+              // In the order the file gives the codes, not the order they first appear.
+              for (const level of levelsOf(dataset, field.name).levels) {
+                const count = values.filter((v) => v === level).length;
+                lines.push(`${field.label || field.name}: ${level}, ${count} (${nice(count / values.length * 100, 1)}%)`);
               }
             }
             return (

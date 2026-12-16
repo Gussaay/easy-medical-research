@@ -1,0 +1,500 @@
+// One place that runs an analysis the way a careful statistician reports it:
+// the right test for the table, the groups with their means, the direction of
+// the association in words, the effect of flagged values, and a warning when a
+// per-kg measure meets a weight-defined group. Pure functions over a dataset,
+// so the Analysis page, "Run all" and the tests all use the same code.
+// Built from the Malaz thesis review (Dec 2026): Fisher when expected < 5,
+// t-based intervals, Haldane for zero cells, labels and SPSS order, event
+// level for logistic models, trajectory checks for repeated weights.
+import {
+  anova, chiSquare, correlation, describe, exactRxC, fisherExact, kruskalWallis,
+  linearRegression, logisticRegression, mannWhitney, oddsRiskRatios, rocAuc, tTestIndependent,
+  tTestPaired, wilcoxon,
+} from './stats.js';
+
+const isEmpty = (v) => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
+const num = (v) => (isEmpty(v) ? NaN : Number(v));
+
+/** A number written for a reader: no 3.7699999999999996, no -0. */
+export function nice(v, digits = 2) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return v === Infinity ? '∞' : String(v ?? '');
+  if (v !== 0 && Math.abs(v) < 0.001) return v.toExponential(2);
+  const s = Number(v.toFixed(digits)).toString();
+  return s === '-0' ? '0' : s;
+}
+export const pText = (p) => (!Number.isFinite(p) ? 'p not available' : p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
+
+export const fieldOf = (dataset, name) => dataset.fields.find((f) => f.name === name) || { name, label: name, type: 'number', options: [] };
+export const labelOf = (dataset, name) => fieldOf(dataset, name).label || name;
+const lower1 = (s) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+const upper1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+
+/**
+ * The levels of a categorical variable in the order SPSS (or the form) gives
+ * them, not by how often they occur; values with no label come last and are
+ * named as such.
+ */
+export function levelsOf(dataset, name) {
+  const field = fieldOf(dataset, name);
+  const present = [...new Set(dataset.records.map((r) => r.values[name]).filter((v) => !isEmpty(v)).map(String))];
+  const options = (field.options || []).map(String);
+  const known = options.filter((o) => present.includes(o));
+  const extra = present.filter((v) => !options.includes(v)).sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+  return { levels: [...known, ...extra], unlabelled: options.length ? extra : [] };
+}
+
+/** Counts of one categorical variable against another, with row and column totals. */
+export function crossTab(dataset, rowName, colName) {
+  const { levels: rows, unlabelled: ru } = levelsOf(dataset, rowName);
+  const { levels: cols, unlabelled: cu } = levelsOf(dataset, colName);
+  const table = rows.map((r) => cols.map((c) => dataset.records
+    .filter((rec) => String(rec.values[rowName]) === r && String(rec.values[colName]) === c).length));
+  const rowTotals = table.map((row) => row.reduce((a, b) => a + b, 0));
+  const colTotals = cols.map((_, j) => table.reduce((a, row) => a + row[j], 0));
+  const total = rowTotals.reduce((a, b) => a + b, 0);
+  return { rows, cols, table, rowTotals, colTotals, total, unlabelled: { rows: ru, cols: cu } };
+}
+
+/** The groups of a numeric variable split by a categorical one, in SPSS order. */
+export function groupsOf(dataset, numericName, groupName) {
+  const { levels } = levelsOf(dataset, groupName);
+  return levels.map((level) => [level, dataset.records
+    .filter((r) => String(r.values[groupName]) === level && Number.isFinite(num(r.values[numericName])))
+    .map((r) => num(r.values[numericName]))]).filter(([, v]) => v.length);
+}
+
+const summaryOf = (label, values) => {
+  const d = describe(values);
+  return { label, n: d.n, mean: d.mean, sd: d.sd, median: d.median, q1: d.q1, q3: d.q3, normal: d.normality.normal, normalityP: d.normality.p };
+};
+
+/* ---------- checks on the data ---------- */
+
+const MONTH = /(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|baseline|followup|follow_up|visit|week|wk|day|month|time|t(?=\d)|v(?=\d))/g;
+const stemOf = (name) => String(name).toLowerCase().replace(MONTH, '').replace(/\d+/g, '').replace(/_+/g, '_').replace(/^_|_$/g, '');
+
+/** Numeric variables measured again at later visits (weight 15 Jan, 29 Jan, 15 Feb), in file order. */
+export function repeatedFamilies(fields) {
+  const numeric = fields.filter((f) => f.type === 'number' || f.type === 'scale');
+  const byStem = new Map();
+  for (const f of numeric) {
+    if (!/\d/.test(f.name) && !MONTH.test(f.name.toLowerCase())) { MONTH.lastIndex = 0; continue; }
+    MONTH.lastIndex = 0;
+    const stem = stemOf(f.name);
+    if (!stem || stem.length < 2) continue;
+    if (!byStem.has(stem)) byStem.set(stem, []);
+    byStem.get(stem).push(f);
+  }
+  return [...byStem.values()].filter((family) => family.length >= 3);
+}
+
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+/**
+ * Values that jump away and straight back across visits (2.60 → 5.86 → 3.19 kg):
+ * the middle value is almost certainly a typing error. Each change is compared
+ * with how much everyone else changed over the same interval.
+ */
+export function trajectoryIssues(fields, records) {
+  const issues = [];
+  for (const family of repeatedFamilies(fields)) {
+    for (let k = 1; k < family.length - 1; k += 1) {
+      const [f0, f1, f2] = [family[k - 1], family[k], family[k + 1]];
+      const steps = records.map((r) => [num(r.values[f0.name]), num(r.values[f1.name]), num(r.values[f2.name])]);
+      const d1 = steps.map(([a, b]) => b - a).filter(Number.isFinite);
+      const d2 = steps.map(([, b, c]) => c - b).filter(Number.isFinite);
+      if (d1.length < 8) continue;
+      const scale = (ds) => { const m = median(ds); const mad = median(ds.map((v) => Math.abs(v - m))) * 1.4826; return [m, mad || 1e-9]; };
+      const [m1, s1] = scale(d1); const [m2, s2] = scale(d2);
+      records.forEach((r, i) => {
+        const [a, b, c] = steps[i];
+        if (![a, b, c].every(Number.isFinite)) return;
+        const z1 = (b - a - m1) / s1; const z2 = (c - b - m2) / s2;
+        if (Math.sign(z1) !== Math.sign(z2) && Math.abs(z1) > 5 && Math.abs(z2) > 5) {
+          issues.push({
+            severity: 'high', field: f1.name, record: i + 1,
+            values: [a, b, c],
+            message: `Record ${i + 1}: ${f1.label} = ${nice(b)} jumps from ${nice(a)} (${f0.label}) and back to ${nice(c)} (${f2.label}). Other records changed by about ${nice(m1)} and ${nice(m2)} over the same visits. Check this value against the source sheet.`,
+          });
+        }
+      });
+    }
+  }
+  return issues;
+}
+
+/** Labelled categorical variables that hold a code with no label (agegroup code 5). */
+export function unlabelledCodes(dataset) {
+  const out = [];
+  for (const f of dataset.fields) {
+    if (!['choice', 'yesno'].includes(f.type) || !f.valueLabels?.length) continue;
+    const { unlabelled } = levelsOf(dataset, f.name);
+    for (const code of unlabelled) {
+      const n = dataset.records.filter((r) => String(r.values[f.name]) === code).length;
+      out.push({ severity: 'medium', field: f.name, message: `${upper1(f.label)}: ${n} record${n === 1 ? '' : 's'} hold the code ${code}, which has no label in the SPSS file. Add the label or correct the code before reporting this variable.` });
+    }
+  }
+  return out;
+}
+
+/** Records with a value beyond 1.5×IQR, or a trajectory jump, in any of the named numeric variables. */
+export function flaggedRecords(dataset, names) {
+  const flagged = new Set();
+  for (const name of names) {
+    const field = fieldOf(dataset, name);
+    if (field.type !== 'number' && field.type !== 'scale') continue;
+    const vals = dataset.records.map((r) => num(r.values[name]));
+    const present = vals.filter(Number.isFinite);
+    if (present.length < 8) continue;
+    const d = describe(present);
+    vals.forEach((v, i) => { if (Number.isFinite(v) && (v < d.q1 - 1.5 * d.iqr || v > d.q3 + 1.5 * d.iqr)) flagged.add(i); });
+  }
+  for (const issue of trajectoryIssues(dataset.fields, dataset.records)) {
+    if (names.includes(issue.field)) flagged.add(issue.record - 1);
+  }
+  return [...flagged].sort((a, b) => a - b);
+}
+
+const PER_KG = /(\/\s*kg|per\s*kg|ml\s*\/\s*kg|mg\s*\/\s*kg|kcal\s*\/\s*kg|\bkg\s*-?1\b|لكل\s*كيلو|\/\s*كجم)/i;
+const WEIGHT = /(^|[^a-z])(weight|wt|body\s*mass|وزن)/i;
+
+/** A variable measured per kg of body weight, from its label (or name). */
+export const isPerKg = (field) => PER_KG.test(`${field.label || ''} ${field.name || ''} ${(field.options || []).join(' ')}`);
+/** The first body-weight variable in the file, used to adjust per-kg comparisons. */
+export function weightField(dataset) {
+  return dataset.fields.find((f) => (f.type === 'number' || f.type === 'scale') && WEIGHT.test(`${f.label} ${f.name}`) && !isPerKg(f)) || null;
+}
+
+/* ---------- the run itself ---------- */
+
+const groupWord = (dataset, name, level) => `${lower1(level)}`;
+
+function compareDirection(dataset, spec, groups, out) {
+  const label = lower1(labelOf(dataset, spec.varA));
+  if (groups.length !== 2) {
+    const ranked = [...groups].sort((a, b) => b.mean - a.mean);
+    return out.p < 0.05
+      ? `${label} differed between the groups: highest in ${ranked[0].label} (mean ${nice(ranked[0].mean)}) and lowest in ${ranked[ranked.length - 1].label} (mean ${nice(ranked[ranked.length - 1].mean)}).`
+      : `No clear difference in ${label} between the groups (${pText(out.p)}).`;
+  }
+  const [g1, g2] = groups;
+  const useMedian = out.medians !== undefined;
+  const v1 = useMedian ? g1.median : g1.mean; const v2 = useMedian ? g2.median : g2.mean;
+  const hi = v1 >= v2 ? g1 : g2; const lo = hi === g1 ? g2 : g1;
+  const what = useMedian ? 'median' : 'mean';
+  const measure = new RegExp(`^${what}\\b`, 'i').test(label) ? label : `${what} ${label}`;
+  if (out.p >= 0.05) return `No clear difference in ${label} between "${g1.label}" and "${g2.label}" (${what} ${nice(v1)} vs ${nice(v2)}, ${pText(out.p)}).`;
+  return `The "${hi.label}" group had a higher ${measure} than the "${lo.label}" group (${nice(useMedian ? hi.median : hi.mean)} vs ${nice(useMedian ? lo.median : lo.mean)}, ${pText(out.p)}).`;
+}
+
+/**
+ * Runs one analysis. spec: { test, varA, varB, predictors, diag, event }.
+ * Returns the test result with `view`: { table, groups, direction, notes, sensitivity, adjusted }.
+ */
+export function runAnalysis(dataset, spec, options = {}) {
+  const { test, varA, varB } = spec;
+  const predictors = [...(spec.predictors || [])];
+  const records = options.records || dataset.records;
+  const ds = records === dataset.records ? dataset : { ...dataset, records };
+  const column = (name) => records.map((r) => r.values[name]);
+  const view = { notes: [] };
+  let out = null;
+
+  if (test === 'compare') {
+    if (!varA || !varB) throw new Error('Pick a numeric outcome and a grouping variable.');
+    const g = groupsOf(ds, varA, varB);
+    if (g.length < 2) throw new Error('Pick a numeric outcome and a grouping variable with at least two groups.');
+    const values = g.map(([, v]) => v);
+    const summaries = g.map(([k, v]) => summaryOf(k, v));
+    const normal = summaries.every((s) => s.n < 3 || s.normal);
+    out = g.length === 2
+      ? (normal ? tTestIndependent(values[0], values[1]) : mannWhitney(values[0], values[1]))
+      : (normal ? anova(values) : kruskalWallis(values));
+    view.groups = summaries;
+    view.normality = `Shapiro–Wilk in each group: ${summaries.map((s) => `${s.label} ${pText(s.normalityP)}`).join(', ')}. ${normal ? 'Each group is close to normal, so a parametric test is used.' : 'At least one group departs from normal, so a rank-based test is used.'}`;
+    if (g.length === 2 && normal) view.notes.push(`The mean difference is ${summaries[0].label} minus ${summaries[1].label}. With two groups, one-way ANOVA gives the same p value (F equals t squared).`);
+    view.direction = compareDirection(ds, spec, summaries, out);
+  } else if (test === 'paired') {
+    const a = column(varA); const b = column(varB);
+    const diffs = a.map((v, i) => num(v) - num(b[i])).filter(Number.isFinite);
+    const normal = describe(diffs).normality.normal;
+    out = normal ? tTestPaired(a, b) : wilcoxon(a, b);
+    const da = describe(a.map(num).filter(Number.isFinite)); const db = describe(b.map(num).filter(Number.isFinite));
+    view.groups = [summaryOf(labelOf(ds, varA), a.map(num).filter(Number.isFinite)), summaryOf(labelOf(ds, varB), b.map(num).filter(Number.isFinite))];
+    const up = db.mean > da.mean;
+    view.direction = out.p < 0.05
+      ? `${labelOf(ds, varB)} was ${up ? 'higher' : 'lower'} than ${lower1(labelOf(ds, varA))} (mean ${nice(db.mean)} vs ${nice(da.mean)}, ${pText(out.p)}).`
+      : `No clear change from ${lower1(labelOf(ds, varA))} to ${lower1(labelOf(ds, varB))} (${pText(out.p)}).`;
+    if (out.meanDifference !== undefined) view.notes.push(`The mean difference is ${lower1(labelOf(ds, varA))} minus ${lower1(labelOf(ds, varB))}.`);
+  } else if (test === 'categorical') {
+    if (!varA || !varB) throw new Error('Pick two categorical variables.');
+    const ct = crossTab(ds, varA, varB);
+    if (ct.rows.length < 2 || ct.cols.length < 2) throw new Error('Each variable needs at least two groups.');
+    const chi = chiSquare(ct.table);
+    view.table = { ...ct, rowLabel: labelOf(ds, varA), colLabel: labelOf(ds, varB) };
+    for (const u of [...ct.unlabelled.rows.map((c) => [varA, c]), ...ct.unlabelled.cols.map((c) => [varB, c])]) {
+      view.notes.push(`${labelOf(ds, u[0])} has records coded ${u[1]}, a code with no label in the file.`);
+    }
+    if (ct.rows.length === 2 && ct.cols.length === 2) {
+      // Reference: the first level (lowest SPSS code); event: the second.
+      const t = [[ct.table[1][1], ct.table[1][0]], [ct.table[0][1], ct.table[0][0]]];
+      const fisher = fisherExact(t);
+      const ratios = oddsRiskRatios(t);
+      const useFisher = chi.minExpected < 5;
+      out = {
+        ...chi,
+        test: useFisher ? "Fisher's exact test" : 'Chi-square test of independence',
+        p: useFisher ? fisher.p : chi.p,
+        chiSquareP: chi.p, fisherP: fisher.p,
+        statistic: useFisher ? undefined : chi.statistic, df: useFisher ? undefined : chi.df,
+        oddsRatio: ratios.oddsRatio, ci95: ratios.orCi95,
+        warning: useFisher ? `${chi.expectedBelow5} of 4 expected counts are below 5, so Fisher's exact test is reported (chi-square would give ${pText(chi.p)}).` : '',
+      };
+      const event = ct.cols[1]; const exposed = ct.rows[1]; const ref = ct.rows[0];
+      const pctExp = (ct.table[1][1] / ct.rowTotals[1]) * 100; const pctRef = (ct.table[0][1] / ct.rowTotals[0]) * 100;
+      view.effect = {
+        event, exposed, reference: ref, haldane: ratios.haldane,
+        oddsRatio: ratios.oddsRatio, orCi95: ratios.orCi95,
+        riskRatio: ratios.riskRatio, rrCi95: ratios.rrCi95, riskDifference: ratios.riskDifference, nnt: ratios.nnt,
+      };
+      view.notes.push(`Odds ratio: odds of "${event}" in ${exposed} compared with ${ref} (reference).${ratios.haldane ? ' A cell is zero, so 0.5 was added to every cell (Haldane–Anscombe correction) for the ratios and their intervals.' : ''}`);
+      if (out.p < 0.05) {
+        const extra = Math.round(ratios.nnt);
+        view.notes.push(`Risk ratio ${nice(ratios.riskRatio)} (95% CI ${nice(ratios.rrCi95[0])} to ${nice(ratios.rrCi95[1])}). Number needed: for about every ${extra} records in "${exposed}" instead of "${ref}", one ${ratios.riskDifference > 0 ? 'more' : 'fewer'} has "${event}".`);
+      } else {
+        view.notes.push('Risk ratio and number needed are not shown because the difference is not significant.');
+      }
+      // Groups named by their variable too, so "yes" and "no" read clearly.
+      const grp = (level) => `the "${level}" group of ${lower1(labelOf(ds, varA))}`;
+      view.direction = out.p < 0.05
+        ? `${upper1(`"${event}"`)} was ${pctExp > pctRef ? 'more' : 'less'} common in ${grp(exposed)} (${nice(pctExp, 1)}%) than in ${grp(ref)} (${nice(pctRef, 1)}%), ${pText(out.p)}.`
+        : `No clear association: "${event}" was seen in ${nice(pctExp, 1)}% of ${grp(exposed)} and ${nice(pctRef, 1)}% of ${grp(ref)} (${pText(out.p)}).`;
+    } else {
+      out = { ...chi };
+      if (chi.minExpected < 5) {
+        const exact = exactRxC(ct.table);
+        out = { ...out, exact, p: exact.p, chiSquareP: chi.p, warning: `${chi.expectedBelow5} of ${ct.rows.length * ct.cols.length} expected counts are below 5, so the exact p value (Fisher–Freeman–Halton, 10,000 random tables) is reported; chi-square alone would give ${pText(chi.p)}.` };
+      }
+      view.direction = out.p < 0.05
+        ? `${labelOf(ds, varB)} was distributed differently across ${lower1(labelOf(ds, varA))} (${pText(out.p)}); see the column percentages.`
+        : `No clear association between ${lower1(labelOf(ds, varA))} and ${lower1(labelOf(ds, varB))} (${pText(out.p)}).`;
+    }
+  } else if (test === 'correlation') {
+    const x = column(varA); const y = column(varB);
+    const normal = describe(x.map(num).filter(Number.isFinite)).normality.normal && describe(y.map(num).filter(Number.isFinite)).normality.normal;
+    out = correlation(x, y, normal ? 'pearson' : 'spearman');
+    const strength = Math.abs(out.r) >= 0.7 ? 'strong' : Math.abs(out.r) >= 0.4 ? 'moderate' : 'weak';
+    view.direction = out.p < 0.05
+      ? `A ${strength} ${out.r > 0 ? 'positive' : 'negative'} correlation: as ${lower1(labelOf(ds, varA))} rises, ${lower1(labelOf(ds, varB))} tends to ${out.r > 0 ? 'rise' : 'fall'} (r = ${nice(out.r)}, ${pText(out.p)}).`
+      : `No clear correlation between ${lower1(labelOf(ds, varA))} and ${lower1(labelOf(ds, varB))} (r = ${nice(out.r)}, ${pText(out.p)}).`;
+  } else if (test === 'linear' || test === 'logistic') {
+    if (!predictors.length) throw new Error('Tick at least one predictor.');
+    const { X, names } = designOf(ds, predictors);
+    if (test === 'linear') {
+      out = linearRegression(column(varA), X, names);
+    } else {
+      const { levels } = levelsOf(ds, varA);
+      if (levels.length !== 2) throw new Error('Logistic outcome must have exactly two levels.');
+      const event = spec.event && levels.includes(spec.event) ? spec.event : levels[1];
+      const other = levels.find((l) => l !== event);
+      const y = column(varA).map((v) => (String(v) === event ? 1 : String(v) === other ? 0 : NaN));
+      out = logisticRegression(y, X, names);
+      out = { ...out, event, reference: other };
+      view.notes.push(`Outcome modelled: ${labelOf(ds, varA)} = "${event}" (vs "${other}"). Odds ratios above 1 mean higher odds of "${event}".`);
+      const events = y.filter((v) => v === 1).length; const nonEvents = y.filter((v) => v === 0).length;
+      const epv = Math.min(events, nonEvents) / names.length;
+      if (epv < 10) view.notes.push(`Only ${nice(epv, 1)} events per predictor (fewer than 10): the model may be unstable; keep predictors few.`);
+      const sig = out.terms.filter((t) => t.name !== '(Intercept)' && t.p < 0.05);
+      view.direction = sig.length
+        ? sig.map((t) => `Each one-unit increase in ${t.name} ${t.oddsRatio > 1 ? 'raises' : 'lowers'} the odds of "${event}" (OR ${nice(t.oddsRatio)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}).`).join(' ')
+        : `None of the predictors is clearly linked to "${event}".`;
+    }
+    if (test === 'linear') {
+      const sig = out.terms.filter((t) => t.name !== '(Intercept)' && t.p < 0.05);
+      view.direction = sig.length
+        ? sig.map((t) => `Each one-unit increase in ${t.name} goes with a ${t.coef > 0 ? 'rise' : 'fall'} of ${nice(Math.abs(t.coef))} in ${lower1(labelOf(ds, varA))}, other predictors held equal.`).join(' ')
+        : `None of the predictors is clearly linked to ${lower1(labelOf(ds, varA))}.`;
+    }
+  } else {
+    throw new Error('This test runs on the Analysis page.');
+  }
+
+  // A per-kg measure compared across groups that differ in weight: show the weight-adjusted model.
+  if (!options.inner) {
+    const adj = weightCheck(ds, spec, out);
+    if (adj) view.adjusted = adj;
+    // Flagged values: run again without them, keeping the data as they are.
+    const involved = [varA, varB, ...predictors].filter(Boolean);
+    const flagged = flaggedRecords(ds, involved);
+    // Only where the test has one overall p value to compare.
+    if (flagged.length && flagged.length < records.length / 4 && Number.isFinite(out.p) && ['compare', 'paired', 'categorical', 'correlation'].includes(test)) {
+      try {
+        const kept = records.filter((_, i) => !flagged.includes(i));
+        const again = runAnalysis(dataset, spec, { records: kept, inner: true });
+        view.sensitivity = {
+          removed: flagged.map((i) => i + 1),
+          p: again.p, direction: again.view.direction,
+          same: (again.p < 0.05) === (out.p < 0.05),
+        };
+      } catch { /* not enough data without them */ }
+    }
+  }
+  return { ...out, view, _spec: { ...spec, predictors } };
+}
+
+/** Predictor columns, with categorical ones as 0/1 columns against their first level. */
+export function designOf(dataset, predictors) {
+  const X = []; const names = [];
+  for (const name of predictors) {
+    const field = fieldOf(dataset, name);
+    if (field.type === 'number' || field.type === 'scale') {
+      X.push(dataset.records.map((r) => num(r.values[name])));
+      names.push(field.label || name);
+    } else {
+      const { levels } = levelsOf(dataset, name);
+      for (const level of levels.slice(1)) {
+        X.push(dataset.records.map((r) => (isEmpty(r.values[name]) ? NaN : String(r.values[name]) === level ? 1 : 0)));
+        names.push(`${field.label || name}: ${level} (vs ${levels[0]})`);
+      }
+    }
+  }
+  return { X, names };
+}
+
+function weightCheck(dataset, spec, out) {
+  const w = weightField(dataset);
+  if (!w || !Number.isFinite(out?.p)) return null;
+  const a = fieldOf(dataset, spec.varA); const b = spec.varB ? fieldOf(dataset, spec.varB) : null;
+  if ([spec.varA, spec.varB].includes(w.name)) return null;
+  // Per kg by its label or options, or a numeric measure that falls as weight rises
+  // (r ≤ −0.4), the mark of a value divided by body weight.
+  const weights = dataset.records.map((r) => num(r.values[w.name]));
+  const tied = (f) => {
+    if (!f || !['number', 'scale'].includes(f.type) || stemOf(f.name) === stemOf(w.name) || WEIGHT.test(`${f.label} ${f.name}`)) return false;
+    try { return correlation(weights, dataset.records.map((r) => num(r.values[f.name]))).r <= -0.4; } catch { return false; }
+  };
+  const perKg = [a, b].find((f) => f && isPerKg(f)) || [a, b].find((f) => tied(f));
+  if (!perKg) return null;
+  const other = perKg === a ? b : a;
+  if (!other) return null;
+  const otherIsGroup = !['number', 'scale'].includes(other.type);
+  // Only when the groups really differ in weight.
+  if (otherIsGroup) {
+    const wg = groupsOf(dataset, w.name, other.name).map(([, v]) => v);
+    if (wg.length < 2 || anova(wg).p >= 0.05) return null;
+  }
+  const perKgIsNumber = ['number', 'scale'].includes(perKg.type);
+  let model; let term;
+  try {
+    if (perKgIsNumber && otherIsGroup) {
+      const { levels } = levelsOf(dataset, other.name);
+      if (levels.length !== 2) return null;
+      const { X, names } = designOf(dataset, [other.name, w.name]);
+      model = linearRegression(dataset.records.map((r) => num(r.values[perKg.name])), X, names);
+      term = model.terms[1];
+      const unadjusted = out.meanDifference !== undefined ? -out.meanDifference : null;
+      const r = correlation(weights, dataset.records.map((rec) => num(rec.values[perKg.name]))).r;
+      return {
+        weight: w.label, kind: 'linear', term,
+        message: `${upper1(perKg.label)} ${isPerKg(perKg) ? 'is measured per kg of body weight' : `is tied to ${lower1(w.label)} (r = ${nice(r)})`}, and the "${lower1(other.label)}" groups differ in weight, so part of the difference may come from weight alone. Adjusted for ${lower1(w.label)}, the difference between "${levels[1]}" and "${levels[0]}" is ${nice(term.coef)} (95% CI ${nice(term.ci95[0])} to ${nice(term.ci95[1])}, ${pText(term.p)})${unadjusted !== null ? `, compared with ${nice(unadjusted)} before adjustment` : ''}.${(term.p < 0.05) === (out.p < 0.05) ? ' The conclusion holds after adjustment.' : ' The conclusion changes after adjustment: report the adjusted result as well.'}`,
+      };
+    }
+    if (!perKgIsNumber && otherIsGroup) {
+      const { levels } = levelsOf(dataset, perKg.name);
+      if (levels.length !== 2) return null;
+      const y = dataset.records.map((r) => (String(r.values[perKg.name]) === levels[1] ? 1 : String(r.values[perKg.name]) === levels[0] ? 0 : NaN));
+      const { X, names } = designOf(dataset, [other.name, w.name]);
+      model = logisticRegression(y, X, names);
+      term = model.terms[1];
+      if (!Number.isFinite(term.ci95[1]) || term.oddsRatio > 1e4 || term.oddsRatio < 1e-4) {
+        return { weight: w.label, kind: 'logistic', term: null, message: `${upper1(perKg.label)} is a per-kg measure, and the "${lower1(other.label)}" groups differ in weight. A weight-adjusted model cannot be estimated here because one of the groups is too small; interpret this association with care.` };
+      }
+      return {
+        weight: w.label, kind: 'logistic', term,
+        message: `${upper1(perKg.label)} is a per-kg measure, and the "${lower1(other.label)}" groups differ in weight, so lighter participants pass a per-kg cut-off more easily. Adjusted for ${lower1(w.label)}, the odds ratio for "${levels[1]}" is ${nice(term.oddsRatio)} (95% CI ${nice(term.ci95[0])} to ${nice(term.ci95[1])}, ${pText(term.p)}), compared with ${nice(out.oddsRatio ?? NaN)} before adjustment.${(term.p < 0.05) === (out.p < 0.05) ? ' The conclusion holds after adjustment.' : ' The conclusion changes after adjustment: report the adjusted result as well.'}`,
+      };
+    }
+  } catch { return null; }
+  return null;
+}
+
+/* ---------- the plan around one outcome ---------- */
+
+/** Holm's step-down adjustment of a list of p values. */
+export function holm(ps) {
+  const order = ps.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]);
+  const out = new Array(ps.length);
+  let running = 0;
+  order.forEach(([p, i], rank) => {
+    running = Math.max(running, Math.min(1, p * (ps.length - rank)));
+    out[i] = running;
+  });
+  return out;
+}
+
+/**
+ * The plan for one main outcome: the outcome against each other variable,
+ * leaving out variables that repeat or define the outcome (the visit
+ * diagnoses that make up overall FTT) and exact duplicates.
+ */
+export function outcomePlan(dataset, outcome) {
+  const of = fieldOf(dataset, outcome);
+  const outcomeIsCat = !['number', 'scale'].includes(of.type);
+  const plan = []; const skipped = [];
+  const seenColumns = new Map();
+  const definers = new Set();
+  for (const f of dataset.fields) {
+    if (f.name === outcome || f.type === 'date' || f.type === 'text') continue;
+    const key = dataset.records.map((r) => String(r.values[f.name] ?? '')).join('|');
+    if (seenColumns.has(key)) { skipped.push({ field: f, why: `same values as ${seenColumns.get(key)}` }); continue; }
+    seenColumns.set(key, f.label);
+    const isNum = ['number', 'scale'].includes(f.type);
+    let spec;
+    if (outcomeIsCat && isNum) spec = { test: 'compare', varA: f.name, varB: outcome };
+    else if (outcomeIsCat && !isNum) spec = { test: 'categorical', varA: f.name, varB: outcome };
+    else if (!outcomeIsCat && isNum) spec = { test: 'correlation', varA: f.name, varB: outcome };
+    else spec = { test: 'compare', varA: outcome, varB: f.name };
+    // Derived from or defining the outcome: near-perfect agreement.
+    try {
+      if (spec.test === 'categorical') {
+        const chi = chiSquare(crossTab(dataset, spec.varA, spec.varB).table);
+        if (chi.cramersV >= 0.75) { skipped.push({ field: f, why: `nearly the same as the outcome (Cramér's V ${nice(chi.cramersV)}), probably part of its definition` }); continue; }
+        const ct = crossTab(dataset, spec.varA, spec.varB);
+        if (ct.rows.length === 2 && ct.cols.length === 2 && ct.table.flat().includes(0) && chi.cramersV >= 0.5) {
+          skipped.push({ field: f, why: `every "${ct.cols[1]}" record falls in one of its groups, so it is part of the outcome's definition` }); continue;
+        }
+      } else if (spec.test === 'compare' && outcomeIsCat) {
+        const { levels } = levelsOf(dataset, outcome);
+        if (levels.length === 2) {
+          const y = dataset.records.map((r) => (String(r.values[outcome]) === levels[1] ? 1 : 0));
+          const auc = rocAuc(y, dataset.records.map((r) => num(r.values[f.name]))).auc;
+          if (Math.max(auc, 1 - auc) >= 0.9) { definers.add(stemOf(f.name)); skipped.push({ field: f, why: `it separates the outcome groups almost perfectly (AUC ${nice(Math.max(auc, 1 - auc))}), so it probably defines the outcome` }); continue; }
+        }
+      }
+    } catch { /* keep it */ }
+    plan.push({ field: f, spec });
+  }
+  // Later visits of a measure that defines the outcome go with it.
+  const keep = [];
+  for (const step of plan) {
+    if (/\d/.test(step.field.name) && definers.has(stemOf(step.field.name))) skipped.push({ field: step.field, why: 'another visit of a measure that defines the outcome' });
+    else keep.push(step);
+  }
+  return { outcome: of, plan: keep, skipped };
+}
+
+/** Runs every step of the outcome plan, with Holm-adjusted p values. */
+export function runAll(dataset, outcome) {
+  const { plan, skipped, outcome: of } = outcomePlan(dataset, outcome);
+  const rows = plan.map(({ field, spec }) => {
+    try {
+      const r = runAnalysis(dataset, spec);
+      return { field, spec, test: r.test, p: r.p, direction: r.view.direction, warning: r.warning || '', adjusted: r.view.adjusted?.message || '', sensitivity: r.view.sensitivity || null };
+    } catch (e) { return { field, spec, error: e.message, p: NaN }; }
+  });
+  const ps = rows.map((r) => (Number.isFinite(r.p) ? r.p : 1));
+  const adj = holm(ps);
+  rows.forEach((r, i) => { r.holmP = Number.isFinite(r.p) ? adj[i] : NaN; });
+  const missing = dataset.fields.map((f) => ({ label: f.label, missing: dataset.records.filter((r) => isEmpty(r.values[f.name])).length }));
+  return { outcome: of, rows, skipped, missing, n: dataset.records.length };
+}

@@ -6,7 +6,7 @@ import { useStore, getStore } from '../lib/store.js';
 import { projectForPath } from '../lib/projects.js';
 import { getDoc, saveDoc, textKey } from '../lib/manudoc.js';
 import { applyFix, findSection, sectionEnd } from '../lib/tracked.js';
-import { compareResults, dataFacts, enhancePrompt, runSuggestion, sentenceFor } from '../lib/resultscheck.js';
+import { compareResults, crossPercents, dataFacts, enhancePrompt, runSuggestion, sentenceFor } from '../lib/resultscheck.js';
 import { ask, hasKey } from '../lib/ai.js';
 import { AiUseNote } from './AiLocked.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
@@ -41,7 +41,8 @@ export default function ResultsCheck({ dataset, plan }) {
     return doc.paras.slice(start + 1, end + 1).map((p) => p.t ?? p.o).filter(Boolean).join('\n');
   }, [doc]);
   const facts = useMemo(() => dataFacts(dataset.fields, dataset.records), [dataset]);
-  const cmp = useMemo(() => compareResults(results, facts), [results, facts]);
+  const crossPcts = useMemo(() => crossPercents(dataset.fields, dataset.records), [dataset]);
+  const cmp = useMemo(() => compareResults(results, facts, crossPcts), [results, facts, crossPcts]);
   const tests = useMemo(() => plan.filter((s) => s.run && ['compare', 'categorical', 'correlation'].includes(s.run.test)).slice(0, 8)
     .map((s) => { const line = runSuggestion(dataset.fields, dataset.records, s.run); return line ? `${s.step}: ${line}` : ''; }).filter(Boolean), [plan, dataset]);
 

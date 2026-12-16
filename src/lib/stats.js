@@ -87,6 +87,96 @@ export const chiSquarePValue = (x, df) => 1 - incompleteGammaP(df / 2, x / 2);
 export const fPValue = (f, d1, d2) => incompleteBeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2);
 export const normalPValue = (z) => 2 * (1 - normalCdf(Math.abs(z)));
 
+/** Inverse of the standard normal CDF (Acklam), for p in (0, 1). */
+export function normalQuantile(p) {
+  if (p <= 0) return -Infinity;
+  if (p >= 1) return Infinity;
+  const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239];
+  const b = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1];
+  const c = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
+  const lo = 0.02425;
+  let q; let r;
+  if (p < lo) {
+    q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > 1 - lo) {
+    q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  q = p - 0.5; r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/**
+ * Critical value of Student's t for a two-sided 95% (or other) interval.
+ * Confidence intervals of means use this, not 1.96 (review of the Malaz
+ * thesis: the milk difference CI with 1.96 was 8.805–25.302, Welch's t
+ * gives 8.607–25.500).
+ */
+export function tCritical(df, level = 0.95) {
+  if (!Number.isFinite(df) || df <= 0) return NaN;
+  const alpha = 1 - level;
+  let lo = 0; let hi = 1000;
+  for (let i = 0; i < 200; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (tPValue(mid, df) > alpha) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Shapiro–Wilk W test (Royston 1992/1995, as in R's shapiro.test and SPSS),
+ * for 3 to 5000 values. Replaces Jarque–Bera, which is meant for large samples.
+ */
+export function shapiroWilk(values) {
+  const x = values.map(Number).filter((v) => Number.isFinite(v)).sort((p, q) => p - q);
+  const n = x.length;
+  if (n < 3 || n > 5000) return null;
+  const range = x[n - 1] - x[0];
+  if (range === 0) return { statistic: 1, p: 1 };
+  const m = Array.from({ length: n }, (_, i) => normalQuantile((i + 1 - 0.375) / (n + 0.25)));
+  const mm = m.reduce((acc, v) => acc + v * v, 0);
+  const u = 1 / Math.sqrt(n);
+  const a = new Array(n).fill(0);
+  if (n === 3) {
+    a[0] = -Math.SQRT1_2; a[2] = Math.SQRT1_2;
+  } else {
+    const poly = (cs, v) => cs.reduce((acc, coef, i) => acc + coef * v ** i, 0);
+    const an = m[n - 1] / Math.sqrt(mm) + poly([0, 0.221157, -0.147981, -2.07119, 4.434685, -2.706056], u);
+    let phi; let start;
+    if (n > 5) {
+      const an1 = m[n - 2] / Math.sqrt(mm) + poly([0, 0.042981, -0.293762, -1.752461, 5.682633, -3.582633], u);
+      phi = (mm - 2 * m[n - 1] ** 2 - 2 * m[n - 2] ** 2) / (1 - 2 * an ** 2 - 2 * an1 ** 2);
+      a[n - 1] = an; a[0] = -an; a[n - 2] = an1; a[1] = -an1; start = 2;
+    } else {
+      phi = (mm - 2 * m[n - 1] ** 2) / (1 - 2 * an ** 2);
+      a[n - 1] = an; a[0] = -an; start = 1;
+    }
+    for (let i = start; i < n - start; i += 1) a[i] = m[i] / Math.sqrt(phi);
+  }
+  const mean = x.reduce((acc, v) => acc + v, 0) / n;
+  const ss = x.reduce((acc, v) => acc + (v - mean) ** 2, 0);
+  const W = Math.min(1, (a.reduce((acc, ai, i) => acc + ai * x[i], 0) ** 2) / ss);
+  let p;
+  if (n === 3) {
+    p = Math.max(0, (6 / Math.PI) * (Math.asin(Math.sqrt(W)) - Math.asin(Math.sqrt(0.75))));
+  } else if (n <= 11) {
+    const gamma = -2.273 + 0.459 * n;
+    const mu = 0.544 - 0.39978 * n + 0.025054 * n ** 2 - 0.0006714 * n ** 3;
+    const sigma = Math.exp(1.3822 - 0.77857 * n + 0.062767 * n ** 2 - 0.0020322 * n ** 3);
+    const w1 = -Math.log(gamma - Math.log(1 - W));
+    p = 1 - normalCdf((w1 - mu) / sigma);
+  } else {
+    const ln = Math.log(n);
+    const mu = -1.5861 - 0.31082 * ln - 0.083751 * ln ** 2 + 0.0038915 * ln ** 3;
+    const sigma = Math.exp(-0.4803 - 0.082676 * ln + 0.0030302 * ln ** 2);
+    p = 1 - normalCdf((Math.log(1 - W) - mu) / sigma);
+  }
+  return { statistic: W, p: Math.min(1, Math.max(0, p)) };
+}
+
 /* ---------- descriptives ---------- */
 
 const clean = (values) => values.map(Number).filter((v) => !Number.isNaN(v));
@@ -108,15 +198,19 @@ export function describe(values) {
   const q3 = quantile(0.75);
   const skew = sd ? xs.reduce((a, b) => a + ((b - mean) / sd) ** 3, 0) / n : 0;
   const kurtosis = sd ? xs.reduce((a, b) => a + ((b - mean) / sd) ** 4, 0) / n - 3 : 0;
-  // Jarque–Bera normality
+  // Shapiro–Wilk normality (3 to 5000 values); Jarque–Bera only beyond that.
+  const sw = shapiroWilk(xs);
   const jb = (n / 6) * (skew ** 2 + (kurtosis ** 2) / 4);
-  const jbP = chiSquarePValue(jb, 2);
+  const normality = sw
+    ? { test: 'Shapiro–Wilk', statistic: sw.statistic, p: sw.p, normal: sw.p > 0.05 }
+    : { test: n > 5000 ? 'Jarque–Bera' : 'too few values', statistic: n > 5000 ? jb : NaN, p: n > 5000 ? chiSquarePValue(jb, 2) : 1, normal: true };
   const se = sd / Math.sqrt(n);
+  const tc = n > 1 ? tCritical(n - 1) : NaN;
   return {
     n, mean, sd, median, q1, q3, iqr: q3 - q1,
     min: xs[0], max: xs[n - 1], skew, kurtosis,
-    ci95: [mean - 1.96 * se, mean + 1.96 * se],
-    normality: { statistic: jb, p: jbP, normal: jbP > 0.05 },
+    ci95: [mean - tc * se, mean + tc * se],
+    normality,
   };
 }
 
@@ -162,7 +256,7 @@ export function tTestIndependent(a, b, welch = true) {
   return {
     test: welch ? "Welch's independent t-test" : "Student's independent t-test",
     statistic: t, df, p: tPValue(t, df),
-    meanDifference: diff, ci95: [diff - 1.96 * se, diff + 1.96 * se],
+    meanDifference: diff, ci95: [diff - tCritical(df) * se, diff + tCritical(df) * se],
     cohensD: pooledSd ? diff / pooledSd : 0,
     groups: [da, db],
   };
@@ -176,7 +270,7 @@ export function tTestPaired(a, b) {
   const t = d.mean / se;
   return {
     test: 'Paired t-test', statistic: t, df: d.n - 1, p: tPValue(t, d.n - 1),
-    meanDifference: d.mean, ci95: [d.mean - 1.96 * se, d.mean + 1.96 * se],
+    meanDifference: d.mean, ci95: [d.mean - tCritical(d.n - 1) * se, d.mean + tCritical(d.n - 1) * se],
     cohensD: d.sd ? d.mean / d.sd : 0, n: d.n,
   };
 }
@@ -276,8 +370,60 @@ export function chiSquare(table) {
     p: chiSquarePValue(chi2, df),
     cramersV: Math.sqrt(chi2 / (total * Math.min(rows - 1, cols - 1))),
     minExpected, total,
-    warning: minExpected < 5 ? 'Some expected counts below 5 — prefer Fisher exact for 2×2.' : '',
+    warning: minExpected < 5
+      ? (rows === 2 && cols === 2
+        ? 'Some expected counts are below 5, so Fisher\'s exact test is the one to report.'
+        : 'Some expected counts are below 5, so report the exact (Fisher–Freeman–Halton) p value.')
+      : '',
+    expectedBelow5: (() => {
+      let k = 0;
+      for (let i = 0; i < rows; i += 1) for (let j = 0; j < cols; j += 1) if ((rowTotals[i] * colTotals[j]) / total < 5) k += 1;
+      return k;
+    })(),
   };
+}
+
+/** Seeded random numbers, so an exact p value by simulation is the same every time. */
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Fisher–Freeman–Halton exact test for an r×c table, by Monte Carlo
+ * (random tables with the same row and column totals, as SPSS Exact Tests
+ * does). Tables as probable or less probable than the observed one count.
+ */
+export function exactRxC(table, simulations = 10000, seed = 20261216) {
+  const rows = table.length; const cols = table[0].length;
+  const rowLabels = []; const colLabels = [];
+  table.forEach((row, i) => row.forEach((count, j) => {
+    for (let k = 0; k < count; k += 1) { rowLabels.push(i); colLabels.push(j); }
+  }));
+  const N = rowLabels.length;
+  const lnProb = (t) => t.reduce((acc, row) => acc - row.reduce((s, v) => s + lnGamma(v + 1), 0), 0);
+  const observed = lnProb(table);
+  const rand = seededRandom(seed);
+  const cols2 = colLabels.slice();
+  let atLeast = 0;
+  for (let s = 0; s < simulations; s += 1) {
+    for (let i = N - 1; i > 0; i -= 1) {
+      const j = Math.floor(rand() * (i + 1));
+      [cols2[i], cols2[j]] = [cols2[j], cols2[i]];
+    }
+    const t = Array.from({ length: rows }, () => new Array(cols).fill(0));
+    for (let i = 0; i < N; i += 1) t[rowLabels[i]][cols2[i]] += 1;
+    if (lnProb(t) <= observed + 1e-7) atLeast += 1;
+  }
+  const p = atLeast / simulations;
+  const se = Math.sqrt((p * (1 - p)) / simulations);
+  return { test: 'Fisher–Freeman–Halton exact test (Monte Carlo)', p, ci99: [Math.max(0, p - 2.576 * se), Math.min(1, p + 2.576 * se)], simulations };
 }
 
 const lnFactorial = (n) => lnGamma(n + 1);
@@ -296,24 +442,33 @@ export function fisherExact([[a, b], [c, d]]) {
   for (let x = lo; x <= hi; x += 1) {
     if (prob(x) <= pObserved * (1 + 1e-9)) p += prob(x);
   }
-  const oddsRatio = (a * d) / (b * c);
-  const se = Math.sqrt(1 / a + 1 / b + 1 / c + 1 / d);
+  // A zero cell makes the odds ratio infinite or undefined: add 0.5 to every
+  // cell (Haldane–Anscombe correction) for the ratio and its interval.
+  const haldane = [a, b, c, d].some((v) => v === 0);
+  const [A, B, C, D] = haldane ? [a, b, c, d].map((v) => v + 0.5) : [a, b, c, d];
+  const oddsRatio = (A * D) / (B * C);
+  const se = Math.sqrt(1 / A + 1 / B + 1 / C + 1 / D);
   return {
     test: "Fisher's exact test", p,
     oddsRatio, ci95: [Math.exp(Math.log(oddsRatio) - 1.96 * se), Math.exp(Math.log(oddsRatio) + 1.96 * se)],
+    haldane,
   };
 }
 
-export function oddsRiskRatios([[a, b], [c, d]]) {
+export function oddsRiskRatios(table) {
+  const haldane = table.flat().some((v) => v === 0);
+  const [[a, b], [c, d]] = haldane ? table.map((row) => row.map((v) => v + 0.5)) : table;
   const or = (a * d) / (b * c);
   const seOr = Math.sqrt(1 / a + 1 / b + 1 / c + 1 / d);
   const rr = (a / (a + b)) / (c / (c + d));
   const seRr = Math.sqrt(1 / a - 1 / (a + b) + 1 / c - 1 / (c + d));
   return {
+    haldane,
     oddsRatio: or, orCi95: [Math.exp(Math.log(or) - 1.96 * seOr), Math.exp(Math.log(or) + 1.96 * seOr)],
     riskRatio: rr, rrCi95: [Math.exp(Math.log(rr) - 1.96 * seRr), Math.exp(Math.log(rr) + 1.96 * seRr)],
-    riskDifference: a / (a + b) - c / (c + d),
-    nnt: Math.abs(1 / (a / (a + b) - c / (c + d))),
+    // Risk difference and number needed from the counts as they are.
+    riskDifference: table[0][0] / (table[0][0] + table[0][1]) - table[1][0] / (table[1][0] + table[1][1]),
+    nnt: Math.abs(1 / (table[0][0] / (table[0][0] + table[0][1]) - table[1][0] / (table[1][0] + table[1][1]))),
   };
 }
 
@@ -402,7 +557,7 @@ export function linearRegression(y, X, names) {
     return {
       name: i === 0 ? '(Intercept)' : names[i - 1],
       coef, se, t, p: tPValue(t, df),
-      ci95: [coef - 1.96 * se, coef + 1.96 * se],
+      ci95: [coef - tCritical(df) * se, coef + tCritical(df) * se],
     };
   });
   const r2 = 1 - ssRes / ssTot;
