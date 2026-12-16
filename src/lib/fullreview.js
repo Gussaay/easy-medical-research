@@ -18,6 +18,7 @@ export const SKIP = {
   front: 'Acknowledgements and declarations are left as they are.',
   references: 'References are checked one by one in the References and citations panel.',
   appendix: 'Appendices such as questionnaires are left as they are.',
+  arabic: 'The Arabic part of an English paper is left as it is; English checks do not apply to it.',
 };
 
 const LIMIT = 6500;
@@ -35,7 +36,7 @@ export function reviewUnits(doc, tree = outline(doc)) {
     const ids = allIds(node).filter((id) => byId.has(id));
     const text = ids.map((id) => cur(byId.get(id))).join('\n');
     const words = (text.match(/\S+/g) || []).length;
-    const skip = SKIP[kind] ? kind : (words < 25 ? 'short' : '');
+    const skip = SKIP[kind] ? kind : node.arabic ? 'arabic' : (words < 25 ? 'short' : '');
     // Parts break at the start of a subsection where they can, else at a paragraph.
     const starts = new Set(flatten(node.children).map((n) => n.key));
     const groups = [];
@@ -171,6 +172,34 @@ ${text}
 
 const TYPES = ['accuracy', 'content', 'claim', 'clarity', 'language'];
 const numbersIn = (s) => (String(s || '').replace(/\[[^\]]*\]/g, ' ').match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(',', '.'));
+// Words that look like names: capitalised mid-sentence, or with capitals inside (MoH, McDonald).
+const namesIn = (s) => {
+  const out = [];
+  const text = String(s || '').replace(/\[[^\]]*\]/g, ' ');
+  const re = /(^|[^A-Za-z])([A-Z][A-Za-z'’-]{2,})/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const before = text.slice(0, m.index + m[1].length).trimEnd();
+    const startsSentence = !before || /[.!?:;]$/.test(before);
+    if (!startsSentence || /[A-Z]/.test(m[2].slice(1))) out.push(m[2]);
+  }
+  return out;
+};
+
+/**
+ * True when a suggestion takes out a name and puts another in, as in
+ * Mygoma -> Maygoma (owner's test, 2026-12-16). Spelling of a place, a
+ * hospital or a person is the author's to check, never the AI's to decide.
+ */
+export function changesName(find, replace) {
+  const a = namesIn(find);
+  const b = namesIn(replace);
+  const low = (x) => x.toLowerCase();
+  const lost = a.filter((n) => !b.map(low).includes(low(n)));
+  const added = b.filter((n) => !a.map(low).includes(low(n)) && !String(find).toLowerCase().includes(low(n)));
+  return lost.length > 0 && added.length > 0;
+}
+
 const citesIn = (s) => String(s || '').match(/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]|\([A-Z][^()]{1,60}?\d{4}[a-z]?\)/g) || [];
 
 /** Where in the passage these words are, allowing for spaces, quotes and dashes. -1 if not there. */

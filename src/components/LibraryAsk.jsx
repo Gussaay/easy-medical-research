@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Flag, Loader2, Quote, Search, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { BookOpen, Flag, Loader2, Quote, Search, ShieldCheck, Square, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { CopyButton, ErrorNote, Info, Sheet } from './ui.jsx';
-import { hasKey } from '../lib/ai.js';
+import { hasOwnKey } from '../lib/ai.js';
 import { libraryTier, libraryTiers } from '../lib/aiorder.js';
-import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, reasonText, searchLibrary } from '../lib/agent.js';
+import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, libraryMissNote, reasonText, searchLibrary, withinTime } from '../lib/agent.js';
 import { LIBRARY_ANSWERS_ON, sourcesText } from '../lib/librarysearch.js';
 import { useStore } from '../lib/store.js';
 
@@ -53,7 +53,7 @@ const CONSENT = {
   },
 };
 
-export default function LibraryAsk({ question, arabic, onLiveSearch }) {
+export default function LibraryAsk({ question, asked = null, arabic, onLiveSearch }) {
   const L = (en, ar) => (arabic ? ar : en);
   const [answer, setAnswer] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -66,20 +66,48 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
   // The app's free AI first; the paid AI shows to managers only (owner, 2026-12-16).
   const [pref, setPref] = useStore('agentTier', 1);
   const offered = libraryTiers(account);
-  const tier = libraryTier(pref, account, hasKey());
+  const ownKey = hasOwnKey();
+  const tier = libraryTier(pref, account, ownKey);
+  const [stage, setStage] = useState('');
+  const [startedAt, setStartedAt] = useState(0);
+  const [, tick] = useState(0);
+  const runId = useRef(0);
+  // While a question is out, the seconds move, so the screen never looks stuck.
+  useEffect(() => {
+    if (!busy) return undefined;
+    const t = setInterval(() => tick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
 
+  // Every question gets an answer, a refusal or an error: never a silent empty box
+  // (owner's test, 2026-12-16). A question that takes too long is stopped and said so.
   const run = async (q = question) => {
     const text = String(q || '').trim();
     if (!text) return;
-    setBusy(true); setError(''); setAnswer(null); setFlagged({});
+    const id = runId.current + 1;
+    runId.current = id;
+    const mine = () => runId.current === id;
+    setBusy(true); setError(''); setAnswer(null); setFlagged({}); setStage('search'); setStartedAt(Date.now());
     try {
-      setAnswer(LIBRARY_ANSWERS_ON ? await askLibrary(text, { tier }) : await searchLibrary(text));
+      const res = await withinTime(LIBRARY_ANSWERS_ON ? askLibrary(text, { tier, onStage: (st) => mine() && setStage(st) }) : searchLibrary(text));
+      if (mine()) setAnswer({ ...res, question: text });
     } catch (e) {
+      if (!mine()) return;
       if (e.reason === 'consent-needed') setConsentOpen(true);
-      setError(reasonText(e.reason, arabic));
+      // An own-key error says what the key service said; other reasons have fixed words.
+      setError(e.reason === 'own-key-failed' ? `${reasonText(e.reason, arabic)} ${e.detail || ''}`.trim() : reasonText(e.reason, arabic));
     }
-    setBusy(false);
+    if (mine()) { setBusy(false); setStage(''); }
   };
+
+  const stop = () => {
+    runId.current += 1;
+    setBusy(false); setStage('');
+    setError(L('Stopped. Nothing was lost; you can ask again.', 'توقف. لم يضع شيء، ويمكنك السؤال مرة أخرى.'));
+  };
+
+  // The Ask button and Enter at the top of the page ask the library too.
+  useEffect(() => { if (asked?.n) run(asked.q); }, [asked?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const accept = async () => {
     try { await giveConsent(arabic ? 'ar' : 'en'); setConsentOpen(false); run(); } catch (e) { setError(reasonText(e.reason, arabic)); }
@@ -105,15 +133,31 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
         {LIBRARY_ANSWERS_ON ? (
           <div className="flex gap-2" role="radiogroup" aria-label={L('Which AI writes the answer', 'أي ذكاء يكتب الإجابة')}>
             {[[1, L('App’s free AI', 'ذكاء التطبيق المجاني')], [0, L('My own key', 'مفتاحي الخاص')], [2, L('App’s paid AI (managers)', 'ذكاء التطبيق المدفوع (للمديرين)')]].filter(([id]) => offered.includes(id)).map(([id, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={id === 0 && !hasKey()} title={id === 0 && !hasKey() ? L('Add your key in Settings first', 'أضف مفتاحك في الإعدادات أولًا') : undefined} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
+              <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={id === 0 && !ownKey} title={id === 0 && !ownKey ? L('Add your key in Settings first', 'أضف مفتاحك في الإعدادات أولًا') : undefined} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
             ))}
           </div>
         ) : (
           <p className="muted text-[13px]">{L('Shows the papers and passages in the library that match your question, with the kind of source and its date. It does not write an answer. Your question is sent to Google to find matching passages, so never type patient details.', 'يعرض الأوراق والمقاطع في المكتبة التي تطابق سؤالك، مع نوع المصدر وتاريخه. لا يكتب إجابة. يُرسل سؤالك إلى Google لإيجاد المقاطع المطابقة، فلا تكتب بيانات مرضى أبدًا.')}</p>
         )}
-        <button type="button" className="btn-primary w-full" disabled={busy || !String(question || '').trim()} onClick={() => run()}>
-          {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} {LIBRARY_ANSWERS_ON ? L('Ask the library', 'اسأل المكتبة') : L('Search the library', 'ابحث في المكتبة')}
-        </button>
+        {busy ? (
+          <div className="flex items-center gap-2 rounded-2xl bg-brand-50 p-3 text-[14px] text-brand-900" role="status" aria-live="polite">
+            <Loader2 size={18} className="shrink-0 animate-spin" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              {stage === 'write'
+                ? (tier === 0 ? L('Writing the answer with your key…', 'أكتب الإجابة بمفتاحك…') : L('Writing the answer from the library…', 'أكتب الإجابة من المكتبة…'))
+                : L('Finding passages in the library…', 'أبحث عن المقاطع في المكتبة…')}
+              {' '}<span className="tabular text-brand-700">{Math.round((Date.now() - startedAt) / 1000)} {L('s', 'ث')}</span>
+            </span>
+            <button type="button" className="btn-soft min-h-[40px] shrink-0 px-3 text-[14px]" onClick={stop}><Square size={14} aria-hidden="true" /> {L('Stop', 'أوقف')}</button>
+          </div>
+        ) : (
+          <>
+            <button type="button" className="btn-primary w-full" disabled={!String(question || '').trim()} onClick={() => run()}>
+              <Search size={18} aria-hidden="true" /> {LIBRARY_ANSWERS_ON ? L('Ask the library', 'اسأل المكتبة') : L('Search the library', 'ابحث في المكتبة')}
+            </button>
+            {!String(question || '').trim() && <p className="muted text-[13px]">{L('Type your question in the box above, then tap Ask the library.', 'اكتب سؤالك في المربع أعلاه، ثم اضغط اسأل المكتبة.')}</p>}
+          </>
+        )}
       </section>
 
       <ErrorNote error={error} />
@@ -123,7 +167,10 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
           {answer.refusal ? (
             <p className="text-[15px] font-semibold" dir="auto">{answer.refusal.text}</p>
           ) : (
-            <p className="text-[15px] font-semibold">{LIBRARY_ANSWERS_ON ? L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.') : L('No suitable results in the library for this question.', 'لا توجد نتائج مناسبة في المكتبة لهذا السؤال.')}</p>
+            <p className="text-[15px] font-semibold">{LIBRARY_ANSWERS_ON ? (libraryMissNote(answer.question, answer.hidden, arabic) ? L('The library has no answer to this exact question.', 'لا توجد في المكتبة إجابة عن هذا السؤال بعينه.') : L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.')) : L('No suitable results in the library for this question.', 'لا توجد نتائج مناسبة في المكتبة لهذا السؤال.')}</p>
+          )}
+          {LIBRARY_ANSWERS_ON && !answer.refusal && libraryMissNote(answer.question, answer.hidden, arabic) && (
+            <p className="text-[14px]" dir="auto">{libraryMissNote(answer.question, answer.hidden, arabic)}</p>
           )}
           {answer.hidden && (answer.hidden.condition + answer.hidden.age + answer.hidden.floor) > 0 && (
             <p className="muted text-[13px]">{L(
@@ -169,12 +216,13 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
       {LIBRARY_ANSWERS_ON && answer && !answer.noEvidence && (
         <section className="card space-y-3">
           <p className="eyebrow">{L('Answer from the library', 'الإجابة من المكتبة')}</p>
+          <p className="muted flex items-center gap-1.5 text-[13px]"><Quote size={13} aria-hidden="true" /> {L('Tap a number like [1] to read the exact words in the paper.', 'اضغط على رقم مثل [1] لتقرأ النص الحرفي في الورقة.')}</p>
           <div className="space-y-2 text-[15px] leading-relaxed" dir="auto">
             {answer.sentences.map((s, i) => (
               <p key={i}>
                 {s.text}{' '}
                 {s.refs.map((n) => (
-                  <button key={n} type="button" className="mx-0.5 rounded bg-brand-100 px-1.5 text-[12px] font-semibold text-brand-800" onClick={() => setQuoteOpen({ s, n, i })} aria-label={L(`Show the quote from reference ${n}`, `اعرض الاقتباس من المرجع ${n}`)}>[{n}]</button>
+                  <button key={n} type="button" className="mx-0.5 inline-flex min-h-[28px] min-w-[32px] items-center justify-center rounded-full border border-brand-300 bg-brand-100 px-2 align-middle text-[13px] font-bold text-brand-800 underline decoration-dotted underline-offset-2 hover:bg-brand-200 active:bg-brand-200" onClick={() => setQuoteOpen({ s, n, i })} aria-label={L(`Show the quote from reference ${n}`, `اعرض الاقتباس من المرجع ${n}`)}>[{n}]</button>
                 ))}
               </p>
             ))}

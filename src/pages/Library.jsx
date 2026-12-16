@@ -178,12 +178,12 @@ export default function Library() {
         </button>
       </div>
       {library.length > 0 && (
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Folders">
-          <button type="button" role="tab" aria-selected={activeProject === 'none'} className={`chip shrink-0 ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => { setActiveProject('none'); setSelected(new Set()); }}>
+        <div className="flex flex-wrap gap-2 pb-1" role="tablist" aria-label="Folders">
+          <button type="button" role="tab" aria-selected={activeProject === 'none'} className={`chip max-w-full !whitespace-normal text-start leading-tight ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => { setActiveProject('none'); setSelected(new Set()); }}>
             My saved papers ({folderCount(null)})
           </button>
           {projects.map((p) => (
-            <button key={p.id} type="button" role="tab" aria-selected={activeProject === p.id} className={`chip shrink-0 ${activeProject === p.id ? 'chip-on' : ''}`} onClick={() => { setActiveProject(p.id); setSelected(new Set()); }}>
+            <button key={p.id} type="button" role="tab" aria-selected={activeProject === p.id} className={`chip max-w-full !whitespace-normal text-start leading-tight ${activeProject === p.id ? 'chip-on' : ''}`} onClick={() => { setActiveProject(p.id); setSelected(new Set()); }}>
               {p.name} ({folderCount(p.id)})
             </button>
           ))}

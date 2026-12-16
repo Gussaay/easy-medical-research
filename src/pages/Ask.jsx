@@ -44,6 +44,8 @@ export default function Ask() {
   const modeFrom = (m) => (['clinical', 'library'].includes(m) ? m : 'research');
   const [mode, setMode] = useState(modeFrom(params.get('mode')));
   const [question, setQuestion] = useState('');
+  // The top Ask button and Enter, in library mode, start the library question.
+  const [libAsk, setLibAsk] = useState(null);
   const [papers, setPapers] = useState([]);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState('');
@@ -79,7 +81,7 @@ export default function Ask() {
   const run = async (q = question, m = mode) => {
     const text = q.trim();
     if (!text) return;
-    if (m === 'library') { setQuestion(text); return; }
+    if (m === 'library') { setQuestion(text); setLibAsk({ q: text, n: Date.now() }); return; }
     setQuestion(text);
     setBusy('search'); setError(''); setNote(''); setResult(null); setPapers([]); setShowOff(false);
     setHistory([{ q: text, mode: m }, ...history.filter((h) => h.q !== text)].slice(0, 8));
@@ -153,8 +155,8 @@ export default function Ask() {
       {!hasKey() && <NeedKeyNote />}
       <div className="flex gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
         {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Child health library', 'مكتبة صحة الطفل')]].map(([id, Icon, label]) => (
-          <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip flex-1 justify-center ${mode === id ? 'chip-on' : ''}`}>
-            <Icon size={16} aria-hidden="true" /> {label}
+          <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip min-w-0 flex-1 justify-center !whitespace-normal px-2 text-center text-[13px] leading-tight ${mode === id ? 'chip-on' : ''}`}>
+            <Icon size={16} className="shrink-0" aria-hidden="true" /> {label}
           </button>
         ))}
         <Info title={L('Ask the evidence', 'اسأل الأدلة')}>
@@ -187,7 +189,7 @@ export default function Ask() {
         )}
       </section>
 
-      {mode === 'library' && <LibraryAsk question={question} arabic={arabic} onLiveSearch={() => { setMode('research'); run(question, 'research'); }} />}
+      {mode === 'library' && <LibraryAsk question={question} asked={libAsk} arabic={arabic} onLiveSearch={() => { setMode('research'); run(question, 'research'); }} />}
 
       <ErrorNote error={error} />
       {note && <p className="muted px-1 text-[13px]">{note}</p>}

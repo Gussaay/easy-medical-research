@@ -16,7 +16,7 @@ export function paperOf(project) {
   if (!text) return null;
   const a = project.manuscript.analysis;
   const sections = splitSections(text);
-  const body = Object.entries(sections).filter(([id]) => !['references', 'appendix', 'front'].includes(id)).map(([, v]) => v).join('\n\n');
+  const body = Object.entries(sections).filter(([id]) => !['references', 'appendix', 'front', 'contents', 'dedication', 'abstractAr', 'acknowledgements'].includes(id)).map(([, v]) => v).join('\n\n');
   return {
     projectId: project.id,
     projectName: project.name,

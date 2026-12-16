@@ -26,8 +26,17 @@ const KINDS = [
   ['discussion', /^(discussion|المناقشة)/i],
   ['conclusion', /^(conclusions?|recommendations|conclusion and recommendations|الخلاصة|التوصيات)/i],
   ['references', /^(references|bibliography|literature cited|المراجع)/i],
-  ['appendix', /^(appendi|annex|الملاحق)/i],
+  ['appendix', /^(appendi|annex|questionnaire|data collection (sheet|form|tool)|consent form|الملاحق|الاستبيان|استمارة)/i],
 ];
+
+const ARABIC = /[\u0600-\u06FF]/g;
+const LATIN = /[A-Za-z]/g;
+/** Whether a passage is written mostly in Arabic letters. */
+export const mostlyArabic = (text) => {
+  const ar = (String(text || '').match(ARABIC) || []).length;
+  const en = (String(text || '').match(LATIN) || []).length;
+  return ar > 20 && ar > en;
+};
 
 /** The heading's words without its number or "Chapter four:" in front. */
 export function headingName(text) {
@@ -53,7 +62,7 @@ const allCaps = (s) => { const l = lettersOf(s); return l.length >= 4 && l === l
 export function headingLevel(text) {
   const t = String(text || '').trim();
   // "Chapter Three: Methodology" keeps its colon; any other "Label: text" line is a sentence.
-  if (!isHeading(t) || (/:\s+\S/.test(t) && !CHAPTER.test(t)) || CAPTION.test(t)) return 0;
+  if (!isHeading(t) || (/:\s+\S/.test(t) && !CHAPTER.test(t) && !/^(appendi|annex)/i.test(t)) || CAPTION.test(t)) return 0;
   const name = headingName(t);
   // A row of a table read from a PDF: numbers and percentages, not a heading.
   if (/%|\d+\s*\(\d/.test(name) || (name.match(/\d+(\.\d+)?/g) || []).length > 1) return 0;
@@ -89,6 +98,8 @@ export function outline(doc) {
   const top = [];
   const stack = [];
   let node = null;
+  const englishDoc = !mostlyArabic(paras.map(cur).join('\n'));
+  const arabicHead = (t) => (t.match(/[\u0600-\u06FF]/g) || []).length > (t.match(/[A-Za-z]/g) || []).length;
   const lone = (key, title, level) => ({ key, title, level, kind: sectionKind(title), ids: [], children: [] });
   // Numbered first-level headings count as headings only when the paper numbers its sections that way.
   const firsts = new Set();
@@ -117,8 +128,15 @@ export function outline(doc) {
       node.ids.push(p.id);
       return;
     }
+    // Inside an appendix (a questionnaire, a data sheet) its items and sections stay
+    // inside it: they are not chapters of the paper (owner's test, 2026-12-16).
+    // Only another appendix, or the references, start a new top-level part.
+    const inAppendix = stack[0]?.kind === 'appendix';
+    if (inAppendix && level === 1 && !['appendix', 'references'].includes(sectionKind(text))) level = 2;
     const fresh = lone(p.id, text, level);
     fresh.ids.push(p.id);
+    // An Arabic abstract in an English paper has no English parts under it.
+    if (englishDoc && arabicHead(text)) fresh.closed = true;
     while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
     if (!stack.length || (stack.length === 1 && stack[0].key === 'start')) {
       fresh.level = 1;
@@ -132,6 +150,13 @@ export function outline(doc) {
   });
   const clean = (n) => { delete n.parts; delete n.closed; n.children.forEach(clean); };
   top.forEach(clean);
+  // An Arabic part of an English paper (often a second abstract) is marked, so
+  // English checks such as readability and rewording leave it alone (owner's test, 2026-12-16).
+  const byId = new Map(paras.map((p) => [p.id, cur(p)]));
+  const textOf = (n) => allIds(n).map((id) => byId.get(id) || '').join('\n');
+  if (englishDoc) {
+    for (const n of top) if (mostlyArabic(textOf(n))) n.arabic = true;
+  }
   return top;
 }
 

@@ -10,7 +10,7 @@ import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
 import { allIds, flatten, outline, topOf } from '../lib/outline.js';
-import { SKIP, applySuggestion, fillFromReply, fillPrompt, paperFacts } from '../lib/fullreview.js';
+import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, paperFacts } from '../lib/fullreview.js';
 import { withDataFacts } from '../lib/projectdata.js';
 import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
@@ -432,7 +432,8 @@ function Suggestion({ row }) {
             <p className="[overflow-wrap:anywhere]" dir="auto"><ins className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-100">{after}</ins></p>
           </div>
         )}
-        {item.flag === 'numbers' && state === 'open' && <p className="text-[12px] font-semibold text-amber-700">{L('A number changes here. Check it against your data before you put it in.', 'يتغير رقم هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
+        {item.flag === 'numbers' && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A number or date changes here. Check it against your data before you put it in.', 'يتغير رقم أو تاريخ هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
+        {item.kind === 'replace' && state === 'open' && changesName(item.find, item.replace) && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A name changes here (a place, hospital or person). Keep the spelling your data and sources use; the AI can be wrong about names.', 'يتغير اسم هنا (مكان أو مستشفى أو شخص). احتفظ بالتهجئة التي تستخدمها بياناتك ومصادرك، فالذكاء الاصطناعي قد يخطئ في الأسماء.')}</p>}
         {item.flag === 'fill' && state !== 'skipped' && /\[[^\]]+\]/.test(after) && (
           <div className="space-y-1.5">
             <p className="text-[12px] font-semibold text-amber-700">{L('Your paper does not give these [bracketed] details yet: fill them in.', 'ورقتك لا تذكر هذه التفاصيل [بين الأقواس] بعد: املأها.')}</p>

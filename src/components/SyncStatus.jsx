@@ -56,8 +56,8 @@ function ago(t, L) {
 }
 
 const LOOK = {
-  local: { Icon: HardDrive, cls: 'bg-amber-50 text-amber-900 ring-amber-200', en: 'This device only', ar: 'على هذا الجهاز فقط' },
-  saving: { Icon: Loader2, cls: 'bg-brand-50 text-brand-800 ring-brand-100', en: 'Saving…', ar: 'جارٍ الحفظ…', spin: true },
+  local: { Icon: HardDrive, cls: 'bg-amber-50 text-amber-900 ring-amber-200', en: 'This device only', ar: 'على هذا الجهاز فقط', short: 'Device only', shortAr: 'الجهاز فقط' },
+  saving: { Icon: Loader2, cls: 'bg-brand-50 text-brand-800 ring-brand-100', en: 'Saving…', ar: 'جارٍ الحفظ…', short: 'Saving', shortAr: 'يحفظ', spin: true },
   saved: { Icon: Cloud, cls: 'bg-emerald-50 text-emerald-800 ring-emerald-200', en: 'Saved', ar: 'محفوظ' },
   offline: { Icon: CloudOff, cls: 'bg-slate-100 text-slate-700 ring-slate-200', en: 'Offline', ar: 'غير متصل' },
   error: { Icon: TriangleAlert, cls: 'bg-amber-50 text-amber-900 ring-amber-200', en: 'Not synced', ar: 'لم تتم المزامنة' },
@@ -90,7 +90,8 @@ export function SyncPill({ className = '', compact = false }) {
       className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold leading-4 ring-1 ${look.cls} ${className}`}
     >
       <Icon size={14} className={look.spin ? 'animate-spin' : ''} aria-hidden="true" />
-      <span className={`whitespace-nowrap ${compact ? 'hidden min-[400px]:inline' : ''}`}>{L(look.en, look.ar)}</span>
+      {/* Always a word beside the icon: a bare yellow triangle said nothing on a phone (owner's test, 2026-12-16). */}
+      <span className="whitespace-nowrap">{compact ? L(look.short || look.en, look.shortAr || look.ar) : L(look.en, look.ar)}</span>
     </Link>
   );
 }

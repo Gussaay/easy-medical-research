@@ -169,7 +169,13 @@ const HEADINGS = [
   ['ethics', /^(ethical considerations?|ethics( approval| statement)?)$/],
   ['acknowledgements', /^acknowledge?ments?$/],
   ['references', /^(references?|bibliography|literature cited|works cited)$/],
-  ['appendix', /^(appendix|appendices|annex(es)?|supplementary)/],
+  ['appendix', /^(appendix|appendices|annex(es)?|supplementary|questionnaire|data collection (sheet|form|tool))/],
+  // A thesis's contents pages and lists, and the Arabic abstract of an English
+  // paper, are parts of their own, so tools that take the abstract do not get
+  // contents lines or Arabic with it (owner's test, 2026-12-16).
+  ['contents', /^(table of contents|contents|list of (tables|figures|abbreviations|acronyms|appendices|annex(es)?)|abbreviations|acronyms|المحتويات|فهرس المحتويات)$/],
+  ['dedication', /^(dedication|declaration|الإهداء|إهداء)$/],
+  ['abstractAr', /^(الملخص|المستخلص|ملخص البحث|مستخلص البحث|ملخص الدراسة)$/],
 ];
 
 // "Chapter (5) Discussion", "5.1 DISCUSSION", "III. Methods" and "2) Results" are headings too.
@@ -197,6 +203,9 @@ export function abstractPart(id, line, seen, bodyLines) {
 /** Split a document into its sections, keyed by a standard name. */
 export function splitSections(text) {
   const lines = String(text || '').replace(/\r/g, '').split('\n');
+  // In a paper written in Arabic, its Arabic abstract is the abstract.
+  const ar = (String(text || '').match(/[\u0600-\u06FF]/g) || []).length;
+  const arabicPaper = ar > (String(text || '').match(/[A-Za-z]/g) || []).length;
   const sections = [];
   let current = { id: 'front', heading: '', lines: [] };
   // A structured abstract has its own Background, Methods, Results and
@@ -217,7 +226,7 @@ export function splitSections(text) {
     const inline = !match && line.match(/^(abstract|key\s*words?)\s*[:—-]\s*(.+)$/i);
     if (match) {
       sections.push(current);
-      current = { id: match[0], heading: line, lines: [] };
+      current = { id: match[0] === 'abstractAr' && arabicPaper ? 'abstract' : match[0], heading: line, lines: [] };
     } else if (inline) {
       sections.push(current);
       const id = HEADINGS.find(([, re]) => re.test(cleanHeading(inline[1])))[0];

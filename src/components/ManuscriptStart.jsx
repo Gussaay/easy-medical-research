@@ -13,7 +13,7 @@ import PaperHealth from './PaperHealth.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
-import { startReview } from '../lib/reviewrunner.js';
+import { pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, undoByText, useDoc, useEntry } from '../lib/manudoc.js';
 import { projectDataset } from '../lib/projectdata.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
@@ -152,6 +152,14 @@ const GAP_TITLES_AR = { statement: 'جاهز للصق', keywords: 'الكلما�
 export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance', onPage = () => {}, onDone = null }) {
   const ms = project.manuscript;
   const an = useAnalysis(project);
+  const reviewLive = useReviewLive(project.id);
+  // The analysis card counts down an AI wait second by second, so it never looks frozen.
+  const [, tickNow] = useState(0);
+  useEffect(() => {
+    if (an.finished) return undefined;
+    const t = setInterval(() => tickNow((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, [an.finished]);
   // Links made for the older panels (from the welcome screen or the assistant) open the matching chapter.
   usePanelOpen('references', () => openPanel('chapter-references'));
   usePanelOpen('results', () => openPanel('chapter-results'));
@@ -763,6 +771,39 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         {' · '}
         {an.parts.map((pt) => `${L(PART[pt.id][0], PART[pt.id][1])} ${pt.done}/${pt.total}`).join(' · ')}
       </p>
+      {(() => {
+        // What it is doing now, a rough time left, and a way to pause (owner's test, 2026-12-16:
+        // "stuck at 89% for minutes with no ETA or cancel").
+        const parts = Object.fromEntries(an.parts.map((pt) => [pt.id, pt]));
+        const wait = reviewLive?.wait && reviewLive.wait.until > Date.now() ? reviewLive.wait : null;
+        const unit = reviewLive?.unit ? an.units.find((u) => u.key === reviewLive.unit) : null;
+        let now;
+        if (wait) now = L(`The AI is busy. Trying again in ${Math.ceil((wait.until - Date.now()) / 1000)} s.`, `الذكاء الاصطناعي مشغول. أحاول مجددًا بعد ${Math.ceil((wait.until - Date.now()) / 1000)} ث.`);
+        else if (unit) now = L(`Now reading: ${unit.title || 'the opening pages'}`, `أقرأ الآن: ${unit.title || 'الصفحات الأولى'}`);
+        else if (parts.references && parts.references.done < parts.references.total) now = L(`Now checking references: ${parts.references.done + 1} of ${parts.references.total}`, `أراجع المراجع الآن: ${parts.references.done + 1} من ${parts.references.total}`);
+        else if (parts.originality && !parts.originality.done) now = L('Now checking originality', 'أفحص الأصالة الآن');
+        else if (an.review?.status === 'paused') now = L('Paused. Nothing was lost.', 'متوقفة مؤقتًا. لم يضع شيء.');
+        const stamps = an.units.map((u) => u.at).filter(Boolean).sort((a, b) => a - b);
+        const left = an.units.filter((u) => u.state === 'waiting' || u.state === 'working').length;
+        let eta = '';
+        if (stamps.length >= 3 && left) {
+          const each = (stamps[stamps.length - 1] - stamps[0]) / (stamps.length - 1);
+          const mins = Math.max(1, Math.round((each * left) / 60000));
+          eta = L(`About ${mins} min left for the sections.`, `بقي نحو ${mins} دقيقة للأقسام.`);
+        }
+        const running = an.review?.status === 'running';
+        const paused = an.review?.status === 'paused';
+        return (
+          <div className="mt-2 space-y-2">
+            {now && <p className="text-[14px] font-semibold leading-5" dir="auto">{now}{eta && <span className="muted font-normal"> {eta}</span>}</p>}
+            <div className="flex flex-wrap gap-2">
+              {wait && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => tryNow(project.id)}>{L('Try now', 'حاول الآن')}</button>}
+              {running && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => pauseReview(project.id)}>{L('Pause the analysis', 'أوقف التحليل مؤقتًا')}</button>}
+              {paused && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Carry on', 'تابع')}</button>}
+            </div>
+          </div>
+        );
+      })()}
       <p className="muted mt-1 text-[12px] leading-4">{L('References, language, citations, results and originality, checked once in the background and saved to your account. Each chapter opens as soon as its review is done.', 'المراجع واللغة والاستشهادات والنتائج والأصالة، تُفحص مرة واحدة في الخلفية وتُحفظ في حسابك. يُفتح كل فصل فور انتهاء مراجعته.')}</p>
       {an.needsKey && (
         <button type="button" onClick={() => onOpen('/settings')} className="mod-ink mt-2 text-[13px] font-semibold underline">

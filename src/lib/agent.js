@@ -6,10 +6,11 @@
 //   Tier 2  app paid AI, when the owner switches it on.
 // The server decides what each person may use; the app only asks.
 import { firebaseApp } from './firebase.js';
-import { ask as askOwnKey, hasKey } from './ai.js';
+import { ask as askAi, hasOwnKey, ownKeyOrder } from './ai.js';
 import { answerPrompt, readJson } from '../../agent-functions/core/prompts.js';
 import { checkAnswer } from '../../agent-functions/core/checks.js';
 import { isArabic } from '../../agent-functions/core/query.js';
+import { questionFacts } from '../../agent-functions/core/fit.js';
 import { patientData, CONSENT_VERSION } from '../../agent-functions/core/tiers.js';
 import { LIBRARY_ANSWERS_ON, groupBySource, libraryFirst } from './librarysearch.js';
 import { lookupIdentifier } from './sources.js';
@@ -65,21 +66,76 @@ export async function librarySourcesForClaim(sentence, web = []) {
   return { library: papers, web: rest };
 }
 
-/** Ask the library. tier 0 needs the person's own key on this device. */
-export async function askLibrary(question, { tier }) {
+/** The longest a library question may take before the person is told, in ms. */
+export const LIBRARY_ASK_MS = 150000;
+
+/** Rejects with reason 'too-slow' when the promise has not settled in ms. */
+export function withinTime(promise, ms = LIBRARY_ASK_MS) {
+  let t;
+  const late = new Promise((_, no) => { t = setTimeout(() => { const e = new Error('too-slow'); e.reason = 'too-slow'; no(e); }, ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(t));
+}
+
+/** The person's own key only: never the app's AI, which needs the consent screen. */
+async function askOwnKey(prompt) {
+  const order = ownKeyOrder();
+  if (!order.length) { const e = new Error('no-key'); e.reason = 'no-key'; throw e; }
+  let last = null;
+  for (const provider of order) {
+    try { return await askAi(prompt, { provider }); } catch (e) { last = e; }
+  }
+  const e = new Error(last?.message || 'own-key-failed');
+  e.reason = 'own-key-failed';
+  e.detail = last?.message || '';
+  throw e;
+}
+
+/**
+ * Ask the library. tier 0 needs the person's own key on this device.
+ * onStage('search' | 'write') says what is happening, for the screen.
+ */
+export async function askLibrary(question, { tier, onStage = () => {} }) {
   if (!LIBRARY_ANSWERS_ON) { const e = new Error('answers-off'); e.reason = 'answers-off'; throw e; }
   const pd = patientData(question);
   if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
   if (tier === 0) {
-    if (!hasKey()) { const e = new Error('no-key'); e.reason = 'no-key'; throw e; }
+    if (!hasOwnKey()) { const e = new Error('no-key'); e.reason = 'no-key'; throw e; }
+    onStage('search');
     const found = await call('agentSearch', { question });
-    if (!found.passages.length) return { library: found.library, noEvidence: true, sentences: [], references: [], gaps: '' };
+    if (!found.passages.length) return { library: found.library, noEvidence: true, hidden: found.hidden || null, sentences: [], references: [], gaps: '' };
     const language = isArabic(question) ? 'Arabic' : 'English';
+    onStage('write');
     const reply = await askOwnKey(answerPrompt(question, found.passages, language, found.missing));
     const checked = checkAnswer(readJson(reply) || { no_evidence: true }, found.passages, found.papers);
     return { library: found.library, language, ...checked, noEvidence: checked.noEvidence || !checked.sentences.length, dropped: checked.dropped.length };
   }
+  onStage('write');
   return call('agentAsk', { question, tier, task: 'library-question' });
+}
+
+// Topics the library is built on (v1), in words for the screen.
+const COVERED = {
+  pneumonia: ['pneumonia', 'الالتهاب الرئوي'], bronchiolitis: ['bronchiolitis', 'التهاب القصيبات'], cold: ['respiratory infection', 'التهابات الجهاز التنفسي'],
+  oxygen: ['oxygen', 'الأكسجين'], malnutrition: ['malnutrition', 'سوء التغذية'], growth: ['growth', 'النمو'], imci: ['IMNCI', 'المعالجة المتكاملة'],
+  zinc: ['zinc', 'الزنك'], breastfeeding: ['breastfeeding', 'الرضاعة'], vitaminA: ['vitamin A', 'فيتامين أ'], diarrhoea: ['diarrhoea', 'الإسهال'],
+};
+
+/**
+ * When the library had nothing to show on a topic it is built on, say why in
+ * plain words, so it does not read as "the library knows nothing about
+ * malnutrition" (owner's test, 2026-12-16). Gives null for other topics.
+ */
+export function libraryMissNote(question, hidden, ar) {
+  const named = questionFacts(question).conditions.filter((c) => COVERED[c]);
+  // "nutrition" alone is not a condition to the search, but it is a library topic.
+  if (!named.length && /nutrition|تغذي/i.test(String(question || ''))) named.push('malnutrition');
+  const topics = named.map((c) => COVERED[c][ar ? 1 : 0]);
+  if (!topics.length) return null;
+  const close = hidden ? hidden.floor : 0;
+  const t = topics.join(ar ? ' و' : ' and ');
+  return ar
+    ? `المكتبة فيها أوراق عن ${t}، لكن ${close ? `${close} مقطعًا وجدها البحث لم تكن قريبة كفاية من هذا السؤال بعينه` : 'لم يقترب أي مقطع منها من هذا السؤال بعينه'}، فلم تكتب إجابة بدل أن تخمّن. الأسئلة عن مكان واحد (مثل مدينة) أو عن ورقتك أنت غالبًا خارج ما تقوله أوراق المكتبة. لتسأل عن ورقتك، افتحها داخل مشروعها.`
+    : `The library has papers on ${t}, but ${close ? `the ${close} passages the search found were not close enough to this exact question` : 'none of their passages came close to this exact question'}, so it did not write an answer rather than guess. Questions about one place (such as a city) or about your own paper are often outside what the library's papers say. To ask about your own paper, open it in its project.`;
 }
 
 /** Words for each refusal reason the server can give. */
@@ -98,6 +154,8 @@ export function reasonText(reason, ar) {
     pool: ['The app has reached today\'s limit for everyone. Your own key still works.', 'وصل التطبيق إلى حد اليوم للجميع. مفتاحك الخاص ما زال يعمل.'],
     'spend-stop': ['The paid AI has reached today\'s spending limit.', 'وصل الذكاء الاصطناعي المدفوع إلى حد الإنفاق اليومي.'],
     'answers-off': ['Written answers are not switched on yet. The library shows its papers and passages.', 'الإجابات المكتوبة غير مفعّلة بعد. تعرض المكتبة أوراقها ومقاطعها.'],
+    'too-slow': ['No answer came back in 2.5 minutes, so the app stopped waiting. Nothing was lost. Ask again, or try the app\'s free AI.', 'لم تصل إجابة خلال دقيقتين ونصف، فتوقف التطبيق عن الانتظار. لم يضع شيء. اسأل مرة أخرى، أو جرّب ذكاء التطبيق المجاني.'],
+    'own-key-failed': ['Your own key did not give an answer.', 'لم يعطِ مفتاحك الخاص إجابة.'],
     'no-key': ['Add your own Gemini or Groq key in Settings, or use the app\'s AI.', 'أضف مفتاح Gemini أو Groq في الإعدادات، أو استخدم ذكاء التطبيق.'],
   }[reason];
   return t ? t[ar ? 1 : 0] : (ar ? 'تعذّر الوصول إلى المكتبة الآن. حاول لاحقاً.' : 'The library could not be reached just now. Try again later.');

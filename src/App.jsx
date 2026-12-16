@@ -4,6 +4,7 @@ import NewVersionBar from './components/NewVersionBar.jsx';
 import AppUpdate from './components/AppUpdate.jsx';
 import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
+import PageError from './components/PageError.jsx';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { BookMarked, FolderKanban, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
@@ -179,6 +180,7 @@ export default function App() {
     <HashRouter>
       <Suspense fallback={<Splash />}>
       <AuthGate>
+      <PageError>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/welcome" element={<Welcome />} />
@@ -224,6 +226,7 @@ export default function App() {
         <Route path="/path/:id" element={<PathRedirect />} />
         <Route path="*" element={<Home />} />
       </Routes>
+      </PageError>
       <DocButton />
       <NewVersionBar />
       <AppUpdate />

@@ -49,6 +49,14 @@ export function providerOrder(settings = settingsNow()) {
   return usableOrder(settings.aiProvider, aiState(settings));
 }
 
+/** The person's own keys on this device, in their saved order: 'gemini', 'groq'. */
+export function ownKeyOrder(settings = settingsNow()) {
+  return providerOrder(settings).filter((p) => (p === 'gemini' && settings.geminiKey) || (p === 'groq' && settings.groqKey));
+}
+
+/** True when the person has their own Gemini or Groq key here (not the app's AI). */
+export const hasOwnKey = (settings = settingsNow()) => ownKeyOrder(settings).length > 0;
+
 /** True when at least one AI can be used now: the app's, an own key, or Claude. */
 export function hasKey() {
   return providerOrder().length > 0;
@@ -75,7 +83,7 @@ async function askGemini(prompt, key) {
         },
       );
       if (res.status === 400 || res.status === 403) {
-        throw new KeyError('Gemini rejected the key. Check it in Settings (it should start with "AIza").');
+        throw new KeyError('Gemini refused your key. It may have expired or been switched off. Check it in Settings, or make a new one in Google AI Studio.');
       }
       if (!res.ok) { lastError = new Error(`Gemini error ${res.status}.`); continue; }
       const data = await res.json();

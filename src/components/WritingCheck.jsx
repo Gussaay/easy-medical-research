@@ -26,7 +26,8 @@ export default function WritingCheck({ project, doc, L, onShow }) {
     if (!doc) return null;
     const tree = outline(doc);
     const byId = new Map(doc.paras.map((p) => [p.id, p]));
-    const sections = tree.map((n) => ({ title: n.title || '', text: allIds(n).map((id) => cur(byId.get(id) || { o: '' })).join('\n') }))
+    // The Arabic part of an English paper is not read by English checks (owner's test, 2026-12-16).
+    const sections = tree.filter((n) => !n.arabic).map((n) => ({ title: n.title || '', text: allIds(n).map((id) => cur(byId.get(id) || { o: '' })).join('\n') }))
       .filter((s) => !/reference|bibliograph|appendi|acknowledg|content|المراجع|الملاحق|شكر|المحتويات/i.test(s.title));
     const refText = splitSections(text).references || '';
     return writingQuality({ text, sections, references: ms.analysis?.references || [], checks: ms.checks || [], refText });
