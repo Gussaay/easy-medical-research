@@ -43,6 +43,7 @@ const Supervisor = lazy(() => import('./pages/Supervisor.jsx'));
 const ArabicWriting = lazy(() => import('./pages/ArabicWriting.jsx'));
 const Plans = lazy(() => import('./pages/Plans.jsx'));
 const Trust = lazy(() => import('./pages/Trust.jsx'));
+const SubmitCheck = lazy(() => import('./pages/SubmitCheck.jsx'));
 const Tools = lazy(() => import('./pages/Tools.jsx'));
 const Ask = lazy(() => import('./pages/Ask.jsx'));
 const SignIn = lazy(() => import('./pages/SignIn.jsx'));
@@ -222,6 +223,7 @@ export default function App() {
         <Route path="/arabic-writing" element={<ArabicWriting />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="/trust" element={<Trust />} />
+        <Route path="/submit-check" element={<SubmitCheck />} />
         <Route path="/tools" element={<Tools />} />
         <Route path="/module/:id" element={<Module />} />
         <Route path="/project/new" element={<NewProject />} />

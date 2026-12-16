@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Highlighter, RotateCcw, X } from 'lucide-react';
 import { CopyButton } from './ui.jsx';
 import { useStore } from '../lib/store.js';
+import { plainText } from '../lib/plainText.js';
 import { PASSES, checkQuestions, flashcards, isRightAnswer, passesDone, sentencesOf } from '../lib/guidedReading.js';
 
 const SECTION = {
@@ -56,7 +57,7 @@ export default function GuidedReading({ sources = [], L, defaultKey = '' }) {
       <select className="input w-full text-[14px]" value={key} onChange={(e) => choose(e.target.value)}>
         <option value="">{L('Choose a paper to read…', 'اختر ورقة لتقرأها…')}</option>
         {sources.map((s) => (
-          <option key={s.key} value={s.key}>{all[s.key] ? `${passesDone(all[s.key])}/3 · ` : ''}{s.cite}: {String(s.title).slice(0, 70)}</option>
+          <option key={s.key} value={s.key}>{all[s.key] ? `${passesDone(all[s.key])}/3 · ` : ''}{plainText(s.cite)}: {plainText(s.title).slice(0, 70)}</option>
         ))}
       </select>
       {!sources.length && <p className="muted text-[13px]">{L('Choose papers with an abstract or text in step 1 first, or upload a PDF.', 'اختر أولًا في الخطوة ١ أوراقًا لها ملخص أو نص، أو ارفع ملف PDF.')}</p>}
@@ -91,7 +92,7 @@ export default function GuidedReading({ sources = [], L, defaultKey = '' }) {
         {/* The paper itself, sentence by sentence */}
         <div>
           <p className="eyebrow flex items-center gap-1"><Highlighter size={13} aria-hidden="true" /> {L(`The paper (${source.kind === 'pdf' ? 'your PDF' : source.kind === 'full' ? 'free full text' : 'abstract only'}) · tap a sentence to keep it`, `الورقة (${source.kind === 'pdf' ? 'ملفك' : source.kind === 'full' ? 'النص الكامل المجاني' : 'الملخص فقط'}) · اضغط على جملة لتحفظها`)}</p>
-          <div className="mt-1.5 max-h-80 space-y-1 overflow-y-auto rounded-[14px] border border-line p-3 text-[14px] leading-6" dir="auto">
+          {sentences.length > 0 && <div className="mt-1.5 max-h-80 space-y-1 overflow-y-auto rounded-[14px] border border-line p-3 text-[14px] leading-6" dir="auto">
             {sentences.map((s, n) => (
               <span key={s.i}>
                 {(n === 0 || sentences[n - 1].section !== s.section) && s.section && (
@@ -103,7 +104,13 @@ export default function GuidedReading({ sources = [], L, defaultKey = '' }) {
                 </button>{' '}
               </span>
             ))}
-          </div>
+          </div>}
+          {!sentences.length && (
+            <p className="mt-1 rounded-[12px] bg-amber-50 p-2.5 text-[13px] font-semibold text-amber-900">
+              {L('This paper\'s text is not on this device. PDFs are read where they were uploaded: open this page on that device, or upload the PDF again in step 1.',
+                'نص هذه الورقة غير موجود على هذا الجهاز. تُقرأ ملفات PDF على الجهاز الذي رُفعت منه: افتح هذه الصفحة على ذلك الجهاز، أو ارفع الملف مرة أخرى في الخطوة ١.')}
+            </p>
+          )}
           {source.kind === 'abstract' && <p className="muted mt-1 text-[12px]">{L('Only the abstract is here. Upload the PDF in step 1 to read the whole paper this way.', 'الملخص فقط متاح هنا. ارفع ملف PDF في الخطوة ١ لتقرأ الورقة كاملة بهذه الطريقة.')}</p>}
         </div>
 

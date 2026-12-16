@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { Page, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { Fold, RunPlan, WaitNote } from '../components/ReadingParts.jsx';
+import Journey from '../components/Journey.jsx';
+import { REVIEW_STEPS, REVIEW_TEMPLATES } from '../lib/journeys.js';
 import { setStore, useStore } from '../lib/store.js';
 import { hasKey } from '../lib/ai.js';
 import { useArabic } from '../lib/lang.js';
@@ -181,6 +183,7 @@ export default function Pipeline() {
     <Page title={L('Literature pipeline', 'مسار الأدبيات')}
       subtitle={L('Gather, screen, PRISMA, open PDFs and the review chapter, from real papers only', 'الجمع والفرز ومخطط PRISMA والملفات المفتوحة وفصل الدراسات السابقة، من أوراق حقيقية فقط')}>
       {!hasKey() && <NeedKeyNote />}
+      <Journey id="review" title="Review journey: step by step" titleAr="رحلة المراجعة خطوة بخطوة" steps={REVIEW_STEPS} templates={REVIEW_TEMPLATES} />
       {list.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <select className="input min-w-0 flex-1" value={currentId} onChange={(e) => setCurrentId(e.target.value)} aria-label={L('Saved searches', 'عمليات البحث المحفوظة')}>

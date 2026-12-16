@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, Download, FileUp, MessageSquareText, Send, UserCheck } from 'lucide-react';
-import { Page } from '../components/ui.jsx';
+import { Page, CopyButton } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
@@ -8,6 +8,7 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { formatReference } from '../lib/citations.js';
 import { assembleDocument } from '../lib/proposal.js';
 import { pathwayById } from '../lib/pathways.js';
+import { commentItems, responseListText, roundNumber, roundSummary } from '../lib/commentRound.js';
 import { SIGN_OFF, buildFeedback, buildReviewPack, parseFeedback, parseReviewPack, signOffSummary } from '../lib/review.js';
 
 const saveJson = (data, name) => saveToDevice(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name);
@@ -254,10 +255,72 @@ function ReadFeedback({ L }) {
                 <p className="whitespace-pre-wrap text-sm" dir="auto">{c.text}</p>
               </div>
             ))}
+            <CommentRound L={L} fb={fb} round={roundNumber(list, fb)}
+              setResponses={(responses) => setList(list.map((x) => (x === fb ? { ...x, responses } : x)))} />
             <button className="btn-soft text-sm" onClick={() => setList(list.filter((x) => x !== fb))}>{L('Remove', 'إزالة')}</button>
           </section>
         );
       })}
     </>
+  );
+}
+
+const STATUS = [
+  ['open', 'Still open', 'ما زالت مفتوحة'],
+  ['done', 'Done', 'تم'],
+  ['notChanged', 'Not changed', 'لم تُغيَّر'],
+];
+
+// Answer each comment in this round in your own words, then send the list back.
+function CommentRound({ L, fb, round, setResponses }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const items = commentItems(fb, SIGN_OFF);
+  const responses = fb.responses || {};
+  if (!items.length) return null;
+  const sum = roundSummary(items, responses);
+  const text = responseListText(fb, items, responses, round);
+  const set = (key, change) => setResponses({ ...responses, [key]: { ...(responses[key] || {}), ...change } });
+  return (
+    <div className="space-y-2 rounded-2xl border border-line p-3">
+      <button type="button" className="flex w-full items-center justify-between gap-2 text-start" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="font-bold">{L(`Round ${round}: answer each comment`, `الجولة ${round}: أجب عن كل ملاحظة`)}</span>
+        <span className="muted text-[12px] font-semibold">{L(`${sum.done} done, ${sum.notChanged} not changed, ${sum.open} open`, `${sum.done} تم، و${sum.notChanged} لم تُغيَّر، و${sum.open} مفتوحة`)}</span>
+      </button>
+      {open && (
+        <>
+          {items.map((it, k) => {
+            const r = responses[it.key] || {};
+            const status = r.status || 'open';
+            return (
+              <div key={it.key} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
+                <p className="text-sm font-bold">{k + 1}. {it.title}</p>
+                {it.text && <p className="whitespace-pre-wrap text-[13px]" dir="auto">{it.text}</p>}
+                <div className="flex flex-wrap gap-1.5" role="group">
+                  {STATUS.map(([id, en, ar]) => (
+                    <button key={id} type="button" aria-pressed={status === id}
+                      className={`chip ${status === id ? 'bg-brand-700 text-white' : 'bg-white text-slate-600'}`}
+                      onClick={() => set(it.key, { status: id })}>{L(en, ar)}</button>
+                  ))}
+                </div>
+                <textarea className="input min-h-[60px] text-sm" dir="auto" value={r.reply || ''} onChange={(e) => set(it.key, { reply: e.target.value })}
+                  placeholder={status === 'notChanged' ? L('Why you did not change it', 'سبب عدم التغيير') : L('What you changed, in your own words', 'ما الذي غيّرته، بكلماتك')} />
+                {status === 'notChanged' && !String(r.reply || '').trim() && (
+                  <p className="text-[12px] font-semibold text-amber-700">{L('Give the reason, so your supervisor sees why.', 'اذكر السبب ليعرفه مشرفك.')}</p>
+                )}
+              </div>
+            );
+          })}
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={text} label={L('Copy the response list', 'انسخ قائمة الردود')} />
+            <button className="btn-soft" onClick={async () => {
+              try { setNote(await saveToDevice(new Blob([text], { type: 'text/plain' }), `responses-round-${round}.txt`)); } catch (e) { setNote(e.message); }
+            }}><Download size={16} /> {L('Save as a file', 'احفظ كملف')}</button>
+          </div>
+          {note && <p className="text-sm font-semibold text-brand-900">{note}</p>}
+          <p className="muted text-[12px]">{L('The replies are yours. The app lists them; it does not write them.', 'الردود ردودك. التطبيق يرتبها ولا يكتبها.')}</p>
+        </>
+      )}
+    </div>
   );
 }

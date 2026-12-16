@@ -88,6 +88,7 @@ export const MODULES = [
       { to: '/publishing?tab=manuscript', icon: BookOpenCheck, title: 'Manuscript ready', ar: 'تجهيز المخطوطة', tag: 'Check your manuscript is ready to submit', tagAr: 'تأكد أن مخطوطتك جاهزة للإرسال' },
       { to: '/figures?tab=abstract', icon: Palette, title: 'Graphical abstract', ar: 'الملخص المصور', tag: 'Your study as one journal-ready picture', tagAr: 'دراستك في صورة واحدة جاهزة للمجلة' },
       { to: '/trust', icon: BadgeCheck, title: 'Trust report', ar: 'تقرير الموثوقية', tag: 'What was checked, and the AI-use statement', tagAr: 'ما الذي فُحص وبيان استخدام الذكاء الاصطناعي' },
+      { to: '/submit-check', icon: ListChecks, title: 'Before you submit', ar: 'قبل الإرسال', tag: 'References, citations and Scopus in one report', tagAr: 'المراجع والاستشهادات وScopus في تقرير واحد' },
       { to: '/supervisor', icon: UserCheck, title: 'Supervisor sign-off', ar: 'اعتماد المشرف', tag: 'A final read before you submit', tagAr: 'قراءة أخيرة قبل الإرسال' },
       { to: '/publishing?tab=tracker', icon: Timer, title: 'Submission tracker', ar: 'متابعة الإرسال', tag: 'Where each paper stands', tagAr: 'أين وصلت كل ورقة' },
       { to: '/portfolio', icon: Award, title: 'ORCID & portfolio', ar: 'ملفك البحثي', tag: 'Your research CV from your record', tagAr: 'سيرتك البحثية من سجلك العام' },

@@ -5,6 +5,9 @@ import { downloadDocx } from '../lib/docx.js';
 import { useStore, uid } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
+import Journey from '../components/Journey.jsx';
+import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
+import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
 
 // Thesis formatter: title page, abstract, contents, chapters,
 // references → one formatted Word document.
@@ -66,6 +69,8 @@ export default function Thesis() {
 
   return (
     <Page title="Thesis formatter" subtitle="Title page to references, out as Word">
+      <Journey id="thesis" title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
+        templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />
       <section className="card grid grid-cols-2 gap-3">
         {field('University', 'university')}
         {field('Faculty / institute', 'faculty')}
@@ -99,6 +104,7 @@ export default function Thesis() {
             <p className="muted mt-1 text-[12px] font-semibold">
               {chapter.body.trim() ? `${chapter.body.trim().split(/\s+/).length.toLocaleString()} words` : 'Empty'}
             </p>
+            <ChapterPrompts chapter={chapter} />
           </div>
         ))}
         <button className="btn-soft w-full"
@@ -113,6 +119,8 @@ export default function Thesis() {
             placeholder="One reference per line, in your university's style (build them in Citation studio)" />
         </label>
       </section>
+      <LitCoach chapters={chapters} />
+      <RefsReport chapters={chapters} references={references} />
       <section className="card space-y-2">
         <button className="btn-primary w-full"
           onClick={() => downloadDocx(documentText, 'thesis', meta.title || 'Thesis')}>

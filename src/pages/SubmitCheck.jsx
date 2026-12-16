@@ -1,0 +1,131 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, Download } from 'lucide-react';
+import { Page, CopyButton } from '../components/ui.jsx';
+import { useArabic } from '../lib/lang.js';
+import { getStore, useStore } from '../lib/store.js';
+import { saveToDevice } from '../lib/saveFile.js';
+import { trustReport } from '../lib/trustReport.js';
+import { findJournal } from '../lib/scopus.js';
+import { guessParts } from '../lib/refs.js';
+import { parseReferenceList } from '../lib/thesisWriting.js';
+import { submitReport, submitReportText } from '../lib/submitCheck.js';
+import { useScopusIndex } from '../components/ScopusWarning.jsx';
+
+const STATE = {
+  good: [CircleCheck, 'text-green-700', 'bg-green-50'],
+  warn: [CircleAlert, 'text-amber-700', 'bg-amber-50'],
+  bad: [CircleX, 'text-red-700', 'bg-red-50'],
+  unchecked: [CircleDashed, 'text-slate-500', 'bg-slate-50'],
+};
+
+const FLAW = {
+  duplicate: ['Same as reference', 'مطابق للمرجع'],
+  noYear: ['No year', 'بلا سنة'],
+  short: ['Too short to find', 'أقصر من أن يُعثر عليه'],
+  numbering: ['Number out of sequence', 'رقم خارج التسلسل'],
+};
+
+// "Before you submit": the checks the app can run on the text, in one report.
+export default function SubmitCheck() {
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
+  const [chapters] = useStore('thesisChapters', []);
+  const [thesisRefs] = useStore('thesisReferences', '');
+  const [meta] = useStore('thesisMeta', {});
+  const [library] = useStore('library', []);
+  const [trust] = useStore('trust', {});
+  const [source, setSource] = useState('paste');
+  const [body, setBody] = useState('');
+  const [refs, setRefs] = useState('');
+  const [note, setNote] = useState('');
+  const index = useScopusIndex();
+
+  const thesisBody = (chapters || []).map((c) => c.body || '').join('\n\n');
+  const hasThesis = thesisBody.trim() || String(thesisRefs).trim();
+  const useBody = source === 'thesis' ? thesisBody : body;
+  const useRefs = source === 'thesis' ? thesisRefs : refs;
+
+  const report = useMemo(() => {
+    const t = trustReport({
+      papers: library,
+      verifyRun: getStore('checkRuns', []).at(-1) || null,
+      decisions: getStore('evidenceDecisions', {}),
+      datasets: getStore('datasets', []),
+      aiUses: trust.all?.aiUses ?? null,
+      originality: trust.all?.originality || null,
+    });
+    let scopus = null;
+    if (index) {
+      scopus = parseReferenceList(useRefs)
+        .filter((r) => findJournal(index, { title: guessParts(r.raw).journal || '' }))
+        .map((r) => String(r.number));
+    }
+    return submitReport({ body: useBody, referencesText: useRefs, trustItems: t.items, scopus });
+  }, [useBody, useRefs, library, trust, index]);
+
+  const title = source === 'thesis' ? meta.title || '' : '';
+  const text = submitReportText(report, title);
+  const flaws = report.items.find((i) => i.id === 'flaws')?.flaws || [];
+  const match = report.items.find((i) => i.id === 'match')?.match;
+
+  return (
+    <Page title={L('Before you submit', 'قبل الإرسال')} subtitle={L('One report from every check the app can run', 'تقرير واحد من كل فحص يجريه التطبيق')}>
+      <section className="card space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <button className={source === 'paste' ? 'btn-primary' : 'btn-soft'} onClick={() => setSource('paste')}>{L('Paste the text', 'الصق النص')}</button>
+          <button className={source === 'thesis' ? 'btn-primary' : 'btn-soft'} disabled={!hasThesis} onClick={() => setSource('thesis')}>{L('Use my thesis', 'استخدم رسالتي')}</button>
+        </div>
+        {source === 'paste' ? (
+          <>
+            <label className="block text-sm font-bold">{L('The text (paper or chapter)', 'النص (ورقة أو فصل)')}
+              <textarea className="input mt-1 min-h-[120px]" dir="auto" value={body} onChange={(e) => setBody(e.target.value)}
+                placeholder={L('Paste the text with its citations, [1] or (Name 2020)', 'الصق النص مع استشهاداته، [1] أو (Name 2020)')} />
+            </label>
+            <label className="block text-sm font-bold">{L('The reference list', 'قائمة المراجع')}
+              <textarea className="input mt-1 min-h-[110px]" dir="auto" value={refs} onChange={(e) => setRefs(e.target.value)}
+                placeholder={L('One reference per line', 'مرجع واحد في كل سطر')} />
+            </label>
+          </>
+        ) : (
+          <p className="muted text-sm">{L(`Reading ${chapters.length} chapters and the reference list from the Thesis formatter.`, `أقرأ ${chapters.length} فصول وقائمة المراجع من صفحة تنسيق الرسالة.`)}</p>
+        )}
+        <p className="text-2xl font-extrabold">{L(`${report.run} of ${report.total} checks run`, `${report.run} من ${report.total} فحوص أُجريت`)}</p>
+        <p className="text-sm font-semibold">{L(`${report.fix} to fix, ${report.look} to look at`, `${report.fix} للإصلاح، و${report.look} للمراجعة`)}</p>
+        <p className="muted text-[13px]">{L('A check that has not been run shows as not checked. It never counts as a pass. Similarity is never a plagiarism verdict.', 'الفحص الذي لم يُجرَ يظهر كغير مفحوص، ولا يُحسب ناجحًا أبدًا. التشابه ليس حكمًا بالانتحال.')}</p>
+      </section>
+
+      {report.items.map((item) => {
+        const [Icon, colour, bg] = STATE[item.state];
+        return (
+          <section key={item.id} className={`card space-y-1.5 ${bg}`}>
+            <p className="flex items-center gap-2 font-extrabold"><Icon size={20} className={colour} /> {L(item.en, item.ar)}</p>
+            <p className="text-sm" dir="auto">{arabic && item.valueAr ? item.valueAr : item.value}</p>
+            {item.id === 'flaws' && flaws.length > 0 && (
+              <ul className="space-y-1 text-[13px]">
+                {flaws.slice(0, 12).map((f, i) => (
+                  <li key={i} dir="auto"><b>{L(FLAW[f.kind][0], FLAW[f.kind][1])}{f.kind === 'duplicate' ? ` ${f.other}` : ''}{f.kind === 'numbering' ? ` (${f.got} → ${f.expected})` : ''}:</b> {f.raw.slice(0, 90)}</li>
+                ))}
+                {flaws.length > 12 && <li className="muted">{L(`and ${flaws.length - 12} more`, `و${flaws.length - 12} أخرى`)}</li>}
+              </ul>
+            )}
+            {item.id === 'match' && match && match.missing.length > 0 && (
+              <p className="text-[13px]"><b>{L('Cited with no reference:', 'استشهادات بلا مرجع:')}</b> {match.missing.join(', ')}</p>
+            )}
+            {item.state !== 'good' && item.fix && <p className="muted text-[13px]">{L(item.fix, item.fixAr)}</p>}
+            {item.to && item.state !== 'good' && <Link to={item.to} className="text-sm font-bold text-brand-800 underline">{L('Open the tool', 'افتح الأداة')}</Link>}
+          </section>
+        );
+      })}
+
+      <section className="card flex flex-wrap gap-2">
+        <CopyButton text={text} label={L('Copy the report', 'انسخ التقرير')} />
+        <button className="btn-soft" onClick={async () => {
+          try { setNote(await saveToDevice(new Blob([text], { type: 'text/plain' }), 'before-you-submit.txt')); } catch (e) { setNote(e.message); }
+        }}><Download size={16} /> {L('Save as a file', 'احفظ كملف')}</button>
+        {note && <p className="w-full text-sm font-semibold text-brand-900">{note}</p>}
+        <p className="muted w-full text-[13px]">{L('The report is in English, ready to attach or send to your supervisor. It checks; it writes nothing for you.', 'التقرير بالإنجليزية، جاهز للإرفاق أو الإرسال لمشرفك. هو يفحص فقط ولا يكتب عنك شيئًا.')}</p>
+      </section>
+    </Page>
+  );
+}
