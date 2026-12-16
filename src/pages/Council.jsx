@@ -4,7 +4,7 @@ import ResearchTeam from '../components/ResearchTeam.jsx';
 import { Loader2, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { councilCritique, councilPropose, councilSynthesize, hasKey } from '../lib/ai.js';
-import { useStore, uid } from '../lib/store.js';
+import { getStore, useStore, uid } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 
@@ -41,6 +41,13 @@ function CouncilBoard() {
   useFill(paper, topic, setTopic, 'title');
   const [useLibrary, setUseLibrary] = useState(true);
   const [library] = useStore('library', []);
+  const [projects] = useStore('projects', []);
+  // The council reads the same papers the Library shows for this project (review of 1.0.56:
+  // it read every folder and counted only papers with abstracts, so its number matched nothing).
+  const folderId = paper?.projectId || getStore('activeProject', null);
+  const folder = projects.find((p) => p.id === folderId) || null;
+  const folderPapers = library.filter((p) => (p.projectId || null) === (folder ? folder.id : null));
+  const withAbstract = folderPapers.filter((p) => p.abstract);
   const [sessions, setSessions] = useStore('councilSessions', []);
   const [stage, setStage] = useState('');
   const [proposals, setProposals] = useState([]);
@@ -51,7 +58,7 @@ function CouncilBoard() {
   const run = async () => {
     if (!topic.trim()) return;
     setError(''); setProposals([]); setCritiques([]); setSynthesis('');
-    const papers = useLibrary ? library.filter((p) => p.abstract).slice(0, 10) : [];
+    const papers = useLibrary ? [...withAbstract, ...folderPapers.filter((p) => !p.abstract)].slice(0, 10) : [];
     try {
       setStage('Council members are proposing hypotheses…');
       const proposed = await Promise.all(PERSONAS.map(async (persona) => ({
@@ -112,7 +119,7 @@ function CouncilBoard() {
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={useLibrary}
             onChange={(e) => setUseLibrary(e.target.checked)} />
-          Ground in my library ({library.filter((p) => p.abstract).length} papers with abstracts)
+          Ground in {folder ? `the papers of ${folder.name || 'this project'}` : 'my saved papers'} ({folderPapers.length === 1 ? '1 paper' : `${folderPapers.length} papers`}, {withAbstract.length} with abstracts; the first 10 are read)
         </label>
         <button className="btn-primary w-full" disabled={!topic.trim() || Boolean(stage)} onClick={run}>
           {stage ? <Loader2 size={18} className="animate-spin" /> : <Users size={18} />}

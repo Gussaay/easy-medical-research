@@ -279,19 +279,20 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   };
   // Drafted items put into the paper, by key, with the words that went in.
   // An item reads as added while those words are still in the document.
-  const [insertedRec, setInsertedRec] = useState(() => getStore(`inserted:${project.id}`, {}));
+  // A synced delete can leave the saved record as null (live 1.0.56: opening the Result chapter stopped with an error).
+  const [insertedRec, setInsertedRec] = useState(() => getStore(`inserted:${project.id}`, {}) || {});
   const flatNow = useMemo(() => String(currentText || '').replace(/\s+/g, ' ').toLowerCase(), [currentText]);
   const inserted = {
     has: (key) => {
-      const t = insertedRec[key];
+      const t = insertedRec?.[key];
       if (!t) return false;
       const probe = String(t).replace(/\s+/g, ' ').toLowerCase().trim().slice(0, 60);
       return Boolean(probe) && flatNow.includes(probe);
     },
-    undo: (key) => undoByText(project.id, insertedRec[key]),
+    undo: (key) => undoByText(project.id, insertedRec?.[key]),
     mark: (pairs) => {
       setInsertedRec((rec) => {
-        const next = { ...rec };
+        const next = { ...(rec || {}) };
         for (const [key, text] of pairs) next[key] = String(text || '').slice(0, 200);
         setStore(`inserted:${project.id}`, next);
         return next;

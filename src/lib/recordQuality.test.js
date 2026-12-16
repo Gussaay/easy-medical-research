@@ -41,3 +41,21 @@ test('duplicates by DOI and by title plus year', () => {
   assert.deepEqual(pn.tags, ['ARI', 'sudan']);
   assert.ok(out.find((p) => p.id === 'e'));
 });
+
+test('the same paper in two projects is not a duplicate, and merging keeps both folders', () => {
+  const paper = { title: 'Failure to thrive in Sudanese infants', year: 2019, doi: '10.1/ftt' };
+  const list = [
+    { ...paper, id: 'a1', projectId: 'p1' },
+    { ...paper, id: 'a2', projectId: 'p1', abstract: 'fuller' },
+    { ...paper, id: 'b1', projectId: 'p2' },
+    { ...paper, id: 'c1' },
+  ];
+  const groups = duplicateGroups(list);
+  assert.equal(groups.length, 1, 'only the two copies in project p1');
+  assert.deepEqual(groups[0].map((p) => p.id), ['a2', 'a1']);
+  const { list: out, merged } = mergeDuplicates(list);
+  assert.equal(merged, 1);
+  assert.deepEqual(out.map((p) => `${p.id}:${p.projectId || ''}`), ['a2:p1', 'b1:p2', 'c1:']);
+  const dupCount = groups.reduce((n, g) => n + g.length - 1, 0);
+  assert.ok(dupCount < list.length, 'never more duplicates than papers');
+});

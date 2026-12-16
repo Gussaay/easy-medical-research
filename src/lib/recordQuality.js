@@ -68,19 +68,24 @@ const normTitle = (t) => String(t || '').toLowerCase().normalize('NFKD').replace
 const normDoi = (d) => String(d || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').trim();
 
 /**
- * Finds records that are the same paper: same DOI, or the same title and
- * year. Returns groups of two or more, each with the record to keep first
- * (the one with the most details). Nothing is changed.
+ * Finds records that are the same paper saved twice in the same folder: same
+ * DOI, or the same title and year. The same paper in two projects is one copy
+ * for each project, not a duplicate (live 1.0.56 counted 197 "duplicates" in a
+ * project of 99 papers, and merging them emptied the other projects' folders).
+ * Returns groups of two or more, each with the record to keep first (the one
+ * with the most details). Nothing is changed.
  */
 export function duplicateGroups(list = []) {
   const groups = new Map();
   const keyOf = new Map();
   for (const p of list) {
+    if (!p) continue;
+    const folder = `${p.projectId || ''}::`;
     const doi = normDoi(p.doi);
     const title = normTitle(p.title);
-    const keys = [doi && `doi:${doi}`, title.length >= 12 && `t:${title}|${p.year || ''}`].filter(Boolean);
+    const keys = [doi && `${folder}doi:${doi}`, title.length >= 12 && `${folder}t:${title}|${p.year || ''}`].filter(Boolean);
     let key = keys.map((k) => keyOf.get(k)).find(Boolean);
-    if (!key) key = keys[0] || `id:${p.id}`;
+    if (!key) key = keys[0] || `${folder}id:${p.id}`;
     for (const k of keys) keyOf.set(k, key);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);

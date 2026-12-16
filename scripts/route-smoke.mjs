@@ -1,0 +1,58 @@
+// node scripts/route-smoke.mjs — renders the main pages with empty, null and
+// older saved data and fails if any page stops with an error.
+import { build } from 'esbuild';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+
+import { mkdirSync } from 'node:fs';
+const dir = join(process.cwd(), 'node_modules', '.cache', 'route-smoke');
+mkdirSync(dir, { recursive: true });
+const outfile = join(dir, 'bundle.mjs');
+await build({
+  entryPoints: ['scripts/route-smoke.entry.jsx'], bundle: true, platform: 'node', format: 'esm', outfile,
+  jsx: 'automatic', loader: { '.css': 'empty', '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl', '.woff2': 'empty', '.woff': 'empty' },
+  define: { 'import.meta.env.DEV': 'false', 'import.meta.env.PROD': 'true', 'import.meta.env.MODE': '"production"', 'import.meta.env.BASE_URL': '"/"', 'import.meta.env': '{}' },
+  external: ['firebase', 'firebase/*', '@capacitor/*', '@capgo/*', '@capacitor-community/*', 'pdfjs-dist', 'pdfjs-dist/*', 'kokoro-js', 'edge-tts-universal', 'pptxgenjs', 'xlsx'],
+  banner: { js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);" },
+  logLevel: 'error',
+});
+
+const mem = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k),
+  clear: () => mem.clear(), key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; },
+};
+Object.defineProperty(localStorage, 'keys', { enumerable: false, value: () => [...mem.keys()] });
+globalThis.window ??= globalThis;
+globalThis.location ??= { href: 'https://easy-medical-research.web.app/#/', hash: '#/', search: '', pathname: '/', origin: 'https://easy-medical-research.web.app', host: 'easy-medical-research.web.app' };
+globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {};
+const quiet = console.error; console.error = (m, ...r) => { if (typeof m === 'string' && m.startsWith('Warning:')) return; quiet(m, ...r); };
+globalThis.navigator ??= { userAgent: 'node', onLine: true, language: 'en' };
+
+const P = 'p1';
+const KEYS = ['projects', 'library', 'settings', 'account', 'datasets', 'manuscripts', 'proposals', 'figures', 'checkRuns', 'trust', 'evidenceDecisions', 'thesisReferences', 'thesisChapters', 'thesisMeta', 'councilSessions', 'teamRuns', 'supervisorFeedback', 'watches', 'cloud', 'syncState', 'activeProject', 'refs', 'submissions', `inserted:${P}`, `manuscript:${P}`, `review:${P}`];
+const cases = {
+  empty: {},
+  'all null': Object.fromEntries(KEYS.map((k) => [k, null])),
+  'objects where lists go': Object.fromEntries(KEYS.filter((k) => !['settings', 'account', 'cloud', 'syncState', 'activeProject', 'trust', `inserted:${P}`].includes(k)).map((k) => [k, { a: 1 }])),
+  'older data': {
+    projects: { 0: { id: P, title: 'Failure to thrive', kind: 'thesis' }, 1: null },
+    library: [null, { id: 'r1' }, { id: 'r2', title: null, authors: null, year: null, projectIds: null, tags: null }],
+    activeProject: P, datasets: [{ projectId: P, rows: null, columns: null }], manuscripts: [{ projectId: P, id: 'm1', text: null, sections: null }],
+    checkRuns: [null], trust: null, [`inserted:${P}`]: null,
+  },
+  'project with null parts': {
+    projects: [{ id: P, title: 'x', kind: 'thesis', steps: null, chapters: null, members: null, files: null, refIds: null, notes: null }],
+    activeProject: P, library: [{ id: 'r1', projectIds: [P], authors: [], title: 'A' }],
+  },
+};
+let bad = 0;
+for (const [name, data] of Object.entries(cases)) {
+  mem.clear();
+  for (const [k, v] of Object.entries(data)) mem.set(`era:${k}`, JSON.stringify(v));
+  // A fresh copy of the app for each case, so nothing is remembered from the case before.
+  const { renderAll } = await import(`${pathToFileURL(outfile).href}?case=${encodeURIComponent(name)}`);
+  for (const [url, err] of renderAll(P)) if (err) { bad++; console.log(`FAIL [${name}] ${url}: ${err}`); }
+}
+console.log(bad ? `${bad} page renders stopped with an error` : 'all pages rendered with every kind of saved data');
+process.exitCode = bad ? 1 : 0;

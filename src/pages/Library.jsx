@@ -100,7 +100,9 @@ export default function Library() {
   const usable = chosen.filter((p) => citeCheck(p).ok);
   const held = chosen.length - usable.length;
   const reviewCount = useMemo(() => library.filter(flagged).length, [library]);
-  const dupGroups = useMemo(() => duplicateGroups(library), [library]);
+  // Duplicates are counted and merged in the folder on screen, so the count matches the papers shown.
+  const inFolder = (p) => activeProject === 'all' || (p.projectId || null) === (activeProject === 'none' ? null : activeProject);
+  const dupGroups = useMemo(() => duplicateGroups(library.filter(inFolder)), [library, activeProject]);
   const dupCount = dupGroups.reduce((n, g) => n + g.length - 1, 0);
   const styleName = STYLES.find((s) => s.id === (settings.style || 'apa'))?.name || 'APA 7th';
 
@@ -451,13 +453,14 @@ export default function Library() {
             )}
             <p className="text-sm">
               {dupCount
-                ? `${dupCount === 1 ? 'One paper is' : `${dupCount} papers are`} saved twice (same DOI, or same title and year). Merging keeps the fullest record and joins the tags, notes and folder.`
-                : 'No paper is saved twice.'}
+                ? `${dupCount === 1 ? 'One paper is' : `${dupCount} papers are`} saved twice in ${activeProject === 'all' ? 'the same folder' : 'this folder'} (same DOI, or same title and year). Merging keeps the fullest record and joins the tags and notes. A paper kept in two projects is not a duplicate.`
+                : `No paper is saved twice in ${activeProject === 'all' ? 'the same folder' : 'this folder'}.`}
             </p>
             {dupCount > 0 && (
               <button className="btn-soft" onClick={() => {
-                const { list, merged } = mergeDuplicates(library);
-                setLibrary(list);
+                const { list, merged } = mergeDuplicates(library.filter(inFolder));
+                const kept = new Map(list.map((p) => [p.id, p]));
+                setLibrary(library.filter((p) => !inFolder(p) || kept.has(p.id)).map((p) => kept.get(p.id) || p));
                 setImportNote(`Merged ${merged === 1 ? 'one duplicate' : `${merged} duplicates`}.`);
               }}>Merge {dupCount === 1 ? 'the duplicate' : `${dupCount} duplicates`}</button>
             )}

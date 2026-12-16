@@ -20,13 +20,35 @@ export function onStoreChange(fn) {
 export const ENGLISH_ONLY = true;
 const english = (key, value) => (ENGLISH_ONLY && key === 'settings' && value && typeof value === 'object' && value.lang !== 'en' ? { ...value, lang: 'en' } : value);
 
+/**
+ * Keep a read value the shape its caller expects. A synced delete can leave a
+ * value as null, and an older copy or the account can hand back an object
+ * where a list is expected (live 1.0.56: "e is not iterable", "reading '0'",
+ * "reading 'length'"). A list kept as an object with 0, 1, 2… keys is turned
+ * back into the list; anything else that does not fit gives the fallback.
+ */
+export function shaped(value, fallback) {
+  if (value === undefined || value === null) return fallback === undefined ? value : fallback;
+  if (Array.isArray(fallback)) {
+    // An empty slot in a list (a synced delete) is dropped, so no page reads a field of nothing.
+    if (Array.isArray(value)) return value.includes(null) || value.includes(undefined) ? value.filter((x) => x != null) : value;
+    if (value && typeof value === 'object') {
+      const keys = Object.keys(value);
+      if (keys.length && keys.every((k) => /^\d+$/.test(k))) return keys.sort((a, b) => a - b).map((k) => value[k]).filter((x) => x != null);
+    }
+    return fallback;
+  }
+  if (fallback && typeof fallback === 'object' && (typeof value !== 'object')) return fallback;
+  return value;
+}
+
 function read(key, fallback) {
-  if (cache.has(key)) return cache.get(key);
+  if (cache.has(key)) return shaped(cache.get(key), fallback);
   try {
     const raw = localStorage.getItem(`era:${key}`);
-    const value = english(key, raw == null ? fallback : JSON.parse(raw));
-    cache.set(key, value);
-    return value;
+    const value = english(key, raw == null ? undefined : JSON.parse(raw));
+    if (value !== undefined) cache.set(key, value);
+    return shaped(value, fallback);
   } catch {
     return fallback;
   }
@@ -98,7 +120,7 @@ export function clearStore(key) {
 export function useStore(key, fallback) {
   const [value, setValue] = useState(() => read(key, fallback));
   useEffect(() => {
-    const fn = (v) => setValue(v === undefined ? fallback : v);
+    const fn = (v) => setValue(shaped(v, fallback));
     if (!listeners.has(key)) listeners.set(key, []);
     listeners.get(key).push(fn);
     return () => listeners.set(key, listeners.get(key).filter((f) => f !== fn));

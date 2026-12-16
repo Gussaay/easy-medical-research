@@ -45,7 +45,7 @@ export function citationMatch(bodyText, referencesText) {
     }
     const outOfOrder = firsts.filter((n, i) => i > 0 && n < firsts[i - 1]).length;
     return {
-      style: 'numbered', cited: cited.length,
+      style: 'numbered', cited: cited.length, listed: refs.length,
       missing: cited.filter((n) => !numbers.has(n)).map(String),
       uncited: refs.filter((r) => !cited.includes(r.number)).map((r) => r.index),
       outOfOrder,
@@ -55,13 +55,13 @@ export function citationMatch(bodyText, referencesText) {
     const keys = new Set(refs.filter((r) => r.key).map((r) => r.key.toLowerCase()));
     const used = new Set(ay.map((k) => k.toLowerCase()));
     return {
-      style: 'author-year', cited: ay.length,
+      style: 'author-year', cited: ay.length, listed: refs.length,
       missing: ay.filter((k) => !keys.has(k.toLowerCase())),
       uncited: refs.filter((r) => !(r.key && used.has(r.key.toLowerCase()))).map((r) => r.index),
       outOfOrder: 0,
     };
   }
-  return { style: 'none', cited: 0, missing: [], uncited: refs.map((r) => r.index), outOfOrder: 0 };
+  return { style: 'none', cited: 0, listed: refs.length, missing: [], uncited: refs.map((r) => r.index), outOfOrder: 0 };
 }
 
 const state = (ok, warn) => (ok ? 'good' : warn ? 'warn' : 'bad');
@@ -102,9 +102,10 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
     items.push({
       id: 'match', en: 'Citations against the list', ar: 'الاستشهادات مقابل القائمة', state: m.style === 'none' ? 'bad' : state(!bad && !warn, !bad), match: m,
       value: m.style === 'none' ? 'No citations found in the text'
-        : `${m.cited} cited: ${bad} with no reference, ${refWord(m.uncited.length)} never cited${m.style === 'numbered' ? `, ${m.outOfOrder} cited out of order` : ''}`,
+        // Says what each number counts, so it can be read against the list's own count (review of 1.0.56).
+        : `${m.cited} ${m.style === 'numbered' ? (m.cited === 1 ? 'number' : 'numbers') : (m.cited === 1 ? 'source' : 'sources')} cited in the text, ${refWord(m.listed)} in the list: ${bad} cited with no reference, ${refWord(m.uncited.length)} never cited${m.style === 'numbered' ? `, ${m.outOfOrder} cited out of order` : ''}`,
       valueAr: m.style === 'none' ? 'لا توجد استشهادات في النص'
-        : `${m.cited} استشهادًا: ${bad} بلا مرجع، و${m.uncited.length} مرجعًا لم يُستشهد به${m.style === 'numbered' ? `، و${m.outOfOrder} خارج الترتيب` : ''}`,
+        : `${m.cited} استشهادًا في النص، و${m.listed} مرجعًا في القائمة: ${bad} بلا مرجع، و${m.uncited.length} مرجعًا لم يُستشهد به${m.style === 'numbered' ? `، و${m.outOfOrder} خارج الترتيب` : ''}`,
     });
   }
   if (!hasRefs || scopus == null) {

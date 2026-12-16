@@ -13,6 +13,8 @@ test('one reference never cited reads in the singular', () => {
   const input = projectSubmitInput({ id: 'p1', manuscript: { at: 1 } }, { text: TEXT });
   const report = submitReport({ body: input.body, referencesText: input.referencesText });
   assert.match(report.items.find((i) => i.id === 'match').value, /1 reference never cited/);
+  // Each number says what it counts, so it reads against the list (review of 1.0.56).
+  assert.match(report.items.find((i) => i.id === 'match').value, /^1 number cited in the text, 2 references in the list: 0 cited with no reference/);
   assert.match(report.items.find((i) => i.id === 'flaws').value, /^2 references:/);
 });
 
