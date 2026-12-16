@@ -84,6 +84,8 @@ export function decide(req, who, cfg = AGENT_DEFAULTS) {
   }
   if (tier === 2) {
     if (!cfg.paidOn) return { ok: false, code: 'failed-precondition', reason: 'paid-off' };
+    // The app's paid AI is for managers only (owner, 2026-12-16).
+    if (!who.staff) return { ok: false, code: 'permission-denied', reason: 'paid-managers' };
     if (!LIBRARY_TASKS.has(req.task) && !DRAFT_TASKS.has(req.task)) return { ok: false, code: 'invalid-argument', reason: 'unknown-task' };
     return { ok: true, tier: 2 };
   }

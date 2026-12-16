@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { BookOpen, Flag, Loader2, Quote, Search, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { CopyButton, ErrorNote, Info, Sheet } from './ui.jsx';
 import { hasKey } from '../lib/ai.js';
+import { libraryTier, libraryTiers } from '../lib/aiorder.js';
 import { askLibrary, flagCitation, giveConsent, LIBRARY_LABEL, reasonText, searchLibrary } from '../lib/agent.js';
 import { LIBRARY_ANSWERS_ON, sourcesText } from '../lib/librarysearch.js';
 import { useStore } from '../lib/store.js';
@@ -61,8 +62,11 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
   const [adult, setAdult] = useState(false);
   const [flagged, setFlagged] = useState({});
   const [quoteOpen, setQuoteOpen] = useState(null);
-  const [pref, setPref] = useStore('agentTier', hasKey() ? 0 : 1);
-  const tier = pref === 0 && !hasKey() ? 1 : pref;
+  const [account] = useStore('account', null);
+  // The app's free AI first; the paid AI shows to managers only (owner, 2026-12-16).
+  const [pref, setPref] = useStore('agentTier', 1);
+  const offered = libraryTiers(account);
+  const tier = libraryTier(pref, account, hasKey());
 
   const run = async (q = question) => {
     const text = String(q || '').trim();
@@ -100,8 +104,8 @@ export default function LibraryAsk({ question, arabic, onLiveSearch }) {
         </p>
         {LIBRARY_ANSWERS_ON ? (
           <div className="flex gap-2" role="radiogroup" aria-label={L('Which AI writes the answer', 'أي ذكاء يكتب الإجابة')}>
-            {[[0, L('My own key', 'مفتاحي الخاص'), !hasKey()], [1, L('App’s free AI', 'ذكاء التطبيق المجاني'), false], [2, L('App’s paid AI', 'ذكاء التطبيق المدفوع'), false]].map(([id, label, off]) => (
-              <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={off} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
+            {[[1, L('App’s free AI', 'ذكاء التطبيق المجاني')], [0, L('My own key', 'مفتاحي الخاص')], [2, L('App’s paid AI (managers)', 'ذكاء التطبيق المدفوع (للمديرين)')]].filter(([id]) => offered.includes(id)).map(([id, label]) => (
+              <button key={id} type="button" role="radio" aria-checked={tier === id} disabled={id === 0 && !hasKey()} title={id === 0 && !hasKey() ? L('Add your key in Settings first', 'أضف مفتاحك في الإعدادات أولًا') : undefined} onClick={() => setPref(id)} className={`chip flex-1 justify-center text-[13px] ${tier === id ? 'chip-on' : ''}`}>{label}</button>
             ))}
           </div>
         ) : (

@@ -14,7 +14,7 @@
 //   funnel/{uid}                the shape of each project's progress, for Admin > Drop-off
 import { clearStore, getStore, onStoreChange, setStore } from './store.js';
 import { firebaseApp } from './firebase.js';
-import { KEY_FIELDS, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, sigOf, syncPlan } from './syncmerge.js';
+import { KEY_FIELDS, applyGone, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, removedIds, sigOf, syncPlan, unionGone } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
@@ -327,6 +327,19 @@ function serial(key, fn) {
   return run;
 }
 
+// A save or read that the account never answers must not leave "Saving…" up for
+// good: after this long it counts as failed and is tried again later (owner's
+// retest, 2026-12-16).
+const WRITE_MS = 45_000;
+const READ_MS = 30_000;
+function timed(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('The account took too long to answer. It will be tried again shortly.'), { code: 'deadline-exceeded' })), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 async function busy(fn) {
   status({ busy: (getStore('cloud', {}).busy || 0) + 1 });
   try { return await fn(); } finally { status({ busy: Math.max(0, (getStore('cloud', {}).busy || 1) - 1) }); }
@@ -337,7 +350,7 @@ async function busy(fn) {
 // would drop what the other device saved meanwhile.
 async function readMeta(key) {
   const { F, db } = await fb();
-  const snap = await F.getDocFromServer(F.doc(db, 'users', uidNow(), 'store', key));
+  const snap = await timed(F.getDocFromServer(F.doc(db, 'users', uidNow(), 'store', key)), READ_MS);
   return snap.exists() ? snap.data() : null;
 }
 
@@ -348,7 +361,7 @@ async function readValue(key) {
     const meta = await readMeta(key);
     if (!meta) return { at: null, value: null };
     const { at, parts = 1 } = meta;
-    const get = (id) => F.getDocFromServer(F.doc(db, 'users', uid, 'store', id));
+    const get = (id) => timed(F.getDocFromServer(F.doc(db, 'users', uid, 'store', id)), READ_MS);
     let pieces = await Promise.all(Array.from({ length: parts }, (_, i) => get(pieceId(key, at, i))));
     // Saves from before this version kept their pieces under <key>~<i>.
     if (!pieces[0].exists()) pieces = await Promise.all(Array.from({ length: parts }, (_, i) => get(`${key}~${i}`)));
@@ -362,8 +375,12 @@ async function readValue(key) {
 /** Take the account's copy, unless this device changed the value meanwhile. */
 function pull(key, cloud) {
   if (stateOf(key).dirty) return false;
-  if (cloud.value != null) setStore(key, cloud.value, { fromCloud: true });
-  setState(key, { base: cloud.at, ids: idsOf(cloud.value), sig: sigOf(cloud.value), dirty: false });
+  // Items deleted on another device are left out, even when an older copy of
+  // the app saved them back; the account copy is then saved again without them.
+  const kept = applyGone(cloud.value, goneFor(key));
+  if (kept.value != null) setStore(key, kept.value, { fromCloud: true });
+  setState(key, { base: cloud.at, ids: idsOf(cloud.value), sig: sigOf(cloud.value), dirty: kept.dropped > 0 });
+  if (kept.dropped) later(key, () => push(key));
   return true;
 }
 
@@ -382,6 +399,7 @@ function push(key) {
       // Done in one step with no waiting in between, so a change made right now is not lost.
       setStore(key, mergeById(getStore(key, null), cloud.value, now.legacy ? null : now.ids, now.legacy ? null : now.sig), { fromCloud: true });
     }
+    dropGone(key);
     const rev = revs[key] || 0;
     const value = getStore(key, null);
     const at = Math.max(Date.now(), (cloudAt || 0) + 1);
@@ -389,9 +407,9 @@ function push(key) {
     // Pieces first under new names, then the note that points at them: a
     // reader on another device sees either the old save or the new one, never half.
     for (let i = 0; i < parts.length; i += 1) {
-      await F.setDoc(F.doc(db, 'users', uid, 'store', pieceId(key, at, i)), { data: parts[i] });
+      await timed(F.setDoc(F.doc(db, 'users', uid, 'store', pieceId(key, at, i)), { data: parts[i] }), WRITE_MS);
     }
-    await F.setDoc(metaRef, { at, parts: parts.length });
+    await timed(F.setDoc(metaRef, { at, parts: parts.length }), WRITE_MS);
     if (meta) {
       const oldParts = meta.parts || 1;
       for (let i = 0; i < oldParts; i += 1) {
@@ -424,7 +442,61 @@ async function syncValue(key) {
 }
 
 async function syncAll() {
+  await syncGone();
   for (const key of allKeys()) await syncValue(key);
+}
+
+// ---------- deletes that stay deleted ----------
+//
+// Each item deleted on this device is noted, with the time, in 'syncGone' and
+// in the account document store/~gone (its own document, which copies of the
+// app from before this version never write). Every device leaves noted items
+// out of what it reads and saves, so a phone still running an older build
+// cannot bring a deleted project or its papers back. An item saved again after
+// its delete stays. Notes are forgotten after 120 days.
+
+const GONE_DOC = '~gone';
+const seen = {};
+const goneFor = (key) => (getStore('syncGone', {}) || {})[key] || {};
+
+function noteGone(key, ids) {
+  if (!ids.length) return;
+  const at = Date.now();
+  setStore('syncGone', unionGone(getStore('syncGone', {}) || {}, { [key]: Object.fromEntries(ids.map((id) => [id, at])) }), { fromCloud: true });
+  if (ready) later('gone', syncGone, 1500);
+}
+
+/** Leave this device's noted deletes out of one value. Returns how many were left out. */
+function dropGone(key) {
+  const kept = applyGone(getStore(key, null), goneFor(key));
+  if (kept.dropped) setStore(key, kept.value, { fromCloud: true });
+  return kept.dropped;
+}
+
+async function readGone() {
+  const { F, db } = await fb();
+  const snap = await timed(F.getDocFromServer(F.doc(db, 'users', uidNow(), 'store', GONE_DOC)), READ_MS);
+  if (!snap.exists()) return {};
+  try { return JSON.parse(snap.data().data || '{}') || {}; } catch { return {}; }
+}
+
+/** Join this device's delete notes with the account's, save the join, and apply it here. */
+function syncGone() {
+  return serial(GONE_DOC, async () => {
+    const cloud = await readGone();
+    const both = unionGone(cloud, getStore('syncGone', {}) || {});
+    setStore('syncGone', both, { fromCloud: true });
+    if (JSON.stringify(both) !== JSON.stringify(unionGone(cloud, {}))) {
+      const { F, db } = await fb();
+      await timed(F.setDoc(F.doc(db, 'users', uidNow(), 'store', GONE_DOC), { data: JSON.stringify(both), at: Date.now() }), WRITE_MS);
+    }
+    for (const key of allKeys()) {
+      if (dropGone(key)) {
+        if (!stateOf(key).dirty) setState(key, { dirty: true });
+        later(key, () => push(key));
+      }
+    }
+  });
 }
 
 // ---------- keeping up with the other device ----------
@@ -436,7 +508,7 @@ function watchAccount() {
   fb().then(({ F, db }) => {
     const uid = uidNow();
     const want = new Set(allKeys());
-    for (const key of Object.keys(watching)) if (!want.has(key)) { watching[key](); delete watching[key]; }
+    for (const key of Object.keys(watching)) if (key !== GONE_DOC && !want.has(key)) { watching[key](); delete watching[key]; }
     for (const key of want) {
       if (watching[key]) continue;
       watching[key] = F.onSnapshot(F.doc(db, 'users', uid, 'store', key), (snap) => {
@@ -444,6 +516,12 @@ function watchAccount() {
         if (snap.data().at === stateOf(key).base) return;
         later(`in:${key}`, () => syncValue(key), 400);
       }, () => { /* the next resume or start catches up */ });
+    }
+    if (!watching[GONE_DOC]) {
+      watching[GONE_DOC] = F.onSnapshot(F.doc(db, 'users', uid, 'store', GONE_DOC), (snap) => {
+        if (!ready || snap.metadata.hasPendingWrites || !snap.exists()) return;
+        later('gone', syncGone, 400);
+      }, () => {});
     }
   }).catch(() => {});
 }
@@ -534,6 +612,11 @@ if (typeof document !== 'undefined') {
 }
 
 function localChange(key, value, meta) {
+  if (isSynced(key)) {
+    const before = seen[key] || stateOf(key).ids || [];
+    seen[key] = idsOf(value);
+    if (!meta?.fromCloud && getStore('account', null)) noteGone(key, removedIds(before, seen[key]));
+  }
   if (meta?.fromCloud || !getStore('account', null)) return;
   if (key === 'settings') {
     const sig = JSON.stringify(keyFields(value || {}));
@@ -605,6 +688,8 @@ function clearDeviceData() {
   for (const key of allKeys()) clearStore(key);
   clearStore('syncAt');
   clearStore('syncState');
+  clearStore('syncGone');
+  for (const key of Object.keys(seen)) delete seen[key];
 }
 
 /** Sign out. The AI keys, projects and library leave this device too, so a shared phone keeps nothing of yours. */
@@ -627,6 +712,7 @@ export async function signOutHere({ keepKeys = false } = {}) {
   }
   clearStore('syncAt');
   clearStore('syncState');
+  if (saved) clearStore('syncGone');
   setStore('account', null);
   setStore('permTable', null);
 }
@@ -640,6 +726,7 @@ export async function deleteCloudCopy() {
   await F.deleteDoc(F.doc(db, 'users', uid, 'private', 'keys'));
   clearStore('syncAt');
   clearStore('syncState');
+  clearStore('syncGone');
   ready = false;
   stopWatching();
   status({ lastSync: null, note: 'The account copy is deleted. Sync now saves it again.' });

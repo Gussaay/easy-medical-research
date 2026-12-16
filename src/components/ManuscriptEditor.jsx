@@ -6,6 +6,7 @@ import { accept, changeCount, changed, docText, editPara, isHeading, paraDiff, r
 import { docParts, getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
 import { isTableRow, makeRow, rowCells, tableRuns } from '../lib/tables.js';
 import { docFile } from '../lib/figurefiles.js';
+import { findRanges, paintMatches, stepMatch } from '../lib/findtext.js';
 import FigureBlock from './FigureBlock.jsx';
 import { isFigure } from '../lib/figures.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -31,8 +32,10 @@ const kindOf = (p) => (p.o === '' ? 'inserted' : p.t === '' ? 'deleted' : 'chang
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Text with the words being searched for marked. */
+// Browsers that can paint matches themselves (src/lib/findtext.js) need no marks in the text.
+const PAINTS = typeof CSS !== 'undefined' && Boolean(CSS.highlights) && typeof Highlight !== 'undefined';
 function Marked({ text, q }) {
-  if (!q) return text;
+  if (!q || PAINTS) return text;
   const parts = String(text).split(new RegExp(`(${esc(q)})`, 'ig'));
   return parts.map((s, i) => (i % 2 ? <mark key={i} className="rounded-[2px] bg-yellow-200 text-inherit">{s}</mark> : <Fragment key={i}>{s}</Fragment>));
 }
@@ -51,6 +54,9 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [view, setView] = useState('all');
   const [find, setFind] = useState('');
   const [hit, setHit] = useState(-1);
+  const [hitCount, setHitCount] = useState(0);
+  const ranges = useRef([]);
+  const lastQ = useRef('');
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
   const [cellDraft, setCellDraft] = useState([]);
@@ -79,12 +85,31 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   }, [open, focusId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const changes = useMemo(() => (doc ? doc.paras.filter(changed).map((p) => p.id) : []), [doc]);
-  const hits = useMemo(() => {
-    if (!doc || !q) return [];
-    const low = q.toLowerCase();
-    return doc.paras.filter((p) => (view === 'original' ? p.o : (p.t ?? p.o)).toLowerCase().includes(low)
-      || (view === 'all' && p.o.toLowerCase().includes(low))).map((p) => p.id);
-  }, [doc, q, view]);
+  // Every match on the page, painted, with "3 of 22" and next / previous.
+  const showHit = (k, list = ranges.current) => {
+    setHit(k);
+    paintMatches(list, k);
+    const el = list[k]?.startContainer?.parentElement;
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (!(typeof CSS !== 'undefined' && CSS.highlights)) el.closest('[data-id]')?.animate?.([{ backgroundColor: 'rgb(254 243 199)' }, { backgroundColor: 'rgba(254, 243, 199, 0)' }], { duration: 1400 });
+    }
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = setTimeout(() => {
+      const list = findRanges(page.current, q);
+      ranges.current = list;
+      setHitCount(list.length);
+      const fresh = q !== lastQ.current;
+      lastQ.current = q;
+      if (fresh && list.length) showHit(0, list);
+      else { const k = hit < list.length ? hit : -1; setHit(k); paintMatches(list, k); }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [open, q, doc, view, editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => paintMatches([], -1), []);
+  useEffect(() => { if (!open) { paintMatches([], -1); lastQ.current = ''; } }, [open]);
 
   const step = (dir) => {
     if (!changes.length) return;
@@ -95,10 +120,8 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     setTimeout(() => goTo(next), 30);
   };
   const nextHit = (dir = 1) => {
-    if (!hits.length) return;
-    const k = (hit + dir + hits.length) % hits.length;
-    setHit(k);
-    goTo(hits[k]);
+    const k = stepMatch(hit, dir, ranges.current.length);
+    if (k >= 0) showHit(k);
   };
   const decide = (fn, id) => {
     if (!id) return;
@@ -236,7 +259,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                     const after = rowCells(p.t)[i];
                     const c = tone(p.by);
                     return (
-                      <td key={i} colSpan={i === all.length - 1 ? cols - all.length + 1 : 1} className={cellCls} dir="auto">
+                      <td data-find="" key={i} colSpan={i === all.length - 1 ? cols - all.length + 1 : 1} className={cellCls} dir="auto">
                         {view === 'simple' ? <Marked text={after} q={q} /> : wordDiff(before, after).map(([op, text], k) => (
                           op === '+' ? <ins key={k} className={c.ins}><Marked text={text} q={q} /></ins>
                             : op === '-' ? <del key={k} className={c.del}><Marked text={text} q={q} /></del>
@@ -245,9 +268,9 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                       </td>
                     );
                   }) : marked ? (
-                    <td colSpan={cols} className={cellCls} dir="auto"><div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{body(p)}</div></td>
+                    <td data-find="" colSpan={cols} className={cellCls} dir="auto"><div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{body(p)}</div></td>
                   ) : cells.map((c, i) => (
-                    <td key={i} colSpan={i === cells.length - 1 ? cols - cells.length + 1 : 1} className={cellCls} dir="auto"><Marked text={c} q={q} /></td>
+                    <td data-find="" key={i} colSpan={i === cells.length - 1 ? cols - cells.length + 1 : 1} className={cellCls} dir="auto"><Marked text={c} q={q} /></td>
                   ))}
                 </tr>
                 {marked && view === 'all' && (
@@ -290,14 +313,15 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <label className="relative shrink-0">
                 <Search size={14} className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-                <input value={find} onChange={(e) => { setFind(e.target.value); setHit(-1); }} onKeyDown={(e) => { if (e.key === 'Enter') nextHit(e.shiftKey ? -1 : 1); }}
-                  placeholder={L('Find', 'بحث')} dir="auto" className="min-h-[36px] w-40 rounded-[6px] border border-slate-300 bg-white pe-2 ps-7 text-[13px] text-slate-800" />
+                <input value={find} onChange={(e) => { setFind(e.target.value); setHit(-1); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); nextHit(e.shiftKey ? -1 : 1); } }}
+                  placeholder={L('Find', 'بحث')} dir="auto" aria-label={L('Find in the paper', 'ابحث في الورقة')} className="min-h-[36px] w-40 rounded-[6px] border border-slate-300 bg-white pe-2 ps-7 text-[13px] text-slate-800" />
               </label>
               {q && (
-                <>
-                  <span className="shrink-0 px-1 text-[12px] text-slate-500">{hits.length ? `${hit < 0 ? 0 : hit + 1}/${hits.length}` : L('none', 'لا نتائج')}</span>
-                  <button type="button" className={tool} disabled={!hits.length} onClick={() => nextHit(1)} aria-label={L('Next match', 'النتيجة التالية')}><ChevronDown size={16} aria-hidden="true" /></button>
-                </>
+                <span className="inline-flex shrink-0 items-center gap-0.5">
+                  <span className="min-w-[64px] px-1 text-center text-[12px] text-slate-600" aria-live="polite">{hitCount ? L(`${hit < 0 ? 0 : hit + 1} of ${hitCount}`, `${hit < 0 ? 0 : hit + 1} من ${hitCount}`) : L('No matches', 'لا نتائج')}</span>
+                  <button type="button" className={tool} disabled={!hitCount} onClick={() => nextHit(-1)} aria-label={L('Previous match', 'النتيجة السابقة')} title={L('Previous (Shift+Enter)', 'السابقة')}><ChevronUp size={16} aria-hidden="true" /></button>
+                  <button type="button" className={tool} disabled={!hitCount} onClick={() => nextHit(1)} aria-label={L('Next match', 'النتيجة التالية')} title={L('Next (Enter)', 'التالية')}><ChevronDown size={16} aria-hidden="true" /></button>
+                </span>
               )}
               <span className="flex-1" />
               <span className="shrink-0 px-2 text-[12px] text-slate-500">{n ? L(`${n} ${n === 1 ? 'change' : 'changes'}`, `${n} تعديلات`) : L('No changes', 'لا تعديلات')}</span>
@@ -340,7 +364,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                   return (
                     <div key={p.id} data-id={p.id} className="relative rounded-[2px] lg:flex">
                       {marked && <span aria-hidden="true" className={`absolute bottom-1 top-1 w-[2px] -start-3 sm:-start-9 ${view === 'simple' ? 'bg-red-600' : tone(p.by).bar}`} />}
-                      <div onClick={() => startEdit(p)} role="presentation" dir="auto" title={view === 'original' ? undefined : L('Click to edit', 'اضغط للتعديل')}
+                      <div data-find="" onClick={() => startEdit(p)} role="presentation" dir="auto" title={view === 'original' ? undefined : L('Click to edit', 'اضغط للتعديل')}
                         className={`min-w-0 flex-1 cursor-text whitespace-pre-wrap [overflow-wrap:anywhere] ${heading ? 'mb-2 mt-5 text-[17px] font-bold' : 'mb-3 text-justify text-[15px] leading-[1.6]'} ${current === p.id ? 'bg-sky-50' : 'hover:bg-slate-50'}`}>
                         {body(p)}
                         {!now && !p.o && <span className="text-slate-400">…</span>}

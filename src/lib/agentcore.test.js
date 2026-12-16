@@ -158,6 +158,8 @@ test('tiers: consent, draft block on the free tier, patient data refused everywh
   assert.equal(decide({ tier: 1, task: 'library-question', text: 'q' }, { ...who, consent: { ...who.consent, revokedAt: 2 } }, on).reason, 'consent-needed');
   assert.equal(decide({ tier: 2, task: 'draft-review', text: 'q' }, who, on).reason, 'paid-off');
   assert.equal(decide({ tier: 0, task: 'search', text: 'q' }, who).ok, true);
+  assert.equal(decide({ tier: 2, task: 'library-question', text: 'q' }, who, agentConfig({ paidOn: true })).reason, 'paid-managers');
+  assert.equal(decide({ tier: 2, task: 'library-question', text: 'q' }, { ...who, staff: true }, agentConfig({ paidOn: true })).ok, true);
   assert.equal(decide({ tier: 2, task: 'library-question', text: 'Patient name: Ahmed Ali, MRN: 55321' }, who, agentConfig({ paidOn: true })).reason, 'patient-data');
   assert.equal(patientData('Give 40 mg/kg for 5 days to children aged 2-59 months'), '');
   assert.equal(patientData('اتصل على 0912345678'), 'phone number');

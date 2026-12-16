@@ -98,3 +98,7 @@ a.card:active, button.card:active { transform: scale(0.99); }
 .sheet { animation: sheet-up 0.22s cubic-bezier(0.2, 0, 0, 1); }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+
+/* Find in the paper editor: every match, and the current one more strongly. */
+::highlight(era-find) { background-color: rgb(254 240 138); color: inherit; }
+::highlight(era-find-now) { background-color: rgb(249 115 22); color: #fff; }

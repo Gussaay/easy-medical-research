@@ -49,3 +49,19 @@ test('et al rules and BibTeX', () => {
   assert.ok(bib.includes('pages = {112--120}'));
   assert.ok(bibliography([paper, paper], 'vancouver').startsWith('1. '));
 });
+
+test('APA titles are in sentence case (owner retest, 2026-12-16)', async () => {
+  const { apaSentenceCase, formatReference } = await import('./citations.js');
+  assert.equal(apaSentenceCase('Prevalence Of Mycetoma Among Children In Sudan: A Cross-Sectional Study'),
+    'Prevalence of mycetoma among children in Sudan: A cross-sectional study');
+  assert.equal(apaSentenceCase('Outcomes Of COVID-19 And HIV Care In Sudanese Hospitals'),
+    'Outcomes of COVID-19 and HIV care in Sudanese hospitals');
+  assert.equal(apaSentenceCase('Use of mRNA Vaccines in Egyptian Infants'), 'Use of mRNA vaccines in Egyptian infants');
+  // already sentence case: names stay as written
+  assert.equal(apaSentenceCase('Kangaroo mother care in Khartoum and Wad Medani.'), 'Kangaroo mother care in Khartoum and Wad Medani');
+  assert.equal(apaSentenceCase('NEONATAL SEPSIS IN AFRICA'), 'Neonatal sepsis in Africa');
+  const ref = formatReference({ title: 'Severe Acute Malnutrition In Children', authors: [{ family: 'Ali', given: 'Omer' }], year: 2020, journal: 'BMC Pediatrics' }, 'apa');
+  assert.match(ref, /\(2020\)\. Severe acute malnutrition in children\. BMC Pediatrics/);
+  // other styles keep the title as given
+  assert.match(formatReference({ title: 'Severe Acute Malnutrition', authors: [], year: 2020, journal: 'J' }, 'mla'), /Severe Acute Malnutrition/);
+});

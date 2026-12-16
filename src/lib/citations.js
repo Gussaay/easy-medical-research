@@ -23,6 +23,66 @@ const sentenceCase = (t = '') => {
   const s = t.trim().replace(/\.$/, '');
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
+// Names that keep their capital in sentence case: countries and regions (from
+// the browser's own list), the continents, and words built on them (Sudanese, African).
+let places = null;
+function placeNames() {
+  if (places) return places;
+  const out = new Set(['africa', 'asia', 'europe', 'america', 'americas', 'oceania', 'arab', 'arabic', 'english', 'french', 'khartoum', 'darfur', 'kordofan', 'gezira', 'nile', 'sahara', 'sahel', 'cairo', 'london', 'geneva']);
+  try {
+    const names = new Intl.DisplayNames(['en'], { type: 'region' });
+    const A = 65;
+    for (let i = 0; i < 26; i += 1) {
+      for (let j = 0; j < 26; j += 1) {
+        const code = String.fromCharCode(A + i, A + j);
+        const name = names.of(code);
+        if (name && name !== code) name.toLowerCase().split(/[\s,()&.-]+/).filter((w) => w.length >= 4).forEach((w) => out.add(w));
+      }
+    }
+  } catch { /* the short list above */ }
+  ['united', 'states', 'kingdom', 'republic', 'islands', 'saint', 'south', 'north', 'west', 'east', 'central', 'democratic', 'guinea', 'new'].forEach((w) => out.delete(w));
+  places = out;
+  return out;
+}
+const isPlace = (word) => {
+  const w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (w.length < 4) return false;
+  for (const p of placeNames()) if (w === p || (w.startsWith(p) && w.length - p.length <= 4)) return true;
+  return false;
+};
+
+/**
+ * A title in sentence case, as APA 7 asks (owner's retest, 2026-12-16): only
+ * the first word, the first word after a colon, abbreviations (HIV, COVID-19,
+ * mRNA) and place names keep their capitals. A title already in sentence case
+ * is left as it is, so names in it are not lost.
+ */
+export function apaSentenceCase(t = '') {
+  const s = String(t).trim().replace(/\.$/, '');
+  const words = s.split(/\s+/).filter(Boolean);
+  const letters = s.replace(/[^A-Za-z]/g, '');
+  const allCaps = letters.length > 3 && letters === letters.toUpperCase();
+  const long = words.filter((w) => /^[A-Za-z]/.test(w) && w.replace(/[^A-Za-z]/g, '').length > 3);
+  const titled = long.length >= 2 && long.filter((w) => /^[A-Z]/.test(w)).length / long.length > 0.6;
+  if (!allCaps && !titled) return s.charAt(0).toUpperCase() + s.slice(1);
+  let first = true;
+  return s.split(/(\s+)/).map((part) => {
+    if (/^\s+$/.test(part) || !part) return part;
+    const lead = first;
+    first = /[:?!]$/.test(part);
+    // Each piece of a hyphenated word on its own: COVID-19 stays, Cross-Sectional does not.
+    return part.split('-').map((piece, k) => {
+      const bare = piece.replace(/[^A-Za-z0-9]/g, '');
+      const keep = (!allCaps && ((bare.length > 1 && bare === bare.toUpperCase() && /[A-Z]/.test(bare)) || /[a-z][A-Z]/.test(bare)))
+        || /\d/.test(bare);
+      if (keep) return piece;
+      const low = piece.toLowerCase();
+      if ((lead && k === 0) || isPlace(piece)) return low.replace(/[a-z]/, (c) => c.toUpperCase());
+      return low;
+    }).join('-');
+  }).join('');
+}
+
 const doiUrl = (doi) => (doi ? `https://doi.org/${doi.replace(/^https?:\/\/doi\.org\//i, '')}` : '');
 
 export const STYLES = [
@@ -87,7 +147,7 @@ export function formatReference(paper, style = 'apa') {
     default: {
       const volPart = vol ? `, ${vol}${issue ? `(${issue})` : ''}` : '';
       const pagePart = pages ? `, ${pages}` : '';
-      return `${apaAuthors(a)} (${year}). ${title}. ${journal}${volPart}${pagePart}.${doi ? ` ${doi}` : ''}`.replace(/\s+/g, ' ').trim();
+      return `${apaAuthors(a)} (${year}). ${apaSentenceCase(paper.title || 'Untitled')}. ${journal}${volPart}${pagePart}.${doi ? ` ${doi}` : ''}`.replace(/\s+/g, ' ').trim();
     }
   }
 }

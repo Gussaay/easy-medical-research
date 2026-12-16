@@ -82,3 +82,16 @@ export const readsWhole = (id) => id !== 'groq';
 
 /** Managers: the super user and admins, not blocked. */
 export const isManagerAccount = (account) => ['super_user', 'admin'].includes(account?.role) && account?.status !== 'blocked';
+
+/**
+ * The AI choices the library answers offer one account: 0 own key, 1 app's free AI,
+ * 2 app's paid AI. The paid AI shows to managers only, and the free AI is the
+ * first choice, so a tap on Ask never spends from a key without the user picking it
+ * (owner, 2026-12-16).
+ */
+export function libraryTiers(account) {
+  return [1, 0, ...(isManagerAccount(account) ? [2] : [])];
+}
+
+/** The tier to use: the saved pick when it is offered and usable, otherwise the app's free AI. */
+export const libraryTier = (pref, account, ownKey) => (libraryTiers(account).includes(pref) && (pref !== 0 || ownKey) ? pref : 1);

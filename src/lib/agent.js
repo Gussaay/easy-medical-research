@@ -90,6 +90,7 @@ export function reasonText(reason, ar) {
     'patient-data': ['This looks like it holds patient details. Remove names, file numbers, phone numbers and dates of birth, then ask again.', 'يبدو أن السؤال يحتوي بيانات مريض. احذف الأسماء وأرقام الملفات والهواتف وتواريخ الميلاد ثم اسأل مرة أخرى.'],
     'free-off': ['The app\'s free AI is not switched on yet. You can use your own key.', 'الذكاء الاصطناعي المجاني في التطبيق غير مفعّل بعد. يمكنك استخدام مفتاحك الخاص.'],
     'paid-off': ['The app\'s paid AI is not switched on yet.', 'الذكاء الاصطناعي المدفوع في التطبيق غير مفعّل بعد.'],
+    'paid-managers': ['The app\'s paid AI is for managers only. Use the app\'s free AI.', 'الذكاء المدفوع في التطبيق للمديرين فقط. استخدم ذكاء التطبيق المجاني.'],
     'consent-needed': ['Please read and accept the consent screen first.', 'يرجى قراءة شاشة الموافقة وقبولها أولاً.'],
     'drafts-need-paid': ['Drafts and theses need the app\'s paid AI or your own key.', 'المسودات والرسائل تحتاج الذكاء الاصطناعي المدفوع أو مفتاحك الخاص.'],
     'too-long': ['The question is too long for the library. Keep it to a few lines.', 'السؤال طويل جداً. اجعله في بضعة أسطر.'],

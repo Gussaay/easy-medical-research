@@ -65,3 +65,17 @@ test('who may use the AI on the server', () => {
   assert.equal(isManager('supervisor'), false);
   assert.equal(isManager('user'), false);
 });
+
+test('library answers: the paid AI shows to managers only, and the free AI is the default (owner, 2026-12-16)', async () => {
+  const { libraryTiers, libraryTier } = await import('./aiorder.js');
+  // every user sees the free AI and their own key; only managers see the paid AI (owner, 2026-12-16)
+  assert.deepEqual(libraryTiers({ role: 'user' }), [1, 0]);
+  assert.deepEqual(libraryTiers(null), [1, 0]);
+  assert.deepEqual(libraryTiers({ role: 'admin' }), [1, 0, 2]);
+  assert.deepEqual(libraryTiers({ role: 'admin', status: 'blocked' }), [1, 0]);
+  assert.equal(libraryTier(undefined, { role: 'user' }, true), 1);
+  assert.equal(libraryTier(2, { role: 'user' }, true), 1);
+  assert.equal(libraryTier(0, { role: 'user' }, false), 1);
+  assert.equal(libraryTier(0, { role: 'user' }, true), 0);
+  assert.equal(libraryTier(2, { role: 'super_user' }, false), 2);
+});

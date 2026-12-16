@@ -139,3 +139,73 @@ export function cloudMessage(error) {
   if (/database \(default\) does not exist|not-found/i.test(code + text)) return 'The account database has not been created yet.';
   return text.replace(/^Firebase:\s*/, '').replace(/\s*\(auth\/[^)]+\)\.?$/, '') || 'Something went wrong with your account. Try again.';
 }
+
+// ---------- deletes that stay deleted ----------
+// A device running an older build (or one that synced before deletes were
+// tracked) can send back a list that still holds an item deleted elsewhere.
+// Each delete is kept as a dated note, { key: { id: time } }, in its own
+// account document that older builds never touch, so the item is dropped
+// again wherever it reappears (owner's retest, 2026-12-16).
+
+export const GONE_DAYS = 120;
+const GONE_CAP = 1500;
+const GONE_CHARS = 280_000; // the account keeps at most 300,000 characters per document
+
+const someIds = (list) => (Array.isArray(list) ? list : [])
+  .map((x) => (typeof x === 'string' ? x : x && x.id != null ? String(x.id) : null))
+  .filter((x) => x != null);
+
+/** The ids that were in `prev` and are missing from `next` (each a list of items or of ids). */
+export function removedIds(prev = [], next = []) {
+  const now = new Set(someIds(next));
+  return [...new Set(someIds(prev))].filter((id) => !now.has(id));
+}
+
+/** Two sets of delete notes as one, keeping the later time; old notes and overflow are dropped. */
+export function unionGone(a = {}, b = {}, now = Date.now()) {
+  const out = {};
+  const oldest = now - GONE_DAYS * 86_400_000;
+  for (const src of [a || {}, b || {}]) {
+    for (const [key, ids] of Object.entries(src)) {
+      if (!ids || typeof ids !== 'object') continue;
+      out[key] = out[key] || {};
+      for (const [id, t] of Object.entries(ids)) {
+        const at = Number(t) || 0;
+        if (at >= oldest && at > (out[key][id] || 0)) out[key][id] = at;
+      }
+    }
+  }
+  for (const key of Object.keys(out)) {
+    const list = Object.entries(out[key]).sort((x, y) => y[1] - x[1]).slice(0, GONE_CAP);
+    out[key] = Object.fromEntries(list);
+    if (!list.length) delete out[key];
+  }
+  // Too long for one document: forget the oldest quarter of each list until it fits.
+  while (JSON.stringify(out).length > GONE_CHARS) {
+    for (const key of Object.keys(out)) {
+      const list = Object.entries(out[key]).sort((x, y) => y[1] - x[1]);
+      out[key] = Object.fromEntries(list.slice(0, Math.floor(list.length * 0.75)));
+    }
+  }
+  return out;
+}
+
+/**
+ * A list without the items deleted elsewhere. An item kept or saved again after
+ * its delete (a newer edit time) stays, and its delete note is no longer needed.
+ * Returns { value, dropped, revived }.
+ */
+export function applyGone(value, notes = {}) {
+  if (!Array.isArray(value) || !notes || !Object.keys(notes).length) return { value, dropped: 0, revived: [] };
+  const revived = [];
+  let dropped = 0;
+  const out = value.filter((item) => {
+    if (!item || item.id == null) return true;
+    const at = notes[String(item.id)];
+    if (!at) return true;
+    if (stamp(item) > at) { revived.push(String(item.id)); return true; }
+    dropped += 1;
+    return false;
+  });
+  return { value: dropped ? out : value, dropped, revived };
+}
