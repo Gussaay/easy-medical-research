@@ -52,3 +52,15 @@ export function stoppingAdvice(labelled, queue) {
   }
   return null;
 }
+
+/**
+ * Why a paper sits where it does in the queue: the words from earlier
+ * decisions that raised it most, strongest first. Empty before any include.
+ */
+export function whyRanked(paper, labelled, n = 4) {
+  if (!labelled.some((x) => x.label === 'include')) return [];
+  const weights = termWeights(labelled);
+  const terms = new Set(wordsOf(`${paper.title} ${paper.abstract || ''}`).filter((w) => w.length > 3 && !STOP.has(w)));
+  return [...terms].map((t) => [t, weights.get(t) || 0]).filter(([, w]) => w > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([t]) => t);
+}

@@ -6,7 +6,7 @@ import { Check, Loader2, Search, X } from 'lucide-react';
 import { Page, CopyButton, ErrorNote, authorLine } from '../components/ui.jsx';
 import { searchPubMed } from '../lib/sources.js';
 import { parseImport } from '../lib/importers.js';
-import { rankQueue, stoppingAdvice } from '../lib/screening.js';
+import { rankQueue, stoppingAdvice, whyRanked } from '../lib/screening.js';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { bibtex } from '../lib/citations.js';
 import { dedupePapers } from '../lib/voice2.js';
@@ -50,6 +50,8 @@ export default function Screening() {
   const current = queue[0]?.paper;
   const included = labelled.filter((x) => x.label === 'include');
   const advice = stoppingAdvice(labelled, queue);
+  const ranked = included.length > 0;
+  const why = current ? whyRanked(current, labelled) : [];
 
   const loadFromPubMed = async () => {
     if (!query.trim()) return;
@@ -144,6 +146,24 @@ export default function Screening() {
           </div>
           {dupeNote && <p className="mt-2 text-sm font-semibold text-slate-500">{dupeNote}</p>}
           {advice && <p className="mt-3 rounded-2xl bg-green-50 p-3.5 text-sm font-semibold text-green-800">{advice}</p>}
+        </section>
+      )}
+
+      {current && (
+        <section className="rounded-2xl bg-brand-50 p-3 text-sm leading-relaxed text-brand-900">
+          {ranked ? (
+            <>
+              <p className="font-semibold">Ranked by relevance: this paper is first of {queue.length} still to screen (score {queue[0].score.toFixed(2)}).</p>
+              {why.length > 0 && <p className="mt-0.5">Words from the papers you included that raised it: {why.join(', ')}.</p>}
+              {queue.length > 1 && (
+                <ol className="mt-1.5 list-decimal space-y-0.5 ps-5 text-[13px]">
+                  {queue.slice(1, 4).map((q) => <li key={q.paper.id}>{q.paper.title} <span className="muted">({q.score.toFixed(2)})</span></li>)}
+                </ol>
+              )}
+            </>
+          ) : (
+            <p className="font-semibold">In the order found. After your first Include, the rest re-rank by relevance and the score shows here.</p>
+          )}
         </section>
       )}
 

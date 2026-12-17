@@ -23,3 +23,11 @@ test('stopping advice only after enough barren decisions', () => {
   assert.ok(stoppingAdvice(labelled, [{ score: -0.5 }]));
   assert.equal(stoppingAdvice(labelled.slice(0, 10), [{ score: -0.5 }]), null);
 });
+
+test('the reason for a rank is shown, even on a small list', async () => {
+  const { whyRanked } = await import('./screening.js');
+  const p = paper('c', 'Zinc and diarrhoea duration in under-five children');
+  assert.deepEqual(whyRanked(p, []), []);
+  const labelled = [{ paper: paper('a', 'Zinc supplementation for childhood diarrhoea', 'zinc reduced diarrhoea'), label: 'include' }];
+  assert.deepEqual(whyRanked(p, labelled).sort(), ['diarrhoea', 'zinc']);
+});

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, Scale } from 'lucide-react';
 import { Page, ErrorNote } from '../components/ui.jsx';
@@ -7,6 +7,9 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { useStore } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
+import { keptAnswer } from '../lib/steady.js';
+import { refKey } from '../lib/sources.js';
+import { findAbstract } from '../lib/panelrunner.js';
 
 // F3 Claim-to-source table: the app proposes passages behind a quote
 // gate; only the researcher decides Supports / Contradicts /
@@ -24,7 +27,39 @@ const STATUS_UI = {
 export default function Evidence() {
   const [draft, setDraft] = useState('');
   const [extraSource, setExtraSource] = useState('');
-  const [library] = useStore('library', []);
+  const [library, setLibrary] = useStore('library', []);
+  // What the originality check already read for a reference (its abstract or full text),
+  // so a library paper with no abstract of its own is still a source here.
+  const [read, setRead] = useState({});
+  const [finding, setFinding] = useState(null);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const out = {};
+      for (const p of library) {
+        if (p.abstract) continue;
+        const kept = await keptAnswer(refKey({ doi: p.doi, raw: p.raw, title: p.title }));
+        try { const hit = kept?.text ? JSON.parse(kept.text) : null; if (hit?.text) out[p.id] = hit.text; } catch { /* not a reference text */ }
+      }
+      if (live) setRead(out);
+    })();
+    return () => { live = false; };
+  }, [library]);
+  const without = library.filter((p) => !p.abstract && !read[p.id] && (p.doi || (p.title || '').length > 20));
+  const findAbstracts = async () => {
+    const list = without.slice(0, 40);
+    let found = 0;
+    const got = {};
+    for (let i = 0; i < list.length; i += 1) {
+      setFinding({ done: i, total: list.length, found });
+      try {
+        const hit = await findAbstract(list[i]);
+        if (hit?.abstract) { got[list[i].id] = hit; found += 1; }
+      } catch { /* this one stays without */ }
+    }
+    if (found) setLibrary((lib) => lib.map((p) => (got[p.id] && !p.abstract ? { ...p, abstract: got[p.id].abstract, abstractSource: got[p.id].source } : p)));
+    setFinding({ done: list.length, total: list.length, found, finished: true });
+  };
   const [decisions, setDecisions] = useStore('evidenceDecisions', {});
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
@@ -32,14 +67,14 @@ export default function Evidence() {
   useFill(paper, draft, setDraft, 'body');
 
   const sources = useMemo(() => [
-    ...library.filter((p) => p.abstract).map((p) => ({
+    ...library.filter((p) => p.abstract || read[p.id]).map((p) => ({
       id: p.id,
       label: `${p.authors?.[0]?.family || 'Unknown'} ${p.year || ''} — ${p.title}`,
-      text: p.abstract,
+      text: p.abstract || read[p.id],
     })),
     ...(extraSource.trim().length >= 80
       ? [{ id: 'pasted', label: 'Pasted full text', text: extraSource }] : []),
-  ], [library, extraSource]);
+  ], [library, extraSource, read]);
 
   const build = () => {
     const claims = extractClaims(draft);
@@ -86,12 +121,21 @@ export default function Evidence() {
           onChange={(e) => setExtraSource(e.target.value)}
           placeholder="Optional: paste a source's full text (from PDF chat or Europe PMC) for deeper matching…" />
         <p className="muted text-[13px] leading-relaxed">
-          Coverage: {sources.length} readable source(s) — library abstracts
+          Coverage: {sources.length} readable source(s) of {library.length} in your library — abstracts, and what the originality check read
           {extraSource.trim().length >= 80 ? ' + pasted full text' : ''}.
           Paywalled papers without uploaded text cannot be checked and will say so.
           An exact quote proves provenance, not support — support is your judgement.
           {' '}<Link to="/limits" className="font-bold text-brand-700">What this cannot see</Link>
         </p>
+        {without.length > 0 && (
+          <div className="rounded-2xl bg-slate-50 p-3 text-sm leading-relaxed">
+            <p>{without.length} papers in your library have no abstract here yet, so their claims cannot be matched.</p>
+            {finding && !finding.finished
+              ? <p className="mt-1 font-semibold">Looking: {finding.done} of {finding.total}, {finding.found} found…</p>
+              : <button type="button" className="btn-soft mt-2" onClick={findAbstracts}>Find their abstracts (Europe PMC, Crossref)</button>}
+            {finding?.finished && <p className="mt-1 font-semibold">Found {finding.found} of {finding.total}. The rest have no open abstract; upload the PDF or paste the text above.</p>}
+          </div>
+        )}
         <button className="btn-primary w-full" disabled={draft.trim().length < 60} onClick={build}>
           <Scale size={18} /> Build claim-to-source table
         </button>
