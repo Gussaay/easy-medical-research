@@ -712,6 +712,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const HIDDEN = ['cover', 'contents', 'front', 'appendix'];
   const isReady = (node, parts) => chapterReady(parts, { refsChecked: an.refsChecked, hasKey: hasKey(), kind: node.kind || '' });
   const origSaved = ms.originality && ms.originality.at === ms.at ? ms.originality : null;
+  const origThin = Boolean(origSaved && origSaved.refs != null && origSaved.judged === false);
 
   const paperCard = (
     <section className="rounded-[20px] border border-line bg-card p-4 shadow-card">
@@ -768,8 +769,17 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     <div className="space-y-2">
       <p className="flex items-center gap-2 px-1 text-[13px] font-semibold text-emerald-700">
         <CheckCircle2 size={16} className="shrink-0" aria-hidden="true" />
-        {L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)}
+        {origThin
+          ? L(`Your sections are read. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `قُرئت أقسام بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)
+          : L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)}
       </p>
+      {/* Thin coverage is never shown as a finished originality check (testers on 1.0.68: 7 of 69 read, "analysis finished"). */}
+      {origThin && an.originality !== 'running' && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">
+          <span className="min-w-0 flex-1">{L(`Originality is not judged yet: ${origSaved.read} of ${origSaved.refs} references could be read. Reading again keeps these and adds the rest it can reach.`, `لم يُحكم على الأصالة بعد: قُرئ ${origSaved.read} من ${origSaved.refs} مرجعًا. القراءة مجددًا تحتفظ بهذه وتضيف ما يمكن الوصول إليه من الباقي.`)}</span>
+          <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => retryOriginality(project.id)}>{L('Read the rest', 'اقرأ الباقي')}</button>
+        </div>
+      )}
       {/* Sections the AI gave up on count as finished so the bar reaches 100%; say so and offer to read them again (review 1.0.55). */}
       {unread > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">

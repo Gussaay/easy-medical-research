@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellPlus, BookmarkPlus, Download, ExternalLink, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
-import { useStore, uid, getStore } from '../lib/store.js';
+import { useStore, uid, getStore, setStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { plainText } from '../lib/plainText.js';
 import { searchEuropePmc, searchPubMed, searchTrials, tryTwice } from '../lib/sources.js';
@@ -52,13 +52,25 @@ export default function Alerts() {
     (async () => { for (const a of getStore('alerts', []).filter((x) => isDue(x))) await check(a.id); })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Testers on 1.0.68: "Save the alert" cleared the field and nothing was there afterwards, with no
+  // message. Now the alert is read back from the store before the field is cleared; if it is not
+  // there, the words stay and the page says so, and on success it says the alert is saved.
+  const [saved, setSaved] = useState(null);
   const add = () => {
     if (!topic.trim()) return;
     const a = { id: uid(), topic: topic.trim(), query: query.trim(), made: new Date().toISOString() };
-    setAlerts([a, ...alerts]);
+    try {
+      setStore('alerts', [a, ...getStore('alerts', []).filter((x) => x && x.id !== a.id)]);
+    } catch { /* checked just below */ }
+    if (!getStore('alerts', []).some((x) => x?.id === a.id)) {
+      setSaved({ ok: false, text: 'The alert was not saved. Your words are still here: try again, and if it fails again, free some space in your library.' });
+      return;
+    }
+    setSaved({ ok: true, text: `Saved "${a.topic}". Checking it now; the first check learns what is already published.` });
     setTopic(''); setQuery('');
     check(a.id);
   };
+  const [watches, setWatches] = useStore('watches', []);
   const keep = (x, from) => {
     if (reading.some((r) => itemKey(r) === itemKey(x))) return;
     setReading([{ ...x, from, added: new Date().toISOString().slice(0, 10) }, ...reading].slice(0, 300));
@@ -71,13 +83,31 @@ export default function Alerts() {
       <section className="card space-y-2.5">
         <p className="muted text-[13px]">Save a topic and the app looks for new papers (PubMed and Europe PMC, this year and last) and trials (ClinicalTrials.gov). It checks each topic when you open this page if a week has passed, or when you press Check now. The first check only learns what is already published; later checks show what is new. Nothing is sent anywhere and no AI is used.</p>
         <label className="block text-[13px] font-semibold">Topic
-          <input className="input mt-1 w-full" dir="auto" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Zinc for diarrhoea in children" />
+          <input className="input mt-1 w-full" dir="auto" value={topic} onChange={(e) => { setTopic(e.target.value); setSaved(null); }} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} enterKeyHint="done" placeholder="Zinc for diarrhoea in children" />
         </label>
         <label className="block text-[13px] font-semibold">Search words (optional, English)
-          <input className="input mt-1 w-full" dir="ltr" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Left empty, the topic is used" />
+          <input className="input mt-1 w-full" dir="ltr" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} enterKeyHint="done" placeholder="Left empty, the topic is used" />
         </label>
         <button type="button" className="btn-primary" disabled={!topic.trim()} onClick={add}><BellPlus size={16} /> Save the alert</button>
+        {!topic.trim() && query.trim() && <p className="muted text-[12px]">Write a topic first; the search words alone cannot be saved.</p>}
+        {saved && <p role="status" className={`text-[13px] font-semibold ${saved.ok ? 'text-emerald-700' : 'text-red-700'}`}>{saved.text}</p>}
       </section>
+
+      {/* Searches watched from Search or a proposal: Home says they bring new papers and links here, so they are listed here too. */}
+      {watches.length > 0 && (
+        <section className="card space-y-2">
+          <p className="text-[15px] font-bold">Watched searches ({watches.length})</p>
+          <p className="muted text-[12px]">Saved from Search with Watch. Home checks them and tells you when new papers come.</p>
+          <ul className="space-y-1.5">
+            {watches.map((w) => (
+              <li key={w.id} className="flex items-start gap-2 text-[13px]">
+                <span className="min-w-0 flex-1" dir="auto"><b>{w.query}</b> <span className="muted">{[w.author ? 'author' : '', w.source, w.lastChecked ? `checked ${new Date(w.lastChecked).toISOString().slice(0, 10)}` : ''].filter(Boolean).join(' · ')}</span></span>
+                <button type="button" className="text-slate-500" aria-label={`Stop watching ${w.query}`} onClick={() => setWatches(getStore('watches', []).filter((x) => x.id !== w.id))}><Trash2 size={14} /></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {feed.length > 0 && (
         <section className="space-y-2">
@@ -110,7 +140,7 @@ export default function Alerts() {
                     <p className="text-[15px] font-bold" dir="auto">{a.topic}</p>
                     <p className="muted text-[12px]">{last ? `Last checked ${last.at.slice(0, 10)}: ${last.papers} papers and ${last.trials} trials found` : 'Not checked yet'}</p>
                   </div>
-                  <button type="button" className="text-slate-500" aria-label={`Delete the alert ${a.topic}`} onClick={() => setAlerts(alerts.filter((x) => x.id !== a.id))}><Trash2 size={16} /></button>
+                  <button type="button" className="text-slate-500" aria-label={`Delete the alert ${a.topic}`} onClick={() => setAlerts(getStore('alerts', []).filter((x) => x.id !== a.id))}><Trash2 size={16} /></button>
                 </div>
                 {f && (
                   <p className="text-[13px]">

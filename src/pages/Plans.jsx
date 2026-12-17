@@ -53,7 +53,7 @@ function PlanList({ L }) {
       <section className="card space-y-2">
         <h2 className="font-extrabold">{L('Your plan', 'خطتك')}: {L(ent.plan.name, ent.plan.ar)}{licence.orgName ? ` · ${licence.orgName}` : ''}</h2>
         {ent.expired && <p className="text-sm font-semibold text-amber-800">{L('Your institution licence has ended, so you are back on Free.', 'انتهى ترخيص مؤسستك فعدت إلى الخطة المجانية.')}</p>}
-        <p className="text-sm">{L('Saved items', 'العناصر المحفوظة')}: {library.length} / {fmt(ent.savedLimit)}</p>
+        <p className="text-sm">{L('Saved items', 'العناصر المحفوظة')}: {limits.mode === 'on' || ent.plan.id !== 'free' ? `${library.length} / ${fmt(ent.savedLimit)}` : `${library.length} · ${L('no limit during the beta', 'بلا حد خلال الفترة التجريبية')}`}</p>
         <p className="text-sm">{L('AI actions today', 'عمليات الذكاء الاصطناعي اليوم')}: {usedToday(usage)}</p>
         <AllMeters ids={METERS.map((m) => m.id)} />
         <p className="muted text-[13px]">

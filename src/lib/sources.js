@@ -5,6 +5,7 @@
 
 import { plainText } from './plainText.js';
 import { timeLimit } from './timelimit.js';
+import { fingerprint, keepAnswer, keptAnswer } from './steady.js';
 
 // A request that never answers is stopped after this long, so no check waits for ever (review 1.0.55).
 export const REQUEST_MS = 20000;
@@ -537,11 +538,23 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   const left = (cap = REQUEST_MS) => Math.max(1000, Math.min(cap, until - Date.now()));
   let ranOut = false;
   const found = new Map();
+  // 0. What an earlier check already read is used again, so the same reference list is never read
+  // less the second time (testers on 1.0.68: 35 of 70, then 7 of 69, for the same paper). Each run
+  // can only add to what was read; live services that answer slowly no longer lower the coverage.
+  const keptBefore = new Map();
+  for (const r of list) {
+    const kept = await keptAnswer(refKey(r));
+    if (!kept?.text) continue;
+    try {
+      const hit = JSON.parse(kept.text);
+      if (hit?.text) { found.set(r.number, { ...hit, number: r.number }); keptBefore.set(r.number, hit.kind); }
+    } catch { /* an unreadable entry is read again */ }
+  }
   // OpenAlex turns the app away without a key at times (403/429). Once it does, its title search is
   // skipped, so it cannot use up the time the other services need (owner's test on 1.0.65: 7 of 69 read).
   let openAlexAway = false;
   // 1. Abstracts by DOI, 25 at a time.
-  const withDoi = list.filter((r) => r.doi);
+  const withDoi = list.filter((r) => r.doi && !found.get(r.number)?.text);
   for (let i = 0; i < withDoi.length; i += 25) {
     if (late()) { ranOut = true; break; }
     if (openAlexAway) break;
@@ -606,7 +619,8 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   };
   await Promise.all(Array.from({ length: Math.min(4, unread.length) }, worker));
   // 3. Open full texts, where Europe PMC has them.
-  const candidates = [...found.values()].filter((s) => s.doi || s.pmid).slice(0, fullTexts);
+  const fullBefore = [...found.values()].filter((s) => s.kind === 'full').length;
+  const candidates = [...found.values()].filter((s) => s.kind !== 'full' && (s.doi || s.pmid)).slice(0, Math.max(0, fullTexts - fullBefore));
   for (let i = 0; i < candidates.length; i += 1) {
     if (late()) { ranOut = true; break; }
     onProgress(`opening the ${candidates.length} open full texts, ${i + 1} done`);
@@ -616,6 +630,11 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
     } catch { /* abstract only */ }
   }
   const sources = [...found.values()].filter((s) => s.text && s.text.split(/\s+/).length > 30);
+  // Keep what was read this time for the next check of the same references.
+  for (const s of sources) {
+    const r = list.find((x) => x.number === s.number);
+    if (r && keptBefore.get(s.number) !== s.kind) await keepAnswer(refKey(r), JSON.stringify(s), s.via || s.kind);
+  }
   const status = refs.map((r, i) => {
     const got = sources.find((x) => x.number === r.number);
     if (got) return { number: r.number, state: got.kind === 'full' ? 'full' : 'abstract', why: '' };
@@ -625,6 +644,9 @@ export async function referenceTexts(refs, { onProgress = () => {}, limit = 150,
   });
   return { sources, status, missing: list.filter((r) => !sources.some((s) => s.number === r.number)).map((r) => r.number), total: refs.length, looked: list.length, ranOut };
 }
+
+/** The key a reference's text is kept under: its DOI, or its words when it has none. */
+export const refKey = (r = {}) => `ref:${fingerprint(r.doi ? String(r.doi).toLowerCase().trim() : String(r.raw || r.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())}`;
 
 /** Why one reference could not be read: { state, why }. */
 export function unreadReason(r, found = null) {

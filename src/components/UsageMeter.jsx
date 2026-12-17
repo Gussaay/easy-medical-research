@@ -19,7 +19,13 @@ export default function UsageMeter({ id, className = '' }) {
   const noun = m.en[s.limit === 1 ? 0 : 1];
   const shownUsed = Math.min(s.used, s.limit);
   const share = s.limit ? Math.min(1, s.used / s.limit) : 1;
-  const line = L(`${shownUsed} of ${s.limit} free ${noun} ${per}`, `${shownUsed} من ${s.limit} ${m.ar} المجانية ${per}`);
+  // In the beta nothing is limited, so the meter counts uses and shows no allowance: "3 of 3" beside
+  // "Free and unlimited" read as a limit already reached (testers on 1.0.68).
+  const beta = s.mode === 'preview';
+  const usedNoun = m.en[s.used === 1 ? 0 : 1];
+  const line = beta
+    ? L(`${s.used} ${usedNoun} used ${per}`, `استُخدم ${s.used} من ${m.ar} ${per}`)
+    : L(`${shownUsed} of ${s.limit} free ${noun} ${per}`, `${shownUsed} من ${s.limit} ${m.ar} المجانية ${per}`);
   let note = '';
   if (s.mode === 'preview') note = L('Free and unlimited during the beta.', 'مجانية وبلا حد خلال الفترة التجريبية.');
   else if (s.blocked) note = L(`You have used all ${s.limit}. They start again next ${s.per === 'day' ? 'day' : 'month'}, or see Plans.`, `استخدمتها كلها. تتجدد ${s.per === 'day' ? 'غدًا' : 'الشهر القادم'}، أو اطّلع على الخطط.`);
@@ -32,9 +38,11 @@ export default function UsageMeter({ id, className = '' }) {
         <span className="min-w-0 flex-1">{line}</span>
         {(s.blocked || s.mode === 'on') && <Link to="/plans" className="shrink-0 underline">{L('Plans', 'الخطط')}</Link>}
       </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: `${AMBER}33` }}>
-        <div className="h-full rounded-full transition-[width] duration-base" style={{ width: `${Math.round(share * 100)}%`, background: AMBER }} />
-      </div>
+      {!beta && (
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: `${AMBER}33` }}>
+          <div className="h-full rounded-full transition-[width] duration-base" style={{ width: `${Math.round(share * 100)}%`, background: AMBER }} />
+        </div>
+      )}
       {note && <p className="muted mt-1 text-[12px] leading-4">{note}</p>}
     </div>
   );

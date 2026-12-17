@@ -30,6 +30,9 @@ export const SYNCED = [
   'thesisMeta', 'thesisAbstract', 'thesisChapters', 'thesisReferences',
   // Every tool's saved results (toolwork.js), so they follow the account and can be deleted anywhere.
   'toolWork',
+  // Alerts follow the account like watched searches, so a saved alert is not lost on another device
+  // or after signing in again (testers on 1.0.68: "Save the alert saves nothing").
+  'alerts',
 ];
 // One value per project, named <prefix><project id>.
 export const PER_PROJECT = ['manuscriptText:', 'inserted:'];
