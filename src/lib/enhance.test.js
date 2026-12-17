@@ -33,10 +33,19 @@ test('chapterReady opens a chapter only once its review is finished', () => {
   assert.equal(chapterReady([u('skipped')], { kind: 'references', refsChecked: true }), true);
 });
 
-test('enhanceProgress counts the analysis and each suggestion dealt with', () => {
+test('enhanceProgress gives half to the analysis and half to the suggestions dealt with', () => {
   const counts = { done: 10, total: 10 };
-  assert.equal(enhanceProgress(counts, [{ status: 'open' }, { status: 'in' }]), Math.round((11 / 12) * 100));
+  assert.equal(enhanceProgress(counts, [{ status: 'open' }, { status: 'in' }]), 75);
   assert.equal(enhanceProgress({ done: 0, total: 0 }, []), 0);
+  assert.equal(enhanceProgress({ done: 10, total: 10 }, []), 100);
+});
+
+test('new suggestions arriving during the analysis never pull the stage down', () => {
+  const before = enhanceProgress({ done: 69, total: 82 }, []);
+  const during = enhanceProgress({ done: 75, total: 82 }, Array.from({ length: 40 }, () => ({ status: 'open' })));
+  const after = enhanceProgress({ done: 82, total: 82 }, Array.from({ length: 77 }, () => ({ status: 'open' })));
+  assert.ok(during >= before && after >= during, `${before} ${during} ${after}`);
+  assert.equal(after, 50);
 });
 
 test('stageProgress gives every stage its own percentage', () => {

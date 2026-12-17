@@ -49,12 +49,20 @@ export function chapterReady(units = [], { refsChecked = false, hasKey = true, k
   return read.every((u) => unitFinished(u));
 }
 
-/** How far the enhancing is: the analysis, then each suggestion dealt with (put in or set aside). */
+/**
+ * How far the enhancing is: half for the analysis, half for the suggestions
+ * dealt with (put in or set aside). Suggestions that arrive while the analysis
+ * runs no longer pull the share down: before, 69 of 82 checks read as 84%,
+ * then 77 new suggestions made it 82 of 159, 52% (QA 2026-12-17).
+ */
 export function enhanceProgress(counts, items = []) {
+  const total = counts?.total || 0;
+  if (!total && !items.length) return 0;
+  const analysed = total ? Math.min(1, (counts?.done || 0) / total) : 1;
   const handled = items.filter((i) => i.status && i.status !== 'open').length;
-  const total = (counts?.total || 0) + items.length;
-  if (!total) return 0;
-  return Math.min(100, Math.round((((counts?.done || 0) + handled) / total) * 100));
+  const finished = total > 0 && (counts?.done || 0) >= total;
+  const dealt = items.length ? handled / items.length : (finished ? 1 : 0);
+  return Math.min(100, Math.round(analysed * 50 + dealt * 50));
 }
 
 /**
