@@ -104,6 +104,18 @@ const page = await browser.newPage();
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const log = (...a) => console.log(...a);
 
+// Scroll the element that carries the label into the middle of the screen, so the
+// screenshot shows it rather than the top of the page.
+const shot = async (name, selector = '[data-provenance]') => {
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, selector);
+  await new Promise((r) => setTimeout(r, 500));
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+  log(`shot ${name} at ${selector}`);
+};
+
 const open = async (hash, name) => {
   await page.goto(`http://127.0.0.1:4173/#${hash}`, { waitUntil: 'networkidle2' });
   await new Promise((r) => setTimeout(r, 1200));
@@ -124,6 +136,7 @@ try {
 
   // 1. The project's review panel (the paper's enhance page): the readings are replays.
   await open(`/project/${P}?stage=research`, '1-review-panel');
+  await shot('1-review-panel-label');
   const panelText = await page.evaluate(() => document.body.innerText);
   log('has replay sentence:', /Shown again, not read now/.test(panelText));
   log('has model+date:', /read by gemini-3\.5-flash on 17 Dec/.test(panelText));
@@ -142,6 +155,7 @@ try {
   log('summary paper picked:', picked);
   await new Promise((r) => setTimeout(r, 1200));
   await page.screenshot({ path: `${OUT}/2-read-summary.png` });
+  await shot('2-read-summary-label');
   const readText = await page.evaluate(() => document.body.innerText);
   log('summary replay sentence:', /Shown again, not read now/.test(readText));
   log('summary says model+date:', /read by gemini-3\.5-flash on 17 Dec/.test(readText));
@@ -159,12 +173,14 @@ try {
   log('paper sheet opened:', opened);
   await new Promise((r) => setTimeout(r, 900));
   await page.screenshot({ path: `${OUT}/3-library-sheet.png` });
+  await shot('3-library-sheet-label');
   const sheetText = await page.evaluate(() => document.body.innerText);
   log('sheet verdict date:', /checked 17 Dec · kept from that check/.test(sheetText));
   log('sheet re-check control:', /Check this one again/.test(sheetText));
 
   // 4. The data step: a data file saved but never linked is named, then linked.
   await open(`/project/${P}?stage=research`, '4-data-offer');
+  await shot('4-data-offer-label', '[data-dataset-unlinked="true"]');
   const offerText = await page.evaluate(() => document.body.innerText);
   log('DATA CARD TEXT:', (offerText.match(/Your data file[\s\S]{0,160}/) || ['(none)'])[0].replace(/\n+/g, ' | '));
   log('data offer names the file:', /A data file is saved here but linked to no project/.test(offerText), /Malaz data/.test(offerText));
