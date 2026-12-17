@@ -260,9 +260,9 @@ export default function Read() {
           )}
           {current && (
             <div className="space-y-2.5 rounded-[14px] bg-brand-50/60 p-3 dark:bg-slate-800">
-              <ReadingProvenance record={current} L={L} fresh={Boolean(current.at && current.at >= shownAt)}
-                busy={busy === 'summary'} onAgain={() => act('summary', () => runSummary(paperKey))}
-                againLabel={{ en: 'Summarise again', ar: 'لخّص مجددًا' }} />
+              {/* The "Summarise again" button is right above: this line only says when and by
+                  which model the summary was made, and that it is a replay. */}
+              <ReadingProvenance record={current} L={L} fresh={Boolean(current.at && current.at >= shownAt)} />
               <p className="text-[14px] font-bold [overflow-wrap:anywhere]" dir="auto">{current.title}</p>
               {SUMMARY_PARTS.map((part) => <Cell key={part.id} label={L(part.en, part.ar)} cell={current.parts?.[part.id]} kind={current.sourceKind} L={L} />)}
             </div>
