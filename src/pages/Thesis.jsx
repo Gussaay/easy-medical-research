@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, Plus, Trash2 } from 'lucide-react';
+import ThesisFormat from '../components/ThesisFormat.jsx';
+import { downloadThesisDocx } from '../lib/thesisDocx.js';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { downloadDocx } from '../lib/docx.js';
 import { useStore, uid } from '../lib/store.js';
@@ -14,6 +16,7 @@ import IntegrityGate, { textPrint, useGate } from '../components/IntegrityGate.j
 import { citationHealth } from '../lib/citationHealth.js';
 import { framePieces, gateHints } from '../lib/integrityGates.js';
 import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
+import { appliedSummary } from '../lib/thesisDocx.js';
 
 // Thesis formatter: title page, abstract, contents, chapters,
 // references → one formatted Word document.
@@ -34,6 +37,8 @@ export default function Thesis() {
   const [savedAbstract, setAbstract] = useStore('thesisAbstract', '');
   const [savedChapters, setChapters] = useStore('thesisChapters', defaultChapters());
   const [savedReferences, setReferences] = useStore('thesisReferences', '');
+  // The university rules or uploaded template the person chose, or null for the app default.
+  const [thesisFormat, setThesisFormat] = useStore('thesisFormat', null);
   // A new device can receive an empty (null) value from the account; the page then starts
   // from the defaults instead of stopping with an error.
   const meta = savedMeta && typeof savedMeta === 'object' ? { ...META_DEFAULTS, ...savedMeta } : META_DEFAULTS;
@@ -92,6 +97,11 @@ export default function Thesis() {
     <Page pick="paper" title="Thesis formatter" subtitle="Title page to references, out as Word">
       <Journey id="thesis" title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
         templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />
+      <ThesisFormat format={thesisFormat} setFormat={(f) => {
+        setThesisFormat(f);
+        // The university the rules came from fills the cover, unless the person already named one.
+        if (f?.kind === 'university' && !meta.university) setMeta({ ...meta, university: f.en });
+      }} />
       <section className="card grid grid-cols-2 gap-3">
         {field('University', 'university')}
         {field('Faculty / institute', 'faculty')}
@@ -149,7 +159,15 @@ export default function Thesis() {
       {(showGate || !gate.open) && <IntegrityGate stage="export" gate={gate} hints={hints} />}
       <section className="card space-y-2">
         <button className="btn-primary w-full"
-          onClick={() => (gate.open ? setShowGate(true) : downloadDocx(documentText, 'thesis', meta.title || 'Thesis'))}>
+          onClick={() => {
+            if (gate.open) { setShowGate(true); return; }
+            // With rules chosen, the file carries them: page setup, styles, numbering, page numbers.
+            if (thesisFormat) {
+              downloadThesisDocx({ meta, abstract, chapters, references, format: thesisFormat, title: meta.title || 'Thesis' }, 'thesis');
+            } else {
+              downloadDocx(documentText, 'thesis', meta.title || 'Thesis');
+            }
+          }}>
           <Download size={18} /> {gate.open ? `Confirm the integrity checklist first (${gate.done} of ${gate.total})` : 'Download thesis as Word (.docx)'}
         </button>
         {showGate && gate.open && <p className="muted text-[13px]">Confirm each line of the integrity checklist above, and the download opens.</p>}
@@ -165,8 +183,9 @@ export default function Thesis() {
           </pre>
         )}
         <p className="muted text-[13px] leading-relaxed">
-          Formatting: A4, justified text, styled headings, contents page. Check your
-          university's exact requirements (margins, font, reference style) before printing.
+          {thesisFormat
+            ? `Formatting: ${thesisFormat.kind === 'uploaded' ? `the format read from ${thesisFormat.en}` : `${thesisFormat.en} rules`} — ${appliedSummary(thesisFormat).join('; ')}.`
+            : "Formatting: A4, justified text, styled headings, contents page. Choose your university above to apply its own rules, or upload an accepted thesis to copy its format."}
         </p>
       </section>
     </Page>
