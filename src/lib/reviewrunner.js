@@ -6,7 +6,7 @@
 // the next time the app opens. When the AI's limit is reached it waits and
 // tries again by itself, a little longer each time.
 import { useSyncExternalStore } from 'react';
-import { ask, hasKey, pinnedPlan } from './ai.js';
+import { askPinnedOnce, hasKey, pinnedPlan } from './ai.js';
 import { ensureDoc, getEntry, getReview, setReview } from './manudoc.js';
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
@@ -15,13 +15,15 @@ import { withDataFacts } from './projectdata.js';
 import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
-import { keepAnswer, keptAnswer, readingKey } from './steady.js';
+import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
 
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
 const TRIES = 8;
 const ROUNDS = 3;
 const GAP = 4000;
+/** What a section says when the pinned AI could not answer: the person tries again later. */
+const BUSY_READING = 'The AI is busy. Try again later.';
 
 // ---------- what is happening now (not saved: only while the app is open) ----------
 
@@ -73,7 +75,18 @@ function freshReview(doc) {
     key: u.key, top: u.top, title: u.title, kind: u.kind, part: u.part, parts: u.parts, ids: u.ids,
     state: u.skip ? 'skipped' : 'waiting', skip: u.skip || '', summary: '', items: [], error: '', rounds: 0,
   }));
-  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units };
+  // The one AI this whole review is pinned to, kept with the review so every section is
+  // read by the same model even if Settings change while it runs (developer review, 17 Dec 2026).
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan() };
+}
+
+/** The AI this review is pinned to; saved with the review the first time it is needed. */
+function planOf(projectId) {
+  const review = getReview(projectId);
+  if (review?.plan?.provider && review.plan.provider !== 'none') return review.plan;
+  const plan = pinnedPlan();
+  setReview(projectId, (r) => (r ? { ...r, plan } : r));
+  return plan;
 }
 
 // Each uploaded paper counts once against the free full reviews, however many
@@ -144,31 +157,41 @@ async function readUnit(projectId, unit) {
   const known = withDataFacts(paperFacts(docText(doc), facts), project);
   const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' });
+  const paper = fingerprint(text);
+  const plan = planOf(projectId);
+  const round = unit.round || 0;
+  const key = readingKey(prompt, { version: REVIEW_VERSION, round, plan });
   for (let n = 1; n <= TRIES; n += 1) {
     if (getReview(projectId)?.status !== 'running') { patchUnit(projectId, unit.key, { state: 'waiting' }); return 'stop'; }
     setLive(projectId, { unit: unit.key, wait: null });
     try {
-      // Same text, same review (steady.js): the answer kept for this exact question is
-      // used again, unless the person pressed Read it again (unit.fresh).
-      // The kept answer is the source of truth (developer review, 17 Dec 2026): temperature 0 and a
-      // seed only narrow the spread, providers may change a model under the same name.
-      const plan = pinnedPlan();
-      const round = unit.round || 0;
-      const key = readingKey(prompt, { version: REVIEW_VERSION, round, plan });
-      const kept = await keptAnswer(key);
-      let meta = null;
-      try { meta = kept?.by ? JSON.parse(kept.by) : null; } catch { meta = { provider: kept?.by || '' }; }
+      // Same text, same review (steady.js): the reading kept for this exact question is shown
+      // again, from the account so every device shows the same one, and it says which model
+      // made it and when. It is a replay, and is labelled as one (developer review, 17 Dec 2026).
+      // Only "Read it again" (a new round) asks afresh.
+      const kept = await keptAnswer(key, { projectId });
       let out = kept?.text ? checkReply(kept.text, text, unit.key, known) : null;
-      if (!out) {
-        const reply = await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt);
-        out = checkReply(reply, text, unit.key, known);
-        if (!out) throw new Error('The AI answer could not be read.');
-        const usage = getStore('aiUsage', {}) || {};
-        meta = { provider: usage.last || '', model: usage.lastModel || '', pinned: plan.provider, pinnedModel: plan.model, fallback: Boolean(usage.fallback), temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round, at: Date.now() };
-        // A fallback answer is shown but not kept, so the next reading asks the pinned AI again.
-        if (!meta.fallback) keepAnswer(key, reply, JSON.stringify(meta));
+      if (out) {
+        const run = {
+          provider: kept.provider || '', model: kept.model || '', pinned: plan.provider, pinnedModel: plan.model,
+          temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
+          at: kept.at || null, paper, replay: true, from: kept.from || 'account', rotated: Boolean(kept.rotated),
+        };
+        patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: kept.at || Date.now(), fresh: false, by: run.model || run.provider, run, reused: true });
+        return 'next';
       }
-      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: Date.now(), fresh: false, by: meta?.provider || '', run: meta, reused: Boolean(kept?.text) });
+      // One pinned model, asked once: a busy AI is an error to try again later, never a
+      // different model's reading of the same chapter (pinned.js, ai.js askPinnedOnce).
+      const answer = await askPinnedOnce(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt, plan);
+      out = checkReply(answer.text, text, unit.key, known);
+      if (!out) throw new Error('The AI answer could not be read.');
+      const run = {
+        provider: answer.provider, model: answer.model, pinned: plan.provider, pinnedModel: plan.model,
+        temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
+        at: Date.now(), paper, replay: false, rotated: Boolean(answer.rotated),
+      };
+      keepAnswer(key, answer.text, { ...run, projectId });
+      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: run.at, fresh: false, by: run.model || run.provider, run, reused: false });
       return 'next';
     } catch (e) {
       const reason = e?.message || String(e);
@@ -183,7 +206,8 @@ async function readUnit(projectId, unit) {
       await sleep(projectId, secs * 1000);
     }
   }
-  patchUnit(projectId, unit.key, (u) => ({ state: 'failed', error: 'The AI stayed busy. I will try this part again by itself.', rounds: (u.rounds || 0) + 1 }));
+  // Busy or out of quota: say so plainly. The next try asks the same pinned model again.
+  patchUnit(projectId, unit.key, (u) => ({ state: 'failed', error: BUSY_READING, rounds: (u.rounds || 0) + 1 }));
   return 'next';
 }
 

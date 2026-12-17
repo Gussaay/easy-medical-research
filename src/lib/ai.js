@@ -21,6 +21,9 @@ import { SEARCH_ONLY } from './librarysearch.js';
 import { instructionsNote } from './reviewBuilder.js';
 import { ONE_GO_LIMIT, coverageOf, notesPrompt, partPrompt, wholePrompt } from './editorreview.js';
 import { AI_SEED, AI_TEMPERATURE, answerKey, keepAnswer, keptAnswer } from './steady.js';
+import { Busy, askPinned as pinnedRequest } from './pinned.js';
+
+export { Busy } from './pinned.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 // Groq changes its line-up often, so the saved choice comes first and the
@@ -74,8 +77,10 @@ const NO_AI = 'Sign in to use the app AI, or add your own Gemini or Groq key in 
 
 class KeyError extends Error {}
 
-// The model that gave the last answer, recorded with each kept result (developer review, 17 Dec 2026).
+// The model and provider that gave the last answer, recorded with each kept result
+// (developer review, 17 Dec 2026).
 let lastModel = '';
+let lastProvider = '';
 
 async function askGemini(prompt, key) {
   let lastError = null;
@@ -101,7 +106,8 @@ async function askGemini(prompt, key) {
       const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
       if (!text.trim()) { lastError = new Error('Gemini returned an empty answer. Try again.'); continue; }
       lastModel = model;
-      return text.trim();
+      lastProvider = 'gemini';
+      return { text: text.trim(), provider: 'gemini', model };
     } catch (e) {
       if (e instanceof KeyError) throw e;
       lastError = e;
@@ -140,7 +146,8 @@ async function askGroq(prompt, key, preferred) {
       const text = (data?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
       if (!text.trim()) { lastError = new Error('Groq returned an empty answer. Try again.'); continue; }
       lastModel = model;
-      return text.trim();
+      lastProvider = 'groq';
+      return { text: text.trim(), provider: 'groq', model };
     } catch (e) {
       if (e instanceof KeyError || /too long/.test(e.message)) throw e;
       lastError = e;
@@ -202,8 +209,12 @@ async function askServer(which, prompt) {
   try {
     const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', which === 'paid' ? { prompt, paid: true } : { prompt }, which === 'shared' ? 150000 : 540000);
     if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString() });
-    lastModel = String(res?.model || '');
-    return String(res?.text || '').trim();
+    const model = String(res?.model || '');
+    // The server says which provider answered: it may rotate inside one request.
+    const served = String(res?.provider || which);
+    lastModel = model;
+    lastProvider = served;
+    return { text: String(res?.text || '').trim(), provider: served, model, rotated: served !== which };
   } catch (e) {
     throw functionError(e, which);
   }
@@ -239,7 +250,7 @@ export async function pickGroqModel(key) {
   }
 }
 
-/** One provider, by name. */
+/** One provider, by name. Returns { text, provider, model } (and rotated, for the app's own AI). */
 function askOne(p, prompt, settings, model) {
   if (p === 'groq') return askGroq(prompt, settings.groqKey, model || settings.groqModel);
   if (p === 'gemini') return askGemini(prompt, settings.geminiKey);
@@ -258,12 +269,16 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
     if (kept?.text) return kept.text;
   }
   const text = await askNow(prompt, { provider, model });
-  if (key) keepAnswer(key, text, getStore('aiUsage', {})?.last || '');
+  if (key) {
+    const usage = getStore('aiUsage', {}) || {};
+    keepAnswer(key, text, { provider: usage.last || '', model: usage.lastModel || '', fallback: Boolean(usage.fallback) });
+  }
   return text;
 }
 
 async function askNow(prompt, { provider, model } = {}) {
   lastModel = '';
+  lastProvider = '';
   const settings = settingsNow();
   const account = getStore('account', null);
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
@@ -276,10 +291,15 @@ async function askNow(prompt, { provider, model } = {}) {
   for (let i = 0; i < order.length; i += 1) {
     const p = order[i];
     try {
-      const text = await askOne(p, prompt, settings, model);
-      if (!text) throw new Error('The AI returned an empty answer. Try again.');
-      setStore('aiUsage', { ...bumpUsage(getStore('aiUsage', {})), last: p, lastModel, lastPinned: order[0], fallback: i > 0 });
-      return text;
+      const out = await askOne(p, prompt, settings, model);
+      if (!out?.text) throw new Error('The AI returned an empty answer. Try again.');
+      // The provider rotation (a different AI in Settings answering, or the app's own AI
+      // answering with another provider) is recorded here and shown, never silent.
+      setStore('aiUsage', {
+        ...bumpUsage(getStore('aiUsage', {})),
+        last: out.provider || p, lastModel: out.model || '', lastPinned: order[0], fallback: i > 0 || Boolean(out.rotated),
+      });
+      return out.text;
     } catch (e) {
       lastError = e;
       // A wrong key is worth saying at once when there is no other provider.
@@ -305,6 +325,39 @@ export function pinnedPlan(settings = settingsNow()) {
   const provider = providerOrder(settings)[0] || 'none';
   const model = provider === 'groq' ? (settings.groqModel || GROQ_MODELS[0]) : provider === 'gemini' ? MODELS[0] : provider;
   return { provider, model, temperature: AI_TEMPERATURE, seed: AI_SEED };
+}
+
+/**
+ * Ask the one AI a reading is pinned to, and nothing else: no second model, no other
+ * provider inside the same reading (developer review, 17 Dec 2026). A busy or
+ * over-quota AI throws a Busy error whose words are "busy, try again later", so the
+ * person is told to try later instead of getting a different model's numbers.
+ * Returns { text, provider, model, pinned, pinnedModel, rotated }.
+ */
+export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal } = {}) {
+  if (!plan || !plan.provider || plan.provider === 'none') throw new Error(NO_AI);
+  const account = getStore('account', null);
+  if (!permissionsFor(account, getStore('permTable', null)).useAi) {
+    throw new Error('Your account does not have the AI tools switched on. Ask the person who runs your workspace.');
+  }
+  const settings = settingsNow();
+  let out;
+  if (plan.provider === 'gemini' || plan.provider === 'groq') {
+    out = await pinnedRequest({
+      provider: plan.provider, model: plan.model, prompt,
+      geminiKey: settings.geminiKey || '', groqKey: settings.groqKey || '',
+      temperature: plan.temperature ?? AI_TEMPERATURE, seed: plan.seed ?? AI_SEED, signal,
+    });
+  } else {
+    // The app's own AI and Claude answer from the server, which reports the model it used.
+    out = await askServer(plan.provider, prompt);
+    if (!out?.text) throw new Error('The AI returned an empty answer. Try again later.');
+  }
+  setStore('aiUsage', {
+    ...bumpUsage(getStore('aiUsage', {})),
+    last: out.provider, lastModel: out.model, lastPinned: plan.provider, fallback: Boolean(out.rotated),
+  });
+  return { ...out, pinned: plan.provider, pinnedModel: plan.model, rotated: Boolean(out.rotated) };
 }
 
 /** Names of the AIs, for messages about which one answered. */
@@ -338,21 +391,34 @@ const tooLong = (e) => /too long|413|context|maximum/i.test(String(e?.message ||
 export async function askLong({ text, whole, part, combine, onProgress = () => {}, limit = 14000, steady = false }) {
   const order = providerOrder(settingsNow());
   if (!order.length) throw new Error(NO_AI);
-  // Who reads the parts: your own Groq key, else the app AI.
-  const chunker = order.includes('groq') ? 'groq' : order.includes('shared') ? 'shared' : null;
-  if (readsWhole(order[0]) || String(text).length <= limit) {
-    try { return await ask(whole(text), { steady }); } catch (e) { if (!tooLong(e) || !chunker) throw e; }
+  // One plan for the whole reading: every part is read by the same model, so the same
+  // text is read the same way each time (steady.js), and a busy model is an error, not
+  // a quiet change of model half-way through (developer review, 17 Dec 2026).
+  const plan = pinnedPlan();
+  const key = steady ? answerKey(`${plan.provider}|${plan.model}|${whole(text)}`, 'long') : null;
+  if (key) {
+    const kept = await keptAnswer(key);
+    if (kept?.text) return kept.text;
+  }
+  const read = async (prompt) => (await askPinnedOnce(prompt, plan)).text;
+  if (readsWhole(plan.provider) || String(text).length <= limit) {
+    try {
+      const out = await read(whole(text));
+      if (key) keepAnswer(key, out, { provider: plan.provider, model: plan.model });
+      return out;
+    } catch (e) { if (!tooLong(e)) throw e; }
   }
   const parts = splitForAi(text, 9000);
   const notes = [];
   for (let i = 0; i < parts.length; i += 1) {
     onProgress(i + 1, parts.length);
-    // One model reads every part, so the same text is read the same way each time (steady.js).
-    notes.push(await ask(part(parts[i], i + 1, parts.length), { provider: chunker || order[0], steady }));
+    notes.push(await read(part(parts[i], i + 1, parts.length)));
   }
   onProgress(parts.length, parts.length, true);
   const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n').slice(0, limit);
-  return ask(combine(joined), { provider: chunker || order[0], steady });
+  const out = await read(combine(joined));
+  if (key) keepAnswer(key, out, { provider: plan.provider, model: plan.model });
+  return out;
 }
 
 const paperBlock = (p) =>

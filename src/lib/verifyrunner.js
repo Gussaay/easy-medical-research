@@ -1,16 +1,24 @@
 // Checks a reference list in the background, so closing the Verify pop-up or
 // moving to another page does not stop it. The progress and each result are
-// saved as they come ('verifyJobs', one job per project), and every checked
-// reference is kept ('refChecks', by its text), so a reference already
-// checked is not checked again, in this paper or another.
+// saved as they come ('verifyJobs', one job per project).
+//
+// Every checked reference is kept in 'refChecks', keyed by its own text, with the
+// date it was checked. That value is in the person's account (cloud.js), so the
+// verdict a phone reached is the verdict the computer shows, and the date travels
+// with it (developer review, 17 Dec 2026). A verdict is never shown as fresh:
+// each one carries its date, and "check again" asks the indexes again now.
 import { getStore, setStore } from './store.js';
 import { citationAudit, parseReferenceList, verifyReference, VERIFIER_VERSION } from './verifier.js';
 import { paperOf } from './paper.js';
 import { spend } from './limits.js';
+import { verdictKey, verdictsToDrop, withoutRecords } from './shared.js';
 
 const JOBS = 'verifyJobs';
 const CACHE = 'refChecks';
-const CACHE_MAX = 3000;
+// Kept verdicts are shared through the account as one value, so it stays small enough
+// to save quickly: the newest few hundred references, which covers every list a paper
+// holds and the reuse between papers. The oldest go first.
+const CACHE_MAX = 600;
 const AT_ONCE = 3;
 // A result that could not reach the indexes is not kept, so it is tried again.
 const KEEP = (r) => r && r.state !== 'could-not-check';
@@ -19,7 +27,7 @@ const running = new Set();
 const stopped = new Set();
 
 export const scopeOf = (paper) => (paper?.projectId ? `project:${paper.projectId}` : 'free');
-const keyOf = (entry) => `${VERIFIER_VERSION}|${String(entry.raw || '').toLowerCase().replace(/\s+/g, ' ').trim()}`;
+const keyOf = (entry) => verdictKey(VERIFIER_VERSION, entry.raw);
 
 export const jobOf = (scope) => (getStore(JOBS, {}) || {})[scope] || null;
 export const isRunning = (scope) => running.has(scope);
@@ -41,6 +49,44 @@ function remember(entry, result) {
     for (const k of keys.slice(0, keys.length - CACHE_MAX)) delete all[k];
   }
   setStore(CACHE, all);
+}
+
+/** The kept verdicts on this device, and through the account on every device. */
+export const keptVerdicts = () => getStore(CACHE, {}) || {};
+
+/** Forget the kept verdicts for these keys, so the next check asks the indexes again. */
+export function forgetVerdicts(keys = []) {
+  const map = keptVerdicts();
+  const next = withoutRecords(map, keys);
+  if (Object.keys(next).length !== Object.keys(map).length) setStore(CACHE, next);
+  return Object.keys(map).length - Object.keys(next).length;
+}
+
+/**
+ * A deleted project's reference verdicts go with it, except a reference another
+ * project still lists (that verdict is still in use there).
+ */
+export function forgetProjectVerdicts(texts = [], liveTexts = []) {
+  return forgetVerdicts(verdictsToDrop(texts, liveTexts, VERIFIER_VERSION));
+}
+
+/**
+ * Check some references again now (all of them when numbers is empty), instead of
+ * showing the kept verdicts: their kept copy is dropped first, so a stale verdict
+ * cannot pass for a current one.
+ */
+export function recheck(scope, numbers = []) {
+  const job = jobOf(scope);
+  if (!job || running.has(scope)) return job;
+  const entries = parseReferenceList(job.references || '');
+  const want = numbers.length ? new Set(numbers.map(Number)) : null;
+  forgetVerdicts(entries.filter((e, i) => !want || want.has(i + 1)).map(keyOf));
+  patchJob(scope, (j) => {
+    if (!j) return j;
+    const results = (j.results || []).map((r, i) => (r && (!want || want.has(i + 1)) ? null : r));
+    return { ...j, results, done: results.filter(Boolean).length, counts: countsOf(results), state: 'running', finishedAt: null };
+  });
+  return startVerify(scope, job.references, { draft: job.draft || '', audit: job.audit || null, paperAt: job.paperAt ?? null });
 }
 
 const countsOf = (results) => {
