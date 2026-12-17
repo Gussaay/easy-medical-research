@@ -20,370 +20,15 @@ import { splitSections } from './manuscript.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
 
-export const CHECKED_ON = '2026-12-17';
+import {
+  CHECKED_ON, SEEDED_PROFILES, STATEMENT_KEYS, STATEMENT_TESTS, emptyProfile,
+} from './journalProfiles.data.js';
 
-/** One fact, its source page, and whether the page actually states it. */
+export { CHECKED_ON, SEEDED_PROFILES, STATEMENT_KEYS, STATEMENT_TESTS, emptyProfile };
+
+/** One fact with its source page, as the profiles in the data file use it. */
 const f = (v, src, note = '') => ({ v, src, ...(note ? { note } : {}) });
-const unconfirmed = (v, src, note) => ({ v, src, note, unconfirmed: true });
 
-/** The statements a journal may require, in the order the app shows them. */
-export const STATEMENT_KEYS = [
-  ['ethics', 'Ethics approval'],
-  ['consent', 'Consent'],
-  ['funding', 'Funding'],
-  ['conflicts', 'Competing interests'],
-  ['data', 'Data availability'],
-  ['contributions', 'Author contributions'],
-  ['acknowledgements', 'Acknowledgements'],
-  ['registration', 'Trial registration'],
-];
-
-/** How each required statement is recognised in a manuscript. */
-export const STATEMENT_TESTS = {
-  ethics: /ethic(s|al) (approval|committee|review board|clearance)|\birb\b|institutional review board|لجنة الأخلاقيات/i,
-  consent: /informed consent|written consent|consent was obtained|consent for publication/i,
-  funding: /\bfund(ing|ed)\b|\bgrant\b|financial support|no specific grant/i,
-  conflicts: /competing interests?|conflicts? of interest|declare no|no conflicts?/i,
-  data: /data (availability|sharing|are available|is available)|availability of data|available (from|on) (the|reasonable)/i,
-  contributions: /author(s'?)? contributions?|contributed to|CRediT/i,
-  acknowledgements: /acknowledg/i,
-  registration: /clinicaltrials\.gov|NCT\d{8}|ISRCTN|PACTR\d+|PROSPERO|CRD\d{6,}|registration (number|no)|registered (at|with|on)|not registered/i,
-};
-
-// ---------------------------------------------------------------- the profiles
-
-/**
- * A profile's shape. `articleTypes` holds the limits that apply to the type
- * the author is writing; `statements` says which declarations the journal
- * requires; `checklist` is the journal's own list of what to send.
- */
-export function emptyProfile() {
-  return {
-    id: '', name: '', short: '', publisher: '', issns: [], guidelinesUrl: '', checkedOn: '',
-    scope: null, articleTypes: [], statements: [], referenceStyle: null, figures: null, tables: null,
-    apc: null, indexing: [], review: null, checklist: [], language: null, notes: [], own: false,
-  };
-}
-
-const VANCOUVER = (src, example) => ({
-  id: 'vancouver',
-  name: 'Vancouver: numbered in square brackets in the order first cited',
-  example,
-  src,
-});
-
-export const SEEDED_PROFILES = [
-  {
-    id: 'pamj',
-    name: 'Pan African Medical Journal',
-    short: 'PAMJ',
-    publisher: 'PAMJ / CEPHRI (Kenya)',
-    issns: ['1937-8688'],
-    guidelinesUrl: 'https://www.panafrican-med-journal.com/view/content.php?item=ifa',
-    checkedOn: CHECKED_ON,
-    scope: f('General health across Africa: public health, epidemiology, clinical medicine, and the social, political and economic sciences around them.', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-    language: f('English or French (a French paper needs an English title, abstract and keywords).', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-    articleTypes: [
-      {
-        id: 'research',
-        name: 'Research article (full-length)',
-        words: f(4000, 'https://www.panafrican-med-journal.com/view/content.php?item=ifa', 'Main text, excluding abstract, references, legends, tables and figures.'),
-        abstractWords: f(250, 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-        abstractStyle: f('structured', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-        abstractSections: ['Background', 'Methods', 'Results', 'Conclusion'],
-        keywords: f({ min: 1, max: 10, note: 'MeSH terms' }, 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-        references: f(50, 'https://www.panafrican-med-journal.com/view/content.php?item=ifa', 'Preferably limited to 50.'),
-        figures: f(4, 'https://www.panafrican-med-journal.com/view/content.php?item=ifa', 'Four tables and figures together.'),
-      },
-      { id: 'short', name: 'Short communication', words: null, abstractWords: null },
-      { id: 'review', name: 'Systematic review and meta-analysis', words: null, abstractWords: null },
-      { id: 'case', name: 'Case report / case series', words: null, abstractWords: null },
-    ],
-    statements: [
-      { key: 'funding', required: true, src: 'https://www.panafrican-med-journal.com/view/content.php?item=ifa', note: 'Every article must include a funding statement.' },
-      { key: 'conflicts', required: true, src: 'https://www.panafrican-med-journal.com/view/content.php?item=ifa', note: 'A declaration of competing interests is required.' },
-      { key: 'contributions', required: true, src: 'https://www.panafrican-med-journal.com/view/content.php?item=ifa', note: 'CRediT is strongly recommended.' },
-      { key: 'ethics', required: true, src: 'https://www.panafrican-med-journal.com/view/content.php?item=ifa', note: 'The PAMJ research ethics policy applies to research on people.' },
-      { key: 'acknowledgements', required: false, src: 'https://www.panafrican-med-journal.com/view/content.php?item=ifa' },
-    ],
-    referenceStyle: VANCOUVER('https://www.panafrican-med-journal.com/view/content.php?item=ifa', 'References are numbered consecutively in square brackets in the order cited: [1], [2,3], [4-7]. A PAMJ Zotero/EndNote style file is published.'),
-    figures: f('Legends given in the text; the same data are not shown in both a figure and a table.', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-    tables: f('Four tables and figures together at most.', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-    apc: {
-      usd: 300,
-      band: '$200–700',
-      text: f('$300 for authors in African countries, $500 for other low- and middle-income countries, $700 for high-income countries (research articles, from 1 January 2023). No submission fee; the fee is due within 30 days of acceptance.', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-      waiver: f('A partial or full waiver can be requested at submission; the journal says waivers are rarely granted.', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-    },
-    indexing: [
-      { name: 'PubMed / MEDLINE', verified: true, src: 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ISSN:%221937-8688%22&format=json' },
-      { name: 'DOAJ', verified: true, src: 'https://doaj.org/api/search/journals/issn:1937-8688' },
-    ],
-    review: f('Editorial screening first, then two to three referees (a statistical reviewer where needed). First decision about 6 weeks; submission to publication about 3 months.', 'https://www.panafrican-med-journal.com/view/content.php?item=ifa'),
-    checklist: [
-      'Cover letter explaining why the paper belongs in the PAMJ',
-      'Title page with the study design in the title, authors in first-middle-last order, institutions, corresponding author details, and the word count of the abstract and the main text',
-      'Structured abstract of 250 words or fewer',
-      'Up to ten MeSH keywords at the end of the abstract',
-      'Abbreviations defined at first use (no separate list)',
-      'A Limitations section',
-      '"What is already known on this topic" and "What this study adds", three bullets each',
-      'Funding, competing-interest and author-contribution statements',
-      'References numbered in square brackets, in citation order, 50 or fewer',
-      'Four tables and figures together at most',
-    ],
-    notes: [
-      'The PAMJ does not accept a separate list of abbreviations: each one is defined at first use.',
-      'All listed co-authors must approve the submission in the journal system.',
-    ],
-    own: false,
-  },
-  {
-    id: 'ahs',
-    name: 'African Health Sciences',
-    short: 'AHS',
-    publisher: 'Makerere University, Uganda',
-    issns: ['1680-6905', '1729-0503'],
-    guidelinesUrl: 'https://www.ajol.info/index.php/ahs/about/submissions',
-    checkedOn: CHECKED_ON,
-    scope: f('Original research, clinical practice, public health, policy, planning, implementation and evaluation in the health sciences relevant to Africa and the tropics.', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-    language: f('English.', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-    articleTypes: [
-      {
-        id: 'research',
-        name: 'Full-length article',
-        words: f(3000, 'https://www.ajol.info/index.php/ahs/about/submissions', 'Full-length articles should not exceed 3000 words.'),
-        abstractWords: f(250, 'https://www.ajol.info/index.php/ahs/about/submissions'),
-        abstractStyle: f('structured', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-        abstractSections: ['Background', 'Objectives', 'Methods', 'Results', 'Conclusions'],
-        keywords: null,
-        references: null,
-        figures: f(6, 'https://www.ajol.info/index.php/ahs/about/submissions', 'Six tables or figures at most.'),
-      },
-      { id: 'short', name: 'Short report', words: f(1500, 'https://www.ajol.info/index.php/ahs/about/submissions'), figures: f(2, 'https://www.ajol.info/index.php/ahs/about/submissions') },
-      { id: 'letter', name: 'Letter to the Editor', words: f(1500, 'https://www.ajol.info/index.php/ahs/about/submissions'), note: 'No abstract needed.' },
-    ],
-    statements: [
-      { key: 'conflicts', required: true, src: 'https://www.ajol.info/index.php/ahs/about/submissions', note: 'A conflict-of-interest disclosure on a separate page.' },
-      { key: 'acknowledgements', required: true, src: 'https://www.ajol.info/index.php/ahs/about/submissions', note: 'On a separate page, no more than about ten printed lines.' },
-      { key: 'ethics', required: true, src: 'https://www.ajol.info/index.php/ahs/about/submissions', note: 'The journal follows the ICMJE Uniform Requirements.' },
-    ],
-    referenceStyle: VANCOUVER('https://www.ajol.info/index.php/ahs/about/submissions', 'Vancouver: authors, title, journal abbreviation, year, volume, pages. Six authors or fewer are all listed; seven or more give the first six then et al.'),
-    figures: f('Reproducible quality, full captions, cited in order in the text, and placed where they belong in the text rather than at the end.', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-    tables: f('No internal vertical or horizontal lines; six tables or figures at most.', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-    apc: {
-      usd: 0,
-      band: 'Free',
-      text: f('No article publication charge, no submission fee and no page charge: the journal covers the cost.', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-      waiver: f('Not applicable: there is nothing to waive.', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-    },
-    indexing: [
-      { name: 'PubMed / MEDLINE', verified: true, src: 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ISSN:%221680-6905%22&format=json' },
-      { name: 'PubMed Central', verified: true, src: 'https://www.ajol.info/index.php/ahs' },
-      { name: 'Web of Science (Science Citation Index)', verified: true, src: 'https://www.ajol.info/index.php/ahs' },
-      { name: 'AJOL, African Index Medicus, Bioline', verified: true, src: 'https://www.ajol.info/index.php/ahs' },
-    ],
-    review: f('Internationally refereed (the journal does not publish a review model on its guidelines page).', 'https://www.ajol.info/index.php/ahs/about/submissions'),
-    checklist: [
-      'Covering letter',
-      'Corresponding author and every author with full details, degrees and email',
-      'Manuscript in Microsoft Word or RTF, 12-point, single-spaced',
-      'Title page, abstract, introduction, methods, results, discussion, references and acknowledgements each starting on a fresh page',
-      'Conflict of interest on a separate page',
-      'A proposed list of potential reviewers',
-      'Figures and tables placed in the text at the right points, cited in order',
-    ],
-    notes: [
-      'The abstract must be structured as Background, Objectives, Methods, Results and Conclusions.',
-      'The journal encourages the EQUATOR reporting guidelines (STROBE, CONSORT, PRISMA, STARD, SQUIRE, SRQR).',
-    ],
-    own: false,
-  },
-  {
-    id: 'jhpn',
-    name: 'Journal of Health, Population and Nutrition',
-    short: 'JHPM',
-    publisher: 'BMC (Springer Nature)',
-    issns: ['2072-1315', '1606-0997'],
-    guidelinesUrl: 'https://jhpn.biomedcentral.com/submission-guidelines',
-    checkedOn: CHECKED_ON,
-    scope: f('Global health, with a focus on low- and middle-income countries: non-communicable and infectious disease, health systems and economics, nutrition, reproductive health and family planning, maternal, newborn and child health, environmental health.', 'https://jhpn.biomedcentral.com/'),
-    language: f('English.', 'https://jhpn.biomedcentral.com/submission-guidelines'),
-    articleTypes: [
-      {
-        id: 'research',
-        name: 'Research article',
-        words: null,
-        abstractWords: unconfirmed(350, 'https://jhpn.biomedcentral.com/submission-guidelines', 'The BMC series research-article format gives a 350-word structured abstract; the journal\'s own article-type page did not load when checked on 17 Dec 2026, so confirm the limit before submitting.'),
-        abstractStyle: f('structured', 'https://jhpn.biomedcentral.com/submission-guidelines'),
-        abstractSections: ['Background', 'Methods', 'Results', 'Conclusions'],
-        keywords: f({ min: 3, max: 10 }, 'https://jhpn.biomedcentral.com/submission-guidelines'),
-        references: null,
-        figures: null,
-      },
-    ],
-    statements: [
-      { key: 'ethics', required: true, src: 'https://jhpn.biomedcentral.com/submission-guidelines', note: 'Ethics approval and consent to participate, under Declarations.' },
-      { key: 'consent', required: true, src: 'https://jhpn.biomedcentral.com/submission-guidelines', note: 'Consent for publication, or "Not applicable".' },
-      { key: 'data', required: true, src: 'https://jhpn.biomedcentral.com/submission-guidelines', note: 'An "Availability of data and materials" section.' },
-      { key: 'conflicts', required: true, src: 'https://jhpn.biomedcentral.com/submission-guidelines' },
-      { key: 'funding', required: true, src: 'https://jhpn.biomedcentral.com/submission-guidelines' },
-      { key: 'contributions', required: true, src: 'https://jhpn.biomedcentral.com/submission-guidelines' },
-      { key: 'acknowledgements', required: true, src: 'https://jhpn.biomedcentral.com/submission-guidelines' },
-    ],
-    referenceStyle: VANCOUVER('https://jhpn.biomedcentral.com/submission-guidelines', 'Vancouver, as in the BMC series: numbered in order of citation, journal abbreviations per Index Medicus/MEDLINE.'),
-    figures: f('Figure titles up to 15 words and legends up to 300 words, given in the manuscript rather than in the image file.', 'https://jhpn.biomedcentral.com/submission-guidelines'),
-    tables: f('Table titles above the table (up to 15 words), legends below it (up to 300 words), built with the word processor\'s table function.', 'https://jhpn.biomedcentral.com/submission-guidelines'),
-    apc: {
-      usd: 2990,
-      band: '£2290 / $2990 / €2590',
-      text: f('An article processing charge applies to every accepted article; the price is fixed on the acceptance date.', 'https://jhpn.biomedcentral.com/submission-guidelines'),
-      waiver: f('Country-tiered pricing pilot, with waivers and discounts for authors in the lowest-income countries; other requests are considered case by case, at submission.', 'https://jhpn.biomedcentral.com/submission-guidelines'),
-    },
-    indexing: [
-      { name: 'PubMed / MEDLINE', verified: true, src: 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ISSN:%222072-1315%22&format=json' },
-      { name: 'DOAJ', verified: true, src: 'https://doaj.org/api/search/journals/issn:2072-1315' },
-    ],
-    review: f('Single anonymous peer review.', 'https://doaj.org/api/search/journals/issn:2072-1315'),
-    checklist: [
-      'A Declarations section with every subheading (Ethics approval and consent to participate, Consent for publication, Availability of data and materials, Competing interests, Funding, Authors\' contributions, Acknowledgements)',
-      'Structured abstract',
-      'Three to ten keywords',
-      'Vancouver references',
-      'Figure and table titles and legends inside the manuscript',
-      'A cover letter, with suggested reviewers if you wish',
-    ],
-    notes: [
-      'A section that does not apply is kept with the words "Not applicable", not left out.',
-      'Impact factor 3.7 (2025); median time to first decision 6 days, as published on the journal page.',
-    ],
-    own: false,
-  },
-  {
-    id: 'gph',
-    name: 'Global Pediatric Health (now Sage Open Pediatrics)',
-    short: 'GPH',
-    publisher: 'Sage',
-    issns: ['2333-794X'],
-    guidelinesUrl: 'https://journals.sagepub.com/author-instructions/GPH',
-    checkedOn: CHECKED_ON,
-    scope: f('Health issues of children that are common to all regions of the world.', 'https://journals.sagepub.com/home/gph'),
-    language: f('English.', 'https://journals.sagepub.com/author-instructions/GPH'),
-    articleTypes: [
-      {
-        id: 'research',
-        name: 'Original research article',
-        words: f(3000, 'https://journals.sagepub.com/author-instructions/GPH', 'Recommended word limit.'),
-        abstractWords: f(150, 'https://journals.sagepub.com/author-instructions/GPH'),
-        abstractStyle: f('unstructured', 'https://journals.sagepub.com/author-instructions/GPH'),
-        abstractSections: [],
-        keywords: f({ min: 5, max: null }, 'https://journals.sagepub.com/author-instructions/GPH', 'A minimum of five keywords.'),
-        references: null,
-        figures: null,
-      },
-      { id: 'case', name: 'Case report', words: f(1500, 'https://journals.sagepub.com/author-instructions/GPH'), abstractWords: f(150, 'https://journals.sagepub.com/author-instructions/GPH'), abstractStyle: f('unstructured', 'https://journals.sagepub.com/author-instructions/GPH') },
-      { id: 'brief', name: 'Brief report', words: f(2000, 'https://journals.sagepub.com/author-instructions/GPH'), references: f(20, 'https://journals.sagepub.com/author-instructions/GPH'), figures: f(2, 'https://journals.sagepub.com/author-instructions/GPH') },
-      { id: 'review', name: 'Review article', words: f(5000, 'https://journals.sagepub.com/author-instructions/GPH'), abstractWords: f(150, 'https://journals.sagepub.com/author-instructions/GPH'), abstractStyle: f('unstructured', 'https://journals.sagepub.com/author-instructions/GPH') },
-    ],
-    statements: [
-      { key: 'ethics', required: true, src: 'https://journals.sagepub.com/author-instructions/GPH', note: 'Research on humans or animals must have applicable ethical approvals.' },
-      { key: 'contributions', required: false, src: 'https://journals.sagepub.com/author-instructions/GPH', note: 'CRediT is used by the journal.' },
-    ],
-    referenceStyle: {
-      id: 'harvard',
-      name: 'Sage Harvard: author-date in the text, alphabetical reference list',
-      example: 'Every in-text citation needs a matching entry in the list, with identical spelling and year.',
-      src: 'https://journals.sagepub.com/author-instructions/GPH',
-    },
-    figures: f('No figure limit is stated for original research; letters carry no figures.', 'https://journals.sagepub.com/author-instructions/GPH'),
-    tables: null,
-    apc: {
-      usd: 2500,
-      band: '$2500',
-      text: f('A one-time article processing charge of $2500 on acceptance; nothing to pay at submission.', 'https://journals.sagepub.com/author-instructions/GPH'),
-      waiver: f('Discounts through Sage\'s open-access agreements with institutions, and full or partial waivers through Sage\'s waiver initiatives.', 'https://journals.sagepub.com/author-instructions/GPH'),
-    },
-    indexing: [
-      { name: 'PubMed / MEDLINE', verified: true, src: 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ISSN:%222333-794X%22&format=json' },
-      { name: 'DOAJ', verified: true, src: 'https://doaj.org/api/search/journals/issn:2333-794X' },
-    ],
-    review: f('Single anonymized: the reviewer knows the author, the author does not know the reviewer. Reviewer reports are not published.', 'https://journals.sagepub.com/author-instructions/GPH'),
-    checklist: [
-      'Title, keywords and an unstructured abstract of 150 words or fewer',
-      'At least five keywords after the abstract',
-      'Sage Harvard citations, with every in-text citation matched in the list',
-      'Clinical trials: registry name, URL and number at the end of the abstract',
-      'Ethical approval where humans or animals are involved',
-      'Manuscript in Word with clear heading levels',
-    ],
-    notes: [
-      'The journal now titles itself "Sage Open Pediatrics" on its own home page while keeping the GPH code.',
-      'Published under CC BY-NC; the publishing agreement is signed after acceptance.',
-    ],
-    own: false,
-  },
-  {
-    id: 'bmcped',
-    name: 'BMC Pediatrics',
-    short: 'BMC Pediatrics',
-    publisher: 'BMC (Springer Nature)',
-    issns: ['1471-2431'],
-    guidelinesUrl: 'https://link.springer.com/journal/12887/submission-guidelines',
-    checkedOn: CHECKED_ON,
-    scope: f('All aspects of health care in neonates, children and adolescents, with related molecular genetics, pathophysiology and epidemiology. Studies are judged on scientific validity, not on interest or likely impact.', 'https://link.springer.com/journal/12887'),
-    language: f('English.', 'https://link.springer.com/journal/12887/submission-guidelines'),
-    articleTypes: [
-      {
-        id: 'research',
-        name: 'Research article',
-        words: null,
-        abstractWords: f(350, 'https://link.springer.com/journal/12887/submission-guidelines/research-article', 'The abstract must not exceed 350 words.'),
-        abstractStyle: f('structured', 'https://link.springer.com/journal/12887/submission-guidelines/research-article'),
-        abstractSections: ['Background', 'Methods', 'Results', 'Conclusions'],
-        keywords: f({ min: 3, max: 10 }, 'https://link.springer.com/journal/12887/submission-guidelines/research-article'),
-        references: null,
-        figures: null,
-      },
-    ],
-    statements: [
-      { key: 'ethics', required: true, src: 'https://link.springer.com/journal/12887/submission-guidelines/research-article', note: 'Name the approving ethics committee and its reference number.' },
-      { key: 'consent', required: true, src: 'https://link.springer.com/journal/12887/submission-guidelines/research-article', note: 'Consent for publication, or "Not applicable".' },
-      { key: 'data', required: true, src: 'https://link.springer.com/journal/12887/submission-guidelines/research-article', note: '"Availability of data and materials" under Declarations.' },
-      { key: 'conflicts', required: true, src: 'https://link.springer.com/journal/12887/submission-guidelines/research-article' },
-      { key: 'funding', required: true, src: 'https://link.springer.com/journal/12887/submission-guidelines/research-article' },
-      { key: 'contributions', required: true, src: 'https://link.springer.com/journal/12887/submission-guidelines/research-article' },
-      { key: 'acknowledgements', required: true, src: 'https://link.springer.com/journal/12887/submission-guidelines/research-article' },
-    ],
-    referenceStyle: VANCOUVER('https://link.springer.com/journal/12887/submission-guidelines/research-article', 'Vancouver: numbered in order of citation, Index Medicus/MEDLINE journal abbreviations, dataset DOIs given as full URLs.'),
-    figures: f('Figure titles up to 15 words and legends up to 300 words, in the manuscript rather than in the image file.', 'https://link.springer.com/journal/12887/submission-guidelines'),
-    tables: f('Table titles above the table (up to 15 words), legends below (up to 300 words), as a word-processor table rather than an image.', 'https://link.springer.com/journal/12887/submission-guidelines'),
-    apc: {
-      usd: 3190,
-      band: '£2390 / $3190 / €2690',
-      text: f('An article processing charge applies to every accepted article, set on the acceptance date.', 'https://link.springer.com/journal/12887/submission-guidelines'),
-      waiver: f('Country-tiered pricing pilot, plus waivers and discounts for authors in the lowest-income countries; other requests at submission.', 'https://link.springer.com/journal/12887/submission-guidelines'),
-    },
-    indexing: [
-      { name: 'PubMed / MEDLINE', verified: true, src: 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ISSN:%221471-2431%22&format=json' },
-      { name: 'DOAJ', verified: true, src: 'https://doaj.org/api/search/journals/issn:1471-2431' },
-    ],
-    review: f('Transparent peer review: if the paper is published, the reviewer reports are published with it, and the reviewers are not named.', 'https://link.springer.com/journal/12887/submission-guidelines'),
-    checklist: [
-      'A Declarations section with every subheading (Ethics approval and consent to participate, Consent for publication, Availability of data and materials, Competing interests, Funding, Authors\' contributions, Acknowledgements)',
-      'Structured abstract of 350 words or fewer, with trial registration where it applies',
-      'Three to ten keywords',
-      'Vancouver references',
-      'Figure and table titles and legends inside the manuscript',
-      'CONSORT checklist and flow diagram for a randomised trial',
-    ],
-    notes: [
-      'A section that does not apply keeps its heading with the words "Not applicable".',
-      'Studies reporting descriptive results from a single institution are considered only when analogous data have not already been published.',
-      'Impact factor 2.3 (2025); median time to first decision 24 days, as published on the journal page.',
-    ],
-    own: false,
-  },
-];
 
 /** Every profile on the device: the seeded ones, then any the author added. */
 export function allProfiles(own = []) {
@@ -868,3 +513,96 @@ export async function fetchGuidelines(url, { timeout = 15000 } = {}) {
   }
   throw new Error(`The page could not be read from here (${errors.slice(0, 2).join('; ')}). Paste the text of the guidelines page instead and the app will read it the same way.`);
 }
+
+// ---------------------------------------------------------------- the research and the copy
+
+/**
+ * The submission copy for one journal, built from the canonical research
+ * document and never written back to it.
+ *
+ * The research document is the one the author works in: its text, its tracked
+ * changes, its numbering. A journal asks for a shape: its abstract headings,
+ * its statements, its title page, its reference style. Those are properties
+ * of the submission, not of the research, so they are made here as a separate
+ * document, with the list of what the copy changed. The canonical text that
+ * comes in is returned untouched, and a caller can compare the two.
+ */
+export function submissionCopy(canonicalText, profile, { articleType = 'research', thesis = false, generatedOn = null } = {}) {
+  const canonical = String(canonicalText || '');
+  const prepared = prepareForJournal(canonical, profile, { articleType, thesis });
+  const sections = splitSections(canonical);
+  const body = ['introduction', 'methods', 'results', 'discussion', 'conclusion']
+    .map((k) => sections[k]).filter(Boolean).join('\n\n');
+  const statements = prepared.statements.map((s) => `${s.label}\n${s.present ? '[already in your paper: keep your own wording]' : s.draft}`).join('\n\n');
+  const copy = [
+    'TITLE PAGE',
+    prepared.titlePage,
+    '',
+    'ABSTRACT',
+    prepared.abstract.shaped,
+    '',
+    prepared.keywords,
+    '',
+    body,
+    '',
+    'DECLARATIONS',
+    statements,
+    '',
+    'REFERENCES',
+    sections.references || '[your reference list]',
+  ].join('\n');
+
+  return {
+    journal: { id: profile.id, name: profile.name, checkedOn: profile.checkedOn, guidelinesUrl: profile.guidelinesUrl },
+    articleType: prepared.articleType,
+    copy,
+    changes: prepared.changes,
+    limits: prepared.limits,
+    prepared,
+    canonical,
+    generatedOn: generatedOn || new Date().toISOString(),
+    note: 'This is a copy made for one journal. Your research document is unchanged: open it and you will find it as you left it.',
+  };
+}
+
+/** One line for the screen: how many things the copy changed, and that the research did not change. */
+export function copySummaryLine(result) {
+  const n = result?.changes?.length || 0;
+  return n
+    ? `This copy changes ${n} thing${n === 1 ? '' : 's'} to fit ${result.journal?.name || 'the journal'}; your research document is untouched.`
+    : `Nothing needed changing to fit ${result?.journal?.name || 'the journal'}; the copy follows your paper as it is.`;
+}
+
+// ---------------------------------------------------------------- collecting journals
+
+/**
+ * Build profiles for a list of journals by reading each one's guidelines page.
+ * Each item is { name, url }; each result is { name, url, profile } or
+ * { name, url, error }, so one page that will not open never stops the rest.
+ * Nothing is saved here: the caller shows what was read and the author keeps
+ * the profiles that look right.
+ */
+export async function collectProfiles(items = [], { onProgress = () => {}, fetchPage = fetchGuidelines } = {}) {
+  const out = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    onProgress(i + 1, items.length, item);
+    try {
+      const { text, via } = await fetchPage(item.url);
+      const profile = profileFromGuidelines(text, { url: item.url, name: item.name });
+      out.push({ name: item.name, url: item.url, profile, readVia: via });
+    } catch (e) {
+      out.push({ name: item.name, url: item.url, error: e?.message || String(e) });
+    }
+  }
+  return out;
+}
+
+/** The list of journals the collector starts from: the ones people ask for most. */
+export const COLLECT_STARTERS = [
+  { name: 'BMJ Paediatrics Open', url: 'https://bmjpaedsopen.bmj.com/pages/authors/' },
+  { name: 'South African Journal of Child Health', url: 'https://www.sajch.org.za/index.php/sajch/about/submissions' },
+  { name: 'Journal of Global Health', url: 'https://jogh.org/instructions-for-authors/' },
+  { name: 'International Health', url: 'https://academic.oup.com/inthealth/pages/General_Instructions' },
+  { name: 'Global Health Action', url: 'https://www.tandfonline.com/action/authorSubmission?journalCode=zgha20&page=instructions' },
+];
