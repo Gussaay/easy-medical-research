@@ -41,13 +41,28 @@ const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
 const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
 
+// v2: what one search costs. Query Explain (analyze) runs the same query and
+// returns its billed reads, so the run measures the retrieval cost instead of
+// estimating it: index reads for the vector step, plus the documents read for
+// the passages the keyword list and the guideline lane add.
+let lastReads = 0;
+let lastVectorReturned = 0;
+let extraReads = 0;
+
 async function vectorSearch(vector, k) {
-  const r = await call('POST', '/documents:runQuery', { structuredQuery: {
-    from: [{ collectionId: 'passages' }],
-    findNearest: { vectorField: { fieldPath: 'embedding' }, queryVector: fsValue({ vector }), distanceMeasure: 'DOT_PRODUCT', limit: k, distanceResultField: 'similarity' },
-  } });
+  const r = await call('POST', '/documents:runQuery', {
+    structuredQuery: {
+      from: [{ collectionId: 'passages' }],
+      findNearest: { vectorField: { fieldPath: 'embedding' }, queryVector: fsValue({ vector }), distanceMeasure: 'DOT_PRODUCT', limit: k, distanceResultField: 'similarity' },
+    },
+    explainOptions: { analyze: true },
+  });
   if (!r.ok) throw new Error(`vector search ${r.status}`);
-  return (Array.isArray(r.j) ? r.j : []).filter((x) => x.document).map((x) => {
+  const stats = (Array.isArray(r.j) ? r.j : []).find((x) => x.explainMetrics)?.explainMetrics?.executionStats;
+  lastReads = Number(stats?.readOperations || 0);
+  const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
+  lastVectorReturned = docs.length;
+  return docs.map((x) => {
     const f = Object.fromEntries(Object.entries(x.document.fields).map(([k2, v]) => [k2, fromFs(v)]));
     return { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false, similarity: f.similarity };
   });
@@ -63,6 +78,7 @@ async function getPassages(ids, vector) {
     if (!row.found) continue;
     const f = Object.fromEntries(Object.entries(row.found.fields).map(([k, v]) => [k, fromFs(v)]));
     const laterSim = closeness(vector, f.embedding);
+    extraReads += 1;
     m.set(f.pid, { id: f.pid, paperId: f.paperId, section: f.section, sectionType: f.sectionType, text: f.text, translate: f.translate !== false, laterSim });
   }
   return m;
@@ -95,7 +111,13 @@ for (const [code, s] of Object.entries(manifest.sets)) {
       const v = await patient(() => embedQuery(KEY, q.question));
       const found = await retrieve(q.question, { index, papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
       const open = found.passages.filter((p) => !papers[p.paperId]?.register);
-      rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: open });
+      // what this question cost: billed index reads, documents read, passages returned and shown
+      const shownAtStart = fitFilter(q.question, asProposed(open), papers, FLOOR_START).shown.length;
+      rows.push({
+        set: code, lang: q.lang, id: q.id, question: q.question, passages: open,
+        cost: { reads: lastReads, extraReads, vectorReturned: lastVectorReturned, returned: open.length, shownAtStart },
+      });
+      extraReads = 0;
     } catch (e) {
       failed += 1;
       rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: null });
@@ -130,7 +152,37 @@ for (const code of Object.keys(manifest.sets)) {
 }
 console.log(`Questions that show at least one passage, by floor. In-scope sets should stay high; out-of-scope sets should fall. Questions that could not run: ${failed}.`);
 console.log(table.join('\n'));
-writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, failed, asked, stoppedBy: stoppedBy || null, summary }, null, 1));
+
+// What a search costs, measured: Query Explain's billed reads, the documents read
+// for the added passages, and the passages the search returns and shows.
+const withCost = rows.filter((r) => r.cost);
+const avg = (list, f) => (list.length ? +(list.reduce((n, r) => n + f(r), 0) / list.length).toFixed(2) : null);
+const max = (list, f) => (list.length ? Math.max(...list.map(f)) : null);
+const cost = {
+  questions: withCost.length,
+  indexReads: { average: avg(withCost, (r) => r.cost.reads), max: max(withCost, (r) => r.cost.reads), total: withCost.reduce((n, r) => n + r.cost.reads, 0) },
+  documentsRead: { average: avg(withCost, (r) => r.cost.extraReads), max: max(withCost, (r) => r.cost.extraReads) },
+  billedReadsPerQuery: { average: avg(withCost, (r) => r.cost.reads + r.cost.extraReads), max: max(withCost, (r) => r.cost.reads + r.cost.extraReads) },
+  passagesReturned: { average: avg(withCost, (r) => r.cost.returned), max: max(withCost, (r) => r.cost.returned) },
+  passagesShownAtStartFloor: { average: avg(withCost, (r) => r.cost.shownAtStart), max: max(withCost, (r) => r.cost.shownAtStart) },
+  vectorReturned: { average: avg(withCost, (r) => r.cost.vectorReturned), max: max(withCost, (r) => r.cost.vectorReturned) },
+  bySet: {},
+};
+for (const code of Object.keys(manifest.sets)) {
+  const list = withCost.filter((r) => r.set === code);
+  if (!list.length) continue;
+  cost.bySet[code] = {
+    questions: list.length,
+    indexReads: avg(list, (r) => r.cost.reads),
+    documentsRead: avg(list, (r) => r.cost.extraReads),
+    billedReadsPerQuery: avg(list, (r) => r.cost.reads + r.cost.extraReads),
+    passagesReturned: avg(list, (r) => r.cost.returned),
+    passagesShownAtStartFloor: avg(list, (r) => r.cost.shownAtStart),
+  };
+}
+console.log(`Cost per search, measured on ${cost.questions} questions: ${cost.billedReadsPerQuery.average} billed reads (${cost.indexReads.average} index + ${cost.documentsRead.average} documents), ${cost.passagesReturned.average} passages returned, ${cost.passagesShownAtStartFloor.average} shown at floor ${FLOOR_START}; worst ${cost.billedReadsPerQuery.max} reads.`);
+console.log(JSON.stringify(cost, null, 1));
+writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, failed, asked, stoppedBy: stoppedBy || null, cost, summary }, null, 1));
 
 // For a person to check: what each question shows at the starting floor.
 const md = ['# What the library search shows at the starting floor', '', `Floor ${FLOOR_START}, with the condition and age-group checks, every passage scored for closeness (proposed). For each question: is each passage about the same condition and the same age group? Mark fits / does not fit.`, ''];
