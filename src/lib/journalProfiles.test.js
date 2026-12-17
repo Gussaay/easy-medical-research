@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SEEDED_PROFILES, allProfiles, articleTypeOf, fitProfile, paperFacts, prepareForJournal,
-  profileFromGuidelines, rankProfiles, scopeFit, shapeAbstract, valueOf,
+  SEEDED_PROFILES, allProfiles, articleTypeOf, collectProfiles, copySummaryLine, fitProfile, paperFacts,
+  prepareForJournal, profileFromGuidelines, rankProfiles, scopeFit, shapeAbstract, submissionCopy, valueOf,
 } from './journalProfiles.js';
 
 const PAPER = [
@@ -35,18 +35,19 @@ const PAPER = [
   '1. Smith J. Growth in orphanages. Arch Dis Child. 2019;104(3):210-5. doi:10.1136/adc.2018.1',
 ].join('\n');
 
-test('five journals are seeded, each with a source page and a date', () => {
-  assert.equal(SEEDED_PROFILES.length, 5);
+test('the seeded journals each carry a source page and a date', () => {
+  assert.ok(SEEDED_PROFILES.length >= 13, 'the seeded set is meant to grow');
   for (const p of SEEDED_PROFILES) {
     assert.match(p.guidelinesUrl, /^https:\/\//);
     assert.equal(p.checkedOn, '2026-12-17');
     assert.ok(p.scope && p.scope.src, `${p.id} states its scope with a source`);
     assert.ok(p.articleTypes.some((t) => t.id === 'research'), `${p.id} has a research article type`);
-    assert.ok(p.statements.length, `${p.id} lists its statements`);
-    assert.ok(p.referenceStyle && p.referenceStyle.src, `${p.id} states a reference style`);
+    assert.ok(Array.isArray(p.statements), `${p.id} says which statements it requires (an empty list when none were read)`);
+    assert.ok(!p.referenceStyle || p.referenceStyle.src, `${p.id} states a reference style only with its source`);
     assert.ok(p.indexing.length && p.indexing.every((i) => i.src), `${p.id} lists indexing with sources`);
     assert.ok(p.checklist.length, `${p.id} has a submission checklist`);
   }
+  assert.ok(SEEDED_PROFILES.filter((p) => p.referenceStyle).length >= 10, 'most state a reference style');
 });
 
 test('the limits read from each journal are the ones on its page', () => {
@@ -73,6 +74,16 @@ test('the limits read from each journal are the ones on its page', () => {
   const bmc = SEEDED_PROFILES.find((p) => p.id === 'bmcped');
   assert.equal(valueOf(articleTypeOf(bmc).abstractWords), 350);
   assert.match(bmc.review.v, /transparent/i);
+});
+
+test('the Sudanese Journal of Paediatrics is seeded with its own rules', () => {
+  const sjp = SEEDED_PROFILES.find((p) => p.id === 'sjp');
+  assert.ok(sjp, 'SJP is in the seeded set');
+  assert.equal(valueOf(articleTypeOf(sjp).abstractWords), 250);
+  assert.equal(valueOf(articleTypeOf(sjp).keywords).min, 3);
+  assert.equal(sjp.referenceStyle.id, 'vancouver');
+  assert.ok(sjp.statements.some((s) => s.key === 'ethics'));
+  assert.ok(sjp.indexing.some((i) => /PubMed/.test(i.name)));
 });
 
 test('a journal field the page did not state is marked unconfirmed, not invented', () => {
@@ -107,8 +118,9 @@ test('scope fit is a number with a reason, never a bare score', () => {
 test('a budget reorders the journals and the reason says why', () => {
   const facts = paperFacts(PAPER);
   const free = rankProfiles(SEEDED_PROFILES, facts, { budget: 0, freeOnly: true });
-  assert.equal(free.length, 1);
-  assert.equal(free[0].profile.id, 'ahs');
+  assert.ok(free.length >= 1);
+  assert.ok(free.every((x) => x.apc === 0), 'only the free journals are shown');
+  assert.ok(free.some((x) => x.profile.id === 'ahs'));
   const anyBudget = rankProfiles(SEEDED_PROFILES, facts, { budget: 500 });
   const gph = anyBudget.find((x) => x.profile.id === 'gph');
   const ahs = anyBudget.find((x) => x.profile.id === 'ahs');
@@ -189,9 +201,38 @@ All authors must declare any conflict of interest, and a data availability state
   assert.deepEqual(bare.indexing, []);
 });
 
+test('the submission copy is made for the journal and the research document is left alone', () => {
+  const sjp = SEEDED_PROFILES.find((p) => p.id === 'sjp');
+  const before = PAPER;
+  const out = submissionCopy(PAPER, sjp);
+  assert.equal(PAPER, before, 'the canonical text is untouched');
+  assert.equal(out.canonical, before);
+  assert.match(out.copy, /TITLE PAGE/);
+  assert.match(out.copy, /ABSTRACT/);
+  assert.match(out.copy, /Background: /);
+  assert.match(out.copy, /DECLARATIONS/);
+  assert.ok(out.changes.length > 0);
+  assert.match(copySummaryLine(out), /research document is untouched/);
+});
+
+test('the collector reads a list of journals and reports the ones that will not open', async () => {
+  const fetchPage = async (url) => {
+    if (/bad/.test(url)) throw new Error('the page would not open');
+    return { text: 'The abstract should not exceed 300 words. References must follow the Vancouver style. The journal is indexed in PubMed.', via: 'the page' };
+  };
+  const out = await collectProfiles([
+    { name: 'Good', url: 'https://good.example/ifa' },
+    { name: 'Bad', url: 'https://bad.example/ifa' },
+  ], { fetchPage });
+  assert.equal(out.length, 2);
+  assert.equal(valueOf(articleTypeOf(out[0].profile).abstractWords), 300);
+  assert.equal(out[0].profile.guidelinesUrl, 'https://good.example/ifa');
+  assert.match(out[1].error, /would not open/);
+});
+
 test('the author own journals come after the seeded ones, without duplicates', () => {
   const own = [{ ...SEEDED_PROFILES[0] }, profileFromGuidelines('x', { name: 'Mine' })];
   const list = allProfiles(own);
-  assert.equal(list.length, 6);
+  assert.equal(list.length, SEEDED_PROFILES.length + 1);
   assert.equal(list[0].id, 'pamj');
 });
