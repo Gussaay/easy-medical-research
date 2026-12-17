@@ -15,6 +15,9 @@ import { changeCount, docText } from '../lib/tracked.js';
 import { originalityKey } from '../lib/originalityrunner.js';
 import { similarityLine, thinCoverage } from '../components/Originality.jsx';
 import { useScopusIndex } from '../components/ScopusWarning.jsx';
+import PrismaChecklist from '../components/PrismaChecklist.jsx';
+import JournalAudit from '../components/JournalAudit.jsx';
+import { detectDesign } from '../lib/manuscript.js';
 
 const STATE = {
   good: [CircleCheck, 'text-green-700', 'bg-green-50'],
@@ -63,6 +66,7 @@ export default function SubmitCheck() {
   const [refs, setRefs] = useState('');
   const [note, setNote] = useState('');
   const index = useScopusIndex();
+  const [showPrisma, setShowPrisma] = useState(false);
 
   const fromProject = useMemo(() => (source === 'project' && project
     ? projectSubmitInput(project, { text: getManuscriptText(project.id), original: doc ? docText(doc, { accepted: true }) : null, library, originality, trust, datasets })
@@ -172,6 +176,10 @@ export default function SubmitCheck() {
           </section>
         );
       })}
+
+      <JournalAudit text={useBody} references={useRefs} />
+      {(showPrisma || detectDesign(useBody)?.id === 'sr') ? <PrismaChecklist text={useBody} title={title} scope={source === 'project' ? `project:${project?.id}` : source} />
+        : useBody.trim() && <section className="card"><button className="btn-soft" onClick={() => setShowPrisma(true)}>{L('This is a systematic review: show the PRISMA 2020 checklist', 'هذه مراجعة منهجية: اعرض قائمة PRISMA 2020')}</button></section>}
 
       <section className="card flex flex-wrap gap-2">
         <CopyButton text={text} label={L('Copy the report', 'انسخ التقرير')} />

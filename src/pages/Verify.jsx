@@ -15,6 +15,8 @@ import { useStore } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import UsageMeter from '../components/UsageMeter.jsx';
+import { authorCompare, authorLine, auditJson } from '../lib/refAudit.js';
+import { saveToDevice } from '../lib/saveFile.js';
 
 // Trust layer F1 + F2 + F5: reference verifier (five states),
 // citation-to-list audit, append-only check runs with diff.
@@ -34,6 +36,7 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
   const [citedDoi, setCitedDoi] = useState('');
   const [citedRows, setCitedRows] = useState(null);
   const [auditNow, setAuditNow] = useState(null);
+  const [saveNote, setSaveNote] = useState('');
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const paper = usePaper();
@@ -171,6 +174,9 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
                   {field.result === 'differ' && ' — decide which is right; nothing is auto-applied.'}
                 </p>
               ))}
+              {authorLine(authorCompare(result.raw, result.record?.authors)) && (
+                <p className="text-[13px] font-semibold text-amber-800">◐ {authorLine(authorCompare(result.raw, result.record?.authors))} Check against the paper itself.</p>
+              )}
               <p className="muted text-[12px]">
                 Index: {result.index} · checked {new Date(result.checkedAt).toLocaleString()}
                 {result.record?.title ? ` · Record: ${result.record.title}` : ''}
@@ -189,6 +195,11 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
               ? `${r.number}. ${r.record.title}. ${r.record.journal || ''} ${r.record.year || ''}.${r.record.doi ? ` doi:${r.record.doi}` : ''}`
               : `${r.number}. [UNVERIFIED] ${r.raw}`
           )).join('\n')} />
+          <button className="btn-soft" onClick={async () => {
+            try { setSaveNote(await saveToDevice(new Blob([auditJson(results.results, { counts: results.counts })], { type: 'application/json' }), 'reference-audit.json')); } catch (e) { setSaveNote(e.message); }
+          }}>{L('Save the audit (JSON)', 'احفظ سجل التدقيق (JSON)')}</button>
+          {saveNote && <p className="text-sm font-semibold text-brand-900">{saveNote}</p>}
+          <p className="muted text-[12px]">{L('The audit file records every check and leaves your list as you typed it. Unverified does not mean made up.', 'يسجل ملف التدقيق كل فحص ويترك قائمتك كما كتبتها. غير المتحقق منه لا يعني أنه مختلق.')}</p>
         </section>
       )}
 
