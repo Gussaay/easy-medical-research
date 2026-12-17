@@ -1,5 +1,5 @@
 {
-  "note": "Run 42 (owner approved 17 Dec 2026): the search floor measured on the run 34 library, Arabic and English, in and out of scope, with the measured cost of each search (billed reads, documents read, passages returned). Floor step only: no harvest, no embed, no load, no answers. Counts only; free key; nothing on the server changes.",
+  "note": "Run 42 (owner approved 17 Dec 2026): the search floor measured on the run 34 library, Arabic and English, in and out of scope, with the measured cost of each search (billed reads, documents read, passages returned). Floor step only: no harvest, no embed, no load, no answers. Counts only; free key; nothing on the server changes. Re-run after the budget was read from the run file (the load job does not depend on plan).",
   "run": 42,
   "steps": [
     "floor"
