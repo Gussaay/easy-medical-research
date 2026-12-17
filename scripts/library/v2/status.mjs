@@ -18,12 +18,16 @@ const EXCLUDE = new Set(['WITHDRAWN', 'REMOVED']);
 const PUBLISHED = 'PUBLISHED_VERSION_AVAILABLE';
 const NEW_VERSION = 'NEW_VERSION_AVAILABLE';
 
-/** The body Europe PMC expects for one batch of records. */
-export function statusQuery(ids) {
-  return ids.map((id) => (String(id).toUpperCase().startsWith('PMC')
-    ? { src: 'PMCID', extId: String(id).replace(/^PMC/i, '') }
-    : { src: 'DOI', extId: String(id) }));
+/**
+ * The body Europe PMC expects for one record. DOI first: on this corpus a
+ * PMCID-only lookup returns nothing while the DOI finds the record and its
+ * PMCID, so the identifier that works is the one we send.
+ */
+export function statusQuery(records) {
+  return records.map((r) => (r.doi ? { src: 'DOI', extId: String(r.doi) } : r.pmid ? { src: 'MED', extId: String(r.pmid) } : { src: 'PMCID', extId: String(r.pmcid || r.id).replace(/^PMC/i, '') }));
 }
+
+const keyOf = (x) => String(x || '').trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '');
 
 /** Walk whatever Europe PMC returns and pull out { extId, updateType, publishedId }. */
 export function readStatusResponse(json, fallbackIds = []) {
@@ -37,7 +41,7 @@ export function readStatusResponse(json, fallbackIds = []) {
       const extId = String(node.extId || node.id || node.pmcid || node.doi || fallbackIds[i] || '');
       const publishedId = node.publishedId || node.publishedExtId || node.published || node.rel?.find?.((r) => /PUBLISHED/i.test(String(r))) || null;
       const key = `${extId}|${type}`;
-      if (!seen.has(key)) { seen.add(key); rows.push({ extId: normId(extId), updateType: type, publishedId: publishedId ? normId(publishedId) : null }); }
+      if (!seen.has(key)) { seen.add(key); rows.push({ extId: keyOf(extId), updateType: type, publishedId: publishedId ? keyOf(publishedId) : null }); }
       return;
     }
     for (const v of Object.values(node)) walk(v, i);
@@ -46,29 +50,45 @@ export function readStatusResponse(json, fallbackIds = []) {
   return rows;
 }
 
-const normId = (x) => {
-  const s = String(x || '').trim();
-  return /^\d+$/.test(s) ? `PMC${s}` : s.toUpperCase().replace(/^PMC:?/, 'PMC');
-};
+const SEARCH = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search';
 
 /**
- * Ask Europe PMC for the status of these records, in batches. Returns a Map
- * id -> { updateType, publishedId }. Throws on a failed batch: an unchecked
- * corpus is not a merged corpus (the caller decides whether to fail closed).
+ * One Europe PMC record per paper, in batches, read for the fields that carry
+ * status: source (MED/PMC/PPR), publicationStatus, pubTypeList and
+ * commentCorrectionList. The documented status-update endpoint answered 404
+ * from here on 17 Dec 2026, so the record itself is the source; it is the same
+ * source the build skill names for retractions.
+ *
+ * Returns a Map keyed by the caller's paper id ->
+ * { updateType, publishedId, retracted, noticeId, preprint, peerReview, checkedAt, source }.
  */
-export async function fetchStatuses(ids, { fetchImpl = fetch, batch = 50, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export async function fetchStatusRecords(records, { fetchImpl = fetch, batch = 40, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), at = new Date().toISOString() } = {}) {
   const out = new Map();
-  for (let i = 0; i < ids.length; i += batch) {
-    const part = ids.slice(i, i + batch);
-    const r = await fetchImpl(STATUS_API, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'EasyResearchAssistant-library-build/2.0' },
-      body: JSON.stringify(statusQuery(part)),
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!r.ok) throw new Error(`status-update ${r.status} at batch ${i / batch + 1}`);
-    const json = await r.json().catch(() => null);
-    for (const row of readStatusResponse(json, part)) out.set(row.extId, { updateType: row.updateType, publishedId: row.publishedId });
+  const list = records.map((r) => (typeof r === 'string' ? { id: r } : r));
+  for (let i = 0; i < list.length; i += batch) {
+    const part = list.slice(i, i + batch);
+    const query = part.map((r) => (r.doi ? `DOI:"${r.doi}"` : r.pmid ? `EXT_ID:${r.pmid}` : r.title ? `TITLE:"${String(r.title).replace(/["\\]/g, ' ').slice(0, 120)}"` : `PMCID:${String(r.pmcid || r.id).replace(/^PMC/i, '')}`)).join(' OR ');
+    const url = `${SEARCH}?query=${encodeURIComponent(`(${query})`)}&resultType=core&format=json&pageSize=100`;
+    const r = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'EasyResearchAssistant-library-build/2.0' }, signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error(`status ${r.status} at batch ${i / batch + 1}`);
+    const j = await r.json().catch(() => null);
+    for (const rec of j?.resultList?.result || []) {
+      const owner = part.find((x) => (x.doi && keyOf(x.doi) === keyOf(rec.doi)) || (x.pmid && String(x.pmid) === String(rec.pmid)) || (x.pmcid && String(x.pmcid).toUpperCase() === String(rec.pmcid || '').toUpperCase()) || (x.title && keyOf(x.title) === keyOf(rec.title)));
+      if (!owner) continue;
+      const pubTypes = [rec.pubTypeList?.pubType || []].flat();
+      const ret = retractionOf({ commentCorrectionList: rec.commentCorrectionList, pubTypes });
+      const source = String(rec.source || '').toUpperCase();
+      const preprint = source === 'PPR' || pubTypes.some((t) => /preprint/i.test(t));
+      const withdrawn = /withdraw/i.test(String(rec.publicationStatus || '')) || pubTypes.some((t) => /withdrawn/i.test(t));
+      const updateType = withdrawn ? 'WITHDRAWN' : ret.retracted ? 'RETRACTED' : preprint ? 'PREPRINT' : 'NO_UPDATE';
+      out.set(owner.id, {
+        updateType, publishedId: null,
+        retracted: ret.retracted, noticeId: ret.noticeId, noticeType: ret.noticeType,
+        expressionOfConcern: /expression of concern/i.test([...pubTypes, ...(([].concat(rec.commentCorrectionList?.commentCorrection || [])).map((c) => c?.type || ''))].join(' ')),
+        preprint, source: source || 'unknown', peerReview: preprint ? 'preprint' : (source ? 'published' : 'unknown'),
+        checkedAt: at, sourceOfVerdict: 'europepmc-record',
+      });
+    }
     await sleep(150);
   }
   return out;
@@ -148,26 +168,18 @@ export function applyStatuses(papers, statuses = new Map(), { retractions = new 
   return { papers: kept, excluded, flagged, preprintDuplicates, unchecked };
 }
 
-/**
- * The retraction re-check of the whole merged set: Europe PMC's own records,
- * read for commentCorrectionList ("Retraction in", "Expression of concern in",
- * "Retracted and republished in", "Erratum in") and for the retracted
- * publication type. Returns a Map id -> { retracted, noticeId, noticeType }.
- */
-export async function fetchRetractions(ids, { fetchImpl = fetch, batch = 40, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+/** Kept for merge.mjs: the status map in the shape applyStatuses expects. */
+export async function fetchStatuses(records, opts = {}) {
+  const recs = await fetchStatusRecords(records, opts);
   const out = new Map();
-  for (let i = 0; i < ids.length; i += batch) {
-    const part = ids.slice(i, i + batch);
-    const query = part.map((id) => `PMCID:${String(id).replace(/^PMC/i, '')}`).join(' OR ');
-    const url = `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(`(${query})`)}&resultType=core&format=json&pageSize=100`;
-    const r = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'EasyResearchAssistant-library-build/2.0' }, signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error(`retraction re-check ${r.status} at batch ${i / batch + 1}`);
-    const j = await r.json().catch(() => null);
-    for (const rec of j?.resultList?.result || []) {
-      const id = normId(rec.pmcid);
-      if (id) out.set(id, retractionOf({ commentCorrectionList: rec.commentCorrectionList, pubTypes: [rec.pubTypeList?.pubType || []].flat() }));
-    }
-    await sleep(150);
-  }
+  for (const [id, r] of recs) out.set(id, { updateType: r.updateType, publishedId: r.publishedId });
+  return out;
+}
+
+/** Kept for merge.mjs: the retraction verdicts in the shape applyStatuses expects. */
+export async function fetchRetractions(records, opts = {}) {
+  const recs = await fetchStatusRecords(records, opts);
+  const out = new Map();
+  for (const [id, r] of recs) out.set(id, { retracted: r.retracted, noticeId: r.noticeId, noticeType: r.noticeType, checkedAt: r.checkedAt, source: r.sourceOfVerdict });
   return out;
 }

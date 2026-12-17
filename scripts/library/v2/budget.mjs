@@ -22,6 +22,8 @@ export const PHASES = {
   floor: ['maxQuestions'],
   classify: ['maxPapers'],
   authors: ['maxPapers'],
+  status: ['maxPapers'],
+  index: ['maxMinutes'],
   register: ['maxCalls'],
   add: ['maxPapers'],
   thesis: ['maxJudgeCalls'],

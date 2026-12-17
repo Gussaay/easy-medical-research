@@ -54,12 +54,15 @@ let extraReads = 0;
 // one topic when the question names one. Same explain, so the reads it reports
 // are the reads the prefiltered search would bill, not an estimate.
 const PREFILTER = String(process.env.PREFILTER || '') === '1';
+// a corpus built before the backfill has no servable field: filtering on it would
+// match nothing, so the prefilter is the topic alone until the field exists
+const HAS_SERVABLE = Object.values(papers).some((p) => 'servable' in p);
 let lastFilter = null;
 
 async function vectorSearch(vector, k, question = '') {
   const pre = PREFILTER ? prefilter(question) : null;
   const filters = [];
-  if (pre?.servable) filters.push({ fieldFilter: { field: { fieldPath: 'servable' }, op: 'EQUAL', value: { booleanValue: true } } });
+  if (pre?.servable && HAS_SERVABLE) filters.push({ fieldFilter: { field: { fieldPath: 'servable' }, op: 'EQUAL', value: { booleanValue: true } } });
   if (pre?.topic) filters.push({ fieldFilter: { field: { fieldPath: 'topic' }, op: 'EQUAL', value: { stringValue: pre.topic } } });
   lastFilter = pre ? { topic: pre.topic, servable: true } : null;
   const r = await call('POST', '/documents:runQuery', {
