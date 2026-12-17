@@ -21,6 +21,7 @@ const Proposal = lazy(() => import('./pages/Proposal.jsx'));
 const Data = lazy(() => import('./pages/Data.jsx'));
 const Analysis = lazy(() => import('./pages/Analysis.jsx'));
 const Publishing = lazy(() => import('./pages/Publishing.jsx'));
+const JournalFit = lazy(() => import('./pages/JournalFit.jsx'));
 const Meta = lazy(() => import('./pages/Meta.jsx'));
 const CaseReport = lazy(() => import('./pages/CaseReport.jsx'));
 const PdfChat = lazy(() => import('./pages/PdfChat.jsx'));
@@ -206,6 +207,7 @@ export default function App() {
         <Route path="/data" element={<Data />} />
         <Route path="/analysis" element={<Analysis />} />
         <Route path="/publishing" element={<Publishing />} />
+        <Route path="/journal-fit" element={<JournalFit />} />
         <Route path="/meta" element={<Meta />} />
         {/* The home page's voice button opens this. A redirect here drew a blank page (live check, 2026-12-16), so it opens the page itself. */}
         <Route path="/clinical" element={<Ask start="clinical" />} />

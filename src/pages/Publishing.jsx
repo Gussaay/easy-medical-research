@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   BadgeCheck, BookOpenCheck, GitCompareArrows, Loader2, PenLine, Plus,
   Search, Send, Trash2,
@@ -6,6 +7,7 @@ import {
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { LocalJournals } from '../components/LocalJournals.jsx';
+import AutoFixPanel from '../components/AutoFixPanel.jsx';
 import { cautionFlags, hasCitationData, searchJournals, sortJournals } from '../lib/publishing.js';
 import { extractDois, readinessScan, uncitedClaims } from '../lib/readiness.js';
 import { consistencyCheck } from '../lib/consistency.js';
@@ -233,6 +235,17 @@ export default function Publishing() {
       {tab === 'journals' && (
         <>
           <ScopusCheck index={scopus} />
+          <section className="card space-y-2">
+            <h3 className="font-extrabold">Journals with their own rules on file</h3>
+            <p className="muted text-[13px] leading-5">
+              Five journals read from their own author guidelines: limits, required statements, reference style, price and
+              indexing, each with the page it came from. Ranked for this paper, with the journal-specific version ready to
+              copy, and a way to add a journal the app did not suggest.
+            </p>
+            <Link to="/journal-fit" className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
+              <BookOpenCheck size={16} aria-hidden="true" /> Open Where to publish
+            </Link>
+          </section>
           <section className="card space-y-3">
             <p className="muted text-sm leading-relaxed">
               Keywords from your title/abstract → open-access journals from DOAJ (vetted, so
@@ -425,6 +438,13 @@ export default function Publishing() {
               </button>
             </div>
           </section>
+
+          <AutoFixPanel
+            text={manuscript}
+            onUseText={(t) => { setManuscript(t); setScan(null); }}
+            L={(en) => en}
+            title="Fix what the readiness scan found"
+          />
 
           {scan && (
             <section className="card space-y-2">
