@@ -7,7 +7,8 @@ import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
 import PageError from './components/PageError.jsx';
 import AiNotice from './components/AiNotice.jsx';
-import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
 import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
@@ -100,6 +101,14 @@ const ITEMS = [
   { to: '/studio', icon: PenLine, label: 'Write', ar: 'كتابة' },
   { to: '/tools', icon: LayoutGrid, label: 'Tools', ar: 'الأدوات' },
 ];
+
+// Publishing answers to several addresses: the old ones are replaced by the
+// canonical one instead of falling through to another page.
+function PublishingRedirect() {
+  const { pathname, search } = useLocation();
+  const { redirect } = publishingRoute(pathname, search);
+  return <Navigate to={redirect || '/publishing?tab=journals'} replace />;
+}
 
 // Old guide links (/path/develop) now start a project on that pathway.
 function PathRedirect() {
@@ -206,7 +215,9 @@ export default function App() {
         <Route path="/proposal" element={<Proposal />} />
         <Route path="/data" element={<Data />} />
         <Route path="/analysis" element={<Analysis />} />
-        <Route path="/publishing" element={<Publishing />} />
+        {PUBLISHING_ROUTE_PATHS.map((path) => (
+          <Route key={path} path={path} element={path.startsWith('/module') ? <PublishingRedirect /> : <Publishing />} />
+        ))}
         <Route path="/journal-fit" element={<JournalFit />} />
         <Route path="/meta" element={<Meta />} />
         {/* The home page's voice button opens this. A redirect here drew a blank page (live check, 2026-12-16), so it opens the page itself. */}

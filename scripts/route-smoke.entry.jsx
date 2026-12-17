@@ -12,6 +12,7 @@ import Trust from '../src/pages/Trust.jsx';
 import Council from '../src/pages/Council.jsx';
 import Thesis from '../src/pages/Thesis.jsx';
 import Portfolio from '../src/pages/Portfolio.jsx';
+import Publishing from '../src/pages/Publishing.jsx';
 
 const pages = { '/': Home, '/projects': Projects, '/supervisor': Supervisor, '/submit-check': SubmitCheck, '/library': Library, '/trust': Trust, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio };
 
@@ -26,4 +27,23 @@ export function renderAll(projectId) {
     } catch (e) { out.push([url, String(e && e.message || e)]); }
   }
   return out;
+}
+
+// Publishing reads its tab from the address, so the same page must come up for
+// a query tab and a path tab. Returns the HTML and which tab is showing.
+export function renderPublishing(url) {
+  try {
+    const html = renderToString(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/publishing" element={<Publishing />} />
+          <Route path="/publishing/:tab" element={<Publishing />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const active = html.match(/chip bg-brand-700 text-white[^>]*>([^<]+)</);
+    return { html, active: active ? active[1].trim() : null, error: null };
+  } catch (e) {
+    return { html: '', active: null, error: String((e && e.message) || e) };
+  }
 }
