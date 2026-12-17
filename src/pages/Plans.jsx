@@ -54,11 +54,16 @@ function PlanList({ L }) {
     <>
       <section className="card space-y-2">
         <h2 className="font-extrabold">{L('Your plan', 'خطتك')}: {L(ent.plan.name, ent.plan.ar)}{licence.orgName ? ` · ${licence.orgName}` : ''}</h2>
-        {/* The two states every limit hangs on, in one line (owner, 18 Dec 2026). */}
+        {/* The two states every limit hangs on, in one line, and true of the mode in force
+            (owner, 18 Dec 2026): a page cannot say "limited" and "unlimited" at once. */}
         <p className="text-sm font-semibold">
           {tier.unlimited
             ? L('Paid: unlimited. No daily allowance and no monthly free checks.', 'مدفوع: بلا حد. لا حد يومي ولا فحوص مجانية شهرية.')
-            : L('Free: limited. The daily allowance and the monthly free checks apply.', 'مجاني: محدود. يسري الحد اليومي والفحوص المجانية الشهرية.')}
+            : limits.mode === 'on'
+              ? L('Free: limited. The daily allowance and the monthly free checks below apply.', 'مجاني: محدود. يسري الحد اليومي والفحوص المجانية أدناه.')
+              : limits.mode === 'preview'
+                ? L('Free: the numbers below are what a free plan will have. Nothing is stopped during the beta.', 'مجاني: الأرقام أدناه هي ما ستكون عليه الخطة المجانية. لا شيء يتوقف خلال الفترة التجريبية.')
+                : L('Free: no limits at the moment.', 'مجاني: بلا حدود حاليًا.')}
         </p>
         {tier.unlimited && (
           <p className="muted text-[12px] leading-5">{L('The price and the way to pay are set by the app’s owner and are not built yet. Nothing on this page charges you.', 'السعر وطريقة الدفع يضعهما صاحب التطبيق ولم يُبنَيا بعد. لا شيء في هذه الصفحة يأخذ منك مالًا.')}</p>
@@ -68,8 +73,8 @@ function PlanList({ L }) {
         <p className="text-sm">{L('AI actions today', 'عمليات الذكاء الاصطناعي اليوم')}: {usedToday(usage)}</p>
         <AllMeters ids={METERS.map((m) => m.id)} />
         <p className="muted text-[13px]">
-          {L('AI runs on your own Gemini or Groq key, so AI actions have no limit. The meters show the free checks each month.',
-            'يعمل الذكاء الاصطناعي بمفتاح Gemini أو Groq الخاص بك، فلا حد لعملياته. توضح المؤشرات الفحوص المجانية كل شهر.')}
+          {L('The app’s own AI runs on a daily allowance (shown in Settings). With your own Gemini or Groq key there is no limit from the app. The meters above show the free checks each month.',
+            'ذكاء التطبيق يعمل بحد يومي (يظهر في الإعدادات). وبمفتاح Gemini أو Groq الخاص بك لا حد من التطبيق. المؤشرات أعلاه توضح الفحوص المجانية كل شهر.')}
         </p>
       </section>
       {PLANS.map((plan) => (
@@ -83,7 +88,12 @@ function PlanList({ L }) {
             </p>
           </div>
           <ul className="space-y-1 text-sm">
-            {[...plan.features, ...(plan.id === 'free' && limits.mode !== 'off' ? METERS.map((m) => [`${limits.free[m.id]} ${m.en[limits.free[m.id] === 1 ? 0 : 1]} a month`, `${limits.free[m.id]} من ${m.ar} شهريًا`]) : [])].map(([en, ar]) => <li key={en} className="flex items-center gap-2"><Check size={15} className="text-green-700" /> {L(en, ar)}</li>)}
+            {[...plan.features, ...(plan.id === 'free' && limits.mode !== 'off' ? METERS.map((m) => [`${limits.free[m.id]} ${m.en[limits.free[m.id] === 1 ? 0 : 1]} a month`, `${limits.free[m.id]} من ${m.ar} شهريًا`]) : [])]
+              .map(([en, ar]) => (plan.id === 'free' && en === '20 saved items' && limits.mode !== 'on'
+                // Same truth as the line at the top: during the beta saved items are not stopped.
+                ? [L('No limit on saved items during the beta', 'بلا حد للعناصر المحفوظة خلال الفترة التجريبية'), ar]
+                : [en, ar]))
+              .map(([en, ar]) => <li key={en} className="flex items-center gap-2"><Check size={15} className="text-green-700" /> {L(en, ar)}</li>)}
           </ul>
           {plan.id === 'personal' && (
             <button className="btn-soft w-full" disabled>{L('Payments not connected yet', 'الدفع غير مفعّل بعد')}</button>
