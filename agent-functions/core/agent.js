@@ -175,7 +175,16 @@ export function demote(list, facts, papers, allowList = []) {
 export function labelled(passages, papers, allowList = []) {
   return passages.map((p, i) => {
     const paper = papers[p.paperId] || {};
-    return { label: `P${i + 1}`, id: p.id, paperId: p.paperId, section: p.section, sectionType: p.sectionType, text: p.text, translate: p.translate !== false && paper.translate !== false, title: paper.title || '', paperTitle: paper.title || '', journal: paper.journal || '', year: paper.year, ...sourceOf(paper, allowList) };
+    // v2: the issuing body and its jurisdiction travel with the passage, so a
+    // guideline result can say who issued it and a citation can name it.
+    return {
+      label: `P${i + 1}`, id: p.id, paperId: p.paperId, section: p.section, sectionType: p.sectionType, text: p.text,
+      translate: p.translate !== false && paper.translate !== false,
+      title: paper.title || '', paperTitle: paper.title || '', journal: paper.journal || '', year: paper.year,
+      body: paper.body || paper.owner || null, jurisdiction: paper.jurisdiction || null,
+      citation: paper.citation || null, authors: paper.authors || null,
+      ...sourceOf(paper, allowList),
+    };
   });
 }
 

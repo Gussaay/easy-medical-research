@@ -100,6 +100,43 @@ In `agent-functions`:
   version, the tier, the pinned model and the cache format version, with a
   30-day freshness check.
 
+## Passage schema (frozen)
+
+`scripts/library/v2/schema.mjs` holds the derivation for every field that is not
+already stored. One pass writes all of them, once, with an update mask so the
+vector is never resent.
+
+| field | source |
+|---|---|
+| id, paperId, text, words, section, sectionType, topic, licence, translate | already stored |
+| servable | licence + licence mode |
+| topics (array) | the paper's queries through the query-to-topic map, the IMNCI title rule, else its stored topic |
+| year, sourceClass, effectiveDate, register | the paper record |
+| evidenceType | paper publication types + title (rank.mjs) |
+| peerReview | published where a PMID or a journal is stored; unknown for a programme summary |
+| lang | en (the harvest kept English only) |
+| position | the numeric suffix of the passage id |
+| approxTokens | words x 1.33, an estimate, never the model's own count |
+| hasVector | embeddings.ids.json |
+| journal, citation | the paper record, authors included once the author pass has run |
+| body, jurisdiction, guidelineYear | the register entry's owner, through the five-body jurisdiction map |
+
+Not written, because nothing checked them: `retracted`, `preprint`. They stay
+absent until a status pass against Europe PMC says otherwise.
+
+The issuing body and its jurisdiction also reach the reader: `labelled()` carries
+`body`, `jurisdiction` and `citation` on every passage, the answer prompt names
+the body in the passage header and asks the model to name it in a sentence that
+rests on a guideline, and the MCP paper result carries all three.
+
+## The backfill order
+
+1. The author pass (`authors.mjs`, Europe PMC author strings, no writes).
+2. `topic+embedding`, then the `PREFILTER=1` floor run: the measured read count.
+3. The backfill: 76,085 passage writes and 3,288 paper writes, in commits of 500.
+4. The status pass: retraction and preprint verdicts.
+5. Deploy, then the switch.
+
 ## Not in v2
 
 - No dispatch of a run from this branch: the owner schedules the first measured

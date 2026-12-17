@@ -16,6 +16,9 @@ import { licencePolicy, licenceMode, servableFor, pendingLicence, COMMERCIAL } f
 import { prefilter, topicsFor } from '../../agent-functions/core/prefilter.js';
 import { retrieve, LIMITS } from '../../agent-functions/core/agent.js';
 import { cacheKey, cacheFresh } from '../../agent-functions/core/cache.js';
+import { jurisdictionFor, citationOf, topicsOf, peerReviewOf, passageFields, paperFields, PASSAGE_FIELDS, PAPER_FIELDS } from '../../scripts/library/v2/schema.mjs';
+import { labelled } from '../../agent-functions/core/agent.js';
+import { answerPrompt } from '../../agent-functions/core/prompts.js';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'v2-'));
 
@@ -288,4 +291,88 @@ test('v2 answer cache: keyed by the question, the corpus and the model; stale en
   assert.equal(cacheFresh(null), true);
   assert.equal(cacheFresh(Date.now() - 1000), true);
   assert.equal(cacheFresh(Date.now() - 40 * 24 * 60 * 60 * 1000), false);
+});
+
+// ---- the frozen schema --------------------------------------------------------
+test('schema: jurisdiction is a five-owner map, never inferred', () => {
+  assert.equal(jurisdictionFor('WHO'), 'global');
+  assert.equal(jurisdictionFor('WHO and UNICEF'), 'global');
+  assert.equal(jurisdictionFor('British Thoracic Society'), 'United Kingdom');
+  assert.equal(jurisdictionFor('US Centers for Disease Control and Prevention (CDC)'), 'United States');
+  assert.equal(jurisdictionFor('Sudan FMOH'), null, 'an unknown body gets nothing, not a guess');
+  assert.equal(jurisdictionFor(''), null);
+});
+
+test('schema: a citation carries authors when they were fetched, and a register entry is cited by its body', () => {
+  const journal = { id: 'PMC1', title: 'Amoxicillin for pneumonia', journal: 'Archives of Disease in Childhood', year: 2021, doi: '10.1/x', pmid: '123' };
+  assert.equal(citationOf(journal, 'Smith A, Jones B'), 'Smith A, Jones B. Amoxicillin for pneumonia. Archives of Disease in Childhood. 2021. doi:10.1/x');
+  assert.equal(citationOf(journal), 'Amoxicillin for pneumonia. Archives of Disease in Childhood. 2021. doi:10.1/x');
+  const reg = { id: 'REG-1', register: true, owner: 'WHO', title: 'Guideline on pneumonia', year: 2024, url: 'https://who.int/x' };
+  assert.equal(citationOf(reg), 'WHO. Guideline on pneumonia. 2024. https://who.int/x');
+  assert.equal(citationOf({ id: 'PMC2', title: 'T', journal: 'J', year: null }), 'T. J. n.d.');
+});
+
+test('schema: topics are derived from the queries, the IMNCI title rule, else the stored topic', () => {
+  const q2t = new Map([['pneumonia children under five', 'pneumonia-ari'], ['IMCI training health workers', 'imnci']]);
+  assert.deepEqual(topicsOf({ queries: ['pneumonia children under five'] }, q2t), ['pneumonia-ari']);
+  assert.deepEqual(topicsOf({ queries: ['pneumonia children under five', 'IMCI training health workers'] }, q2t), ['imnci', 'pneumonia-ari']);
+  assert.deepEqual(topicsOf({ queries: ['named'], topic: 'nutrition-growth' }, q2t), ['nutrition-growth']);
+  assert.ok(topicsOf({ queries: ['named'], title: 'IMNCI in Sudan' }, q2t).includes('imnci'));
+  assert.deepEqual(topicsOf({ register: true, topic: 'imnci', owner: 'WHO' }, q2t), ['imnci']);
+});
+
+test('schema: peerReview comes from a PMID and a journal, and a programme summary is not an article', () => {
+  assert.equal(peerReviewOf({ pmid: '1', journal: 'J' }), 'published');
+  assert.equal(peerReviewOf({ journal: 'J' }), 'published');
+  assert.equal(peerReviewOf({}), 'unknown');
+  assert.equal(peerReviewOf({ register: true, owner: 'WHO' }), 'unknown');
+});
+
+test('schema: one passage field set, derived exactly, nothing invented', () => {
+  const paper = { id: 'PMC1', title: 'Pneumonia in children', journal: 'ADC', year: 2021, licence: 'cc-by-nc', pubTypes: ['Systematic Review'], sourceClass: 'SYSTEMATIC_REVIEW', effectiveDate: '2021-05-01', queries: ['pneumonia children under five'] };
+  const passage = { id: 'PMC1#7', paperId: 'PMC1', words: 375, licence: 'cc-by-nc', sectionType: 'results' };
+  const all = passageFields(paper, passage, { mode: 'all', hasVector: true });
+  assert.equal(all.servable, true, 'personal phase serves everything it holds');
+  assert.equal(all.position, 7);
+  assert.equal(all.lang, 'en');
+  assert.equal(all.evidenceType, 'systematic-review');
+  assert.equal(all.year, 2021);
+  assert.equal(all.approxTokens, 499);
+  assert.equal(all.journal, 'ADC');
+  assert.equal(all.body, null);
+  assert.equal(all.jurisdiction, null);
+  assert.equal(all.citation, 'Pneumonia in children. ADC. 2021');
+  // the open-licence mode flips the same field, and only that field
+  const open = passageFields(paper, passage, { mode: 'open', hasVector: true });
+  assert.equal(open.servable, false);
+  assert.equal(open.citation, all.citation);
+  // nothing that was not checked is written
+  assert.equal('retracted' in all, false);
+  assert.equal('preprint' in all, false);
+  assert.equal(all.hasVector, true);
+  assert.equal(passageFields(paper, passage, { hasVector: false }).hasVector, false);
+  // a register entry: body and jurisdiction yes, journal no
+  const regPaper = { id: 'REG-1', register: true, owner: 'WHO', title: 'Guideline', year: 2024, licence: 'programme-summary', topic: 'pneumonia-ari' };
+  const reg = passageFields(regPaper, { id: 'REG-1#1', words: 40, licence: 'programme-summary' }, { mode: 'all' });
+  assert.equal(reg.body, 'WHO');
+  assert.equal(reg.jurisdiction, 'global');
+  assert.equal(reg.guidelineYear, 2024);
+  assert.equal(reg.journal, null);
+  assert.equal(reg.servable, true);
+  assert.equal(passageFields(regPaper, { id: 'REG-1#1', licence: 'programme-summary' }, { mode: 'open' }).servable, false);
+  // the field lists are stable, for the update masks
+  assert.ok(PASSAGE_FIELDS.includes('citation') && PASSAGE_FIELDS.includes('topics') && PASSAGE_FIELDS.includes('servable'));
+  assert.ok(PAPER_FIELDS.includes('peerReview') && PAPER_FIELDS.includes('authors'));
+  assert.equal(PAPER_FIELDS.includes('retracted'), false);
+});
+
+test('schema: the body reaches the reader, in the passage object and in the answer prompt', () => {
+  const papers = { 'REG-1': { id: 'REG-1', title: 'Guideline on pneumonia', year: 2024, owner: 'WHO', body: 'WHO', jurisdiction: 'global', citation: 'WHO. Guideline on pneumonia. 2024.', sourceClass: 'GUIDELINE' } };
+  const [p] = labelled([{ id: 'REG-1#1', paperId: 'REG-1', section: 'Recommendation', sectionType: 'recommendations', text: 'Give amoxicillin.', licence: 'programme-summary' }], papers);
+  assert.equal(p.body, 'WHO');
+  assert.equal(p.jurisdiction, 'global');
+  assert.equal(p.citation, 'WHO. Guideline on pneumonia. 2024.');
+  const prompt = answerPrompt('What antibiotic?', [p], 'English');
+  assert.match(prompt, /issued by WHO \(global\)/);
+  assert.match(prompt, /name the issuing body in the sentence/);
 });
