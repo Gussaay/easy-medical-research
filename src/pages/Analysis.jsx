@@ -1,4 +1,5 @@
 import { usePickedDataProject } from '../components/ProjectPick.jsx';
+import SureButton from '../components/SureButton.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -327,10 +328,11 @@ export default function Analysis() {
           </select>
         ) : <p className="min-w-0 flex-1 truncate text-sm font-semibold">{dataset.name}</p>}
         {/* A data file can be deleted from here too (1.0.65 report). */}
-        <button type="button" className="btn-ghost inline-flex min-h-[42px] shrink-0 items-center gap-1.5 px-3 text-[13px] text-red-600"
-          onClick={() => { if (window.confirm(`Delete the data file ${dataset.name} for good? It goes from Data too, and from any project that uses it.`)) { deleteDataset(dataset.id); setActiveId(null); setResult(null); } }}>
+        <SureButton className="btn-ghost inline-flex min-h-[42px] shrink-0 items-center gap-1.5 px-3 text-[13px] text-red-600"
+          question={`Delete the data file ${dataset.name} for good? It goes from Data too, and from any project that uses it.`} yes="Delete"
+          onYes={() => { deleteDataset(dataset.id); setActiveId(null); setResult(null); }}>
           <Trash2 size={15} aria-hidden="true" /> Delete file
-        </button>
+        </SureButton>
       </div>
 
       <div className="flex flex-wrap gap-2">

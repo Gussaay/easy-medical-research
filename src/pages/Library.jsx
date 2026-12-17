@@ -54,6 +54,8 @@ export default function Library() {
   const [searchText, setSearchText] = useState('');
   const [semanticIds, setSemanticIds] = useState(null);
   const [reviewOnly, setReviewOnly] = useState(false);
+  // Sort (testers on 1.0.68): newest saved first, by title, or by year. A search keeps its own order, best match first.
+  const [sortBy, setSortBy] = useState('newest');
   const [error, setError] = useState('');
 
   const allTags = useMemo(
@@ -86,8 +88,14 @@ export default function Library() {
         .sort((a, b) => b.score - a.score)
         .map((x) => x.p);
     }
+    if (!semanticIds && !searchText.trim()) {
+      const title = (p) => String(p.title || '').toLowerCase();
+      list = [...list].sort(sortBy === 'title' ? (a, b) => title(a).localeCompare(title(b))
+        : sortBy === 'year' ? (a, b) => (Number(b.year) || 0) - (Number(a.year) || 0) || title(a).localeCompare(title(b))
+          : (a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    }
     return list;
-  }, [library, activeProject, tagFilter, searchText, semanticIds, reviewOnly, known]);
+  }, [library, activeProject, tagFilter, searchText, semanticIds, reviewOnly, known, sortBy]);
 
   const semanticSearch = async () => {
     if (!searchText.trim()) return;
@@ -210,6 +218,18 @@ export default function Library() {
           <MoreHorizontal size={18} />
         </button>
       </div>
+      {library.length > 1 && (
+        <label className="flex items-center gap-2 text-[13px] font-semibold">
+          <span>Sort</span>
+          <select className="input !min-h-[40px] !w-auto !py-1 text-[13px]" value={searchText.trim() || semanticIds ? 'match' : sortBy}
+            disabled={Boolean(searchText.trim() || semanticIds)} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort your papers">
+            {(searchText.trim() || semanticIds) && <option value="match">Best match first</option>}
+            <option value="newest">Newest saved first</option>
+            <option value="title">Title, A to Z</option>
+            <option value="year">Year, newest first</option>
+          </select>
+        </label>
+      )}
       {library.length > 0 && (
         <div className="flex flex-wrap gap-2 pb-1" role="tablist" aria-label="Folders">
           <button type="button" role="tab" aria-selected={activeProject === 'none'} className={`chip max-w-full !whitespace-normal text-start leading-tight ${activeProject === 'none' ? 'chip-on' : ''}`} onClick={() => { setActiveProject('none'); setSelected(new Set()); }}>

@@ -1,6 +1,7 @@
 // "Saved work" at the foot of a tool page: the results this tool made before,
 // kept automatically (toolwork.js), newest first. Each opens in full, copies,
 // or is deleted after a confirm. With a project picked, its results come first.
+import SureButton from './SureButton.jsx';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ChevronDown, History, Trash2 } from 'lucide-react';
@@ -60,11 +61,11 @@ export default function SavedWork() {
                     <span className={`block whitespace-pre-line text-[14px] leading-6 ${full ? '' : 'line-clamp-2'}`} dir="auto">{x.text.replace(/\*\*/g, '')}</span>
                     {!full && <span className="text-[12px] font-semibold text-brand-700">Open</span>}
                   </button>
-                  <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-red-700 hover:bg-red-50"
-                    aria-label="Delete this saved work" title="Delete"
-                    onClick={() => { if (window.confirm('Delete this saved work for good? It goes from your other devices too.')) deleteWork(x.id); }}>
+                  <SureButton className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-red-700 hover:bg-red-50"
+                    label="Delete this saved work" question="Delete this saved work for good? It goes from your other devices too." yes="Delete"
+                    onYes={() => deleteWork(x.id)}>
                     <Trash2 size={17} aria-hidden="true" />
-                  </button>
+                  </SureButton>
                 </div>
                 {full && (
                   <button type="button" className="btn-soft mt-2 min-h-[40px] px-3 text-[13px]" onClick={() => { try { navigator.clipboard.writeText(x.text.replace(/\*\*/g, '')); } catch { /* blocked */ } }}>Copy</button>

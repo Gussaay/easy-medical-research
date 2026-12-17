@@ -18,7 +18,7 @@ test('figures count projects under way, papers once each and steps done in start
   assert.equal(k.projects.n, 2);
   assert.equal(k.projects.subEn, '1 under way');
   assert.equal(k.papers.n, 2);
-  assert.equal(k.papers.subEn, '3 copies · 1 in your projects');
+  assert.equal(k.papers.subEn, '1 saved twice · 1 in your projects');
   assert.equal(k.steps.n, '0/6');
   assert.equal(k.steps.subEn, 'in 1 started project');
 });
@@ -38,8 +38,8 @@ test('papers saved this week count each paper once, never more than the library 
     { id: 'c', doi: '10.1/y', title: 'B', savedAt: now - 1000 },
   ];
   const lib = homeFacts({ projects: [], library, now }).find((x) => /papers in your library/.test(x.en));
-  assert.equal(lib.en, '2 papers in your library (3 copies), 2 saved this week');
-  assert.equal(homeKpis({ library }).papers.subEn, '3 copies · 1 in your projects');
+  assert.equal(lib.en, '2 papers in your library (1 saved twice), 2 saved this week');
+  assert.equal(homeKpis({ library }).papers.subEn, '1 saved twice · 1 in your projects');
 });
 
 test('steps done count the steps in the log, even when an earlier step is still open', async () => {

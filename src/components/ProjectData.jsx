@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import SureButton from './SureButton.jsx';
 import { BarChart3, Database, FileSpreadsheet, Loader2, RefreshCw, Trash2, X } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { useStore } from '../lib/store.js';
@@ -119,9 +120,10 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
         <button type="button" onClick={() => { detachData(project); setNote(''); }} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-0 text-[13px]">
           <X size={14} aria-hidden="true" /> {L('Take it off this project', 'أزلها من المشروع')}
         </button>
-        <button type="button" onClick={() => { if (window.confirm(L(`Delete the data file ${dataset.name} for good? It goes from Data and Analysis too.`, `أأحذف ملف البيانات ${dataset.name} نهائيًا؟ يُحذف من البيانات والتحليل أيضًا.`))) deleteDataset(dataset.id); }} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-0 text-[13px] text-red-600">
+        <SureButton question={L(`Delete the data file ${dataset.name} for good? It goes from Data and Analysis too.`, `أأحذف ملف البيانات ${dataset.name} نهائيًا؟ يُحذف من البيانات والتحليل أيضًا.`)}
+          yes={L('Delete', 'احذف')} no={L('Keep it', 'أبقِه')} onYes={() => deleteDataset(dataset.id)} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-0 text-[13px] text-red-600">
           <Trash2 size={14} aria-hidden="true" /> {L('Delete the file', 'احذف الملف')}
-        </button>
+        </SureButton>
       </div>
       {note && <p className="mt-1 text-[13px] font-semibold text-emerald-700">{note}</p>}
       <ErrorNote error={error} />
