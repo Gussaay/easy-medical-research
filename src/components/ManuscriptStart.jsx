@@ -38,6 +38,7 @@ import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/f
 import { allIds } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
 import { originalityVerdict } from '../lib/originalityverdict.js';
+import { uploadError, withLimit } from '../lib/uploaderror.js';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -101,7 +102,7 @@ export function ManuscriptUpload({ project, L, onOpen }) {
   const onFile = async (file) => {
     if (!file) return;
     setBusy(true); setError('');
-    try { const got = await readManuscript(file); await take(file.name, got.text, got.figures); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+    try { const got = await withLimit(readManuscript(file)); await take(file.name, got.text, got.figures); } catch (e) { setError(uploadError(e, L)); } finally { setBusy(false); }
   };
   const onPaste = async () => {
     setBusy(true); setError('');
@@ -602,19 +603,33 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const readinessCount = high;
 
   /** A new version of the paper: read again, and analysed again from the start. */
+  // A new version shows its own progress and error right under its button, in the page and in the sheet,
+  // so the upload never fails without a word.
+  const [version, setVersion] = useState({ busy: false, error: '', done: '' });
   const newVersion = async (file) => {
     if (!file) return;
+    setVersion({ busy: true, error: '', done: '' });
     try {
-      const { text, figures } = await readManuscript(file);
-      setStore(textKey(project.id), text.slice(0, 400000));
+      const { text, figures } = await withLimit(readManuscript(file));
+      const clean = String(text || '').trim();
+      if (clean.split(/\s+/).length < 80) throw new Error(L('That file has almost no text, so your paper was not replaced. If it is a scanned PDF, upload the Word file instead.', 'الملف يكاد يخلو من النص، فلم تُستبدل ورقتك. إن كان PDF ممسوحًا ضوئيًا فارفع ملف Word بدلًا منه.'));
+      setStore(textKey(project.id), clean.slice(0, 400000));
       setStore(figuresKey(project.id), figures || {});
       dropDoc(project.id);
-      updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(text, { name: file.name }), checks: null, ai: '' } });
+      updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(clean, { name: file.name }), checks: null, ai: '' } });
       ensureDoc(project.id, file.name);
       if (hasKey()) startReview(project.id, { fresh: true, name: file.name });
+      setVersion({ busy: false, error: '', done: L(`${file.name} is your paper now. The review starts again on it.`, `${file.name} هو ورقتك الآن، وتبدأ المراجعة عليه من جديد.`) });
       setSheet('');
-    } catch (err) { setError(err.message || String(err)); }
+    } catch (err) { setVersion({ busy: false, error: uploadError(err, L), done: '' }); }
   };
+  const versionNote = (
+    <>
+      {version.busy && <p className="muted flex items-center gap-1.5 text-[13px]"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> {L('Reading the new version…', 'أقرأ النسخة الجديدة…')}</p>}
+      {version.done && <p className="text-[13px] font-semibold text-emerald-700">{version.done}</p>}
+      <ErrorNote error={version.error} />
+    </>
+  );
 
   // The readiness panel: gaps, then the reviewer's view of the whole paper. On the finish page.
   const readinessPanel = (
@@ -905,6 +920,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
               <RefreshCw size={16} aria-hidden="true" /> {L('Upload a new version', 'ارفع نسخة جديدة')}
               <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; newVersion(file); }} />
             </label>
+            {versionNote}
           </section>
           <Panel id="health" icon={HeartPulse} title={L('Paper health report for your supervisor', 'تقرير صحة الورقة لمشرفك')} status={L('One page, in English or Arabic, to share as an image or PDF', 'صفحة واحدة بالعربية أو الإنجليزية، تشاركها صورةً أو PDF')}>
             <PaperHealth project={project} text={currentText} L={L} arabic={arabic} />
@@ -934,6 +950,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
             <RefreshCw size={16} aria-hidden="true" /> {L('Upload a new version', 'ارفع نسخة جديدة')}
             <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; newVersion(file); }} />
           </label>
+          {versionNote}
         </div>
       </Sheet>
       <Sheet open={sheet === 'refs'} onClose={() => setSheet('')} title={L('References', 'المراجع')}>

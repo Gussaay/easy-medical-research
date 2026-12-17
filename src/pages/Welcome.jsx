@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ClipboardPaste, FileUp, Lightbulb, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { ErrorNote } from '../components/ui.jsx';
+import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { ENGLISH_ONLY, getStore, setStore, useStore } from '../lib/store.js';
 import { EMPTY_GUIDE, createProject, deleteProject, updateProject } from '../lib/projects.js';
 import { readManuscript, suggestedStart } from '../lib/manuscript.js';
@@ -58,7 +59,7 @@ export default function Welcome() {
     setBusy(true); setError('');
     let project = null;
     try {
-      const got = await getText();
+      const got = await withLimit(getText());
       const text = typeof got === 'string' ? got : got.text;
       const title = String(name || '').replace(/\.(pdf|docx|txt|md)$/i, '').trim();
       project = createProject(title || L('My paper', 'ورقتي'), 'enhance');
@@ -71,7 +72,7 @@ export default function Welcome() {
       setResult({ project, analysis });
     } catch (e) {
       if (project) deleteProject(project.id, { withPapers: true });
-      setError(e.message || String(e));
+      setError(uploadError(e, L));
     } finally { setBusy(false); }
   };
 

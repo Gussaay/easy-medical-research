@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import SureButton from './SureButton.jsx';
 import { BarChart3, Database, FileSpreadsheet, Loader2, RefreshCw, Trash2, X } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
+import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { useStore } from '../lib/store.js';
 import { attachData, deleteDataset, detachData, projectDataset, readDataFile } from '../lib/projectdata.js';
 
@@ -22,14 +23,14 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
     if (!file) return;
     setBusy(true); setError(''); setNote('');
     try {
-      const read = await readDataFile(file);
+      const read = await withLimit(readDataFile(file));
       if (!read.records.length) throw new Error(L('That file has no rows of data.', 'لا يحتوي الملف على صفوف بيانات.'));
       const { moved } = attachData(project, read);
       setNote(moved
         ? L('Your data is in. I added two steps to your route: check the data, then rerun the analysis.', 'أُضيفت بياناتك. أضفت خطوتين إلى مسارك: فحص البيانات، ثم إعادة التحليل.')
         : L('Your data is in.', 'أُضيفت بياناتك.'));
     } catch (e) {
-      setError(e.message || L('I could not read that file.', 'لم أستطع قراءة الملف.'));
+      setError(uploadError(e, L));
     } finally {
       setBusy(false);
     }
