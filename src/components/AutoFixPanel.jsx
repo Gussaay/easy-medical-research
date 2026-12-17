@@ -181,7 +181,9 @@ export default function AutoFixPanel({ text, onUseText, projectId = null, manusc
       const fix = fixFor({ ...item, text: drafts[item.id] ?? item.text }, { text: base });
       if (!fix) { setShown({ item, changes: [], where: '' }); return; }
       const p = previewFix(doc, fix);
-      setShown({ item, ...p });
+      // Which text the preview is about: the document only when the fix will go
+      // into it; otherwise the copy of the box text the fix stays in.
+      setShown({ item, ...p, where: docMode ? p.where : 'copy of the text in the box' });
     } catch (e) {
       setError(e.message || String(e));
     }

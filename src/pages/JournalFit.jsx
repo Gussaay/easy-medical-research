@@ -63,12 +63,15 @@ export default function JournalFit() {
     : []), [profiles, facts, budget, freeOnly, wanted, type]);
 
   const prepared = useMemo(() => (open && text ? prepareForJournal(text, open, { articleType: type }) : null), [open, text, type]);
+  // The copy itself, so the panel states what the copy really changes and how
+  // much of the paper it keeps, rather than what the journal's rules would ask
+  // of a paper in the abstract.
+  const copyResult = useMemo(() => (open && text ? submissionCopy(text, open, { articleType: type }) : null), [open, text, type]);
   const projectId = paper?.projectId || null;
   const copies = useCopies(projectId);
   const keepCopy = () => {
-    if (!open) return;
-    const result = submissionCopy(text, open, { articleType: type });
-    const entry = saveCopy(projectId, result);
+    if (!open || !copyResult) return;
+    const entry = saveCopy(projectId, copyResult);
     setSavedNote(entry
       ? `Saved as a copy for ${entry.journalName}. Your research document was not changed.`
       : 'Open this page from a project to keep the copy with your paper.');
@@ -258,7 +261,7 @@ export default function JournalFit() {
           <div className="space-y-3">
             <div className="rounded-[12px] border border-brand-200 bg-brand-50 p-3">
               <p className="text-[12.5px] font-semibold text-brand-900">
-                {copySummaryLine({ journal: open, changes: prepared.changes })}
+                {copySummaryLine(copyResult || { journal: open, changes: prepared.changes })}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" onClick={keepCopy} className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-semibold">
@@ -268,7 +271,7 @@ export default function JournalFit() {
               </div>
               {savedNote && <p className="mt-1.5 text-[12.5px] font-semibold text-emerald-700">{savedNote}</p>}
             </div>
-            <Prepared prepared={prepared} />
+            <Prepared prepared={prepared} changes={copyResult?.changes} />
           </div>
         )}
       </Sheet>
@@ -364,8 +367,11 @@ export default function JournalFit() {
 }
 
 /** The journal-specific version of the paper, with every change it made named. */
-function Prepared({ prepared }) {
-  const { profile, abstract, limits, statements, checklist, changes, titlePage, keywords } = prepared;
+function Prepared({ prepared, changes: copyChanges = null }) {
+  const { profile, abstract, limits, statements, checklist, changes: preparedChanges, titlePage, keywords } = prepared;
+  // What the copy itself changes, when the caller has built it: the same list
+  // the kept copy carries, so the panel and the copy cannot disagree.
+  const changes = copyChanges || preparedChanges;
   return (
     <div className="space-y-4">
       <section className="card space-y-1.5">
