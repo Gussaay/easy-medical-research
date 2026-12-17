@@ -138,3 +138,21 @@ export function checksFromJob(references = [], results = []) {
 export function checkedCount(checks = []) {
   return (checks || []).filter((c) => c?.state && c.state !== 'could-not-check').length;
 }
+
+/**
+ * The one progress record of a project, written by the project page from
+ * overallProgress and read by the project list, Home and the assistant, so
+ * every screen shows the same number. When steps are added to the route and
+ * the share done goes down, the record keeps why, so the screen can say it.
+ */
+export function progressRecord(prev = null, { pct = 0, done = 0, total = 0 } = {}, now = Date.now()) {
+  const next = { pct, done, total, at: now, drop: null };
+  if (prev && total > (prev.total || 0) && pct < (prev.pct || 0)) {
+    next.drop = { from: prev.pct, to: pct, added: total - (prev.total || 0) };
+  } else if (prev?.drop && total === prev.total && pct <= prev.pct) {
+    next.drop = prev.drop;
+  }
+  return next;
+}
+
+export const sameProgress = (a, b) => Boolean(a && b) && a.pct === b.pct && a.done === b.done && a.total === b.total;

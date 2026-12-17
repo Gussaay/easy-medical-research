@@ -1,5 +1,6 @@
 import { Check, ChevronRight } from 'lucide-react';
 import { PATHWAYS } from '../lib/pathways.js';
+import { useStore } from '../lib/store.js';
 
 /** Every tool of a stage, across the pathways, once each: for a stage the route starts after. */
 export function stageTools(stageId) {
@@ -12,8 +13,10 @@ export function stageTools(stageId) {
  * it is, so the researcher sees the whole picture first and goes straight to
  * the stage they want.
  */
-export default function ProjectLanding({ path, stages, overall, finished, L, onPick, hasPaper, analysis }) {
+export default function ProjectLanding({ project, path, stages, overall, finished, L, onPick, hasPaper, analysis }) {
   const Icon = path.icon;
+  const [progress] = useStore('projectProgress', {});
+  const drop = !finished && project ? (progress || {})[project.id]?.drop : null;
   const line = (st) => {
     if (st.state === 'done') return L(`All ${st.steps.length} ${st.steps.length === 1 ? 'step' : 'steps'} done`, `أُنجزت كل الخطوات (${st.steps.length})`);
     if (st.state === 'before') return L('Before your starting point · open its tools', 'قبل نقطة بدايتك · افتح أدواتها');
@@ -43,6 +46,12 @@ export default function ProjectLanding({ path, stages, overall, finished, L, onP
           </span>
           <span className="shrink-0 text-[22px] font-bold leading-none" dir="ltr">{finished ? 100 : overall}%</span>
         </div>
+        {drop && drop.to === overall && (
+          <p className="mt-2 text-[13px] leading-5 opacity-80">
+            {L(`It was ${drop.from}%. ${drop.added} new ${drop.added === 1 ? 'step was' : 'steps were'} added to your route, so the share done went down; nothing you did was lost.`,
+              `كانت ${drop.from}%. أُضيفت ${drop.added} خطوات جديدة إلى مسارك فنقصت النسبة، ولم يضع شيء مما أنجزته.`)}
+          </p>
+        )}
         <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.18)]" role="progressbar" aria-valuenow={overall} aria-valuemin={0} aria-valuemax={100}>
           <span className="mod-rule block h-full rounded-full transition-all" style={{ width: `${finished ? 100 : overall}%` }} />
         </span>

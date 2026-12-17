@@ -20,6 +20,7 @@ export function projectWhere(x) {
 export default function ProjectList({ L }) {
   const [projects] = useStore('projects', []);
   const [stepSeen] = useStore('stepSeen', {});
+  const [progress] = useStore('projectProgress', {});
   const now = Date.now();
   const sorted = [...projects].sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const where = projectWhere;
@@ -37,7 +38,9 @@ export default function ProjectList({ L }) {
                 : !step
                   ? L('All steps done', 'اكتملت كل الخطوات')
                   : L(`Stage ${stageById(step.stage)?.n} · Step ${at + 1} of ${route.length} · ${step.en}`, `المرحلة ${stageById(step.stage)?.n} · الخطوة ${at + 1} من ${route.length} · ${step.ar}`);
-            const pct = route.length ? Math.round((done / route.length) * 100) : 0;
+            // The same number the project page shows; before the page is opened, the share of steps done.
+            const kept = (progress || {})[x.id];
+            const pct = kept && kept.total === route.length ? kept.pct : (route.length ? Math.round((done / route.length) * 100) : 0);
             const untitled = !x.name || PATHWAYS.some((q) => q.title === x.name);
             const short = p ? SHORT[p.id] : null;
             return (
@@ -58,10 +61,10 @@ export default function ProjectList({ L }) {
                     <span className="muted block truncate text-[12px] leading-5">{status}</span>
                     {route.length > 0 && (
                       <span className="mt-1 flex items-center gap-2">
-                        <span className="block h-1 flex-1 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.15)]" role="progressbar" aria-valuemin={0} aria-valuemax={route.length} aria-valuenow={done} aria-label={L('Steps done', 'الخطوات المنجزة')}>
+                        <span className="block h-1 flex-1 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.15)]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={L('Share of the route done', 'نسبة المنجز من المسار')}>
                           <span className="mod-rule block h-full rounded-full" style={{ width: `${pct}%` }} />
                         </span>
-                        <span className="muted shrink-0 text-[11px] leading-4 tabular">{L(`${done} of ${route.length} done`, `${done} من ${route.length} منجزة`)}</span>
+                        <span className="muted shrink-0 text-[11px] leading-4 tabular">{L(`${pct}% · ${done} of ${route.length} steps`, `${pct}% · ${done} من ${route.length} خطوات`)}</span>
                       </span>
                     )}
                   </span>

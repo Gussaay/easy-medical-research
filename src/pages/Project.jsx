@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
-import { enhanceProgress, overallProgress, stageProgress } from '../lib/enhance.js';
+import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
 import ProjectLanding, { stageTools } from '../components/ProjectLanding.jsx';
 import { DATA_START } from '../lib/projectdata.js';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
@@ -108,6 +108,23 @@ export default function Project() {
     });
   }, [project?.id, nowStep.step?.id, prefs.reminders]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The project's one progress number, kept for the project list, Home and the assistant,
+  // so no screen shows a different share (QA 2026-12-17: list 0 of 13, page 28%, stage 52%).
+  const progressNow = (() => {
+    if (!project || !path || !state.start) return null;
+    const r = routeFor(path, state.start);
+    const items = an.units.flatMap((u) => u.items || []);
+    const research = project.manuscript?.analysis ? enhanceProgress(an, items) : null;
+    const st = stageProgress(r, state.log, { research });
+    const allDone = r.every((s) => (state.log || []).some((l) => l.step === s.id));
+    return { pct: allDone ? 100 : overallProgress(st), done: st.reduce((n, x) => n + x.done, 0), total: r.length };
+  })();
+  useEffect(() => {
+    if (!project || !progressNow) return;
+    const all = getStore('projectProgress', {}) || {};
+    if (sameProgress(all[project.id], progressNow)) return;
+    setStore('projectProgress', { ...all, [project.id]: progressRecord(all[project.id], progressNow) });
+  }, [project?.id, progressNow?.pct, progressNow?.done, progressNow?.total]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!project) return <Navigate to="/" replace />;
   if (!path) return <ChoosePathway project={project} L={L} />;
 
