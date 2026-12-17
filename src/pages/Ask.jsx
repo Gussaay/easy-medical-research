@@ -6,6 +6,7 @@ import { plainTerms, searchEuropePmc, searchOpenAlex, searchPubMed, searchSemant
 import { clinicalEvidenceAnswer, clinicalQuickAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
+import { weightedMeter } from '../lib/evidenceMap.js';
 import { designGrade, isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
 import { citedFrom, citedText } from '../lib/metricSource.js';
 import { useStore } from '../lib/store.js';
@@ -174,6 +175,7 @@ export default function Ask({ start } = {}) {
   const levels = pyramid(onTopic);
   const shown = [...onTopic.slice(0, 20), ...(showOff ? offTopic : [])];
 
+  const weighted = result?.meter ? weightedMeter({ findings: result.findings, read: result.read || [] }) : null;
   return (
     <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
       {!SEARCH_ONLY && !hasKey() && <NeedKeyNote />}
@@ -242,9 +244,24 @@ export default function Ask({ start } = {}) {
           </div>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-[14px]">
             {['yes', 'possibly', 'mixed', 'no'].map((v) => (
-              <li key={v} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${VERDICT_UI[v].bar}`} aria-hidden="true" /> <span className="flex-1">{L(VERDICT_UI[v].en, VERDICT_UI[v].ar)}</span> <span className="tabular font-semibold">{result.meter[v]}%</span></li>
+              <li key={v} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${VERDICT_UI[v].bar}`} aria-hidden="true" /> <span className="flex-1">{L(VERDICT_UI[v].en, VERDICT_UI[v].ar)}</span> <span className="tabular font-semibold">{weighted.rows.find((r) => r.verdict === v)?.count || 0} · {result.meter[v]}%</span></li>
             ))}
           </ul>
+          {weighted.weighted && (
+            <p className="text-[13px]">{L('Weighted by study design (reviews and guidelines 4, trials 3, cohort and case-control 2, others 1): ', 'مرجّح بتصميم الدراسة (المراجعات والإرشادات 4، التجارب 3، الأترابية والحالات والشواهد 2، الباقي 1): ')}
+              {weighted.rows.filter((r) => r.count).map((r) => `${L(VERDICT_UI[r.verdict].en, VERDICT_UI[r.verdict].ar)} ${r.weighted}%`).join('، ')}.</p>
+          )}
+          <details className="text-[13px]">
+            <summary className="cursor-pointer font-bold text-brand-800">{L(`The ${weighted.n} studies behind the meter`, `الدراسات الـ${weighted.n} خلف المؤشر`)}</summary>
+            <ul className="mt-1 space-y-1">
+              {weighted.studies.map((s) => (
+                <li key={s.paper.id}><button type="button" className="text-start" onClick={() => setOpen(s.paper)}>
+                  <b>{L(VERDICT_UI[s.verdict].en, VERDICT_UI[s.verdict].ar)}</b> · {s.grade ? L(`Grade ${s.grade}`, `الدرجة ${s.grade}`) : L('No grade', 'بلا درجة')} · <span dir="auto">{plainText(s.paper.title)}</span>{s.paper.year ? ` (${s.paper.year})` : ''}
+                </button></li>
+              ))}
+            </ul>
+          </details>
+          <p className="muted text-[12px]">{L('The design grade says nothing about how well a study was done. Open the papers before you rely on the meter.', 'درجة التصميم لا تقول شيئًا عن جودة تنفيذ الدراسة. افتح الأوراق قبل أن تعتمد على المؤشر.')}</p>
         </section>
       )}
 

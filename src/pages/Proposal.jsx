@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpenCheck, Calculator, ClipboardCheck, FileDown, FileText, Gavel, Loader2, Play, Plus, Rocket,
-  Save, Sparkles, Trash2,
+  Download, Save, Sparkles, Trash2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
@@ -689,6 +689,18 @@ export default function Proposal() {
           <AiText text={aiOut} save />
           <div className="mt-2 flex flex-wrap gap-2">
             <CopyButton text={aiOut} label="Copy" />
+            {aiTitle === 'Research gaps in your library' && (
+              <button className="btn-soft px-3 text-sm" onClick={async () => {
+                const papers = library.slice(0, 12);
+                const md = [
+                  `# Proposal seed: ${current?.title || 'research gaps'}`, '',
+                  'Gaps and candidate questions drawn from the papers in my library. Each needs checking against the papers before it goes into a proposal.', '',
+                  aiOut, '', '## Papers these gaps were drawn from', '',
+                  ...papers.map((p, i) => `${i + 1}. ${formatReference(p, 'apa')}`),
+                ].join('\n');
+                try { setNote(await saveToDevice(markdownToDocx(md, 'Proposal seed'), 'proposal-seed.docx')); } catch (e) { setError(e.message); }
+              }}><Download size={15} /> Save as a proposal seed (Word)</button>
+            )}
             {mode === 'enhance' && aiTitle === 'Strengthened proposal' && (
               <button
                 className="btn-soft px-3 text-sm"

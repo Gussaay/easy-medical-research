@@ -53,3 +53,31 @@ export function evidenceMap({ question = '', findings = {}, read = [] }) {
   for (const k of Object.keys(columns)) columns[k].sort((a, b) => a.level - b.level);
   return { columns, state: mapState(columns), total: Object.values(columns).reduce((n, c) => n + c.length, 0) };
 }
+
+// Weight of each design grade in the weighted meter: a guideline or review
+// counts four times a case series. Ungraded (protocol) papers count zero.
+export const GRADE_WEIGHT = { A: 4, B: 3, C: 2, D: 1 };
+
+/**
+ * The consensus meter with its N and its study list, plain and weighted by
+ * design. Never a share without the counts and the papers behind it.
+ */
+export function weightedMeter({ findings = {}, read = [] }) {
+  const verdicts = ['yes', 'possibly', 'mixed', 'no'];
+  const studies = [];
+  read.forEach((paper, i) => {
+    const f = findings[i];
+    if (!f || !verdicts.includes(f.verdict)) return;
+    const grade = designGrade(paper);
+    studies.push({ paper, verdict: f.verdict, grade, weight: GRADE_WEIGHT[grade] || 0 });
+  });
+  const n = studies.length;
+  const totalWeight = studies.reduce((s, x) => s + x.weight, 0);
+  const rows = verdicts.map((v) => {
+    const these = studies.filter((s) => s.verdict === v);
+    const w = these.reduce((s, x) => s + x.weight, 0);
+    return { verdict: v, count: these.length, share: n ? Math.round((these.length / n) * 100) : 0, weighted: totalWeight ? Math.round((w / totalWeight) * 100) : 0 };
+  });
+  studies.sort((a, b) => b.weight - a.weight);
+  return { n, rows, studies, weighted: totalWeight > 0 };
+}

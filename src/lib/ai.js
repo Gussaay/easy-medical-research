@@ -459,7 +459,7 @@ export const methodologyAdvice = (question, constraints) => ask(
 
 /** Gap finder from the researcher's own library. */
 export const gapFinder = (topic, papers) => ask(
-  `From the papers below on "${topic}", find the research gaps a new study could fill. Use ONLY these papers; cite (First author, Year) for every claim about what is known.\n\nReturn 3-5 candidate gaps, each as:\n**Gap** — one sentence.\n**Evidence it is a gap** — what the papers show and where they stop.\n**A study that fills it** — design, population, primary outcome in two lines.\n**Feasibility** — honest note for a single researcher in Egypt/Sudan.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
+  `From the papers below on "${topic}", find the research gaps a new study could fill. Use ONLY these papers; cite (First author, Year) for every claim about what is known.\n\nReturn 3-5 candidate gaps, each as:\n**Gap** — one sentence.\n**Evidence it is a gap** — what the papers show and where they stop.\n**Researchable questions** — 2-3 numbered questions a new study could answer, each followed by: design; population and setting; primary outcome.\n**Feasibility** — honest note for a single researcher in Egypt/Sudan.\nIf the papers are too few to show a gap, say so instead of inventing one.\n\n${papers.map((p, i) => `--- Paper ${i + 1} ---\n${paperBlock(p)}`).join('\n\n')}`,
 );
 
 /** AI analysis plan grounded in the dataset's actual shape. */

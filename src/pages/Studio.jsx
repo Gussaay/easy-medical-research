@@ -7,6 +7,7 @@ import { similarity, distinctivePhrases } from '../lib/originality.js';
 import { similarityReport, reportToText } from '../lib/similarityReport.js';
 import { downloadDocx } from '../lib/docx.js';
 import { appraiseText, editToStyle, humanize, paraphraseHelp, styleProfile } from '../lib/ai.js';
+import ParaphraseCoach from '../components/ParaphraseCoach.jsx';
 import { patchwriting, plainEnglish, styleMetrics } from '../lib/voice2.js';
 import { useStore } from '../lib/store.js';
 import { semanticOverlap } from '../lib/embeddings.js';
@@ -437,6 +438,8 @@ function Originality() {
           ))}
         </section>
       )}
+
+      <ParaphraseCoach />
 
       {draft.trim().length > 200 && library.some((p) => p.abstract) && (
         <section className="card space-y-3">
