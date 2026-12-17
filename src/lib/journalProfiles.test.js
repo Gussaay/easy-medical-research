@@ -44,10 +44,11 @@ test('the seeded journals each carry a source page and a date', () => {
     assert.ok(p.articleTypes.some((t) => t.id === 'research'), `${p.id} has a research article type`);
     assert.ok(Array.isArray(p.statements), `${p.id} says which statements it requires (an empty list when none were read)`);
     assert.ok(!p.referenceStyle || p.referenceStyle.src, `${p.id} states a reference style only with its source`);
-    assert.ok(p.indexing.length && p.indexing.every((i) => i.src), `${p.id} lists indexing with sources`);
+    assert.ok(Array.isArray(p.indexing) && p.indexing.every((i) => i.src), `${p.id} lists indexing only with its source`);
     assert.ok(p.checklist.length, `${p.id} has a submission checklist`);
   }
   assert.ok(SEEDED_PROFILES.filter((p) => p.referenceStyle).length >= 10, 'most state a reference style');
+  assert.ok(SEEDED_PROFILES.filter((p) => p.indexing.length).length >= 10, 'most carry a checked indexing entry');
 });
 
 test('the limits read from each journal are the ones on its page', () => {
@@ -86,12 +87,15 @@ test('the Sudanese Journal of Paediatrics is seeded with its own rules', () => {
   assert.ok(sjp.indexing.some((i) => /PubMed/.test(i.name)));
 });
 
-test('a journal field the page did not state is marked unconfirmed, not invented', () => {
+test('a journal field the page did not state is left empty, with the reason kept', () => {
   const jhpn = SEEDED_PROFILES.find((p) => p.id === 'jhpn');
   const type = articleTypeOf(jhpn);
   assert.equal(type.words, null, 'no main-text limit was stated');
-  assert.equal(type.abstractWords.unconfirmed, true);
-  assert.match(type.abstractWords.note, /confirm/i);
+  assert.equal(type.abstractWords, null, 'the abstract limit was not on the page that could be read');
+  assert.ok(jhpn.notes.some((n) => /article-type page|confirm/i.test(n)), 'the profile says why it is empty');
+  const bmcph = SEEDED_PROFILES.find((p) => p.id === 'bmcph');
+  assert.equal(articleTypeOf(bmcph).abstractWords, null);
+  assert.equal(articleTypeOf(bmcph).keywords, null);
 });
 
 test('the paper facts: words, abstract, statements present, design', () => {
