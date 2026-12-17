@@ -290,9 +290,13 @@ export function paperResult(paper, passages = []) {
     doi: paper.doi || null, url: paper.url || null, sourceType: KIND[paper.sourceClass] || KIND.OTHER, licence: paper.licence || null,
     // v2: who issued it, where, and a citation a reader can copy
     body: paper.body || paper.owner || null, jurisdiction: paper.jurisdiction || null, citation: paper.citation || null,
+    // v2: the journal fields, each with the source that stated it
+    journalType: paper.journalType || null, isOpenAccess: paper.isOpenAccess ?? null, indexedIn: paper.indexedIn || null,
+    publisher: paper.publisher || null, journalQuartile: paper.journalQuartile || null,
+    journalQuartileSource: paper.journalQuartileSource || null, journalCategories: paper.journalCategories || null,
     passages: passages.slice(0, PAPER_PASSAGES).map((x) => ({ section: x.section || '', text: String(x.text || '').trim() })),
   };
-  const lines = [`${p.title}${p.journal ? `. ${p.journal}` : ''}${p.year ? `, ${p.year}` : ''}. ${p.sourceType}.`, `${p.doi ? `DOI: ${p.doi}. ` : ''}${p.url ? `Link: ${p.url}. ` : ''}${p.licence ? `Licence: ${p.licence}.` : ''}`.trim(), DATA_NOTE, ''];
+  const lines = [`${p.title}${p.journal ? `. ${p.journal}` : ''}${p.year ? `, ${p.year}` : ''}. ${p.sourceType}.`, `${p.doi ? `DOI: ${p.doi}. ` : ''}${p.url ? `Link: ${p.url}. ` : ''}${p.licence ? `Licence: ${p.licence}.` : ''}`.trim(), [p.publisher ? `Publisher: ${p.publisher}.` : '', p.journalType ? `Journal type: ${p.journalType}.` : '', p.journalQuartile ? `SJR quartile: ${p.journalQuartile} (${p.journalQuartileSource}).` : (p.journalQuartileSource ? `${p.journalQuartileSource}.` : ''), p.indexedIn ? `Indexed in: ${p.indexedIn.join(', ')}.` : ''].filter(Boolean).join(' '), DATA_NOTE, ''];
   for (const x of p.passages) lines.push(`[${x.section || 'Passage'}] "${x.text}"`);
   return { content: [{ type: 'text', text: lines.join('\n').trim() }], structuredContent: { note: DATA_NOTE, paper: p } };
 }

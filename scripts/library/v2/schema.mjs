@@ -6,6 +6,7 @@
 // absent until a status pass says otherwise, because a written `false` would be
 // a claim nobody checked.
 import { evidenceType } from './rank.mjs';
+import { journalFieldsFor } from './journals.mjs';
 import { servableFor } from '../../../agent-functions/core/licence.js';
 import { IMNCI_TITLE, QUERIES } from '../topic.mjs';
 
@@ -75,7 +76,7 @@ export function statusFields(status) {
 }
 
 /** The fields one pass writes onto a passage. Nothing is guessed; anything unknown is null. */
-export function passageFields(paper = {}, passage = {}, { mode = 'all', hasVector = true, authors = '', status = null } = {}) {
+export function passageFields(paper = {}, passage = {}, { mode = 'all', hasVector = true, authors = '', status = null, journal = null } = {}) {
   const body = paper.register ? (paper.owner || null) : null;
   const position = Number(String(passage.id || '').match(/#(\d+)$/)?.[1]) || null;
   return {
@@ -96,11 +97,12 @@ export function passageFields(paper = {}, passage = {}, { mode = 'all', hasVecto
     jurisdiction: jurisdictionFor(paper.owner),
     guidelineYear: body ? (Number(paper.year) || null) : null,
     ...statusFields(status),
+    ...(journal || {}),
   };
 }
 
 /** The same fields on the paper document, plus the ones only a paper can carry. */
-export function paperFields(paper = {}, { mode = 'all', authors = '', status = null } = {}) {
+export function paperFields(paper = {}, { mode = 'all', authors = '', status = null, journal = null } = {}) {
   const body = paper.register ? (paper.owner || null) : null;
   return {
     servable: servableFor(paper.licence || 'unknown', mode),
@@ -114,9 +116,12 @@ export function paperFields(paper = {}, { mode = 'all', authors = '', status = n
     jurisdiction: jurisdictionFor(paper.owner),
     guidelineYear: body ? (Number(paper.year) || null) : null,
     ...statusFields(status),
+    ...(journal || {}),
   };
 }
 
 /** The field list, for the report and for the backfill's update masks. */
-export const PASSAGE_FIELDS = Object.keys(passageFields({ id: 'x', licence: 'cc-by' }, { id: 'x#1', words: 1 }));
-export const PAPER_FIELDS = Object.keys(paperFields({ id: 'x', licence: 'cc-by' }));
+/** Every journal field, so the field list and the update masks are complete. */
+export const JOURNAL_FIELDS = Object.keys(journalFieldsFor({}));
+export const PASSAGE_FIELDS = [...Object.keys(passageFields({ id: 'x', licence: 'cc-by' }, { id: 'x#1', words: 1 })), ...JOURNAL_FIELDS];
+export const PAPER_FIELDS = [...Object.keys(paperFields({ id: 'x', licence: 'cc-by' })), ...JOURNAL_FIELDS];
