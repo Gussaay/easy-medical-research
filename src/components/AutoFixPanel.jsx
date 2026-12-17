@@ -8,6 +8,7 @@ import { applyFix, changeCount, docText, newDoc, previewFix } from '../lib/track
 import { ensureDoc, saveDoc, useDoc } from '../lib/manudoc.js';
 import { buildPlan, fixFor, planSummaryLine } from '../lib/fixengine.js';
 import { splitSections } from '../lib/manuscript.js';
+import { fixScope, fixStillApplies, textKey } from '../lib/fixscope.js';
 import { verifyReferenceList } from '../lib/verifier.js';
 
 /**
@@ -39,23 +40,51 @@ export default function AutoFixPanel({ text, onUseText, projectId = null, manusc
   // The project's own document, when this panel was opened from a project:
   // every fix then lands there as a tracked change the editor can undo.
   const liveDoc = useDoc(projectId);
-  const docMode = Boolean(projectId && liveDoc);
   // A project with a paper but no editable copy yet: make the copy once, from
   // the paper's own text, so the fixes land in the document rather than beside it.
   useEffect(() => {
     if (projectId && !liveDoc) { try { ensureDoc(projectId, manuscriptName); } catch { /* the copy mode below still works */ } }
   }, [projectId, liveDoc, manuscriptName]);
-  // The paper was changed in the box above: start again from what it says now.
+  // The paper was changed in the box above: the findings made from the old text
+  // no longer belong to it, so they go, with everything computed from them.
   useEffect(() => {
     setBase(String(text || ''));
     setHistory([]);
+    setShown(null);
+    setRefResults([]);
+    setRefNote('');
+    setNote('');
+    setError('');
   }, [text]);
 
-  const source = docMode ? docText(liveDoc) : base;
-  const plan = useMemo(() => buildPlan(source, { refResults, expansions, thesis }), [source, refResults, expansions, thesis]);
-  const doc = useMemo(() => liveDoc || newDoc(base), [liveDoc, base]);
+  // Which text these findings belong to. The list is made from the text this
+  // panel was opened with, and from nothing else: a list made from the project's
+  // document is never applied to whatever sits in the box, and a list made from
+  // the box is never written into the document. When the document and the box
+  // hold the same text, the fixes go into the document as tracked changes.
+  const docTextNow = liveDoc ? docText(liveDoc) : '';
+  const scope = fixScope({ projectId, editorText: base, documentText: liveDoc ? docTextNow : null });
+  const belongsToDoc = scope.belongsToDoc;
+  const docDiffers = scope.docDiffers;
+  const docMode = belongsToDoc;
+  const source = base;
+  const plan = useMemo(() => buildPlan(base, { refResults, expansions, thesis }), [base, refResults, expansions, thesis]);
+  const doc = useMemo(() => (belongsToDoc ? liveDoc : newDoc(base)), [belongsToDoc, liveDoc, base]);
   const original = String(text || '');
   const dirty = base !== original;
+  const sourceKey = textKey(base);
+
+  // A fix is only made when the text it was computed from is still the text in
+  // the editor, and when the words it would replace are still there. Anything
+  // else is refused and said out loud.
+  const stillTheSameText = () => {
+    const check = fixStillApplies({ editorText: String(text || ''), listSource: base });
+    if (!check.ok) throw new Error(check.reason);
+  };
+  const belongsHere = (item) => {
+    const check = fixStillApplies({ editorText: base, listSource: base, item });
+    if (!check.ok) throw new Error(check.reason);
+  };
 
   // A fix whose paragraph has changed since the scan is refused, never written
   // over the author's own edit.
@@ -67,6 +96,8 @@ export default function AutoFixPanel({ text, onUseText, projectId = null, manusc
     setError('');
     setNote('');
     try {
+      stillTheSameText();
+      belongsHere(item);
       const fix = fixFor({ ...item, text: drafts[item.id] ?? item.text }, { text: source });
       if (!fix) throw new Error('There is nothing to change for this finding.');
       const out = applyFix(doc, fix);
@@ -86,6 +117,7 @@ export default function AutoFixPanel({ text, onUseText, projectId = null, manusc
 
   const applyAll = () => {
     setError('');
+    try { stillTheSameText(); } catch (e) { setError(refusal(e)); return; }
     let d = doc;
     let count = 0;
     const failed = [];
@@ -144,6 +176,8 @@ export default function AutoFixPanel({ text, onUseText, projectId = null, manusc
   const preview = (item) => {
     setError('');
     try {
+      stillTheSameText();
+      belongsHere(item);
       const fix = fixFor({ ...item, text: drafts[item.id] ?? item.text }, { text: base });
       if (!fix) { setShown({ item, changes: [], where: '' }); return; }
       const p = previewFix(doc, fix);
@@ -176,6 +210,20 @@ export default function AutoFixPanel({ text, onUseText, projectId = null, manusc
           {plan.manual.length > 0 && <span className="chip bg-amber-50 text-amber-800">{plan.manual.length} need you</span>}
         </div>
       </div>
+
+      {/* Which text these findings belong to, said on the panel itself. */}
+      <p className="muted text-[12.5px] leading-5">
+        {docMode
+          ? `These findings are for this project's document: ${scope.words.toLocaleString()} words (${sourceKey}).`
+          : `These findings are for the text in the box: ${scope.words.toLocaleString()} words (${sourceKey}).`}
+      </p>
+      {docDiffers && (
+        <p className="rounded-[12px] bg-amber-50 p-2.5 text-[12.5px] font-semibold leading-5 text-amber-900 dark:bg-amber-900/10 dark:text-amber-200">
+          The box and this project's document hold different texts: {scope.words.toLocaleString()} words in the box,{' '}
+          {scope.documentWords.toLocaleString()} in the document. These findings belong to the box, so nothing here is
+          written into your document. Clear the box to work on the document itself.
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {plan.changes.length > 0 && (
