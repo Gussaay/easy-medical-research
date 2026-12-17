@@ -1,3 +1,4 @@
+import { useDraft } from '../lib/toolwork.js';
 import { useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
@@ -42,7 +43,7 @@ export default function Meta() {
     { id: uid(), outcome: 'Mortality', studies: 6, design: 'RCT', rob: 'Not serious', inconsistency: 'Not serious', indirectness: 'Not serious', imprecision: 'Serious', effect: 'RR 0.82 (0.70–0.96)' },
   ]);
   const [extractions, setExtractions] = useStore('extractions', []);
-  const [extractText, setExtractText] = useState('');
+  const [extractText, setExtractText] = useDraft('meta:extract');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [aiOut, setAiOut] = useState('');
@@ -738,7 +739,7 @@ export default function Meta() {
           {extractions.map((extraction) => (
             <section key={extraction.id} className="card">
               <p className="eyebrow mb-1.5">Extracted {extraction.date}</p>
-              <AiText text={extraction.text} />
+              <AiText text={extraction.text} save label="Extraction" />
               <div className="mt-2 flex gap-2">
                 <CopyButton text={extraction.text} label="Copy" />
                 <button className="btn-ghost px-2 text-red-500" aria-label="Delete"
@@ -750,7 +751,7 @@ export default function Meta() {
       )}
 
       {aiOut && tab !== 'extract' && (
-        <section className="card"><AiText text={aiOut} /></section>
+        <section className="card"><AiText text={aiOut} save /></section>
       )}
           <PdfExtractionSection />
     </Page>

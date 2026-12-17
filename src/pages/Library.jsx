@@ -423,7 +423,7 @@ export default function Library() {
         <ErrorNote error={error} />
         {output && (
           <div className="rounded-2xl bg-brand-50 p-3.5">
-            <AiText text={output} />
+            <AiText text={output} save />
             <div className="mt-2 flex flex-wrap gap-2">
               <CopyButton text={output} label="Copy" />
               <ListenButton text={output} label="Listen" />

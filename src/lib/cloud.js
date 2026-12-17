@@ -27,6 +27,8 @@ export const SYNCED = [
   'projects', 'library', 'manuscripts', 'reading', 'pipelines',
   'datasets', 'proposals', 'figures', 'watches',
   'thesisMeta', 'thesisAbstract', 'thesisChapters', 'thesisReferences',
+  // Every tool's saved results (toolwork.js), so they follow the account and can be deleted anywhere.
+  'toolWork',
 ];
 // One value per project, named <prefix><project id>.
 export const PER_PROJECT = ['manuscriptText:', 'inserted:'];

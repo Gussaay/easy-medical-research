@@ -153,7 +153,7 @@ export function JournalClubSection() {
       <button className="btn-primary w-full" disabled={!paper || busy || !hasKey()} onClick={build}>
         {busy ? <Loader2 size={18} className="animate-spin" /> : null} Build PowerPoint
       </button>
-      {outline && <AiText text={outline} />}
+      {outline && <AiText text={outline} save label="Outline" />}
     </section>
   );
 }
@@ -184,7 +184,7 @@ export function ConferenceAbstractSection() {
       </div>
       {out && (
         <>
-          <AiText text={out} />
+          <AiText text={out} save />
           <p className="muted text-[13px]">{out.split(/\s+/).length} words</p>
           <CopyButton text={out} label="Copy abstract" />
         </>
@@ -236,7 +236,7 @@ export function PdfExtractionSection() {
         {busy ? <Loader2 size={18} className="animate-spin" /> : <FileUp size={18} />}
         Choose PDF and extract
       </button>
-      {result && <AiText text={result} />}
+      {result && <AiText text={result} save />}
     </section>
   );
 }

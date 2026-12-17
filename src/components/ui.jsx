@@ -14,6 +14,7 @@ import { plainText } from '../lib/plainText.js';
 import ShareCard from './ShareCard.jsx';
 import AbstractTools from './AbstractTools.jsx';
 import ProjectPick from './ProjectPick.jsx';
+import SavedWork, { useSaveResult } from './SavedWork.jsx';
 
 export function Page({ title, subtitle, back, action, pick, children }) {
   const navigate = useNavigate();
@@ -63,6 +64,7 @@ export function Page({ title, subtitle, back, action, pick, children }) {
       <main className="space-y-4 px-4 pt-4">
         {pick && <ProjectPick kind={pick} />}
         {children}
+        <SavedWork />
       </main>
     </div>
   );
@@ -124,7 +126,9 @@ export function ErrorNote({ error }) {
 }
 
 /** Light markdown: **bold** only, everything else plain. */
-export function AiText({ text }) {
+export function AiText({ text, save = false, label = '' }) {
+  // A tool's result is kept as soon as it shows (Saved work at the foot of the page).
+  useSaveResult(text, { label, off: !save });
   const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
   return (
     <div className="ai-text">

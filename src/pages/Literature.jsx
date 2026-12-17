@@ -231,7 +231,7 @@ export default function Literature() {
           {deepOut && (
             <div className="rounded-2xl bg-brand-50 p-3.5">
               <p className="eyebrow mb-1.5">{L('Checked draft', 'مسودة مُتحقَّق منها')} · {countPapers(deepPapers.length, arabic)}</p>
-              <AiText text={deepOut} />
+              <AiText text={deepOut} save label="Deep search" />
               <div className="mt-2 flex flex-wrap gap-2">
                 <CopyButton text={deepOut} label={L('Copy draft', 'انسخ المسودة')} />
                 <ListenButton text={deepOut} label={L('Listen', 'استمع')} />

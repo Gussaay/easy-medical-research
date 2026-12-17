@@ -155,7 +155,7 @@ function CouncilBoard() {
       {synthesis && (
         <section className="card space-y-2 bg-brand-50">
           <h3 className="text-lg font-extrabold">Council synthesis</h3>
-          <AiText text={synthesis} />
+          <AiText text={synthesis} save label="Synthesis" />
           <CopyButton text={synthesis} label="Copy synthesis" />
         </section>
       )}

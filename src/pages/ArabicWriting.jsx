@@ -1,3 +1,5 @@
+import { useDraft } from '../lib/toolwork.js';
+import { useSaveResult } from '../components/SavedWork.jsx';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { usePaper } from '../lib/paper.js';
 import { useMemo, useState } from 'react';
@@ -74,7 +76,7 @@ function Phrases({ L }) {
 }
 
 function SlipCheck({ L }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft('arabic:check');
   const paper = usePaper();
   const slips = useMemo(() => findSlips(text), [text]);
   return (
@@ -104,12 +106,13 @@ function SlipCheck({ L }) {
 }
 
 function AiHelp({ L, mode }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`arabic:${mode}`);
   const [section, setSection] = useState('discussion');
   const [out, setOut] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const paper = usePaper();
+  useSaveResult(out, { label: mode === 'translate' ? 'Arabic to English' : 'Arabic abstract' });
   const keyed = hasKey();
   const wrongLanguage = text.trim().length > 20 && (mode === 'translate' ? arabicShare(text) < 0.3 : arabicShare(text) > 0.5);
 

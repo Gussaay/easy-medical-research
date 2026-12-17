@@ -1,3 +1,4 @@
+import { useDraft } from '../lib/toolwork.js';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, FileSearch, Loader2, ShieldCheck, Wand2 } from 'lucide-react';
@@ -34,7 +35,7 @@ function Voice() {
   const [samples, setSamples] = useState('');
   const [profile, setProfile] = useStore('styleProfile', '');
   const [profileBusy, setProfileBusy] = useState('');
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft('studio:text1');
   const paper = usePaper();
   useFill(paper, text, setText, 'abstract');
   const [tone, setTone] = useState(TONES[0].id);
@@ -164,7 +165,7 @@ function Voice() {
       {out && (
         <section className="card animate-rise space-y-3">
           <p className="eyebrow">Rewritten — check every fact and citation before using</p>
-          <AiText text={out} />
+          <AiText text={out} save />
           <CopyButton text={out} label="Copy rewritten text" className="btn-primary" />
         </section>
       )}
@@ -174,7 +175,7 @@ function Voice() {
 
 function Analysis() {
   const aiReady = useAiReady();
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft('studio:text2');
   const [library] = useStore('library', []);
   const paper = usePaper();
   useFill(paper, text, setText, appraisable);
@@ -224,7 +225,7 @@ function Analysis() {
       </div>
       {out && (
         <section className="card animate-rise space-y-3">
-          <AiText text={out} />
+          <AiText text={out} save />
           <CopyButton text={out} label="Copy appraisal" />
         </section>
       )}
@@ -233,7 +234,7 @@ function Analysis() {
 }
 
 function Originality() {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useDraft('studio:draft');
   const paper = usePaper();
   useFill(paper, draft, setDraft, 'body');
   const [source, setSource] = useState('');
@@ -476,7 +477,7 @@ function Originality() {
             Help me paraphrase the matched passages
           </button>
           <ErrorNote error={error} />
-          {advice && <AiText text={advice} />}
+          {advice && <AiText text={advice} save label="Originality advice" />}
         </section>
       )}
     </div>

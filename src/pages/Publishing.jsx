@@ -618,7 +618,7 @@ export default function Publishing() {
       {aiOut && (
         <section className="card">
           <p className="eyebrow mb-1.5">{aiTitle}</p>
-          <AiText text={aiOut} />
+          <AiText text={aiOut} save />
           <div className="mt-2 flex gap-2">
             <CopyButton text={aiOut} label="Copy" />
             <button className="btn-soft min-h-[38px] px-3 text-sm"

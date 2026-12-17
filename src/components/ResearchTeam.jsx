@@ -102,7 +102,7 @@ export default function ResearchTeam({ start = '' }) {
           <p className="muted text-[12px]">For research and learning. It summarises the papers below and does not replace clinical judgement or your national guidelines.</p>
         </section>
       )}
-      {!check && text && <section className="card"><AiText text={text} /></section>}
+      {!check && text && <section className="card"><AiText text={text} save /></section>}
 
       {papers.length > 0 && (
         <section className="card space-y-1.5">

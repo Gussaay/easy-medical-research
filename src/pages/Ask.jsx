@@ -253,7 +253,7 @@ export default function Ask({ start } = {}) {
       {result?.summary && (
         <section className="card">
           <p className="eyebrow mb-1.5 flex items-center gap-1.5">{mode === 'clinical' ? <Stethoscope size={14} /> : <FlaskConical size={14} />} {L('Answer', 'الإجابة')}</p>
-          <AiText text={result.summary} />
+          <AiText text={result.summary} save label="Answer" />
           <div className="mt-2"><CopyButton text={result.summary} label={L('Copy answer', 'انسخ الإجابة')} /></div>
           {mode === 'clinical' && (
             <p className="mt-2 rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">

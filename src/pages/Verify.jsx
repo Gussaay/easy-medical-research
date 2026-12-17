@@ -1,3 +1,4 @@
+import { useDraft } from '../lib/toolwork.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Loader2 } from 'lucide-react';
@@ -25,8 +26,8 @@ const STATE_UI = {
 };
 
 export default function Verify({ embedded = false, scope: scopeIn = '' }) {
-  const [draft, setDraft] = useState('');
-  const [references, setReferences] = useState('');
+  const [draft, setDraft] = useDraft('verify:draft');
+  const [references, setReferences] = useDraft('verify:references');
   const [runs] = useStore('checkRuns', []);
   const [jobs] = useStore('verifyJobs', {});
   const [citedDoi, setCitedDoi] = useState('');

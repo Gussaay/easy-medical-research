@@ -375,7 +375,7 @@ function AbstractFix({ sections, L, project, onApply }) {
         if (project) keepAi(project.id, 'gap:abstract', text);
       }} />
       {!hasKey() && <p className="muted text-[13px]">{L('Add a Gemini or Groq key in Settings to shorten it here.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتختصره هنا.')}</p>}
-      {out && <><AiText text={out} /><ApplyButton fix={{ kind: 'section', section: 'abstract', text: out.replace(/\*\*/g, ''), old: sections.abstract, why: 'Shorter abstract' }} onApply={onApply} L={L} /><CopyButton text={out} label={L('Copy', 'نسخ')} /></>}
+      {out && <><AiText text={out} save label="Shorter abstract" /><ApplyButton fix={{ kind: 'section', section: 'abstract', text: out.replace(/\*\*/g, ''), old: sections.abstract, why: 'Shorter abstract' }} onApply={onApply} L={L} /><CopyButton text={out} label={L('Copy', 'نسخ')} /></>}
     </>
   );
 }

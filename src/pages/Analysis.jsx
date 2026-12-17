@@ -570,7 +570,7 @@ export default function Analysis() {
           {result && (
             <div className="rounded-2xl bg-brand-50 p-3.5">
               {result._note && <p className="muted mb-1.5 text-[13px] font-semibold leading-relaxed">{result._note}</p>}
-              <AiText text={resultLines(result)} />
+              <AiText text={resultLines(result)} save label="Test result" />
               <ResultDetails view={result.view} />
               <div className="mt-2 flex flex-wrap gap-2">
                 <CopyButton text={[result._note, result.view?.direction, resultLines(result).replace(/\*\*/g, ''), ...(result.view?.notes || []), result.view?.adjusted?.message].filter(Boolean).join('\n')} label="Copy result" />
@@ -643,7 +643,7 @@ export default function Analysis() {
       {aiOut && (
         <section className="card">
           <p className="eyebrow mb-1.5">{tab === 'plan' ? 'Methods-ready analysis plan' : 'Interpretation'}</p>
-          <AiText text={aiOut} />
+          <AiText text={aiOut} save />
           <div className="mt-2"><CopyButton text={aiOut} label="Copy" /></div>
         </section>
       )}

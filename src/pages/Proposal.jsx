@@ -686,7 +686,7 @@ export default function Proposal() {
       {aiOut && (
         <section className="card">
           <p className="eyebrow mb-1.5">{aiTitle}</p>
-          <AiText text={aiOut} />
+          <AiText text={aiOut} save />
           <div className="mt-2 flex flex-wrap gap-2">
             <CopyButton text={aiOut} label="Copy" />
             {mode === 'enhance' && aiTitle === 'Strengthened proposal' && (

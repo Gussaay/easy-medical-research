@@ -1,3 +1,4 @@
+import { useDraft } from '../lib/toolwork.js';
 import { useState } from 'react';
 import { FileUp, Loader2, MessageCircleQuestion } from 'lucide-react';
 import { Page, AiText, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
@@ -12,7 +13,7 @@ import { Link } from 'react-router-dom';
 export default function PdfChat() {
   const [doc, setDoc] = useState(null);
   const [question, setQuestion] = useState('');
-  const [explainText, setExplainText] = useState('');
+  const [explainText, setExplainText] = useDraft('pdf:explain');
   const [explainOut, setExplainOut] = useState('');
   const [explainBusy, setExplainBusy] = useState(false);
   const explainArabic = async () => {
@@ -93,7 +94,7 @@ export default function PdfChat() {
         <button className="btn-primary w-full" disabled={explainBusy || !explainText.trim()} onClick={explainArabic}>
           {explainBusy ? <Loader2 size={18} className="animate-spin" /> : null} Explain in Arabic
         </button>
-        {explainOut && <div className="rounded-2xl bg-brand-50 p-3.5"><AiText text={explainOut} /></div>}
+        {explainOut && <div className="rounded-2xl bg-brand-50 p-3.5"><AiText text={explainOut} save label="Explained in Arabic" /></div>}
       </section>
       {[...chat].reverse().map((entry) => (
         <section key={entry.id} className="card">

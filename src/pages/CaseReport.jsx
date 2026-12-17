@@ -61,7 +61,7 @@ export default function CaseReport() {
       {draft && (
         <section className="card">
           <p className="eyebrow mb-1.5">Case report draft (CARE)</p>
-          <AiText text={draft} />
+          <AiText text={draft} save label="Case report draft" />
           <div className="mt-3 flex flex-wrap gap-2">
             <CopyButton text={draft} label="Copy" />
             <button className="btn-soft min-h-[38px] px-3 text-sm"

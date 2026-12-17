@@ -1,3 +1,4 @@
+import { useDraft } from '../lib/toolwork.js';
 import { usePaper, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { useMemo, useState } from 'react';
@@ -19,7 +20,7 @@ export default function Screening() {
   const [labelled, setLabelled] = useState([]);
   const [query, setQuery] = useState('');
   const paper = usePaper();
-  const [paste, setPaste] = useState('');
+  const [paste, setPaste] = useDraft('screening:paste');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [projects, setProjects] = useStore('projects', []);

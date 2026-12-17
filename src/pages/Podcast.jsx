@@ -1,3 +1,4 @@
+import { useDraft } from '../lib/toolwork.js';
 import { usePaper, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { useMemo, useState } from 'react';
@@ -19,7 +20,7 @@ export default function Podcast() {
   const [episodes, setEpisodes] = useStore('podcasts', []);
   const [picked, setPicked] = useState(() => new Set());
   const [source, setSource] = useState('papers'); // papers | text
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft('podcast:text');
   const [topic, setTopic] = useState('');
   const paper = usePaper();
   const [language, setLanguage] = useState('English');
