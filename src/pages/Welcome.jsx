@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ClipboardPaste, FileUp, Lightbulb, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
+import BrandLockup from '../components/BrandLockup.jsx';
 import { ErrorNote } from '../components/ui.jsx';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { ENGLISH_ONLY, getStore, setStore, useStore } from '../lib/store.js';
@@ -98,8 +99,8 @@ export default function Welcome() {
       <header className="hero pt-safe">
         <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 pb-4 pt-4">
           <span className="flex items-center gap-2.5">
-            <Logo size={36} variant="light" title={L('Easy Research Assistant', 'مساعد البحث السهل')} />
-            <span className="text-[16px] font-semibold">{L('Easy Research Assistant', 'مساعد البحث السهل')}</span>
+            <Logo size={36} variant="light" />
+            <BrandLockup nameClass="text-[16px] font-semibold leading-5" latinClass="text-[8px] leading-2" />
           </span>
           {!ENGLISH_ONLY && <button type="button" onClick={() => setLang(arabic ? 'en' : 'ar')} className="min-h-[40px] rounded-full bg-white/10 px-3.5 text-[14px] font-semibold ring-1 ring-white/25">
             {arabic ? 'English' : 'العربية'}

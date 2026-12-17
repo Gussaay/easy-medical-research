@@ -1,15 +1,27 @@
 // When the originality check may give a verdict (Dr Qusay's question, 16 Dec 2026:
-// "2 full texts of 69 and it still says Low"). The band (Low, Moderate, High) is
+// "2 full texts of 69 and it still says Low"). The band (low, moderate, high) is
 // given only when at least half the references were read, as a full text or an
 // abstract, and then always with that coverage beside it. Under half, the check
 // says how many it read and that this is too few to judge, and shows the overlap
 // it found in what it read, with no band. Pure, so it is tested.
-import { bandFor } from './similarityReport.js';
+//
+// From 18 Dec 2026 the band is the headline and the exact figure is available on
+// demand: a bare percentage invites people to read 2.4% as "I am original", and
+// the per-source list is the real defence if the paper is ever questioned.
+import { BANDS, bandFor } from './similarityReport.js';
 
 export const readOf = (c = {}) => (c.full || 0) + (c.abstracts || 0);
 
 /** True when under half the references were read, or none at all. */
 export const thinCoverage = (c = {}) => readOf(c) === 0 || ((c.refs || 0) > 0 && readOf(c) < c.refs / 2);
+
+const BAND_AR = { Low: 'منخفض', Moderate: 'متوسط', High: 'عالي' };
+
+/** Which of the three steps of the indicator the figure sits on: 0 low, 1 moderate, 2 high. */
+export const bandStep = (index = 0) => {
+  const i = BANDS.findIndex((b) => index < b.upTo);
+  return i < 0 ? BANDS.length - 1 : i;
+};
 
 export function originalityVerdict(result) {
   const c = result?.coverage || {};
@@ -24,8 +36,12 @@ export function originalityVerdict(result) {
       ? `قُرئ ${read} من ${refs} مرجعًا، وهذا أقل من أن يُحكم به على الأصالة`
       : 'تعذّرت قراءة قائمة المراجع، فلا يمكن الحكم على الأصالة';
     return {
-      judged: false, band: null, color: '#64748B', read, refs, index,
+      judged: false, band: null, bandAr: null, step: null, color: '#64748B', read, refs, index, none: index === 0,
       en, ar,
+      detailEn: refs ? `${read} of ${refs} references read` : 'No reference could be read',
+      detailAr: refs ? `قُرئ ${read} من ${refs} مرجعًا` : 'تعذّرت قراءة أي مرجع',
+      exactEn: `${index}% overlap in the ${read} that were read`,
+      exactAr: `تشابه ${index}% في الـ${read} المقروءة`,
       overlapEn: `${index}% overlap in the ${read} that were read`,
       overlapAr: `تشابه ${index}% في الـ${read} المقروءة`,
       shortEn: refs ? `Read ${read} of ${refs}, too few to judge` : 'Reference list not read',
@@ -33,14 +49,21 @@ export function originalityVerdict(result) {
     };
   }
   const [band, color] = bandFor(index);
-  const bandAr = { 'No matches': 'لا تطابق', Low: 'منخفض', Moderate: 'متوسط', High: 'مرتفع', 'Very high': 'مرتفع جدًا' }[band] || band;
+  const bandAr = BAND_AR[band] || band;
   return {
-    judged: true, band, color, read, refs, index,
-    en: `${band}: ${index}% similarity, with ${read} of ${refs} references read`,
-    ar: `${bandAr}: تشابه ${index}%، مع قراءة ${read} من ${refs} مرجعًا`,
+    judged: true, band, bandAr, step: bandStep(index), color, read, refs, index, none: index === 0,
+    // The headline: the band, never the number.
+    en: `${band} similarity`,
+    ar: `تشابه ${bandAr}`,
+    // The coverage that gives the band its meaning.
+    detailEn: `${read} of ${refs} references read`,
+    detailAr: `قُرئ ${read} من ${refs} مرجعًا`,
+    // On demand only.
+    exactEn: `${index}% similarity in checked sources`,
+    exactAr: `تشابه ${index}% في المصادر المفحوصة`,
     overlapEn: `${index}% similarity in checked sources`,
     overlapAr: `تشابه ${index}% في المصادر المفحوصة`,
-    shortEn: `${band} · ${index}% (${read} of ${refs} read)`,
-    shortAr: `${bandAr} · ${index}% (قُرئ ${read} من ${refs})`,
+    shortEn: `${band} · ${read} of ${refs} read`,
+    shortAr: `${bandAr} · قُرئ ${read} من ${refs}`,
   };
 }

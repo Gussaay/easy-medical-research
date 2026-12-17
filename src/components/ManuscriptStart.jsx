@@ -1005,7 +1005,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         {refFilter === 'scopus' && <ScopusSource index={scopus} ar={arabic} />}
         {batchMsg && <p className="text-[13px] font-semibold text-emerald-700">{batchMsg}</p>}
         {refMsg && <p className="text-[13px] font-semibold text-emerald-700">{refMsg}</p>}
-        <ol className="space-y-2">
+        <ol className="space-y-2" data-numerals="latin">
           {shownRefs.map((r) => {
             const idx = refs.indexOf(r);
             const st = STATES.find(([id]) => id === r.state);

@@ -171,7 +171,7 @@ export function reportToText(report, title = 'Similarity screen report') {
   const lines = [
     `# ${title}`,
     '',
-    `Overall matched text: ${report.index}% (${report.band}) — `
+    `Similarity: ${report.band}. Matched text: ${report.index}% — `
       + `${report.matchedWords} of ${report.totalWords} words`,
     `Filters: quotes ${report.filters.excludeQuotes ? 'excluded' : 'included'}, `
       + `bibliography ${report.filters.excludeBibliography ? 'excluded' : 'included'}, `
@@ -195,11 +195,16 @@ export function reportToText(report, title = 'Similarity screen report') {
   return lines.join('\n');
 }
 
+/** The three bands a similarity figure falls in, with their colours and Arabic
+ * names. Three words, as the owner set them on 18 Dec 2026: low, moderate, high. */
+export const BANDS = [
+  { band: 'Low', ar: 'منخفض', color: '#16A34A', upTo: 10 },
+  { band: 'Moderate', ar: 'متوسط', color: '#D97706', upTo: 25 },
+  { band: 'High', ar: 'عالي', color: '#DC2626', upTo: Infinity },
+];
+
 /** The band a similarity figure falls in, with its colour. */
 export function bandFor(index) {
-  return index === 0 ? ['No matches', '#2F6B4F']
-    : index < 10 ? ['Low', '#16A34A']
-      : index < 25 ? ['Moderate', '#D97706']
-        : index < 50 ? ['High', '#EA580C']
-          : ['Very high', '#DC2626'];
+  const found = BANDS.find((b) => index < b.upTo) || BANDS[BANDS.length - 1];
+  return [found.band, found.color];
 }

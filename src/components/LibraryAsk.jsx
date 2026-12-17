@@ -268,7 +268,7 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
             <button type="button" className="btn-soft" disabled={flagged.bad} onClick={() => flag('bad', { kind: 'bad' })} aria-label={L('Not helpful', 'غير مفيدة')}><ThumbsDown size={16} /></button>
           </div>
           <p className="flex items-center gap-1.5 text-[12px] text-slate-500"><ShieldCheck size={13} aria-hidden="true" /> {L('Each quote was checked word by word against its paper before it was shown.', 'تم التحقق من كل اقتباس كلمةً بكلمة مقابل ورقته قبل عرضه.')}</p>
-          <ol className="space-y-2 border-t border-line pt-2">
+          <ol className="space-y-2 border-t border-line pt-2" data-numerals="latin">
             {answer.references.map((r) => (
               <li key={r.n} className="text-[13px] leading-snug">
                 <span className="font-semibold">{r.n}.</span> {r.title}. <span className="muted">{[r.journal, r.year].filter(Boolean).join(', ')}</span>{' '}

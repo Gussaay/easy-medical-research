@@ -12,7 +12,7 @@ await build({
   entryPoints: ['scripts/route-smoke.entry.jsx'], bundle: true, platform: 'node', format: 'esm', outfile,
   jsx: 'automatic', loader: { '.css': 'empty', '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl', '.woff2': 'empty', '.woff': 'empty' },
   define: { 'import.meta.env.DEV': 'false', 'import.meta.env.PROD': 'true', 'import.meta.env.MODE': '"production"', 'import.meta.env.BASE_URL': '"/"', 'import.meta.env': '{}' },
-  external: ['firebase', 'firebase/*', '@capacitor/*', '@capgo/*', '@capacitor-community/*', 'pdfjs-dist', 'pdfjs-dist/*', 'kokoro-js', 'edge-tts-universal', 'pptxgenjs', 'xlsx'],
+  external: ['firebase', 'firebase/*', '@capacitor/*', '@capgo/*', '@capacitor-community/*', 'pdfjs-dist', 'pdfjs-dist/*', 'kokoro-js', 'pptxgenjs', 'xlsx'],
   banner: { js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);" },
   logLevel: 'error',
 });
