@@ -1,11 +1,12 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, Database, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
 import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
 import ProjectLanding, { stageTools } from '../components/ProjectLanding.jsx';
-import { DATA_START } from '../lib/projectdata.js';
+import { DATA_START, attachData, unlinkedDatasets } from '../lib/projectdata.js';
+import ProjectData from '../components/ProjectData.jsx';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
 import { StageRange, StageStrip } from '../components/Stages.jsx';
 import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
@@ -60,6 +61,11 @@ export default function Project() {
   const an = useAnalysis(project);
   const [verifying, setVerifying] = useState(false);
   const [verifyJobs] = useStore('verifyJobs', {});
+  const [datasets] = useStore('datasets', []);
+  // Data files saved in the app that no project has taken yet, and the notice that offers them.
+  const looseData = unlinkedDatasets(datasets);
+  const [dataAsk, setDataAsk] = useState(false);
+  const [dataMsg, setDataMsg] = useState('');
   const L = (en, ar) => (arabic ? ar : en);
 
   useEffect(() => { if (project) setActiveProject(project.id); }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,7 +184,13 @@ export default function Project() {
   const intro = needsUpload(project) ? (
     <ManuscriptUpload project={project} L={L} onOpen={(to) => open(to)} />
   ) : project.manuscript?.analysis ? (
-    <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)} />
+    <>
+      <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)} />
+      {/* The data step stays on the page after the paper is read: the upload screen used to
+          move on the moment the PDF was accepted, and the data file was never linked
+          (developer review, 17 Dec 2026). */}
+      <ProjectData project={project} L={L} onOpen={(to) => open(to)} compact />
+    </>
   ) : (
     <Guide>{L(path.hello, path.helloAr)}</Guide>
   );
@@ -196,6 +208,10 @@ export default function Project() {
   const answer = (kind) => {
     if (!step) return;
     if (step.mustVerify && (kind === 'skip' || !refsChecked)) return;
+    // A data file that is saved in the app but linked to no project stops the flow here, with
+    // the link offered, so the steps are never finished with a dataset uploaded and unlinked
+    // (developer review, 17 Dec 2026).
+    if (kind === 'done' && looseData.length && !project.dataId && !project.dataDeclined) { setDataAsk(true); return; }
     save({ index: index + 1, log: [...state.log, { step: step.id, kind, at: Date.now() }] });
     const where = { pathway: path.id, start: state.start, total: route.length };
     trackStep(kind === 'skip' ? 'step_skipped' : 'step_done', { ...where, step: step.id, index });
@@ -313,6 +329,13 @@ export default function Project() {
             </section>
           )}
 
+          {/* The data step, on every stage page of a paper project, until the data is linked or
+              said not to belong here: it used to exist only on the upload screen, which the flow
+              left the moment the PDF was accepted (developer review, 17 Dec 2026). */}
+          {onStage && hasPaper && !project.dataId && (
+            <ProjectData project={project} L={L} onOpen={open} slim />
+          )}
+
           {onStage && enhancing && (
             <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)}
               page={params.get('page') === 'finish' ? 'finish' : 'enhance'}
@@ -361,6 +384,28 @@ export default function Project() {
                     </p>
                   )}
                   {step.mustVerify && !refsChecked && <UsageMeter id="refChecks" className="mt-2" />}
+                  {dataMsg && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{dataMsg}</p>}
+                  {dataAsk && looseData.length > 0 && (
+                    <div className="mt-3 rounded-[14px] border-2 border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-950" role="note" data-dataset-unlinked="true">
+                      <p className="font-semibold">
+                        {looseData.length === 1
+                          ? L(`You have a data file saved here but not linked to this project: “${looseData[0].name}” (${looseData[0].records?.length || 0} records). Link it before you move on?`, `لديك ملف بيانات محفوظ هنا وغير مرتبط بهذا المشروع: «${looseData[0].name}» (${looseData[0].records?.length || 0} سجلًا). أربطه قبل أن تتابع؟`)
+                          : L(`You have ${looseData.length} data files saved here but linked to no project. Link one before you move on?`, `لديك ${looseData.length} ملفات بيانات محفوظة هنا وغير مرتبطة بأي مشروع. اربط واحدًا قبل أن تتابع؟`)}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {looseData.slice(0, 3).map((ds) => (
+                          <button key={ds.id} type="button" onClick={() => { attachData(project, ds); setDataAsk(false); setDataMsg(L(`“${ds.name}” is linked to this project. Press Done again to carry on.`, `تم ربط «${ds.name}» بهذا المشروع. اضغط «تم» مجددًا للمتابعة.`)); }}
+                            className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px] font-semibold">
+                            <Database size={14} aria-hidden="true" /> {L(`Link “${ds.name}”`, `اربط «${ds.name}»`)}
+                          </button>
+                        ))}
+                        <button type="button" onClick={() => { updateProject(id, { dataDeclined: true }); setDataAsk(false); }}
+                          className="btn-ghost inline-flex min-h-[38px] items-center px-3 text-[13px]">
+                          {L('It is not for this paper', 'ليست لهذه الورقة')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {stepPanel && (
                       <button type="button" onClick={() => openPanel(stepPanel)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">

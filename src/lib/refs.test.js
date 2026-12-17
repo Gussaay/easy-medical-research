@@ -34,6 +34,16 @@ test('references are saved to the library under the project', () => {
   assert.equal(lib[0].title, 'A study of growth');
 });
 
+test('the date a reference was checked travels with it into the library', () => {
+  globalThis.localStorage = globalThis.localStorage || { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); }, removeItem(k) { delete this.store[k]; } };
+  const checkedAt = '2026-12-17T09:30:00Z';
+  captureReferences('p3', [{ number: 1, raw: 'Smith J. Growth. BMJ. 2020;1:1-2.', state: 'verified', checkedAt, year: 2020 }]);
+  const item = getStore('library', []).find((p) => p.id === 'ref:p3:1');
+  // The Library says "checked 17 Dec · kept from that check" from this, and can check it again.
+  assert.equal(item.refCheckedAt, checkedAt);
+  assert.equal(item.refState, 'verified');
+});
+
 test('two references with the same number both reach the library', () => {
   captureReferences('p2', [
     { number: 7, raw: 'Smith J. One paper. BMJ. 2020.', year: 2020 },

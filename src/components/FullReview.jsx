@@ -6,7 +6,8 @@ import { SyncNote } from './SyncStatus.jsx';
 import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
 import { AI_NAMES, ask, hasKey } from '../lib/ai.js';
-import { dayLabel } from '../lib/shared.js';
+import { dayLabel, replayWords } from '../lib/shared.js';
+import { ReadingProvenance } from './Provenance.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
@@ -159,6 +160,19 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const working = units.find((u) => u.key === live?.unit) || units.find((u) => u.state === 'working');
   const secs = live?.wait ? Math.max(0, Math.ceil((live.wait.until - now) / 1000)) : 0;
   const status = review?.status;
+  // The readings this panel is showing, as the panel's own line. A section read now is
+  // not a replay and says nothing here; a section shown from a kept record says when it
+  // was read and by which model, so the panel itself never passes a replay for a fresh
+  // read (developer review, 17 Dec 2026: the label was only inside the section cards).
+  const readUnits = units.filter((u) => u.state === 'done' && u.run);
+  const replayUnits = readUnits.filter((u) => u.reused);
+  const newestReplay = replayUnits.map((u) => u.run).sort((a, b) => (Number(b?.at) || 0) - (Number(a?.at) || 0))[0] || null;
+  const replayModels = [...new Set(replayUnits.map((u) => u.run?.model || u.run?.provider || '').filter(Boolean))];
+  const replayRecord = newestReplay ? { at: newestReplay.at, model: replayModels.join(', ') } : null;
+  const replayNote = replayUnits.length
+    ? L(`${replayUnits.length} of ${readUnits.length} sections shown from the reading kept in your account. The same text gets the same review on every device.`,
+      `${replayUnits.length} من ${readUnits.length} أقسام تُعرض من القراءة المحفوظة في حسابك. النص نفسه يحصل على المراجعة نفسها على كل جهاز.`)
+    : '';
 
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const reveal = (key) => setOpen((s) => (s.has(key) ? s : new Set([...s, key])));
@@ -241,6 +255,12 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
       <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
         {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
         <ErrorNote error={error} />
+        {replayRecord && (
+          <div className="rounded-[12px] bg-surface-wash px-2.5 py-1.5">
+            <ReadingProvenance record={replayRecord} L={L} note={replayNote} busy={status === 'running'}
+              onAgain={() => setConfirmAgain(true)} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
+          </div>
+        )}
         <div className="space-y-2">
           {shownTree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
         </div>
@@ -257,6 +277,12 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           <div className="min-w-0 flex-1">
             <p className="text-[16px] font-bold">{L('Full review of your document', 'مراجعة كاملة لمستندك')}</p>
             <p className="text-[13px] leading-5 [overflow-wrap:anywhere]" aria-live="polite">{headline()}</p>
+            {replayRecord && (
+              <div className="mt-1.5 rounded-[12px] bg-surface-wash px-2.5 py-1.5">
+                <ReadingProvenance record={replayRecord} L={L} note={replayNote} busy={status === 'running'}
+                  onAgain={() => setConfirmAgain(true)} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
+              </div>
+            )}
           </div>
         </div>
         {review && (
@@ -440,8 +466,10 @@ function SectionCard({ node, depth }) {
                     ? L(' The app’s own AI answered with another provider for this reading; that is recorded here.', ' أجاب ذكاء التطبيق عبر مزوّد آخر لهذه القراءة، وهذا مسجّل هنا.')
                     : '';
                   if (parts.some((u) => u.reused)) {
-                    return L(`Shown again, not read now: this is the reading made${when ? ` on ${when}` : ''}${who ? ` by ${who}` : ''}. The same text gets the same suggestions on every device.${roundEn} Read it again makes a new reading and keeps this one.`,
-                      `تُعرض من جديد، ولم تُقرأ الآن: هذه القراءة التي تمت${when ? ` في ${when}` : ''}${who ? ` بواسطة ${who}` : ''}. النص نفسه يحصل على الاقتراحات نفسها على كل جهاز.${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`) + rotated;
+                    // The same sentence as every other surface that shows a kept reading (Provenance.jsx).
+                    const words = replayWords({ at: run?.at, model: who });
+                    return L(`${words.en} The same text gets the same suggestions on every device.${roundEn} Read it again makes a new reading and keeps this one.`,
+                      `${words.ar} النص نفسه يحصل على الاقتراحات نفسها على كل جهاز.${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`) + rotated;
                   }
                   return L(`The same text always gets this same review.${by ? ` ${by}` : ''}${roundEn} Read it again makes a new reading and keeps this one.`,
                     `النص نفسه يحصل دائمًا على هذه المراجعة نفسها.${by ? ` ${by}` : ''}${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`) + rotated;

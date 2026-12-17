@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Page, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { Cell, CitedAnswer, Fold, RunPlan } from '../components/ReadingParts.jsx';
+import { ReadingProvenance } from '../components/Provenance.jsx';
 import GuidedReading from '../components/GuidedReading.jsx';
 import { runTableReview, stopTableReview } from '../lib/pipelinerunner.js';
 import { markdownToDocx } from '../lib/docx.js';
@@ -43,6 +44,9 @@ export default function Read() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
+  // A reading made after this page opened is read now; anything older is a replay, and
+  // says so with its date and its model (developer review, 17 Dec 2026).
+  const [shownAt] = useState(() => Date.now());
 
   // ---------- which papers ----------
   const refProjects = projects.filter((p) => (p.manuscript?.analysis?.references || []).length);
@@ -256,6 +260,9 @@ export default function Read() {
           )}
           {current && (
             <div className="space-y-2.5 rounded-[14px] bg-brand-50/60 p-3 dark:bg-slate-800">
+              {/* The "Summarise again" button is right above: this line only says when and by
+                  which model the summary was made, and that it is a replay. */}
+              <ReadingProvenance record={current} L={L} fresh={Boolean(current.at && current.at >= shownAt)} />
               <p className="text-[14px] font-bold [overflow-wrap:anywhere]" dir="auto">{current.title}</p>
               {SUMMARY_PARTS.map((part) => <Cell key={part.id} label={L(part.en, part.ar)} cell={current.parts?.[part.id]} kind={current.sourceKind} L={L} />)}
             </div>
@@ -347,6 +354,7 @@ export default function Read() {
           </div>
           {answers.map((a) => (
             <div key={a.id} className="relative rounded-[14px] border border-line p-3 pe-10">
+              <ReadingProvenance record={a} L={L} fresh={Boolean(a.at && a.at >= shownAt)} className="mb-1.5" />
               <CitedAnswer answer={a} L={L} />
               <button type="button" onClick={() => removeItem(a.id)} aria-label={L('Delete this answer', 'احذف هذه الإجابة')} className="absolute end-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-surface-wash"><Trash2 size={15} /></button>
             </div>
@@ -365,6 +373,7 @@ export default function Read() {
 }
 
 function TableCard({ t, L, arabic, open, onToggle }) {
+  const [shownAt] = useState(() => Date.now());
   const live = useReadingLive(t.id);
   const reviewLive = useReadingLive(`${t.id}:review`);
   const [words, setWords] = useState('900');
@@ -424,6 +433,11 @@ function TableCard({ t, L, arabic, open, onToggle }) {
   return (
     <Fold icon={FileSpreadsheet} title={t.question} note={statusText} open={open} onToggle={onToggle}
       badge={state === 'working' ? <Loader2 size={16} className="shrink-0 animate-spin text-brand-600" aria-hidden="true" /> : null}>
+      {done > 0 && (
+        <ReadingProvenance record={t} L={L} fresh={Boolean(t.at && t.at >= shownAt)} busy={state === 'working'}
+          onAgain={done < total ? () => runTable(t.id) : null}
+          againLabel={{ en: 'Read the rest again', ar: 'اقرأ الباقي مجددًا' }} />
+      )}
       <RunPlan
         title={L('The plan, step by step', 'الخطة خطوة بخطوة')}
         steps={plan} L={L} live={live || reviewLive} liveId={reviewing === 'working' ? `${t.id}:review` : t.id}
@@ -491,9 +505,11 @@ function TableCard({ t, L, arabic, open, onToggle }) {
 }
 
 function CompareCard({ c, L, open, onToggle }) {
+  const [shownAt] = useState(() => Date.now());
   return (
     <Fold icon={GitCompareArrows} title={c.cites.join(' · ')} note={c.aspects.map((a) => L(a.en, a.ar)).join(', ')} open={open} onToggle={onToggle}
       badge={<button type="button" onClick={(e) => { e.stopPropagation(); removeItem(c.id); }} aria-label={L('Delete this comparison', 'احذف هذه المقارنة')} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-surface-wash"><Trash2 size={15} /></button>}>
+      <ReadingProvenance record={c} L={L} fresh={Boolean(c.at && c.at >= shownAt)} />
       {c.rows.map((row) => (
         <div key={row.id} className="space-y-1.5">
           <p className="text-[13px] font-extrabold text-brand-800">{L(row.en, row.ar)}</p>
