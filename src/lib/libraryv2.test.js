@@ -312,6 +312,8 @@ test('schema: a citation carries authors when they were fetched, and a register 
   assert.equal(citationOf(journal), 'Amoxicillin for pneumonia. Archives of Disease in Childhood. 2021. doi:10.1/x');
   const reg = { id: 'REG-1', register: true, owner: 'WHO', title: 'Guideline on pneumonia', year: 2024, url: 'https://who.int/x' };
   assert.equal(citationOf(reg), 'WHO. Guideline on pneumonia. 2024. https://who.int/x');
+  // an author string already ends in a full stop: no doubled period
+  assert.equal(citationOf(journal, 'Smith A, Jones B.'), 'Smith A, Jones B. Amoxicillin for pneumonia. Archives of Disease in Childhood. 2021. doi:10.1/x');
   assert.equal(citationOf({ id: 'PMC2', title: 'T', journal: 'J', year: null }), 'T. J. n.d.');
 });
 

@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const papers = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers;
 const path = `${OUT}/authors.json`;
 const done = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-const need = papers.filter((p) => !p.register && p.pmcid && !done[p.id]).slice(0, Number(BUDGET.maxPapers));
+const need = papers.filter((p) => !p.register && (p.doi || p.pmid) && !done[p.id]).slice(0, Number(BUDGET.maxPapers));
 console.log(`authors: ${need.length} to fetch, ${Object.keys(done).length} already there, ${papers.length} papers`);
 
 let fetched = 0;
@@ -33,7 +33,8 @@ for (let i = 0; i < need.length; i += 40) {
     throw e;
   }
   const batch = need.slice(i, i + 40);
-  const query = batch.map((p) => `PMCID:${String(p.pmcid).replace(/^PMC/i, '')}`).join(' OR ');
+  // DOI first: a PMCID-only lookup returns nothing on this corpus while the DOI finds the record
+  const query = batch.map((p) => (p.doi ? `DOI:"${p.doi}"` : `EXT_ID:${p.pmid}`)).join(' OR ');
   try {
     const r = await fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(`(${query})`)}&resultType=core&format=json&pageSize=100`, {
       headers: { accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(60000),
@@ -41,9 +42,9 @@ for (let i = 0; i < need.length; i += 40) {
     if (!r.ok) throw new Error(`${r.status}`);
     const j = await r.json();
     for (const rec of j?.resultList?.result || []) {
-      const id = `PMC${String(rec.pmcid || '').replace(/^PMC/i, '')}`;
+      const owner = batch.find((p) => (p.doi && String(rec.doi || '').toLowerCase() === String(p.doi).toLowerCase()) || (p.pmid && String(rec.pmid) === String(p.pmid)));
       const authors = String(rec.authorString || '').trim();
-      if (authors) { done[id] = authors.slice(0, 300); fetched += 1; }
+      if (owner && authors) { done[owner.id] = authors.slice(0, 300); fetched += 1; }
     }
     writeFileSync(path, JSON.stringify(done));
   } catch (e) {
