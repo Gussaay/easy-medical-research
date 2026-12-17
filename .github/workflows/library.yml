@@ -433,7 +433,7 @@ jobs:
     needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
     if: >-
       always() && needs.build.result == 'success'
-      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'floor') || contains(needs.build.outputs.steps, 'index') || contains(needs.build.outputs.steps, 'authors') || contains(needs.build.outputs.steps, 'status') || contains(needs.build.outputs.steps, 'journals') || contains(needs.build.outputs.steps, 'backfill'))
+      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'floor') || contains(needs.build.outputs.steps, 'index') || contains(needs.build.outputs.steps, 'authors') || contains(needs.build.outputs.steps, 'status') || contains(needs.build.outputs.steps, 'journals') || contains(needs.build.outputs.steps, 'backfill') || contains(needs.build.outputs.steps, 'probe'))
       && (needs.build.outputs.complete == 'true'
           || needs.embed2.outputs.complete == 'true'
           || needs.embed3.outputs.complete == 'true'
@@ -532,6 +532,15 @@ jobs:
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/backfill.mjs
+      - name: Probe one question (what stalls the prefiltered floor)
+        if: contains(needs.build.outputs.steps, 'probe')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/probe-floor.mjs
       - name: Vector indexes for the prefilter (built from stored values, nothing re-embedded)
         if: contains(needs.build.outputs.steps, 'index')
         env:
