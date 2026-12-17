@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // v2: no budget block, no run.
 //
 // agent/pipeline-run.json carries a `budget` object with one entry per phase.
@@ -68,10 +70,19 @@ export function withinCap(used, cap) {
   return used < cap;
 }
 
-/** The BUDGET env of a phase, as JSON, with the same checks as requireBudget. */
+/**
+ * The budget of a phase, with the same checks as requireBudget. BUDGET carries it
+ * as JSON when the workflow passes the plan job's output; otherwise the phase
+ * reads the run file from its own checkout, which is the same commit that started
+ * the run. Either way the phase re-checks it before its first batch, so a job
+ * started by hand without a budget also refuses.
+ */
 export function budgetFromEnv(phase, env = process.env) {
   let run = null;
   try { run = JSON.parse(env.BUDGET || 'null'); } catch { run = null; }
-  if (!run) throw new BudgetMissing(`${phase}: BUDGET is not set; the plan job passes budget.${phase} as JSON`);
+  if (!run) {
+    try { run = JSON.parse(readFileSync(env.RUN_FILE || 'agent/pipeline-run.json', 'utf8')); } catch { run = null; }
+  }
+  if (!run) throw new BudgetMissing(`${phase}: no budget; BUDGET is not set and ${env.RUN_FILE || 'agent/pipeline-run.json'} could not be read`);
   return requireBudget(run, phase);
 }

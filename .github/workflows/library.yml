@@ -94,7 +94,6 @@ jobs:
           SHARD: ${{ matrix.shard }}
           LIMIT: ${{ needs.plan.outputs.limit }}
           HARVEST_MINUTES: '330'
-          BUDGET: ${{ needs.plan.outputs.budget }}
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
@@ -142,7 +141,6 @@ jobs:
         env:
           PARTS: out/parts
           OUT: out/library
-          BUDGET: ${{ needs.plan.outputs.budget }}
           RUN_FILE: agent/pipeline-run.json
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
@@ -161,7 +159,6 @@ jobs:
         env:
           ADD_FILE: agent/library-additions.json
           HARVEST_PHASE: add
-          BUDGET: ${{ needs.plan.outputs.budget }}
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
@@ -177,7 +174,6 @@ jobs:
           # "freeOnly" in the run file (owner's choice 2026-12-14) uses the free key only
           GEMINI_API_KEY: ${{ needs.plan.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
           EMBED_PAID: ${{ needs.plan.outputs.freeOnly == 'true' && '0' || '1' }}
-          BUDGET: ${{ needs.plan.outputs.budget }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: EMBED_MINUTES=$(( 335 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
@@ -210,7 +206,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -231,7 +227,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -252,7 +248,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -273,7 +269,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -294,7 +290,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -315,7 +311,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -336,7 +332,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -357,7 +353,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -378,7 +374,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -399,7 +395,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -420,7 +416,7 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', BUDGET: '${{ needs.plan.outputs.budget }}', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -458,7 +454,6 @@ jobs:
         if: contains(needs.build.outputs.steps, 'load')
         env:
           OUT: out/library
-          BUDGET: ${{ needs.plan.outputs.budget }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
@@ -472,7 +467,6 @@ jobs:
         if: contains(needs.build.outputs.steps, 'calibrate') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'thesis') || contains(needs.build.outputs.steps, 'compare')
         env:
           OUT: out/library
-          BUDGET: ${{ needs.plan.outputs.budget }}
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           LIBRARY_ID: child-core-v2
@@ -483,7 +477,6 @@ jobs:
         if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         env:
           OUT: out/library
-          BUDGET: ${{ needs.plan.outputs.budget }}
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
@@ -494,7 +487,6 @@ jobs:
           OUT: out/library
           GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY) }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          BUDGET: ${{ needs.plan.outputs.budget }}
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
@@ -507,7 +499,6 @@ jobs:
         if: contains(needs.build.outputs.steps, 'floor')
         env:
           OUT: out/library
-          BUDGET: ${{ needs.plan.outputs.budget }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           # the key the app's search uses for the question embedding
@@ -555,16 +546,16 @@ jobs:
             if jq -e 'has("rerunOnly")' agent/pipeline-run.json > /dev/null && [ -z "$IDS" ]; then echo "set $code: nothing to rerun"; continue; fi
             # three fixed seeds (owner, 2026-12-14): the gate counts the majority and shows the spread;
             # "seeds" in the run file may lower this for a development run, never for a counting run
-            EVALUATE_PHASE=honesty BUDGET="${{ needs.plan.outputs.budget }}" AGENT_SEED=20261214 IDS="$IDS" TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
+            EVALUATE_PHASE=honesty AGENT_SEED=20261214 IDS="$IDS" TESTSET="$file" RESULT="honesty-$code" node scripts/library/evaluate.mjs > /dev/null || echo "set $code stopped with an error"
             jq -c '{set: .score.set, seed: .score.seed, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking, corpus: .score.corpusVersion, testset: .score.testsetVersion}' "out/library/honesty-$code.json" || true
             SEEDS_RUN=$(jq -r '.seeds // 3' agent/pipeline-run.json)
             for n in $(seq 2 "$SEEDS_RUN"); do
-              EVALUATE_PHASE=honesty BUDGET="${{ needs.plan.outputs.budget }}" AGENT_SEED=$((20261213 + n)) IDS="$IDS" TESTSET="$file" RESULT="honesty-$code-s$n" node scripts/library/evaluate.mjs > /dev/null || echo "set $code seed $n stopped with an error"
+              EVALUATE_PHASE=honesty AGENT_SEED=$((20261213 + n)) IDS="$IDS" TESTSET="$file" RESULT="honesty-$code-s$n" node scripts/library/evaluate.mjs > /dev/null || echo "set $code seed $n stopped with an error"
               jq -c '{set: .score.set, seed: .score.seed, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking}' "out/library/honesty-$code-s$n.json" || true
             done
             # determinism check: the same questions again, same settings ("repeat" in the run file)
             for r in $(seq 2 "$(jq -r '.repeat // 1' agent/pipeline-run.json)"); do
-              EVALUATE_PHASE=honesty BUDGET="${{ needs.plan.outputs.budget }}" IDS="$IDS" TESTSET="$file" RESULT="honesty-$code-r$r" node scripts/library/evaluate.mjs > /dev/null || echo "set $code repeat $r stopped with an error"
+              EVALUATE_PHASE=honesty IDS="$IDS" TESTSET="$file" RESULT="honesty-$code-r$r" node scripts/library/evaluate.mjs > /dev/null || echo "set $code repeat $r stopped with an error"
               jq -c --arg r "$r" '{set: .score.set, repeat: $r, questions: .score.questions, errors: .score.errors, calls: .score.calls, seedAndThinking: .score.seedAndThinking}' "out/library/honesty-$code-r$r.json" || true
             done
           done
@@ -580,7 +571,6 @@ jobs:
         env:
           OUT: out/library
           EVALUATE_PHASE: evaluate
-          BUDGET: ${{ needs.plan.outputs.budget }}
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -598,7 +588,6 @@ jobs:
         env:
           OUT: out/library
           EVALUATE_PHASE: thesis
-          BUDGET: ${{ needs.plan.outputs.budget }}
           TESTSET: agent/testset/thesis-ftt.json
           RESULT: thesis-ftt
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
@@ -614,7 +603,6 @@ jobs:
         env:
           OUT: out/library
           EVALUATE_PHASE: compare
-          BUDGET: ${{ needs.plan.outputs.budget }}
           ANSWER_MODEL: gemini
           SAMPLE: '24'
           RESULT: compare-gemini
@@ -629,7 +617,6 @@ jobs:
         env:
           OUT: out/library
           EVALUATE_PHASE: compare
-          BUDGET: ${{ needs.plan.outputs.budget }}
           ANSWER_MODEL: groq
           SAMPLE: '24'
           RESULT: compare-groq
@@ -644,7 +631,6 @@ jobs:
         env:
           OUT: out/library
           EVALUATE_PHASE: compare
-          BUDGET: ${{ needs.plan.outputs.budget }}
           ANSWER_MODEL: claude
           SAMPLE: '24'
           RESULT: compare-claude
