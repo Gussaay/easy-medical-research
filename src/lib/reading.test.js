@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  pagesOf, withMarkers, sourceOf, findQuote, checkCell, rowsFromReply, summaryFromReply,
+  pagesOf, withMarkers, sourceOf, findQuote, checkCell, rowsFromReply, summaryFromReply, asPages,
   compareFromReply, citedFromReply, tableRows, toCsv, columnOf, rankForQuestion, extractPrompt, fileNameFor,
 } from './reading.js';
 
@@ -110,4 +110,22 @@ test('meta-analysis export takes only the numbers written in the cells', async (
   const [h, r] = rows;
   assert.equal(r[h.indexOf('yi_log')], -0.6931);
   assert.equal(r[h.indexOf('effect_where')], 'page 3');
+});
+
+test('a library paper with a journal page range is read as text, not as PDF pages', () => {
+  const lib = sourceOf({ id: 'p9', title: 'Zinc trial', year: 2020, pages: '112-120', authors: [{ family: 'Ali' }], abstract: 'Zinc shortened diarrhoea by 18 hours.' });
+  assert.equal(lib.kind, 'abstract');
+  assert.deepEqual(lib.pages, ['Zinc shortened diarrhoea by 18 hours.']);
+  const ranked = rankForQuestion('does zinc shorten diarrhoea in children', [lib]);
+  assert.equal(ranked[0].source.key, 'lib:p9');
+  assert.ok(ranked[0].score > 0);
+  assert.equal(findQuote('zinc shortened diarrhoea', lib.pages).found, true);
+  assert.equal(withMarkers(lib.pages).includes('--- Page'), false);
+});
+
+test('page text handed in as a plain string does not break the readers', () => {
+  assert.equal(withMarkers('one long page of text'), 'one long page of text');
+  assert.equal(findQuote('one long page', 'one long page of text').found, true);
+  assert.deepEqual(asPages('112-120'), ['112-120']);
+  assert.deepEqual(asPages(undefined), []);
 });

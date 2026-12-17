@@ -19,6 +19,7 @@ import { isManagerAccount, readsWhole, usableOrder } from './aiorder.js';
 import { appraisalPrompt } from './appraisal.js';
 import { SEARCH_ONLY } from './librarysearch.js';
 import { instructionsNote } from './reviewBuilder.js';
+import { ONE_GO_LIMIT, coverageOf, notesPrompt, partPrompt, wholePrompt } from './editorreview.js';
 import { AI_SEED, AI_TEMPERATURE, answerKey, keepAnswer, keptAnswer } from './steady.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
@@ -472,12 +473,33 @@ export const interpretResult = (resultText, context) => ask(
   `Interpret this statistical result for a clinician-researcher${context ? ` studying ${context}` : ''}. Two short paragraphs: what it means in plain language (effect size first, then uncertainty, then p), and what it does NOT prove plus the one follow-up analysis you would run. No invented numbers.\n\n${resultText}`,
 );
 
-/** Structural + language edit of a manuscript, facts untouched. */
-export const editManuscript = (text, mode) => ask(
-  mode === 'structure'
-    ? `Review this manuscript like a journal editor before peer review. Return:\n**Verdict** — ready / minor fixes / major restructuring, one sentence.\n**Structure** — IMRaD flow, section by section: what works, what to move, cut, or expand.\n**Logic** — do conclusions match results? Any claim stronger than the data?\n**Desk-reject risks** — the specific things an editor would reject on first read.\n**Fix order** — five changes, most important first.\n\n--- MANUSCRIPT ---\n${text.slice(0, 30000)}`
-    : `Polish the academic English of this manuscript text. Keep every fact, number, citation and technical term exactly; improve grammar, clarity, and flow; vary sentence length naturally; remove stock AI phrasing. Return only the polished text.\n\n${text.slice(0, 30000)}`,
+/** Language polish of a manuscript, facts untouched. (The editor review reads the whole paper: see editorReview.) */
+export const editManuscript = (text) => ask(
+  `Polish the academic English of this manuscript text. Keep every fact, number, citation and technical term exactly; improve grammar, clarity, and flow; vary sentence length naturally; remove stock AI phrasing. Return only the polished text.\n\n${text.slice(0, 30000)}`,
 );
+
+/**
+ * An editor's review of the whole manuscript, not of its first pages.
+ * A manuscript longer than one request carries is read in parts, and the
+ * report is built from notes on every part, so no verdict rests on a
+ * truncated read (round 21, build 1.0.90: the review was handed the first
+ * 30,000 characters, called the Methods chapter missing and returned
+ * "Major restructuring" on that partial read).
+ * Returns { text, coverage }: coverage says in numbers what was read.
+ */
+export async function editorReview(text, { onProgress = () => {}, language = 'English' } = {}) {
+  const full = String(text || '');
+  let parts = 1;
+  const out = await askLong({
+    text: full,
+    whole: (t) => wholePrompt(t, language),
+    part: (chunk, i, n) => { parts = n; return partPrompt(chunk, i, n, language); },
+    combine: (notes) => notesPrompt(notes, coverageOf(full, { parts }), language),
+    onProgress: (i, n, last) => { parts = n; onProgress(i, n, last); },
+    limit: ONE_GO_LIMIT,
+  });
+  return { text: String(out || '').trim(), coverage: coverageOf(full, { parts }) };
+}
 
 export const abstractAndTitles = (text) => ask(
   `From this manuscript, produce:\n**Structured abstract** (Background, Methods, Results with the actual numbers, Conclusions) — 250 words maximum, only facts present in the text.\n**Three title options** — precise, searchable, no abbreviations.\n**Keywords** — 5 MeSH terms.\n**One-sentence summary** for a cover letter.\n\n--- MANUSCRIPT ---\n${text.slice(0, 30000)}`,

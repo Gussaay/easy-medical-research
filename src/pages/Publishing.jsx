@@ -11,9 +11,10 @@ import { extractDois, readinessScan, uncitedClaims } from '../lib/readiness.js';
 import { consistencyCheck } from '../lib/consistency.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
 import {
-  abstractAndTitles, checklistReview, coverLetter, editManuscript,
+  abstractAndTitles, checklistReview, coverLetter, editManuscript, editorReview,
   guidelinesCheck, hasKey, highlightsAndDisclosure, reviewerResponse, waiverLetter,
 } from '../lib/ai.js';
+import { readLine } from '../lib/editorreview.js';
 import { anonymize, fieldJournals, matchScore, statCheck, topTerms } from '../lib/publishing2.js';
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
@@ -40,6 +41,7 @@ export default function Publishing() {
   const [refCheck, setRefCheck] = useState(null);
   const [aiOut, setAiOut] = useState('');
   const [aiTitle, setAiTitle] = useState('');
+  const [readNote, setReadNote] = useState('');
   const [design, setDesign] = useState('STROBE (observational)');
   const [comments, setComments] = useState('');
   const [abstract, setAbstract] = useState('');
@@ -97,8 +99,23 @@ export default function Publishing() {
   };
 
   const runAi = async (kind, fn, title) => {
-    setBusy(kind); setError(''); setAiOut(''); setAiTitle(title);
+    setBusy(kind); setError(''); setAiOut(''); setAiTitle(title); setReadNote('');
     try { setAiOut(await fn()); } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+
+  // The editor review reads the whole manuscript, in parts when it is long, and
+  // says in plain words what it read, so its verdict is never read as covering
+  // text the editor never saw (round 21, build 1.0.90).
+  const runEditorReview = async () => {
+    setBusy('structure'); setError(''); setAiOut(''); setAiTitle('Editor review'); setReadNote('');
+    try {
+      const { text, coverage } = await editorReview(manuscript, {
+        onProgress: (i, n, last) => setReadNote(last ? 'Writing the report from every part…' : `Reading part ${i} of ${n}…`),
+      });
+      setReadNote(readLine(manuscript, { parts: coverage.parts }));
+      setAiOut(text);
+    } catch (e) { setError(e?.message || String(e)); }
     setBusy('');
   };
 
@@ -359,7 +376,7 @@ export default function Publishing() {
               <button
                 className="btn-soft px-4"
                 disabled={manuscript.trim().length < 200 || Boolean(busy)}
-                onClick={() => runAi('structure', () => editManuscript(manuscript, 'structure'), 'Editor review')}
+                onClick={runEditorReview}
               >
                 {busy === 'structure' ? <Loader2 size={17} className="animate-spin" /> : <PenLine size={17} />}
                 Editor review
@@ -367,7 +384,7 @@ export default function Publishing() {
               <button
                 className="btn-soft px-4"
                 disabled={manuscript.trim().length < 200 || Boolean(busy)}
-                onClick={() => runAi('polish', () => editManuscript(manuscript, 'polish'), 'Polished text')}
+                onClick={() => runAi('polish', () => editManuscript(manuscript), 'Polished text')}
               >
                 {busy === 'polish' ? <Loader2 size={17} className="animate-spin" /> : <PenLine size={17} />}
                 Polish English
@@ -389,6 +406,9 @@ export default function Publishing() {
                 Verify references (DOIs)
               </button>
             </div>
+            {readNote && (
+              <p className="rounded-2xl bg-brand-50 px-3 py-2 text-[13px] font-semibold text-brand-900" aria-live="polite">{readNote}</p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <select className="input w-56" value={design} onChange={(e) => setDesign(e.target.value)}>
                 {['STROBE (observational)', 'CONSORT (randomised trial)', 'PRISMA 2020 (systematic review)', 'CARE (case report)', 'SPIRIT (trial protocol)'].map((d) => (
@@ -627,6 +647,9 @@ export default function Publishing() {
       {aiOut && (
         <section className="card">
           <p className="eyebrow mb-1.5">{aiTitle}</p>
+          {aiTitle === 'Editor review' && readNote && (
+            <p className="mb-2 rounded-2xl bg-brand-50 px-3 py-2 text-[13px] font-semibold text-brand-900">{readNote}</p>
+          )}
           <AiText text={aiOut} save />
           <div className="mt-2 flex gap-2">
             <CopyButton text={aiOut} label="Copy" />

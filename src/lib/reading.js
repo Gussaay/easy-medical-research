@@ -33,6 +33,18 @@ export function columnOf(idOrLabel) {
 
 // ---------- the text of a paper, by page ----------
 
+/**
+ * A paper's text as a list of pages. A library record's "pages" is its journal
+ * page range ("112-120"), not pages of text, so it is never treated as a list:
+ * that mistake made the extraction table throw "r.pages.join is not a function"
+ * as soon as a research question was typed (round 21, build 1.0.90).
+ */
+export function asPages(pages) {
+  if (Array.isArray(pages)) return pages;
+  if (pages === null || pages === undefined || pages === '') return [];
+  return [String(pages)];
+}
+
 /** Splits text that carries "--- Page N ---" markers into pages (page 1 first). */
 export function pagesOf(text = '') {
   const parts = String(text).split(/\n?--- Page (\d+) ---\n?/);
@@ -44,8 +56,9 @@ export function pagesOf(text = '') {
 
 /** The text a model reads, with page markers when the paper has pages. */
 export function withMarkers(pages = []) {
-  if (pages.length <= 1) return pages[0] || '';
-  return pages.map((p, i) => `--- Page ${i + 1} ---\n${p}`).join('\n');
+  const list = asPages(pages);
+  if (list.length <= 1) return list[0] || '';
+  return list.map((p, i) => `--- Page ${i + 1} ---\n${p}`).join('\n');
 }
 
 /**
@@ -53,9 +66,11 @@ export function withMarkers(pages = []) {
  * { key, label, cite, title, year, pages, kind: 'pdf' | 'full' | 'abstract' | 'none' }
  */
 export function sourceOf(item, { fullText = '' } = {}) {
-  if (item?.pages) {
+  // Only a list of pages is a PDF read here; a library record's page range is not.
+  const pages = Array.isArray(item?.pages) ? item.pages : [];
+  if (pages.length) {
     const name = String(item.name || 'PDF').replace(/\.pdf$/i, '');
-    return { key: `doc:${item.id}`, label: name, cite: name, title: item.title || name, year: item.year || '', pages: item.pages, kind: 'pdf' };
+    return { key: `doc:${item.id}`, label: name, cite: name, title: item.title || name, year: item.year || '', pages, kind: 'pdf' };
   }
   const first = item?.authors?.[0]?.family || item?.authors?.[0]?.name || '';
   const cite = [first ? `${first}${(item.authors || []).length > 1 ? ' et al.' : ''}` : '', item?.year].filter(Boolean).join(', ') || String(item?.title || 'Paper').slice(0, 40);
@@ -98,19 +113,20 @@ function runShare(quoteWords, textWords) {
  * at least 80% of its words appear in one unbroken run on one page.
  */
 export function findQuote(quote, pages = [], hintPage = null) {
+  const list = asPages(pages);
   const qw = words(quote);
   if (qw.length < 2) return { found: false, page: null, exact: false };
-  const order = pages.map((_, i) => i);
-  if (hintPage && pages[hintPage - 1] != null) order.sort((a, b) => (a === hintPage - 1 ? -1 : b === hintPage - 1 ? 1 : a - b));
+  const order = list.map((_, i) => i);
+  if (hintPage && list[hintPage - 1] != null) order.sort((a, b) => (a === hintPage - 1 ? -1 : b === hintPage - 1 ? 1 : a - b));
   const flat = norm(quote).replace(/\s+/g, ' ').trim();
   let best = { share: 0, i: -1 };
   for (const i of order) {
-    const text = pages[i] || '';
-    if (norm(text).replace(/\s+/g, ' ').includes(flat)) return { found: true, page: pages.length > 1 ? i + 1 : null, exact: true };
+    const text = list[i] || '';
+    if (norm(text).replace(/\s+/g, ' ').includes(flat)) return { found: true, page: list.length > 1 ? i + 1 : null, exact: true };
     const share = runShare(qw, words(text));
     if (share > best.share) best = { share, i };
   }
-  if (best.share >= 0.8) return { found: true, page: pages.length > 1 ? best.i + 1 : null, exact: false };
+  if (best.share >= 0.8) return { found: true, page: list.length > 1 ? best.i + 1 : null, exact: false };
   return { found: false, page: null, exact: false };
 }
 
@@ -140,7 +156,7 @@ export function rankForQuestion(question, sources) {
   return sources
     .map((s) => {
       const title = new Set(words(s.title));
-      const text = new Set(words(s.pages.join(' ').slice(0, 20000)));
+      const text = new Set(words(asPages(s.pages).join(' ').slice(0, 20000)));
       const score = q.reduce((n, w) => n + (title.has(w) ? 3 : 0) + (text.has(w) ? 1 : 0), 0);
       return { source: s, score };
     })
