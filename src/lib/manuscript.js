@@ -386,7 +386,7 @@ const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
 // 6: results text held against the paper's tables; one word count (review 1.0.55).
 export const ANALYSIS_VERSION = 6;
 
-const MISSING = { keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
+const MISSING = { abstract: 'There is no abstract.', registration: 'There is no trial or protocol registration.', keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
 
 /**
  * The one word count of a paper, everywhere in the app: the words before the
@@ -445,7 +445,7 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   else {
     if (references.length < (kind === 'proposal' ? 10 : 15)) add('few-refs', 'medium', `Only ${references.length} references. Most reviewers expect more for this kind of paper.`, `${references.length} مراجع فقط. يتوقع معظم المراجعين عددًا أكبر لهذا النوع من الأوراق.`, T.literature);
     if (years.length >= 3 && recent / years.length < 0.3) add('old-refs', 'medium', `Only ${recent} of ${years.length} references are from the last five years. Search for newer evidence.`, `${recent} فقط من ${years.length} مراجع من آخر خمس سنوات. ابحث عن أدلة أحدث.`, T.literature);
-    if (audit.findings.length) add('cite-audit', 'medium', `${audit.findings.length} problems between in-text citations and the reference list, such as numbers cited but not listed.`, `${audit.findings.length} مشكلات بين الاستشهادات في النص وقائمة المراجع، مثل أرقام مستشهد بها وغير موجودة في القائمة.`, T.verify);
+    if (audit.findings.length) add('cite-audit', 'medium', `${audit.findings.length} ${audit.findings.length === 1 ? 'problem' : 'problems'} between in-text citations and the reference list, such as numbers cited but not listed.`, `${audit.findings.length === 1 ? 'مشكلة واحدة' : `${audit.findings.length} مشكلات`} بين الاستشهادات في النص وقائمة المراجع، مثل أرقام مستشهد بها وغير موجودة في القائمة.`, T.verify);
   }
   if (claims.length >= 3) add('uncited', 'medium', `${claims.length} sentences make claims with no citation.`, `${claims.length} جمل فيها ادعاءات بلا استشهاد.`, T.evidence);
   for (const m of methodChecks(clean, { sections, design: design?.id || null, kind })) add(m.id, m.severity, m.en, m.ar, T[m.to] || T.appraise);

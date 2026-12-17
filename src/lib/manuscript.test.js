@@ -181,3 +181,14 @@ test('Thesis chapter headings split into sections', async () => {
   assert.equal(s.results, 'What was found.');
   assert.equal(s.discussion, 'What it means.');
 });
+
+test('gaps read as plain sentences: no "Abstract present is missing", one problem in the singular', () => {
+  const text = 'A study of children\n\nIntroduction\nChildren were studied [1] [2].\n\nMethods\nWe measured weight.\n\nResults\nMost were well.\n\nDiscussion\nThis matters.\n\nReferences\n1. Smith J. Growth. Lancet. 2020;1:1-2.';
+  const a = analyseManuscript(text, { now: new Date('2026-12-01') });
+  const abs = a.gaps.find((g) => g.id === 'ready-abstract');
+  assert.ok(abs, 'missing abstract is reported');
+  assert.match(abs.en, /^There is no abstract\./);
+  assert.ok(!a.gaps.some((g) => /present is missing/.test(g.en)));
+  const cite = a.gaps.find((g) => g.id === 'cite-audit');
+  if (cite) assert.ok(!/^1 problems/.test(cite.en), cite.en);
+});
