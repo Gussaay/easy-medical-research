@@ -4,6 +4,8 @@
 // offsets. Rejection binds the exact claim-passage pair; if either
 // side changes, the pair reopens. Pure — tested.
 
+import { uniqueWorks } from './recordQuality.js';
+
 export function hashText(text) {
   let hash = 5381;
   for (let i = 0; i < text.length; i += 1) {
@@ -129,3 +131,21 @@ export function diffRuns(previous, current) {
     stillOpen: [...curr.values()].filter((f) => prev.has(f.key)),
   };
 }
+
+/**
+ * What Claim to source can read, counted the way Home and the library count:
+ * one paper kept in several projects is one paper, not several (tester on
+ * 1.0.68: Home said 142 papers while this page said "of 336"). A paper is
+ * readable when any copy has its abstract or text the originality check read.
+ */
+export function evidenceCoverage(library = [], read = {}) {
+  const readable = (p) => Boolean(p && (p.abstract || read[p.id]));
+  const works = uniqueWorks(library);
+  const readableWorks = uniqueWorks(library.filter(readable));
+  const candidates = library.filter((p) => p && !readable(p) && (p.doi || (p.title || '').length > 20));
+  const without = uniqueWorks([...readableWorks, ...uniqueWorks(candidates)]).slice(readableWorks.length);
+  return { works: works.length, readable: readableWorks, without };
+}
+
+/** True when two library records are copies of the same paper (same DOI, or same title and year). */
+export const sameWork = (a, b) => uniqueWorks([a, b]).length === 1;

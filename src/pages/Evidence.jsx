@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, Scale } from 'lucide-react';
 import { Page, ErrorNote } from '../components/ui.jsx';
-import { FIVE_CHECKS, buildEvidenceRows, extractClaims } from '../lib/evidence.js';
+import { FIVE_CHECKS, buildEvidenceRows, evidenceCoverage, extractClaims, sameWork } from '../lib/evidence.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { useStore } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
@@ -45,7 +45,9 @@ export default function Evidence() {
     })();
     return () => { live = false; };
   }, [library]);
-  const without = library.filter((p) => !p.abstract && !read[p.id] && (p.doi || (p.title || '').length > 20));
+  // Counted as papers, the way Home and the library count, not as copies.
+  const coverage = useMemo(() => evidenceCoverage(library, read), [library, read]);
+  const { without } = coverage;
   const findAbstracts = async () => {
     const list = without.slice(0, 40);
     let found = 0;
@@ -57,7 +59,12 @@ export default function Evidence() {
         if (hit?.abstract) { got[list[i].id] = hit; found += 1; }
       } catch { /* this one stays without */ }
     }
-    if (found) setLibrary((lib) => lib.map((p) => (got[p.id] && !p.abstract ? { ...p, abstract: got[p.id].abstract, abstractSource: got[p.id].source } : p)));
+    // An abstract found for a paper goes on every copy of it, so each project sees it.
+    const hits = list.filter((p) => got[p.id]);
+    if (found) setLibrary((lib) => lib.map((p) => {
+      const from = !p.abstract && hits.find((h) => h.id === p.id || sameWork(h, p));
+      return from ? { ...p, abstract: got[from.id].abstract, abstractSource: got[from.id].source } : p;
+    }));
     setFinding({ done: list.length, total: list.length, found, finished: true });
   };
   const [decisions, setDecisions] = useStore('evidenceDecisions', {});
@@ -67,14 +74,14 @@ export default function Evidence() {
   useFill(paper, draft, setDraft, 'body');
 
   const sources = useMemo(() => [
-    ...library.filter((p) => p.abstract || read[p.id]).map((p) => ({
+    ...coverage.readable.map((p) => ({
       id: p.id,
       label: `${p.authors?.[0]?.family || 'Unknown'} ${p.year || ''} — ${p.title}`,
       text: p.abstract || read[p.id],
     })),
     ...(extraSource.trim().length >= 80
       ? [{ id: 'pasted', label: 'Pasted full text', text: extraSource }] : []),
-  ], [library, extraSource, read]);
+  ], [coverage, extraSource, read]);
 
   const build = () => {
     const claims = extractClaims(draft);
@@ -121,7 +128,7 @@ export default function Evidence() {
           onChange={(e) => setExtraSource(e.target.value)}
           placeholder="Optional: paste a source's full text (from PDF chat or Europe PMC) for deeper matching…" />
         <p className="muted text-[13px] leading-relaxed">
-          Coverage: {sources.length} readable source(s) of {library.length} in your library — abstracts, and what the originality check read
+          Coverage: {coverage.readable.length} of {coverage.works} {coverage.works === 1 ? 'paper' : 'papers'} in your library can be read here — abstracts, and what the originality check read
           {extraSource.trim().length >= 80 ? ' + pasted full text' : ''}.
           Paywalled papers without uploaded text cannot be checked and will say so.
           An exact quote proves provenance, not support — support is your judgement.
@@ -129,7 +136,7 @@ export default function Evidence() {
         </p>
         {without.length > 0 && (
           <div className="rounded-2xl bg-slate-50 p-3 text-sm leading-relaxed">
-            <p>{without.length} papers in your library have no abstract here yet, so their claims cannot be matched.</p>
+            <p>{without.length} {without.length === 1 ? 'paper' : 'papers'} in your library have no abstract here yet, so their claims cannot be matched.</p>
             {finding && !finding.finished
               ? <p className="mt-1 font-semibold">Looking: {finding.done} of {finding.total}, {finding.found} found…</p>
               : <button type="button" className="btn-soft mt-2" onClick={findAbstracts}>Find their abstracts (Europe PMC, Crossref)</button>}
