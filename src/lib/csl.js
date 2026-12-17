@@ -32,6 +32,8 @@ export const JOURNAL_STYLES = [
   { id: 'vancouver', name: 'Vancouver (CSL)' },
   { id: 'apa', name: 'APA (CSL)' },
   { id: 'elsevier-harvard', name: 'Elsevier Harvard' },
+  { id: 'chicago-author-date', name: 'Chicago (author–date, CSL)' },
+  { id: 'chicago-note-bibliography', name: 'Chicago (notes and bibliography, CSL)' },
 ];
 
 const registered = new Set(['apa', 'vancouver', 'harvard1']);

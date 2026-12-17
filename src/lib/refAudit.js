@@ -1,6 +1,6 @@
 // Two additions to the reference check: the author names in the reference
 // compared with the names on the index record, and the whole check saved
-// as a JSON audit file that leaves the reference list itself untouched.
+// as a JSON or TSV audit file that leaves the reference list itself untouched.
 // Idea from verify-refs (Aperivue, MIT); our own code.
 
 const fold = (s = '') => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\u0600-\u06ff' -]/g, '').trim();
@@ -67,4 +67,36 @@ export function auditJson(results = [], { at = new Date().toISOString(), counts 
       checkedAt: r.checkedAt || null,
     })),
   }, null, 2);
+}
+
+/**
+ * The same audit as one tab-separated table: a header line, then one row per
+ * reference, so it opens in Excel, Numbers, Sheets or R without importing
+ * anything. A tab or a line break inside a reference would break the columns,
+ * so those become spaces; nothing else is rewritten.
+ */
+export const AUDIT_TSV_COLUMNS = [
+  'number', 'state', 'typed', 'title', 'journal', 'year', 'doi', 'index', 'authors', 'checkedAt',
+];
+
+const cell = (v) => String(v === null || v === undefined ? '' : v).replace(/[\t\r\n]+/g, ' ').trim();
+
+export function auditTsv(results = []) {
+  const rows = [AUDIT_TSV_COLUMNS.join('\t')];
+  results.forEach((r) => {
+    const cmp = authorCompare(r.raw, r.record?.authors);
+    rows.push([
+      r.number,
+      r.state,
+      r.raw,
+      r.record?.title || '',
+      r.record?.journal || '',
+      r.record?.year || '',
+      r.record?.doi || '',
+      r.index || '',
+      cmp ? authorLine(cmp) : '',
+      r.checkedAt || '',
+    ].map(cell).join('\t'));
+  });
+  return `${rows.join('\n')}\n`;
 }
