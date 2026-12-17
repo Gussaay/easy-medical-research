@@ -6,6 +6,21 @@ import { summarize, rowValues } from './datacollection.js';
 import { crossTab, runAnalysis } from './analysisplus.js';
 import { chiSquare } from './stats.js';
 
+/**
+ * The chapter's text with what a PDF adds between sentences taken out: page
+ * footers ("37 | P a g e") become sentence breaks, and a table or figure
+ * caption or a numbered heading ("4.8.4 Effect of …") starts a new sentence,
+ * so a page number is never read as a mean and a table's cells are not
+ * glued to the sentence after them (owner's test, 2026-12-17).
+ */
+export function cleanResultsText(text) {
+  return String(text || '')
+    .replace(/\b\d{1,3}\s*\|\s*P\s*a\s*g\s*e\b/gi, '. ')
+    .replace(/\s+(?=(?:Table|Figure|Fig\.)\s*\d+\s*[:.]\s)/g, '. ')
+    .replace(/\s+(?=\d{1,2}(?:\.\d{1,2}){1,3}\s+[A-Z])/g, '. ')
+    .replace(/(\.\s*){2,}/g, '. ');
+}
+
 export const round = (x, d = 1) => {
   if (!Number.isFinite(x)) return '';
   const s = Number(x.toFixed(d)).toString();
@@ -88,13 +103,17 @@ export function dataFacts(fields, records) {
 const PCT = /(\d{1,3}(?:\.\d+)?)\s?%/g;
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
 const numbersIn = (s) => (String(s).match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+// The numbers given as a mean or median: those within six words after the word.
+const statNumbers = (s) => [...String(s).matchAll(/\b(?:mean|median|average)\b((?:\s+\S+){0,6})/gi)]
+  .flatMap((m) => numbersIn(m[1].split(/\(|±|\bsd\b/i)[0]
+    .replace(/\b(visit|day|week|month|year|time|group|table|figure|stage|point|wave)s?\s+\d+/gi, '')));
 
 /**
  * Compare the results chapter with the facts. Returns
  * { rows: [{ fact, status: 'matches'|'differs'|'missing', sentence }], unmatched: [{ value, sentence }], placeholders: [sentence] }.
  */
 export function compareResults(text, facts, crossPcts = []) {
-  const sentences = sentencesOf(text);
+  const sentences = sentencesOf(cleanResultsText(text));
   const lower = sentences.map((s) => s.toLowerCase());
   const allPcts = facts.flatMap((f) => (f.levels || []).map((l) => l.pct)).concat(crossPcts);
   const allNums = facts.flatMap((f) => [f.mean, f.median, f.sd].filter(Number.isFinite));
@@ -129,8 +148,9 @@ export function compareResults(text, facts, crossPcts = []) {
     const scale = Math.max(Math.abs(fact.min), Math.abs(fact.max));
     const could = (x) => !Number.isFinite(scale) || scale === 0 || (x >= fact.min && x <= fact.max)
       || (Math.abs(x) >= scale / 10 && Math.abs(x) <= scale * 10);
-    const off = about.find((s) => /\b(mean|median|average|sd|standard deviation)\b/i.test(s)
-      && numbersIn(s).some((x) => could(x) && !allNums.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
+    // and it must stand just after "mean", "median" or "average" (within a few
+    // words): a cut-off or a count in a table caption beside the word is not a mean.
+    const off = about.find((s) => statNumbers(s).some((x) => could(x) && !allNums.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
     return off ? { fact, status: 'differs', sentence: off } : { fact, status: 'missing' };
   });
   const unmatched = [];
@@ -241,7 +261,7 @@ function namesBoth(sentence, labelA, labelB) {
  * check stays quick. Returns [{ sentence, written, line, test, p, changes, adjusted, step }].
  */
 export function pValueFlags(text, fields, records, plan = []) {
-  const sentences = sentencesOf(text).map((sentence) => ({ sentence, ps: [...sentence.matchAll(P_IN)].map((m) => m[1]) })).filter((x) => x.ps.length);
+  const sentences = sentencesOf(cleanResultsText(text)).map((sentence) => ({ sentence, ps: [...sentence.matchAll(P_IN)].map((m) => m[1]) })).filter((x) => x.ps.length);
   if (!sentences.length) return [];
   const dataset = asDataset(fields, records);
   const label = (name) => (fields.find((f) => f.name === name) || {}).label || name;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareResults, dataFacts, enhancePrompt, runSuggestion, sentenceFor } from './resultscheck.js';
+import { cleanResultsText, compareResults, dataFacts, enhancePrompt, runSuggestion, sentenceFor } from './resultscheck.js';
 import { suggestPlan } from './quality.js';
 
 const fields = [
@@ -50,6 +50,19 @@ test('a mean is called different only for a number that could be that mean', () 
   assert.notEqual(pasted.rows.find((r) => r.fact.name === 'feeds').status, 'differs');
   const wrong = compareResults(`The mean feeding volume was ${Math.round(feeds.max - 1)} ml.`, facts);
   assert.equal(wrong.rows.find((r) => r.fact.name === 'feeds').status, 'differs');
+  // A cut-off and counts in a table read from a PDF, and a page footer, are not a mean.
+  const table = compareResults(`Table 13 : mean feeding volume and the outcome, feeding less than ${Math.round(feeds.min + 1)} ml 5 (7.1%) 1 (1.4%) 6 (8.6%) 0.011 Total 25 (35.7%) 45 (64.3%) 70 (100%).`, facts);
+  assert.notEqual(table.rows.find((r) => r.fact.name === 'feeds').status, 'differs');
+  const footer = compareResults(`The mean feeding volume is shown in Table 4. ${Math.round(feeds.max - 1)} | P a g e 4.5 Feeding of infants.`, facts);
+  assert.notEqual(footer.rows.find((r) => r.fact.name === 'feeds').status, 'differs');
+  assert.notEqual(compareResults('The mean feeding volume at visit 3 was shown in Figure 2.', facts).rows.find((r) => r.fact.name === 'feeds').status, 'differs');
+});
+
+test('a PDF page footer or a table caption starts a new sentence in the Results check', () => {
+  const text = 'Total 25 (35.7%) 45 (64.3%) 70 (100%) 54 | P a g e Figure 11 : association between age and the outcome 55 | P a g e 4.8.4 Effect of feeding We found a significant association (P value 0.011), see table (12).';
+  const parts = cleanResultsText(text).split(/(?<=[.!?])\s+(?=[A-Z0-9(])/);
+  assert.equal(parts.at(-1), '4.8.4 Effect of feeding We found a significant association (P value 0.011), see table (12).');
+  assert.ok(!/P a g e/.test(cleanResultsText(text)));
 });
 
 test('the Results check runs the Analysis page test: exact p when expected counts are small', () => {
