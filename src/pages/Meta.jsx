@@ -12,6 +12,7 @@ import { downloadDocx } from '../lib/docx.js';
 import { useStore, uid } from '../lib/store.js';
 import { PdfExtractionSection } from '../components/round2b.jsx';
 import { JournalExport } from '../components/JournalExport.jsx';
+import { PRISMA_EXAMPLE, PRISMA_EMPTY, isPrismaExample, prismaGaps, prismaMarkdown } from '../lib/prismaflow.js';
 
 // Systematic-review completion suite: meta-analysis with forest and
 // funnel plots, PRISMA 2020 flow, risk of bias, GRADE, extraction.
@@ -33,10 +34,7 @@ export default function Meta() {
     { id: uid(), label: 'Study A 2020', a: 10, n1: 100, c: 20, n2: 100, m1: '', sd1: '', m2: '', sd2: '', est: '', lo: '', hi: '' },
     { id: uid(), label: 'Study B 2022', a: 15, n1: 120, c: 22, n2: 118, m1: '', sd1: '', m2: '', sd2: '', est: '', lo: '', hi: '' },
   ]);
-  const [prisma, setPrisma] = useStore('prisma', {
-    databases: 1240, registers: 0, other: 12, duplicates: 210, screened: 1042,
-    excludedScreen: 965, sought: 77, notRetrieved: 3, assessed: 74, excludedFull: 58, included: 16,
-  });
+  const [prisma, setPrisma] = useStore('prisma', PRISMA_EXAMPLE);
   const [robTool, setRobTool] = useState(Object.keys(ROB_TOOLS)[0]);
   const [rob, setRob] = useStore('robAssessments', []);
   const [grade, setGrade] = useStore('gradeRows', [
@@ -569,6 +567,13 @@ export default function Meta() {
 
       {tab === 'prisma' && (
         <>
+          {isPrismaExample(prisma) && (
+            <section className="card border-2 border-amber-300 bg-amber-50 space-y-2">
+              <p className="text-sm font-extrabold text-amber-900">These are example numbers, not your review's.</p>
+              <p className="text-[13px] text-amber-900">Type your own numbers below, or start from zero. Don't put these in your manuscript.</p>
+              <button className="btn-soft" onClick={() => setPrisma({ ...PRISMA_EMPTY })}>Start from zero</button>
+            </section>
+          )}
           <section className="card grid grid-cols-2 gap-3">
             {numField('Records from databases', 'databases')}
             {numField('Records from registers', 'registers')}
@@ -602,7 +607,25 @@ export default function Meta() {
             ])}
             {arrow}
             {prismaBox('Included', [`Studies included in review (n = ${prisma.included})`], true)}
-            <p className="muted pt-2 text-center text-[13px]">Screenshot this for your manuscript, or copy the numbers into the PRISMA template.</p>
+            {prismaGaps(prisma).length > 0 && !isPrismaExample(prisma) && (
+              <div className="mx-auto mt-2 max-w-sm rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-900">
+                <p className="font-extrabold">Check these boxes:</p>
+                {prismaGaps(prisma).map((gap) => <p key={gap}>{gap}</p>)}
+              </div>
+            )}
+            <div className="flex flex-wrap justify-center gap-2 pt-2">
+              <button
+                className="btn-soft"
+                disabled={isPrismaExample(prisma)}
+                onClick={() => downloadDocx(prismaMarkdown(prisma), 'prisma-flow', 'PRISMA 2020 flow diagram')}
+              >
+                <Download size={17} /> Download as Word
+              </button>
+              {!isPrismaExample(prisma) && <CopyButton text={prismaMarkdown(prisma)} />}
+            </div>
+            <p className="muted pt-2 text-center text-[13px]">
+              {isPrismaExample(prisma) ? 'Download opens once the numbers are your own.' : 'Download the flow as Word, or copy the numbers into the PRISMA template.'}
+            </p>
           </section>
         </>
       )}
