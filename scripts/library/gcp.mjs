@@ -22,10 +22,21 @@ export async function token() {
   return cached.t;
 }
 
+// Every call carries a deadline. A Firestore request that never answers must
+// fail and be retried, not hang the step: two floor runs sat in a step for three
+// hours with no ledger line because a single fetch had no timeout.
+export const CALL_TIMEOUT_MS = Number(process.env.FS_TIMEOUT_MS || 60000);
+
 export async function call(method, path, body) {
   const url = path.startsWith('http') ? path : `${DB}${path}`;
   for (let i = 0; i < 5; i += 1) {
-    const r = await fetch(url, { method, headers: { authorization: `Bearer ${await token()}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    let r;
+    try {
+      r = await fetch(url, { method, headers: { authorization: `Bearer ${await token()}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+    } catch (e) {
+      if (i < 4) { await new Promise((res) => setTimeout(res, 1000 * 2 ** i)); continue; }
+      return { ok: false, status: 0, j: {}, msg: `no answer in ${CALL_TIMEOUT_MS} ms: ${String(e?.message || e).slice(0, 120)}` };
+    }
     let j = {};
     try { j = await r.json(); } catch { /* empty */ }
     if ((r.status === 429 || r.status >= 500) && i < 4) { await new Promise((res) => setTimeout(res, 1000 * 2 ** i)); continue; }
