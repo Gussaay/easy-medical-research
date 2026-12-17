@@ -498,3 +498,31 @@ export function runAll(dataset, outcome) {
   const missing = dataset.fields.map((f) => ({ label: f.label, missing: dataset.records.filter((r) => isEmpty(r.values[f.name])).length }));
   return { outcome: of, rows, skipped, missing, n: dataset.records.length };
 }
+
+/** Version of the statistics methods; raise it when a test, a rule or a rounding changes. */
+export const STATS_VERSION = 1;
+/** The fixed seed of the exact test that is simulated for tables larger than 2 x 2. */
+export const STATS_SEED = 20261216;
+
+const hash36 = (text) => {
+  let h = 5381;
+  for (let i = 0; i < text.length; i += 1) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+  return h.toString(36).padStart(7, '0');
+};
+
+/**
+ * A fingerprint for one statistics result: what went in (the method version, the
+ * test, the variables, and their values in the data) and what came out. The same
+ * data and the same choice always give the same two codes, so two runs, two
+ * devices or two people can tell at a glance whether they got the same result.
+ */
+export function resultFingerprint(dataset, spec = {}, out = {}) {
+  const used = [spec.varA, spec.varB, ...(spec.predictors || []), spec.diag].filter(Boolean);
+  const records = dataset?.records || [];
+  const data = records.map((r) => used.map((n) => String(r.values?.[n] ?? '')).join('\u0001')).join('\u0002');
+  const input = hash36(JSON.stringify([STATS_VERSION, spec.test || '', spec.varA || '', spec.varB || '', spec.predictors || [], spec.event || '', spec.diag || '', hash36(data)]));
+  const clean = (v) => (typeof v === 'number' ? (Number.isFinite(v) ? Number(v.toPrecision(10)) : String(v)) : v);
+  const kept = Object.fromEntries(Object.entries(out || {}).filter(([k]) => !k.startsWith('_')).sort(([a], [b]) => a.localeCompare(b)));
+  const result = hash36(JSON.stringify(kept, (_, v) => clean(v)));
+  return { input, result, version: STATS_VERSION, seed: STATS_SEED, records: records.length };
+}

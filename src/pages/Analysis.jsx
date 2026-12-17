@@ -23,7 +23,7 @@ import { markdownToDocx } from '../lib/docx.js';
 import { JournalExport } from '../components/JournalExport.jsx';
 import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
-import { levelsOf, nice, outcomePlan, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
+import { levelsOf, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
 import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
 import { guessOutcome } from '../lib/analysissuggest.js';
 
@@ -236,6 +236,8 @@ export default function Analysis() {
           levels: test === 'logistic' && out.event ? [out.reference, out.event] : test === 'logistic' || test === 'roc' ? levelList(varA) : [],
         },
       };
+      // Same data and same choice, same codes: two runs or two people can compare at a glance.
+      out._fp = resultFingerprint(dataset, out._spec, out);
       setResult(out);
       // Kept by name for this dataset, so the result is still here after a reload.
       if (test !== 'diagnostic') {
@@ -612,8 +614,13 @@ export default function Analysis() {
               {result._note && <p className="muted mb-1.5 text-[13px] font-semibold leading-relaxed">{result._note}</p>}
               <AiText text={resultLines(result)} save label="Test result" />
               <ResultDetails view={result.view} />
+              {result._fp && (
+                <p className="muted mt-2 text-[12px] leading-5" data-testid="result-fingerprint">
+                  Result fingerprint {result._fp.input}-{result._fp.result} · statistics v{result._fp.version} · fixed seed {result._fp.seed} · {result._fp.records} records. The same data and the same choice always give this fingerprint.
+                </p>
+              )}
               <div className="mt-2 flex flex-wrap gap-2">
-                <CopyButton text={[result._note, result.view?.direction, resultLines(result).replace(/\*\*/g, ''), ...(result.view?.notes || []), result.view?.adjusted?.message].filter(Boolean).join('\n')} label="Copy result" />
+                <CopyButton text={[result._note, result.view?.direction, resultLines(result).replace(/\*\*/g, ''), ...(result.view?.notes || []), result.view?.adjusted?.message, result._fp && `Result fingerprint ${result._fp.input}-${result._fp.result} (statistics v${result._fp.version}, seed ${result._fp.seed}, ${result._fp.records} records)`].filter(Boolean).join('\n')} label="Copy result" />
                 <button
                   className="btn-soft px-3 text-sm"
                   disabled={Boolean(busy)}

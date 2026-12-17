@@ -134,3 +134,19 @@ test('front matter is hidden unless an earlier review left suggestions there, so
   assert.deepEqual(shownChapters(tree, placed, hide).map((n) => n.key), ['c', 'i']);
   assert.deepEqual(shownChapters(tree, placed, null).map((n) => n.key), ['c', 'f', 'i']);
 });
+
+test('a statistics result has a fingerprint: the same data and choice give the same codes, a changed value does not', async () => {
+  const { runAnalysis, resultFingerprint } = await import('./analysisplus.js');
+  const rows = Array.from({ length: 40 }, (_, i) => ({ values: { group: i % 3 === 0 ? 'A' : 'B', outcome: i % 4 === 0 ? 'yes' : 'no' } }));
+  const ds = { fields: [{ name: 'group', type: 'categorical' }, { name: 'outcome', type: 'categorical' }], records: rows };
+  const spec = { test: 'categorical', varA: 'group', varB: 'outcome' };
+  const one = resultFingerprint(ds, spec, runAnalysis(ds, spec));
+  const two = resultFingerprint(ds, spec, runAnalysis(ds, spec));
+  assert.deepEqual(one, two);
+  assert.equal(one.records, 40);
+  const changed = { ...ds, records: rows.map((r, i) => (i === 5 ? { values: { ...r.values, outcome: 'yes' } } : r)) };
+  const three = resultFingerprint(changed, spec, runAnalysis(changed, spec));
+  assert.notEqual(three.input, one.input);
+  const other = resultFingerprint(ds, { ...spec, varA: 'outcome', varB: 'group' }, runAnalysis(ds, { ...spec, varA: 'outcome', varB: 'group' }));
+  assert.notEqual(other.input, one.input);
+});
