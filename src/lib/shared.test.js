@@ -114,6 +114,8 @@ test('every surface says a replay in the same words, with the date and the model
   assert.equal(replayWords({ at: record.at }, { now }).en, 'Shown again, not read now: read on 17 Dec.');
   assert.equal(replayWords({ model: 'gemini-3.5-flash' }, { now }).en, 'Shown again, not read now: read by gemini-3.5-flash.');
   assert.equal(readWords({}, { now }).en, '');
+  // A reading saved before the app recorded its own date keeps the day it was made (createdAt).
+  assert.equal(replayWords({ createdAt: record.at }, { now }).en, 'Shown again, not read now: saved on 17 Dec.');
 });
 
 test('a kept verdict says the date it was checked and that it is kept from that check', () => {

@@ -134,7 +134,18 @@ export function verdictStamp(record = {}, { now = Date.now() } = {}) {
  */
 export function replayWords(record = {}, { now = Date.now() } = {}) {
   const model = String(record?.model || '').trim();
+  // A reading made before the app recorded its own date still has createdAt: the moment the
+  // summary, table or answer was saved. That is when the record was kept, which is not always
+  // the moment of the reading (a summary written again keeps its first createdAt), so it is
+  // said as "saved on" and never as "read on" (17 Dec 2026).
+  const saved = dayLabel(record?.createdAt, now);
   const on = dayLabel(record?.at, now);
+  if (!on && saved) {
+    return {
+      en: `Shown again, not read now: saved on ${saved}.`,
+      ar: `تُعرض من جديد، ولم تُقرأ الآن: حُفظت في ${saved}.`,
+    };
+  }
   const en = model && on ? `read by ${model} on ${on}` : on ? `read on ${on}` : model ? `read by ${model}` : '';
   const ar = model && on ? `قرأها ${model} في ${on}` : on ? `قُرئت في ${on}` : model ? `قرأها ${model}` : '';
   return {
@@ -159,7 +170,7 @@ export function keptVerdictWords(record = {}, { now = Date.now() } = {}) {
 /** 'Read by gemini-3.5-flash on 17 Dec.' — a reading made just now, in the same words as the replay line. */
 export function readWords(record = {}, { now = Date.now() } = {}) {
   const model = String(record?.model || '').trim();
-  const on = dayLabel(record?.at, now);
+  const on = dayLabel(record?.at ?? record?.createdAt, now);
   const en = model && on ? `Read by ${model} on ${on}.` : on ? `Read on ${on}.` : model ? `Read by ${model}.` : '';
   const ar = model && on ? `قرأها ${model} في ${on}.` : on ? `قُرئت في ${on}.` : model ? `قرأها ${model}.` : '';
   return { en, ar };
