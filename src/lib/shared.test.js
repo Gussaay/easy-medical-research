@@ -5,8 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dayLabel, fingerprint, mergeRecords, pickReading, pruneRecords, readingStamp, readingStoreKey,
-  recordOf, recordTime, verdictKey, verdictStamp, verdictsToDrop, withRecord, withoutRecords,
+  CHECK_AGAIN, READ_AGAIN, dayLabel, fingerprint, keptVerdictWords, mergeRecords, pickReading, pruneRecords,
+  readWords, readingStamp, readingStoreKey, recordOf, recordTime, replayWords, verdictKey, verdictStamp,
+  verdictsToDrop, withRecord, withoutRecords,
 } from './shared.js';
 
 const KEY = 'review2.r0:8-abc';
@@ -98,4 +99,28 @@ test('deleting a project takes its reference verdicts, but not one another proje
 test('the fingerprint of a text is the same everywhere and changes with the text', () => {
   assert.equal(fingerprint('same text'), fingerprint('same text'));
   assert.notEqual(fingerprint('same text'), fingerprint('same text '));
+});
+
+test('every surface says a replay in the same words, with the date and the model', () => {
+  const now = Date.parse('2026-12-19T12:00:00Z');
+  const record = read('{"summary":"x"}', '2026-12-17T09:30:00Z');
+  // The one sentence the project panel, the reading tools and the library all show.
+  assert.equal(replayWords(record, { now }).en, 'Shown again, not read now: read by gemini-3.5-flash on 17 Dec.');
+  assert.match(replayWords(record, { now }).ar, /تُعرض من جديد، ولم تُقرأ الآن/);
+  // A reading made now is not called a replay.
+  assert.equal(readWords(record, { now }).en, 'Read by gemini-3.5-flash on 17 Dec.');
+  // A record without a model or a date still says it is a replay, and never claims a model.
+  assert.equal(replayWords({}, { now }).en, 'Shown again, not read now.');
+  assert.equal(replayWords({ at: record.at }, { now }).en, 'Shown again, not read now: read on 17 Dec.');
+  assert.equal(replayWords({ model: 'gemini-3.5-flash' }, { now }).en, 'Shown again, not read now: read by gemini-3.5-flash.');
+  assert.equal(readWords({}, { now }).en, '');
+});
+
+test('a kept verdict says the date it was checked and that it is kept from that check', () => {
+  const now = Date.parse('2026-12-19T12:00:00Z');
+  assert.equal(keptVerdictWords({ checkedAt: '2026-12-17T09:30:00Z' }, { now }).en, 'checked 17 Dec · kept from that check');
+  // A verdict with no date says so rather than passing for a fresh check.
+  assert.equal(keptVerdictWords({}, { now }).en, 'checked date not recorded · kept from that check');
+  assert.equal(CHECK_AGAIN.en, 'Check this one again');
+  assert.equal(READ_AGAIN.en, 'Read it again');
 });

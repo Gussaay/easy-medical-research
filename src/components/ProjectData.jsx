@@ -4,7 +4,7 @@ import { BarChart3, Database, FileSpreadsheet, Loader2, RefreshCw, Trash2, X } f
 import { ErrorNote } from './ui.jsx';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { useStore } from '../lib/store.js';
-import { attachData, deleteDataset, detachData, projectDataset, readDataFile } from '../lib/projectdata.js';
+import { attachData, deleteDataset, detachData, projectDataset, readDataFile, unlinkedDatasets } from '../lib/projectdata.js';
 
 /**
  * The data file that goes with the draft, for Enhance and Publish projects.
@@ -14,6 +14,10 @@ import { attachData, deleteDataset, detachData, projectDataset, readDataFile } f
 export default function ProjectData({ project, L, onOpen, compact = false, slim = false }) {
   const [datasets] = useStore('datasets', []);
   const dataset = projectDataset(project, datasets);
+  // A data file that is saved in the app but linked to no project: the person uploaded it and
+  // the flow moved on without it. It is offered here, by name, rather than left behind
+  // (developer review, 17 Dec 2026: a dataset could be silently dropped this way).
+  const loose = dataset ? [] : unlinkedDatasets(datasets);
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -35,6 +39,35 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
       setBusy(false);
     }
   };
+
+  const link = (ds) => {
+    setBusy(true); setError(''); setNote('');
+    try {
+      const { moved } = attachData(project, ds);
+      setNote(moved
+        ? L(`“${ds.name}” is linked to this project. I added two steps to your route: check the data, then rerun the analysis.`, `تم ربط «${ds.name}» بهذا المشروع. أضفت خطوتين إلى مسارك: فحص البيانات، ثم إعادة التحليل.`)
+        : L(`“${ds.name}” is linked to this project.`, `تم ربط «${ds.name}» بهذا المشروع.`));
+    } catch (e) { setError(e?.message || String(e)); } finally { setBusy(false); }
+  };
+
+  // One line naming the data file that is saved but not linked, with the link beside it.
+  const looseNote = loose.length > 0 && (
+    <div className="mt-2 rounded-[12px] bg-amber-50 p-2.5 text-[12px] leading-4 text-amber-950" role="note" data-dataset-unlinked="true">
+      <p className="font-semibold">
+        {loose.length === 1
+          ? L(`A data file is saved here but linked to no project: “${loose[0].name}” (${loose[0].records?.length || 0} records).`, `ملف بيانات محفوظ هنا وغير مرتبط بأي مشروع: «${loose[0].name}» (${loose[0].records?.length || 0} سجلًا).`)
+          : L(`${loose.length} data files are saved here but linked to no project: ${loose.map((d) => `“${d.name}”`).join(', ')}.`, `${loose.length} ملفات بيانات محفوظة هنا وغير مرتبطة بأي مشروع: ${loose.map((d) => `«${d.name}»`).join('، ')}.`)}
+      </p>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {loose.slice(0, 3).map((ds) => (
+          <button key={ds.id} type="button" disabled={busy} onClick={() => link(ds)}
+            className="btn-soft inline-flex min-h-[36px] items-center gap-1 px-2.5 text-[12px] font-semibold">
+            <Database size={13} aria-hidden="true" /> {L(`Link “${ds.name}”`, `اربط «${ds.name}»`)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   const picker = (
     <input ref={input} type="file" accept=".xlsx,.xls,.csv,.sav" className="hidden"
@@ -58,6 +91,7 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
           </button>
         </div>
         {note && <p className="mt-1 text-[13px] font-semibold text-emerald-700">{note}</p>}
+        {looseNote}
         <ErrorNote error={error} />
       </div>
     );
@@ -82,6 +116,7 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
           {busy ? L('Reading your data…', 'أقرأ بياناتك…') : L('Choose the data file', 'اختر ملف البيانات')}
         </button>
         <p className="muted mt-2 text-[12px] leading-4">{L('Keep names and phone numbers out of the file; use study IDs. The data is saved on this device and, when you are signed in, privately in your account so your other devices have it too.', 'أبقِ الأسماء وأرقام الهواتف خارج الملف؛ استخدم أرقام الدراسة. تُحفظ البيانات على هذا الجهاز، وفي حسابك بشكل خاص عند تسجيل الدخول لتصل إلى أجهزتك الأخرى.')}</p>
+        {looseNote}
         {note && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{note}</p>}
         <ErrorNote error={error} />
       </div>

@@ -43,6 +43,18 @@ export function readingTryNow(id) { sleepers.get(id)?.(); }
 
 const language = () => ((getStore('settings', {}) || {}).lang === 'ar' ? 'Arabic' : 'English');
 
+/**
+ * Which AI answered just now, and when: a saved reading keeps both, so a summary,
+ * a table, a comparison or an answer shown again says which model made it and on
+ * which day, and is labelled a replay rather than a fresh read (developer review,
+ * 17 Dec 2026). The AI layer records the model that actually answered, so this is
+ * the same name the review shows.
+ */
+function answeredBy() {
+  const usage = getStore('aiUsage', {}) || {};
+  return { provider: usage.last || '', model: usage.lastModel || '', at: Date.now() };
+}
+
 // ---------- saved items ----------
 
 export const items = () => getStore('reading', []) || [];
@@ -239,9 +251,11 @@ export async function runTable(id) {
       t = patchItem(id, (x) => ({ ...x, rows: [...(x.rows || []).filter((r) => !rows.some((n) => n.key === r.key)), ...rows] }));
       if (!t) return;
     }
+    const by = answeredBy();
     patchItem(id, (x) => ({
       ...x,
       state: stops.has(id) ? 'paused' : 'done',
+      ...(count ? by : {}),
       missing: missing.length ? missing : undefined,
     }));
   } catch (e) {
@@ -279,7 +293,8 @@ export async function runSummary(key) {
     const reply = await askJson(id, (scale) => summaryPrompt(s, language(), Math.round(30000 * scale)), 'summary');
     const sum = summaryFromReply(reply, s);
     if (!sum) throw new Error('The AI did not give a readable summary. Try again.');
-    return saveItem({ ...(old || {}), id, kind: 'summary', key, cite: s.cite, title: s.title, sourceKind: s.kind, ...sum, answers: old?.answers || [], createdAt: old?.createdAt || Date.now() });
+    // The date and the model travel with the summary: shown again later, it says so.
+    return saveItem({ ...(old || {}), id, kind: 'summary', key, cite: s.cite, title: s.title, sourceKind: s.kind, ...sum, ...answeredBy(), answers: old?.answers || [], createdAt: old?.createdAt || Date.now() });
   } finally { setLive(id, null); }
 }
 
@@ -305,7 +320,7 @@ export async function runCited({ question, keys, attachTo = null }) {
     }
     if (!ans || (!ans.parts.length && !ans.notFound && ans.placeholders)) throw new Error('The AI did not give a readable answer. Try again.');
     delete ans.placeholders;
-    const answer = { id: uid(), question, keys: sources.map((s) => s.key), ...ans, at: Date.now() };
+    const answer = { id: uid(), question, keys: sources.map((s) => s.key), ...ans, ...answeredBy() };
     if (attachTo) {
       patchItem(attachTo, (x) => ({ ...x, answers: [answer, ...(x.answers || [])].slice(0, 30) }));
     } else {
@@ -325,7 +340,7 @@ export async function runCompare({ keys, aspects }) {
     const reply = await askJson(id, (scale) => comparePrompt({ sources, aspects, language: language(), limit: Math.round(Math.max(3000, 40000 / sources.length) * scale) }), 'compare');
     const cmp = compareFromReply(reply, sources, aspects);
     if (!cmp) throw new Error('The AI did not give a readable comparison. Try again.');
-    return saveItem({ id, kind: 'compare', keys: sources.map((s) => s.key), cites: sources.map((s) => s.cite), aspects, ...cmp, createdAt: Date.now() });
+    return saveItem({ id, kind: 'compare', keys: sources.map((s) => s.key), cites: sources.map((s) => s.cite), aspects, ...cmp, ...answeredBy(), createdAt: Date.now() });
   } finally { setLive(id, null); }
 }
 

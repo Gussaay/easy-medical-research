@@ -125,6 +125,52 @@ export function verdictStamp(record = {}, { now = Date.now() } = {}) {
   return on ? `checked ${on}` : '';
 }
 
+/**
+ * The one line every surface shows for a reading taken from a kept record: the
+ * date it was made, the model that made it, and that it is a replay rather than
+ * a fresh read (developer review, 17 Dec 2026). Kept here so the project's review
+ * panel, the reading tools and the library use the same words, and a test can
+ * hold them to it. English and Arabic, as every label in the app.
+ */
+export function replayWords(record = {}, { now = Date.now() } = {}) {
+  const model = String(record?.model || '').trim();
+  const on = dayLabel(record?.at, now);
+  const en = model && on ? `read by ${model} on ${on}` : on ? `read on ${on}` : model ? `read by ${model}` : '';
+  const ar = model && on ? `قرأها ${model} في ${on}` : on ? `قُرئت في ${on}` : model ? `قرأها ${model}` : '';
+  return {
+    en: en ? `Shown again, not read now: ${en}.` : 'Shown again, not read now.',
+    ar: ar ? `تُعرض من جديد، ولم تُقرأ الآن: ${ar}.` : 'تُعرض من جديد، ولم تُقرأ الآن.',
+  };
+}
+
+/**
+ * The one line every surface shows for a kept reference verdict: the date it was
+ * checked, and that it is kept from that check rather than checked now. The same
+ * words as the Verify page, so a verdict reads the same wherever it appears.
+ */
+export function keptVerdictWords(record = {}, { now = Date.now() } = {}) {
+  const on = verdictStamp(record, { now });
+  return {
+    en: `${on || 'checked date not recorded'} · kept from that check`,
+    ar: `${on || 'تاريخ الفحص غير مسجل'} · محفوظة من ذلك الفحص`,
+  };
+}
+
+/** 'Read by gemini-3.5-flash on 17 Dec.' — a reading made just now, in the same words as the replay line. */
+export function readWords(record = {}, { now = Date.now() } = {}) {
+  const model = String(record?.model || '').trim();
+  const on = dayLabel(record?.at, now);
+  const en = model && on ? `Read by ${model} on ${on}.` : on ? `Read on ${on}.` : model ? `Read by ${model}.` : '';
+  const ar = model && on ? `قرأها ${model} في ${on}.` : on ? `قُرئت في ${on}.` : model ? `قرأها ${model}.` : '';
+  return { en, ar };
+}
+
+/** The control that makes a new reading, beside a replay. */
+export const READ_AGAIN = { en: 'Read it again', ar: 'اقرأه مجددًا' };
+
+/** The control that checks one reference again now, beside a kept verdict. */
+export const CHECK_AGAIN = { en: 'Check this one again', ar: 'افحص هذا المرجع مرة أخرى' };
+
 /** The key a reference's verdict is kept under: the verifier's version and the reference text. */
 export const verdictKey = (version, text = '') => `${version}|${String(text || '').toLowerCase().replace(/\s+/g, ' ').trim()}`;
 
