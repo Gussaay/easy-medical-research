@@ -2,6 +2,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { ArrowRight, BellRing, BookMarked, ChevronRight, Clock, FolderKanban, Loader2, Mic, Settings, ListChecks, Sparkles } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
+import BrandLockup from '../components/BrandLockup.jsx';
 import { useNavigate } from 'react-router-dom';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { searchPubMed, searchSemanticScholar } from '../lib/sources.js';
@@ -119,24 +120,27 @@ export default function Home() {
     <div className="min-h-screen pb-28">
       <header className="hero pt-safe">
         <div className="mx-auto max-w-2xl space-y-4 px-4 pb-5 pt-4">
-          <div className="flex items-center justify-between gap-3">
+          {/* The product name needs its own room: the Arabic name in the interface, and the
+              status pill keeps its words beside its icon (owner's test, 16 Dec). On a narrow
+              phone the actions drop to a second line instead of shortening either. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div className="flex min-w-0 items-center gap-3">
-              <Logo size={44} variant="light" title={L('Easy Research Assistant', 'مساعد البحث السهل')} />
-              <div className="min-w-0">
-                <h1 className="truncate text-[19px] font-semibold leading-7">{L('Easy Research Assistant', 'مساعد البحث السهل')}</h1>
-              </div>
+              <Logo size={44} variant="light" />
+              <BrandLockup nameTag="h1" showLatin={false} />
             </div>
-            <SyncPill compact className="ms-auto" />
-            <Link to="/projects" aria-label={L(`Your projects (${projects.length})`, `مشاريعك (${projects.length})`)} title={L('Your projects', 'مشاريعك')}
-              className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
-              <FolderKanban size={20} aria-hidden="true" />
-              {projects.length > 0 && (
-                <span className="absolute -end-1 -top-1 grid h-5 min-w-[20px] place-items-center rounded-full bg-[var(--coral)] px-1 text-[11px] font-bold leading-none text-white tabular" aria-hidden="true">{projects.length}</span>
-              )}
-            </Link>
-            <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
-              <Settings size={20} />
-            </Link>
+            <div className="ms-auto flex items-center gap-2">
+              <SyncPill compact />
+              <Link to="/projects" aria-label={L(`Your projects (${projects.length})`, `مشاريعك (${projects.length})`)} title={L('Your projects', 'مشاريعك')}
+                className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
+                <FolderKanban size={20} aria-hidden="true" />
+                {projects.length > 0 && (
+                  <span className="absolute -end-1 -top-1 grid h-5 min-w-[20px] place-items-center rounded-full bg-[var(--coral)] px-1 text-[11px] font-bold leading-none text-white tabular" aria-hidden="true">{projects.length}</span>
+                )}
+              </Link>
+              <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
+                <Settings size={20} />
+              </Link>
+            </div>
           </div>
           {/* The welcome, as in the child health course monitor: greeting by name, today's date,
               and one highlight from their own work; a tap shows the next one. */}

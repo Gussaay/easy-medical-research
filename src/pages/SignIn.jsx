@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Languages, Loader2, Lock, Mail, User } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
+import BrandLockup from '../components/BrandLockup.jsx';
 import { ErrorNote } from '../components/ui.jsx';
 import { ENGLISH_ONLY, useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
@@ -68,7 +69,7 @@ export default function SignIn() {
 
       <div className="flex flex-col items-center pb-6 pt-6 text-center">
         <Logo size={72} />
-        <h1 className="mt-4 text-[24px] font-bold leading-8 text-ink">{L('Easy Research Assistant', 'مساعد البحث السهل')}</h1>
+        <BrandLockup nameTag="h1" nameClass="mt-4 text-[24px] font-bold leading-8 text-ink" latinClass="mt-0.5 text-[10px] leading-3" />
         <p className="muted mt-1 max-w-xs text-[14px] leading-6">
           {L('Your projects, library and AI keys, on every phone and computer you sign in on.', 'مشاريعك ومكتبتك ومفاتيحك، على كل هاتف وحاسوب تسجّل الدخول منه.')}
         </p>

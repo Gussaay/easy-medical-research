@@ -10,6 +10,7 @@ import { useStore } from '../lib/store.js';
 import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityFailure, useOriginalityStep } from '../lib/originalityrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { originalityVerdict, thinCoverage } from '../lib/originalityverdict.js';
+import { BANDS } from '../lib/similarityReport.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { LimitError, spend } from '../lib/limits.js';
 import UsageMeter from './UsageMeter.jsx';
@@ -35,8 +36,14 @@ const STATE_WORDS = {
 export function similarityLine(result, L) {
   const c = result.coverage || {};
   const checked = (c.full || 0) + (c.abstracts || 0);
-  return L(`Similarity ${result.index}% in checked sources (${checked} of ${c.refs || 0} references, plus ${c.similar || 0} similar papers)`,
-    `التشابه ${result.index}% في المصادر المفحوصة (${checked} من ${c.refs || 0} مرجعًا، و${c.similar || 0} أوراق مشابهة)`);
+  const v = originalityVerdict(result);
+  // The band leads; the exact figure is available in the report itself (18 Dec 2026).
+  if (!v.judged) {
+    return L(`Read ${checked} of ${c.refs || 0} references, too few to judge similarity`,
+      `قُرئ ${checked} من ${c.refs || 0} مرجعًا، وهذا أقل من أن يُحكم بالتشابه`);
+  }
+  return L(`Similarity ${v.band.toLowerCase()} in checked sources (${checked} of ${c.refs || 0} references, plus ${c.similar || 0} similar papers)`,
+    `التشابه ${v.bandAr} في المصادر المفحوصة (${checked} من ${c.refs || 0} مرجعًا، و${c.similar || 0} أوراق مشابهة)`);
 }
 
 /** True when under half the references were read, so the figure says little. */
@@ -87,9 +94,10 @@ export function sourceLine(m) {
 }
 
 /**
- * The top of the report, laid out like the reports people know: one large
- * figure, then the parts that make it up, then how much could be read. The
- * figure is always "in checked sources", never an originality verdict.
+ * The top of the report. From 18 Dec 2026 it leads with the band (low, moderate,
+ * high) and the per-source list under it; the exact figure is one tap away, never
+ * the headline. The band itself is only given when half the references or more
+ * were read (Dr Qusay, 16 Dec), always with that coverage beside it.
  */
 export function ReportHead({ result, L }) {
   const c = result.coverage || {};
@@ -97,53 +105,61 @@ export function ReportHead({ result, L }) {
   const by = result.byFrom || {};
   const thin = thinCoverage(c);
   const verdict = originalityVerdict(result);
-  const tiles = [
-    [by.ref ?? null, L('Your references', 'مراجعك')],
-    [by.similar ?? null, L('Similar papers', 'أوراق مشابهة')],
-  ];
+  const color = thin ? '#64748B' : verdict.color;
   return (
     <section className="overflow-hidden rounded-[16px] border border-line bg-white" aria-label={L('Similarity report', 'تقرير التشابه')}>
-      {/* The verdict: a band only when half the references or more were read (Dr Qusay, 16 Dec). */}
-      {thin ? (
+      {thin && (
         <div className="st-ans m-3 mb-0" role="status">
           <p className="text-[15px] font-bold leading-6">{L(verdict.en, verdict.ar)}.</p>
-          <p className="text-[13px] leading-5">{L(`The ${result.index}% below is the overlap in what was read only. `, `الـ${result.index}% أدناه هي التشابه فيما قُرئ فقط. `)}{thinWords(c, L)}</p>
+          <p className="text-[13px] leading-5">{L('The figure in the report covers only what was read. ', 'الرقم في التقرير يغطي ما قُرئ فقط. ')}{thinWords(c, L)}</p>
         </div>
-      ) : (
-        <p className="flex flex-wrap items-center gap-2 px-3 pt-3 text-[13px] leading-5">
-          <span className="rounded-full px-2.5 py-0.5 text-[13px] font-bold text-white" style={{ background: verdict.color }}>{verdict.band}</span>
-          <span className="muted">{L(`with ${read} of ${c.refs || 0} references read`, `مع قراءة ${read} من ${c.refs || 0} مرجعًا`)}</span>
-        </p>
       )}
-      <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] items-end gap-2 px-3 pb-2 pt-3">
-        <div>
-          <p className="text-[38px] font-semibold leading-none tabular-nums" style={{ color: thin ? '#64748B' : verdict.color }}>{result.index}<span className="text-[16px]">%</span></p>
-          <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-700">{thin ? L('Overlap in what was read', 'التشابه فيما قُرئ') : L('Similarity in checked sources', 'التشابه في المصادر المفحوصة')}</p>
-        </div>
-        {tiles.map(([n, label]) => (
-          <div key={label}>
-            <p className="text-[24px] font-semibold leading-none tabular-nums text-slate-800">{n == null ? 0 : n}<span className="text-[12px]">%</span></p>
-            <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-600">{label}</p>
+      <div className="px-3 pt-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[30px] font-bold leading-9" style={{ color }}>
+              {thin ? L('Not judged', 'لا يُحكم بعد') : L(verdict.en, verdict.ar)}
+            </p>
+            <p className="mt-0.5 text-[12px] leading-4 text-slate-700">{L(verdict.detailEn, verdict.detailAr)}</p>
           </div>
-        ))}
-        <div>
-          <p className="text-[24px] font-semibold leading-none tabular-nums text-slate-800">{read}<span className="text-[13px] text-slate-500">/{c.refs || 0}</span></p>
-          <p className="mt-1 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-600">{L('References read', 'مراجع مقروءة')}</p>
+          {/* Three steps, low to high: where the paper sits, at a glance. */}
+          {!thin && verdict.step != null && (
+            <div className="flex shrink-0 items-end gap-1" aria-hidden="true">
+              {BANDS.map((b, i) => (
+                <span key={b.band} className="w-2.5 rounded-full" style={{ height: `${12 + i * 8}px`, background: i <= verdict.step ? b.color : '#E2E8F0' }} />
+              ))}
+            </div>
+          )}
         </div>
+        <p className="mt-1.5 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-700">
+          {thin ? L('Overlap in what was read', 'التشابه فيما قُرئ') : L('Similarity in checked sources', 'التشابه في المصادر المفحوصة')}
+        </p>
       </div>
-      <p className="border-t border-line px-3 py-2 text-[12px] leading-4 text-slate-700">
-        {L(`${c.full || 0} full texts and ${c.abstracts || 0} abstracts of your ${c.refs || 0} references, plus ${c.similar || 0} similar papers (${c.similarFull || 0} full texts).`,
-          `${c.full || 0} نصوص كاملة و${c.abstracts || 0} ملخصات من مراجعك الـ${c.refs || 0}، و${c.similar || 0} أوراق مشابهة (${c.similarFull || 0} نصوص كاملة).`)}
-        {c.missing > 0 && ` ${L(`${c.missing} could not be found or read online.`, `تعذّر العثور على ${c.missing} أو قراءتها.`)}`}
-      </p>
-      {result.before && (
-        <div className="flex items-center gap-2 border-t border-line bg-slate-50 px-3 py-2 text-[12px] leading-4">
-          <span className="rounded-full border border-line bg-white px-2 py-0.5 font-semibold">{L('First check', 'أول فحص')} {result.before.index}%</span>
-          <span aria-hidden="true">→</span>
-          <span className="rounded-full border border-brand-300 bg-white px-2 py-0.5 font-semibold text-brand-900">{L('Now', 'الآن')} {result.index}%</span>
-          {result.before.read !== read && <span className="muted">{L(`(${result.before.read} then, ${read} now references read)`, `(${result.before.read} مقروءة وقتها، ${read} الآن)`)}</span>}
+
+      {/* The number, on demand: what it is, and what makes it up. */}
+      <details className="mt-2 border-t border-line">
+        <summary className="cursor-pointer list-none px-3 py-2 text-[12px] font-semibold text-brand-800">
+          {L('Show the exact figure', 'اعرض النسبة الدقيقة')}
+        </summary>
+        <div className="space-y-1 px-3 pb-2 text-[12px] leading-5 text-slate-700">
+          <p className="text-[15px] font-semibold text-ink">{L(verdict.exactEn, verdict.exactAr)}</p>
+          <p>{L(`Your references ${by.ref ?? 0}%, similar papers ${by.similar ?? 0}%.`,
+            `مراجعك ${by.ref ?? 0}%، الأوراق المشابهة ${by.similar ?? 0}%.`)}</p>
+          <p>
+            {L(`${c.full || 0} full texts and ${c.abstracts || 0} abstracts of your ${c.refs || 0} references, plus ${c.similar || 0} similar papers (${c.similarFull || 0} full texts).`,
+              `${c.full || 0} نصوص كاملة و${c.abstracts || 0} ملخصات من مراجعك الـ${c.refs || 0}، و${c.similar || 0} أوراق مشابهة (${c.similarFull || 0} نصوص كاملة).`)}
+            {c.missing > 0 && ` ${L(`${c.missing} could not be found or read online.`, `تعذّر العثور على ${c.missing} أو قراءتها.`)}`}
+          </p>
+          {result.before && (
+            <p className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full border border-line bg-white px-2 py-0.5 font-semibold">{L('First check', 'أول فحص')} {result.before.index}%</span>
+              <span aria-hidden="true">→</span>
+              <span className="rounded-full border border-brand-300 bg-white px-2 py-0.5 font-semibold text-brand-900">{L('Now', 'الآن')} {result.index}%</span>
+              {result.before.read !== read && <span className="muted">{L(`(${result.before.read} then, ${read} now references read)`, `(${result.before.read} مقروءة وقتها، ${read} الآن)`)}</span>}
+            </p>
+          )}
         </div>
-      )}
+      </details>
     </section>
   );
 }
@@ -153,7 +169,7 @@ export function PrimarySources({ result, body, text, L, onApply, onCite }) {
   return (
     <section className="overflow-hidden rounded-[16px] border border-line bg-white">
       <p className="border-b border-line px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-rose-700">{L('Primary sources', 'المصادر الأساسية')}</p>
-      <ol>
+      <ol data-numerals="latin">
         {result.matches.map((m, i) => (
           <li key={i} className="border-b border-line last:border-b-0">
             <details>

@@ -9,7 +9,7 @@ const ARABIC = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/;
 const W = 1240; // A4 at 150 dpi
 const H = 1754;
 const M = 84;
-const FONT = '"Readex Pro", "Tajawal", "Segoe UI", "Noto Naskh Arabic", sans-serif';
+const FONT = '"IBM Plex Sans Arabic", "Segoe UI", "Noto Naskh Arabic", sans-serif';
 
 const C = {
   brand: '#233A8C', brandDeep: '#1C2F73', gold: '#F0C27B', ink: '#1A1F3D', muted: '#555B7A', line: '#DDE1EC', wash: '#F5F6FA',
@@ -75,7 +75,7 @@ function drawQr(ctx, text, x, y, size) {
 async function fontsReady() {
   if (!document.fonts) return;
   try {
-    await Promise.all(['400', '600', '700'].map((w) => document.fonts.load(`${w} 24px "Readex Pro"`, 'Aa بحث')));
+    await Promise.all(['400', '600', '700'].map((w) => document.fonts.load(`${w} 24px "IBM Plex Sans Arabic"`, 'Aa بحث')));
     await document.fonts.ready;
   } catch { /* the fallback fonts still draw */ }
 }
