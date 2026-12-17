@@ -51,7 +51,12 @@ const review = {
 
 const project = {
   id: P, name: 'Zinc in childhood diarrhoea', pathway: 'enhance', createdAt: now - 86400000, updated: now,
-  guide: { start: 'draft', index: 0, log: [], help: [] },
+  // Mid-step on purpose: the five research steps are done, so the current step is "paper" and
+  // its step card, with its Done button, is the one on screen.
+  guide: {
+    start: 'draft', index: 5, help: [],
+    log: ['references', 'claims', 'language', 'appraise', 'originality'].map((step, i) => ({ step, kind: 'done', at: now - (5 - i) * 600000 })),
+  },
   manuscript: {
     name: 'Malaz paper.pdf', at: now - 3600000,
     checks: [{ state: 'verified', checkedAt: CHECKED_AT, record: { title: 'Zinc for acute diarrhoea', authors: [{ family: 'Smith', given: 'J' }], journal: 'Lancet', year: 2020, index: 'Crossref', titleMatched: true }, fields: [], index: 'Crossref', v: 2 }],
@@ -178,6 +183,39 @@ try {
   log('sheet verdict date:', /checked 17 Dec · kept from that check/.test(sheetText));
   log('sheet re-check control:', /Check this one again/.test(sheetText));
 
+  // 5. The guard: pressing Done with a data file still unlinked stops the flow.
+  await open(`/project/${P}?stage=paper`, '6-guard-before');
+  const guard = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => /Done, next step|Done, finish/.test(b.innerText));
+    if (!btn) return 'no done button';
+    if (btn.disabled) return 'done button disabled';
+    btn.click();
+    return 'clicked';
+  });
+  log('done clicked:', guard);
+  await new Promise((r) => setTimeout(r, 900));
+  await page.screenshot({ path: `${OUT}/7-guard.png` });
+  await shot('7-guard-label', '[data-dataset-unlinked="true"]');
+  // One more frame, lower, so the notice's own buttons are on screen and not under the bar.
+  await page.evaluate(() => window.scrollBy(0, 420));
+  await new Promise((r) => setTimeout(r, 400));
+  await page.screenshot({ path: `${OUT}/7-guard-buttons.png` });
+  const guardText = await page.evaluate(() => document.body.innerText);
+  log('guard notice:', /not linked to this project/.test(guardText), /It is not for this paper/.test(guardText));
+  log('GUARD TEXT:', (guardText.match(/You have a data file[\s\S]{0,200}/) || ['(none)'])[0].replace(/\n+/g, ' | '));
+  // The step is still on the same step: the flow did not move on.
+  log('still on the same step:', /Done, next step|Done, finish/.test(guardText));
+  const notMine = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => /It is not for this paper/.test(b.innerText));
+    if (!btn) return 'no option';
+    btn.click();
+    return 'clicked';
+  });
+  log('not-for-this-paper clicked:', notMine);
+  await new Promise((r) => setTimeout(r, 700));
+  await page.screenshot({ path: `${OUT}/8-guard-answered.png` });
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('era:projects') || '[]')[0]?.dataDeclined ?? null);
+  log('dataDeclined stored:', after);
   // 4. The data step: a data file saved but never linked is named, then linked.
   await open(`/project/${P}?stage=research`, '4-data-offer');
   await shot('4-data-offer-label', '[data-dataset-unlinked="true"]');
@@ -202,19 +240,6 @@ try {
   }));
   log('project now:', JSON.stringify(stored));
 
-  // 5. The guard: pressing Done with a data file still unlinked stops the flow.
-  await open(`/project/${P}`, '6-guard-before');
-  const guard = await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('button')].find((b) => /Done, next step|Done, finish/.test(b.innerText));
-    if (!btn) return 'no done button';
-    btn.click();
-    return 'clicked';
-  });
-  log('done clicked:', guard);
-  await new Promise((r) => setTimeout(r, 900));
-  await page.screenshot({ path: `${OUT}/7-guard.png` });
-  const guardText = await page.evaluate(() => document.body.innerText);
-  log('guard notice:', /not linked to this project/.test(guardText), /It is not for this paper/.test(guardText));
 } finally {
   await browser.close();
 }
