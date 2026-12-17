@@ -203,22 +203,44 @@ export function abstractPart(id, line, seen, bodyLines) {
   return (body.match(/\S+/g) || []).length < 700;
 }
 
-/** Split a document into its sections, keyed by a standard name. */
+/**
+ * Split a document into its sections, keyed by a standard name.
+ */
 export function splitSections(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  const out = {};
+  for (const span of sectionSpans(text)) {
+    const body = span.body.trim();
+    if (!body && span.id === 'front') continue;
+    out[span.id] = out[span.id] ? `${out[span.id]}\n${body}` : body;
+  }
+  return out;
+}
+
+/**
+ * The same sections, with the place each one sits in the document, so a copy
+ * can keep the paper word for word and replace only the part it changes.
+ * Each span is { id, heading, from, bodyFrom, to, full, body }: `full` is the
+ * heading line and everything under it, `body` the same without the heading,
+ * both cut from the document as the author wrote it.
+ */
+export function sectionSpans(text) {
+  const src = String(text || '').replace(/\r/g, '');
   // In a paper written in Arabic, its Arabic abstract is the abstract.
-  const ar = (String(text || '').match(/[\u0600-\u06FF]/g) || []).length;
-  const arabicPaper = ar > (String(text || '').match(/[A-Za-z]/g) || []).length;
+  const ar = (src.match(/[\u0600-\u06FF]/g) || []).length;
+  const arabicPaper = ar > (src.match(/[A-Za-z]/g) || []).length;
   const sections = [];
-  let current = { id: 'front', heading: '', lines: [] };
+  let current = { id: 'front', heading: '', from: 0, bodyFrom: 0, lines: [] };
   // A structured abstract has its own Background, Methods, Results and
   // Conclusion lines: those stay inside the abstract.
   let inAbstract = null;
-  for (const raw of lines) {
+  let at = 0;
+  for (const raw of src.split('\n')) {
     const line = raw.trim();
     const words = line.split(/\s+/).length;
     const head = line && words <= 6 ? cleanHeading(line) : '';
     const match = head && HEADINGS.find(([, re]) => re.test(head));
+    const lineFrom = at;
+    at += raw.length + 1;
     if (match && current.id === 'abstract' && inAbstract && abstractPart(match[0], line, inAbstract, current.lines)) {
       inAbstract.add(match[0]);
       current.lines.push(raw);
@@ -229,23 +251,20 @@ export function splitSections(text) {
     const inline = !match && line.match(/^(abstract|key\s*words?)\s*[:—-]\s*(.+)$/i);
     if (match) {
       sections.push(current);
-      current = { id: match[0] === 'abstractAr' && arabicPaper ? 'abstract' : match[0], heading: line, lines: [] };
+      current = { id: match[0] === 'abstractAr' && arabicPaper ? 'abstract' : match[0], heading: line, from: lineFrom, bodyFrom: at, lines: [] };
     } else if (inline) {
       sections.push(current);
       const id = HEADINGS.find(([, re]) => re.test(cleanHeading(inline[1])))[0];
-      current = { id, heading: inline[1], lines: [inline[2]] };
+      current = { id, heading: inline[1], from: lineFrom, bodyFrom: lineFrom + raw.lastIndexOf(inline[2]), lines: [inline[2]] };
     } else {
       current.lines.push(raw);
     }
   }
   sections.push(current);
-  const out = {};
-  for (const s of sections) {
-    const body = s.lines.join('\n').trim();
-    if (!body && s.id === 'front') continue;
-    out[s.id] = out[s.id] ? `${out[s.id]}\n${body}` : body;
-  }
-  return out;
+  return sections.map((s, i) => {
+    const to = i + 1 < sections.length ? sections[i + 1].from : src.length;
+    return { id: s.id, heading: s.heading, from: s.from, bodyFrom: s.bodyFrom, to, full: src.slice(s.from, to), body: src.slice(s.bodyFrom, to) };
+  });
 }
 
 const countWords = (s) => (String(s || '').trim().match(/\S+/g) || []).length;

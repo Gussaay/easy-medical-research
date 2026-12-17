@@ -305,3 +305,111 @@ test('the author own journals come after the seeded ones, without duplicates', (
   assert.equal(list.length, SEEDED_PROFILES.length + 1);
   assert.equal(list[0].id, 'pamj');
 });
+
+// ---------------------------------------------------------------- a thesis's copy
+
+// The shape the app cannot read as its own sections: numbered chapters its
+// heading list does not know (a literature review, objectives, a methodology),
+// page markers left in the text, a table. The tester's project looked like
+// this, and the copy it produced lost Literature Review, Objectives and
+// Methodology while saying it had changed two things.
+const THESIS_LINES = [
+  'GROWTH FALTERING AMONG INSTITUTIONALISED INFANTS IN KHARTOUM',
+  'By: Dr. Malaz Muzamil Abdelghafar Mohammed MBBS',
+  'A thesis submitted to the University of Khartoum for the degree of Doctor of Philosophy',
+  'DECLARATIONS',
+  'I declare that this thesis is my own work.',
+  'TABLE OF CONTENTS',
+  'Chapter Two: Literature Review .... 12',
+  'Chapter Four: Methodology .... 31',
+  'Abstract',
+  'Background: Malnutrition is common in orphanages. Methods: 210 infants in three orphanages. Results: 18.5% had severe acute malnutrition. Conclusions: Screening is needed.',
+  'Keywords: malnutrition, growth faltering, orphanage, Sudan, infants',
+  'CHAPTER ONE: INTRODUCTION',
+  '8',
+  'Childhood malnutrition in institutional care remains a public health problem in Sudan, and growth faltering is its commonest presentation in orphanage clinics.',
+  'CHAPTER TWO: LITERATURE REVIEW',
+  '12',
+  'Earlier studies from Khartoum reported a prevalence of wasting between nine and eighteen per cent among institutionalised children, and most used a single measurement.',
+  'CHAPTER THREE: OBJECTIVES',
+  '24',
+  'The objective was to measure the prevalence and the determinants of growth faltering among institutionalised infants in Khartoum state.',
+  'CHAPTER FOUR: METHODOLOGY',
+  '31',
+  'A cross-sectional study was carried out in three orphanages between January and June, and every infant under two years was measured once by a trained team.',
+  'CHAPTER FIVE: RESULTS',
+  '44',
+  'Of the 210 infants enrolled, 39 had severe acute malnutrition and 61 had moderate acute malnutrition.',
+  'Table 4.1: Weight for length z scores by orphanage',
+  '| Orphanage | n | Mean z |',
+  '| A | 78 | -2.1 |',
+  'CHAPTER SIX: DISCUSSION',
+  '58',
+  'The findings agree with the regional literature and add serial measurements to work that has relied on a single point in time.',
+  'CHAPTER SEVEN: CONCLUSION AND RECOMMENDATIONS',
+  '66',
+  'Growth faltering is common in institutional care in Khartoum and screening at admission should be routine.',
+  'REFERENCES',
+  '1. Smith J. Growth in orphanages. Arch Dis Child. 2019;104(3):210-5.',
+];
+const THESIS = THESIS_LINES.join('\n');
+// Every line of the thesis that is the author's own text, with the parts a
+// journal's shape replaces (its abstract and its keywords line) left out.
+const BODY_LINES = THESIS_LINES.filter((l) => !/^Background: Malnutrition/.test(l) && !/^Keywords:/.test(l) && l !== THESIS_LINES[0] && l !== 'Abstract');
+
+test('a thesis the app cannot read as headings keeps every chapter in the copy', () => {
+  const sjp = SEEDED_PROFILES.find((p) => p.id === 'sjp');
+  const out = submissionCopy(THESIS, sjp);
+  assert.deepEqual(out.dropped, [], 'nothing of the author is left out');
+  for (const line of BODY_LINES) {
+    assert.ok(out.copy.includes(line), `kept: ${line.slice(0, 60)}`);
+  }
+  // The parts the old copy dropped outright.
+  assert.match(out.copy, /Earlier studies from Khartoum reported a prevalence of wasting/);
+  assert.match(out.copy, /The objective was to measure the prevalence/);
+  assert.match(out.copy, /every infant under two years was measured once/);
+  assert.match(out.copy, /screening at admission should be routine/);
+  // Part by part, the kept sections have the same number of words on both sides.
+  for (const s of out.sections.filter((x) => x.kept)) {
+    assert.equal(s.copyWords, s.sourceWords, `${s.heading}: same words in the copy as in the thesis`);
+  }
+});
+
+test('the copy states a word count that is its own, part by part', () => {
+  const sjp = SEEDED_PROFILES.find((p) => p.id === 'sjp');
+  const out = submissionCopy(THESIS, sjp);
+  const claimed = Number((out.copy.match(/Word count: ([\d,]+) main text/) || [])[1]?.replace(/,/g, ''));
+  assert.ok(claimed > 0);
+  assert.equal(claimed, out.wordCheck.keptBody, 'the title page count is the copy own main text');
+  const keptIn = out.sections.filter((s) => s.kept && s.id !== 'references').reduce((n, s) => n + s.sourceWords, 0);
+  assert.equal(keptIn, out.wordCheck.keptBody, 'the count adds up the parts that are in the copy');
+  // What is not carried over is only what the change list names.
+  const replacedWords = out.sections.filter((s) => s.replaced).reduce((n, s) => n + s.sourceWords, 0);
+  assert.ok(replacedWords > 0);
+  assert.ok(out.wordCheck.source - out.wordCheck.keptFromPaper <= replacedWords + 10, 'nothing else went missing');
+});
+
+test('every difference the copy makes is in the change list', () => {
+  const sjp = SEEDED_PROFILES.find((p) => p.id === 'sjp');
+  const out = submissionCopy(THESIS, sjp);
+  const whats = out.changes.map((c) => c.what);
+  assert.ok(whats.includes('Title page'), 'the title page is listed');
+  assert.ok(whats.includes('Everything else kept'), 'what was kept is stated');
+  for (const s of out.sections.filter((x) => x.replaced)) {
+    assert.ok(whats.some((w) => w.toLowerCase().startsWith(s.id === 'abstract' ? 'abstract' : 'keywords')), `${s.id} is listed`);
+  }
+  assert.ok(!whats.includes('Not in this copy'));
+  assert.match(copySummaryLine(out), /word for word/);
+});
+
+test('a copy for a second journal keeps the same body', () => {
+  const sjp = SEEDED_PROFILES.find((p) => p.id === 'sjp');
+  const pamj = SEEDED_PROFILES.find((p) => p.id === 'pamj');
+  const a = submissionCopy(THESIS, sjp);
+  const b = submissionCopy(THESIS, pamj);
+  for (const line of BODY_LINES) {
+    assert.ok(a.copy.includes(line), `in the first copy: ${line.slice(0, 40)}`);
+    assert.ok(b.copy.includes(line), `in the second copy: ${line.slice(0, 40)}`);
+  }
+  assert.deepEqual(b.dropped, []);
+});

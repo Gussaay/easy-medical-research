@@ -16,7 +16,7 @@
 //
 // Pure functions apart from fetchGuidelines, which needs the network.
 
-import { paperWords, splitSections } from './manuscript.js';
+import { paperWords, sectionSpans, splitSections } from './manuscript.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
 
@@ -354,8 +354,13 @@ export function shapeAbstract(abstract, profile, articleType = 'research') {
   return out;
 }
 
-/** The journal-specific version of the manuscript: what to send, and what changes. */
-export function prepareForJournal(text, profile, { articleType = 'research', thesis = false } = {}) {
+/**
+ * The journal-specific version of the manuscript: what to send, and what changes.
+ * mainWords, when the caller knows the word count of the copy it is building,
+ * is the number the title page states, so the page never claims a count the
+ * document under it does not have.
+ */
+export function prepareForJournal(text, profile, { articleType = 'research', thesis = false, mainWords = null } = {}) {
   const t = String(text || '');
   const facts = paperFacts(t);
   const type = articleTypeOf(profile, articleType);
@@ -395,7 +400,7 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
     'Authors: [full names, in the journal\'s order]',
     'Affiliations: [institution, city, country]',
     'Corresponding author: [name, address, email]',
-    `Word count: ${facts.words.toLocaleString()} main text, ${abstract.words} abstract`,
+    `Word count: ${(Number.isFinite(mainWords) ? mainWords : facts.words).toLocaleString()} main text, ${abstract.words} abstract`,
     `Keywords: ${facts.keywords.length || '[to add]'}`,
     `Figures: ${facts.figures}; Tables: ${facts.tables}; References: ${facts.references}`,
   ].join('\n');
@@ -578,52 +583,165 @@ export async function fetchGuidelines(url, { timeout = 15000 } = {}) {
  * changes, its numbering. A journal asks for a shape: its abstract headings,
  * its statements, its title page, its reference style. Those are properties
  * of the submission, not of the research, so they are made here as a separate
- * document, with the list of what the copy changed. The canonical text that
- * comes in is returned untouched, and a caller can compare the two.
+ * document, with the list of what the copy changed.
+ *
+ * The copy is the paper, not a manuscript rebuilt out of the sections the app
+ * happened to recognise. Every part of the document is carried over word for
+ * word, in the author's own order, and only the parts a journal's shape
+ * replaces are replaced: the title page, and the abstract and keywords line
+ * when the app can tell which part of the document those are. A section it
+ * does not recognise as one of its own (a thesis's literature review, its
+ * objectives, its methodology) is still in the copy, because the copy is cut
+ * from the document rather than assembled from headings.
+ *
+ * `sections` gives the word count of every part on both sides and `dropped`
+ * names anything of the author's that did not make it, so what the copy says
+ * about itself can be checked rather than believed.
  */
 export function submissionCopy(canonicalText, profile, { articleType = 'research', thesis = false, generatedOn = null } = {}) {
   const canonical = String(canonicalText || '');
-  const prepared = prepareForJournal(canonical, profile, { articleType, thesis });
-  const sections = splitSections(canonical);
-  const body = ['introduction', 'methods', 'results', 'discussion', 'conclusion']
-    .map((k) => sections[k]).filter(Boolean).join('\n\n');
-  const statements = prepared.statements.map((s) => `${s.label}\n${s.present ? '[already in your paper: keep your own wording]' : s.draft}`).join('\n\n');
-  const copy = [
-    'TITLE PAGE',
-    prepared.titlePage,
-    '',
-    'ABSTRACT',
-    prepared.abstract.shaped,
-    '',
-    prepared.keywords,
-    '',
-    body,
-    '',
-    'DECLARATIONS',
-    statements,
-    '',
-    'REFERENCES',
-    sections.references || '[your reference list]',
-  ].join('\n');
+  const spans = sectionSpans(canonical);
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const words = (s) => (String(s || '').match(/\S+/g) || []).length;
+  const totalWords = words(canonical);
+  // The document's own first line is its title, and becomes the title page's
+  // title. Every other line of its first page (authors, affiliations, a
+  // contents page) is kept word for word under the title page.
+  const titleLine = (canonical.split('\n').map((l) => l.trim()).find(Boolean) || '');
+  const front = spans.find((s) => s.id === 'front');
+  const frontRest = front ? front.body.replace(titleLine, '').trim() : '';
+  const abstractSpan = spans.find((s) => s.id === 'abstract');
+  const keywordsSpan = spans.find((s) => s.id === 'keywords');
+  // A section is only replaced when it is plainly the abstract, or plainly a
+  // keywords line. When the headings do not hold (a thesis whose chapters the
+  // app cannot read), the keywords line can swallow the whole paper: that text
+  // is the author's, so it is kept, and the app says which part it could not
+  // tell apart instead of writing a copy without it.
+  const plainAbstract = (t) => words(t) > 0 && words(t) <= 700 && !/(^|\n)\s*(chapter\b|\d+\.\s|table\s|figure\s)/i.test(t);
+  const plainKeywords = (t) => words(t) > 0 && words(t) <= 60 && t.split('\n').filter((l) => l.trim()).length <= 4;
+  const replaceAbstract = Boolean(abstractSpan && plainAbstract(abstractSpan.body));
+  const replaceKeywords = Boolean(keywordsSpan && plainKeywords(keywordsSpan.body));
+  const replacedIds = new Set([...(replaceAbstract ? ['abstract'] : []), ...(replaceKeywords ? ['keywords'] : [])]);
+  const kept = spans.filter((s) => !replacedIds.has(s.id));
+  const keptText = (span) => (span.id === 'front' ? frontRest : span.full);
+  // The copy's own main text: every kept word except the paper's reference list.
+  const keptBodyWords = kept.filter((s) => s.id !== 'references').reduce((n, s) => n + words(keptText(s)), 0);
+  const keptWords = kept.reduce((n, s) => n + words(keptText(s)), 0);
+  const prepared = prepareForJournal(canonical, profile, { articleType, thesis, mainWords: keptBodyWords });
+  const sourceAbstract = (abstractSpan || {}).body || '';
+  const sourceKeywords = ((keywordsSpan || {}).body || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+
+  const blocks = ['TITLE PAGE', prepared.titlePage];
+  if (replaceAbstract) blocks.push('ABSTRACT', prepared.abstract.shaped || '[no abstract was found in your paper]');
+  blocks.push(prepared.keywords);
+  if (frontRest) blocks.push(frontRest);
+  const declarations = prepared.statements
+    .map((s) => `${s.label}\n${s.present ? '[already in your paper: keep your own wording]' : s.draft}`)
+    .join('\n\n');
+  let placed = false;
+  for (const span of spans) {
+    if (replacedIds.has(span.id)) continue;
+    // The journal's statements go in before the reference list, where a
+    // submission carries them; the paper's own sections are not moved.
+    if (!placed && span.id === 'references') { blocks.push('DECLARATIONS', declarations); placed = true; }
+    blocks.push(span.full.trim());
+  }
+  if (!placed) blocks.push('DECLARATIONS', declarations);
+  const copy = `${blocks.map((b) => String(b).trim()).filter(Boolean).join('\n\n')}\n`;
+
+  // What the copy holds, part by part, and what it does not. This is what the
+  // change list is built from, so a copy that lost a section cannot claim it
+  // changed two things.
+  const copyFlat = norm(copy);
+  const sections = spans.map((span) => {
+    const replaced = replacedIds.has(span.id);
+    const sourceText = span.id === 'front' ? frontRest : span.full;
+    const copyText = span.id === 'abstract' && replaced ? prepared.abstract.shaped
+      : span.id === 'keywords' && replaced ? prepared.keywords : sourceText;
+    return {
+      id: span.id,
+      heading: (span.heading || 'the first page').slice(0, 90),
+      sourceWords: words(sourceText),
+      copyWords: words(copyText),
+      replaced,
+      kept: !replaced,
+    };
+  });
+  const dropped = [];
+  for (const span of spans) {
+    if (replacedIds.has(span.id)) continue; // replaced, and named in the change list
+    const text = norm(span.id === 'front' ? frontRest : span.full);
+    if (!text) continue;
+    // A kept part is in the copy as it was written. A long part is probed at
+    // its start, its middle and its end, not only at the top.
+    const mid = Math.floor(text.length / 2);
+    const probes = text.length <= 400 ? [text] : [text.slice(0, 200), text.slice(mid - 100, mid + 100), text.slice(-200)];
+    if (probes.some((p) => !copyFlat.includes(p))) dropped.push(span.heading || span.id);
+  }
+
+  const changes = [
+    ...prepared.changes,
+    { what: 'Title page', note: `Built from your paper's own first line, with the author, affiliation and count lines the journal asks for. The count is this copy's own: ${keptBodyWords.toLocaleString()} words of main text.` },
+  ];
+  if (replaceAbstract && norm(prepared.abstract.shaped) !== norm(abstractOnly(sourceAbstract)) && !prepared.changes.some((c) => /^abstract/i.test(c.what))) {
+    changes.push({ what: 'Abstract', note: 'The abstract was put in the shape this journal asks for, using your own sentences.' });
+  }
+  if (!replaceAbstract) {
+    changes.push({
+      what: 'Abstract left as it is',
+      note: 'The app could not tell which part of your document is the abstract (the headings it reads did not hold), so it did not touch that part: it is in the copy as you wrote it. Put the abstract in the journal\'s shape yourself before you send it.',
+    });
+  }
+  if (replaceKeywords && norm(prepared.keywords) !== norm(sourceKeywords)) {
+    changes.push({
+      what: 'Keywords line',
+      note: sourceKeywords
+        ? 'Replaced with the keywords line this journal asks for, using your own keywords where your paper has them.'
+        : 'The journal asks for keywords and your paper has none, so the app suggested them from the title and abstract.',
+    });
+  }
+  if (!replaceKeywords) {
+    changes.push({
+      what: 'Keywords',
+      note: 'The app could not tell which line of your document holds the keywords, so your own text is in the copy untouched and a keywords line for this journal is at the front. Check it against the journal\'s list.',
+    });
+  }
+  changes.push(dropped.length
+    ? { what: 'Not in this copy', note: `This copy does not contain ${dropped.length} part${dropped.length === 1 ? '' : 's'} of your paper: ${dropped.slice(0, 6).join('; ')}. Do not send it before you find out why.` }
+    : { what: 'Everything else kept', note: `Every other part of your paper is in this copy word for word, in your own order: ${keptWords.toLocaleString()} words across ${kept.filter((s) => keptText(s).trim()).length} parts. Nothing was left out.` });
 
   return {
     journal: { id: profile.id, name: profile.name, checkedOn: profile.checkedOn, guidelinesUrl: profile.guidelinesUrl },
     articleType: prepared.articleType,
     copy,
-    changes: prepared.changes,
+    changes,
     limits: prepared.limits,
     prepared,
     canonical,
+    sections,
+    dropped,
+    wordCheck: {
+      source: totalWords,
+      copy: words(copy),
+      keptFromPaper: keptWords,
+      keptBody: keptBodyWords,
+      titlePageSays: keptBodyWords,
+    },
     generatedOn: generatedOn || new Date().toISOString(),
     note: 'This is a copy made for one journal. Your research document is unchanged: open it and you will find it as you left it.',
   };
 }
 
-/** One line for the screen: how many things the copy changed, and that the research did not change. */
+/** One line for the screen: what the copy changed, and that nothing was left out. */
 export function copySummaryLine(result) {
   const n = result?.changes?.length || 0;
+  const kept = result?.wordCheck?.keptFromPaper;
+  const keptLine = Number.isFinite(kept) ? ` It keeps your own text word for word: ${kept.toLocaleString()} words.` : '';
+  if (result?.dropped?.length) {
+    return `This copy leaves out ${result.dropped.length} part${result.dropped.length === 1 ? '' : 's'} of your paper (${result.dropped.slice(0, 4).join('; ')}). Read the change list before you use it.`;
+  }
   return n
-    ? `This copy changes ${n} thing${n === 1 ? '' : 's'} to fit ${result.journal?.name || 'the journal'}; your research document is untouched.`
+    ? `This copy changes ${n} thing${n === 1 ? '' : 's'} to fit ${result.journal?.name || 'the journal'}; your research document is untouched.${keptLine}`
     : `Nothing needed changing to fit ${result?.journal?.name || 'the journal'}; the copy follows your paper as it is.`;
 }
 
