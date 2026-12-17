@@ -126,10 +126,11 @@ for (const [code, s] of Object.entries(manifest.sets)) {
   }
   if (stoppedBy) break;
 }
-if (stoppedBy) {
-  recordBatch({ phase: 'floor', model: 'gemini-embedding', units: asked % 20, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: stoppedBy, library: LIBRARY });
-  console.log(`stopped: ${stoppedBy}; ${asked} questions measured`);
+// the tail batch: a ledger that stops at the last full batch under-counts the run
+if (asked % 20 !== 0) {
+  recordBatch({ phase: 'floor', model: 'gemini-embedding', units: asked % 20, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: stoppedBy ? stoppedBy : 'end of run', library: LIBRARY });
 }
+if (stoppedBy) console.log(`stopped: ${stoppedBy}; ${asked} questions measured`);
 
 const table = [];
 const head = ['set', 'lang', 'n', 'checks', ...FLOORS.map((f) => f.toFixed(2))];
