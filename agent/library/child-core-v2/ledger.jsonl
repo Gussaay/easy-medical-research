@@ -340,3 +340,4 @@
 {"ts":"2026-12-17T22:33:50.003Z","library":"child-core-v2","phase":"backfill","model":"firestore","units":500,"unit":"writes","inputTokens":0,"costUsd":0.00045,"totalUsd":0.03105,"cap":80000,"capUnit":"writes","stopReason":""}
 {"ts":"2026-12-17T22:34:02.038Z","library":"child-core-v2","phase":"backfill","model":"firestore","units":500,"unit":"writes","inputTokens":0,"costUsd":0.00045,"totalUsd":0.0315,"cap":80000,"capUnit":"writes","stopReason":""}
 {"ts":"2026-12-17T22:34:14.162Z","library":"child-core-v2","phase":"backfill","model":"firestore","units":500,"unit":"writes","inputTokens":0,"costUsd":0.00045,"totalUsd":0.03195,"cap":80000,"capUnit":"writes","stopReason":""}
+{"ts":"2026-12-17T22:34:26.442Z","library":"child-core-v2","phase":"backfill","model":"firestore","units":500,"unit":"writes","inputTokens":0,"costUsd":0.00045,"totalUsd":0.0324,"cap":80000,"capUnit":"writes","stopReason":""}
