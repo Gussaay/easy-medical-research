@@ -6,6 +6,7 @@ import { SyncNote } from './SyncStatus.jsx';
 import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
 import { AI_NAMES, ask, hasKey } from '../lib/ai.js';
+import { dayLabel } from '../lib/shared.js';
 import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
@@ -217,6 +218,13 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     if (status === 'paused') return L(`Paused after ${finished} of ${reviewable.length} parts.`, `متوقفة بعد ${finished} من ${reviewable.length} أجزاء.`);
     if (status === 'done') return L(`Done: all ${reviewable.length} parts read. ${waiting.length} suggestions wait for you, ${inDoc} are in your document.`, `اكتملت: قُرئت الأجزاء الـ${reviewable.length}. ${waiting.length} اقتراحات تنتظرك، و${inDoc} في مستندك.`);
     if (live?.wait) {
+      // A busy or over-quota AI says so in its own words, so the person knows to come
+      // back later rather than reading a different model's numbers (developer review, 17 Dec 2026).
+      const busy = /busy|try again later/i.test(String(live.wait.reason || ''));
+      if (busy) {
+        return L(`The AI is busy. Try again later: I'll try ${working?.title || 'this part'} again in ${secs} s (try ${(live.wait.attempt || 0) + 1}).`,
+          `الذكاء الاصطناعي مشغول. حاول لاحقًا: سأعيد محاولة ${working?.title || 'هذا الجزء'} بعد ${secs} ث (المحاولة ${(live.wait.attempt || 0) + 1}).`);
+      }
       return live.wait.attempt
         ? L(`The AI limit was reached on ${working?.title || 'this part'}. I'll try again in ${secs} s (try ${live.wait.attempt + 1}).`, `بلغ الذكاء الاصطناعي حدّه في ${working?.title || 'هذا الجزء'}. سأحاول مجددًا بعد ${secs} ث (المحاولة ${live.wait.attempt + 1}).`)
         : L(`Some parts could not be read while the AI was busy. I'll try them again in ${secs} s.`, `تعذّرت قراءة بعض الأجزاء لانشغال الذكاء الاصطناعي. سأعيد المحاولة بعد ${secs} ث.`);
@@ -419,20 +427,24 @@ function SectionCard({ node, depth }) {
             {parts.some((u) => u.state === 'done') && (
               <p className="muted text-[12px] leading-4">
                 {(() => {
-                  // Which AI read it, and whether this is a fresh reading or a fallback (developer review, 17 Dec 2026).
+                  // Which model read it, and when. A reading shown from a kept record is a replay
+                  // and says so; it is the same reading on every device (developer review, 17 Dec 2026).
                   const run = parts.find((u) => u.run)?.run;
                   const round = Math.max(0, ...parts.map((u) => u.round || 0));
-                  const who = run ? `${AI_NAMES[run.provider] || run.provider}${run.model && run.model !== run.provider ? `, ${run.model}` : ''}` : '';
+                  const who = run ? (run.model || AI_NAMES[run.provider] || run.provider || '') : '';
+                  const when = run?.at ? dayLabel(run.at) : '';
+                  const by = who && when ? L(`Read by ${who} on ${when}.`, `قرأه ${who} في ${when}.`) : (who ? L(`Read by ${who}.`, `قرأه ${who}.`) : '');
                   const roundEn = round ? ` Reading ${round + 1}, asked for with Read it again.` : '';
                   const roundAr = round ? ` القراءة رقم ${round + 1}، طُلبت بـ«اقرأه مجددًا».` : '';
-                  if (run?.fallback) {
-                    return L(`Read by ${who}, because ${AI_NAMES[run.pinned] || run.pinned} did not answer. This reading is not kept: the next one asks ${AI_NAMES[run.pinned] || run.pinned} again, so suggestions may differ.${roundEn}`,
-                      `قرأه ${who} لأن ${AI_NAMES[run.pinned] || run.pinned} لم يُجب. لا تُحفظ هذه القراءة، والقراءة التالية تسأل ${AI_NAMES[run.pinned] || run.pinned} مجددًا، فقد تختلف الاقتراحات.${roundAr}`);
+                  const rotated = run?.rotated
+                    ? L(' The app’s own AI answered with another provider for this reading; that is recorded here.', ' أجاب ذكاء التطبيق عبر مزوّد آخر لهذه القراءة، وهذا مسجّل هنا.')
+                    : '';
+                  if (parts.some((u) => u.reused)) {
+                    return L(`Shown again, not read now: this is the reading made${when ? ` on ${when}` : ''}${who ? ` by ${who}` : ''}. The same text gets the same suggestions on every device.${roundEn} Read it again makes a new reading and keeps this one.`,
+                      `تُعرض من جديد، ولم تُقرأ الآن: هذه القراءة التي تمت${when ? ` في ${when}` : ''}${who ? ` بواسطة ${who}` : ''}. النص نفسه يحصل على الاقتراحات نفسها على كل جهاز.${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`) + rotated;
                   }
-                  const by = who ? L(` Read by ${who}.`, ` قرأه ${who}.`) : '';
-                  return parts.some((u) => u.reused)
-                    ? L(`Same text, same suggestions: this part was read before, so its review is shown again.${by}${roundEn} Read it again makes a new reading and keeps this one.`, `النص نفسه، الاقتراحات نفسها: قُرئ هذا الجزء من قبل فعُرضت مراجعته نفسها.${by}${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`)
-                    : L(`The same text always gets this same review.${by}${roundEn} Read it again makes a new reading and keeps this one.`, `النص نفسه يحصل دائمًا على هذه المراجعة نفسها.${by}${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`);
+                  return L(`The same text always gets this same review.${by ? ` ${by}` : ''}${roundEn} Read it again makes a new reading and keeps this one.`,
+                    `النص نفسه يحصل دائمًا على هذه المراجعة نفسها.${by ? ` ${by}` : ''}${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`) + rotated;
                 })()}
               </p>
             )}

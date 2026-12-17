@@ -14,6 +14,7 @@
 //   funnel/{uid}                the shape of each project's progress, for Admin > Drop-off
 import { clearAllExcept, clearStore, getStore, onStoreChange, setStore, storedKeys } from './store.js';
 import { leftoverKeys, projectsToDrop } from './projectdelete.js';
+import { mergeRecords } from './shared.js';
 import { firebaseApp } from './firebase.js';
 import { KEY_FIELDS, applyGone, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, removedIds, sigOf, syncPlan, unionGone } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
@@ -38,12 +39,17 @@ export const SYNCED = [
   // asked about and guided-read on the computer too (round 19: "PDFs not readable on another device").
   // The PDF file itself is not needed: the app reads only its text.
   'readingDocs',
+  // The reference verdicts, keyed by the reference's own text and dated: the check a phone
+  // made is the verdict the computer shows, and no device has a private copy
+  // (developer review, 17 Dec 2026).
+  'refChecks',
 ];
 // Values that change many times in a row (a literature search downloading PDFs one by one)
 // wait longer before going to the account, so a run of changes is saved once.
-const WAIT = { readingDocs: 8000 };
-// One value per project, named <prefix><project id>.
-export const PER_PROJECT = ['manuscriptText:', 'inserted:'];
+const WAIT = { readingDocs: 8000, refChecks: 5000 };
+// One value per project, named <prefix><project id>. The readings of a paper are one of
+// them, so a deleted project's readings go with it, here and in the account.
+export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:'];
 export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
 const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.id != null).flatMap((p) => PER_PROJECT.map((x) => `${x}${p.id}`));
 const allKeys = () => [...SYNCED, ...projectKeys()];
@@ -404,6 +410,18 @@ function pull(key, cloud) {
   return true;
 }
 
+/**
+ * Two copies of one value as one. A list is merged item by item (mergeById). A map of
+ * records — the reference verdicts, a paper's readings — is merged record by record, the
+ * newer copy of a record winning, so neither device loses a check or a reading. Any other
+ * value keeps this device's copy.
+ */
+function mergeValue(local, cloud, st = {}) {
+  const isMap = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  if (isMap(local) && isMap(cloud)) return mergeRecords(local, cloud);
+  return mergeById(local, cloud, st.legacy ? null : st.ids, st.legacy ? null : st.sig);
+}
+
 /** Save this device's value, first folding in anything another device saved since we last looked. */
 function push(key) {
   return serial(key, () => busy(async () => {
@@ -417,7 +435,7 @@ function push(key) {
       const cloud = await readValue(key);
       const now = stateOf(key);
       // Done in one step with no waiting in between, so a change made right now is not lost.
-      setStore(key, mergeById(getStore(key, null), cloud.value, now.legacy ? null : now.ids, now.legacy ? null : now.sig), { fromCloud: true });
+      setStore(key, mergeValue(getStore(key, null), cloud.value, now), { fromCloud: true });
     }
     dropGone(key);
     const rev = revs[key] || 0;

@@ -5,6 +5,7 @@
 import { clearStore, getStore, setStore, uid } from './store.js';
 import { pathwayById } from './pathways.js';
 import { libraryAfterDelete } from './projectdelete.js';
+import { READING_PREFIX } from './shared.js';
 
 export const EMPTY_GUIDE = { start: null, index: 0, log: [], help: [] };
 
@@ -21,15 +22,26 @@ export function updateProject(id, change) {
 }
 
 export function deleteProject(id, { withPapers = false } = {}) {
+  const project = (getStore('projects', []) || []).find((p) => p.id === id);
+  // The reference verdicts checked for this project's list go with it, unless another
+  // project still lists the same reference (that verdict is still in use there).
+  const refs = (project?.manuscript?.analysis?.references || []).map((r) => r?.raw || '').filter(Boolean);
+  const liveRefs = (getStore('projects', []) || [])
+    .filter((p) => p && p.id !== id)
+    .flatMap((p) => (p.manuscript?.analysis?.references || []).map((r) => r?.raw || ''))
+    .filter(Boolean);
   setStore('projects', getStore('projects', []).filter((p) => p.id !== id));
   // With withPapers its papers go too; otherwise they stay in the Library, unfiled.
   setStore('library', libraryAfterDelete(getStore('library', []), id, withPapers));
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
   // The project's paper goes with it: its editable copy, history and review ('manuscripts'),
-  // and the paper's text and inserted-text list kept for this project, here and in the account.
+  // the paper's text and inserted-text list kept for this project, and the readings kept
+  // for its paper — here and, through cloud.js, in the account. A paper uploaded again is
+  // read fresh, not answered from the deleted project's reading (developer review, 17 Dec 2026).
   setStore('manuscripts', (getStore('manuscripts', []) || []).filter((m) => !m || m.id !== id));
-  for (const prefix of ['manuscriptText:', 'inserted:']) { try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ } }
+  for (const prefix of ['manuscriptText:', 'inserted:', READING_PREFIX]) { try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ } }
   import('./cloud.js').then((c) => c.forgetProjectData(id)).catch(() => {});
+  import('./verifyrunner.js').then((v) => v.forgetProjectVerdicts(refs, liveRefs)).catch(() => {});
 }
 
 export function setActiveProject(id) {

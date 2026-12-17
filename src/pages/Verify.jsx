@@ -2,12 +2,13 @@ import { ErrorReport } from '../components/ui.jsx';
 import { useDraft } from '../lib/toolwork.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BadgeCheck, Loader2 } from 'lucide-react';
+import { BadgeCheck, Loader2, RefreshCw } from 'lucide-react';
 import { Page, CopyButton, Info } from '../components/ui.jsx';
 import { CitationStance } from '../components/CitationStance.jsx';
 import { useArabic } from '../lib/lang.js';
 import { citationAudit } from '../lib/verifier.js';
-import { isRunning, scopeOf, startVerify, stopVerify } from '../lib/verifyrunner.js';
+import { isRunning, recheck, scopeOf, startVerify, stopVerify } from '../lib/verifyrunner.js';
+import { verdictStamp } from '../lib/shared.js';
 import { renumberDoc, renumberPasted } from '../lib/renumber.js';
 import { getDoc, saveDoc } from '../lib/manudoc.js';
 import { diffRuns } from '../lib/evidence.js';
@@ -60,6 +61,11 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
     setAuditNow(auditResult);
     startVerify(scope, references, { draft, audit: auditResult });
   };
+  // Check again asks the indexes again now: the kept verdicts are dropped first, so an
+  // old verdict is never shown in place of a current one (developer review, 17 Dec 2026).
+  const checkAgain = () => recheck(scope);
+  const againOne = (number) => recheck(scope, [number]);
+  const checkedBefore = job?.state === 'done' && sameList;
   const setAudit = (a) => setAuditNow(a);
   const label = busy
     ? L(`Checking ${job.done} of ${job.total}. You can close this, it keeps going.`, `جارٍ فحص ${job.done} من ${job.total}. يمكنك الإغلاق، سيستمر الفحص.`)
@@ -85,7 +91,7 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
         <textarea className="input min-h-[140px]" value={references}
           onChange={(e) => setReferences(e.target.value)}
           placeholder={'Paste your reference list, one per line:\n1. Smith J. Zinc for diarrhoea. Lancet. 2020;395:100-110. doi:10.1016/…'} />
-        <button className="btn-primary w-full" disabled={busy || !references.trim()} onClick={runChecks}>
+        <button className="btn-primary w-full" disabled={busy || !references.trim()} onClick={checkedBefore ? checkAgain : runChecks}>
           {busy ? <Loader2 size={18} className="animate-spin" /> : <BadgeCheck size={18} />}
           {label}
         </button>
@@ -102,8 +108,8 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
         )}
         {job?.state === 'done' && sameList && (
           <p className="text-sm font-semibold text-green-700">
-            {L(`All ${job.total} references checked${job.finishedAt ? ` on ${new Date(job.finishedAt).toLocaleString()}` : ''}. References checked before are remembered and not checked again.`,
-              `فُحصت المراجع الـ${job.total} كلها${job.finishedAt ? ` في ${new Date(job.finishedAt).toLocaleString()}` : ''}. المراجع التي فُحصت من قبل محفوظة ولا تُفحص مرة أخرى.`)}
+            {L(`All ${job.total} references checked${job.finishedAt ? ` on ${new Date(job.finishedAt).toLocaleString()}` : ''}. Each verdict keeps the date it was checked. “Check again” asks the indexes again now.`,
+              `فُحصت المراجع الـ${job.total} كلها${job.finishedAt ? ` في ${new Date(job.finishedAt).toLocaleString()}` : ''}. كل نتيجة تحمل تاريخ فحصها. «افحص مرة أخرى» يسأل الفهارس من جديد الآن.`)}
           </p>
         )}
         {job && !sameList && references.trim() && (
@@ -178,9 +184,14 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
                 <p className="text-[13px] font-semibold text-amber-800">◐ {authorLine(authorCompare(result.raw, result.record?.authors))} Check against the paper itself.</p>
               )}
               <p className="muted text-[12px]">
-                Index: {result.index} · checked {new Date(result.checkedAt).toLocaleString()}
+                Index: {result.index} · {verdictStamp(result) || 'checked date not recorded'}
+                {result.reused ? L(' · kept from that check', ' · محفوظة من ذلك الفحص') : ''}
                 {result.record?.title ? ` · Record: ${result.record.title}` : ''}
               </p>
+              <button type="button" disabled={busy} onClick={() => againOne(result.number)}
+                className="btn-ghost inline-flex min-h-[36px] items-center gap-1.5 px-2 text-[12px] font-semibold">
+                <RefreshCw size={13} aria-hidden="true" /> {L('Check this one again', 'افحص هذا المرجع مرة أخرى')}
+              </button>
             </article>
           ))}
         </section>
