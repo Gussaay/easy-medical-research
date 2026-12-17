@@ -1,27 +1,47 @@
 import { useEffect, useState } from 'react';
-import { Check, FlaskConical, Loader2, Plus, Power, Trash2 } from 'lucide-react';
+import { Check, FlaskConical, Loader2, Plus, Power, Trash2, TriangleAlert } from 'lucide-react';
 import { ErrorNote, Info, Sheet } from './ui.jsx';
 
 // Admin > AI keys: the shared Gemini and Groq keys every researcher's free app
 // AI runs on (functions/keyPool.js). Managers see it; only the super user
 // adds, tests, switches or removes keys, as with Limits. Keys go to the
 // server and never come back: the list only shows them masked.
+//
+// Two things this screen must never do again (owner's review, 18 Dec 2026):
+//   - decide on our side that a key's shape is wrong. The provider is the judge,
+//     and its own words are shown in a pop-up, both from "Test and add" and
+//     from Test on a saved key.
+//   - hide why a key is not being used. Every key carries its health, the time
+//     it was last used, what came back, and the reason it is skipped.
 
 const PROVIDER = { gemini: 'Gemini', groq: 'Groq' };
 const api = async (action, data) => (await import('../lib/cloud.js')).aiKeys(action, data);
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 const clock = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const at = (t) => (t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
-function stateChip(k, L) {
+/** The health of a key in one chip, with the reason as its title. */
+function healthChip(k, L) {
   const map = {
-    ready: ['bg-emerald-50 text-emerald-800', L('Working', 'يعمل')],
-    resting: ['bg-amber-50 text-amber-800', L(`Resting until ${clock(k.restUntil)}`, `في راحة حتى ${clock(k.restUntil)}`)],
-    rejected: ['bg-red-50 text-red-800', L('Not accepted by the provider', 'رفضه المزوّد')],
+    working: ['bg-emerald-50 text-emerald-800', L('Working', 'يعمل')],
+    cooling: ['bg-amber-50 text-amber-900', L(`Cooling down until ${clock(k.retryAt)}`, `راحة حتى ${clock(k.retryAt)}`)],
+    exhausted: ['bg-amber-50 text-amber-900', L(`Day used up, back ${clock(k.retryAt)}`, `انتهى اليوم، يعود ${clock(k.retryAt)}`)],
+    refused: ['bg-red-50 text-red-800', L(`Refused, asked again ${clock(k.retryAt)}`, `مرفوض، يُسأل مجددًا ${clock(k.retryAt)}`)],
+    capped: ['bg-slate-100 text-slate-700', L(`Stopped at your limit of ${fmt(k.dailyLimit)}`, `متوقف عند حدّك ${fmt(k.dailyLimit)}`)],
+    untested: ['bg-slate-100 text-slate-700', L('Not tested yet', 'لم يُختبر بعد')],
     off: ['bg-surface-wash text-ink-soft', L('Switched off', 'متوقف')],
     missing: ['bg-surface-wash text-ink-soft', L('Not in the secret store', 'غير موجود في مخزن الأسرار')],
   };
-  const [cls, text] = map[k.state] || map.off;
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-semibold ${cls}`}>{text}</span>;
+  const [cls, text] = map[k.health] || map.off;
+  return <span title={k.why || ''} className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-semibold ${cls}`}>{text}</span>;
+}
+
+/** Paid or free, from what the key has actually done, with the evidence under it. */
+function tierChip(k, L) {
+  const t = k.tier?.verdict;
+  if (t === 'paid') return <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[12px] font-bold text-white" title={k.tier.why}>{L('Paid', 'مدفوع')}</span>;
+  if (t === 'free') return <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[12px] font-bold text-slate-700" title={k.tier.why}>{L('Free', 'مجاني')}</span>;
+  return <span className="rounded-full border border-line px-2 py-0.5 text-[12px] font-semibold text-ink-soft" title={L('Nothing yet shows whether this key is paid or free.', 'لا شيء يوضّح بعد إن كان المفتاح مدفوعًا أم مجانيًا.')}>{L('Not known yet', 'غير معروف بعد')}</span>;
 }
 
 function LeftBar({ r }) {
@@ -39,15 +59,26 @@ function Week({ week }) {
   );
 }
 
+/** What the last call on this key did, in one line. */
+function lastLine(k, L) {
+  if (!k.lastUsedAt && !k.lastErrorAt) return L('Never used yet.', 'لم يُستخدم بعد.');
+  if (k.lastErrorAt && k.lastErrorAt >= (k.lastOkAt || 0)) {
+    return L(`Last result: refused (${at(k.lastErrorAt)})${k.lastError ? ` — ${k.lastError}` : ''}.`, `آخر نتيجة: رفض (${at(k.lastErrorAt)})${k.lastError ? ` — ${k.lastError}` : ''}.`);
+  }
+  return L(`Last used ${at(k.lastUsedAt || k.lastOkAt)}${k.lastModel ? `, answered with ${k.lastModel}` : ''}.`, `آخر استخدام ${at(k.lastUsedAt || k.lastOkAt)}${k.lastModel ? `، أجاب بـ ${k.lastModel}` : ''}.`);
+}
+
 function KeyCard({ k, L, canEdit, busy, onAct }) {
   const r = k.today;
-  const limitWord = r.source === 'provider' ? L('Groq’s own figure', 'رقم Groq نفسه') : r.source === 'owner' ? L('your limit', 'حدّك') : L('typical free limit', 'الحد المجاني المعتاد');
+  const limitWord = r.source === 'provider' ? L('Groq’s own figure', 'رقم Groq نفسه') : r.source === 'owner' ? L('your limit', 'حدّك') : L('estimate only', 'تقدير فقط');
+  const skipped = ['cooling', 'exhausted', 'refused', 'capped', 'off', 'missing'].includes(k.health);
   return (
     <li className="card space-y-2 !p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[12px] font-bold text-brand-800">{PROVIDER[k.provider]}</span>
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{k.label || L('Unnamed key', 'مفتاح بلا اسم')}</span>
-        {stateChip(k, L)}
+        {tierChip(k, L)}
+        {healthChip(k, L)}
       </div>
       <p className="muted flex flex-wrap gap-x-3 text-[12px]">
         <span className="font-mono" dir="ltr">{k.masked || '—'}</span>
@@ -67,10 +98,15 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
         {r.errors > 0 && <span>{L(`${r.errors} ${r.errors === 1 ? 'refusal' : 'refusals'}`, `${r.errors} رفض`)}</span>}
         {k.topUser && <span>{L('Top user: ', 'الأكثر استخدامًا: ')}{k.topUser.name || k.topUser.email || '—'}</span>}
       </p>
-      {k.lastError && k.state !== 'ready' && <p className="text-[12px] text-red-800">{L('Last refusal: ', 'آخر رفض: ')}{k.lastError}</p>}
+      {/* The pool's opinion of this key, without pressing anything. */}
+      <div className="space-y-1 rounded-xl bg-surface-wash/60 px-2.5 py-2 text-[12px] leading-5">
+        <p>{lastLine(k, L)}</p>
+        {skipped && <p className="font-semibold text-amber-900">{L('Skipped: ', 'مُستبعد: ')}{k.why}</p>}
+        {k.tier?.why && <p className="muted">{L('Paid or free: ', 'مدفوع أم مجاني: ')}{k.tier.why}</p>}
+      </div>
       {canEdit && (
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-soft !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy || k.state === 'missing'} onClick={() => onAct('test', k)}>
+          <button type="button" className="btn-soft !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy || k.health === 'missing'} onClick={() => onAct('test', k)}>
             {busy === `test-${k.id}` ? <Loader2 size={15} className="animate-spin" /> : <FlaskConical size={15} />} {L('Test', 'اختبار')}
           </button>
           <button type="button" className="btn-soft !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('toggle', k)}>
@@ -90,49 +126,95 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
   );
 }
 
-function AddKey({ L, typical, onClose, onAdded }) {
+/** The pop-up after a Test, in the sheet or on a saved key: works, refused, out of requests, unreachable. */
+export function ResultSheet({ result, L, onClose }) {
+  if (!result) return null;
+  const kind = result.kind || (result.ok ? 'ok' : 'other');
+  const head = {
+    ok: [L('The key works', 'المفتاح يعمل'), 'text-emerald-800', 'bg-emerald-50'],
+    quota: [L('The key works, but it has no requests left now', 'المفتاح يعمل لكن لا طلبات متبقية الآن'), 'text-amber-900', 'bg-amber-50'],
+    rejected: [L('The provider refused this key', 'المزوّد رفض هذا المفتاح'), 'text-red-800', 'bg-red-50'],
+    network: [L('The provider could not be reached', 'تعذّر الوصول إلى المزوّد'), 'text-amber-900', 'bg-amber-50'],
+    model: [L('The provider did not accept the request', 'المزوّد لم يقبل الطلب'), 'text-amber-900', 'bg-amber-50'],
+    duplicate: [L('That key is already in the pool', 'هذا المفتاح موجود في المجموعة'), 'text-amber-900', 'bg-amber-50'],
+    full: [L('The pool is full', 'المجموعة ممتلئة'), 'text-amber-900', 'bg-amber-50'],
+    empty: [L('Nothing to test', 'لا شيء لاختباره'), 'text-amber-900', 'bg-amber-50'],
+    other: [L('The test did not finish', 'لم يكتمل الاختبار'), 'text-amber-900', 'bg-amber-50'],
+  }[kind] || [L('The test did not finish', 'لم يكتمل الاختبار'), 'text-amber-900', 'bg-amber-50'];
+  const [title, tone, bg] = head;
+  return (
+    <Sheet open onClose={onClose} title={title}>
+      <div className="space-y-3">
+        <div className={`flex items-start gap-2 rounded-2xl ${bg} p-3 text-[14px] leading-6 ${tone}`}>
+          {kind === 'ok' ? <Check size={18} className="mt-0.5 shrink-0" /> : <TriangleAlert size={18} className="mt-0.5 shrink-0" />}
+          <span className="min-w-0 flex-1">{result.message}</span>
+        </div>
+        {result.providerSaid && (
+          <div className="rounded-2xl border border-line p-3">
+            <p className="muted text-[12px] font-semibold">{L('The provider’s own words', 'كلمات المزوّد نفسه')}</p>
+            <p className="mt-1 break-words font-mono text-[12px] leading-5" dir="ltr">{result.providerSaid}</p>
+          </div>
+        )}
+        <button type="button" className="btn-primary w-full justify-center" onClick={onClose}>{L('Done', 'تم')}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function AddKey({ L, typical, onClose, onAdded }) {
   const [draft, setDraft] = useState({ provider: 'gemini', label: '', key: '', dailyLimit: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
   const add = async () => {
     setBusy(true); setError('');
     try {
       const res = await api('add', { ...draft, dailyLimit: draft.dailyLimit ? Number(draft.dailyLimit) : null });
+      if (!res.ok) { setResult(res); setBusy(false); return; }
       setDraft({ ...draft, key: '' });
-      onAdded(res);
+      // The sheet closes and the result moves up to the list, so it stays on screen.
+      onAdded({ ...res.test, kind: res.test?.kind || 'ok', message: res.test?.message || res.message });
     } catch (e) { setError(e.message); }
     setBusy(false);
   };
   return (
-    <Sheet open onClose={onClose} title={L('Add a key to the pool', 'أضف مفتاحًا إلى المجموعة')}>
-      <div className="space-y-3">
-        <div className="flex gap-1.5" role="radiogroup" aria-label={L('Provider', 'المزوّد')}>
-          {Object.entries(PROVIDER).map(([id, name]) => (
-            <button key={id} type="button" role="radio" aria-checked={draft.provider === id} className={`chip ${draft.provider === id ? 'chip-on' : ''}`} onClick={() => setDraft({ ...draft, provider: id })}>{name}</button>
-          ))}
+    <>
+      <Sheet open onClose={onClose} title={L('Add a key to the pool', 'أضف مفتاحًا إلى المجموعة')}>
+        <div className="space-y-3 pb-2">
+          <div className="flex gap-1.5" role="radiogroup" aria-label={L('Provider', 'المزوّد')}>
+            {Object.entries(PROVIDER).map(([id, name]) => (
+              <button key={id} type="button" role="radio" aria-checked={draft.provider === id} className={`chip ${draft.provider === id ? 'chip-on' : ''}`} onClick={() => setDraft({ ...draft, provider: id })}>{name}</button>
+            ))}
+          </div>
+          <label className="block text-[14px] font-semibold">{L('Name', 'الاسم')}
+            <input className="input mt-1" maxLength={60} placeholder={L('For example: Gemini 3, project easy-ai-3', 'مثال: Gemini 3، مشروع easy-ai-3')} value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
+          </label>
+          <label className="block text-[14px] font-semibold">{L('Key', 'المفتاح')}
+            <input className="input mt-1 font-mono" type="password" autoComplete="off" spellCheck={false} dir="ltr"
+              placeholder={L('Paste the whole key', 'الصق المفتاح كاملًا')} value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} />
+            <span className="muted mt-1 block text-[12px] font-normal leading-5">
+              {L('The app does not judge the shape of a key. It sends it to the provider once and shows the provider’s own answer.',
+                'التطبيق لا يحكم على شكل المفتاح. يرسله إلى المزوّد مرة واحدة ويعرض رد المزوّد نفسه.')}
+            </span>
+          </label>
+          <label className="block text-[14px] font-semibold">{L('Requests a day (estimate only)', 'الطلبات في اليوم (تقدير فقط)')}
+            <input className="input mt-1" type="number" min="1" step="1" inputMode="numeric" placeholder={String(typical?.[draft.provider] || '')} value={draft.dailyLimit} onChange={(e) => setDraft({ ...draft, dailyLimit: e.target.value })} />
+            <span className="muted mt-1 block text-[12px] font-normal leading-5">
+              {draft.provider === 'groq'
+                ? L('Only used for the “left today” figure on this screen. A key is never stopped on this number: Groq reports its own limit with each answer.',
+                  'يُستخدم فقط لرقم «المتبقي اليوم» في هذه الشاشة. لا يتوقف مفتاح بسبب هذا الرقم: Groq يرسل حده مع كل إجابة.')
+                : L('Only used for the “left today” figure on this screen (250 if empty). Google does not report what is left, and a key is never stopped on this number: only Google’s own refusal or a limit you set can stop it.',
+                  'يُستخدم فقط لرقم «المتبقي اليوم» في هذه الشاشة (250 إن تُرك فارغًا). Google لا تذكر المتبقي، ولا يتوقف مفتاح بسبب هذا الرقم: فقط رفض Google نفسه أو حد تضعه أنت.')}
+            </span>
+          </label>
+          <ErrorNote error={error} />
+          <button type="button" className="btn-primary w-full justify-center" disabled={busy || !draft.key.trim()} onClick={add}>
+            {busy ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />} {L('Test and add', 'اختبر وأضف')}
+          </button>
         </div>
-        <label className="block text-[14px] font-semibold">{L('Name', 'الاسم')}
-          <input className="input mt-1" maxLength={60} placeholder={L('For example: Gemini 3, project easy-ai-3', 'مثال: Gemini 3، مشروع easy-ai-3')} value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
-        </label>
-        <label className="block text-[14px] font-semibold">{L('Key', 'المفتاح')}
-          <input className="input mt-1 font-mono" type="password" autoComplete="off" spellCheck={false} dir="ltr"
-            placeholder={draft.provider === 'groq' ? 'gsk_…' : 'AIza…'} value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} />
-        </label>
-        <label className="block text-[14px] font-semibold">{L('Requests a day (optional)', 'الطلبات في اليوم (اختياري)')}
-          <input className="input mt-1" type="number" min="1" step="1" placeholder={String(typical?.[draft.provider] || '')} value={draft.dailyLimit} onChange={(e) => setDraft({ ...draft, dailyLimit: e.target.value })} />
-          <span className="muted mt-1 block text-[12px] font-normal leading-5">
-            {draft.provider === 'groq'
-              ? L('Leave empty to use the daily limit Groq reports with each answer.', 'اتركه فارغًا لاستخدام الحد اليومي الذي يرسله Groq مع كل إجابة.')
-              : L(`Google does not report what is left, so the dashboard estimates it from this number (${typical?.gemini || 250} if empty). Copy it from the key's rate-limit page in AI Studio for a closer figure.`, `لا تذكر Google المتبقي، لذا تُقدّره اللوحة من هذا الرقم (${typical?.gemini || 250} إن تُرك فارغًا).`)}
-          </span>
-        </label>
-        <p className="muted text-[12px] leading-5">{L('The key is tested with one short request, then saved on the server. It is never shown again in full.', 'يُختبر المفتاح بطلب قصير ثم يُحفظ على الخادم، ولا يُعرض كاملًا مرة أخرى.')}</p>
-        <ErrorNote error={error} />
-        <button type="button" className="btn-primary w-full justify-center" disabled={busy || !draft.key.trim()} onClick={add}>
-          {busy ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />} {L('Test and add', 'اختبر وأضف')}
-        </button>
-      </div>
-    </Sheet>
+      </Sheet>
+      <ResultSheet result={result} L={L} onClose={() => { setResult(null); onClose(); }} />
+    </>
   );
 }
 
@@ -140,8 +222,8 @@ export function AiKeysTab({ L }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState('load');
   const [error, setError] = useState('');
-  const [msg, setMsg] = useState('');
   const [adding, setAdding] = useState(false);
+  const [result, setResult] = useState(null);
   const [period, setPeriod] = useState('today');
   const [filter, setFilter] = useState('all');
 
@@ -153,7 +235,7 @@ export function AiKeysTab({ L }) {
   useEffect(() => { load(); }, []);
 
   const act = async (what, k) => {
-    setMsg(''); setError('');
+    setError('');
     let action = what; let extra = {};
     if (what === 'toggle') { action = 'update'; extra = { on: !k.on }; }
     if (what === 'limit') {
@@ -165,9 +247,10 @@ export function AiKeysTab({ L }) {
     setBusy(`${what}-${k.id}`);
     try {
       const res = await api(action, { id: k.id, ...extra });
-      if (what === 'test') setMsg(res.ok ? L(`“${k.label}” answered (${res.model}).`, `أجاب «${k.label}» (${res.model}).`) : L(`“${k.label}” did not answer: ${res.message}`, `لم يُجب «${k.label}»: ${res.message}`));
+      if (what === 'test') setResult({ ...res, kind: res.kind || (res.ok ? 'ok' : 'other'), message: res.message || '' });
       await load();
-    } catch (e) { setError(e.message); setBusy(''); }
+    } catch (e) { setError(e.message); setBusy(''); return; }
+    setBusy('');
   };
 
   if (!data) {
@@ -203,13 +286,12 @@ export function AiKeysTab({ L }) {
         ))}
         {data.canEdit && <button type="button" className="btn-primary ms-auto !min-h-[40px]" onClick={() => setAdding(true)}><Plus size={17} /> {L('Add key', 'أضف مفتاحًا')}</button>}
         <Info title={L('How the key pool works', 'كيف تعمل مجموعة المفاتيح')}>
-          {L('Each request keeps the usual order (Groq first, Gemini first for long texts). Inside a provider, the key with the most room left today answers; a key that is refused rests and the next one takes over; the built-in key from the secret store comes last. Researchers who add their own key in Settings do not use the pool. Google gives no remaining figure, so Gemini figures are estimates from the daily limit and today’s count. Groq sends its real limit and remaining requests with each answer. Keys from the same Google Cloud project, or the same Groq organisation, share one limit, so only keys from separate projects add capacity.',
-            'كل طلب يحافظ على الترتيب المعتاد. داخل المزوّد يُجيب المفتاح الأكثر سعة اليوم، والمفتاح المرفوض يرتاح ويأخذ التالي مكانه، والمفتاح المدمج يأتي أخيرًا. أرقام Gemini تقديرية، وأرقام Groq من Groq نفسه. المفاتيح من نفس المشروع تتشارك حدًا واحدًا.')}
+          {L('Each request keeps the usual order (Groq first, Gemini first for long texts). Inside a provider, keys that have answered before go first, then keys never asked, then keys that failed before but are ready again; inside each group the one used longest ago goes first, so load spreads. A key is only stopped by the provider’s own refusal or by a daily limit you set here: the “requests a day” figure is an estimate for this screen and never stops a key. A refusal cools the key down and it is tried again by itself, longer each time but never for good; a daily limit comes back when the provider’s day starts. Researchers who add their own key in Settings do not use the pool.',
+            'كل طلب يحافظ على الترتيب المعتاد. داخل المزوّد تأتي المفاتيح التي أجابت أولًا، ثم غير المجرَّبة، ثم التي فشلت سابقًا وجاهزة الآن، والأقدم استخدامًا أولًا. لا يوقف المفتاح إلا رفض المزوّد نفسه أو حد يومي تضعه أنت؛ رقم «الطلبات في اليوم» تقدير لهذه الشاشة ولا يوقف مفتاحًا. الرفض يريح المفتاح ثم يعود وحده، والحد اليومي يعود مع يوم المزوّد.')}
         </Info>
       </div>
       {!data.canEdit && <p className="muted text-[13px]">{L('Only the super user can add or change keys.', 'لا يضيف المفاتيح أو يغيّرها إلا المشرف العام.')}</p>}
       <ErrorNote error={error} />
-      {msg && <p className="flex items-center gap-2 rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-900"><Check size={16} /> {msg}</p>}
 
       <ul className="space-y-2">
         {keys.map((k) => <KeyCard key={k.id} k={k} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />)}
@@ -242,12 +324,9 @@ export function AiKeysTab({ L }) {
 
       {adding && (
         <AddKey L={L} typical={data.typical} onClose={() => setAdding(false)}
-          onAdded={async (res) => {
-            setAdding(false);
-            setMsg(res.test?.ok ? L('Key tested and added to the pool.', 'اختُبر المفتاح وأُضيف إلى المجموعة.') : L(`Key added, but its test was refused for now (${res.test?.message}). It rests and is tried again later.`, `أُضيف المفتاح لكن اختباره رُفض الآن (${res.test?.message}).`));
-            await load();
-          }} />
+          onAdded={async (r) => { setAdding(false); setResult(r || null); await load(); }} />
       )}
+      <ResultSheet result={result} L={L} onClose={() => setResult(null)} />
     </section>
   );
 }

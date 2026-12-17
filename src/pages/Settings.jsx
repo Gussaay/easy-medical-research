@@ -353,7 +353,12 @@ function AiKeys({ L }) {
     if (id === 'shared' && quota?.day === new Date().toDateString() && !quota.unlimited && quota.limit != null) {
       return L(`${quota.left} of ${quota.limit} left today`, `بقي ${quota.left} من ${quota.limit} اليوم`);
     }
-    if (id === 'shared') return L('Free, nothing to set up', 'مجاني، لا يحتاج إعدادًا');
+    if (id === 'shared') {
+      const paid = account?.plan && account.plan !== 'free';
+      return paid
+        ? L('Unlimited with your plan', 'بلا حد مع باقتك')
+        : L('Free, nothing to set up', 'مجاني، لا يحتاج إعدادًا');
+    }
     if (id === 'claude') return L('On the app’s Claude key, for managers', 'على مفتاح Claude الخاص بالتطبيق، للمديرين');
     if (id === 'paid') return L('On the app’s paid Gemini key, for managers', 'على مفتاح Gemini المدفوع الخاص بالتطبيق، للمديرين');
     return L('Your key is saved', 'مفتاحك محفوظ');

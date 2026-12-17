@@ -170,6 +170,71 @@ export function plainError(e) {
   return new Error(`Something went wrong on the app’s side, so this did not run. Your text is still here. Try again later, and if it happens again, send this reference to support: ${ref}.`);
 }
 
+/** The time a wait ends, in the reader's clock: "14:20", or "Sat 14:20" when it is another day. */
+export function whenWords(t) {
+  const n = Number(t) || 0;
+  if (!n) return '';
+  const d = new Date(n);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+
+/**
+ * What to say when the app's own AI cannot answer, naming the cause the server
+ * sent with the refusal (functions/index.js askPool -> poolProblem): no key at
+ * all, every key cooling down until a time, every key refused, or the day's
+ * requests used up. "The AI is busy" alone is not enough (owner, 18 Dec 2026).
+ * The error carries busy, code and retryAt, so a running review can wait for
+ * the right moment instead of retrying every minute for hours.
+ */
+export function busyError(details = {}, which = 'shared') {
+  const ar = settingsNow().lang === 'ar';
+  const reason = details?.reason || {};
+  const code = String(reason.code || 'unknown');
+  const when = whenWords(Number(reason.retryAt) || 0);
+  const own = ar
+    ? 'أضف مفتاح Gemini أو Groq الخاص بك من الإعدادات لتكمل الآن.'
+    : 'Add your own Gemini or Groq key in Settings to carry on now.';
+  let text;
+  if (which !== 'shared') {
+    text = ar ? 'تعذّر الوصول إلى هذا الذكاء الاصطناعي الآن. جرّب بعد قليل.' : 'This AI could not be reached just now. Try again in a minute.';
+  } else if (code === 'no-keys') {
+    text = ar ? `ذكاء التطبيق لا يملك مفتاحًا بعد. ${own}` : `The app's AI has no key set up yet. ${own}`;
+  } else if (code === 'off') {
+    text = ar ? `كل مفاتيح ذكاء التطبيق متوقفة. ${own}` : `Every key for the app's AI is switched off. ${own}`;
+  } else if (code === 'exhausted') {
+    text = ar
+      ? `ذكاء التطبيق استخدم طلباته المجانية اليوم على كل المفاتيح. يعود ${when || 'غدًا'}. ${own}`
+      : `The app's AI has used its free requests for today on every key. It comes back ${when || 'tomorrow'}. ${own}`;
+  } else if (code === 'resting') {
+    text = ar
+      ? `ذكاء التطبيق يرتاح لحظة بعد حد المزوّد، ويحاول مجددًا ${when || 'بعد قليل'}.`
+      : `The app's AI is resting for a moment after the provider's limit. It tries again ${when || 'in a minute'}.`;
+  } else if (code === 'rejected') {
+    text = ar
+      ? `مزوّد الذكاء رفض كل مفاتيح التطبيق. تُفحص مجددًا ${when || 'بعد قليل'}. ${own}`
+      : `The provider refused every key for the app's AI. They are checked again ${when || 'in a while'}. ${own}`;
+  } else if (code === 'capped') {
+    text = ar
+      ? `ذكاء التطبيق بلغ الحد اليومي الذي وضعه صاحبه. يعود ${when || 'غدًا'}. ${own}`
+      : `The app's AI has reached the daily limit its owner set. It comes back ${when || 'tomorrow'}. ${own}`;
+  } else if (code === 'timeout') {
+    text = ar ? 'ذكاء التطبيق تأخر في الرد. حاول مجددًا.' : "The app's AI took too long to answer. Try again.";
+  } else if (reason.keys?.length) {
+    text = ar
+      ? `ذكاء التطبيق لا يستطيع الرد الآن: ${reason.keys.length} مفاتيح بين راحة ومستخدمة. أولها يعود ${when || 'بعد قليل'}.`
+      : `The app's AI cannot answer right now: ${reason.keys.length} keys are resting or used up. The first is back ${when || 'in a while'}.`;
+  } else {
+    text = ar ? 'ذكاء التطبيق لم يستطع الرد الآن. حاول بعد قليل.' : "The app's AI could not answer just now. Try again in a minute.";
+  }
+  const err = new Error(text);
+  err.busy = true;
+  err.code = code;
+  err.retryAt = Number(reason.retryAt) || 0;
+  err.reason = reason;
+  return err;
+}
+
 /** Words for what the app's functions send back when they say no. */
 function functionError(e, which) {
   const code = String(e?.code || '').replace(/^functions\//, '');
@@ -200,7 +265,7 @@ function functionError(e, which) {
   if (code === 'permission-denied') return new KeyError(msg || 'This account cannot use that AI.');
   if (code === 'invalid-argument' && /too long/.test(msg)) return new Error('That is too long for the app AI in one go. Try a shorter text.');
   if (code === 'deadline-exceeded') return new Error('The AI took too long. Try again.');
-  if (/^(busy|unavailable)$/i.test(msg) || code === 'unavailable') return new Error('The app AI is busy. Try again in a minute.');
+  if (/^(busy|unavailable)$/i.test(msg) || code === 'unavailable') return busyError(e?.details || {}, which);
   return plainError(e);
 }
 

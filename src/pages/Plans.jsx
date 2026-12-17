@@ -7,7 +7,7 @@ import { getStore, setStore, uid, useStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { AllMeters } from '../components/UsageMeter.jsx';
 import { DEFAULT_LIMITS, METERS, cleanLimits } from '../lib/limits.js';
-import { PLANS, checkSeatCode, daysLeft, entitlements, makeSeatCodes, orgTag, seatsCsv, usedToday } from '../lib/licence.js';
+import { PLANS, checkSeatCode, daysLeft, entitlements, makeSeatCodes, orgTag, seatsCsv, tierOf, usedToday } from '../lib/licence.js';
 
 // Plans and institution licences. The screens and the rules are real; payment
 // is not connected, so nothing here can take money.
@@ -47,11 +47,22 @@ function PlanList({ L }) {
   const [limitsConfig] = useStore('limitsConfig', null);
   const limits = cleanLimits(limitsConfig || DEFAULT_LIMITS);
   const ent = entitlements(licence);
+  const [account] = useStore('account', null);
+  const tier = tierOf({ account, licence });
   const fmt = (n) => (n === Infinity ? L('no limit', 'بلا حد') : n);
   return (
     <>
       <section className="card space-y-2">
         <h2 className="font-extrabold">{L('Your plan', 'خطتك')}: {L(ent.plan.name, ent.plan.ar)}{licence.orgName ? ` · ${licence.orgName}` : ''}</h2>
+        {/* The two states every limit hangs on, in one line (owner, 18 Dec 2026). */}
+        <p className="text-sm font-semibold">
+          {tier.unlimited
+            ? L('Paid: unlimited. No daily allowance and no monthly free checks.', 'مدفوع: بلا حد. لا حد يومي ولا فحوص مجانية شهرية.')
+            : L('Free: limited. The daily allowance and the monthly free checks apply.', 'مجاني: محدود. يسري الحد اليومي والفحوص المجانية الشهرية.')}
+        </p>
+        {tier.unlimited && (
+          <p className="muted text-[12px] leading-5">{L('The price and the way to pay are set by the app’s owner and are not built yet. Nothing on this page charges you.', 'السعر وطريقة الدفع يضعهما صاحب التطبيق ولم يُبنَيا بعد. لا شيء في هذه الصفحة يأخذ منك مالًا.')}</p>
+        )}
         {ent.expired && <p className="text-sm font-semibold text-amber-800">{L('Your institution licence has ended, so you are back on Free.', 'انتهى ترخيص مؤسستك فعدت إلى الخطة المجانية.')}</p>}
         <p className="text-sm">{L('Saved items', 'العناصر المحفوظة')}: {limits.mode === 'on' || ent.plan.id !== 'free' ? `${library.length} / ${fmt(ent.savedLimit)}` : `${library.length} · ${L('no limit during the beta', 'بلا حد خلال الفترة التجريبية')}`}</p>
         <p className="text-sm">{L('AI actions today', 'عمليات الذكاء الاصطناعي اليوم')}: {usedToday(usage)}</p>
