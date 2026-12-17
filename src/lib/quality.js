@@ -285,3 +285,25 @@ export function suggestPlan(fields, records) {
 
   return plan;
 }
+
+/**
+ * Orders the suggested plan by what matters for the study: the sample first, then
+ * every analysis of the main outcome, then the models, then the other comparisons,
+ * and last the pairings of two other variables, which are exploratory. Nothing is
+ * dropped, so the plan still holds every analysis; each step says which group it is in.
+ */
+export function rankPlan(plan = [], outcome = '') {
+  const tierOf = (s) => {
+    if (!s.run) return s.step === 'Describe the sample' ? 'first' : 'last';
+    const vars = [s.run.a, s.run.b, ...(s.run.predictors || [])].filter(Boolean);
+    if (s.run.test === 'logistic' || s.run.test === 'linear') return outcome && s.run.a === outcome ? 'main' : 'model';
+    if (outcome && vars.includes(outcome)) return 'main';
+    if (s.run.test === 'categorical') return 'explore';
+    return 'secondary';
+  };
+  const order = ['first', 'main', 'model', 'secondary', 'explore', 'last'];
+  return plan
+    .map((s, i) => ({ ...s, tier: tierOf(s), i }))
+    .sort((x, y) => order.indexOf(x.tier) - order.indexOf(y.tier) || x.i - y.i)
+    .map(({ i, ...s }) => s);
+}

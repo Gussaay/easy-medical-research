@@ -12,7 +12,7 @@ import {
   logisticRegression, mannWhitney, oddsRiskRatios, rocAuc, tTestIndependent,
   tTestPaired, wilcoxon,
 } from '../lib/stats.js';
-import { CLEAN_OPS, auditData, cleanData, suggestPlan } from '../lib/quality.js';
+import { CLEAN_OPS, auditData, cleanData, rankPlan, suggestPlan } from '../lib/quality.js';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
 import { normalizeDataset, summarize } from '../lib/datacollection.js';
 import { deleteDataset } from '../lib/projectdata.js';
@@ -356,12 +356,50 @@ export default function Analysis() {
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
             <ClipboardList size={20} className="text-brand-700" /> Suggested analysis plan
           </h2>
-          {plan.map((step, i) => (
-            <div key={step.step} className="rounded-2xl bg-slate-50 p-3.5">
-              <p className="font-extrabold">{i + 1}. {step.step}</p>
-              <p className="muted mt-0.5 text-sm leading-relaxed">{step.detail}</p>
-            </div>
-          ))}
+          {(() => {
+            const ranked = rankPlan(plan, outcome);
+            const outcomeLabel = dataset.fields.find((f) => f.name === outcome)?.label || outcome;
+            const heads = {
+              main: outcome ? `Main analyses: ${outcomeLabel}` : 'Main analyses',
+              model: 'Models',
+              secondary: 'Secondary comparisons',
+            };
+            const shown = ranked.filter((s) => s.tier !== 'explore');
+            const explore = ranked.filter((s) => s.tier === 'explore');
+            const card = (step, n) => (
+              <div key={step.step} className="rounded-2xl bg-slate-50 p-3.5">
+                <p className="font-extrabold">{n}. {step.step}</p>
+                <p className="muted mt-0.5 text-sm leading-relaxed">{step.detail}</p>
+              </div>
+            );
+            let n = 0;
+            return (
+              <>
+                <p className="muted text-sm">
+                  {plan.length} analyses, in order of importance{outcome ? ` for ${outcomeLabel}` : ''}. Change the main outcome above and the order follows it.
+                </p>
+                {shown.map((step, i) => {
+                  n += 1;
+                  const head = heads[step.tier] && step.tier !== shown[i - 1]?.tier ? heads[step.tier] : '';
+                  return (
+                    <div key={step.step} className="space-y-2">
+                      {head && <p className="eyebrow pt-1">{head}</p>}
+                      {card(step, n)}
+                    </div>
+                  );
+                })}
+                {explore.length > 0 && (
+                  <details className="rounded-2xl border border-slate-200 p-3">
+                    <summary className="cursor-pointer font-bold">
+                      {explore.length} exploratory pairings of two other variables
+                    </summary>
+                    <p className="muted mt-1 text-sm">These don't involve the main outcome. Report them only if your protocol planned them, and correct for multiple testing.</p>
+                    <div className="mt-2 space-y-2">{explore.map((step) => { n += 1; return card(step, n); })}</div>
+                  </details>
+                )}
+              </>
+            );
+          })()}
           <button
             className="btn-primary w-full"
             disabled={Boolean(busy)}
@@ -372,7 +410,7 @@ export default function Analysis() {
                   .map((s) => `${s.field.label} (${s.field.type}, n=${s.n}, missing=${s.missing})`)
                   .join('\n');
                 setAiOut(await analysisPlan({
-                  datasetName: dataset.name, fieldsSummary, planSteps: plan,
+                  datasetName: dataset.name, fieldsSummary, planSteps: rankPlan(plan, outcome),
                 }));
               } catch (e) { setError(e.message); }
               setBusy('');
