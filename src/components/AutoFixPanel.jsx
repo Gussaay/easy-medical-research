@@ -4,7 +4,8 @@ import {
 } from 'lucide-react';
 import { ChangePreview } from './FixKit.jsx';
 import { ErrorNote } from './ui.jsx';
-import { applyFix, docText, newDoc, previewFix } from '../lib/tracked.js';
+import { applyFix, changeCount, docText, newDoc, previewFix } from '../lib/tracked.js';
+import { ensureDoc, saveDoc, useDoc } from '../lib/manudoc.js';
 import { buildPlan, fixFor, planSummaryLine } from '../lib/fixengine.js';
 import { splitSections } from '../lib/manuscript.js';
 import { verifyReferenceList } from '../lib/verifier.js';
@@ -12,14 +13,18 @@ import { verifyReferenceList } from '../lib/verifier.js';
 /**
  * Every finding the checks raised, each with the action that fixes it.
  *
- * Nothing here edits the manuscript on its own. The panel keeps its own copy
- * of the text, shows exactly which words a change touches, and applies it only
- * when the author taps: a change that rewrites the paper's own words is shown
- * first, a statement the journal requires asks for the fact only the author
- * has, and a finding the app cannot fix says so and says why. "Use this
- * version" hands the result back; until then the manuscript is untouched.
+ * Nothing here edits the paper silently. A change that rewrites the paper's
+ * own words is shown first; a statement the journal requires asks for the fact
+ * only the author has; a finding the app cannot fix says so and says why.
+ *
+ * Opened from a project (projectId given), each fix goes into the project's
+ * own document as a tracked change, so the editor shows it in place and the
+ * author accepts or rejects it there. A fix whose paragraph the author has
+ * edited since the scan is refused rather than written over, and the panel
+ * says which paragraph changed. Without a project the panel works on its own
+ * copy of the text and hands the result back with "Use this version".
  */
-export default function AutoFixPanel({ text, onUseText, L, thesis = false, title = 'Fix what the checks found' }) {
+export default function AutoFixPanel({ text, onUseText, projectId = null, manuscriptName = '', L, thesis = false, title = 'Fix what the checks found' }) {
   const [base, setBase] = useState(() => String(text || ''));
   const [history, setHistory] = useState([]);
   const [expansions, setExpansions] = useState({});
@@ -31,31 +36,51 @@ export default function AutoFixPanel({ text, onUseText, L, thesis = false, title
   const [refResults, setRefResults] = useState([]);
   const [refBusy, setRefBusy] = useState(false);
   const [refNote, setRefNote] = useState('');
+  // The project's own document, when this panel was opened from a project:
+  // every fix then lands there as a tracked change the editor can undo.
+  const liveDoc = useDoc(projectId);
+  const docMode = Boolean(projectId && liveDoc);
+  // A project with a paper but no editable copy yet: make the copy once, from
+  // the paper's own text, so the fixes land in the document rather than beside it.
+  useEffect(() => {
+    if (projectId && !liveDoc) { try { ensureDoc(projectId, manuscriptName); } catch { /* the copy mode below still works */ } }
+  }, [projectId, liveDoc, manuscriptName]);
   // The paper was changed in the box above: start again from what it says now.
   useEffect(() => {
     setBase(String(text || ''));
     setHistory([]);
   }, [text]);
 
-  const plan = useMemo(() => buildPlan(base, { refResults, expansions, thesis }), [base, refResults, expansions, thesis]);
-  const doc = useMemo(() => newDoc(base), [base]);
+  const source = docMode ? docText(liveDoc) : base;
+  const plan = useMemo(() => buildPlan(source, { refResults, expansions, thesis }), [source, refResults, expansions, thesis]);
+  const doc = useMemo(() => liveDoc || newDoc(base), [liveDoc, base]);
   const original = String(text || '');
   const dirty = base !== original;
+
+  // A fix whose paragraph has changed since the scan is refused, never written
+  // over the author's own edit.
+  const refusal = (e) => (/not found/i.test(e?.message || '')
+    ? 'That paragraph has changed since the scan was made, so this fix was refused. Run the scan again and the fix will match your wording.'
+    : (e?.message || String(e)));
 
   const apply = (item) => {
     setError('');
     setNote('');
     try {
-      const fix = fixFor({ ...item, text: drafts[item.id] ?? item.text }, { text: base });
+      const fix = fixFor({ ...item, text: drafts[item.id] ?? item.text }, { text: source });
       if (!fix) throw new Error('There is nothing to change for this finding.');
       const out = applyFix(doc, fix);
-      const next = docText(out.doc);
-      setHistory((h) => [...h, base]);
-      setBase(next);
       setShown(null);
-      setNote(`Done: ${item.title}. ${out.where ? `In ${out.where}.` : ''} The change is in the copy below, not in your manuscript until you use it.`);
+      if (docMode) {
+        saveDoc(projectId, out.doc, { label: item.title, by: 'Easy Research' });
+        setNote(`Added to your document as a tracked change${out.where ? ` (${out.where})` : ''}. Accept or reject it in the editor.`);
+      } else {
+        setHistory((h) => [...h, base]);
+        setBase(docText(out.doc));
+        setNote(`Done: ${item.title}. ${out.where ? `In ${out.where}.` : ''} The change is in the copy below, not in your manuscript until you use it.`);
+      }
     } catch (e) {
-      setError(e.message || String(e));
+      setError(refusal(e));
     }
   };
 
@@ -76,9 +101,15 @@ export default function AutoFixPanel({ text, onUseText, L, thesis = false, title
         : 'Nothing could be applied.');
       return;
     }
-    setHistory((h) => [...h, base]);
-    setBase(docText(d));
-    setNote(`Applied ${count} change${count === 1 ? '' : 's'}.${failed.length ? ` ${failed.length} could not be placed: ${failed.slice(0, 3).join('; ')}.` : ''}`);
+    const tail = failed.length ? ` ${failed.length} could not be placed: ${failed.slice(0, 3).join('; ')}.` : '';
+    if (docMode) {
+      saveDoc(projectId, d, { label: `${count} fixes from the readiness scan`, by: 'Easy Research' });
+      setNote(`Added ${count} change${count === 1 ? '' : 's'} to your document as tracked changes. Accept or reject each one in the editor.${tail}`);
+    } else {
+      setHistory((h) => [...h, base]);
+      setBase(docText(d));
+      setNote(`Applied ${count} change${count === 1 ? '' : 's'}.${tail}`);
+    }
   };
 
   const undo = () => {
@@ -156,7 +187,7 @@ export default function AutoFixPanel({ text, onUseText, L, thesis = false, title
           {refBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <BadgeCheck size={14} aria-hidden="true" />}
           {refBusy ? 'Checking references…' : refResults.length ? 'Check the references again' : 'Check my references'}
         </button>
-        {history.length > 0 && (
+        {!docMode && history.length > 0 && (
           <button type="button" onClick={undo} className="btn-ghost inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
             <RotateCcw size={14} aria-hidden="true" /> Undo the last change
           </button>
@@ -278,7 +309,17 @@ export default function AutoFixPanel({ text, onUseText, L, thesis = false, title
         </div>
       )}
 
-      {dirty && (
+      {docMode && (
+        <div className="rounded-[14px] border border-brand-200 bg-brand-50 p-3">
+          <p className="text-[13px] font-semibold text-brand-900">
+            {changeCount(liveDoc) > 0
+              ? `${changeCount(liveDoc)} tracked change${changeCount(liveDoc) === 1 ? '' : 's'} now in your document. Open the editor to accept or reject them: nothing is final until you do.`
+              : 'Fixes you accept go into your document as tracked changes, which the editor shows in place.'}
+          </p>
+        </div>
+      )}
+
+      {!docMode && dirty && (
         <div className="sticky bottom-2 rounded-[14px] border border-brand-200 bg-brand-50 p-3">
           <p className="text-[13px] font-semibold text-brand-900">
             The fixed copy is ready. Your manuscript has not been touched: nothing is saved until you use it.
