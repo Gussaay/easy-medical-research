@@ -18,6 +18,9 @@ import { useScopusIndex } from '../components/ScopusWarning.jsx';
 import PrismaChecklist from '../components/PrismaChecklist.jsx';
 import JournalAudit from '../components/JournalAudit.jsx';
 import { detectDesign } from '../lib/manuscript.js';
+import IntegrityGate, { textPrint, useGate } from '../components/IntegrityGate.jsx';
+import { citationHealth } from '../lib/citationHealth.js';
+import { framePieces, gateHints } from '../lib/integrityGates.js';
 
 const STATE = {
   good: [CircleCheck, 'text-green-700', 'bg-green-50'],
@@ -96,7 +99,14 @@ export default function SubmitCheck() {
   }, [useBody, useRefs, library, trust, index, fromProject, originality, datasets]);
 
   const title = source === 'project' ? project?.name || '' : source === 'thesis' ? meta.title || '' : '';
-  const text = submitReportText(report, title);
+  const gate = useGate('submit', source === 'project' ? `project:${project?.id}` : source, textPrint(`${useBody}\n${useRefs}`));
+  const hints = useMemo(() => gateHints({
+    report,
+    health: source === 'thesis' ? citationHealth(chapters, thesisRefs, library) : null,
+    fullText: useBody,
+    ...framePieces(useBody),
+  }), [report, source, chapters, thesisRefs, library, useBody]); // eslint-disable-line react-hooks/exhaustive-deps
+  const text = `${submitReportText(report, title)}\n\nIntegrity checklist: ${gate.done} of ${gate.total} confirmed by the author${gate.open ? ' (not complete)' : ''}.`;
   const flaws = report.items.find((i) => i.id === 'flaws')?.flaws || [];
   const match = report.items.find((i) => i.id === 'match')?.match;
 
@@ -180,6 +190,8 @@ export default function SubmitCheck() {
       <JournalAudit text={useBody} references={useRefs} />
       {(showPrisma || detectDesign(useBody)?.id === 'sr') ? <PrismaChecklist text={useBody} title={title} scope={source === 'project' ? `project:${project?.id}` : source} />
         : useBody.trim() && <section className="card"><button className="btn-soft" onClick={() => setShowPrisma(true)}>{L('This is a systematic review: show the PRISMA 2020 checklist', 'هذه مراجعة منهجية: اعرض قائمة PRISMA 2020')}</button></section>}
+
+      {useBody.trim() && <IntegrityGate stage="submit" gate={gate} hints={hints} />}
 
       <section className="card flex flex-wrap gap-2">
         <CopyButton text={text} label={L('Copy the report', 'انسخ التقرير')} />

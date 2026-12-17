@@ -9,6 +9,10 @@ import Journey from '../components/Journey.jsx';
 import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
 import EditAssist from '../components/EditAssist.jsx';
 import PromptLibrary from '../components/PromptLibrary.jsx';
+import { CitationHealthPanel, ChapterSources, CiteTextarea } from '../components/CiteTools.jsx';
+import IntegrityGate, { textPrint, useGate } from '../components/IntegrityGate.jsx';
+import { citationHealth } from '../lib/citationHealth.js';
+import { framePieces, gateHints } from '../lib/integrityGates.js';
 import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
 
 // Thesis formatter: title page, abstract, contents, chapters,
@@ -40,6 +44,10 @@ export default function Thesis() {
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, references, setReferences, 'references');
   const [preview, setPreview] = useState(false);
+  const [savedLibrary] = useStore('library', []);
+  const library = Array.isArray(savedLibrary) ? savedLibrary.filter((p) => p && typeof p === 'object') : [];
+  const [chapterSources] = useStore('thesisChapterSources', {});
+  const [showGate, setShowGate] = useState(false);
 
   const documentText = useMemo(() => {
     const parts = [
@@ -68,6 +76,9 @@ export default function Thesis() {
     parts.push('[pagebreak]', '# References', references || '[Reference list]');
     return parts.join('\n');
   }, [meta, abstract, chapters, references]);
+  const fullText = useMemo(() => chapters.map((c) => `# ${c.title}\n${c.body || ''}`).join('\n\n'), [chapters]);
+  const gate = useGate('export', 'thesis', textPrint(`${fullText}\n${references}`));
+  const hints = useMemo(() => gateHints({ health: citationHealth(chapters, references, library), fullText, ...framePieces(fullText) }), [chapters, references, library, fullText]);
 
   const field = (label, key) => (
     <label className="block">
@@ -106,15 +117,16 @@ export default function Thesis() {
               <button className="btn-ghost px-2 text-red-500" aria-label="Remove chapter"
                 onClick={() => setChapters(chapters.filter((c) => c.id !== chapter.id))}><Trash2 size={17} /></button>
             </div>
-            <textarea
-              className="input mt-2 min-h-[120px]" value={chapter.body}
-              placeholder="Paste the chapter text. Use ## for subheadings, - for bullets, **bold**."
-              onChange={(e) => setChapters(chapters.map((c) => (c.id === chapter.id ? { ...c, body: e.target.value } : c)))}
+            <CiteTextarea
+              chapter={chapter} library={library} references={references} setReferences={setReferences}
+              collection={(chapterSources || {})[chapter.id] || ''}
+              onBody={(body) => setChapters(chapters.map((c) => (c.id === chapter.id ? { ...c, body } : c)))}
             />
             <p className="muted mt-1 text-[12px] font-semibold">
               {chapter.body.trim() ? `${chapter.body.trim().split(/\s+/).length.toLocaleString()} words` : 'Empty'}
             </p>
             <ChapterPrompts chapter={chapter} />
+            <ChapterSources chapter={chapter} library={library} />
           </div>
         ))}
         <button className="btn-soft w-full"
@@ -133,11 +145,14 @@ export default function Thesis() {
       <LitCoach chapters={chapters} />
       <PromptLibrary topic={meta.title || ''} />
       <RefsReport chapters={chapters} references={references} />
+      <CitationHealthPanel chapters={chapters} references={references} setReferences={setReferences} library={library} />
+      {(showGate || !gate.open) && <IntegrityGate stage="export" gate={gate} hints={hints} />}
       <section className="card space-y-2">
         <button className="btn-primary w-full"
-          onClick={() => downloadDocx(documentText, 'thesis', meta.title || 'Thesis')}>
-          <Download size={18} /> Download thesis as Word (.docx)
+          onClick={() => (gate.open ? setShowGate(true) : downloadDocx(documentText, 'thesis', meta.title || 'Thesis'))}>
+          <Download size={18} /> {gate.open ? `Confirm the integrity checklist first (${gate.done} of ${gate.total})` : 'Download thesis as Word (.docx)'}
         </button>
+        {showGate && gate.open && <p className="muted text-[13px]">Confirm each line of the integrity checklist above, and the download opens.</p>}
         <div className="flex gap-2">
           <CopyButton text={documentText} label="Copy full text" />
           <button className="btn-soft min-h-[38px] px-3 text-sm" onClick={() => setPreview(!preview)}>
