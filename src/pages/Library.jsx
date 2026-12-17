@@ -335,9 +335,9 @@ export default function Library() {
         </div>
       ) : (
         <div className="sticky bottom-[88px] z-20 flex items-center gap-2 rounded-full border border-line bg-paper/95 p-1.5 ps-4 shadow-card backdrop-blur">
-          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{countPapers(chosen.length)} ticked</p>
-          <button className="btn-ghost min-h-[40px] px-3 text-sm" onClick={() => setSelected(new Set())}>Clear</button>
-          <button className="btn-ghost min-h-[40px] px-3 text-sm text-red-700" onClick={() => setSureDelete(true)} aria-label={LIBL(`Delete ${countPapers(chosen.length)}`, 'حذف الأوراق المحددة')}>
+          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold" title={`${countPapers(chosen.length)} ticked`}>{chosen.length} ticked</p>
+          <button className="btn-ghost min-h-[40px] px-2 text-sm" onClick={() => setSelected(new Set())}>Clear</button>
+          <button className="btn-ghost min-h-[40px] px-2 text-sm text-red-700" onClick={() => setSureDelete(true)} aria-label={LIBL(`Delete ${countPapers(chosen.length)}`, 'حذف الأوراق المحددة')}>
             <Trash2 size={16} aria-hidden="true" /> {LIBL('Delete', 'حذف')}
           </button>
           <button className="btn-primary min-h-[40px] px-4 text-sm" onClick={() => setSheet('actions')}>Use them</button>
