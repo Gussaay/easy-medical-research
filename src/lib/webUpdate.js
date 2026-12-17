@@ -67,7 +67,7 @@ export function watchForUpdates(onUpdate) {
   // An old page asking for a file that the new release removed: load the new release.
   const onPreloadError = (e) => {
     e.preventDefault?.();
-    fetchLiveBuild().then((live) => { if (!reloadFor(live || `chunk-${Date.now()}`)) onUpdate(live); });
+    fetchLiveBuild().then((live) => { if (!reloadFor(live || 'chunk-error')) onUpdate(live || BUILD_ID); });
   };
 
   document.addEventListener('visibilitychange', onVisible);
