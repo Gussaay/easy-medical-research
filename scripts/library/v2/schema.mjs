@@ -34,7 +34,7 @@ export function citationOf(paper = {}, authors = '') {
   const year = paper.year ? String(paper.year) : 'n.d.';
   const id = paper.doi ? `doi:${paper.doi}` : paper.pmid ? `PMID:${paper.pmid}` : (paper.url || '');
   if (paper.register) return clean([paper.owner || paper.journal || '', paper.title, year, id || paper.url || ''].filter(Boolean).join('. ')).slice(0, 400);
-  const who = clean(authors);
+  const who = clean(authors).replace(/\.+$/, '');
   return clean([who ? `${who}.` : '', paper.title, paper.journal, year, id].filter(Boolean).join('. ')).replace(/\.\./g, '.').slice(0, 400);
 }
 
