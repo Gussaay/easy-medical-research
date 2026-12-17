@@ -16,7 +16,7 @@
 //
 // Pure functions apart from fetchGuidelines, which needs the network.
 
-import { splitSections } from './manuscript.js';
+import { paperWords, splitSections } from './manuscript.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
 
@@ -49,22 +49,53 @@ export const valueOf = (field) => (field && typeof field === 'object' && 'v' in 
 
 const countWords = (s) => (String(s || '').match(/\S+/g) || []).length;
 
-/** What the manuscript is, for fitting it against a journal. */
+/**
+ * What the manuscript is, for fitting it against a journal.
+ *
+ * The word count is the one the app shows everywhere else: every word before
+ * the reference list, from paperWords(), the same number the editor and the
+ * project header show. A count the user cannot check against another screen is
+ * worse than no count, so the basis is named and returned with the number.
+ *
+ * The main text is the Introduction to the Conclusion when the paper's headings
+ * are recognised. When they are not (a thesis with numbered chapters, say), the
+ * app does not quietly add up the parts it happened to find: it falls back to
+ * every word except the abstract and the references, says so, and names the
+ * sections it could not find.
+ */
 export function paperFacts(text) {
   const t = String(text || '');
   const sections = splitSections(t);
-  const abstract = (sections.abstract || '').trim();
-  const main = ['introduction', 'methods', 'results', 'discussion', 'conclusion'].map((k) => sections[k] || '').join('\n');
+  const total = paperWords(t);
+  const parts = ['introduction', 'methods', 'results', 'discussion', 'conclusion'];
+  const found = parts.filter((k) => String(sections[k] || '').trim().length > 0);
+  const missing = parts.filter((k) => !found.includes(k));
+  const complete = missing.length === 0;
+  const abstract = abstractOnly(sections.abstract || '');
+  const abstractWords = countWords(abstract);
+  const mainWords = complete
+    ? countWords(parts.map((k) => sections[k]).join('\n'))
+    : Math.max(0, total - abstractWords);
   const refs = parseReferenceList(sections.references || '');
-  const keywords = (sections.keywords || '').split(/[;,،\n]/).map((s) => s.trim()).filter(Boolean);
+  // Keywords are one line under the abstract. When the headings after them are
+  // not recognised the section swallows the body, so only the first line counts
+  // and a list longer than a journal would allow is treated as unknown.
+  const kwLine = String(sections.keywords || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  const kwList = kwLine.split(/[;,،]/).map((s) => s.trim()).filter(Boolean);
+  const keywords = kwList.length <= 20 ? kwList : [];
   const figures = (t.match(/\b(?:figure|fig\.)\s*\d+/gi) || []).length;
   const tables = (t.match(/\btable\s*\d+/gi) || []).length;
   const title = (t.trim().split('\n')[0] || '').trim();
   return {
     title,
     abstract,
-    abstractWords: countWords(abstract),
-    words: countWords(main.trim() ? main : t),
+    abstractWords,
+    words: total,
+    mainWords,
+    mainBasis: complete ? 'main text, Introduction to Conclusion' : 'all text except the abstract and the references',
+    sectionsFound: found,
+    sectionsMissing: missing,
+    sectionsComplete: complete,
     references: refs.length,
     keywords,
     figures,
@@ -79,21 +110,40 @@ export function paperFacts(text) {
   };
 }
 
-/** How well a journal's scope covers this manuscript's words, 0–100. */
+/** The abstract alone: a keywords line under it ends it. */
+function abstractOnly(sectionText) {
+  const out = [];
+  for (const raw of String(sectionText || '').split('\n')) {
+    const line = raw.trim();
+    if (/^key\s*words?\s*[:：-]/i.test(line)) break;
+    out.push(raw);
+  }
+  return out.join('\n').trim();
+}
+
+/**
+ * How well a journal's scope covers this manuscript, 0–100, with a reason that
+ * quotes the journal's own scope and says which of the paper's terms it covers:
+ * "health" on its own justifies nothing.
+ */
 export function scopeFit(profile, facts) {
-  const scope = String(valueOf(profile?.scope) || '').toLowerCase();
-  if (!scope) return { score: 50, reason: 'The journal states no scope on the page checked.' };
-  const terms = [...new Set([...(facts.terms || []), ...String(facts.title || '').toLowerCase().split(/[^a-z]+/)])]
-    .filter((w) => w && w.length > 3);
-  if (!terms.length) return { score: 50, reason: 'Not enough of the paper was read to compare it with the scope.' };
-  const hit = terms.filter((w) => scope.includes(w.slice(0, 6)));
-  const score = Math.round(Math.min(100, 40 + (hit.length / terms.length) * 120));
-  return {
-    score,
-    reason: hit.length
-      ? `The scope names ${hit.slice(0, 5).join(', ')}.`
-      : 'None of the paper\'s main terms appear in the journal\'s scope as written.',
-  };
+  const stated = String(valueOf(profile?.scope) || '');
+  const scope = stated.toLowerCase();
+  if (!scope) return { score: 50, reason: 'The journal states no scope on the page checked.', matched: [], terms: 0 };
+  // One word at a time: a MeSH term such as "Child, Institutionalized" has to
+  // be able to meet the word "children" in a journal's scope.
+  const words = [...new Set([
+    ...(facts.terms || []).flatMap((term) => String(term).toLowerCase().split(/[^a-z]+/)),
+    ...String(facts.title || '').toLowerCase().split(/[^a-z]+/),
+  ])].filter((w) => w && w.length > 3);
+  if (!words.length) return { score: 50, reason: 'Not enough of the paper was read to compare it with the scope.', matched: [], terms: 0 };
+  const matched = words.filter((w) => scope.includes(w.slice(0, 6)));
+  const quote = stated.length > 170 ? `${stated.slice(0, 167).trim()}…` : stated;
+  const score = Math.round(Math.min(100, 40 + (matched.length / words.length) * 120));
+  const reason = matched.length
+    ? `The journal's scope: "${quote}" It names ${matched.length} of the paper's ${words.length} main terms: ${matched.slice(0, 5).join(', ')}.`
+    : `The journal's scope: "${quote}" None of the paper's ${words.length} main terms appear in it as written.`;
+  return { score, reason, matched, terms: words.length };
 }
 
 /**
@@ -110,14 +160,18 @@ export function fitProfile(profile, facts, { budget = null, wantIndexing = [] } 
   reasons.push({ kind: 'fit', text: `Scope: ${scope.reason}`, weight: scope.score });
 
   const maxWords = Number(valueOf(type?.words)) || null;
-  if (maxWords && facts.words) {
-    if (facts.words <= maxWords) {
+  const counted = Number(facts.mainWords ?? facts.words) || 0;
+  if (maxWords && counted) {
+    if (counted <= maxWords) {
       score += 15;
-      reasons.push({ kind: 'fit', text: `Length: ${facts.words.toLocaleString()} words fits the ${maxWords.toLocaleString()}-word limit.`, weight: 15 });
+      reasons.push({ kind: 'fit', text: `Length: ${counted.toLocaleString()} words (${facts.mainBasis}) fits the ${maxWords.toLocaleString()}-word limit.`, weight: 15 });
     } else {
-      const over = facts.words - maxWords;
+      const over = counted - maxWords;
       score -= Math.min(20, Math.round((over / maxWords) * 40));
-      reasons.push({ kind: 'fit', text: `Length: ${over.toLocaleString()} words over the ${maxWords.toLocaleString()}-word limit, so it would need cutting.`, weight: -10 });
+      reasons.push({ kind: 'fit', text: `Length: ${over.toLocaleString()} words over the ${maxWords.toLocaleString()}-word limit (${counted.toLocaleString()} words, ${facts.mainBasis}), so it would need cutting.`, weight: -10 });
+    }
+    if (!facts.sectionsComplete) {
+      reasons.push({ kind: 'fit', text: `Counted on the whole text because these headings were not found: ${facts.sectionsMissing.join(', ')}. That is the stricter count.` });
     }
   } else {
     reasons.push({ kind: 'fit', text: 'Length: the journal sets no main-text limit for this article type on the page checked.' });

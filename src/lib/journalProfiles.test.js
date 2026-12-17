@@ -4,6 +4,7 @@ import {
   SEEDED_PROFILES, allProfiles, articleTypeOf, collectProfiles, copySummaryLine, fitProfile, paperFacts,
   prepareForJournal, profileFromGuidelines, rankProfiles, scopeFit, shapeAbstract, submissionCopy, valueOf,
 } from './journalProfiles.js';
+import { paperWords } from './manuscript.js';
 
 const PAPER = [
   'Growth faltering among institutionalised infants in Khartoum: a cross-sectional study',
@@ -112,11 +113,75 @@ test('the paper facts: words, abstract, statements present, design', () => {
   assert.equal(facts.references, 1);
 });
 
+test('the word count is the count the editor shows, and the basis is named', () => {
+  const facts = paperFacts(PAPER);
+  assert.equal(facts.words, paperWords(PAPER), 'the same number as the editor and the project header');
+  assert.equal(facts.sectionsComplete, true);
+  assert.ok(facts.mainWords < facts.words, 'the main text is part of the paper, not all of it');
+  assert.match(facts.mainBasis, /Introduction to Conclusion/);
+  assert.ok(facts.abstractWords > 30 && facts.abstractWords < 120);
+  assert.ok(facts.mainWords > 0 && facts.mainWords < facts.words);
+});
+
+test('a paper whose headings are not recognised is counted whole, not in parts', () => {
+  const thesis = [
+    'CHAPTER ONE: INTRODUCTION',
+    'The problem statement and the background of the study are described here in some detail.',
+    'CHAPTER TWO: LITERATURE REVIEW',
+    'Earlier studies are reviewed at length in this chapter, with many words spent on them.',
+    'CHAPTER THREE: METHODOLOGY',
+    'The design, the setting and the sample are described.',
+    'References',
+    '1. Smith J. A reference. 2019.',
+  ].join('\n');
+  const facts = paperFacts(thesis);
+  assert.equal(facts.sectionsComplete, false);
+  assert.equal(facts.words, paperWords(thesis));
+  assert.equal(facts.mainWords, facts.words - facts.abstractWords, 'nothing is dropped except the abstract');
+  assert.match(facts.mainBasis, /all text except the abstract and the references/);
+  assert.deepEqual(facts.sectionsMissing, ['introduction', 'methods', 'results', 'discussion', 'conclusion']);
+  const pamj = SEEDED_PROFILES.find((p) => p.id === 'pamj');
+  const fit = fitProfile(pamj, facts);
+  assert.ok(fit.reasons.some((r) => /these headings were not found/.test(r.text)));
+});
+
+test('keywords are the one line under the abstract, not the body that follows it', () => {
+  const paper = [
+    'Title of the study',
+    'Abstract',
+    'Background: short.',
+    'Keywords',
+    'malnutrition; orphanages; infants; Sudan',
+    'CHAPTER ONE: INTRODUCTION',
+    'A long body that the section splitter cannot see the end of, because the headings are numbered chapters.',
+  ].join('\n');
+  const facts = paperFacts(paper);
+  assert.deepEqual(facts.keywords, ['malnutrition', 'orphanages', 'infants', 'Sudan']);
+});
+
+test('the length reason says which text was counted and by how much it is over', () => {
+  const ahs = SEEDED_PROFILES.find((p) => p.id === 'ahs');
+  const padding = 'The sample was described again in more words to make the text longer. '.repeat(400);
+  const long = PAPER.replace('The findings agree with earlier work.', `The findings agree with earlier work. ${padding}`);
+  const facts = paperFacts(long);
+  const fit = fitProfile(ahs, facts);
+  const length = fit.reasons.find((r) => /^Length:/.test(r.text));
+  assert.ok(length);
+  assert.match(length.text, /over the 3,000-word limit/);
+  assert.match(length.text, /main text, Introduction to Conclusion|all text except the abstract/);
+  const over = facts.mainWords - 3000;
+  assert.ok(length.text.includes(over.toLocaleString('en-US')), 'the overrun matches the count it names');
+});
+
 test('scope fit is a number with a reason, never a bare score', () => {
   const facts = paperFacts(PAPER);
   const fit = scopeFit(SEEDED_PROFILES.find((p) => p.id === 'bmcped'), facts);
   assert.ok(fit.score >= 0 && fit.score <= 100);
-  assert.ok(fit.reason.length > 10);
+  assert.match(fit.reason, /The journal's scope: "/, 'the reason quotes the journal, so it can be checked');
+  assert.ok(fit.matched.length > 0, 'and names the terms that matched');
+  assert.ok(fit.reason.includes(fit.matched[0]));
+  const none = scopeFit({ scope: { v: 'Law and economics of taxation', src: 'x' } }, facts);
+  assert.match(none.reason, /None of the paper's .* main terms/);
 });
 
 test('a budget reorders the journals and the reason says why', () => {
