@@ -21,6 +21,7 @@ export const PHASES = {
   calibrate: ['maxJudgeCalls'],
   floor: ['maxQuestions'],
   classify: ['maxPapers'],
+  authors: ['maxPapers'],
   register: ['maxCalls'],
   add: ['maxPapers'],
   thesis: ['maxJudgeCalls'],

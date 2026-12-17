@@ -60,7 +60,8 @@ export function readRerank(reply, n) {
  */
 export function answerPrompt(question, passages, language, missing = []) {
   const kind = { GUIDELINE: 'guideline', POLICY: 'official policy', SYSTEMATIC_REVIEW: 'systematic review', PRIMARY_STUDY: 'original study', OTHER: 'other paper' };
-  const blocks = passages.map((p) => `[${p.label}] ${p.title} (${p.year || 'n.d.'}) — ${kind[p.sourceClass] || 'other paper'} — ${p.section || 'text'}${p.translate === false ? ' — QUOTE IN ENGLISH ONLY' : ''}\n${p.text}`).join('\n\n');
+  const issued = (p) => (p.body ? ` — issued by ${p.body}${p.jurisdiction ? ` (${p.jurisdiction})` : ''}` : '');
+  const blocks = passages.map((p) => `[${p.label}] ${p.title} (${p.year || 'n.d.'}) — ${kind[p.sourceClass] || 'other paper'}${issued(p)} — ${p.section || 'text'}${p.translate === false ? ' — QUOTE IN ENGLISH ONLY' : ''}\n${p.text}`).join('\n\n');
   const arabic = language === 'Arabic';
   return `You answer a question for a medical researcher using ONLY the passages below from the app's library of open-access papers on child health: pneumonia and acute respiratory infection, malnutrition and growth, and integrated management of childhood illness (IMNCI).
 
@@ -68,6 +69,7 @@ Rules:
 - Every sentence of the answer must rest on one or more passages and cite them by label, e.g. ["P2"].
 - For every sentence give one supporting quote: copy it word for word from one of the cited passages, in English, 8 to 40 words. Do not change, shorten inside, or translate the quote.
 - State a dose, number, threshold or percentage only if a passage states it. ${missing.length ? `No passage states: ${missing.join(', ')}. Say that plainly instead of giving a figure.` : ''}
+- When a sentence rests on a guideline or policy passage, name the issuing body in the sentence (for example "WHO recommends…", "the British Thoracic Society guideline…"). The body is given with each passage; never name one that is not given.
 - Never mention a study, guideline or author that is not in the passages. Never add facts from memory.
 - If the passages do not answer the question, set "no_evidence": true and leave "answer" empty. Do this also when the question asks about a named study that is not in the passages.
 - Write the answer sentences in ${language}.${arabic ? ' For each quote also give "quote_translation": an Arabic translation of the quote. For passages marked QUOTE IN ENGLISH ONLY leave quote_translation empty.' : ' Leave quote_translation empty.'}

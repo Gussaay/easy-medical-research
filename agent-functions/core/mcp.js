@@ -285,7 +285,13 @@ export function searchResult(found = {}) {
 }
 
 export function paperResult(paper, passages = []) {
-  const p = { paperId: paper.id, title: paper.title || '', journal: paper.journal || '', year: paper.year || null, doi: paper.doi || null, url: paper.url || null, sourceType: KIND[paper.sourceClass] || KIND.OTHER, licence: paper.licence || null, passages: passages.slice(0, PAPER_PASSAGES).map((x) => ({ section: x.section || '', text: String(x.text || '').trim() })) };
+  const p = {
+    paperId: paper.id, title: paper.title || '', journal: paper.journal || '', year: paper.year || null,
+    doi: paper.doi || null, url: paper.url || null, sourceType: KIND[paper.sourceClass] || KIND.OTHER, licence: paper.licence || null,
+    // v2: who issued it, where, and a citation a reader can copy
+    body: paper.body || paper.owner || null, jurisdiction: paper.jurisdiction || null, citation: paper.citation || null,
+    passages: passages.slice(0, PAPER_PASSAGES).map((x) => ({ section: x.section || '', text: String(x.text || '').trim() })),
+  };
   const lines = [`${p.title}${p.journal ? `. ${p.journal}` : ''}${p.year ? `, ${p.year}` : ''}. ${p.sourceType}.`, `${p.doi ? `DOI: ${p.doi}. ` : ''}${p.url ? `Link: ${p.url}. ` : ''}${p.licence ? `Licence: ${p.licence}.` : ''}`.trim(), DATA_NOTE, ''];
   for (const x of p.passages) lines.push(`[${x.section || 'Passage'}] "${x.text}"`);
   return { content: [{ type: 'text', text: lines.join('\n').trim() }], structuredContent: { note: DATA_NOTE, paper: p } };
