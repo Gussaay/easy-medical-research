@@ -1,27 +1,12 @@
 {
-  "note": "Run 47 (owner approved 17 Dec 2026, paid, ceiling under $1): fetch the three free passes (authors, status, journals) and then backfill the frozen passage-v2 schema onto every record with one PATCH each, update mask only, nothing else touched. Projected $0.07 for 79,373 documents at $0.09 per 100,000 writes.",
-  "run": 47,
-  "steps": [
-    "backfill"
-  ],
+  "note": "Run 48 (main approved the reorder 18 Dec 2026): create the topic+embedding index on the backfilled corpus and measure the prefiltered search floor. Read-only on documents: an index is built from stored values and the floor only explains queries. Every passage now carries servable and topics, so this measures the shape the app actually queries. Free key, no spend.",
+  "run": 48,
+  "steps": ["index", "floor"],
   "limit": 0,
-  "freeOnly": false,
-  "fromRun": {
-    "id": 50158288077,
-    "artifact": "library-46"
-  },
+  "freeOnly": true,
+  "fromRun": { "id": 50169845729, "artifact": "library-47" },
   "budget": {
-    "authors": {
-      "maxPapers": 4000
-    },
-    "status": {
-      "maxPapers": 4000
-    },
-    "journals": {
-      "maxPapers": 4000
-    },
-    "backfill": {
-      "maxWrites": 80000
-    }
+    "index": { "maxMinutes": 60 },
+    "floor": { "maxQuestions": 368 }
   }
 }
