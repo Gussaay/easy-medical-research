@@ -21,7 +21,7 @@ const KINDS = [
   ['abstract', /^(abstract|summary|executive summary|الملخص|المستخلص)/i],
   ['introduction', /^(introduction|background|المقدمة)/i],
   ['literature', /^(literature review|review of (the )?literature)/i],
-  ['methods', /^(methods?|methodology|materials and methods|patients and methods|subjects and methods|research methodology|المنهجية|طرق البحث)/i],
+  ['methods', /^((objectives?|aims?)\s+(and|&)\s+(research\s+)?(methods?|methodology)|methods?|methodology|materials and methods|patients and methods|subjects and methods|research methodology|المنهجية|طرق البحث)/i],
   ['results', /^(results?|findings|النتائج)/i],
   ['discussion', /^(discussion|المناقشة)/i],
   ['conclusion', /^(conclusions?|recommendations|conclusion and recommendations|الخلاصة|التوصيات)/i],
@@ -150,9 +150,20 @@ export function outline(doc) {
     const fresh = lone(p.id, text, level);
     if (afterChapter && level) fresh.ids.push(afterChapter);
     fresh.ids.push(p.id);
-    // An Arabic abstract in an English paper has no English parts under it.
-    if (englishDoc && arabicHead(text)) fresh.closed = true;
-    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+    // An Arabic abstract in an English paper has no English parts under it,
+    // and it is a part of its own, not a subsection of the English abstract
+    // (owner's test, 2026-12-17: the Arabic abstract was lost inside it).
+    if (englishDoc && arabicHead(text)) {
+      fresh.closed = true;
+      const summary = /ملخص|مستخلص|خلاص|خالص/.test(text);
+      if (stack[0] && !stack[0].arabicTop && !inAppendix && stack[0].kind !== 'references' && (stack[0].kind === 'abstract' || summary)) {
+        fresh.level = 1;
+        fresh.kind = 'abstract';
+        fresh.arabicTop = true;
+        stack.length = 0;
+      }
+    }
+    while (stack.length && stack[stack.length - 1].level >= fresh.level) stack.pop();
     if (!stack.length || (stack.length === 1 && stack[0].key === 'start')) {
       fresh.level = 1;
       top.push(fresh);
@@ -163,7 +174,7 @@ export function outline(doc) {
     stack.push(fresh);
     node = fresh;
   });
-  const clean = (n) => { delete n.parts; delete n.closed; n.children.forEach(clean); };
+  const clean = (n) => { delete n.parts; delete n.closed; delete n.arabicTop; n.children.forEach(clean); };
   top.forEach(clean);
   // An Arabic part of an English paper (often a second abstract) is marked, so
   // English checks such as readability and rewording leave it alone (owner's test, 2026-12-16).
@@ -178,7 +189,10 @@ export function outline(doc) {
   const firstNamed = top.findIndex((n) => n.kind);
   if (firstNamed > 0) {
     const before = top.slice(0, firstNamed);
-    const words = before.reduce((w, n) => w + (textOf(n).match(/\S+/g) || []).length, 0);
+    // A table of contents or list of tables read from a PDF (lines of dot
+    // leaders) is not prose: it does not make the front matter look long.
+    const prose = (n) => allIds(n).map((id) => byId.get(id) || '').filter((t) => !/\.{5,}|…{2,}/.test(t)).join('\n');
+    const words = before.reduce((w, n) => w + (prose(n).match(/\S+/g) || []).length, 0);
     if (words <= 160) before.forEach((n) => { n.kind = 'cover'; });
   }
   return top;
