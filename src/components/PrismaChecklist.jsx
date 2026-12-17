@@ -28,7 +28,7 @@ export default function PrismaChecklist({ text = '', title = '', scope = 'paste'
         `${s.found} من 27 بندًا لها فقرة تبدو أنها تغطيها، أكدتَ ${confirmed.size} منها. ${s.missing} غير موجودة.`)}</p>
       {missing.length > 0 && (
         <p className="rounded-lg bg-amber-50 p-2 text-[13px] text-amber-900">{L('Before you submit, add text for: ', 'قبل الإرسال، أضف نصًا لـ: ')}
-          {missing.map((r) => `${r.n}. ${L(r.en, r.ar)}`).join('، ')}{L('. Or say in the checklist why the item does not apply.', '. أو اذكر في القائمة لماذا لا ينطبق البند.')}</p>
+          {missing.map((r) => `${r.n}. ${L(r.en, r.ar)}`).join(L('; ', '، '))}{L('. Or say in the checklist why the item does not apply.', '. أو اذكر في القائمة لماذا لا ينطبق البند.')}</p>
       )}
       <button className="btn-soft" onClick={() => setOpen(!open)}>{open ? L('Hide the 27 items', 'أخفِ البنود الـ27') : L('Show the 27 items', 'اعرض البنود الـ27')}</button>
       {open && (

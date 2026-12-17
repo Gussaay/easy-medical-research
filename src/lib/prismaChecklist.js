@@ -42,7 +42,9 @@ export function checkPrisma(text = '') {
   const t = String(text || '');
   const sections = splitSections(t);
   const firstLine = t.trim().split('\n')[0] || '';
-  const zone = (ids) => ids.map((id) => (id === 'all' ? t : id === 'title' ? firstLine : sections[id] || '')).join('\n');
+  // Text pasted without headings is searched whole, so nothing is missed for want of a heading.
+  const headed = ['introduction', 'methods', 'results', 'discussion'].some((id) => (sections[id] || '').trim());
+  const zone = (ids) => ids.map((id) => (id === 'all' ? t : id === 'title' ? firstLine : headed ? sections[id] || '' : t)).join('\n');
   return PRISMA_ITEMS.map((item) => {
     let quote = '';
     let where = '';

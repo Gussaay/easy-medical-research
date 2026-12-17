@@ -4,6 +4,7 @@ import { BookOpen, CheckCircle2, Circle, ExternalLink, GraduationCap, PlayCircle
 import { Page, CopyButton, Info } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { useStore } from '../lib/store.js';
+import VideoLessons from '../components/VideoLessons.jsx';
 import SprintMode from '../components/SprintMode.jsx';
 
 // Curated open resources. Licences checked Dec 2026: NC licences mean
@@ -182,7 +183,7 @@ const CHECKLISTS = {
 export default function Learn() {
   const [done, setDone] = useStore('learnDone', {});
   const [checks, setChecks] = useStore('learnChecks', {});
-  const [tab, setTab] = useState(() => tabFromUrl(['path', 'books', 'sprint', 'checklists', 'cards'], 'path'));
+  const [tab, setTab] = useState(() => tabFromUrl(['path', 'videos', 'books', 'sprint', 'checklists', 'cards'], 'path'));
   const [consent, setConsent] = useState({ title: '', researcher: '', institution: '' });
   const toggle = (title) => setDone({ ...done, [title]: !done[title] });
   const total = BOOKS.length + COURSES.length;
@@ -221,7 +222,7 @@ export default function Learn() {
       </div>
 
       <div className="flex flex-wrap gap-1.5">
-        {[['path', 'Learning path'], ['books', 'Books & courses'], ['sprint', 'SR Sprint'],
+        {[['path', 'Learning path'], ['videos', 'Video lessons'], ['books', 'Books & courses'], ['sprint', 'SR Sprint'],
           ['checklists', 'Checklists & forms'], ['cards', 'Illustration cards']].map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)}
             className={`chip ${tab === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}>
@@ -258,6 +259,7 @@ export default function Learn() {
         </>
       )}
 
+      {tab === 'videos' && <VideoLessons />}
       {tab === 'sprint' && <SprintMode />}
       {tab === 'sprint' && (
         <>

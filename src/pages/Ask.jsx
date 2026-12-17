@@ -7,6 +7,7 @@ import { clinicalEvidenceAnswer, clinicalQuickAnswer, consensusAnswer, hasKey, q
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { paperFits, questionFacts } from '../../agent-functions/core/fit.js';
 import { weightedMeter } from '../lib/evidenceMap.js';
+import { ASK_SOURCES, readSources, saveSources, toggleSource } from '../lib/sourceToggles.js';
 import { designGrade, isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, rankPapers } from '../lib/answers.js';
 import { citedFrom, citedText } from '../lib/metricSource.js';
 import { useStore } from '../lib/store.js';
@@ -58,7 +59,8 @@ export default function Ask({ start } = {}) {
   const [libAsk, setLibAsk] = useState(null);
   const [papers, setPapers] = useState([]);
   // PubMed, Semantic Scholar, OpenAlex and Europe PMC, plus a guideline search in clinical mode
-  const searchCount = mode === 'clinical' ? 5 : 4;
+  const [sources, setSources] = useState(() => readSources());
+  const searchCount = sources.length;
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -126,14 +128,16 @@ export default function Ask({ start } = {}) {
         setSearchedFor(query === text ? '' : query);
       } else setSearchedFor('');
       const clinical = m === 'clinical';
+      // Sources the researcher left on for this session (Connectors hub, 17 Dec).
+      const use = (id) => sources.includes(id);
       const searches = [
-        tryTwice(() => searchPubMed(query, 15)),
-        tryTwice(() => searchSemanticScholar(query, 15)),
-        tryTwice(() => searchOpenAlex(query, 15)),
+        ...(use('pubmed') ? [tryTwice(() => searchPubMed(query, 15))] : []),
+        ...(use('scholar') ? [tryTwice(() => searchSemanticScholar(query, 15))] : []),
+        ...(use('openalex') ? [tryTwice(() => searchOpenAlex(query, 15))] : []),
         // Europe PMC answers without a key from any website, so the list stays full when
         // Semantic Scholar or OpenAlex turn a busy network away (owner's retest, 2026-12-16).
-        tryTwice(() => searchEuropePmc(query, 15)),
-        ...(clinical ? [tryTwice(() => searchPubMed(`(${plainTerms(query) || query}) AND (guideline[pt] OR practice guideline[pt] OR systematic[sb] OR meta-analysis[pt])`, 10))] : []),
+        ...(use('europepmc') ? [tryTwice(() => searchEuropePmc(query, 15))] : []),
+        ...(clinical && use('pubmed') ? [tryTwice(() => searchPubMed(`(${plainTerms(query) || query}) AND (guideline[pt] OR practice guideline[pt] OR systematic[sb] OR meta-analysis[pt])`, 10))] : []),
       ];
       const settled = await Promise.allSettled(searches);
       const lists = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
@@ -197,6 +201,19 @@ export default function Ask({ start } = {}) {
               'لأسئلة السرير. الأدلة الإرشادية والمراجعات أولًا، والإجابة تقول ماذا تفعل وما قوة الدليل، ولا تذكر جرعة لم ترد في ورقة. للبحث والتعلم، ولا تغني عن الحكم السريري.')}
         </Info>
       </div>
+
+      {mode !== 'library' && (
+        <details className="text-[13px]">
+          <summary className="cursor-pointer font-bold text-brand-800">{L(`Sources for this session: ${sources.length} of ${ASK_SOURCES.length}`, `المصادر لهذه الجلسة: ${sources.length} من ${ASK_SOURCES.length}`)}</summary>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {ASK_SOURCES.map((s) => (
+              <button key={s.id} type="button" aria-pressed={sources.includes(s.id)} className={`chip !min-h-[32px] ${sources.includes(s.id) ? 'chip-on' : ''}`}
+                onClick={() => { const next = toggleSource(sources, s.id); setSources(next); saveSources(next); }}>{s.name}</button>
+            ))}
+          </div>
+          <p className="muted mt-1">{L('Turned off for this session only. At least one stays on. Trial registrations are in the trials search on the Literature page.', 'تُطفأ لهذه الجلسة فقط. يبقى مصدر واحد على الأقل. تسجيلات التجارب في بحث التجارب بصفحة الأدبيات.')}</p>
+        </details>
+      )}
 
       {mode === 'clinical' && !SEARCH_ONLY && (
         <div className="flex items-center gap-2" role="radiogroup" aria-label={L('How long an answer', 'طول الإجابة')}>

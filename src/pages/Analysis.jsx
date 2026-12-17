@@ -13,6 +13,7 @@ import {
   tTestPaired, wilcoxon,
 } from '../lib/stats.js';
 import { CLEAN_OPS, auditData, cleanData, rankPlan, suggestPlan } from '../lib/quality.js';
+import GuidedOutliers from '../components/GuidedOutliers.jsx';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
 import { normalizeDataset, summarize } from '../lib/datacollection.js';
 import { deleteDataset } from '../lib/projectdata.js';
@@ -501,6 +502,8 @@ export default function Analysis() {
           )}
         </section>
       )}
+      {tab === 'quality' && numericFields.length > 0 && <GuidedOutliers dataset={dataset} fields={numericFields} />}
+
 
       {tab === 'analyse' && (
         <section className="card space-y-3">

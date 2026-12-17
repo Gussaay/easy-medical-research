@@ -14,7 +14,7 @@ import { hasKey } from '../lib/ai.js';
 import { useArabic } from '../lib/lang.js';
 import { countPapers } from '../lib/plural.js';
 import { saveToDevice } from '../lib/saveFile.js';
-import { COLUMNS, DEFAULT_COLUMNS, SUMMARY_PARTS, columnOf, fileNameFor, metaRows, rankForQuestion, tableRows, toCsv } from '../lib/reading.js';
+import { COLUMNS, DEFAULT_COLUMNS, SUMMARY_PARTS, columnOf, fileNameFor, metaRows, rankForQuestion, tableMarkdown, tableRows, toCsv } from '../lib/reading.js';
 import {
   addPdf, fetchRefTexts, newTable, pauseItem, projectRefs, removeDoc, removeItem, resolve, runCited, runCompare,
   runSummary, runTable, sortedRows, useReadingLive,
@@ -379,6 +379,8 @@ function TableCard({ t, L, arabic, open, onToggle }) {
     try {
       if (kind === 'csv') {
         setMsg(await saveToDevice(new Blob([toCsv(data)], { type: 'text/csv;charset=utf-8' }), name));
+      } else if (kind === 'docx') {
+        setMsg(await saveToDevice(markdownToDocx(tableMarkdown({ ...t, rows }, { arabic }), t.question), name));
       } else {
         const XLSX = await import('xlsx');
         const wb = XLSX.utils.book_new();
@@ -432,6 +434,7 @@ function TableCard({ t, L, arabic, open, onToggle }) {
       <div className="flex flex-wrap gap-2">
         {done > 0 && <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => download('xlsx')}><FileSpreadsheet size={14} /> Excel</button>}
         {done > 0 && <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => download('csv')}><Download size={14} /> CSV</button>}
+        {done > 0 && <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => download('docx')}><FileText size={14} /> Word</button>}
         {done > 0 && <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={downloadMeta}><Download size={14} /> {L('Meta-analysis file', 'ملف التحليل التلوي')}</button>}
         <button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px] text-red-600" onClick={() => removeItem(t.id)}><Trash2 size={14} /> {L('Delete', 'احذف')}</button>
       </div>

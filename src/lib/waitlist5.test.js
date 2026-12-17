@@ -67,3 +67,9 @@ test('author comparison flags names not on the record, and respects et al.', () 
   assert.deepEqual(json.references[0].authors.notOnRecord, ['smith']);
   assert.match(json.note, /not the same as fabricated/);
 });
+
+test('PRISMA checklist: text without headings is still searched', async () => {
+  const { checkPrisma } = await import('./prismaChecklist.js');
+  const r = checkPrisma('We searched PubMed and Embase on 1 March 2025. Risk of bias was assessed with RoB 2 by two reviewers.');
+  assert.ok(r.filter((x) => x.found).length >= 2);
+});

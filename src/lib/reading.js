@@ -398,3 +398,25 @@ export function metaRows(table) {
   }
   return rows;
 }
+
+/**
+ * The extraction table as Markdown for Word: one compact table (paper, year,
+ * answers, one column per field), then the words in each paper under it, so
+ * every cell can still be checked against its source.
+ */
+export function tableMarkdown(table, { arabic = false } = {}) {
+  const cell = (v) => String(v ?? '').replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ');
+  const cols = table.columns || [];
+  const head = [arabic ? 'الورقة' : 'Paper', arabic ? 'السنة' : 'Year', arabic ? 'تجيب عن السؤال' : 'Answers', ...cols.map((c) => (arabic ? c.ar : c.en))];
+  const out = [`# ${cell(table.question || (arabic ? 'جدول الاستخلاص' : 'Extraction table'))}`, '', `| ${head.map(cell).join(' | ')} |`, `|${head.map(() => '---').join('|')}|`];
+  for (const r of table.rows || []) out.push(`| ${[r.cite, r.year || '', r.rel, ...cols.map((c) => cellText(r.cells?.[c.id]))].map(cell).join(' | ')} |`);
+  out.push('', `## ${arabic ? 'النص من كل ورقة' : 'The words in each paper'}`);
+  for (const r of table.rows || []) {
+    const lines = cols.map((c) => {
+      const x = r.cells?.[c.id];
+      return x?.quote ? `- ${arabic ? c.ar : c.en}: "${cell(x.quote)}" (${cell(whereText(x, r))})` : null;
+    }).filter(Boolean);
+    if (lines.length) out.push('', `### ${cell(r.cite)}${r.title ? ` — ${cell(r.title)}` : ''}`, ...lines);
+  }
+  return out.join('\n');
+}

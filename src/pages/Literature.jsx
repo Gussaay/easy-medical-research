@@ -14,6 +14,7 @@ import { usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { useArabic } from '../lib/lang.js';
 import { searchError } from '../lib/netError.js';
+import PreviousStudies from '../components/PreviousStudies.jsx';
 
 const SOURCES = [
   { id: 'pubmed', name: 'PubMed', note: ['Medicine, with full citation details', 'الطب، مع بيانات الاستشهاد كاملة'] },
@@ -163,6 +164,7 @@ export default function Literature() {
           </button>
         </div>
       </form>
+      <PreviousStudies />
 
       <ErrorNote error={error} />
       {busy && <Spinner label={L(`Searching ${source === 'pubmed' ? 'PubMed' : 'Semantic Scholar'}…`, `أبحث في ${source === 'pubmed' ? 'PubMed' : 'Semantic Scholar'}…`)} />}

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { BellPlus, BookmarkPlus, Download, ExternalLink, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { BellPlus, BookmarkPlus, Download, ExternalLink, Loader2, RefreshCw, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { useStore, uid, getStore, setStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { plainText } from '../lib/plainText.js';
 import { searchEuropePmc, searchPubMed, searchTrials, tryTwice } from '../lib/sources.js';
 import { afterCheck, isDue, itemKey, ledgerText, sinceYear } from '../lib/alerts.js';
+import { rankFeed, titleWords } from '../lib/feedRank.js';
 
 // Alerts: saved topics checked for new papers and new trials, on this device.
 // One page holds the new-trials digest, the interest feed, the reading list and
@@ -76,7 +77,17 @@ export default function Alerts() {
     setReading([{ ...x, from, added: new Date().toISOString().slice(0, 10) }, ...reading].slice(0, 300));
   };
   const inReading = (x) => reading.some((r) => itemKey(r) === itemKey(x));
-  const feed = Object.entries(fresh).flatMap(([id, f]) => (f.papers || []).map((p) => ({ ...p, alert: alerts.find((a) => a.id === id)?.topic })));
+  const rawFeed = Object.entries(fresh).flatMap(([id, f]) => (f.papers || []).map((p) => ({ ...p, alert: alerts.find((a) => a.id === id)?.topic })));
+  // Relevant / Not relevant presses stay on this device and reorder the feed.
+  const [feedback, setFeedback] = useStore('feedFeedback', {});
+  const marks = feedback && typeof feedback === 'object' ? feedback : {};
+  const feed = rankFeed(rawFeed, marks, itemKey);
+  const mark = (p, v) => {
+    const k = itemKey(p);
+    const next = { ...marks };
+    if (next[k]?.v === v) delete next[k]; else next[k] = { v, words: titleWords(p.title) };
+    setFeedback(Object.fromEntries(Object.entries(next).slice(-400)));
+  };
 
   return (
     <Page title="Alerts">
@@ -112,14 +123,18 @@ export default function Alerts() {
       {feed.length > 0 && (
         <section className="space-y-2">
           <p className="eyebrow px-1">New since your last check: {feed.length}</p>
+          <p className="muted px-1 text-[12px]">Press Relevant or Not relevant and the papers that share their words move up or down next time. This stays on this device.</p>
           <ul className="space-y-2">
             {feed.map((p) => (
               <li key={itemKey(p)} className="card space-y-1">
                 <p className="text-[14px] font-semibold" dir="auto">{plainText(p.title)}</p>
-                <p className="muted text-[12px]">{[p.journal, p.year, p.alert && `alert: ${p.alert}`].filter(Boolean).join(' · ')}</p>
+                <p className="muted text-[12px]">{[p.journal, p.year].filter(Boolean).join(' · ')}</p>
+                {p.alert && <p className="text-[12px] font-semibold text-brand-800" dir="auto">Because you follow {p.alert}</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
                   {p.url && <a className="btn-soft inline-flex min-h-[36px] items-center gap-1 px-3 text-[13px]" href={p.url} target="_blank" rel="noreferrer">Open <ExternalLink size={13} /></a>}
                   <button type="button" className="btn-soft inline-flex min-h-[36px] items-center gap-1 px-3 text-[13px]" disabled={inReading(p)} onClick={() => keep(p, p.alert)}><BookmarkPlus size={14} /> {inReading(p) ? 'In your reading list' : 'Reading list'}</button>
+                  <button type="button" aria-pressed={p.mark === 1} className={`btn-soft inline-flex min-h-[36px] items-center gap-1 px-3 text-[13px] ${p.mark === 1 ? 'chip-on' : ''}`} onClick={() => mark(p, 1)}><ThumbsUp size={14} /> Relevant</button>
+                  <button type="button" aria-pressed={p.mark === -1} className={`btn-soft inline-flex min-h-[36px] items-center gap-1 px-3 text-[13px] ${p.mark === -1 ? 'chip-on' : ''}`} onClick={() => mark(p, -1)}><ThumbsDown size={14} /> Not relevant</button>
                 </div>
               </li>
             ))}
