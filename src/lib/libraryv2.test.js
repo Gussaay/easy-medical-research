@@ -183,9 +183,12 @@ test('v2 status: published wins, unmatched keeps both tagged, withdrawn excluded
 });
 
 test('v2 status: the request body and a tolerant read of the answer', () => {
-  assert.deepEqual(statusQuery(['PMC123', '10.1000/x']), [{ src: 'PMCID', extId: '123' }, { src: 'DOI', extId: '10.1000/x' }]);
-  const rows = readStatusResponse({ updateList: { update: [{ extId: '123', updateType: 'WITHDRAWN' }] } }, ['PMC123']);
-  assert.deepEqual(rows, [{ extId: 'PMC123', updateType: 'WITHDRAWN', publishedId: null }]);
+  // DOI first: on this corpus a PMCID-only lookup returns nothing while the DOI finds the record
+  assert.deepEqual(statusQuery([{ id: 'PMC123', pmcid: 'PMC123' }]), [{ src: 'PMCID', extId: '123' }]);
+  assert.deepEqual(statusQuery([{ id: 'x', doi: '10.1000/x' }]), [{ src: 'DOI', extId: '10.1000/x' }]);
+  assert.deepEqual(statusQuery([{ id: 'y', pmid: '99' }]), [{ src: 'MED', extId: '99' }]);
+  const rows = readStatusResponse({ updateList: { update: [{ extId: '123', updateType: 'WITHDRAWN' }] } }, ['123']);
+  assert.deepEqual(rows, [{ extId: '123', updateType: 'WITHDRAWN', publishedId: null }]);
   assert.equal(retractionOf({ commentCorrectionList: { commentCorrection: [{ type: 'Retraction in', id: 'R-9' }] } }).retracted, true);
   assert.equal(retractionOf({ pubTypes: ['Retracted Publication'] }).retracted, true);
   assert.equal(retractionOf({ pubTypes: ['Journal Article'] }).retracted, false);
@@ -347,8 +350,19 @@ test('schema: one passage field set, derived exactly, nothing invented', () => {
   assert.equal(open.servable, false);
   assert.equal(open.citation, all.citation);
   // nothing that was not checked is written
+  // no status pass for this paper: the fields are absent, not false
   assert.equal('retracted' in all, false);
   assert.equal('preprint' in all, false);
+  // with a verdict: written, and dated, so a false means "checked and not flagged"
+  const checked = passageFields(paper, passage, { mode: 'all', status: { retracted: false, noticeId: null, expressionOfConcern: false, preprint: false, checkedAt: '2026-12-17T21:06:00Z', sourceOfVerdict: 'europepmc-record' } });
+  assert.equal(checked.retracted, false);
+  assert.equal(checked.preprint, false);
+  assert.equal(checked.statusCheckedAt, '2026-12-17T21:06:00Z');
+  assert.equal(checked.statusSource, 'europepmc-record');
+  const flagged = passageFields(paper, passage, { status: { retracted: true, noticeId: 'R-1', preprint: true, checkedAt: '2026-12-17T21:06:00Z', sourceOfVerdict: 'europepmc-record' } });
+  assert.equal(flagged.retracted, true);
+  assert.equal(flagged.retractionNotice, 'R-1');
+  assert.equal(flagged.preprint, true);
   assert.equal(all.hasVector, true);
   assert.equal(passageFields(paper, passage, { hasVector: false }).hasVector, false);
   // a register entry: body and jurisdiction yes, journal no

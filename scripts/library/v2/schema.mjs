@@ -56,8 +56,26 @@ export function peerReviewOf(paper = {}) {
   return 'unknown';
 }
 
+/**
+ * The status fields, written only when the status pass actually looked at this
+ * paper. `retracted: false` therefore means "checked and not flagged", never
+ * "we did not look": the absence of the whole group is what means unchecked, and
+ * statusCheckedAt says when.
+ */
+export function statusFields(status) {
+  if (!status) return {};
+  return {
+    retracted: Boolean(status.retracted),
+    retractionNotice: status.noticeId || null,
+    expressionOfConcern: Boolean(status.expressionOfConcern),
+    preprint: Boolean(status.preprint),
+    statusCheckedAt: status.checkedAt || null,
+    statusSource: status.sourceOfVerdict || 'europepmc-record',
+  };
+}
+
 /** The fields one pass writes onto a passage. Nothing is guessed; anything unknown is null. */
-export function passageFields(paper = {}, passage = {}, { mode = 'all', hasVector = true, authors = '' } = {}) {
+export function passageFields(paper = {}, passage = {}, { mode = 'all', hasVector = true, authors = '', status = null } = {}) {
   const body = paper.register ? (paper.owner || null) : null;
   const position = Number(String(passage.id || '').match(/#(\d+)$/)?.[1]) || null;
   return {
@@ -77,11 +95,12 @@ export function passageFields(paper = {}, passage = {}, { mode = 'all', hasVecto
     body,
     jurisdiction: jurisdictionFor(paper.owner),
     guidelineYear: body ? (Number(paper.year) || null) : null,
+    ...statusFields(status),
   };
 }
 
 /** The same fields on the paper document, plus the ones only a paper can carry. */
-export function paperFields(paper = {}, { mode = 'all', authors = '' } = {}) {
+export function paperFields(paper = {}, { mode = 'all', authors = '', status = null } = {}) {
   const body = paper.register ? (paper.owner || null) : null;
   return {
     servable: servableFor(paper.licence || 'unknown', mode),
@@ -94,6 +113,7 @@ export function paperFields(paper = {}, { mode = 'all', authors = '' } = {}) {
     body,
     jurisdiction: jurisdictionFor(paper.owner),
     guidelineYear: body ? (Number(paper.year) || null) : null,
+    ...statusFields(status),
   };
 }
 
