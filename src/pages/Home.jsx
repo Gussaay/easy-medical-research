@@ -121,15 +121,15 @@ export default function Home() {
       <header className="hero pt-safe">
         <div className="mx-auto max-w-2xl space-y-4 px-4 pb-5 pt-4">
           {/* The product name needs its own room: the Arabic name in the interface, and the
-              status pill keeps its words beside its icon (owner's test, 16 Dec). On a narrow
-              phone the actions drop to a second line instead of shortening either. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              status pill keeps its words beside its icon (owner's test, 16 Dec). So the mark,
+              the name and the two actions share the first row, and the pill takes a short
+              second line of its own instead of pushing the whole screen down (review, 18 Dec). */}
+          <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <Logo size={44} variant="light" />
               <BrandLockup nameTag="h1" showLatin={false} />
             </div>
-            <div className="ms-auto flex items-center gap-2">
-              <SyncPill compact />
+            <div className="flex shrink-0 items-center gap-2">
               <Link to="/projects" aria-label={L(`Your projects (${projects.length})`, `مشاريعك (${projects.length})`)} title={L('Your projects', 'مشاريعك')}
                 className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
                 <FolderKanban size={20} aria-hidden="true" />
@@ -141,6 +141,9 @@ export default function Home() {
                 <Settings size={20} />
               </Link>
             </div>
+          </div>
+          <div className="flex justify-end">
+            <SyncPill compact />
           </div>
           {/* The welcome, as in the child health course monitor: greeting by name, today's date,
               and one highlight from their own work; a tap shows the next one. */}

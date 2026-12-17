@@ -25,6 +25,8 @@
   h1, h2, h3 { text-wrap: balance; }
   button, a, input, select, textarea { @apply outline-none; }
   :focus-visible { outline: 2px solid rgb(var(--c-focus)); outline-offset: 2px; }
+  /* A sheet takes the focus when it opens; the sheet itself is not a control to ring. */
+  dialog:focus, dialog:focus-visible { outline: none; }
 }
 
 @layer components {

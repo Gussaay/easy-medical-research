@@ -200,7 +200,8 @@ export function reportToText(report, title = 'Similarity screen report') {
 export const BANDS = [
   { band: 'Low', ar: 'منخفض', color: '#16A34A', upTo: 10 },
   { band: 'Moderate', ar: 'متوسط', color: '#D97706', upTo: 25 },
-  { band: 'High', ar: 'عالي', color: '#DC2626', upTo: Infinity },
+  // A warning tone, not alarm red: most researchers see this band (owner, 18 Dec 2026).
+  { band: 'High', ar: 'عالي', color: '#C2410C', upTo: Infinity },
 ];
 
 /** The band a similarity figure falls in, with its colour. */
