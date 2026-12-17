@@ -53,6 +53,20 @@ const patch = (docs) => call('POST', '/documents:commit', {
     updateMask: { fieldPaths: Object.keys(d.data) },
   })),
 });
+// Preflight: read one paper and one passage as they are now, so the log shows
+// what the mask must not touch (text, section, embedding) before anything is written.
+const preflight = async () => {
+  const out = {};
+  for (const path of [`papers/${papers[0]?.id}`, `passages/${docId(rows[0]?.id || '')}`]) {
+    if (/undefined$/.test(path)) continue;
+    const r = await call('GET', `/documents/${path.replace('/', '/')}`);
+    if (!r.ok) { out[path] = `read failed ${r.status} ${String(r.msg || '').slice(0, 80)}`; continue; }
+    const f = r.j.fields || {};
+    out[path] = { fields: Object.keys(f).sort(), textChars: String(f.text?.stringValue || '').length, hasEmbedding: Boolean(f.embedding) };
+  }
+  return out;
+};
+
 const work = [];
 for (const p of papers) {
   const j = journals[p.id] || null;
@@ -80,6 +94,9 @@ if (DRY) {
   process.exit(0);
 }
 
+const before = DRY ? {} : await preflight();
+if (!DRY) console.log(`backfill: before ${JSON.stringify(before)}`);
+
 for (let i = 0; i < work.length && attempted < MAX; i += BATCH) {
   try { checkStop(); } catch (e) {
     if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
@@ -104,7 +121,31 @@ for (let i = 0; i < work.length && attempted < MAX; i += BATCH) {
   await sleep(50);
 }
 
-const report = { at: startedAt, finishedAt: new Date().toISOString(), papers: papers.length, passages: rows.length, documents: work.length, attempted, written, failed, failures, stopReason, projectedUsd: Math.round(work.length * 0.09 / 100000 * 1e6) / 1e6, chargedUsd: Math.round(written * 0.09 / 100000 * 1e6) / 1e6, mode, library: LIBRARY };
+// After: read a few records back, so the report carries what the app will see.
+const spotCheck = [];
+if (!DRY) {
+  const pick = [work[0], work[1], work.find((w) => w.kind === 'passage'), ...work.slice(-1)].filter(Boolean);
+  for (const w of pick) {
+    const r = await call('GET', `/documents/${w.path}`);
+    if (!r.ok) { spotCheck.push({ path: w.path, error: `${r.status}` }); continue; }
+    const f = r.j.fields || {};
+    spotCheck.push({
+      path: w.path,
+      fields: Object.keys(f).sort(),
+      textChars: String(f.text?.stringValue || '').length,
+      hasEmbedding: Boolean(f.embedding),
+      journalIssn: f.journalIssn?.stringValue || null,
+      journalQuartile: f.journalQuartile?.stringValue || null,
+      journalType: f.journalType?.stringValue || null,
+      citation: String(f.citation?.stringValue || '').slice(0, 160),
+      retracted: f.retracted?.booleanValue ?? null,
+      servable: f.servable?.booleanValue ?? null,
+    });
+  }
+  console.log(`backfill: spot check ${JSON.stringify(spotCheck)}`);
+}
+
+const report = { at: startedAt, before, spotCheck, finishedAt: new Date().toISOString(), papers: papers.length, passages: rows.length, documents: work.length, attempted, written, failed, failures, stopReason, projectedUsd: Math.round(work.length * 0.09 / 100000 * 1e6) / 1e6, chargedUsd: Math.round(written * 0.09 / 100000 * 1e6) / 1e6, mode, library: LIBRARY };
 writeFileSync(`${OUT}/backfill-report.json`, JSON.stringify(report, null, 2));
 console.log(`backfill: attempted ${attempted}, written ${written}, failed ${failed}${stopReason ? `, stopped: ${stopReason}` : ''}`);
 console.log(`backfill: documents ${work.length}, charged at $0.09/100k = $${report.chargedUsd}`);
