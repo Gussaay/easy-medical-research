@@ -9,7 +9,7 @@ import { AI_NAMES, ask, hasKey } from '../lib/ai.js';
 import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
-import { allIds, flatten, outline, topOf } from '../lib/outline.js';
+import { allIds, flatten, outline, shownChapters, topOf } from '../lib/outline.js';
 import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, needsOwnCheck, numbersIn, paperFacts } from '../lib/fullreview.js';
 
 /** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
@@ -135,7 +135,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   // "N suggested edits wait in the full review" (assistant, reminders): open every
   // chapter that holds one and go to the first (owner's test on 1.0.65: it opened nothing).
   const latest = useRef({});
-  latest.current = { tree: clean && hide ? tree.filter((n) => !hide(n)) : tree, placed };
+  latest.current = { tree: clean ? shownChapters(tree, placed, hide) : tree, placed };
   usePanelOpen('review', () => {
     const { tree: t, placed: p } = latest.current;
     const withEdits = t.filter((n) => flatten([n]).some((x) => (p.get(x.key) || []).some((y) => y.state === 'open')));
@@ -221,7 +221,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   };
 
   const pct = reviewable.length ? Math.round((finished / reviewable.length) * 100) : 0;
-  const shownTree = clean && hide ? tree.filter((n) => !hide(n)) : tree;
+  const shownTree = clean ? shownChapters(tree, placed, hide) : tree;
   if (clean) {
     // The enhance page: only the chapters, in the paper's own order. The
     // analysis counter above them says how far the review has gone.

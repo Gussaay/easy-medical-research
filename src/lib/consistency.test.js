@@ -120,3 +120,17 @@ test('chapter split: an Arabic Word file keeps the same chapters as its text', (
   assert.deepEqual(fromWord, fromText);
   for (const kind of ['abstract', 'introduction', 'results', 'references']) assert.ok(fromWord.includes(kind), kind);
 });
+
+test('front matter is hidden unless an earlier review left suggestions there, so the count and the chapters agree', async () => {
+  const { shownChapters } = await import('./outline.js');
+  const tree = [
+    { key: 'c', kind: 'cover', children: [] },
+    { key: 'f', kind: 'front', children: [] },
+    { key: 'i', kind: 'introduction', children: [{ key: 'i1', kind: 'introduction', children: [] }] },
+  ];
+  const hide = (n) => ['cover', 'front'].includes(n.kind);
+  assert.deepEqual(shownChapters(tree, new Map(), hide).map((n) => n.key), ['i']);
+  const placed = new Map([['c', [{ state: 'open' }]], ['i1', [{ state: 'open' }]]]);
+  assert.deepEqual(shownChapters(tree, placed, hide).map((n) => n.key), ['c', 'i']);
+  assert.deepEqual(shownChapters(tree, placed, null).map((n) => n.key), ['c', 'f', 'i']);
+});

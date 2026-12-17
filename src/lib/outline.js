@@ -229,3 +229,14 @@ export function nodeTitle(n, tree = []) {
   if (n.key !== 'start') return n.title;
   return tree.length > 1 ? 'Title page' : 'Your text';
 }
+
+/**
+ * The chapters shown on the enhance page. Front matter is hidden, unless a
+ * review planned with an earlier chapter split left suggestions there: those
+ * stay in view, so the count above the chapters and the chapters agree.
+ */
+export function shownChapters(tree = [], placed = new Map(), hide = null) {
+  if (!hide) return tree;
+  const holds = (n) => flatten([n]).some((x) => (placed.get(x.key) || []).length > 0);
+  return tree.filter((n) => !hide(n) || holds(n));
+}
