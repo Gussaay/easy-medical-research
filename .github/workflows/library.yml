@@ -562,7 +562,11 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
           GEMINI_API_KEYS: ${{ secrets.LIBRARY_GEMINI_FREE_KEYS }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/library/floor.mjs
+        run: |
+          # the probe first: it answers whether a filtered vector search or Query
+          # Explain on it is what stalls, and it costs three embeddings
+          node scripts/library/probe-floor.mjs || true
+          node scripts/library/floor.mjs
       - uses: actions/upload-artifact@v4
         if: contains(needs.build.outputs.steps, 'floor')
         with: { name: 'floor-${{ github.run_number }}', path: 'out/library/floor*', retention-days: 30 }
