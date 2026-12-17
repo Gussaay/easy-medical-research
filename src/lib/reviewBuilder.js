@@ -54,6 +54,53 @@ export const REVIEW_TYPES = [
       ['Gaps and conclusion', 'What remains unexplained, and the gap a study could fill.'],
     ],
   },
+  // Arabic-first templates (waiting list, 17 Dec): the chapters Arab
+  // universities ask for, written in Arabic from the chosen papers only.
+  {
+    id: 'previous-studies-ar', en: 'Previous studies chapter (Arabic)', ar: 'فصل الدراسات السابقة', language: 'Arabic',
+    how: 'Present the previous studies by theme, each study with its aim, design, sample, setting and main finding as the paper states them, then comment on them as a whole.',
+    sections: [
+      ['تمهيد', 'Introduce the chapter: the topic, the themes the studies are grouped under, and how they relate to the current study.'],
+      ['دراسات تناولت المحور الأول', 'Studies on the first theme: for each, the authors, year, aim, design, sample, setting and main finding as the paper states them.'],
+      ['دراسات تناولت المحور الثاني', 'Studies on the second theme, presented the same way.'],
+      ['التعقيب على الدراسات السابقة', 'Where the studies agree and differ in aims, designs, samples and findings, and what the current study takes from them.'],
+      ['الفجوة البحثية وموقع الدراسة الحالية', 'What the studies leave unanswered, and how the current study fills that gap.'],
+    ],
+  },
+  {
+    id: 'proposal-ar', en: 'Research proposal (Arabic)', ar: 'مقترح بحثي', language: 'Arabic',
+    how: 'Build the parts of a research proposal that rest on the literature: background, problem, significance and the framework, each grounded in the chosen papers.',
+    sections: [
+      ['مقدمة وخلفية البحث', 'The topic, its burden and context, from what the papers report.'],
+      ['مشكلة البحث', 'The problem the study addresses, shown from what the papers found and where they stop.'],
+      ['أهمية البحث', 'Why answering it matters, for practice and for research, from the papers.'],
+      ['الإطار النظري', 'The concepts and models the papers use that frame the study.'],
+      ['الدراسات السابقة باختصار', 'A short synthesis of the closest studies and the gap they leave.'],
+    ],
+  },
+  {
+    id: 'thesis-chapter-ar', en: 'Thesis theoretical chapter (Arabic)', ar: 'فصل الإطار النظري للرسالة', language: 'Arabic',
+    how: 'Set out the concepts and themes of the thesis topic as the papers define and study them, theme by theme.',
+    sections: [
+      ['تمهيد', 'Introduce the chapter and its themes.'],
+      ['المفاهيم الأساسية', 'The key concepts and how the papers define or measure them.'],
+      ['المحور الأول', 'The first theme, synthesised across the papers.'],
+      ['المحور الثاني', 'The second theme, synthesised across the papers.'],
+      ['خلاصة الفصل', 'What the chapter established and how it leads to the study.'],
+    ],
+  },
+  // Standalone parts (waiting list, 17 Dec): each part drafted on its own from
+  // the chosen papers, for a paper or proposal the researcher is writing.
+  {
+    id: 'standalone', en: 'Standalone parts', ar: 'أجزاء مستقلة',
+    how: 'Each section is a separate part of a paper or proposal, drafted only from the chosen papers. Do not invent the researcher\'s own results.',
+    sections: [
+      ['Title options', 'Three short, specific title options for a study on this topic, each naming population, exposure or intervention and design where they are known. Return the three titles only.'],
+      ['Background for an abstract', 'Two or three sentences for the background of an abstract: what is known and the gap, from the papers.'],
+      ['Introduction', 'An introduction: the problem and its burden, what is known, what is not, and the aim of a study on this topic.'],
+      ['Conclusion of the evidence', 'A short conclusion of what these papers together show, and what they do not.'],
+    ],
+  },
 ];
 
 export const reviewType = (id) => REVIEW_TYPES.find((t) => t.id === id) || REVIEW_TYPES[0];

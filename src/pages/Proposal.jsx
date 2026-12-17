@@ -27,6 +27,7 @@ import { createProject, updateProject } from '../lib/projects.js';
 import { dropDoc, ensureDoc, textKey } from '../lib/manudoc.js';
 import { analyseManuscript } from '../lib/manuscript.js';
 import { startPanel } from '../lib/panelrunner.js';
+import SixDayPlan from '../components/SixDayPlan.jsx';
 
 // Proposal studio: build from a template with grounded AI drafting,
 // enhance an existing proposal under peer-reviewer critique, then
@@ -258,6 +259,8 @@ export default function Proposal() {
         ))}
         {mode === 'build' && <span className="chip bg-brand-700 text-white">Building</span>}
       </div>
+      {mode === 'list' && <SixDayPlan />}
+      {mode === 'build' && <SixDayPlan title={current?.title || ''} />}
 
       {mode === 'list' && (
         <>

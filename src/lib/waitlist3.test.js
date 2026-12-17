@@ -10,8 +10,8 @@ const papers = [
     abstract: 'Household survey of oral rehydration solution uptake in Gezira state among mothers.' },
 ];
 
-test('Four review types, each with its own sections; outline starts with all chosen papers', () => {
-  assert.deepEqual(REVIEW_TYPES.map((t) => t.id), ['thematic', 'chronological', 'methodological', 'theoretical']);
+test('Review types, each with its own sections; outline starts with all chosen papers', () => {
+  assert.deepEqual(REVIEW_TYPES.map((t) => t.id), ['thematic', 'chronological', 'methodological', 'theoretical', 'previous-studies-ar', 'proposal-ar', 'thesis-chapter-ar', 'standalone']);
   const o = startOutline('methodological', ['a', 'b']);
   assert.equal(o.length, 5);
   assert.equal(o[1].heading, 'Study designs and settings');

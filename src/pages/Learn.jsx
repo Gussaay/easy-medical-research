@@ -4,6 +4,7 @@ import { BookOpen, CheckCircle2, Circle, ExternalLink, GraduationCap, PlayCircle
 import { Page, CopyButton, Info } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { useStore } from '../lib/store.js';
+import SprintMode from '../components/SprintMode.jsx';
 
 // Curated open resources. Licences checked Dec 2026: NC licences mean
 // link/share with attribution in the free app; do not sell the content
@@ -257,6 +258,7 @@ export default function Learn() {
         </>
       )}
 
+      {tab === 'sprint' && <SprintMode />}
       {tab === 'sprint' && (
         <>
           <p className="flex items-center gap-1 px-1 text-[13px] font-semibold text-slate-500">

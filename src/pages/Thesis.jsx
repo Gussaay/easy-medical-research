@@ -8,6 +8,7 @@ import { FromPaper } from '../components/FromPaper.jsx';
 import Journey from '../components/Journey.jsx';
 import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
 import EditAssist from '../components/EditAssist.jsx';
+import PromptLibrary from '../components/PromptLibrary.jsx';
 import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
 
 // Thesis formatter: title page, abstract, contents, chapters,
@@ -130,6 +131,7 @@ export default function Thesis() {
       </section>
       <EditAssist chapters={chapters} setChapters={setChapters} />
       <LitCoach chapters={chapters} />
+      <PromptLibrary topic={meta.title || ''} />
       <RefsReport chapters={chapters} references={references} />
       <section className="card space-y-2">
         <button className="btn-primary w-full"

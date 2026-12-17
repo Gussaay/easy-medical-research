@@ -93,7 +93,7 @@ export default function SectionBuilder({ papers, topic, styleName, projectId }) 
         const sectionPapers = s.paperIds.map((id) => byId.get(id)).filter(Boolean);
         return (
           <div key={s.id} className={`space-y-2 rounded-[16px] border p-3 ${s.approved ? 'border-emerald-300 bg-emerald-50/40' : 'border-line'}`}>
-            <input className="input font-bold" value={s.heading} aria-label={`Section ${i + 1} heading`} onChange={(e) => update(s.id, { heading: e.target.value })} />
+            <input className="input font-bold" dir="auto" value={s.heading} aria-label={`Section ${i + 1} heading`} onChange={(e) => update(s.id, { heading: e.target.value })} />
             <p className="muted text-[13px]">{s.purpose}</p>
             <div className="flex flex-wrap gap-1.5" aria-label="Papers for this section">
               {papers.map((p) => {
