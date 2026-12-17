@@ -100,6 +100,9 @@ function RouteFunnel({ route, L, arabic }) {
 export function LimitsTab({ L, canEdit }) {
   const [saved] = useStore('limitsConfig', null);
   const [draft, setDraft] = useState(() => cleanLimits(saved || DEFAULT_LIMITS));
+  const [touched, setTouched] = useState(false);
+  // The saved limits may arrive from the account after the tab opened: show them, unless an edit has begun.
+  useEffect(() => { if (!touched) setDraft(cleanLimits(saved || DEFAULT_LIMITS)); }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -112,6 +115,7 @@ export function LimitsTab({ L, canEdit }) {
     setBusy(true); setMsg(''); setError('');
     try {
       await (await import('../lib/cloud.js')).saveLimits(cleanLimits(draft));
+      setTouched(false);
       setMsg(L('Saved. Everyone gets it the next time they open the app.', 'حُفظ. يصل إلى الجميع عند فتح التطبيق في المرة القادمة.'));
     } catch (e) { setError(e.message); }
     setBusy(false);
@@ -122,7 +126,7 @@ export function LimitsTab({ L, canEdit }) {
         <legend className="sr-only">{L('Limits', 'الحدود')}</legend>
         {modes.map(([id, name, what]) => (
           <label key={id} className="flex min-h-[44px] cursor-pointer items-start gap-3">
-            <input type="radio" name="limits-mode" className="mt-1" checked={draft.mode === id} onChange={() => setDraft({ ...draft, mode: id })} />
+            <input type="radio" name="limits-mode" className="mt-1" checked={draft.mode === id} onChange={() => { setTouched(true); setDraft({ ...draft, mode: id }); }} />
             <span><span className="block text-[15px] font-semibold">{name}</span><span className="muted block text-[13px] leading-5">{what}</span></span>
           </label>
         ))}
@@ -134,7 +138,7 @@ export function LimitsTab({ L, canEdit }) {
           <label key={m.id} className="flex items-center gap-3 text-[14px]">
             <span className="min-w-0 flex-1 capitalize">{L(m.en[1], m.ar)}</span>
             <input type="number" min="0" step="1" className="input !w-24 text-center" value={draft.free[m.id]}
-              onChange={(e) => setDraft({ ...draft, free: { ...draft.free, [m.id]: e.target.value } })} />
+              onChange={(e) => { setTouched(true); setDraft({ ...draft, free: { ...draft.free, [m.id]: e.target.value } }); }} />
           </label>
         ))}
         <p className="muted text-[12px] leading-5">

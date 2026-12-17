@@ -143,8 +143,8 @@ async function connect() {
     await loadPermissionTable();
     await loadLimits();
     lastMeters = getStore('meters', {});
-    pushFunnel();
-    if (!can('cloudSync')) { status({ note: 'Saving to the account is off for this account.' }); return; }
+    // Without account sync the device's projects are all there is, so they go to the drop-off record now.
+    if (!can('cloudSync')) { status({ note: 'Saving to the account is off for this account.' }); pushFunnel(); return; }
     const open = await rulesLookOpen();
     status({ rulesOpen: open });
     if (open !== false) {
@@ -154,6 +154,8 @@ async function connect() {
     await syncKeys();
     ready = true;
     await syncAll();
+    // After the projects came down from the account, so a new device never sends an empty record.
+    pushFunnel();
     status({ lastSync: Date.now(), error: '' });
     watchAccount();
   } catch (e) {
