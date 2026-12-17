@@ -15,6 +15,7 @@ import { withDataFacts } from './projectdata.js';
 import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
+import { answerKey, keepAnswer, keptAnswer } from './steady.js';
 
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
@@ -110,7 +111,8 @@ export function tryNow(projectId) { wake(projectId); }
 
 /** Read one section again. */
 export function againUnit(projectId, key) {
-  patchUnit(projectId, key, { state: 'waiting', rounds: 0, error: '' });
+  // A deliberate fresh reading: the kept answer is not used, and the new one replaces it.
+  patchUnit(projectId, key, { state: 'waiting', rounds: 0, error: '', fresh: true });
   setReview(projectId, (r) => ({ ...r, status: 'running' }));
   run(projectId);
 }
@@ -146,10 +148,20 @@ async function readUnit(projectId, unit) {
     if (getReview(projectId)?.status !== 'running') { patchUnit(projectId, unit.key, { state: 'waiting' }); return 'stop'; }
     setLive(projectId, { unit: unit.key, wait: null });
     try {
-      const reply = await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt);
-      const out = checkReply(reply, text, unit.key, known);
-      if (!out) throw new Error('The AI answer could not be read.');
-      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: Date.now() });
+      // Same text, same review (steady.js): the answer kept for this exact question is
+      // used again, unless the person pressed Read it again (unit.fresh).
+      const key = answerKey(prompt, `review${REVIEW_VERSION}`);
+      const kept = unit.fresh ? null : await keptAnswer(key);
+      let out = kept?.text ? checkReply(kept.text, text, unit.key, known) : null;
+      let by = kept?.by || '';
+      if (!out) {
+        const reply = await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt);
+        out = checkReply(reply, text, unit.key, known);
+        if (!out) throw new Error('The AI answer could not be read.');
+        by = getStore('aiUsage', {})?.last || '';
+        keepAnswer(key, reply, by);
+      }
+      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: Date.now(), fresh: false, by, reused: Boolean(kept?.text) });
       return 'next';
     } catch (e) {
       const reason = e?.message || String(e);

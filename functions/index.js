@@ -41,6 +41,9 @@ const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 // The app's paid Gemini key, for managers only (owner, 2026-12-15). "not-set" until there is one.
 const GEMINI_PAID_API_KEY = defineSecret('GEMINI_PAID_API_KEY');
 
+// Same question, same answer: temperature 0 and one fixed seed, as in the app (src/lib/steady.js).
+const AI_SEED = 20261217;
+
 // Each free-tier model has its own daily allowance, so the next one takes
 // over when one runs out. Pin one with GROQ_MODEL=... or GEMINI_MODEL=... in
 // functions/.env
@@ -89,7 +92,7 @@ async function askGroq(prompt, key, start = Date.now()) {
       res = await post('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: 'user', content: prompt }] }),
+        body: JSON.stringify({ model, temperature: 0, seed: AI_SEED, messages: [{ role: 'user', content: prompt }] }),
       }, start);
     } catch (e) { last = new Error(`Groq ${model}: ${e.message}`); if (timeLeft(start) < 5000) break; continue; }
     const limits = groqHeaders((h) => res.headers.get(h));
@@ -117,7 +120,7 @@ async function askGemini(prompt, key, start = Date.now()) {
       res = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.4 } }),
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, seed: AI_SEED } }),
       }, start);
     } catch (e) { last = new Error(`Gemini ${model}: ${e.message}`); if (timeLeft(start) < 5000) break; continue; }
     if (isKeyRejected(res.status) && res.status !== 400) throw new ProviderError(`Gemini ${model}: ${res.status}`, { status: res.status, rejected: true });

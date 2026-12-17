@@ -405,6 +405,13 @@ function SectionCard({ node, depth }) {
                 )}
               </div>
             )}
+            {parts.some((u) => u.state === 'done') && (
+              <p className="muted text-[12px] leading-4">
+                {parts.some((u) => u.reused)
+                  ? L('Same text, same suggestions: this part was read before, so its review is shown again. Read it again asks the AI afresh.', 'النص نفسه، الاقتراحات نفسها: قُرئ هذا الجزء من قبل فعُرضت مراجعته نفسها. «اقرأه مجددًا» يطلب قراءة جديدة.')
+                  : L('The same text always gets this same review. Read it again asks the AI afresh.', 'النص نفسه يحصل دائمًا على هذه المراجعة نفسها. «اقرأه مجددًا» يطلب قراءة جديدة.')}
+              </p>
+            )}
             {top && steps.length > 0 && (
               <p className="muted text-[12px] leading-4 [overflow-wrap:anywhere]">{L(`Last step: ${steps[0].label || 'a change in the document'}.`, `آخر خطوة: ${steps[0].label || 'تعديل في المستند'}.`)}</p>
             )}

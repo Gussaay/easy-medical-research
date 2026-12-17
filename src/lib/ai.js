@@ -19,6 +19,7 @@ import { isManagerAccount, readsWhole, usableOrder } from './aiorder.js';
 import { appraisalPrompt } from './appraisal.js';
 import { SEARCH_ONLY } from './librarysearch.js';
 import { instructionsNote } from './reviewBuilder.js';
+import { AI_SEED, AI_TEMPERATURE, answerKey, keepAnswer, keptAnswer } from './steady.js';
 
 const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 // Groq changes its line-up often, so the saved choice comes first and the
@@ -83,7 +84,7 @@ async function askGemini(prompt, key) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.4 },
+            generationConfig: { temperature: AI_TEMPERATURE, seed: AI_SEED },
           }),
           signal: timed(),
         },
@@ -114,7 +115,7 @@ async function askGroq(prompt, key, preferred) {
       const res = await fetch(`${GROQ}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: 'user', content: prompt }] }),
+        body: JSON.stringify({ model, temperature: AI_TEMPERATURE, seed: AI_SEED, messages: [{ role: 'user', content: prompt }] }),
         signal: timed(),
       });
       if (res.status === 401 || res.status === 403) {
@@ -238,7 +239,23 @@ function askOne(p, prompt, settings, model) {
   return askServer(p, prompt);
 }
 
-export async function ask(prompt, { provider, model } = {}) {
+/**
+ * Ask the AI. steady: keep the answer under a fingerprint of the question, and give
+ * the kept answer back when the same question comes again (steady.js), so the same
+ * text gets the same review. fresh: ask again even when an answer is kept, and keep the new one.
+ */
+export async function ask(prompt, { provider, model, steady = false, fresh = false } = {}) {
+  const key = steady ? answerKey(prompt, provider || 'ai') : null;
+  if (key && !fresh) {
+    const kept = await keptAnswer(key);
+    if (kept?.text) return kept.text;
+  }
+  const text = await askNow(prompt, { provider, model });
+  if (key) keepAnswer(key, text, getStore('aiUsage', {})?.last || '');
+  return text;
+}
+
+async function askNow(prompt, { provider, model } = {}) {
   const settings = settingsNow();
   const account = getStore('account', null);
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
@@ -299,23 +316,24 @@ const tooLong = (e) => /too long|413|context|maximum/i.test(String(e?.message ||
  * text is too long for it in one go.
  * whole(text) builds the one-go prompt; part(chunk, i, n) the notes prompt; combine(notes) the final prompt.
  */
-export async function askLong({ text, whole, part, combine, onProgress = () => {}, limit = 14000 }) {
+export async function askLong({ text, whole, part, combine, onProgress = () => {}, limit = 14000, steady = false }) {
   const order = providerOrder(settingsNow());
   if (!order.length) throw new Error(NO_AI);
   // Who reads the parts: your own Groq key, else the app AI.
   const chunker = order.includes('groq') ? 'groq' : order.includes('shared') ? 'shared' : null;
   if (readsWhole(order[0]) || String(text).length <= limit) {
-    try { return await ask(whole(text)); } catch (e) { if (!tooLong(e) || !chunker) throw e; }
+    try { return await ask(whole(text), { steady }); } catch (e) { if (!tooLong(e) || !chunker) throw e; }
   }
   const parts = splitForAi(text, 9000);
   const notes = [];
   for (let i = 0; i < parts.length; i += 1) {
     onProgress(i + 1, parts.length);
-    notes.push(await ask(part(parts[i], i + 1, parts.length), { provider: chunker || order[0], model: chunker === 'groq' ? GROQ_MODELS[i % 4] : undefined }));
+    // One model reads every part, so the same text is read the same way each time (steady.js).
+    notes.push(await ask(part(parts[i], i + 1, parts.length), { provider: chunker || order[0], steady }));
   }
   onProgress(parts.length, parts.length, true);
   const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n').slice(0, limit);
-  return ask(combine(joined), { provider: chunker || order[0] });
+  return ask(combine(joined), { provider: chunker || order[0], steady });
 }
 
 const paperBlock = (p) =>

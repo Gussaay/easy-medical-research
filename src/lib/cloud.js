@@ -19,6 +19,7 @@ import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
 import { clearLibraryBackup } from './idb.js';
+import { clearAnswers } from './steady.js';
 
 // Everything a person would miss on their other device: projects, the paper's
 // editable copy and its first upload, proposals, figures, the thesis builder,
@@ -713,6 +714,8 @@ export const DEVICE_KEYS = ['settings', 'cloud', 'account', 'permTable', 'limits
  */
 function clearDeviceData() {
   for (const key of allKeys()) clearStore(key);
+  // The AI answers kept for this account's texts go too (steady.js).
+  clearAnswers();
   clearAllExcept(DEVICE_KEYS);
   const settings = getStore('settings', null);
   if (settings && typeof settings === 'object' && KEY_FIELDS.some((k) => k in settings)) {
