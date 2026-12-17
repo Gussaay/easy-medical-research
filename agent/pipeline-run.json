@@ -1,9 +1,18 @@
 {
-  "note": "Run 49: probe one question, timed, to find what stalls the prefiltered floor. Three calls: embed three questions in a row, a filtered vector search without explain, the same with explain, and the unfiltered explain as the control that worked in run 44. Writes nothing, free key.",
-  "run": 49,
-  "steps": ["probe"],
+  "note": "Run 50: the read-only probe, run with the concurrency group off for this run only (main's decision 18 Dec 2026), because run #48 holds the group and is not progressing. Three timed embeddings, a filtered vector search without explain, the same with explain, and the unfiltered explain as the control. Writes nothing.",
+  "run": 50,
+  "steps": [
+    "probe"
+  ],
   "limit": 0,
   "freeOnly": true,
-  "fromRun": { "id": 50169845729, "artifact": "library-47" },
-  "budget": { "probe": { "maxQuestions": 1 } }
+  "fromRun": {
+    "id": 50169845729,
+    "artifact": "library-47"
+  },
+  "budget": {
+    "probe": {
+      "maxQuestions": 1
+    }
+  }
 }
