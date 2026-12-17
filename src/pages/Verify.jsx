@@ -16,8 +16,10 @@ import { useStore } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import UsageMeter from '../components/UsageMeter.jsx';
-import { authorCompare, authorLine, auditJson } from '../lib/refAudit.js';
+import { authorCompare, authorLine, auditJson, auditTsv } from '../lib/refAudit.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { STYLES, formatReference } from '../lib/citations.js';
+import { markdownToDocx } from '../lib/docx.js';
 
 // Trust layer F1 + F2 + F5: reference verifier (five states),
 // citation-to-list audit, append-only check runs with diff.
@@ -37,6 +39,9 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
   const [citedDoi, setCitedDoi] = useState('');
   const [citedRows, setCitedRows] = useState(null);
   const [auditNow, setAuditNow] = useState(null);
+  // The cleaned list is shown in a real citation style, chosen here; the audit
+  // file itself keeps the references exactly as typed.
+  const [cleanStyle, setCleanStyle] = useState('apa');
   const [saveNote, setSaveNote] = useState('');
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
@@ -80,6 +85,18 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
 
   // In a project it opens as a pop-up over the page, so it has no page frame of its own.
   const Frame = embedded ? EmbeddedFrame : Page;
+  // One list, used for the screen, the copy button and the Word file, so what
+  // the author copies is exactly what the audit shows in the chosen style.
+  const cleanList = (results?.results || []).map((r) => (
+    r.record?.title
+      ? `${r.number}. ${formatReference({
+        title: r.record.title, journal: r.record.journal, year: r.record.year,
+        doi: r.record.doi, authors: r.record.authors || [],
+      }, cleanStyle)}`
+      : `${r.number}. [UNVERIFIED] ${r.raw}`
+  )).join('\n');
+
+
   return (
     <Frame pick={embedded ? undefined : "paper"} title="Verify references" subtitle="Every reference checked against the index — five honest states">
       <section className="card space-y-3">
@@ -201,16 +218,27 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
         <section className="card space-y-2">
           <h3 className="flex items-center gap-1 font-extrabold">Cleaned reference list<Info title="Cleaned reference list">Verified records reformatted from the index; unverified entries kept as typed
             and marked. Review before use — nothing was silently changed.</Info></h3>
-          <CopyButton label="Copy cleaned list" text={results.results.map((r) => (
-            r.record?.title
-              ? `${r.number}. ${r.record.title}. ${r.record.journal || ''} ${r.record.year || ''}.${r.record.doi ? ` doi:${r.record.doi}` : ''}`
-              : `${r.number}. [UNVERIFIED] ${r.raw}`
-          )).join('\n')} />
-          <button className="btn-soft" onClick={async () => {
-            try { setSaveNote(await saveToDevice(new Blob([auditJson(results.results, { counts: results.counts })], { type: 'application/json' }), 'reference-audit.json')); } catch (e) { setSaveNote(e.message); }
-          }}>{L('Save the audit (JSON)', 'احفظ سجل التدقيق (JSON)')}</button>
+          <label className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
+            {L('Style', 'النمط')}
+            <select className="input min-h-[38px] w-auto" value={cleanStyle} onChange={(e) => setCleanStyle(e.target.value)} aria-label="Citation style for the cleaned list">
+              {STYLES.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+            </select>
+            <span className="muted font-normal">{STYLES.find((st) => st.id === cleanStyle)?.note}</span>
+          </label>
+          <CopyButton label="Copy cleaned list" text={cleanList} />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-soft" onClick={async () => {
+              try { setSaveNote(await saveToDevice(new Blob([auditJson(results.results, { counts: results.counts })], { type: 'application/json' }), 'reference-audit.json')); } catch (e) { setSaveNote(e.message); }
+            }}>{L('Save the audit (JSON)', 'احفظ سجل التدقيق (JSON)')}</button>
+            <button className="btn-soft" onClick={async () => {
+              try { setSaveNote(await saveToDevice(new Blob([auditTsv(results.results)], { type: 'text/tab-separated-values' }), 'reference-audit.tsv')); } catch (e) { setSaveNote(e.message); }
+            }}>{L('Save the audit (TSV)', 'احفظ سجل التدقيق (TSV)')}</button>
+            <button className="btn-soft" onClick={async () => {
+              try { setSaveNote(await saveToDevice(markdownToDocx(cleanList, 'Reference audit'), 'reference-audit.docx')); } catch (e) { setSaveNote(e.message); }
+            }}>{L('Save the cleaned list (Word)', 'احفظ القائمة المنقّحة (Word)')}</button>
+          </div>
           {saveNote && <p className="text-sm font-semibold text-brand-900">{saveNote}</p>}
-          <p className="muted text-[12px]">{L('The audit file records every check and leaves your list as you typed it. Unverified does not mean made up.', 'يسجل ملف التدقيق كل فحص ويترك قائمتك كما كتبتها. غير المتحقق منه لا يعني أنه مختلق.')}</p>
+          <p className="muted text-[12px]">{L('The audit file records every check and leaves your list as you typed it. Unverified does not mean made up. The TSV is the same rows as the JSON, one line per reference.', 'يسجل ملف التدقيق كل فحص ويترك قائمتك كما كتبتها. غير المتحقق منه لا يعني أنه مختلق. ملف TSV هو الصفوف نفسها، سطر لكل مرجع.')}</p>
         </section>
       )}
 
