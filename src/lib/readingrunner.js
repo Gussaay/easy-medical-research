@@ -3,8 +3,9 @@
 // comparison and the cited answers. When the AI is busy or over its limit it
 // waits and tries again by itself. Results are saved on the device and, when
 // signed in, in the account (store key 'reading'). The text of uploaded PDFs
-// stays on this device ('readingDocs'), and so do fetched abstracts and free
-// full texts ('readingText').
+// ('readingDocs') goes to the account too, so other devices can read them.
+// Fetched abstracts and free full texts ('readingText') stay on this device:
+// they can be fetched again anywhere.
 import { useSyncExternalStore } from 'react';
 import { ask, hasKey } from './ai.js';
 import { getStore, setStore, uid } from './store.js';
@@ -73,8 +74,8 @@ export async function addPdf(file) {
 
 /** The same, from the bytes of a PDF (an open copy downloaded by the literature pipeline). */
 export async function addPdfData(data, name, extra = {}) {
-  const pdfjs = await import('pdfjs-dist');
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.min.mjs');
+  const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
   const pages = [];

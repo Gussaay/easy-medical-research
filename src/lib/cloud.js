@@ -34,7 +34,14 @@ export const SYNCED = [
   // Alerts follow the account like watched searches, so a saved alert is not lost on another device
   // or after signing in again (testers on 1.0.68: "Save the alert saves nothing").
   'alerts',
+  // The text of each PDF read in the app (every page), so a paper uploaded on the phone can be read,
+  // asked about and guided-read on the computer too (round 19: "PDFs not readable on another device").
+  // The PDF file itself is not needed: the app reads only its text.
+  'readingDocs',
 ];
+// Values that change many times in a row (a literature search downloading PDFs one by one)
+// wait longer before going to the account, so a run of changes is saved once.
+const WAIT = { readingDocs: 8000 };
 // One value per project, named <prefix><project id>.
 export const PER_PROJECT = ['manuscriptText:', 'inserted:'];
 export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
@@ -713,7 +720,7 @@ function localChange(key, value, meta) {
   } else if (isSynced(key)) {
     revs[key] = (revs[key] || 0) + 1;
     if (!stateOf(key).dirty) setState(key, { dirty: true });
-    if (ready) later(key, () => push(key));
+    if (ready) later(key, () => push(key), WAIT[key]);
     if (key === 'projects' && ready) watchAccount(); // a new project's paper is watched too
   } else if (key === 'aiUsage') {
     countAiUse(value?.last);

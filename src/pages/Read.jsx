@@ -192,7 +192,7 @@ export default function Read() {
               ))}
             </ul>
           )}
-          <p className="muted text-[12px] leading-4">{L('PDFs are read on this device and their text stays here. Tables, summaries and answers are saved on this device and in your account when you are signed in.', 'تُقرأ الملفات على هذا الجهاز ويبقى نصها هنا. تُحفظ الجداول والملخصات والإجابات على هذا الجهاز وفي حسابك عند تسجيل الدخول.')}</p>
+          <p className="muted text-[12px] leading-4">{L('PDFs are read on this device. Their text, tables, summaries and answers are saved here and, when you are signed in, in your account, so your other devices can read them too. The PDF file itself is not uploaded.', 'تُقرأ الملفات على هذا الجهاز. يُحفظ نصها والجداول والملخصات والإجابات هنا، وفي حسابك عند تسجيل الدخول، لتقرأها أجهزتك الأخرى أيضًا. ملف PDF نفسه لا يُرفع.')}</p>
         </Fold>
 
         {/* 2. Extraction table */}

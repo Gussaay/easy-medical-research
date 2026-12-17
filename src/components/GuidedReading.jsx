@@ -17,6 +17,7 @@ const SECTION = {
  */
 export default function GuidedReading({ sources = [], L, defaultKey = '' }) {
   const [all, setAll] = useStore('guidedReading', {});
+  const [account] = useStore('account', null);
   const [key, setKey] = useState(defaultKey);
   const [pass, setPass] = useState(1);
   const [typed, setTyped] = useState({});
@@ -107,8 +108,11 @@ export default function GuidedReading({ sources = [], L, defaultKey = '' }) {
           </div>}
           {!sentences.length && (
             <p className="mt-1 rounded-[12px] bg-amber-50 p-2.5 text-[13px] font-semibold text-amber-900">
-              {L('This paper\'s text is not on this device. PDFs are read where they were uploaded: open this page on that device, or upload the PDF again in step 1.',
-                'نص هذه الورقة غير موجود على هذا الجهاز. تُقرأ ملفات PDF على الجهاز الذي رُفعت منه: افتح هذه الصفحة على ذلك الجهاز، أو ارفع الملف مرة أخرى في الخطوة ١.')}
+              {account
+                ? L('This paper\'s text has not reached this device yet. PDFs you upload are kept in your account: open the app once on the device where you uploaded this one, and it comes here within a minute. You can also upload the PDF again in step 1.',
+                  'نص هذه الورقة لم يصل إلى هذا الجهاز بعد. تُحفظ ملفات PDF التي ترفعها في حسابك: افتح التطبيق مرة على الجهاز الذي رفعتها منه، وستصل هنا خلال دقيقة. ويمكنك أيضًا رفع الملف مرة أخرى في الخطوة ١.')
+                : L('This paper\'s text is not on this device. Sign in to keep your PDFs in your account and read them on your other devices, or upload the PDF again in step 1.',
+                  'نص هذه الورقة غير موجود على هذا الجهاز. سجّل الدخول لتحفظ ملفات PDF في حسابك وتقرأها على أجهزتك الأخرى، أو ارفع الملف مرة أخرى في الخطوة ١.')}
             </p>
           )}
           {source.kind === 'abstract' && <p className="muted mt-1 text-[12px]">{L('Only the abstract is here. Upload the PDF in step 1 to read the whole paper this way.', 'الملخص فقط متاح هنا. ارفع ملف PDF في الخطوة ١ لتقرأ الورقة كاملة بهذه الطريقة.')}</p>}
