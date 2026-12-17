@@ -65,7 +65,6 @@ architecture was kept ready for a backend (see §6).
   pill bottom navigation, Arabic labels beside English, RTL toggle.
 - **Notable libraries:** Citation.js (CSL journal styles, lazy-loaded),
   SheetJS/xlsx (Excel import/export), pdfjs-dist (PDF text extraction),
-  fflate (own .docx writer), edge-tts-universal (free neural voices),
   kokoro-js (on-device English TTS, lazy-loaded ~90 MB model).
 - **Own-written engines (no library):** statistics engine, meta-analysis
   engine, SPSS .sav parser, citation formatter, originality checker,

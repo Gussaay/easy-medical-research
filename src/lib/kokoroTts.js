@@ -1,7 +1,7 @@
 // Kokoro-82M on-device English TTS (Apache-2.0): 54 voices, truly
 // unlimited and offline after the one-time model download (~90 MB,
-// cached by the browser). English only — Arabic stays with Edge
-// (Egyptian dialect) or Gemini. Each host turn is voiced separately
+// cached by the browser). English only — Arabic episodes use Gemini
+// multi-speaker TTS or VoxCPM. Each host turn is voiced separately
 // and the PCM joined into one WAV.
 export const KOKORO_VOICES = [
   { name: 'af_heart', label: 'Heart — American ♀ (best rated)' },

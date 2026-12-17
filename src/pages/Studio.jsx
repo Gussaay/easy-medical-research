@@ -315,18 +315,23 @@ function Originality() {
       {report && (
         <section className="card space-y-3">
           <div className="flex items-center gap-4">
-            {/* A band only against a source pasted here; saved abstracts alone are too few to judge (Dr Qusay, 16 Dec). */}
-            <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full text-white"
+            {/* A band only against a source pasted here; saved abstracts alone are too few to judge (Dr Qusay, 16 Dec).
+                The band is the headline and the figure is on demand (owner, 18 Dec 2026). */}
+            <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full px-2 text-center text-white"
               style={{ background: source.trim() ? report.bandColor : '#64748B' }}>
-              <div className="text-center">
-                <p className="text-[26px] font-extrabold leading-none">{report.index}%</p>
-                <p className="text-[11px] font-bold">{source.trim() ? report.band : 'Not judged'}</p>
+              <div>
+                <p className="text-[18px] font-extrabold leading-tight">{source.trim() ? report.band : 'Not judged'}</p>
+                <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide opacity-90">Similarity</p>
               </div>
             </div>
             <div>
               <h3 className="text-lg font-extrabold">Similarity screen report</h3>
               <p className="muted text-sm">{report.matchedWords} of {report.totalWords} words match your sources.
-                Every point of this percentage is expandable below.</p>
+                Every matching source is listed below, with the passages it matches.</p>
+              <details className="mt-1">
+                <summary className="cursor-pointer text-[13px] font-semibold text-brand-800">Show the exact figure</summary>
+                <p className="mt-1 text-sm font-semibold text-ink">{report.index}% of the words in this draft match your sources.</p>
+              </details>
               {!source.trim() && <p className="st-ans mt-2 text-sm">Compared only with the abstracts saved in your library, which is too little to judge originality. Paste the source you drew from, or run the check inside your project, where your references are read.</p>}
             </div>
           </div>

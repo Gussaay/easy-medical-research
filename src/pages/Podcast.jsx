@@ -6,7 +6,6 @@ import { Download, FileDown, Loader2, Mic, PenLine, Podcast as PodcastIcon, Save
 import { Page, CopyButton, ErrorNote, NeedKeyNote, authorLine } from '../components/ui.jsx';
 import { hasKey, podcastScript, podcastScriptFromText } from '../lib/ai.js';
 import { VOICES, generatePodcastAudio } from '../lib/podcast.js';
-import { EDGE_VOICES, generateEdgePodcast } from '../lib/edgeTts.js';
 import { KOKORO_VOICES, generateKokoroPodcast } from '../lib/kokoroTts.js';
 import { generateVoxcpmPodcast } from '../lib/voxcpmTts.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -25,9 +24,9 @@ export default function Podcast() {
   const paper = usePaper();
   const [language, setLanguage] = useState('English');
   const [minutes, setMinutes] = useState(5);
-  const [hostA, setHostA] = useState({ name: 'Sara', voice: 'Kore', edgeVoice: 'ar-EG-SalmaNeural', kokoroVoice: 'af_heart' });
-  const [hostB, setHostB] = useState({ name: 'Omar', voice: 'Charon', edgeVoice: 'ar-EG-ShakirNeural', kokoroVoice: 'am_michael' });
-  const [engine, setEngine] = useState('gemini'); // gemini | edge
+  const [hostA, setHostA] = useState({ name: 'Sara', voice: 'Kore', kokoroVoice: 'af_heart' });
+  const [hostB, setHostB] = useState({ name: 'Omar', voice: 'Charon', kokoroVoice: 'am_michael' });
+  const [engine, setEngine] = useState('gemini'); // gemini | kokoro | voxcpm
   const [quality, setQuality] = useState('gemini-2.5-flash-preview-tts');
   const [style, setStyle] = useState('warm and curious, calm pace, clear pronunciation');
   const [saveNote, setSaveNote] = useState('');
@@ -70,8 +69,6 @@ export default function Podcast() {
       if (engine === 'voxcpm' && !cloneConsent) throw new Error('Confirm the consent box first: your clip and text go to the Hugging Face demo.');
       const result = engine === 'voxcpm'
         ? await generateVoxcpmPodcast(script, { refFile, promptText: refText.trim() }, onProgress)
-        : engine === 'edge'
-        ? await generateEdgePodcast(script, [hostA, hostB], onProgress)
         : engine === 'kokoro'
           ? await generateKokoroPodcast(script, [hostA, hostB], onProgress)
           : await generatePodcastAudio(script, [hostA, hostB], onProgress, { model: quality, style });
@@ -98,11 +95,7 @@ export default function Podcast() {
         onChange={(e) => setHost({ ...host, name: e.target.value.replace(/[^A-Za-z ]/g, '') || host.name })}
         aria-label={`${label} name`}
       />
-      {engine === 'edge' ? (
-        <select className="input" value={host.edgeVoice} onChange={(e) => setHost({ ...host, edgeVoice: e.target.value })}>
-          {EDGE_VOICES.map((v) => <option key={v.name} value={v.name}>{v.label}</option>)}
-        </select>
-      ) : engine === 'kokoro' ? (
+      {engine === 'kokoro' ? (
         <select className="input" value={host.kokoroVoice} onChange={(e) => setHost({ ...host, kokoroVoice: e.target.value })}>
           {KOKORO_VOICES.map((v) => <option key={v.name} value={v.name}>{v.label}</option>)}
         </select>
@@ -205,12 +198,6 @@ export default function Podcast() {
               Gemini — 30 voices, acted dialogue
             </button>
             <button
-              className={`chip ${engine === 'edge' ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
-              onClick={() => setEngine('edge')}
-            >
-              Edge — 322 free voices, Egyptian Arabic
-            </button>
-            <button
               className={`chip ${engine === 'kokoro' ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
               onClick={() => setEngine('kokoro')}
             >
@@ -226,14 +213,12 @@ export default function Podcast() {
           <p className="muted text-[13px] font-semibold leading-relaxed">
             {engine === 'gemini'
               ? 'Both hosts voiced together as a real conversation on your key. Steer them with the direction below.'
-              : engine === 'edge'
-                ? 'Microsoft neural voices, free and keyless — Salma and Shakir speak Egyptian Arabic. Unofficial endpoint: wonderful for personal use, can change without notice.'
-                : engine === 'voxcpm'
+              : engine === 'voxcpm'
                   ? 'Your own voice from a 3–10 second clip, via the free OpenBMB VoxCPM2 demo on Hugging Face. Arabic supported. It is a public demo: it can be slow or queued, and your clip + text are sent to Hugging Face. Clone only your own voice or one you have clear permission for.'
-                  : 'Open-weights model running on your phone: 54 English voices, no key, no limits, works offline after a one-time ~90 MB model download. English only — Arabic episodes belong to Edge or Gemini.'}
+                  : 'Open-weights model running on your phone: 54 English voices, no key, no limits, works offline after a one-time ~90 MB model download. English only — Arabic episodes belong to Gemini.'}
             {engine === 'kokoro' && language === 'Arabic' && (
               <span className="mt-1 block font-bold text-amber-700">
-                ⚠ This episode is set to Arabic — Kokoro cannot speak it. Switch language to English or pick Edge/Gemini.
+                ⚠ This episode is set to Arabic — Kokoro cannot speak it. Switch language to English, or pick Gemini (which speaks Arabic) or VoxCPM.
               </span>
             )}
           </p>

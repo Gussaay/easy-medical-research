@@ -1,11 +1,9 @@
 /* The study look (Dr Qusay, 16 Dec 2026): the layout of the "revision workbook" look of
    Easy Science of MCH, in a calm steel blue with coral (blue, not green: 16 Dec). Only the colour values change; every
    screen keeps its own classes (brand, slate, paper, card), so nothing else moves.
-   Headings use Fredoka (Latin) with Readex Pro behind it for Arabic. Imported after
+   Headings use IBM Plex Sans Arabic, the same family as the rest of the app (owner's
+   decision, 18 Dec 2026: one font across the app). Imported after
    tokens.css and app-theme.css, so these values win. */
-@import '@fontsource/fredoka/latin-500.css';
-@import '@fontsource/fredoka/latin-600.css';
-@import '@fontsource/fredoka/latin-700.css';
 
 :root, [data-theme="light"] {
   /* A calm steel blue (Dr Qusay, 16 Dec: blue, not green) */
@@ -205,8 +203,8 @@
   [data-theme="system"] .border-brand-700, [data-theme="system"] .border-brand-800 { border-color: #9CC3EA; }
 }
 
-/* Headings: Fredoka for Latin letters, Readex Pro for Arabic (Fredoka has none). */
-:root { --font-display: Fredoka, "Readex Pro", "Noto Sans Arabic", system-ui, sans-serif; }
+/* Headings: IBM Plex Sans Arabic, which covers Arabic and Latin in one family. */
+:root { --font-display: "IBM Plex Sans Arabic", "Noto Sans Arabic", system-ui, sans-serif; }
 h1, h2, h3, .font-display { font-family: var(--font-display); }
 
 /* The deep blue hero, as on the Lectures page of Easy Science of MCH. */
