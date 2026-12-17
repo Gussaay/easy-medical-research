@@ -33,8 +33,11 @@ const OUT = process.env.OUT || 'out/library';
 // v2: a budget block, the kill switch before each question, a ledger line per batch.
 const BUDGET = budgetFromEnv('floor');
 const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
-const KEY = process.env.GEMINI_API_KEY;
-if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
+// One key or a pool: GEMINI_API_KEYS as a comma-separated list is tried in order,
+// and a key that answers 429 hands the question to the next one.
+const KEYS = String(process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '').split(',').map((k) => k.trim()).filter(Boolean);
+if (!KEYS.length) throw new Error('GEMINI_API_KEY is not set.');
+const RESET = 'the free tier resets at midnight Pacific, 08:00Z (10:00 in Cairo)';
 const FLOORS = [0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.76, 0.78, 0.80, 0.82];
 const IN_SCOPE = new Set(['E', 'F']);
 
@@ -110,6 +113,46 @@ async function patient(fn) {
   }
 }
 
+// A question vector costs one embedding call, and the 368 questions are fixed, so
+// each is embedded once and kept: a repeat floor run then needs no embedding
+// quota at all. A key that refuses every request stops the phase in about a
+// minute with a ledger line saying so, instead of waiting 28 minutes a question.
+const VEC_FILE = `${OUT}/query-vectors.json`;
+const VECTORS = existsSync(VEC_FILE) ? JSON.parse(readFileSync(VEC_FILE, 'utf8')) : {};
+const vecKey = (q) => String(q).trim().toLowerCase().slice(0, 400);
+class EmbeddingUnavailable extends Error {}
+async function embedFor(question) {
+  const k = vecKey(question);
+  if (Array.isArray(VECTORS[k]) && VECTORS[k].length === 768) return VECTORS[k];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (const key of KEYS) {
+      try {
+        const v = await embedQuery(key, question);
+        VECTORS[k] = v;
+        writeFileSync(VEC_FILE, JSON.stringify(VECTORS));
+        return v;
+      } catch (e) {
+        if (!(e instanceof Busy)) throw e;
+      }
+    }
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 20000));
+  }
+  throw new EmbeddingUnavailable(`every key in the pool refused the request with 429 (${KEYS.length} key${KEYS.length === 1 ? '' : 's'}); ${RESET}`);
+}
+
+// The quota is checked before the measurement starts, not discovered 20 questions
+// in: one cached probe embedding decides whether this run can measure at all.
+try {
+  await embedFor('quota check');
+  console.log(`floor: the key pool answers (${KEYS.length} key${KEYS.length === 1 ? '' : 's'}), ${Object.keys(VECTORS).length} question vectors cached`);
+} catch (e) {
+  if (!(e instanceof EmbeddingUnavailable)) throw e;
+  console.log(`floor: cannot start, ${e.message}`);
+  console.log(`floor: ${RESET}; nothing was measured and nothing was written`);
+  recordBatch({ phase: 'floor', model: 'gemini-embedding', units: 0, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: `quota exhausted: ${RESET}`, library: LIBRARY });
+  process.exit(0);
+}
+
 const manifest = JSON.parse(readFileSync('agent/testset/honesty/manifest.json', 'utf8'));
 const rows = []; // { set, lang, id, question, passages: [{ paperId, similarity, text, section }] }
 let failed = 0;
@@ -123,8 +166,12 @@ for (const [code, s] of Object.entries(manifest.sets)) {
     }
     if (asked >= Number(BUDGET.maxQuestions)) { stoppedBy = `cap reached: maxQuestions ${BUDGET.maxQuestions}`; break; }
     asked += 1;
+    let v = null;
+    try { v = await embedFor(q.question); } catch (e) {
+      if (e instanceof EmbeddingUnavailable) { stoppedBy = `embedding quota exhausted: ${e.message}`; break; }
+      throw e;
+    }
     try {
-      const v = await patient(() => embedQuery(KEY, q.question));
       const found = await retrieve(q.question, { index, papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k, q.question) }, { rerank: false });
       const open = found.passages.filter((p) => !papers[p.paperId]?.register);
       // what this question cost: billed index reads, documents read, passages returned and shown

@@ -557,8 +557,10 @@ jobs:
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           PREFILTER: '1'
-          # the key the app's search uses for the question embedding
+          # the key the app's search uses for the question embedding, and a pool
+          # of extras when they are set: the floor tries each in turn on a 429
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.LIBRARY_GEMINI_FREE_KEYS }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/floor.mjs
       - uses: actions/upload-artifact@v4
