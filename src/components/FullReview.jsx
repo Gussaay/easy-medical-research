@@ -5,7 +5,7 @@ import ResultsCheck from './ResultsCheck.jsx';
 import { SyncNote } from './SyncStatus.jsx';
 import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
-import { ask, hasKey } from '../lib/ai.js';
+import { AI_NAMES, ask, hasKey } from '../lib/ai.js';
 import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
@@ -407,9 +407,22 @@ function SectionCard({ node, depth }) {
             )}
             {parts.some((u) => u.state === 'done') && (
               <p className="muted text-[12px] leading-4">
-                {parts.some((u) => u.reused)
-                  ? L('Same text, same suggestions: this part was read before, so its review is shown again. Read it again asks the AI afresh.', 'النص نفسه، الاقتراحات نفسها: قُرئ هذا الجزء من قبل فعُرضت مراجعته نفسها. «اقرأه مجددًا» يطلب قراءة جديدة.')
-                  : L('The same text always gets this same review. Read it again asks the AI afresh.', 'النص نفسه يحصل دائمًا على هذه المراجعة نفسها. «اقرأه مجددًا» يطلب قراءة جديدة.')}
+                {(() => {
+                  // Which AI read it, and whether this is a fresh reading or a fallback (developer review, 17 Dec 2026).
+                  const run = parts.find((u) => u.run)?.run;
+                  const round = Math.max(0, ...parts.map((u) => u.round || 0));
+                  const who = run ? `${AI_NAMES[run.provider] || run.provider}${run.model && run.model !== run.provider ? `, ${run.model}` : ''}` : '';
+                  const roundEn = round ? ` Reading ${round + 1}, asked for with Read it again.` : '';
+                  const roundAr = round ? ` القراءة رقم ${round + 1}، طُلبت بـ«اقرأه مجددًا».` : '';
+                  if (run?.fallback) {
+                    return L(`Read by ${who}, because ${AI_NAMES[run.pinned] || run.pinned} did not answer. This reading is not kept: the next one asks ${AI_NAMES[run.pinned] || run.pinned} again, so suggestions may differ.${roundEn}`,
+                      `قرأه ${who} لأن ${AI_NAMES[run.pinned] || run.pinned} لم يُجب. لا تُحفظ هذه القراءة، والقراءة التالية تسأل ${AI_NAMES[run.pinned] || run.pinned} مجددًا، فقد تختلف الاقتراحات.${roundAr}`);
+                  }
+                  const by = who ? L(` Read by ${who}.`, ` قرأه ${who}.`) : '';
+                  return parts.some((u) => u.reused)
+                    ? L(`Same text, same suggestions: this part was read before, so its review is shown again.${by}${roundEn} Read it again makes a new reading and keeps this one.`, `النص نفسه، الاقتراحات نفسها: قُرئ هذا الجزء من قبل فعُرضت مراجعته نفسها.${by}${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`)
+                    : L(`The same text always gets this same review.${by}${roundEn} Read it again makes a new reading and keeps this one.`, `النص نفسه يحصل دائمًا على هذه المراجعة نفسها.${by}${roundAr} «اقرأه مجددًا» يصنع قراءة جديدة ويحتفظ بهذه.`);
+                })()}
               </p>
             )}
             {top && steps.length > 0 && (

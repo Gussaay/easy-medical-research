@@ -73,6 +73,9 @@ const NO_AI = 'Sign in to use the app AI, or add your own Gemini or Groq key in 
 
 class KeyError extends Error {}
 
+// The model that gave the last answer, recorded with each kept result (developer review, 17 Dec 2026).
+let lastModel = '';
+
 async function askGemini(prompt, key) {
   let lastError = null;
   for (const model of MODELS) {
@@ -96,6 +99,7 @@ async function askGemini(prompt, key) {
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
       if (!text.trim()) { lastError = new Error('Gemini returned an empty answer. Try again.'); continue; }
+      lastModel = model;
       return text.trim();
     } catch (e) {
       if (e instanceof KeyError) throw e;
@@ -134,6 +138,7 @@ async function askGroq(prompt, key, preferred) {
       const data = await res.json();
       const text = (data?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
       if (!text.trim()) { lastError = new Error('Groq returned an empty answer. Try again.'); continue; }
+      lastModel = model;
       return text.trim();
     } catch (e) {
       if (e instanceof KeyError || /too long/.test(e.message)) throw e;
@@ -196,6 +201,7 @@ async function askServer(which, prompt) {
   try {
     const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', which === 'paid' ? { prompt, paid: true } : { prompt }, which === 'shared' ? 150000 : 540000);
     if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString() });
+    lastModel = String(res?.model || '');
     return String(res?.text || '').trim();
   } catch (e) {
     throw functionError(e, which);
@@ -256,6 +262,7 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
 }
 
 async function askNow(prompt, { provider, model } = {}) {
+  lastModel = '';
   const settings = settingsNow();
   const account = getStore('account', null);
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
@@ -270,7 +277,7 @@ async function askNow(prompt, { provider, model } = {}) {
     try {
       const text = await askOne(p, prompt, settings, model);
       if (!text) throw new Error('The AI returned an empty answer. Try again.');
-      setStore('aiUsage', { ...bumpUsage(getStore('aiUsage', {})), last: p });
+      setStore('aiUsage', { ...bumpUsage(getStore('aiUsage', {})), last: p, lastModel, lastPinned: order[0], fallback: i > 0 });
       return text;
     } catch (e) {
       lastError = e;
@@ -286,6 +293,17 @@ async function askNow(prompt, { provider, model } = {}) {
     throw new Error(`None of the AIs chosen in Settings could answer:\n${failed.map((f) => `- ${AI_NAMES[f.id] || f.id}: ${f.why}`).join('\n')}\nCheck your keys in Settings, or try again later.`);
   }
   throw lastError ? plainError(lastError) : new Error('Could not reach the AI service. Check your connection.');
+}
+
+/**
+ * The AI a reading is pinned to: the first in Settings, with its first model and the fixed
+ * settings. It is part of every kept answer's fingerprint, so a change of AI, model or settings
+ * gives a new reading instead of an old one under the new name (developer review, 17 Dec 2026).
+ */
+export function pinnedPlan(settings = settingsNow()) {
+  const provider = providerOrder(settings)[0] || 'none';
+  const model = provider === 'groq' ? (settings.groqModel || GROQ_MODELS[0]) : provider === 'gemini' ? MODELS[0] : provider;
+  return { provider, model, temperature: AI_TEMPERATURE, seed: AI_SEED };
 }
 
 /** Names of the AIs, for messages about which one answered. */

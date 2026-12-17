@@ -6,7 +6,7 @@
 // the next time the app opens. When the AI's limit is reached it waits and
 // tries again by itself, a little longer each time.
 import { useSyncExternalStore } from 'react';
-import { ask, hasKey } from './ai.js';
+import { ask, hasKey, pinnedPlan } from './ai.js';
 import { ensureDoc, getEntry, getReview, setReview } from './manudoc.js';
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
@@ -15,7 +15,7 @@ import { withDataFacts } from './projectdata.js';
 import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
-import { answerKey, keepAnswer, keptAnswer } from './steady.js';
+import { keepAnswer, keptAnswer, readingKey } from './steady.js';
 
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
@@ -111,8 +111,8 @@ export function tryNow(projectId) { wake(projectId); }
 
 /** Read one section again. */
 export function againUnit(projectId, key) {
-  // A deliberate fresh reading: the kept answer is not used, and the new one replaces it.
-  patchUnit(projectId, key, { state: 'waiting', rounds: 0, error: '', fresh: true });
+  // A deliberate fresh reading is a new round with its own fingerprint; earlier rounds stay kept.
+  patchUnit(projectId, key, (u) => ({ state: 'waiting', rounds: 0, error: '', round: (u.round || 0) + 1 }));
   setReview(projectId, (r) => ({ ...r, status: 'running' }));
   run(projectId);
 }
@@ -150,18 +150,25 @@ async function readUnit(projectId, unit) {
     try {
       // Same text, same review (steady.js): the answer kept for this exact question is
       // used again, unless the person pressed Read it again (unit.fresh).
-      const key = answerKey(prompt, `review${REVIEW_VERSION}`);
-      const kept = unit.fresh ? null : await keptAnswer(key);
+      // The kept answer is the source of truth (developer review, 17 Dec 2026): temperature 0 and a
+      // seed only narrow the spread, providers may change a model under the same name.
+      const plan = pinnedPlan();
+      const round = unit.round || 0;
+      const key = readingKey(prompt, { version: REVIEW_VERSION, round, plan });
+      const kept = await keptAnswer(key);
+      let meta = null;
+      try { meta = kept?.by ? JSON.parse(kept.by) : null; } catch { meta = { provider: kept?.by || '' }; }
       let out = kept?.text ? checkReply(kept.text, text, unit.key, known) : null;
-      let by = kept?.by || '';
       if (!out) {
         const reply = await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt);
         out = checkReply(reply, text, unit.key, known);
         if (!out) throw new Error('The AI answer could not be read.');
-        by = getStore('aiUsage', {})?.last || '';
-        keepAnswer(key, reply, by);
+        const usage = getStore('aiUsage', {}) || {};
+        meta = { provider: usage.last || '', model: usage.lastModel || '', pinned: plan.provider, pinnedModel: plan.model, fallback: Boolean(usage.fallback), temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round, at: Date.now() };
+        // A fallback answer is shown but not kept, so the next reading asks the pinned AI again.
+        if (!meta.fallback) keepAnswer(key, reply, JSON.stringify(meta));
       }
-      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: Date.now(), fresh: false, by, reused: Boolean(kept?.text) });
+      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: Date.now(), fresh: false, by: meta?.provider || '', run: meta, reused: Boolean(kept?.text) });
       return 'next';
     } catch (e) {
       const reason = e?.message || String(e);

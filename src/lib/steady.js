@@ -28,6 +28,13 @@ export function fingerprint(text = '') {
 /** The key an answer is kept under: the question, and the kind of work it is for. */
 export const answerKey = (prompt, kind = 'ai') => `${kind}:${fingerprint(prompt)}`;
 
+/**
+ * The fingerprint of one reading: the question, the review version, the pinned AI and model,
+ * its settings, and the round (Read it again is round 1, 2…; earlier rounds stay kept).
+ */
+export const readingKey = (prompt, { version = 0, round = 0, plan = {} } = {}) =>
+  `review${version}.r${round}:${fingerprint(`${prompt}\n§${plan.provider || ''}|${plan.model || ''}|t${plan.temperature ?? ''}|s${plan.seed ?? ''}`)}`;
+
 const DB = 'era-steady';
 const STORE = 'answers';
 const KEEP = 600;
