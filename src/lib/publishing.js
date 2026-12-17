@@ -64,6 +64,16 @@ const quote = (w) => w.replace(/[^\p{L}\p{N}-]/gu, '');
  * the words their title, subjects and keywords cover, and those that cover none
  * are dropped when enough others do.
  */
+const HEALTH_FIELD = /medic|pediatr|paediatr|child health|nutrition|food|diet|nurs|health|hygiene|public aspects|gyn|obstet|infect|disease|pharm|epidemiol|dent|surgery|physiolog|patholog|growth|neonat|matern/i;
+const OTHER_FIELD = /educat|psycholog|school|teach|theolog|islam|religio|linguist|literature|law|econom|politic|philosoph|histor/i;
+
+/** A journal whose subjects are all outside health, in a field like education or religion. */
+export function offField(journal) {
+  const subjects = journal?.subjectsAll?.length ? journal.subjectsAll : journal?.subjects || [];
+  const text = [journal?.title || '', ...subjects].join(' | ');
+  return subjects.some((s) => OTHER_FIELD.test(s)) && !HEALTH_FIELD.test(text);
+}
+
 export async function searchJournals(keywords) {
   const words = keywords.trim().split(/\s+/).map(quote).filter(Boolean).slice(0, 6);
   const seen = new Set();
@@ -81,6 +91,9 @@ export async function searchJournals(keywords) {
     const any = `(${words.join(' OR ')})`;
     add(await doaj(`bibjson.title:${any} OR bibjson.keywords:${any}`));
   }
+  // A health search gets health journals: one that only publishes education, psychology,
+  // religion or the like is left out (live 1.0.85: "Child Education Journal" for an infant feeding paper).
+  if (!words.some((w) => OTHER_FIELD.test(w))) journals = journals.filter((j) => !offField(j));
   for (const j of journals) j.match = wordsMatch(words, j);
   const covering = journals.filter((j) => j.match > 0);
   if (covering.length >= 5) journals = covering;

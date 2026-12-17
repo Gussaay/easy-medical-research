@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cautionFlags, qualityScore, sortJournals } from './publishing.js';
+import { cautionFlags, offField, qualityScore, sortJournals } from './publishing.js';
 
 const journal = (over) => ({
   title: 'J', publisher: 'P', issns: ['1234-5678'], hasApc: true, apcUsd: 500,
@@ -54,4 +54,13 @@ test('search words become fields', async () => {
   const q = fieldQuery(['infants', 'feeding', 'growth', 'risk', 'orphanage']);
   assert.match(q, /^\(pediatric OR .*infant.*\) AND \(nutrition OR .*feeding.*\)$/);
   assert.equal(fieldQuery(['orphanage']), null);
+});
+
+test('an education or religion journal is off the field of a health search; health journals stay', () => {
+  assert.equal(offField({ title: 'Child Education Journal', subjectsAll: ['Education', 'City population. Including children in cities, immigration'] }), true);
+  assert.equal(offField({ title: 'Absorbent Mind', subjectsAll: ['Education', 'Psychology'] }), true);
+  assert.equal(offField({ title: 'Journal of Human Growth and Development', subjectsAll: ['Social Sciences'] }), false);
+  assert.equal(offField({ title: 'Journal of Pediatric Psychology', subjectsAll: ['Psychology', 'Pediatrics'] }), false);
+  assert.equal(offField({ title: 'Artuklu Health', subjectsAll: ['Nursing'] }), false);
+  assert.equal(offField({ title: 'BMC Medical Education', subjectsAll: ['Education', 'Medicine'] }), false);
 });

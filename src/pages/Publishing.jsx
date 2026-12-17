@@ -55,9 +55,14 @@ export default function Publishing() {
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, manuscript, setManuscript, 'text');
 
+  // With an abstract, each journal shows its match to the abstract, so "Best match" orders by that same number.
   const sorted = useMemo(
-    () => (journals ? sortJournals(journals, sort) : []),
-    [journals, sort],
+    () => {
+      if (!journals) return [];
+      const list = abstract.trim() ? journals.map((j) => ({ ...j, match: matchScore(abstract, j) })) : journals;
+      return sortJournals(list, sort);
+    },
+    [journals, sort, abstract],
   );
 
   // JANE's trick: authors in your library who publish in this field
