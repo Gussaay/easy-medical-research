@@ -31,6 +31,8 @@ export default function Evidence() {
   // What the originality check already read for a reference (its abstract or full text),
   // so a library paper with no abstract of its own is still a source here.
   const [read, setRead] = useState({});
+  // Until the kept texts are read, the coverage line says so instead of showing 0.
+  const [readLoaded, setReadLoaded] = useState(false);
   const [finding, setFinding] = useState(null);
   useEffect(() => {
     let live = true;
@@ -41,7 +43,7 @@ export default function Evidence() {
         const kept = await keptAnswer(refKey({ doi: p.doi, raw: p.raw, title: p.title }));
         try { const hit = kept?.text ? JSON.parse(kept.text) : null; if (hit?.text) out[p.id] = hit.text; } catch { /* not a reference text */ }
       }
-      if (live) setRead(out);
+      if (live) { setRead(out); setReadLoaded(true); }
     })();
     return () => { live = false; };
   }, [library]);
@@ -128,13 +130,15 @@ export default function Evidence() {
           onChange={(e) => setExtraSource(e.target.value)}
           placeholder="Optional: paste a source's full text (from PDF chat or Europe PMC) for deeper matching…" />
         <p className="muted text-[13px] leading-relaxed">
-          Coverage: {coverage.readable.length} of {coverage.works} {coverage.works === 1 ? 'paper' : 'papers'} in your library can be read here — abstracts, and what the originality check read
+          {readLoaded
+            ? <>Coverage: {coverage.readable.length} of {coverage.works} {coverage.works === 1 ? 'paper' : 'papers'} in your library can be read here — abstracts, and what the originality check read</>
+            : <>Counting which of your {coverage.works} {coverage.works === 1 ? 'paper' : 'papers'} can be read here…</>}
           {extraSource.trim().length >= 80 ? ' + pasted full text' : ''}.
           Paywalled papers without uploaded text cannot be checked and will say so.
           An exact quote proves provenance, not support — support is your judgement.
           {' '}<Link to="/limits" className="font-bold text-brand-700">What this cannot see</Link>
         </p>
-        {without.length > 0 && (
+        {readLoaded && without.length > 0 && (
           <div className="rounded-2xl bg-slate-50 p-3 text-sm leading-relaxed">
             <p>{without.length} {without.length === 1 ? 'paper' : 'papers'} in your library have no abstract here yet, so their claims cannot be matched.</p>
             {finding && !finding.finished
