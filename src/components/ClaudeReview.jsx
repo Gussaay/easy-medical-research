@@ -1,3 +1,4 @@
+import { ErrorReport } from './ui.jsx';
 import { useEffect, useState } from 'react';
 import { Loader2, Sparkles, Wand2, X } from 'lucide-react';
 import { Sheet } from './ui.jsx';
@@ -138,6 +139,7 @@ export default function ClaudeReview({ project, L, arabic, onShow }) {
           </button>
         </div>
       )}
+      <ErrorReport error={error} />
       {error && <p className="mt-2 text-[13px] font-semibold text-red-700">{error}</p>}
       <Sheet open={open} onClose={() => setOpen(false)} title={L('Claude\'s review', 'مراجعة Claude')}>
         <ReviewerReport report={c?.report || ''} at={c?.doneAt} title={ms.analysis.facts?.title || project.name} busy={busy} step="" error="" onAgain={start} L={L}

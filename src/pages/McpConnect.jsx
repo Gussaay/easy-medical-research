@@ -1,3 +1,4 @@
+import { ErrorReport } from '../components/ui.jsx';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Check, Loader2, PlugZap, ShieldCheck, X } from 'lucide-react';
@@ -56,6 +57,7 @@ export default function McpConnect() {
     <Page title={L('Connect an AI program', 'ربط برنامج ذكاء اصطناعي')} back="/settings">
       <section className="card space-y-3" dir={arabic ? 'rtl' : 'ltr'}>
         {!info && !error && <p className="flex items-center gap-2 text-sm"><Loader2 size={17} className="animate-spin" aria-hidden="true" /> {L('Loading the request…', 'جارٍ تحميل الطلب…')}</p>}
+        <ErrorReport error={error} />
         {error && <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{error}</p>}
         {info && !info.ok && <p className="text-sm leading-relaxed">{why(info.reason)}</p>}
         {info?.ok && (

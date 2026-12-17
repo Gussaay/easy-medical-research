@@ -1,3 +1,4 @@
+import { ErrorReport } from '../components/ui.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpenCheck, Copy, PlugZap, Trash2, Check, CloudUpload, Download, FolderPlus, KeyRound, Languages, LogOut, RefreshCw, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -146,6 +147,7 @@ function AiPrograms({ L }) {
         <code className="min-w-0 flex-1 truncate rounded-xl border border-line px-3 py-2 text-[13px]" dir="ltr">{address || '…'}</code>
         <button type="button" className="btn-soft shrink-0" onClick={copy} disabled={!address}><Copy size={16} aria-hidden="true" /> {copied ? L('Copied', 'نُسخ') : L('Copy', 'نسخ')}</button>
       </div>
+      <ErrorReport error={error} />
       {error && <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{error}</p>}
       {rows && rows.length === 0 && !error && <p className="muted text-[13px]">{L('No AI program is connected.', 'لا يوجد برنامج مرتبط.')}</p>}
       {rows && rows.length > 0 && (
@@ -247,6 +249,7 @@ function AccountCard({ L }) {
           : cloud.lastSync ? L(`Saved to your account ${ago(cloud.lastSync, L)}`, `محفوظ في حسابك ${ago(cloud.lastSync, L)}`)
             : L('Not saved to your account yet', 'لم يُحفظ في حسابك بعد')}
       </p>
+      <ErrorReport error={error} />
       {(cloud.error || error) && <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">{error || cloud.error}</p>}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn-soft justify-center" disabled={Boolean(busy)} onClick={() => run('sync', async () => (await import('../lib/cloud.js')).syncNow())}>

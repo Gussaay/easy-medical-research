@@ -1,3 +1,4 @@
+import { ErrorReport } from './ui.jsx';
 import { useMemo, useState } from 'react';
 import { CheckCircle2, FlaskConical, History, ListChecks, Plus, Trash2 } from 'lucide-react';
 import { nice, outcomePlan, pText, runAll } from '../lib/analysisplus.js';
@@ -248,6 +249,7 @@ export function ResultsAnalyses({ text, data, L, onApply, onOpen }) {
           ))}
         </ol>
       </details>
+      <ErrorReport error={error} />
       {error && <p className="text-[13px] font-semibold text-red-700">{error}</p>}
     </div>
   );

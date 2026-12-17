@@ -1,3 +1,4 @@
+import { ErrorReport } from '../components/ui.jsx';
 import { useDraft } from '../lib/toolwork.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -287,6 +288,7 @@ function RenumberFix({ paper, draft, references, audit, L, onPasted, onPaper }) 
       <button type="button" className="btn-primary w-full" disabled={!inPaper && (!draft.trim() || !references.trim())} onClick={run}>
         {inPaper ? L('Renumber in my paper', 'أعد الترقيم في ورقتي') : L('Renumber the text and the list', 'أعد ترقيم النص والقائمة')}
       </button>
+      <ErrorReport error={error} />
       {error && <p className="text-sm font-semibold text-amber-800">{error}</p>}
       {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
       {copy && (

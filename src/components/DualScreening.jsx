@@ -1,3 +1,4 @@
+import { ErrorReport } from './ui.jsx';
 import { useMemo, useState } from 'react';
 import { Download, FileUp, Users } from 'lucide-react';
 import { useStore } from '../lib/store.js';
@@ -59,6 +60,7 @@ export function DualScreening({ labelled, topic }) {
         </label>
       </div>
       {note && <p className="rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">{note}</p>}
+      <ErrorReport error={error} />
       {error && <p className="rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
       {cmp && (
         <div className="space-y-3">

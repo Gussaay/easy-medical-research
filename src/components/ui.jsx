@@ -14,6 +14,7 @@ import { plainText } from '../lib/plainText.js';
 import ShareCard from './ShareCard.jsx';
 import AbstractTools from './AbstractTools.jsx';
 import ProjectPick from './ProjectPick.jsx';
+import { showError } from '../lib/bugs.js';
 import SavedWork, { useSaveResult } from './SavedWork.jsx';
 
 export function Page({ title, subtitle, back, action, pick, children }) {
@@ -117,12 +118,20 @@ export function Spinner({ label = 'Working…' }) {
 }
 
 export function ErrorNote({ error }) {
+  // Every error shown on a page also opens the plain-words pop-up and is reported (bugs.js).
+  useEffect(() => { if (error) showError(error); }, [error]);
   if (!error) return null;
   return (
     <p role="alert" className="er-banner er-banner-danger">
       <AlertTriangle aria-hidden="true" /> <span className="whitespace-pre-line">{error}</span>
     </p>
   );
+}
+
+/** Pops up and reports an error a page shows in its own way (renders nothing itself). */
+export function ErrorReport({ error }) {
+  useEffect(() => { if (error) showError(error); }, [error]);
+  return null;
 }
 
 /** Light markdown: **bold** only, everything else plain. */

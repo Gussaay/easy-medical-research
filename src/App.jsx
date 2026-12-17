@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import DocButton from './components/DocButton.jsx';
 import NewVersionBar from './components/NewVersionBar.jsx';
+import ErrorPopup from './components/ErrorPopup.jsx';
 import AppUpdate from './components/AppUpdate.jsx';
 import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
@@ -247,6 +248,7 @@ export default function App() {
       </PageError>
       <DocButton />
       <NewVersionBar />
+      <ErrorPopup />
       <AiNotice />
       <AppUpdate />
       <BottomNav />

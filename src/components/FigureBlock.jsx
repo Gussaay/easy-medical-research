@@ -1,3 +1,4 @@
+import { ErrorReport } from './ui.jsx';
 import { useRef, useState } from 'react';
 import { BarChart3, Check, ImageUp, Loader2, Pencil, RotateCcw, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -182,6 +183,7 @@ export default function FigureBlock({ p, doc, project, view, L, onSave }) {
               )}
             </div>
           )}
+          <ErrorReport error={error} />
           {error && <p className="mt-1 text-[12px] text-red-700">{error}</p>}
         </figcaption>
       )}

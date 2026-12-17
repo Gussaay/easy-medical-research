@@ -106,3 +106,17 @@ test('limits config: everyone signed in reads it, only the super user sets it', 
   await assertFails(setDoc(doc(as('u2'), 'config/limits'), { mode: 'off', free: {} }));
   await assertSucceeds(getDoc(doc(as('u2'), 'config/limits')));
 });
+
+test('error reports: people send their own, only the super user reads or deletes them', async () => {
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'users/rep1'), { email: 'r@x.org', name: 'R', role: 'user', status: 'active' }); });
+  const r = { at: 1, tool: '/verify', version: '1.0.69', build: 69, message: 'Failed to fetch', kind: 'error', uid: 'rep1' };
+  await assertSucceeds(setDoc(doc(as('rep1'), 'bugReports/r1'), r));
+  await assertFails(setDoc(doc(as('rep1'), 'bugReports/r2'), { ...r, uid: 'u9' }));
+  await assertFails(setDoc(doc(as('rep1'), 'bugReports/r3'), { ...r, text: 'the thesis' }));
+  await assertFails(setDoc(doc(as('blocked'), 'bugReports/r4'), { ...r, uid: 'blocked' }));
+  await assertFails(getDoc(doc(as('rep1'), 'bugReports/r1')));
+  await assertFails(getDoc(doc(as('admin1'), 'bugReports/r1')));
+  await assertSucceeds(getDoc(doc(as('super1', 's@x.org'), 'bugReports/r1')));
+  await assertFails(updateDoc(doc(as('super1', 's@x.org'), 'bugReports/r1'), { kind: 'notice' }));
+  await assertSucceeds(deleteDoc(doc(as('super1', 's@x.org'), 'bugReports/r1')));
+});

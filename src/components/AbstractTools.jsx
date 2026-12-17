@@ -1,3 +1,4 @@
+import { ErrorReport } from './ui.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Languages, Loader2, Pause, Play, SkipBack, SkipForward, Square, Volume2 } from 'lucide-react';
 import { SPEEDS, speechLang, speechSentences } from '../lib/abstractAudio.js';
@@ -78,6 +79,7 @@ export default function AbstractTools({ paper, ar }) {
         </button>
       </div>
       {player === 'abstract' && <AbstractPlayer title={paper.title} text={paper.abstract} ar={ar} onClose={() => setPlayer('')} />}
+      <ErrorReport error={error} />
       {error && <p role="alert" className="mt-1 text-[13px] font-semibold text-red-700">{error}</p>}
       {translation && (
         <div className="mt-2 rounded-2xl bg-surface-wash p-3">

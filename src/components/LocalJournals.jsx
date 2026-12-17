@@ -1,3 +1,4 @@
+import { ErrorReport } from './ui.jsx';
 import { useState } from 'react';
 import { ExternalLink, MapPin, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../lib/store.js';
@@ -75,6 +76,7 @@ export function LocalJournals() {
             {FIELDS.map((f) => <option key={f.id} value={f.id}>{f.en}</option>)}
           </select>
           <input className="input" placeholder="https://" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+          <ErrorReport error={error} />
           {error && <p className="text-sm font-semibold text-red-700">{error}</p>}
           <div className="flex gap-2"><button className="btn-primary" onClick={add}>Add</button><button className="btn-soft" onClick={() => setAdding(false)}>Cancel</button></div>
         </div>

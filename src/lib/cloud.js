@@ -875,3 +875,34 @@ export async function aiKeys(action, data = {}) {
     throw new Error(String(e?.message || '') || cloudMessage(e));
   }
 }
+
+// ---------- Error reports (admin dashboard > Errors) ----------
+// bugReports/{id}: one per error, written by the person whose app hit it,
+// readable and deletable only by the super user (firestore.rules).
+// The report itself is built by bugs.js and holds no document text, keys or email.
+
+/** Send one report. Quietly does nothing when signed out or offline. */
+export async function sendBugReport(report) {
+  if (!report || !getStore('account', null)?.uid) return false;
+  try {
+    const { F, db, auth } = await fb();
+    if (!auth.currentUser) return false;
+    await F.addDoc(F.collection(db, 'bugReports'), { ...report, uid: auth.currentUser.uid });
+    return true;
+  } catch { return false; }
+}
+
+/** The newest reports, for the super user. */
+export async function listBugReports(max = 200) {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDocs(F.query(F.collection(db, 'bugReports'), F.orderBy('at', 'desc'), F.limit(max)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** Delete one report (super user). */
+export async function deleteBugReport(id) {
+  const { F, db } = await fb();
+  try { await F.deleteDoc(F.doc(db, 'bugReports', id)); } catch (e) { throw new Error(cloudMessage(e)); }
+}

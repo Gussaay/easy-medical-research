@@ -5,6 +5,7 @@
 import { Component } from 'react';
 import { useLocation } from 'react-router-dom';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
+import { showError } from '../lib/bugs.js';
 
 const OLD_BUILD = /dynamically imported module|Importing a module script failed|Loading chunk|Failed to fetch/i;
 
@@ -15,6 +16,8 @@ class Catch extends Component {
 
   componentDidCatch(error, info) {
     try { console.error('Page failed', error, info?.componentStack); } catch { /* nothing more to do */ }
+    // Reported to Admin > Errors; this page already says what happened, so no pop-up on top.
+    showError(error, { kind: 'crash', popup: false });
   }
 
   componentDidUpdate(prev) {

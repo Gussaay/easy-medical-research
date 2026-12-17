@@ -1,3 +1,4 @@
+import { ErrorReport } from '../components/ui.jsx';
 import { useDraft } from '../lib/toolwork.js';
 import { useSaveResult } from '../components/SavedWork.jsx';
 import { FromPaper } from '../components/FromPaper.jsx';
@@ -159,6 +160,7 @@ function AiHelp({ L, mode }) {
         {busy ? <Loader2 size={18} className="animate-spin" /> : <Languages size={18} />}
         {mode === 'translate' ? L('Write it in English', 'اكتبه بالإنجليزية') : L('Write the Arabic abstract', 'اكتب الملخص العربي')}
       </button>
+      <ErrorReport error={error} />
       {error && <p className="rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
       {out && (
         <div className="space-y-2">

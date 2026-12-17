@@ -1,3 +1,4 @@
+import { ErrorReport } from '../components/ui.jsx';
 import { useState } from 'react';
 import { CheckCircle2, Download, FileUp, MessageSquareText, Send, UserCheck } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
@@ -149,6 +150,7 @@ function ReviewPack({ L }) {
           <FileUp size={18} /> {L('Open a review pack', 'افتح حزمة مراجعة')}
           <input type="file" accept=".json,application/json" className="hidden" onChange={open} />
         </label>
+        <ErrorReport error={error} />
         {error && <p className="rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error === 'That file is not a review pack.' ? L(error, 'هذا الملف ليس حزمة مراجعة.') : error}</p>}
       </section>
       {pack && (
@@ -223,6 +225,7 @@ function ReadFeedback({ L }) {
           <FileUp size={18} /> {L('Open a feedback file', 'افتح ملف ملاحظات')}
           <input type="file" accept=".json,application/json" className="hidden" onChange={open} />
         </label>
+        <ErrorReport error={error} />
         {error && <p className="rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error === 'That file is not a feedback file.' ? L(error, 'هذا الملف ليس ملف ملاحظات.') : error}</p>}
       </section>
       {list.map((fb) => {

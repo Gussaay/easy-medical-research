@@ -143,6 +143,20 @@ service cloud.firestore {
         && request.resource.data.projects.size() <= 40;
     }
 
+    // Error reports (Admin > Errors): anyone signed in sends their own, with only
+    // time, tool, version, a cleaned message, kind and their account id; only the
+    // super user reads and deletes them. Nobody edits one.
+    match /bugReports/{id} {
+      allow read, delete: if isSuper();
+      allow create: if signedIn() && active()
+        && request.resource.data.keys().hasOnly(['at', 'tool', 'version', 'build', 'message', 'kind', 'uid'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.message is string && request.resource.data.message.size() <= 300
+        && request.resource.data.tool is string && request.resource.data.tool.size() <= 80
+        && request.resource.data.kind in ['error', 'crash', 'notice']
+        && request.resource.data.at is number;
+    }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;
