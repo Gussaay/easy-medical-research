@@ -1,12 +1,9 @@
 {
-  "note": "Run 48 (main approved the reorder 18 Dec 2026): create the topic+embedding index on the backfilled corpus and measure the prefiltered search floor. Read-only on documents: an index is built from stored values and the floor only explains queries. Every passage now carries servable and topics, so this measures the shape the app actually queries. Free key, no spend.",
-  "run": 48,
-  "steps": ["index", "floor"],
+  "note": "Run 49: probe one question, timed, to find what stalls the prefiltered floor. Three calls: embed three questions in a row, a filtered vector search without explain, the same with explain, and the unfiltered explain as the control that worked in run 44. Writes nothing, free key.",
+  "run": 49,
+  "steps": ["probe"],
   "limit": 0,
   "freeOnly": true,
   "fromRun": { "id": 50169845729, "artifact": "library-47" },
-  "budget": {
-    "index": { "maxMinutes": 60 },
-    "floor": { "maxQuestions": 368 }
-  }
+  "budget": { "probe": { "maxQuestions": 1 } }
 }
