@@ -329,6 +329,13 @@ export default function Project() {
             </section>
           )}
 
+          {/* The data step, on every stage page of a paper project, until the data is linked or
+              said not to belong here: it used to exist only on the upload screen, which the flow
+              left the moment the PDF was accepted (developer review, 17 Dec 2026). */}
+          {onStage && hasPaper && !project.dataId && (
+            <ProjectData project={project} L={L} onOpen={open} slim />
+          )}
+
           {onStage && enhancing && (
             <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)}
               page={params.get('page') === 'finish' ? 'finish' : 'enhance'}
