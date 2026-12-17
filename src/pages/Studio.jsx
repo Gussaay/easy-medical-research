@@ -494,7 +494,7 @@ export default function Studio() {
   const [params] = useSearchParams();
   const asked = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : '';
   return (
-    <Page title="Writing studio" subtitle="Tools that edit your writing in your own voice, appraise a paper, and check originality before you submit.">
+    <Page pick="paper" title="Writing studio" subtitle="Tools that edit your writing in your own voice, appraise a paper, and check originality before you submit.">
       <FeatureList>
         {TABS.map(({ id, icon }) => (
           <Feature key={id} icon={icon} title={TOOL_TITLE[id]} info={TOOL_INFO[id]} defaultOpen={asked === id}>

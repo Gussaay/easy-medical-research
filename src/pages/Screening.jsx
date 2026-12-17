@@ -1,3 +1,5 @@
+import { usePaper, searchTerms } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 import { useMemo, useState } from 'react';
 import { Check, Loader2, Search, X } from 'lucide-react';
 import { Page, CopyButton, ErrorNote, authorLine } from '../components/ui.jsx';
@@ -16,6 +18,7 @@ export default function Screening() {
   const [pool, setPool] = useState([]);
   const [labelled, setLabelled] = useState([]);
   const [query, setQuery] = useState('');
+  const paper = usePaper();
   const [paste, setPaste] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -93,13 +96,14 @@ export default function Screening() {
   const log = labelled.map((x) => `${x.label.toUpperCase()}${x.reason ? ` (${x.reason})` : ''}\t${x.paper.title}`).join('\n');
 
   return (
-    <Page title="Screening" subtitle="Active-learning title & abstract screening">
+    <Page pick="paper" title="Screening" subtitle="Active-learning title & abstract screening">
       <section className="card space-y-3">
         <p className="muted text-sm leading-relaxed">
           For systematic reviews and theses: load a search, then decide include or exclude.
           After every decision the queue re-ranks itself toward what you keep — relevant papers
           first, and a defensible point to stop.
         </p>
+        <FromPaper paper={paper} value={query} set={setQuery} pick={searchTerms} what="keywords" whatAr="الكلمات المفتاحية" />
         <div className="flex gap-2">
           <input
             className="input flex-1"

@@ -1,3 +1,5 @@
+import { usePaper, searchTerms } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -56,6 +58,7 @@ export default function Pipeline() {
   // ---------- 1. gather ----------
   const [topic, setTopic] = useState(() => params.get('topic') || '');
   const [query, setQuery] = useState('');
+  const paper = usePaper();
   const [sources, setSources] = useState(['pubmed', 'europepmc', 'openalex', 's2']);
   const [withArabic, setWithArabic] = useState(arabic);
   const [arabicQuery, setArabicQuery] = useState('');
@@ -180,7 +183,7 @@ export default function Pipeline() {
   };
 
   return (
-    <Page title={L('Literature pipeline', 'مسار الأدبيات')}
+    <Page pick="paper" title={L('Literature pipeline', 'مسار الأدبيات')}
       subtitle={L('Gather, screen, PRISMA, open PDFs and the review chapter, from real papers only', 'الجمع والفرز ومخطط PRISMA والملفات المفتوحة وفصل الدراسات السابقة، من أوراق حقيقية فقط')}>
       {!hasKey() && <NeedKeyNote />}
       <Journey id="review" title="Review journey: step by step" titleAr="رحلة المراجعة خطوة بخطوة" steps={REVIEW_STEPS} templates={REVIEW_TEMPLATES} />
@@ -207,6 +210,7 @@ export default function Pipeline() {
           note={p ? L(`${p.identified} found, ${p.duplicates} duplicates removed, ${p.records.length} left`, `وُجد ${p.identified}، وحُذف ${p.duplicates} مكررًا، وبقي ${p.records.length}`) : L('PubMed, Europe PMC, OpenAlex, Semantic Scholar, and Arabic-language studies', 'PubMed وEurope PMC وOpenAlex وSemantic Scholar والدراسات المنشورة بالعربية')}>
           {!p ? (
             <div className="space-y-3">
+              <FromPaper paper={paper} value={topic} set={setTopic} pick="title" what="title" whatAr="العنوان" />
               <label className="block text-[13px] font-semibold">{L('Your topic or review question', 'موضوعك أو سؤال المراجعة')}
                 <textarea className="input mt-1 w-full" rows={2} dir="auto" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={L('Zinc for acute diarrhoea in children under five', 'الزنك لعلاج الإسهال الحاد عند الأطفال دون الخامسة')} />
               </label>

@@ -1,3 +1,5 @@
+import { FromPaper } from '../components/FromPaper.jsx';
+import { usePaper } from '../lib/paper.js';
 import { useMemo, useState } from 'react';
 import { Languages, Loader2, SpellCheck2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -21,7 +23,7 @@ export default function ArabicWriting() {
     ['abstract', L('Arabic abstract', 'الملخص العربي')],
   ];
   return (
-    <Page title={L('Arabic writing assistant', 'مساعد الكتابة بالعربية')} subtitle={L('Think in Arabic, write in academic English', 'فكّر بالعربية واكتب بإنجليزية أكاديمية')}>
+    <Page pick="paper" title={L('Arabic writing assistant', 'مساعد الكتابة بالعربية')} subtitle={L('Think in Arabic, write in academic English', 'فكّر بالعربية واكتب بإنجليزية أكاديمية')}>
       <div className="flex flex-wrap gap-2" role="tablist">
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id}
@@ -73,6 +75,7 @@ function Phrases({ L }) {
 
 function SlipCheck({ L }) {
   const [text, setText] = useState('');
+  const paper = usePaper();
   const slips = useMemo(() => findSlips(text), [text]);
   return (
     <section className="card space-y-3">
@@ -80,6 +83,7 @@ function SlipCheck({ L }) {
         {L('Paste your English draft. This finds slips common in English written by Arabic speakers, such as “discuss about” or “evidences”. Works offline.',
           'الصق مسودتك الإنجليزية. تكشف الأداة أخطاء شائعة لدى المتحدثين بالعربية مثل “discuss about” أو “evidences”. تعمل دون إنترنت.')}
       </p>
+      <FromPaper paper={paper} value={text} set={setText} pick="body" what="text" whatAr="النص" />
       <textarea className="input min-h-[160px]" dir="ltr" lang="en" value={text} onChange={(e) => setText(e.target.value)} />
       {text.trim() && (
         <p className="flex items-center gap-2 text-sm font-semibold">
@@ -105,6 +109,7 @@ function AiHelp({ L, mode }) {
   const [out, setOut] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const paper = usePaper();
   const keyed = hasKey();
   const wrongLanguage = text.trim().length > 20 && (mode === 'translate' ? arabicShare(text) < 0.3 : arabicShare(text) > 0.5);
 
@@ -138,6 +143,7 @@ function AiHelp({ L, mode }) {
           {PHRASE_SECTIONS.map((s) => <option key={s.id} value={s.id}>{L(s.en, s.ar)}</option>)}
         </select>
       )}
+      {mode === 'abstract' && <FromPaper paper={paper} value={text} set={setText} pick="abstract" what="abstract" whatAr="الملخص" />}
       <textarea className="input min-h-[160px]" dir={mode === 'translate' ? 'rtl' : 'ltr'} lang={mode === 'translate' ? 'ar' : 'en'}
         value={text} onChange={(e) => setText(e.target.value)} />
       {wrongLanguage && (

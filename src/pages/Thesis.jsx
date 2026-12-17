@@ -77,7 +77,7 @@ export default function Thesis() {
   );
 
   return (
-    <Page title="Thesis formatter" subtitle="Title page to references, out as Word">
+    <Page pick="paper" title="Thesis formatter" subtitle="Title page to references, out as Word">
       <Journey id="thesis" title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
         templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />
       <section className="card grid grid-cols-2 gap-3">

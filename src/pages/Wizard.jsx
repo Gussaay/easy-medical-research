@@ -1,3 +1,5 @@
+import { usePaper, searchTerms } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
@@ -19,6 +21,7 @@ export default function Wizard() {
   const [step, setStep] = useState(0);
   const [goal, setGoal] = useState(null);
   const [topic, setTopic] = useState('');
+  const paper = usePaper();
   const navigate = useNavigate();
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
@@ -31,7 +34,7 @@ export default function Wizard() {
   };
 
   return (
-    <Page title={L('Start my research', 'ابدأ بحثي')} subtitle={L('Step by step', 'خطوة بخطوة')}>
+    <Page pick="paper" title={L('Start my research', 'ابدأ بحثي')} subtitle={L('Step by step', 'خطوة بخطوة')}>
       <div className="flex gap-1.5">
         {[0, 1, 2].map((i) => (
           <span key={i} className={`h-2 flex-1 rounded-full ${i <= step ? 'bg-brand-700' : 'bg-slate-200'}`} />
@@ -60,6 +63,7 @@ export default function Wizard() {
             {L('Write it in one sentence. For example: zinc for treating diarrhoea in children.',
               'اكتب بجملة واحدة. مثال: «الزنك لعلاج الإسهال عند الأطفال»')}
           </p>
+          <FromPaper paper={paper} value={topic} set={setTopic} pick="title" what="title" whatAr="العنوان" />
           <textarea
             className="input min-h-[90px] text-[17px]"
             value={topic}

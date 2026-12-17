@@ -75,7 +75,7 @@ export default function Evidence() {
   };
 
   return (
-    <Page title="Claim → source" subtitle="Every claim beside its passage. You decide if it supports it">
+    <Page pick="paper" title="Claim → source" subtitle="Every claim beside its passage. You decide if it supports it">
       <ErrorNote error={error} />
       <section className="card space-y-3">
         <FromPaper paper={paper} value={draft} set={setDraft} pick="body" what="text" whatAr="النص" />

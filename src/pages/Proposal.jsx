@@ -241,7 +241,7 @@ export default function Proposal() {
     : [];
 
   return (
-    <Page title="Proposal" subtitle="Build it, strengthen it, then start the research from it">
+    <Page pick="paper" title="Proposal" subtitle="Build it, strengthen it, then start the research from it">
       {!hasKey() && <NeedKeyNote />}
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}

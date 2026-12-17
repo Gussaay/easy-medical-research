@@ -187,7 +187,7 @@ export default function Publishing() {
   const compared = sorted.filter((j) => compare.has(j.title));
 
   return (
-    <Page title="Publishing" subtitle="Find the journal, ready the manuscript, track the submission">
+    <Page pick="paper" title="Publishing" subtitle="Find the journal, ready the manuscript, track the submission">
       {!hasKey() && <NeedKeyNote />}
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}

@@ -13,8 +13,9 @@ import { designGrade } from '../lib/answers.js';
 import { plainText } from '../lib/plainText.js';
 import ShareCard from './ShareCard.jsx';
 import AbstractTools from './AbstractTools.jsx';
+import ProjectPick from './ProjectPick.jsx';
 
-export function Page({ title, subtitle, back, action, children }) {
+export function Page({ title, subtitle, back, action, pick, children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [settings] = useStore('settings', {});
@@ -59,7 +60,10 @@ export function Page({ title, subtitle, back, action, children }) {
           {action}
         </div>
       </header>
-      <main className="space-y-4 px-4 pt-4">{children}</main>
+      <main className="space-y-4 px-4 pt-4">
+        {pick && <ProjectPick kind={pick} />}
+        {children}
+      </main>
     </div>
   );
 }

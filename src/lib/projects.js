@@ -31,7 +31,7 @@ export function deleteProject(id, { withPapers = false } = {}) {
 
 export function setActiveProject(id) {
   setStore('activeProject', id);
-  try { sessionStorage.setItem('era:from', `project:${id}`); } catch { /* storage blocked */ }
+  try { sessionStorage.setItem('era:from', `project:${id}`); sessionStorage.removeItem('era:pick'); } catch { /* storage blocked */ }
 }
 
 // Guide progress saved before projects existed becomes a project of its own, once.

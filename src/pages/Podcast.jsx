@@ -1,3 +1,5 @@
+import { usePaper, searchTerms } from '../lib/paper.js';
+import { FromPaper } from '../components/FromPaper.jsx';
 import { useMemo, useState } from 'react';
 import { Download, FileDown, Loader2, Mic, PenLine, Podcast as PodcastIcon, Save, Share2, Sparkles } from 'lucide-react';
 import { Page, CopyButton, ErrorNote, NeedKeyNote, authorLine } from '../components/ui.jsx';
@@ -19,6 +21,7 @@ export default function Podcast() {
   const [source, setSource] = useState('papers'); // papers | text
   const [text, setText] = useState('');
   const [topic, setTopic] = useState('');
+  const paper = usePaper();
   const [language, setLanguage] = useState('English');
   const [minutes, setMinutes] = useState(5);
   const [hostA, setHostA] = useState({ name: 'Sara', voice: 'Kore', edgeVoice: 'ar-EG-SalmaNeural', kokoroVoice: 'af_heart' });
@@ -111,7 +114,7 @@ export default function Podcast() {
   );
 
   return (
-    <Page title="Podcast" subtitle="Two hosts discuss your papers, to listen while you walk. For personal listening: use open-access papers or your own files. Turning a paywalled article into shared audio can break copyright, so do not share episodes made from paywalled text.">
+    <Page pick="paper" title="Podcast" subtitle="Two hosts discuss your papers, to listen while you walk. For personal listening: use open-access papers or your own files. Turning a paywalled article into shared audio can break copyright, so do not share episodes made from paywalled text.">
       {!hasKey() && <NeedKeyNote />}
 
       <section className="card space-y-3">
@@ -149,14 +152,18 @@ export default function Podcast() {
             <p className="muted text-sm font-semibold">Your library is empty — save papers from Literature first, or paste text.</p>
           )
         ) : (
-          <textarea
-            className="input min-h-[130px]"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Paste a review draft, guideline summary, or lecture notes…"
-          />
+          <>
+            <FromPaper paper={paper} value={text} set={setText} pick="abstract" what="abstract" whatAr="الملخص" />
+            <textarea
+              className="input min-h-[130px]"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Paste a review draft, guideline summary, or lecture notes…"
+            />
+          </>
         )}
 
+        <FromPaper paper={paper} value={topic} set={setTopic} pick="title" what="title" whatAr="العنوان" />
         <input
           className="input"
           value={topic}

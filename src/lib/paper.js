@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getStore, useStore } from './store.js';
 import { projectForPath } from './projects.js';
+import { pickedId, usePick } from './pick.js';
 import { getManuscriptText } from './manudoc.js';
 import { splitSections } from './manuscript.js';
 
@@ -37,6 +38,11 @@ export function paperOf(project) {
 
 /** The project a tool page was opened for: the one it was opened from, else the active project with a paper. */
 export function currentProject(pathname, search) {
+  const projects = getStore('projects', []) || [];
+  // A project picked with "Pick from your project" on this page comes first; '' means "none".
+  const picked = pickedId();
+  if (picked === '') return null;
+  if (picked) { const p = projects.find((x) => x.id === picked); if (p?.manuscript?.analysis) return p; }
   const from = projectForPath(pathname, search)?.project;
   if (from) return from;
   const id = getStore('activeProject', null);
@@ -49,7 +55,8 @@ export function usePaper() {
   const { pathname, search } = useLocation();
   const [docs] = useStore('manuscripts', []);
   const [projects] = useStore('projects', []);
-  return useMemo(() => paperOf(currentProject(pathname, search)), [pathname, search, docs, projects]);
+  const pick = usePick();
+  return useMemo(() => paperOf(currentProject(pathname, search)), [pathname, search, docs, projects, pick]);
 }
 
 /** The paper's part for a field: a name ('abstract') or a function of the paper. */

@@ -1,3 +1,4 @@
+import { usePickedDataProject } from '../components/ProjectPick.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -98,6 +99,9 @@ export default function Analysis() {
   const [event, setEvent] = useState('');
   const [outcomes, setOutcomes] = useStore('analysisOutcome', {});
   const [histories, setHistories] = useStore('analysisHistory', {});
+  // "Pick from your project": the picked project's data file opens here.
+  const pickedData = usePickedDataProject();
+  useEffect(() => { if (pickedData?.dataId) { setActiveId(pickedData.dataId); setResult(null); } }, [pickedData?.id, pickedData?.dataId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
   const storedSet = list.find((d) => d.id === activeId) || list[0] || null;
@@ -273,7 +277,7 @@ export default function Analysis() {
 
   if (!dataset) {
     return (
-      <Page title="Analysis" subtitle="Plan, quality, cleaning, advanced statistics">
+      <Page pick="data" title="Analysis" subtitle="Plan, quality, cleaning, advanced statistics">
         <section className="card space-y-3">
           <p className="text-[15px] leading-relaxed">
             No dataset yet. Build a form or import Excel/SPSS data in{' '}
@@ -311,7 +315,7 @@ export default function Analysis() {
   ];
 
   return (
-    <Page title="Analysis" subtitle={`${dataset.name} · ${dataset.records.length} records`}>
+    <Page pick="data" title="Analysis" subtitle={`${dataset.name} · ${dataset.records.length} records`}>
       {!hasKey() && <NeedKeyNote />}
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}

@@ -183,7 +183,7 @@ export default function Council() {
   const [params] = useSearchParams();
   const [team, setTeam] = useState(params.get('team') === '1');
   return (
-    <Page title="Research council" subtitle={team ? 'Scout, Synthesis and Critic answer from papers' : 'Four minds propose, critique, and rank hypotheses'}>
+    <Page pick="paper" title="Research council" subtitle={team ? 'Scout, Synthesis and Critic answer from papers' : 'Four minds propose, critique, and rank hypotheses'}>
       <div className="flex gap-2" role="radiogroup" aria-label="Kind of work">
         <button type="button" role="radio" aria-checked={team} className={`chip flex-1 justify-center ${team ? 'chip-on' : ''}`} onClick={() => setTeam(true)}>Research team</button>
         <button type="button" role="radio" aria-checked={!team} className={`chip flex-1 justify-center ${!team ? 'chip-on' : ''}`} onClick={() => setTeam(false)}>Hypothesis council</button>

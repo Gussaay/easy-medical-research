@@ -70,7 +70,7 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
   // In a project it opens as a pop-up over the page, so it has no page frame of its own.
   const Frame = embedded ? EmbeddedFrame : Page;
   return (
-    <Frame title="Verify references" subtitle="Every reference checked against the index — five honest states">
+    <Frame pick={embedded ? undefined : "paper"} title="Verify references" subtitle="Every reference checked against the index — five honest states">
       <section className="card space-y-3">
         <FromPaper paper={paper} value={draft} set={setDraft} pick="body" what="text" whatAr="النص" />
         <textarea className="input min-h-[140px]" value={draft}

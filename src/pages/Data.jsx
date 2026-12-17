@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { usePickedDataProject } from '../components/ProjectPick.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3, Database, FileSpreadsheet, FileUp, Loader2, Pencil, Plus,
   Save, Table2, Trash2, X,
@@ -28,6 +29,9 @@ export default function Data() {
   const [busy, setBusy] = useState('');
   const [search, setSearch] = useState('');
   const fileRef = useRef(null);
+  // "Pick from your project": the picked project's data file opens here.
+  const pickedData = usePickedDataProject();
+  useEffect(() => { if (pickedData?.dataId) { setActiveId(pickedData.dataId); } }, [pickedData?.id, pickedData?.dataId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stored = (Array.isArray(datasets) ? datasets : []).find((d) => d && d.id === activeId) || null;
   const dataset = useMemo(() => normalizeDataset(stored), [stored]);
@@ -191,7 +195,7 @@ export default function Data() {
 
   if (!dataset) {
     return (
-      <Page title="Data collection" subtitle="Survey forms, data entry, Excel & SPSS migration">
+      <Page pick="data" title="Data collection" subtitle="Survey forms, data entry, Excel & SPSS migration">
         <p className="card bg-amber-50 text-sm font-semibold leading-relaxed text-amber-900">
           Privacy: remove patient identifiers (names, phone numbers, hospital numbers)
           before importing or entering data. Use study IDs instead. Data stays on this
@@ -258,7 +262,7 @@ export default function Data() {
   }
 
   return (
-    <Page title={dataset.name} subtitle={`${dataset.records.length} records · ${dataset.fields.length} fields`}>
+    <Page pick="data" title={dataset.name} subtitle={`${dataset.records.length} records · ${dataset.fields.length} fields`}>
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 

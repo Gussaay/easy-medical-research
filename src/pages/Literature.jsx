@@ -144,7 +144,7 @@ export default function Literature() {
   );
 
   return (
-    <Page title={L('Literature', 'البحث في الأدبيات')} subtitle={L('Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.', 'أوراق حقيقية من PubMed وSemantic Scholar وOpenAlex وEurope PMC وDOAJ، لا تُختلق أبدًا. لا يوجد بحث كامل، لذلك تذكر كل نتيجة مصدرها.')}>
+    <Page pick="paper" title={L('Literature', 'البحث في الأدبيات')} subtitle={L('Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.', 'أوراق حقيقية من PubMed وSemantic Scholar وOpenAlex وEurope PMC وDOAJ، لا تُختلق أبدًا. لا يوجد بحث كامل، لذلك تذكر كل نتيجة مصدرها.')}>
       <form onSubmit={run} className="card space-y-3">
         <div className="flex items-center gap-2">
           {SOURCES.map((s) => (
