@@ -7,6 +7,7 @@ import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
 import PageError from './components/PageError.jsx';
 import AiNotice from './components/AiNotice.jsx';
+import { watchNumerals } from './lib/numerals.js';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
 import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
@@ -184,6 +185,10 @@ function PageViews() {
 export default function App() {
   useTheme();
   useLanguage();
+  // Numerals: Arabic-Indic in Arabic prose, Latin in tables, references and
+  // technical values (owner, 18 Dec 2026). One pass over the screen, then
+  // again for whatever the app renders next.
+  useEffect(() => watchNumerals(), []);
   // Firebase starts on every launch: the app needs to know who is signed in.
   useEffect(() => { import('./lib/cloud.js').then((m) => m.resumeCloud()); }, []);
   // A full review that was running when the app closed carries on.

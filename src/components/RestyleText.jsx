@@ -84,7 +84,7 @@ export default function RestyleText({ refs, style, arabic }) {
           {out.references.length > 0 && (
             <div className="rounded-2xl bg-slate-50 p-3.5">
               <p className="eyebrow">{L(`References (${styleName})`, `المراجع (${styleName})`)}</p>
-              <div className="mt-1 space-y-2 text-[14px] leading-relaxed">
+              <div className="mt-1 space-y-2 text-[14px] leading-relaxed" data-numerals="latin">
                 {out.references.map((r) => <p key={r.paper.id}>{r.line}</p>)}
               </div>
               <div className="mt-2"><CopyButton text={out.references.map((r) => r.line).join('\n\n')} label={L('Copy references', 'انسخ المراجع')} /></div>

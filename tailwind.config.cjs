@@ -35,7 +35,7 @@ module.exports = {
         sans: ['var(--font-sans)'],
         serif: ['Georgia', '"Times New Roman"', 'serif'],
       },
-      // Readex Pro reads calmer at 600 and 700 than at 800.
+      // IBM Plex Sans Arabic reads calmer at 600 and 700 than at 800.
       fontWeight: { bold: '600', extrabold: '700' },
       boxShadow: { card: 'var(--shadow-card)', sheet: 'var(--shadow-sheet)' },
       transitionDuration: { quick: 'var(--duration-quick)', base: 'var(--duration-base)', slow: 'var(--duration-slow)' },

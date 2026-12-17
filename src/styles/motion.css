@@ -1,10 +1,8 @@
 /* Easy Research Assistant: motion. Import after tokens.css.
-   Signature moments only: logo dots linking, step bar filling, a verified mark bouncing, the listening ripple. */
-.er-logo-anim .l { stroke-dasharray: 30; animation: er-link 2.4s var(--ease-standard) infinite; }
-.er-logo-anim .d { transform-origin: center; transform-box: fill-box; animation: er-dot 2.4s var(--ease-success) infinite; }
-.er-logo-anim .d2 { animation-delay: .15s; } .er-logo-anim .d3 { animation-delay: .3s; }
-@keyframes er-link { 0%, 15% { stroke-dashoffset: 30; } 60%, 100% { stroke-dashoffset: 0; } }
-@keyframes er-dot { 0% { transform: scale(0); } 55% { transform: scale(1.25); } 75%, 100% { transform: scale(1); } }
+   Signature moments only: the brackets of the logo drawing in, step bar filling, a verified mark bouncing, the listening ripple. */
+.er-logo-anim .l { transform-origin: center; transform-box: fill-box; animation: er-bracket 2.4s var(--ease-standard) infinite; }
+.er-logo-anim .l2 { animation-delay: .15s; }
+@keyframes er-bracket { 0% { transform: scaleX(.35); opacity: 0; } 45%, 100% { transform: none; opacity: 1; } }
 
 /* Page enter: from the reading side (left in Arabic, right in English) */
 .er-page-enter { animation: er-page-rtl var(--duration-slow) var(--ease-standard) both; }
