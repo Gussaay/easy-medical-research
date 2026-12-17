@@ -217,7 +217,7 @@ export default function Ask({ start } = {}) {
         {!papers.length && !busy && mode !== 'library' && (
           <div className="flex flex-wrap gap-2">
             {(history.length ? history.filter((h) => h.mode === mode).map((h) => h.q) : EXAMPLES[arabic ? `${mode}Ar` : mode]).slice(0, 4).map((q) => (
-              <button key={q} type="button" className="chip !min-h-[34px] text-start text-[13px]" onClick={() => run(q)}>{q}</button>
+              <button key={q} type="button" className="chip !min-h-[34px] h-auto max-w-full whitespace-normal rounded-[14px] text-start text-[13px] leading-snug [overflow-wrap:anywhere]" onClick={() => run(q)}>{q}</button>
             ))}
           </div>
         )}

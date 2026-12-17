@@ -28,3 +28,30 @@ test('caution flags catch predatory hallmarks', () => {
   const flags = cautionFlags(journal({ inDoaj: false, weeks: 1, issns: [], publisher: '' }));
   assert.ok(flags.length >= 3);
 });
+
+test('journals from DOAJ keep their ISSNs, and a long word list falls back to OR', async () => {
+  const { searchJournals } = await import('./publishing.js');
+  const row = (title, extra = {}) => ({ bibjson: { title, pissn: '1234-5678', eissn: '8765-4321', subject: [{ term: 'Pediatrics' }], keywords: ['infant feeding'], publisher: { name: 'P' }, apc: { has_apc: false }, ...extra } });
+  const urls = [];
+  global.fetch = async (url) => {
+    urls.push(url);
+    if (url.includes('openalex')) return { ok: true, json: async () => ({ results: [{ issn_l: '1234-5678', summary_stats: { '2yr_mean_citedness': 2.1, h_index: 40 }, works_count: 900 }] }) };
+    if (url.includes('%20AND%20')) return { ok: true, json: async () => ({ results: [row('Child Feeding Journal'), row('Turkish Nursing', { subject: [{ term: 'Nursing' }], keywords: ['nurse'] })] }) };
+    return { ok: true, json: async () => ({ results: [] }) };
+  };
+  const found = await searchJournals('infants feeding growth risk orphanage');
+  delete global.fetch;
+  assert.ok(urls.some((u) => u.includes('%20AND%20')), 'the words are searched as fields');
+  assert.ok(urls.some((u) => u.includes('filter=issn:1234-5678|8765-4321')));
+  assert.equal(found[0].title, 'Child Feeding Journal');
+  assert.deepEqual(found[0].issns, ['1234-5678', '8765-4321']);
+  assert.equal(found[0].hIndex, 40);
+  assert.equal(cautionFlags(found[0]).includes('No ISSN found'), false);
+});
+
+test('search words become fields', async () => {
+  const { fieldQuery } = await import('./publishing.js');
+  const q = fieldQuery(['infants', 'feeding', 'growth', 'risk', 'orphanage']);
+  assert.match(q, /^\(pediatric OR .*infant.*\) AND \(nutrition OR .*feeding.*\)$/);
+  assert.equal(fieldQuery(['orphanage']), null);
+});

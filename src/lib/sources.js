@@ -115,11 +115,29 @@ export function plainTerms(query = '') {
 const isSentence = (query) => !/[[\]()"]/.test(query) && plainTerms(query) !== String(query).toLowerCase().trim();
 
 async function pubmedIds(term, limit) {
-  const search = await ncbi(
-    `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(term)}&retmax=${limit}&retmode=json&sort=relevance`,
-  );
-  if (!search.ok) throw new Error(`PubMed search failed (${search.status}).`);
-  return (await search.json())?.esearchresult?.idlist || [];
+  for (let n = 1; ; n += 1) {
+    const search = await ncbi(
+      `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(term)}&retmax=${limit}&retmode=json&sort=relevance`,
+    );
+    if (!search.ok) throw new Error(`PubMed search failed (${search.status}).`);
+    const result = (await search.json())?.esearchresult || {};
+    // When PubMed's search server is busy it answers 200 with an ERROR and no list.
+    // That is not "nothing found", so try once more and then say so plainly.
+    if (result.ERROR || !Array.isArray(result.idlist)) {
+      if (n < 2) { await wait(1500); continue; }
+      throw new Error('PubMed\'s search server did not answer just now. Try again in a minute.');
+    }
+    return result.idlist;
+  }
+}
+
+// NCBI turns away a web address with hundreds of ids in it (a browser shows it as
+// "Failed to fetch"), so the records come in groups of 200.
+export const PUBMED_BATCH = 200;
+export function inBatches(list, size = PUBMED_BATCH) {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
 }
 
 /** One more try after a short pause, for free databases that turn a busy browser away now and then. */
@@ -131,12 +149,17 @@ export async function searchPubMed(query, limit = 20) {
   let ids = await pubmedIds(query, limit);
   if (!ids.length && isSentence(query) && plainTerms(query)) { await wait(400); ids = await pubmedIds(plainTerms(query), limit); }
   if (!ids.length) return [];
-  await wait(400);
-  const summaryRes = await ncbi(`${EUTILS}/esummary.fcgi?db=pubmed&id=${ids.join(',')}&retmode=json`);
-  await wait(400);
-  const fetchRes = await ncbi(`${EUTILS}/efetch.fcgi?db=pubmed&id=${ids.join(',')}&retmode=xml`).catch(() => null);
-  const summary = (await summaryRes.json())?.result || {};
-  const abstracts = fetchRes && fetchRes.ok ? parsePubMedAbstracts(await fetchRes.text()) : {};
+  const summary = {};
+  const abstracts = {};
+  for (const group of inBatches(ids)) {
+    await wait(400);
+    const summaryRes = await ncbi(`${EUTILS}/esummary.fcgi?db=pubmed&id=${group.join(',')}&retmode=json`);
+    if (!summaryRes.ok) throw new Error(`PubMed could not send the records (${summaryRes.status}). Try again in a minute.`);
+    Object.assign(summary, (await summaryRes.json())?.result || {});
+    await wait(400);
+    const fetchRes = await ncbi(`${EUTILS}/efetch.fcgi?db=pubmed&id=${group.join(',')}&retmode=xml`).catch(() => null);
+    if (fetchRes && fetchRes.ok) Object.assign(abstracts, parsePubMedAbstracts(await fetchRes.text()));
+  }
   return ids.map((id) => {
     const s = summary[id] || {};
     const doi = (s.articleids || []).find((x) => x.idtype === 'doi')?.value || '';

@@ -264,8 +264,8 @@ export default function Read() {
             <p className="eyebrow">{L('Questions to ask it', 'أسئلة تطرحها عليها')}</p>
             <div className="flex flex-wrap gap-2">
               {current.questions.map((q) => (
-                <button key={q} type="button" className="chip text-start" dir="auto" disabled={!hasKey() || Boolean(busy)} onClick={() => askPaper(q)}>
-                  {busy === `ask:${q}` ? <Loader2 size={13} className="animate-spin" /> : <MessagesSquare size={13} />} {q}
+                <button key={q} type="button" className="chip h-auto max-w-full whitespace-normal rounded-[14px] text-start leading-snug [overflow-wrap:anywhere]" dir="auto" disabled={!hasKey() || Boolean(busy)} onClick={() => askPaper(q)}>
+                  {busy === `ask:${q}` ? <Loader2 size={13} className="shrink-0 animate-spin" /> : <MessagesSquare size={13} className="shrink-0" />} <span>{q}</span>
                 </button>
               ))}
             </div>

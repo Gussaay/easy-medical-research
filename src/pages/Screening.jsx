@@ -6,7 +6,7 @@ import { Check, Loader2, Search, X } from 'lucide-react';
 import { Page, CopyButton, ErrorNote, authorLine } from '../components/ui.jsx';
 import { searchPubMed } from '../lib/sources.js';
 import { parseImport } from '../lib/importers.js';
-import { rankQueue, stoppingAdvice, whyRanked } from '../lib/screening.js';
+import { rankQueue, stopPoint, whyRanked } from '../lib/screening.js';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { bibtex } from '../lib/citations.js';
 import { dedupePapers } from '../lib/voice2.js';
@@ -49,9 +49,9 @@ export default function Screening() {
   };
   const current = queue[0]?.paper;
   const included = labelled.filter((x) => x.label === 'include');
-  const advice = stoppingAdvice(labelled, queue);
+  const stop = stopPoint(labelled, queue, pool.length);
   const ranked = included.length > 0;
-  const why = current ? whyRanked(current, labelled) : [];
+  const why = current ? whyRanked(current, labelled, 4, pool) : [];
 
   const loadFromPubMed = async () => {
     if (!query.trim()) return;
@@ -96,7 +96,10 @@ export default function Screening() {
     setSavedNote(`Saved ${fresh.length} included papers to project “${project.name}” in your Library.`);
   };
 
-  const log = labelled.map((x) => `${x.label.toUpperCase()}${x.reason ? ` (${x.reason})` : ''}\t${x.paper.title}`).join('\n');
+  const log = [
+    ...labelled.map((x) => `${x.label.toUpperCase()}${x.reason ? ` (${x.reason})` : ''}\t${x.paper.title}`),
+    ...(stop.reached ? ['', stop.methods] : []),
+  ].join('\n');
 
   return (
     <Page pick="paper" title="Screening" subtitle="Active-learning title & abstract screening">
@@ -145,7 +148,32 @@ export default function Screening() {
             />
           </div>
           {dupeNote && <p className="mt-2 text-sm font-semibold text-slate-500">{dupeNote}</p>}
-          {advice && <p className="mt-3 rounded-2xl bg-green-50 p-3.5 text-sm font-semibold text-green-800">{advice}</p>}
+          <div className={`mt-3 space-y-2 rounded-2xl p-3.5 text-sm ${stop.reached ? 'bg-green-50 text-green-900' : 'bg-slate-50 text-slate-700'}`}>
+            <p className="font-extrabold">{stop.reached ? 'You can stop screening here' : 'When to stop'}</p>
+            {stop.included === 0 ? (
+              <p>The stop rule starts after your first include: stop once {stop.needed} records in a row are excluded (for {stop.total} records that is {stop.needed}: a tenth of the set, at least 5 and at most 50).</p>
+            ) : (
+              <>
+                <p>
+                  {stop.streak} excluded in a row since your last include. The rule for {stop.total} records is {stop.needed} in a row.
+                  {stop.reached ? ` ${stop.left} records stay unscreened.` : ''}
+                </p>
+                <div className="h-2 overflow-hidden rounded-full bg-white">
+                  <div className={`h-full rounded-full ${stop.reached ? 'bg-green-600' : 'bg-brand-700'}`} style={{ width: `${Math.min(100, (stop.streak / stop.needed) * 100)}%` }} />
+                </div>
+                {stop.reached && stop.nextScore != null && stop.nextScore > 0.5 && (
+                  <p className="font-semibold text-amber-800">The next record still scores {stop.nextScore.toFixed(2)}, so it may be relevant. Screening a few more is safer.</p>
+                )}
+                {stop.reached && (
+                  <>
+                    <p className="font-semibold">For your methods section:</p>
+                    <p className="rounded-xl bg-white p-2.5 leading-relaxed">{stop.methods}</p>
+                    <CopyButton text={stop.methods} label="Copy the sentence" />
+                  </>
+                )}
+              </>
+            )}
+          </div>
         </section>
       )}
 
@@ -153,7 +181,7 @@ export default function Screening() {
         <section className="rounded-2xl bg-brand-50 p-3 text-sm leading-relaxed text-brand-900">
           {ranked ? (
             <>
-              <p className="font-semibold">Ranked by relevance: this paper is first of {queue.length} still to screen (score {queue[0].score.toFixed(2)}).</p>
+              <p className="font-semibold">Ranked by relevance: this paper is first of {queue.length} still to screen (relevance score {queue[0].score.toFixed(2)}; above 0 leans relevant, below 0 leans not).</p>
               {why.length > 0 && <p className="mt-0.5">Words from the papers you included that raised it: {why.join(', ')}.</p>}
               {queue.length > 1 && (
                 <ol className="mt-1.5 list-decimal space-y-0.5 ps-5 text-[13px]">

@@ -16,13 +16,59 @@ export function topTerms(text, limit = 8) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([w]) => w);
 }
 
-/** Match score 0–100: abstract terms vs journal title/subjects. */
-export function matchScore(abstract, journal) {
-  const terms = topTerms(abstract, 12);
+// Words that mean the same field, so "infants feeding" finds "Paediatric Nutrition".
+export const SAME_FIELD = [
+  ['pediatric', 'paediatric', 'pediatrics', 'paediatrics', 'child', 'children', 'childhood', 'infant', 'infants', 'infancy', 'neonatal', 'neonate', 'newborn', 'adolescent', 'adolescents', 'youth'],
+  ['nutrition', 'nutritional', 'feeding', 'diet', 'dietary', 'food', 'breastfeeding', 'malnutrition', 'undernutrition', 'stunting', 'wasting', 'growth', 'anthropometry'],
+  ['maternal', 'mother', 'mothers', 'pregnancy', 'pregnant', 'obstetric', 'obstetrics', 'antenatal', 'perinatal'],
+  ['public', 'community', 'population', 'epidemiology', 'epidemiological'],
+  ['nursing', 'nurse', 'nurses', 'midwifery'],
+];
+
+const stem = (w) => w.toLowerCase().replace(/[^a-z]/g, '').replace(/(ies)$/, 'y').replace(/(ing|ed|es|s)$/, '').slice(0, 7);
+
+export function groupsOf(word) {
+  const w = word.toLowerCase();
+  const s = stem(w);
+  return SAME_FIELD.map((g, i) => (g.some((x) => x === w || stem(x) === s) ? i : -1)).filter((i) => i >= 0);
+}
+
+const wordsIn = (list) => list.join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3);
+
+/** The words of a journal's title, subjects and keywords, ready to match. */
+function journalWords(journal) {
+  const main = wordsIn([journal.title || '', ...(journal.subjectsAll || journal.subjects || [])]);
+  const keys = wordsIn(journal.keywords || []);
+  return {
+    stems: new Set([...main, ...keys].map(stem)),
+    mainGroups: new Set(main.flatMap(groupsOf)),
+    keyGroups: new Set(keys.flatMap(groupsOf)),
+  };
+}
+
+/**
+ * How well a journal covers one word: 1 for the word itself, 0.7 for a word of
+ * the same field in its title or subjects, 0.5 for one only in its keywords.
+ */
+function cover(jw, term) {
+  if (jw.stems.has(stem(term))) return 1;
+  const groups = groupsOf(term);
+  if (groups.some((g) => jw.mainGroups.has(g))) return 0.7;
+  if (groups.some((g) => jw.keyGroups.has(g))) return 0.5;
+  return 0;
+}
+
+/** How well a journal covers the given words, 0–100. */
+export function wordsMatch(words, journal) {
+  const terms = [...new Set((words || []).map((w) => String(w).toLowerCase()).filter((w) => w.length >= 3 && !STOP.has(w)))];
   if (!terms.length) return 0;
-  const haystack = `${journal.title} ${(journal.subjects || []).join(' ')}`.toLowerCase();
-  const hits = terms.filter((term) => haystack.includes(term)).length;
-  return Math.round((hits / terms.length) * 100);
+  const jw = journalWords(journal);
+  return Math.round((terms.reduce((sum, t) => sum + cover(jw, t), 0) / terms.length) * 100);
+}
+
+/** Match score 0–100: the abstract's main terms against the journal's title, subjects and keywords. */
+export function matchScore(abstract, journal) {
+  return wordsMatch(topTerms(abstract, 12), journal);
 }
 
 /** EndNote Manuscript Matcher idea: journals your own references

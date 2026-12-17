@@ -57,3 +57,19 @@ test('labelled parts joined on one line, as PubMed gives them, are still found',
   const mixed = sentencesOf(['Background: Stand-in opening sentence for tests only. Results: Stand-in finding of 45% for tests only.']);
   assert.deepEqual(mixed.map((x) => x.section), ['background', 'results']);
 });
+
+test('contents lines, references and page footers are never used as questions', async () => {
+  const { isJunkSentence, checkQuestions } = await import('./guidedReading.js');
+  const junk = [
+    '5.2 Recommendations ........................................................ 31',
+    'Mohammed, A. B., & Ali, S. (2019). Feeding practices in orphanages. Journal of Child Health, 12(3), 45-52. https://doi.org/10.1234/jch.2019.45',
+    'Growth outcomes among 120 orphans | P a g e',
+    'Feeding and growth in 45 infants Page 12 of 80',
+  ];
+  for (const t of junk) assert.equal(isJunkSentence(t), true, t);
+  assert.equal(isJunkSentence('Of the 120 infants, 45% were stunted at 12 months (p = 0.011).'), false);
+  const qs = checkQuestions(junk.map((text, i) => ({ i, page: 0, section: '', text }))
+    .concat([{ i: 9, page: 1, section: 'results', text: 'Of the 120 infants, 45% were stunted at 12 months.' }]), 5);
+  assert.equal(qs.length, 1);
+  assert.equal(qs[0].sentence, 9);
+});

@@ -86,6 +86,13 @@ test('summary, comparison and cited answers are checked against the paper', () =
   assert.equal(ans.parts[0].cites[0].page, 2);
   assert.equal(ans.parts[1].supported, false);
   assert.equal(ans.parts[2].cites.length, 0);
+
+  const copied = citedFromReply({ parts: [
+    { t: 'statement', src: [{ n: 1, p: 7, q: 'exact words' }] },
+    { t: 'Zinc shortened diarrhoea by 18 hours.', src: [{ n: 1, p: 2, q: 'reduced the duration of diarrhoea by 18 hours' }] },
+  ] }, two);
+  assert.equal(copied.parts.length, 1, 'a statement copied from the template is dropped');
+  assert.equal(copied.placeholders, 1);
 });
 
 test('meta-analysis export takes only the numbers written in the cells', async () => {

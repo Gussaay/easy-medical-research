@@ -62,6 +62,24 @@ function splitLine(line) {
 const NUMBER = /(\d+(?:\.\d+)?\s?%|\b(?:OR|RR|HR|aOR|aRR|MD|SMD)\s?[=:]?\s?\d+(?:\.\d+)?|\bp\s?[<=>≤]\s?0?\.\d+|\bn\s?=\s?\d[\d,]*|\b\d[\d,]{1,}(?:\.\d+)?\b)/i;
 
 /**
+ * True for text that is not a sentence of the paper: a contents line
+ * ("5.2 Recommendations ...... 31"), a reference ("Smith J. (2019). ... doi:"),
+ * a link, or a page header or footer ("| P a g e", "Page 3 of 40").
+ */
+export function isJunkSentence(text) {
+  const t = String(text || '');
+  if (/\.{3,}|…{2,}|(?:\.\s){3,}/.test(t)) return true; // dot leaders in a contents list
+  if (/^\s*\d+(?:\.\d+)*\.?\s+\S.{0,80}?\s\d{1,3}\s*$/.test(t)) return true; // numbered heading ending in a page number
+  if (/\bdoi\s*[:.]|\b10\.\d{4,9}\/|https?:\/\/|www\./i.test(t)) return true;
+  if (/P\s?a\s?g\s?e\b/.test(t) && /\|/.test(t)) return true;
+  if (/\bPage\s+\d+\s+(?:of|\/)\s+\d+/i.test(t)) return true;
+  // APA-style reference: "Surname, A. B., Surname, C. (2019)." near the start.
+  if (/^[A-Z][A-Za-z'’-]+,\s(?:[A-Z]\.\s?){1,3}.{0,200}?\((?:19|20)\d{2}[a-z]?\)\./.test(t)) return true;
+  if (/^[A-Z][A-Za-z'’-]+\s(?:[A-Z]{1,3}|[A-Z]\.){1,2}[,.]\s.{0,200}?\b(?:19|20)\d{2};\s?\d+/.test(t)) return true; // Vancouver
+  return false;
+}
+
+/**
  * Up to `count` fill-in questions from the paper's own sentences. Each hides one
  * number from a Results or Conclusions sentence (or any sentence with a number
  * when the abstract is not labelled). The answer is the exact hidden text.
@@ -69,7 +87,7 @@ const NUMBER = /(\d+(?:\.\d+)?\s?%|\b(?:OR|RR|HR|aOR|aRR|MD|SMD)\s?[=:]?\s?\d+(?
 export function checkQuestions(sentences = [], count = 5) {
   const ranked = sentences
     .map((s) => ({ s, m: s.text.match(NUMBER) }))
-    .filter(({ m, s }) => m && !/^\d{4}$/.test(m[0].trim()) && s.text.length <= 400)
+    .filter(({ m, s }) => m && !/^\d{4}$/.test(m[0].trim()) && s.text.length <= 400 && !isJunkSentence(s.text))
     .sort((a, b) => weight(b.s) - weight(a.s) || a.s.i - b.s.i);
   const picked = [];
   // Spread the questions through the paper rather than taking five neighbours.
@@ -113,7 +131,7 @@ export function flashcards(sentences = [], highlights = []) {
   const byIndex = new Map(sentences.map((s) => [s.i, s]));
   const chosen = highlights.length
     ? highlights.map((i) => byIndex.get(i)).filter(Boolean)
-    : sentences.filter((s) => s.section === 'results' || s.section === 'conclusions').slice(0, 6);
+    : sentences.filter((s) => (s.section === 'results' || s.section === 'conclusions') && !isJunkSentence(s.text)).slice(0, 6);
   return chosen.map((s) => ({
     id: `c${s.i}`, sentence: s.i, page: s.page, section: s.section || 'text', quote: s.text, starter: !highlights.length,
   }));

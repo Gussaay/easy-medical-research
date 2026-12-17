@@ -6,7 +6,7 @@ import {
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { LocalJournals } from '../components/LocalJournals.jsx';
-import { cautionFlags, searchJournals, sortJournals } from '../lib/publishing.js';
+import { cautionFlags, hasCitationData, searchJournals, sortJournals } from '../lib/publishing.js';
 import { extractDois, readinessScan, uncitedClaims } from '../lib/readiness.js';
 import { consistencyCheck } from '../lib/consistency.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
@@ -30,7 +30,7 @@ export default function Publishing() {
   const [tab, setTab] = useState(() => tabFromUrl(['journals', 'manuscript', 'tracker'], 'journals'));
   const [keywords, setKeywords] = useState('');
   const [journals, setJournals] = useState(null);
-  const [sort, setSort] = useState('quality');
+  const [sort, setSort] = useState('match');
   const [compare, setCompare] = useState(() => new Set());
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -134,7 +134,9 @@ export default function Publishing() {
       <article key={journal.title} className="card space-y-2">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-[16px] font-extrabold leading-snug">{journal.title}</h3>
-          <span className="chip shrink-0 bg-brand-50 text-brand-800">Quality {journal.score}</span>
+          {hasCitationData(journal)
+            ? <span className="chip shrink-0 bg-brand-50 text-brand-800">Quality {journal.score}</span>
+            : <span className="chip shrink-0 bg-slate-100 text-slate-600" title="OpenAlex has no citation figures for this journal, so no quality score is given.">No citation data</span>}
         </div>
         <p className="muted text-[13px] font-semibold">
           {journal.publisher}{journal.country ? ` · ${journal.country}` : ''}
@@ -151,8 +153,10 @@ export default function Publishing() {
           )}
           {journal.hIndex != null && <span className="chip bg-slate-100 text-slate-600" title={METRICS_DIFFER}>h-index {journal.hIndex} (OpenAlex)</span>}
           <span className="chip bg-slate-100 text-slate-600">DOAJ ✓</span>
-          {abstract.trim().length >= 100 && (
-            <span className="chip bg-brand-50 text-brand-800">Match {matchScore(abstract, journal)}%</span>
+          {abstract.trim().length >= 100 ? (
+            <span className="chip bg-brand-50 text-brand-800" title="Share of your abstract's main words that the journal's title, subjects and keywords cover">Match {matchScore(abstract, journal)}%</span>
+          ) : journal.match != null && (
+            <span className="chip bg-brand-50 text-brand-800" title="How well the journal's title, subjects and keywords cover your search words: full for the same word, part for a word of the same field">Match {journal.match}% to your words</span>
           )}
         </div>
         {dropped && <ScopusNote hit={dropped} choosing />}
@@ -240,7 +244,7 @@ export default function Publishing() {
             </button>
             {journals && (
               <div className="flex flex-wrap gap-1.5">
-                {[['quality', 'Best quality'], ['price', 'Free & cheapest'], ['waiver', 'Waiver first'], ['fastest', 'Fastest']].map(([id, label]) => (
+                {[['match', 'Best match'], ['quality', 'Best quality'], ['price', 'Free & cheapest'], ['waiver', 'Waiver first'], ['fastest', 'Fastest']].map(([id, label]) => (
                   <button
                     key={id}
                     className={`chip ${sort === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
@@ -267,7 +271,7 @@ export default function Publishing() {
                 </thead>
                 <tbody>
                   {[
-                    ['Quality score', (j) => j.score],
+                    ['Quality score', (j) => (hasCitationData(j) ? j.score : 'No citation data')],
                     ['APC', (j) => j.apcText],
                     ['Fee waiver', (j) => (j.hasWaiver ? 'Yes' : 'No')],
                     ['Weeks to publish', (j) => j.weeks ?? '—'],

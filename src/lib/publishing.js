@@ -2,67 +2,125 @@
 // data) enriched with OpenAlex quality signals (2-year citedness,
 // h-index) when reachable. Sorting by quality, price, waiver, speed.
 
-export async function searchJournals(keywords) {
-  const query = keywords.trim().split(/\s+/).slice(0, 6).join(' ');
-  const res = await fetch(
-    `https://doaj.org/api/search/journals/${encodeURIComponent(query)}?pageSize=50`,
-  );
+import { SAME_FIELD, groupsOf, wordsMatch } from './publishing2.js';
+
+function journalFrom(row) {
+  const b = row.bibjson || {};
+  const apcMax = b.apc?.max || [];
+  const usd = apcMax.find((a) => a.currency === 'USD');
+  // DOAJ's current API keeps the ISSNs in pissn and eissn; older records used identifier.
+  const issns = [b.pissn, b.eissn, ...(b.identifier || []).filter((i) => /issn/i.test(i.type || 'issn')).map((i) => i.id)]
+    .filter(Boolean).map(String);
+  const subjectsAll = (b.subject || []).map((s) => s.term).filter(Boolean);
+  return {
+    title: b.title || 'Untitled journal',
+    publisher: b.publisher?.name || '',
+    country: b.publisher?.country || '',
+    issns: [...new Set(issns)],
+    hasApc: Boolean(b.apc?.has_apc),
+    apcUsd: b.apc?.has_apc ? (usd ? usd.price : null) : 0,
+    apcText: b.apc?.has_apc
+      ? apcMax.map((a) => `${a.price.toLocaleString()} ${a.currency}`).join(' / ') || 'APC applies'
+      : 'No APC — free to publish',
+    hasWaiver: Boolean(b.waiver?.has_waiver),
+    weeks: b.publication_time_weeks || null,
+    subjects: subjectsAll.slice(0, 3),
+    subjectsAll,
+    keywords: (b.keywords || []).map(String).slice(0, 12),
+    license: (b.license || []).map((l) => l.type).join(', '),
+    url: (b.ref?.journal) || '',
+    citedness: null,
+    hIndex: null,
+    worksCount: null,
+    inDoaj: true,
+  };
+}
+
+async function doaj(query) {
+  const res = await fetch(`https://doaj.org/api/search/journals/${encodeURIComponent(query)}?pageSize=50`);
   if (!res.ok) throw new Error('DOAJ could not be reached — check your connection.');
   const data = await res.json();
-  const journals = (data.results || []).map((row) => {
-    const b = row.bibjson || {};
-    const apcMax = b.apc?.max || [];
-    const usd = apcMax.find((a) => a.currency === 'USD');
-    return {
-      title: b.title || 'Untitled journal',
-      publisher: b.publisher?.name || '',
-      country: b.publisher?.country || '',
-      issns: (b.identifier || []).map((i) => i.id),
-      hasApc: Boolean(b.apc?.has_apc),
-      apcUsd: b.apc?.has_apc ? (usd ? usd.price : null) : 0,
-      apcText: b.apc?.has_apc
-        ? apcMax.map((a) => `${a.price.toLocaleString()} ${a.currency}`).join(' / ') || 'APC applies'
-        : 'No APC — free to publish',
-      hasWaiver: Boolean(b.waiver?.has_waiver),
-      weeks: b.publication_time_weeks || null,
-      subjects: (b.subject || []).map((s) => s.term).slice(0, 3),
-      license: (b.license || []).map((l) => l.type).join(', '),
-      url: (b.ref?.journal) || '',
-      citedness: null,
-      hIndex: null,
-      worksCount: null,
-      inDoaj: true,
-    };
-  });
-  await enrichWithOpenAlex(journals, query);
+  return (data.results || []).map(journalFrom);
+}
+
+/**
+ * The search words as fields: "infants feeding growth" becomes
+ * (pediatrics OR child OR infant …) AND (nutrition OR feeding OR growth …).
+ * Words that belong to no known field are left out. Null when none fit.
+ */
+export function fieldQuery(words) {
+  const groups = [...new Set(words.flatMap(groupsOf))];
+  if (!groups.length) return null;
+  return groups.map((g) => `(${SAME_FIELD[g].join(' OR ')})`).join(' AND ');
+}
+
+const quote = (w) => w.replace(/[^\p{L}\p{N}-]/gu, '');
+
+/**
+ * Journals for the given words. DOAJ needs every word to appear, so a long list
+ * ("infants feeding growth risk orphanage") finds nothing. So the words are also
+ * searched as fields (see fieldQuery), and, when that still finds few, any of the
+ * words in a journal's title or keywords. Journals are then ranked by how many of
+ * the words their title, subjects and keywords cover, and those that cover none
+ * are dropped when enough others do.
+ */
+export async function searchJournals(keywords) {
+  const words = keywords.trim().split(/\s+/).map(quote).filter(Boolean).slice(0, 6);
+  const seen = new Set();
+  let journals = [];
+  const add = (list) => {
+    for (const j of list) {
+      const key = j.title.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); journals.push(j); }
+    }
+  };
+  add(await doaj(words.join(' ')));
+  const fields = words.length > 1 || !journals.length ? fieldQuery(words) : null;
+  if (fields && journals.length < 25) add(await doaj(fields));
+  if (journals.length < 5 && words.length > 1) {
+    const any = `(${words.join(' OR ')})`;
+    add(await doaj(`bibjson.title:${any} OR bibjson.keywords:${any}`));
+  }
+  for (const j of journals) j.match = wordsMatch(words, j);
+  const covering = journals.filter((j) => j.match > 0);
+  if (covering.length >= 5) journals = covering;
+  journals = journals.sort((a, b) => b.match - a.match).slice(0, 60);
+  await enrichWithOpenAlex(journals);
   return journals;
 }
 
-async function enrichWithOpenAlex(journals, query) {
+/** Citation signals from OpenAlex, looked up by each journal's ISSN. */
+async function enrichWithOpenAlex(journals) {
+  const all = [...new Set(journals.flatMap((j) => j.issns))];
+  const byIssn = new Map();
   try {
-    const res = await fetch(
-      `https://api.openalex.org/sources?search=${encodeURIComponent(query)}&per-page=50&select=display_name,issn_l,issn,summary_stats,works_count`,
-    );
-    if (!res.ok) return; // quality signals are a bonus, never a blocker
-    const data = await res.json();
-    const byIssn = new Map();
-    for (const source of data.results || []) {
-      for (const issn of [source.issn_l, ...(source.issn || [])].filter(Boolean)) {
-        byIssn.set(issn.replace('-', ''), source);
-      }
-    }
-    for (const journal of journals) {
-      const match = journal.issns
-        .map((issn) => byIssn.get(String(issn).replace('-', '')))
-        .find(Boolean);
-      if (match) {
-        journal.citedness = match.summary_stats?.['2yr_mean_citedness'] ?? null;
-        journal.hIndex = match.summary_stats?.h_index ?? null;
-        journal.worksCount = match.works_count ?? null;
+    for (let i = 0; i < all.length; i += 50) {
+      const res = await fetch(
+        `https://api.openalex.org/sources?filter=issn:${all.slice(i, i + 50).join('|')}&per-page=100&select=display_name,issn_l,issn,summary_stats,works_count`,
+      );
+      if (!res.ok) break; // quality signals are a bonus, never a blocker
+      const data = await res.json();
+      for (const source of data.results || []) {
+        for (const issn of [source.issn_l, ...(source.issn || [])].filter(Boolean)) {
+          byIssn.set(issn.replace('-', '').toUpperCase(), source);
+        }
       }
     }
   } catch { /* offline or rate-limited: DOAJ data still stands */ }
+  for (const journal of journals) {
+    const match = journal.issns
+      .map((issn) => byIssn.get(String(issn).replace('-', '').toUpperCase()))
+      .find(Boolean);
+    if (match) {
+      journal.citedness = match.summary_stats?.['2yr_mean_citedness'] ?? null;
+      journal.hIndex = match.summary_stats?.h_index ?? null;
+      journal.worksCount = match.works_count ?? null;
+    }
+  }
 }
+
+/** True when OpenAlex gave this journal any citation figures. */
+export const hasCitationData = (journal) => journal.citedness != null || journal.hIndex != null;
 
 /** Quality score 0–100 from citation signals; DOAJ listing is the floor. */
 export function qualityScore(journal) {
@@ -85,8 +143,10 @@ export function sortJournals(journals, mode) {
     case 'fastest':
       return list.sort((a, b) => (a.weeks ?? 999) - (b.weeks ?? 999) || b.score - a.score);
     case 'quality':
-    default:
       return list.sort((a, b) => b.score - a.score || price(a) - price(b));
+    case 'match':
+    default:
+      return list.sort((a, b) => (b.match ?? 0) - (a.match ?? 0) || b.score - a.score || price(a) - price(b));
   }
 }
 

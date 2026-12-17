@@ -253,9 +253,19 @@ Write the answer in ${language}, as 2 to 6 short statements. Each statement must
 A statement may have up to 3 such sources. If the papers do not answer the question, set "notFound" to what is missing and give no statements.
 
 Reply with JSON only:
-{"parts":[{"t":"statement","src":[{"n":1,"p":4,"q":"exact words"}]}],"notFound":""}
+{"parts":[{"t":"<your first answer sentence, written out in full>","src":[{"n":1,"p":4,"q":"<words copied from page 4 of P1>"}]}],"notFound":""}
+The "t" field holds the full sentence of your answer itself, never the word "statement" or a placeholder.
 
 ${sources.map((s, i) => sourceBlock(s, i, each)).join('\n\n')}`;
+}
+
+/** True for a statement the model copied from the reply template instead of writing. */
+export function isPlaceholderText(text) {
+  const t = String(text || '').trim().toLowerCase().replace(/[.:…]+$/g, '').trim();
+  if (!t) return true;
+  if (/^<.*>$/.test(t)) return true;
+  return ['statement', 'a statement', 'the statement', 'answer', 'exact words', '...', 'text', 'sentence',
+    'your first answer sentence, written out in full'].includes(t);
 }
 
 /** Checks every source of every statement. A statement with no source found is marked as unsupported. */
@@ -269,8 +279,9 @@ export function citedFromReply(reply, sources) {
       return { key: s.key, cite: s.cite, kind: s.kind, page: checked.page, quote: checked.quote, check: checked.check };
     }).filter(Boolean);
     return { text: String(part?.t || '').trim(), cites, supported: cites.some((c) => c.check === 'found' || c.check === 'moved') };
-  }).filter((p) => p.text);
-  return { parts, notFound: String(reply.notFound || '').trim() };
+  });
+  const placeholders = parts.filter((p) => p.text && isPlaceholderText(p.text)).length;
+  return { parts: parts.filter((p) => p.text && !isPlaceholderText(p.text)), notFound: String(reply.notFound || '').trim(), placeholders };
 }
 
 // ---------- download ----------

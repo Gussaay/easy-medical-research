@@ -295,9 +295,15 @@ export async function runCited({ question, keys, attachTo = null }) {
   const id = attachTo || uid();
   stops.delete(id);
   try {
-    const reply = await askJson(id, (scale) => citedPrompt({ question, sources, language: language(), limit: Math.round(40000 * scale) }), 'answer');
-    const ans = citedFromReply(reply, sources);
-    if (!ans) throw new Error('The AI did not give a readable answer. Try again.');
+    const ask = (extra = '') => askJson(id, (scale) => citedPrompt({ question, sources, language: language(), limit: Math.round(40000 * scale) }) + extra, 'answer');
+    let ans = citedFromReply(await ask(), sources);
+    if (ans && ans.placeholders && !stops.has(id)) {
+      // The model copied the template's placeholder instead of writing the answer: ask once more.
+      const again = citedFromReply(await ask('\n\nReminder: your last reply put a placeholder in "t". Each "t" must be a full sentence of the answer in your own words.'), sources);
+      if (again && (again.parts.length || again.notFound)) ans = again;
+    }
+    if (!ans || (!ans.parts.length && !ans.notFound && ans.placeholders)) throw new Error('The AI did not give a readable answer. Try again.');
+    delete ans.placeholders;
     const answer = { id: uid(), question, keys: sources.map((s) => s.key), ...ans, at: Date.now() };
     if (attachTo) {
       patchItem(attachTo, (x) => ({ ...x, answers: [answer, ...(x.answers || [])].slice(0, 30) }));

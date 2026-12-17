@@ -33,3 +33,12 @@ test('statcheck flags contradictions', () => {
   );
   assert.equal(flags.length, 3);
 });
+
+test('journal match knows related words and keywords', async () => {
+  const { wordsMatch } = await import('./publishing2.js');
+  const peds = { title: 'Maternal & Child Nutrition', subjects: ['Pediatrics'], keywords: ['breastfeeding', 'stunting'] };
+  const nursing = { title: 'Journal of Nursing Science', subjects: ['Nursing'], keywords: ['nurse education'] };
+  assert.ok(wordsMatch(['pediatrics', 'nutrition'], peds) >= 85);
+  assert.ok(wordsMatch(['infants', 'feeding', 'growth'], peds) > wordsMatch(['infants', 'feeding', 'growth'], { title: 'Artuklu Health', subjects: ['Nursing'], keywords: ['nursing', 'nutrition', 'pediatrics'] }));
+  assert.equal(wordsMatch(['pediatrics', 'nutrition'], nursing), 0);
+});
