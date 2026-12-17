@@ -84,11 +84,9 @@ export function ErrorsTab({ L }) {
           {open === g.key && (
             <ul className="divide-y divide-slate-200 text-xs">
               {g.reports.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                  <span>{when(r.at)}</span>
-                  <span>v{r.version}</span>
-                  <span className="font-mono">{L('Account', 'الحساب')} {String(r.uid || '—').slice(0, 10)}</span>
-                  <button type="button" className="chip ms-auto" onClick={() => remove([r])} disabled={busy === 'del'} aria-label={L('Delete this report', 'حذف هذا البلاغ')}>
+                <li key={r.id} className="flex items-center gap-2 py-1.5">
+                  <span className="min-w-0 flex-1 leading-5">{when(r.at)} · v{r.version}<br /><span className="font-mono">{L('Account', 'الحساب')} {String(r.uid || '—').slice(0, 12)}</span></span>
+                  <button type="button" className="chip shrink-0" onClick={() => remove([r])} disabled={busy === 'del'} aria-label={L('Delete this report', 'حذف هذا البلاغ')}>
                     <Trash2 size={13} aria-hidden="true" />
                   </button>
                 </li>
