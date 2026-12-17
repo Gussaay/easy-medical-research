@@ -442,6 +442,8 @@ export default function Publishing() {
           <AutoFixPanel
             text={manuscript}
             onUseText={(t) => { setManuscript(t); setScan(null); }}
+            projectId={paper?.projectId || null}
+            manuscriptName={paper?.name || ''}
             L={(en) => en}
             title="Fix what the readiness scan found"
           />
