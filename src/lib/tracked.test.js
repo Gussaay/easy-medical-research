@@ -172,3 +172,30 @@ test('A results fix goes under the results chapter, not the contents page', () =
   assert.equal(o3.where, 'before the discussion');
   assert.match(docText(o3.doc), /We did it\.\nNew line\.\nDiscussion/);
 });
+
+test('two fixes to the same paragraph become one change, not a second failure', () => {
+  const doc = newDoc([
+    'Growth faltering is common in orphanages and the colour of the stool was recorded.',
+    'Methods are described below.',
+  ].join('\n\n'));
+  const first = applyFix(doc, { kind: 'replace', find: 'colour', text: 'color' });
+  const second = applyFix(first.doc, { kind: 'replace', find: 'orphanages', text: 'institutions' });
+  const para = second.doc.paras.find((p) => p.id === first.id);
+  assert.equal(para.t, 'Growth faltering is common in institutions and the color of the stool was recorded.');
+  assert.equal(para.o, 'Growth faltering is common in orphanages and the colour of the stool was recorded.');
+  assert.equal(changeCount(second.doc), 1, 'one paragraph, one change to review');
+  assert.equal(second.merged, true);
+  // Rejecting puts the paragraph back exactly as it arrived.
+  const back = reject(second.doc, first.id);
+  assert.equal(back.paras[0].o, doc.paras[0].o);
+  assert.equal(back.paras[0].t, undefined);
+  // Accepting keeps both fixes.
+  const kept = accept(second.doc, first.id);
+  assert.equal(kept.paras[0].o, para.t);
+});
+
+test('a fix whose words are gone is still refused, and the paragraph is untouched', () => {
+  const doc = newDoc('The stool colour was recorded.');
+  const once = applyFix(doc, { kind: 'replace', find: 'colour', text: 'color' });
+  assert.throws(() => applyFix(once.doc, { kind: 'replace', find: 'colour', text: 'hue' }), /not found/);
+});
