@@ -1,18 +1,12 @@
 {
-  "note": "Run 42 (owner approved 17 Dec 2026): the search floor measured on the run 34 library, Arabic and English, in and out of scope, with the measured cost of each search (billed reads, documents read, passages returned). Floor step only: no harvest, no embed, no load, no answers. Counts only; free key; nothing on the server changes. Re-run after the budget was read from the run file (the load job does not depend on plan).",
-  "run": 42,
-  "steps": [
-    "floor"
-  ],
+  "note": "Run 45 (owner approved 17 Dec 2026): create the topic+embedding index and measure the prefiltered search. Read-only on documents: an index is built from stored values, and the floor explains the query the v2 runtime runs (topic filter, servable only when the corpus has the field). No answers, no load, nothing written to a passage.",
+  "run": 45,
+  "steps": ["index", "floor"],
   "limit": 0,
   "freeOnly": true,
-  "fromRun": {
-    "id": 49386973012,
-    "artifact": "library-34"
-  },
+  "fromRun": { "id": 49386973012, "artifact": "library-34" },
   "budget": {
-    "floor": {
-      "maxQuestions": 368
-    }
+    "index": { "maxMinutes": 60 },
+    "floor": { "maxQuestions": 368 }
   }
 }

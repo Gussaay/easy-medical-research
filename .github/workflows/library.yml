@@ -510,6 +510,7 @@ jobs:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
+          PREFILTER: '1'
           # the key the app's search uses for the question embedding
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
