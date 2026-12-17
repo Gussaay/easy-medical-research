@@ -24,12 +24,9 @@ on:
 # One library run at a time. Two runs of this file racing the same collection
 # made a 14-minute measurement take the better part of an hour, and nothing here
 # needs two: a second run waits for the first to finish.
-# Off for run 50 only (the read-only probe), by main's decision: run #48 holds the
-# group and the probe is three embeddings and a handful of queries. Restored in the
-# commit right after the probe starts.
-# concurrency:
-#   group: library-v2
-#   cancel-in-progress: false
+concurrency:
+  group: library-v2
+  cancel-in-progress: false
 
 permissions:
   contents: write
