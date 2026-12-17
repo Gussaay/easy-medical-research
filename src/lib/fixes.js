@@ -318,6 +318,7 @@ const STRONG = {
     18: /(main|key|principal|major) (finding|result)s?|this study (found|showed|revealed|demonstrated)|our (study|results|findings) (found|showed|revealed|demonstrated|indicate)|the present study (found|showed)/i,
     19: /limitations? (of|in) (this|the|our|the present) (study|research)|(this|our|the) study (has|had) (some |several )?limitations?|a (major |main )?limitation|(was|is) limited by|limitations? (include|were|was)/i,
     20: /in conclusion|we conclude|(this|our|the) study (concludes|suggests|indicates)|these findings (suggest|indicate)|should be interpreted with caution/i,
+    12: /confound|missing (data|values|information|records)|incomplete (data|records)|adjust(ed|ing|ment)? for|multivariab|multivariate|multiple (logistic )?regression|logistic regression|stratified analys/i,
     16: /95\s?%\s?(ci|confidence)|\bci\s?[:=]?\s?\d|odds ratio|\b(a?or)\s?[=:]\s?\d|adjusted (odds|for)|p\s?[<=>]\s?0?\.\d/i,
   },
 };

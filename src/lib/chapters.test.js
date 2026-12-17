@@ -62,3 +62,17 @@ test('locates a matched passage in the paper', () => {
   const s = locatePassage(PAPER, 'earlier studies found high rates in institutions 2 3');
   assert.match(s, /^Earlier studies found/);
 });
+
+test('a conclusion that states the finding counts, however it is worded', () => {
+  const paper = (conclusion) => PAPER.replace('In conclusion, failure to thrive was common. We recommend monthly growth monitoring.', conclusion);
+  for (const words of [
+    'This study reveals a very high rate of anaemia among school children. We recommend iron supplements.',
+    'Our findings show that hand washing was rare. Schools should be supplied with soap.',
+    'Stunting is markedly common in this district. Further research is needed.',
+  ]) {
+    const c = chapterChecks('conclusion', paper(words), { references: refs });
+    assert.equal(c.items.find((i) => i.id === 'conclusion').ok, true, words);
+  }
+  const none = chapterChecks('conclusion', paper('We recommend monthly growth monitoring for every child.'), { references: refs });
+  assert.equal(none.items.find((i) => i.id === 'conclusion').ok, false);
+});

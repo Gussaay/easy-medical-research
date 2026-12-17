@@ -110,7 +110,7 @@ const COMPONENTS = {
       'This finding is [similar to / higher than] that reported by [author] in [country] [citation], which may be explained by [reason].'),
   ],
   conclusion: [
-    C('conclusion', 'A conclusion that answers the objective', 'خلاصة تجيب عن الهدف', /in conclusion|we conclude|this study (showed|found|concludes|revealed)|(was|is) (high|common|prevalent|low)/i,
+    C('conclusion', 'A conclusion that answers the objective', 'خلاصة تجيب عن الهدف', /in conclusion|we conclude|(this|the present|our) (study|research|survey)('s)? (findings )?(shows?|showed|finds|found|concludes|concluded|reveals?|revealed|demonstrates?|demonstrated|indicates?|indicated|confirms?|confirmed)|(these|the|our) (findings|results) (show|indicate|suggest|confirm)|\b(was|is|were|are) (\w+ )?(high|higher|common|prevalent|low|lower|associated)\b/i,
       'In conclusion, [main finding] among [population] in [setting], [answering the objective].'),
     C('recommend', 'Recommendations that follow from the results', 'توصيات تنبع من النتائج', /recommend|should be|we suggest|it is suggested|need(s|ed)? to be|further (research|studies)/i,
       'We recommend [one action for practice], [one for policy] and further research on [what remains unknown].'),

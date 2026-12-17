@@ -32,7 +32,9 @@ test('topic query and the STROBE check', () => {
   assert.equal(checklistFor('STROBE'), 'STROBE');
   const r = runChecklist('STROBE', 'This was a descriptive cross-sectional study. Data were analysed using SPSS. Limitations: single centre.');
   assert.equal(r.length, 23);
-  assert.ok(r.find((i) => i.n === '12').found);
+  assert.ok(!r.find((i) => i.n === '12').found, 'SPSS alone does not say how confounding or missing data were handled');
+  const r2 = runChecklist('STROBE', 'Data were analysed using SPSS. Odds ratios were adjusted for age and sex in a logistic regression, and records with missing data were excluded.');
+  assert.ok(r2.find((i) => i.n === '12').found);
   assert.ok(!r.find((i) => i.n === '9').found);
 });
 
