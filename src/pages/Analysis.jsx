@@ -114,14 +114,14 @@ export default function Analysis() {
     () => (dataset ? auditData(dataset.fields, dataset.records) : null),
     [dataset],
   );
-  const plan = useMemo(
-    () => (dataset ? suggestPlan(dataset.fields, dataset.records) : []),
-    [dataset],
-  );
-
   const column = (name) => dataset.records.map((r) => r.values[name]);
   // The main outcome the person chose, or else the one the data suggest, so the plan is there without asking.
   const outcome = (dataset && outcomes && outcomes[dataset.id]) || (dataset ? guessOutcome(dataset, '') : '');
+  // The model in the plan is of the main outcome, so the plan changes with it.
+  const plan = useMemo(
+    () => (dataset ? suggestPlan(dataset.fields, dataset.records, outcome) : []),
+    [dataset, outcome],
+  );
   const setOutcome = (name) => setOutcomes({ ...(outcomes || {}), [dataset.id]: name });
   const history = (dataset && histories && Array.isArray(histories[dataset.id]) ? histories[dataset.id] : []);
   const setHistory = (items) => setHistories({ ...(histories || {}), [dataset.id]: items.slice(0, 30) });

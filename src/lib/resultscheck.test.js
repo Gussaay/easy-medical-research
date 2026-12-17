@@ -106,3 +106,28 @@ test('a chi-square p value in the chapter is flagged where the exact test gives 
   // A sentence that gives the same p without naming both variables is left alone.
   assert.equal(pValueFlags(`Table 2 shows the school types (p = ${chiP}).`, f, rows, plan).length, 0);
 });
+
+test('the plan models the main outcome, with no more predictors than its events allow', () => {
+  const byOutcome = suggestPlan(fields, records, 'ftt');
+  const model = byOutcome.find((s) => s.run?.test === 'logistic');
+  assert.equal(model.run.a, 'ftt', 'the model is of the chosen outcome, not the first yes/no variable');
+  assert.ok(!byOutcome.some((s) => s.run?.test === 'logistic' && s.run.a === 'sex'));
+  // 25 in the smaller group: two predictors keep 10 events per predictor.
+  assert.equal(model.run.predictors.length, 2);
+  assert.match(model.detail, /2 predictors for 25 events/);
+  // The comparisons the Results check uses do not change with the outcome.
+  const steps = (p) => p.filter((s) => s.run && ['compare', 'categorical', 'correlation'].includes(s.run.test)).map((s) => s.step);
+  assert.deepEqual(steps(byOutcome), steps(suggestPlan(fields, records)));
+  assert.deepEqual(suggestPlan(fields, records, 'ftt'), byOutcome, 'the same data and outcome give the same plan');
+  const numericOutcome = suggestPlan(fields, records, 'feeds').find((s) => s.run?.test === 'linear');
+  assert.equal(numericOutcome.run.a, 'feeds');
+  assert.ok(!numericOutcome.run.predictors.includes('feeds'));
+});
+
+test('the model takes one visit of a repeated measure, the strongest first', () => {
+  const f2 = [...fields, { name: 'weight_1', label: 'Weight visit 1', type: 'number' }, { name: 'weight_2', label: 'Weight visit 2', type: 'number' }];
+  const r2 = records.map((r, i) => ({ values: { ...r.values, weight_1: (r.values.ftt === 'Yes' ? 3.5 : 3.8) + (i % 7) * 0.25, weight_2: (r.values.ftt === 'Yes' ? 3.7 : 4.0) + (i % 7) * 0.25 + (i % 2) * 0.05 } }));
+  const model = suggestPlan(f2, r2, 'ftt').find((s) => s.run?.test === 'logistic');
+  assert.equal(model.run.predictors.filter((p) => p.startsWith('weight')).length, 1);
+  assert.equal(model.run.predictors.length, 2);
+});

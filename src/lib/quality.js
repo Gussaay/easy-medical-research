@@ -1,6 +1,7 @@
 // Data quality audit, cleaning operations, and a rule-based
 // suggested analysis plan. Pure functions over a dataset.
 import { describe } from './stats.js';
+import { outcomePlan, runAnalysis, stemOf } from './analysisplus.js';
 
 const isEmpty = (v) => v === null || v === undefined || v === ''
   || (Array.isArray(v) && !v.length);
@@ -212,7 +213,7 @@ export function cleanData(fields, records, opId) {
  * Rule-based suggested analysis plan from variable types, with
  * normality checks choosing parametric vs non-parametric routes.
  */
-export function suggestPlan(fields, records) {
+export function suggestPlan(fields, records, outcome = '') {
   const numeric = fields.filter((f) => f.type === 'number' || f.type === 'scale');
   const categorical = fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type));
   const binary = categorical.filter((f) => {
@@ -263,14 +264,51 @@ export function suggestPlan(fields, records) {
     });
   }
 
-  if (binary.length && numeric.length) {
+  // With a main outcome, the model is of that outcome, with the same variables the
+  // outcome plan keeps (not the ones that define it), the strongest first, and no more
+  // predictors than the events allow (10 per predictor). Without one, the first binary variable.
+  const main = outcome && fields.find((f) => f.name === outcome);
+  if (main) {
+    let kept = [];
+    // Strongest first: the kept numeric variables in order of their own p value against
+    // the outcome (the same test the outcome plan runs), field order breaking ties.
+    try {
+      const ds = { fields, records };
+      kept = outcomePlan(ds, outcome).plan.filter((s) => numeric.includes(s.field)).map((s, i) => {
+        let pv = 1;
+        try { const r = runAnalysis(ds, s.spec); if (Number.isFinite(r.p)) pv = r.p; } catch { /* stays last */ }
+        return { f: s.field, pv, i };
+      }).sort((a, b) => a.pv - b.pv || a.i - b.i).map((x) => x.f)
+        // One visit of a repeated measure: weight at two visits in one model say the same thing twice.
+        .filter((f, i, all) => all.findIndex((g) => stemOf(g.name) === stemOf(f.name)) === i);
+    } catch { kept = []; }
+    const isBinary = binary.includes(main);
+    if (isBinary && kept.length) {
+      const counts = new Map();
+      for (const r of records) { const v = String(r.values[main.name] ?? ''); if (v) counts.set(v, (counts.get(v) || 0) + 1); }
+      const events = Math.min(...counts.values());
+      const take = kept.slice(0, Math.max(1, Math.min(4, Math.floor(events / 10))));
+      plan.push({
+        step: `Model ${main.label}`,
+        run: { test: 'logistic', a: main.name, predictors: take.map((f) => f.name) },
+        detail: `Logistic regression of ${main.label} on ${take.map((f) => f.label).join(', ')}; ${take.length} ${take.length === 1 ? 'predictor' : 'predictors'} for ${events} events in the smaller group keeps 10 events per predictor. Report adjusted odds ratios with 95% CIs.`,
+      });
+    } else if (numeric.includes(main) && kept.length) {
+      const take = kept.slice(0, 4);
+      plan.push({
+        step: `Model ${main.label}`,
+        run: { test: 'linear', a: main.name, predictors: take.map((f) => f.name) },
+        detail: `Multiple linear regression of ${main.label} on ${take.map((f) => f.label).join(', ')}; report adjusted coefficients, R², and residual checks.`,
+      });
+    }
+  } else if (binary.length && numeric.length) {
     plan.push({
       step: `Model ${binary[0].label}`,
       run: { test: 'logistic', a: binary[0].name, predictors: numeric.slice(0, 4).map((f) => f.name) },
       detail: `Logistic regression with ${numeric.slice(0, 4).map((f) => f.label).join(', ')} as predictors; report adjusted odds ratios with 95% CIs, check events-per-variable ≥ 10.`,
     });
   }
-  if (numeric.length >= 2) {
+  if (!main && numeric.length >= 2) {
     plan.push({
       step: `Model ${numeric[0].label}`,
       run: { test: 'linear', a: numeric[0].name, predictors: numeric.slice(1, 5).map((f) => f.name) },

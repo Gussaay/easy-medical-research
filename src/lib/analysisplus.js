@@ -71,7 +71,7 @@ const summaryOf = (label, values) => {
 /* ---------- checks on the data ---------- */
 
 const MONTH = /(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|baseline|followup|follow_up|visit|week|wk|day|month|time|t(?=\d)|v(?=\d))/g;
-const stemOf = (name) => String(name).toLowerCase().replace(MONTH, '').replace(/\d+/g, '').replace(/_+/g, '_').replace(/^_|_$/g, '');
+export const stemOf = (name) => String(name).toLowerCase().replace(MONTH, '').replace(/\d+/g, '').replace(/_+/g, '_').replace(/^_|_$/g, '');
 
 /** Numeric variables measured again at later visits (weight 15 Jan, 29 Jan, 15 Feb), in file order. */
 export function repeatedFamilies(fields) {
