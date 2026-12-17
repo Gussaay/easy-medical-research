@@ -34,8 +34,13 @@ if (ids.length < rows.length && !process.env.ALLOW_PARTIAL) {
 //    A filtered vector search needs the filtered field as a prefix of the index.
 const IX = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/passages/indexes`;
 const VECTOR = { fieldPath: 'embedding', vectorConfig: { dimension: DIMS, flat: {} } };
+// A filtered vector search needs the filtered field as a prefix of the index.
+//  topic+embedding             the cost prefilter, usable on a corpus that has no servable field yet
+//  servable+embedding          the licence switch (open mode)
+//  topic+servable+embedding    both filters on a switched corpus
 for (const fields of [
   [VECTOR],
+  [{ fieldPath: 'topic', order: 'ASCENDING' }, VECTOR],
   [{ fieldPath: 'servable', order: 'ASCENDING' }, VECTOR],
   [{ fieldPath: 'topic', order: 'ASCENDING' }, { fieldPath: 'servable', order: 'ASCENDING' }, VECTOR],
 ]) {

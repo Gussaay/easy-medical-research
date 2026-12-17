@@ -24,6 +24,7 @@ import { deserialize } from '../../agent-functions/core/bm25.js';
 import { retrieve } from '../../agent-functions/core/agent.js';
 import { embedQuery, Busy } from '../../agent-functions/core/llm.js';
 import { closeness, fitFilter, FLOOR_START } from '../../agent-functions/core/fit.js';
+import { prefilter } from '../../agent-functions/core/prefilter.js';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop, Stopped } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
@@ -49,10 +50,22 @@ let lastReads = 0;
 let lastVectorReturned = 0;
 let extraReads = 0;
 
-async function vectorSearch(vector, k) {
+// PREFILTER=1 runs the query the v2 runtime runs: narrowed to `servable` and to
+// one topic when the question names one. Same explain, so the reads it reports
+// are the reads the prefiltered search would bill, not an estimate.
+const PREFILTER = String(process.env.PREFILTER || '') === '1';
+let lastFilter = null;
+
+async function vectorSearch(vector, k, question = '') {
+  const pre = PREFILTER ? prefilter(question) : null;
+  const filters = [];
+  if (pre?.servable) filters.push({ fieldFilter: { field: { fieldPath: 'servable' }, op: 'EQUAL', value: { booleanValue: true } } });
+  if (pre?.topic) filters.push({ fieldFilter: { field: { fieldPath: 'topic' }, op: 'EQUAL', value: { stringValue: pre.topic } } });
+  lastFilter = pre ? { topic: pre.topic, servable: true } : null;
   const r = await call('POST', '/documents:runQuery', {
     structuredQuery: {
       from: [{ collectionId: 'passages' }],
+      ...(filters.length ? { where: filters.length === 1 ? filters[0] : { compositeFilter: { op: 'AND', filters } } } : {}),
       findNearest: { vectorField: { fieldPath: 'embedding' }, queryVector: fsValue({ vector }), distanceMeasure: 'DOT_PRODUCT', limit: k, distanceResultField: 'similarity' },
     },
     explainOptions: { analyze: true },
@@ -109,13 +122,13 @@ for (const [code, s] of Object.entries(manifest.sets)) {
     asked += 1;
     try {
       const v = await patient(() => embedQuery(KEY, q.question));
-      const found = await retrieve(q.question, { index, papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
+      const found = await retrieve(q.question, { index, papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k, q.question) }, { rerank: false });
       const open = found.passages.filter((p) => !papers[p.paperId]?.register);
       // what this question cost: billed index reads, documents read, passages returned and shown
       const shownAtStart = fitFilter(q.question, asProposed(open), papers, FLOOR_START).shown.length;
       rows.push({
         set: code, lang: q.lang, id: q.id, question: q.question, passages: open,
-        cost: { reads: lastReads, extraReads, vectorReturned: lastVectorReturned, returned: open.length, shownAtStart },
+        cost: { reads: lastReads, extraReads, vectorReturned: lastVectorReturned, returned: open.length, shownAtStart, filter: lastFilter },
       });
       extraReads = 0;
     } catch (e) {
@@ -183,7 +196,7 @@ for (const code of Object.keys(manifest.sets)) {
 }
 console.log(`Cost per search, measured on ${cost.questions} questions: ${cost.billedReadsPerQuery.average} billed reads (${cost.indexReads.average} index + ${cost.documentsRead.average} documents), ${cost.passagesReturned.average} passages returned, ${cost.passagesShownAtStartFloor.average} shown at floor ${FLOOR_START}; worst ${cost.billedReadsPerQuery.max} reads.`);
 console.log(JSON.stringify(cost, null, 1));
-writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, failed, asked, stoppedBy: stoppedBy || null, cost, summary }, null, 1));
+writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, prefilter: PREFILTER, failed, asked, stoppedBy: stoppedBy || null, cost, summary }, null, 1));
 
 // For a person to check: what each question shows at the starting floor.
 const md = ['# What the library search shows at the starting floor', '', `Floor ${FLOOR_START}, with the condition and age-group checks, every passage scored for closeness (proposed). For each question: is each passage about the same condition and the same age group? Mark fits / does not fit.`, ''];
