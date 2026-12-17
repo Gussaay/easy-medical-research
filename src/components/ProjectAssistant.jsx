@@ -8,7 +8,9 @@ import { getManuscriptText, useEntry } from '../lib/manudoc.js';
 import { dataFacts, projectDataset } from '../lib/projectdata.js';
 import { STAGES } from '../lib/pathways.js';
 import { planFor } from '../lib/pathlist.js';
-import { assistantContext, assistantPrompt } from '../lib/assistant.js';
+import {
+  assistantContext, assistantCounts, assistantPrompt, referenceCountAnswer, repairCounts,
+} from '../lib/assistant.js';
 import { projectDigest } from '../lib/digest.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import { STALL_DAYS, daysOn, isStalled, progressNudge } from '../lib/nudge.js';
@@ -106,9 +108,15 @@ export default function ProjectAssistant({ project, path, start, route, index, p
         paperText: ms?.analysis ? getManuscriptText(project.id) : '',
         data: dataFacts(projectDataset(project), 800),
       });
-      const reply = await ask(assistantPrompt({ context, history: before, question: q, arabic }));
+      // A count is never the model's to restate: a question about the references
+      // that need a look is answered from the project's own numbers, and any
+      // count the model writes that the app did not compute is replaced.
+      const counts = assistantCounts(project);
+      const direct = referenceCountAnswer(q, counts, { arabic });
+      const reply = direct || String(await ask(assistantPrompt({ context, history: before, question: q, arabic }))).trim();
+      const safe = direct ? { text: reply } : repairCounts(reply, counts, { arabic });
       const now = (getStore(KEY, {}) || {})[project.id] || [];
-      put([...now, { who: 'ai', text: String(reply).trim(), at: Date.now() }]);
+      put([...now, { who: 'ai', text: String(safe.text).trim(), at: Date.now() }]);
     } catch (e) {
       const now = (getStore(KEY, {}) || {})[project.id] || [];
       put([...now, { who: 'ai', text: e.message || L('I could not answer just now.', 'لم أستطع الإجابة الآن.'), error: true, at: Date.now() }]);
