@@ -21,6 +21,13 @@ on:
     branches: [library-v2]
     paths: [agent/pipeline-run.json]
 
+# One library run at a time. Two runs of this file racing the same collection
+# made a 14-minute measurement take the better part of an hour, and nothing here
+# needs two: a second run waits for the first to finish.
+concurrency:
+  group: library-v2
+  cancel-in-progress: false
+
 permissions:
   contents: write
   actions: read
