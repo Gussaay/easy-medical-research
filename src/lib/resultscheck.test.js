@@ -38,6 +38,58 @@ test('suggested analyses from the plan run', () => {
   assert.ok(runs.some((s) => s.run.test === 'compare' && s.run.a === 'age' && s.run.b === 'sex'));
   const cmp = runSuggestion(fields, records, { test: 'compare', a: 'age', b: 'sex' });
   assert.match(cmp, /Male: .*n = 40.*p [=<]/);
-  assert.match(runSuggestion(fields, records, { test: 'categorical', a: 'sex', b: 'ftt' }), /Fisher exact test p/);
+  assert.match(runSuggestion(fields, records, { test: 'categorical', a: 'sex', b: 'ftt' }), /^Chi-square test of independence: p = /, 'expected counts of 5 or more: chi-square, as on the Analysis page');
   assert.match(runSuggestion(fields, records, { test: 'correlation', a: 'age', b: 'feeds' }), /r = -?\d/);
+});
+
+test('a mean is called different only for a number that could be that mean', () => {
+  const facts = dataFacts(fields, records);
+  const feeds = facts.find((f) => f.name === 'feeds');
+  // SDs of other variables pasted in the same sentence are not a different mean.
+  const pasted = compareResults('The mean feeding volume by visit: SD .80039 .87620 .95270.', facts);
+  assert.notEqual(pasted.rows.find((r) => r.fact.name === 'feeds').status, 'differs');
+  const wrong = compareResults(`The mean feeding volume was ${Math.round(feeds.max - 1)} ml.`, facts);
+  assert.equal(wrong.rows.find((r) => r.fact.name === 'feeds').status, 'differs');
+});
+
+test('the Results check runs the Analysis page test: exact p when expected counts are small', () => {
+  const f = [
+    { name: 'group', label: 'Group', type: 'choice' },
+    { name: 'out', label: 'Outcome', type: 'choice' },
+  ];
+  // 3 by 2 with small cells: chi-square would be misleading.
+  const rows = [
+    ...Array.from({ length: 30 }, (_, i) => ({ values: { group: 'A', out: i < 24 ? 'Yes' : 'No' } })),
+    ...Array.from({ length: 8 }, (_, i) => ({ values: { group: 'B', out: i < 2 ? 'Yes' : 'No' } })),
+    ...Array.from({ length: 6 }, (_, i) => ({ values: { group: 'C', out: i < 3 ? 'Yes' : 'No' } })),
+  ];
+  const line = runSuggestion(f, rows, { test: 'categorical', a: 'group', b: 'out' });
+  assert.match(line, /exact p value \(Fisher–Freeman–Halton/);
+  assert.match(line, /chi-square alone would give p/);
+  assert.equal(runSuggestion(f, rows, { test: 'categorical', a: 'group', b: 'out' }), line, 'same input, same line');
+});
+
+test('a chi-square p value in the chapter is flagged where the exact test gives another', async () => {
+  const { pValueFlags } = await import('./resultscheck.js');
+  const { chiSquare } = await import('./stats.js');
+  const f = [
+    { name: 'smoker', label: 'Smoking status', type: 'choice', options: ['No', 'Yes'] },
+    { name: 'asthma', label: 'Diagnosis of asthma (BA)', type: 'choice', options: ['No', 'Yes'] },
+    { name: 'school', label: 'School type', type: 'choice', options: ['Public', 'Private'] },
+  ];
+  const rows = [
+    ...Array.from({ length: 6 }, (_, i) => ({ values: { smoker: 'Yes', asthma: i < 1 ? 'Yes' : 'No', school: i % 2 ? 'Public' : 'Private' } })),
+    ...Array.from({ length: 64 }, (_, i) => ({ values: { smoker: 'No', asthma: i < 44 ? 'Yes' : 'No', school: i % 2 ? 'Public' : 'Private' } })),
+  ];
+  const chiP = chiSquare([[5, 1], [20, 44]]).p.toFixed(3);
+  const plan = [{ step: 'Smoking status × Diagnosis of asthma', run: { test: 'categorical', a: 'smoker', b: 'asthma' } },
+    { step: 'School type × Diagnosis of asthma', run: { test: 'categorical', a: 'school', b: 'asthma' } }];
+  const text = `Asthma was more common among non-smokers, a significant association between smoking and bronchial asthma (p = ${chiP}). Table 2 shows the school types.`;
+  const flags = pValueFlags(text, f, rows, plan);
+  assert.equal(flags.length, 1);
+  assert.equal(flags[0].written, chiP);
+  assert.match(flags[0].test, /Fisher/);
+  assert.match(flags[0].line, /chi-square would give p = /);
+  // A sentence that gives the same p without naming both variables is left alone.
+  assert.equal(pValueFlags(`Table 2 shows the school types (p = ${chiP}).`, f, rows, plan).length, 0);
 });

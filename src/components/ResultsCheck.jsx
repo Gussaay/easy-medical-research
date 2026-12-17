@@ -6,7 +6,7 @@ import { useStore, getStore } from '../lib/store.js';
 import { projectForPath } from '../lib/projects.js';
 import { getDoc, saveDoc, textKey } from '../lib/manudoc.js';
 import { applyFix, findSection, sectionEnd } from '../lib/tracked.js';
-import { compareResults, crossPercents, dataFacts, enhancePrompt, runSuggestion, sentenceFor } from '../lib/resultscheck.js';
+import { compareResults, crossPercents, dataFacts, enhancePrompt, pValueFlags, runSuggestion, sentenceFor } from '../lib/resultscheck.js';
 import { ask, hasKey } from '../lib/ai.js';
 import { AiUseNote } from './AiLocked.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
@@ -43,8 +43,14 @@ export default function ResultsCheck({ dataset, plan }) {
   const facts = useMemo(() => dataFacts(dataset.fields, dataset.records), [dataset]);
   const crossPcts = useMemo(() => crossPercents(dataset.fields, dataset.records), [dataset]);
   const cmp = useMemo(() => compareResults(results, facts, crossPcts), [results, facts, crossPcts]);
-  const tests = useMemo(() => plan.filter((s) => s.run && ['compare', 'categorical', 'correlation'].includes(s.run.test)).slice(0, 8)
-    .map((s) => { const line = runSuggestion(dataset.fields, dataset.records, s.run); return line ? `${s.step}: ${line}` : ''; }).filter(Boolean), [plan, dataset]);
+  // p values in the chapter that are a chi-square p where the Analysis page reports an exact test.
+  const pflags = useMemo(() => pValueFlags(results, dataset.fields, dataset.records, plan), [results, dataset, plan]);
+  const tests = useMemo(() => {
+    const flagged = pflags.map((f) => `${f.step}: ${f.line}`);
+    const rest = plan.filter((s) => s.run && ['compare', 'categorical', 'correlation'].includes(s.run.test)).slice(0, 8)
+      .map((s) => { const line = runSuggestion(dataset.fields, dataset.records, s.run); return line ? `${s.step}: ${line}` : ''; }).filter(Boolean);
+    return [...new Set([...flagged, ...rest])].slice(0, 10);
+  }, [plan, dataset, pflags]);
 
   const [added, setAdded] = useState({});
   const [busy, setBusy] = useState(false);
@@ -117,9 +123,25 @@ export default function ResultsCheck({ dataset, plan }) {
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
             <p className="rounded-2xl bg-green-50 p-2.5 text-green-800"><span className="block text-xl font-extrabold">{matches.length}</span><span className="text-xs">match the data</span></p>
-            <p className="rounded-2xl bg-amber-50 p-2.5 text-amber-800"><span className="block text-xl font-extrabold">{differs.length}</span><span className="text-xs">differ</span></p>
+            <p className="rounded-2xl bg-amber-50 p-2.5 text-amber-800"><span className="block text-xl font-extrabold">{differs.length + pflags.length}</span><span className="text-xs">differ</span></p>
             <p className="rounded-2xl bg-slate-100 p-2.5 text-slate-700"><span className="block text-xl font-extrabold">{missing.length}</span><span className="text-xs">not reported</span></p>
           </div>
+
+          {pflags.length > 0 && (
+            <div className="space-y-2">
+              <p className="eyebrow">p values from a test that does not fit the table</p>
+              {pflags.map((f, i) => (
+                <div key={i} className="rounded-2xl bg-amber-50 p-3 text-sm leading-relaxed text-amber-900">
+                  <p className="font-semibold">{f.step}: you wrote p = {f.written}, the data give {f.test} p = {f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}</p>
+                  <p className="mt-1"><span className="font-semibold">Your results:</span> {f.sentence}</p>
+                  <p className="mt-1"><span className="font-semibold">The data:</span> {f.line}</p>
+                  <p className="mt-1">{f.changes
+                    ? 'With the right test the result is no longer significant at 0.05, so the sentence needs rewording.'
+                    : 'The result stays on the same side of 0.05; only the test and the p value change.'}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
           {differs.length > 0 && (
             <div className="space-y-2">

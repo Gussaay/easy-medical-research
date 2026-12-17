@@ -3,9 +3,9 @@
 // other figures, which it leaves out, which figures have no match in the data,
 // and which [placeholders] are still waiting for a number.
 import { summarize, rowValues } from './datacollection.js';
-import { anova, chiSquare, correlation, describe, fisherExact, kruskalWallis, mannWhitney, tTestIndependent } from './stats.js';
+import { crossTab, runAnalysis } from './analysisplus.js';
+import { chiSquare } from './stats.js';
 
-const num = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
 export const round = (x, d = 1) => {
   if (!Number.isFinite(x)) return '';
   const s = Number(x.toFixed(d)).toString();
@@ -122,8 +122,15 @@ export function compareResults(text, facts, crossPcts = []) {
     const want = [fact.mean, fact.median].filter(Number.isFinite);
     const ok = mentions.find((s) => numbersIn(s).some((x) => want.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
     if (ok) return { fact, status: 'matches', sentence: ok };
+    // Only a number that could be this variable's mean or median counts against it:
+    // one on the same scale as its values (within ten times either way) that
+    // matches nothing in the data. A row of SDs or of other variables' figures
+    // pasted into the same sentence (0.8 next to a mean of 210) is not a different mean.
+    const scale = Math.max(Math.abs(fact.min), Math.abs(fact.max));
+    const could = (x) => !Number.isFinite(scale) || scale === 0 || (x >= fact.min && x <= fact.max)
+      || (Math.abs(x) >= scale / 10 && Math.abs(x) <= scale * 10);
     const off = about.find((s) => /\b(mean|median|average|sd|standard deviation)\b/i.test(s)
-      && numbersIn(s).some((x) => !allNums.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
+      && numbersIn(s).some((x) => could(x) && !allNums.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
     return off ? { fact, status: 'differs', sentence: off } : { fact, status: 'missing' };
   });
   const unmatched = [];
@@ -177,47 +184,93 @@ export function sentenceFor(fact) {
   return `Regarding ${label}, ${list} (n = ${fact.n}${fact.missing ? `; ${fact.missing} not recorded` : ''}).`;
 }
 
-const column = (records, name) => records.map((r) => rowValues(r)[name]);
+const asDataset = (fields, records) => ({ fields, records: records.map((r) => ({ values: rowValues(r) })) });
 
-/** Run one suggested analysis from the plan: a short line with its test and p value, or ''. */
-export function runSuggestion(fields, records, run) {
+/**
+ * Run one suggested analysis from the plan with the Analysis page's own code
+ * (runAnalysis), so the Results chapter check uses the same test, the same
+ * p value and the same notes as that page: Fisher's exact test (or
+ * Fisher–Freeman–Halton) when expected counts are below 5, and the
+ * weight-adjusted model for per-kg measures.
+ * Returns { line, test, p, chiSquareP, adjusted } or null.
+ */
+export function runPlanned(fields, records, run, dataset = null) {
   try {
-    if (!run) return '';
-    if (run.test === 'compare') {
-      const groups = new Map();
-      for (const r of records) {
-        const k = String(rowValues(r)[run.b] ?? '');
-        if (!k || Number.isNaN(num(rowValues(r)[run.a]))) continue;
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(num(rowValues(r)[run.a]));
-      }
-      const g = [...groups.entries()];
-      if (g.length < 2) return '';
-      const values = g.map(([, v]) => v);
-      const normal = describe(values.flat())?.normality.normal;
-      const out = g.length === 2 ? (normal ? tTestIndependent(values[0], values[1]) : mannWhitney(values[0], values[1]))
-        : (normal ? anova(values) : kruskalWallis(values));
-      const by = g.map(([k, v]) => `${k}: ${normal ? `mean ${round(describe(v).mean, 2)}` : `median ${round(describe(v).median, 2)}`} (n = ${v.length})`).join('; ');
-      return `${out.test}: ${by}; ${pText(out.p)}.`;
+    if (!run || !['compare', 'categorical', 'correlation'].includes(run.test)) return null;
+    const out = runAnalysis(dataset || asDataset(fields, records), { test: run.test, varA: run.a, varB: run.b });
+    const groups = run.test === 'compare' && out.view.groups
+      ? `${out.view.groups.map((g) => `${g.label}: ${g.normal ? `mean ${round(g.mean, 2)}` : `median ${round(g.median, 2)}`} (n = ${g.n})`).join('; ')}; ` : '';
+    const name = out.exact ? 'Fisher–Freeman–Halton exact test' : out.test || (run.test === 'correlation' ? 'Correlation' : 'Test');
+    const stat = run.test === 'correlation' && Number.isFinite(out.r) ? `r = ${round(out.r, 2)}, ` : '';
+    const adjusted = out.view.adjusted?.message || '';
+    const notes = [out.warning, adjusted].filter(Boolean).join(' ');
+    return { line: `${name}: ${groups}${stat}${pText(out.p)}.${notes ? ` ${notes}` : ''}`, test: name, p: out.p, chiSquareP: out.chiSquareP, adjusted };
+  } catch { return null; /* not enough data for this one */ }
+}
+
+/** One suggested analysis as a short line with its test, p value and notes, or ''. */
+export function runSuggestion(fields, records, run) {
+  return runPlanned(fields, records, run)?.line || '';
+}
+
+const P_IN = /\bp\s*(?:-?\s*values?)?\s*(?:=|<|≤|<=|was|of)?\s*\(?\s*(0?\.\d{2,4})\b/gi;
+const sameP = (written, value) => {
+  const digits = String(written).replace(/^0?\./, '').length;
+  return Number.isFinite(value) && Math.abs(Number(written) - value) < (digits >= 3 ? 0.0006 : 0.006);
+};
+// Initials of the words in a sentence, so "FTT" is found in "failure to thrive".
+const initialsOf = (s) => (String(s).toLowerCase().match(/[a-z]+/g) || []).map((w) => w[0]).join('');
+const acronyms = (label) => (String(label).match(/\b[A-Z]{2,5}\b/g) || []).map((w) => w.toLowerCase());
+
+/** How well a sentence names both variables of a comparison: 0 when it misses either. */
+function namesBoth(sentence, labelA, labelB) {
+  const tokens = wordsOf(sentence);
+  const initials = initialsOf(sentence);
+  const hits = (label) => factWords(label, '').filter((w) => tokens.some((t) => oneOff(t, w))).length
+    + acronyms(label).filter((a) => initials.includes(a) || tokens.includes(a)).length;
+  const a = hits(labelA); const b = hits(labelB);
+  return a && b ? a + b : 0;
+}
+
+/**
+ * p values in the Results chapter that are the chi-square p of a planned
+ * comparison where the Analysis page reports another test (Fisher's exact
+ * when expected counts are below 5). A sentence counts for a comparison only
+ * when it names both of its variables and gives its chi-square p; the
+ * comparison it names best wins. Only those comparisons run in full, so the
+ * check stays quick. Returns [{ sentence, written, line, test, p, changes, adjusted, step }].
+ */
+export function pValueFlags(text, fields, records, plan = []) {
+  const sentences = sentencesOf(text).map((sentence) => ({ sentence, ps: [...sentence.matchAll(P_IN)].map((m) => m[1]) })).filter((x) => x.ps.length);
+  if (!sentences.length) return [];
+  const dataset = asDataset(fields, records);
+  const label = (name) => (fields.find((f) => f.name === name) || {}).label || name;
+  const best = new Map(); // sentence -> { score, run, step, chiP, written }
+  for (const s of plan) {
+    if (s.run?.test !== 'categorical') continue;
+    let chiP;
+    try {
+      const ct = crossTab(dataset, s.run.a, s.run.b);
+      if (ct.rows.length < 2 || ct.cols.length < 2) continue;
+      const chi = chiSquare(ct.table);
+      if (chi.minExpected >= 5) continue; // chi-square is the right test here
+      chiP = chi.p;
+    } catch { continue; }
+    for (const x of sentences) {
+      const written = x.ps.find((w) => sameP(w, chiP));
+      if (!written) continue;
+      const score = namesBoth(x.sentence, label(s.run.a), label(s.run.b));
+      if (score && score > (best.get(x.sentence)?.score || 0)) best.set(x.sentence, { score, run: s.run, step: s.step, chiP, written });
     }
-    if (run.test === 'categorical') {
-      const a = column(records, run.a).map((v) => String(v ?? '')).filter(Boolean);
-      const rowsL = [...new Set(a)];
-      const colsL = [...new Set(column(records, run.b).map((v) => String(v ?? '')).filter(Boolean))];
-      if (rowsL.length < 2 || colsL.length < 2) return '';
-      const table = rowsL.map((x) => colsL.map((y) => records.filter((r) => String(rowValues(r)[run.a] ?? '') === x && String(rowValues(r)[run.b] ?? '') === y).length));
-      const chi = chiSquare(table);
-      const fisher = rowsL.length === 2 && colsL.length === 2 ? fisherExact(table) : null;
-      return `${fisher ? `Fisher exact test ${pText(fisher.p)}` : `Chi-square ${round(chi.statistic, 2)}, df ${chi.df}, ${pText(chi.p)}`}.`;
-    }
-    if (run.test === 'correlation') {
-      const x = column(records, run.a); const y = column(records, run.b);
-      const normal = describe(x)?.normality.normal && describe(y)?.normality.normal;
-      const out = correlation(x, y, normal ? 'pearson' : 'spearman');
-      return `${out.test || (normal ? 'Pearson' : 'Spearman')}: r = ${round(out.r ?? out.rho ?? out.statistic, 2)}, ${pText(out.p)}.`;
-    }
-  } catch { /* not enough data for this one */ }
-  return '';
+  }
+  const out = [];
+  for (const [sentence, b] of best) {
+    const full = runPlanned(fields, records, b.run, dataset);
+    if (!full || Math.abs(Number(full.p.toFixed(3)) - Number(b.chiP.toFixed(3))) < 0.001) continue;
+    out.push({ sentence, written: b.written, line: full.line, test: full.test, p: full.p, changes: (full.p < 0.05) !== (b.chiP < 0.05), adjusted: full.adjusted, step: b.step });
+    if (out.length >= 6) break;
+  }
+  return out;
 }
 
 /** The AI prompt that turns the comparison into tracked edits, using only the data's figures. */
@@ -228,6 +281,8 @@ Suggest edits that:
 - correct any figure in the chapter that differs from the dataset;
 - fill every [placeholder] the dataset can answer, and leave the others in [brackets];
 - report n/N with percentages, mean with SD or median with IQR, and test with p value where the dataset gives them;
+- where a test below says Fisher's exact test (or Fisher–Freeman–Halton) is reported because expected counts are below 5, replace the chapter's chi-square p value with that test's p value, name the test, and say again whether it is significant at 0.05;
+- where a test below gives a weight-adjusted result and says the conclusion changes after adjustment, add that adjusted result next to the unadjusted one;
 - keep the author's wording and order otherwise, and never invent a number, unit or reference.
 For each edit, copy the exact original sentence from the chapter as "find" (word for word) and give the corrected sentence as "replace", with a few words on why.
 You may also add up to 4 new sentences for important results the chapter leaves out, as "add".
