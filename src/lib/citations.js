@@ -1,6 +1,6 @@
 // Citation formatting for the styles a medical researcher actually
-// meets: APA 7, Vancouver, AMA, Harvard and MLA 9, plus BibTeX and
-// in-text forms. Pure functions over a normalised paper object:
+// meets: APA 7, Vancouver, AMA, Harvard, MLA 9 and Chicago 17th
+// (author–date), plus BibTeX and in-text forms. Pure functions over a normalised paper object:
 // { title, authors: [{ family, given }], year, journal, volume,
 //   issue, pages, doi, pmid, url, publisher }.
 
@@ -91,7 +91,29 @@ export const STYLES = [
   { id: 'ama', name: 'AMA', note: 'JAMA family and US medical journals' },
   { id: 'harvard', name: 'Harvard', note: 'Author–date, UK universities' },
   { id: 'mla', name: 'MLA 9th', note: 'Humanities' },
+  { id: 'chicago', name: 'Chicago 17th (author–date)', note: 'History and social sciences — author–date, not notes' },
 ];
+
+// Chicago 17th, author–date. The first author is inverted ("Ahmed, O."),
+// the rest are natural order ("Q. Eltayeb"), up to ten names are listed.
+// The article title sits in double quotes, the journal and volume are plain
+// here because the app's exports carry no italics, and the year follows the
+// names rather than the title.
+function chicagoAuthors(authors = []) {
+  const list = authors.map((a) => `${a.family || ''}${a.given ? `, ${a.given}` : ''}`.trim()).filter(Boolean);
+  if (!list.length) return '';
+  const shown = list.length > 10 ? list.slice(0, 7) : list;
+  const [first, ...rest] = shown;
+  const others = rest.map((name) => {
+    const [family, given] = name.split(', ');
+    return given ? `${given} ${family}` : family;
+  });
+  const all = [first, ...others];
+  if (list.length > 10) return `${all.join(', ')}, et al.`;
+  if (all.length === 1) return all[0];
+  if (all.length === 2) return `${all[0]}, and ${all[1]}`;
+  return `${all.slice(0, -1).join(', ')}, and ${all[all.length - 1]}`;
+}
 
 function apaAuthors(authors) {
   const list = authors.map((a) => `${a.family}, ${dottedInitials(a.given)}`.replace(/, $/, ''));
@@ -135,6 +157,16 @@ export function formatReference(paper, style = 'apa') {
       const pagePart = pages ? `, pp. ${pages}` : '';
       return `${authorStr} (${year}) '${title}', ${journal}${volPart}${pagePart}.${paper.doi ? ` doi: ${paper.doi}.` : ''}`.replace(/\s+/g, ' ').trim();
     }
+    case 'chicago': {
+      const names = chicagoAuthors(a);
+      const volPart = vol ? ` ${vol}` : '';
+      const issuePart = issue ? ` (${issue})` : '';
+      const pagePart = pages ? `: ${pages}` : '';
+      const head = [names && `${names}.`, `${year}.`].filter(Boolean).join(' ');
+      const titlePart = `"${String(paper.title || 'Untitled').trim().replace(/\.$/, '')}."`;
+      const journalPart = journal ? ` ${journal}${volPart}${issuePart}${pagePart}.` : '';
+      return `${head} ${titlePart}${journalPart}${doi ? ` ${doi}.` : ''}`.replace(/\s+/g, ' ').trim();
+    }
     case 'mla': {
       const first = a[0] ? `${a[0].family}, ${a[0].given || ''}`.replace(/, $/, '') : '';
       const authorStr = a.length >= 3 ? `${first}, et al` : a.length === 2 ? `${first}, and ${a[1].given || ''} ${a[1].family}`.trim() : first;
@@ -163,6 +195,8 @@ export function inText(paper, style = 'apa', index = 1) {
       return `(${index})`;
     case 'harvard':
       return a.length > 2 ? `(${first} et al., ${year})` : a.length === 2 ? `(${first} and ${a[1].family}, ${year})` : `(${first}, ${year})`;
+    case 'chicago':
+      return a.length >= 3 ? `(${first} et al. ${year})` : a.length === 2 ? `(${first} and ${a[1].family} ${year})` : `(${first} ${year})`;
     case 'mla':
       return a.length >= 3 ? `(${first} et al.)` : a.length === 2 ? `(${first} and ${a[1].family})` : `(${first})`;
     case 'apa':

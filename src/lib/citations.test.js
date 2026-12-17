@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatReference, inText, bibtex, bibliography } from './citations.js';
+import { STYLES, formatReference, inText, bibtex, bibliography } from './citations.js';
 
 const paper = {
   title: 'Oral rehydration therapy in children with acute diarrhoea',
@@ -64,4 +64,27 @@ test('APA titles are in sentence case (owner retest, 2026-12-16)', async () => {
   assert.match(ref, /\(2020\)\. Severe acute malnutrition in children\. BMC Pediatrics/);
   // other styles keep the title as given
   assert.match(formatReference({ title: 'Severe Acute Malnutrition', authors: [], year: 2020, journal: 'J' }, 'mla'), /Severe Acute Malnutrition/);
+});
+
+test('Chicago 17th author–date: names inverted, year after the names, title in quotes', () => {
+  assert.equal(
+    formatReference(paper, 'chicago'),
+    'Eltayeb, Qusay A, Sara M Ahmed, and Khalid Omar. 2025. "Oral rehydration therapy in children with acute diarrhoea." Sudan Journal of Paediatrics 15 (2): 112–120. https://doi.org/10.24911/SJP.2025.15.2.112.',
+  );
+  // Two authors read "and", never an ampersand, and in-text has no comma before the year.
+  const two = { ...paper, authors: [{ family: 'Eltayeb', given: 'Qusay' }, { family: 'Ahmed', given: 'Sara' }] };
+  assert.equal(
+    formatReference(two, 'chicago'),
+    'Eltayeb, Qusay, and Sara Ahmed. 2025. "Oral rehydration therapy in children with acute diarrhoea." Sudan Journal of Paediatrics 15 (2): 112–120. https://doi.org/10.24911/SJP.2025.15.2.112.',
+  );
+  assert.equal(inText(two, 'chicago', 1), '(Eltayeb and Ahmed 2025)');
+  assert.equal(inText(paper, 'chicago', 1), '(Eltayeb et al. 2025)');
+  // Chicago is offered next to the other styles, and a bibliography uses the same form.
+  assert.ok(STYLES.some((s) => s.id === 'chicago' && /Chicago/.test(s.name)));
+  assert.match(bibliography([two], 'chicago'), /^Eltayeb, Qusay, and Sara Ahmed\. 2025\./);
+  // An entry with no journal (a book chapter) still reads as one sentence.
+  assert.equal(
+    formatReference({ title: 'A chapter', authors: [{ family: 'Omar', given: 'Khalid' }], year: 2019 }, 'chicago'),
+    'Omar, Khalid. 2019. "A chapter."',
+  );
 });
