@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { budgetFor, requireBudget, validateRun, withinCap, BudgetMissing } from '../../scripts/library/v2/budget.mjs';
+import { budgetFor, requireBudget, validateRun, withinCap, budgetFromEnv, BudgetMissing } from '../../scripts/library/v2/budget.mjs';
 import { stopRequested, checkStop, Stopped } from '../../scripts/library/v2/stop.mjs';
 import { ledgerLine, appendLedger, ledgerTotal, recordBatch } from '../../scripts/library/v2/ledger.mjs';
 import { evidenceType, rankInputs, rankPapers, applyCap, capsFor, DEFAULT_CAP } from '../../scripts/library/v2/rank.mjs';
@@ -41,6 +41,17 @@ test('v2 budget: no block, no run; a phase missing its keys refuses', () => {
   assert.equal(validateRun({ budget: {} }).ok, false);
   assert.equal(withinCap(9, 10), true);
   assert.equal(withinCap(10, 10), false);
+});
+
+test('v2 budget: a phase reads the run file when no BUDGET is passed, and BUDGET wins when it is', () => {
+  const dir = tmp();
+  const file = join(dir, 'run.json');
+  writeFileSync(file, JSON.stringify({ steps: ['floor'], budget: { floor: { maxQuestions: 368 } } }));
+  assert.equal(budgetFromEnv('floor', { RUN_FILE: file }).maxQuestions, 368);
+  assert.throws(() => budgetFromEnv('floor', { RUN_FILE: join(dir, 'missing.json') }), BudgetMissing);
+  assert.throws(() => budgetFromEnv('embed', { RUN_FILE: file }), BudgetMissing);
+  const passed = JSON.stringify({ budget: { floor: { maxQuestions: 5 } } });
+  assert.equal(budgetFromEnv('floor', { BUDGET: passed, RUN_FILE: file }).maxQuestions, 5);
 });
 
 // ---- kill switch --------------------------------------------------------------
