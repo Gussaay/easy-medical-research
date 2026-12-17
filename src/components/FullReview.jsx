@@ -55,6 +55,10 @@ function undoAndReopen(projectId, top = '') {
 }
 
 /** Where a suggestion sits now: its paragraph, and whether it is still waiting, in, or no longer fits. */
+// A suggestion still waits for the person when it can be put in, or when it can only be
+// changed by hand or cleared: each counts in its chapter, as in the total above the chapters.
+const WAITS = new Set(['open', 'unplaced', 'gone']);
+
 function placeOf(doc, unit, item) {
   const byId = new Map(doc.paras.map((p) => [p.id, p]));
   const pool = unit.ids.map((id) => byId.get(id)).filter(Boolean);
@@ -138,7 +142,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   latest.current = { tree: clean ? shownChapters(tree, placed, hide) : tree, placed };
   usePanelOpen('review', () => {
     const { tree: t, placed: p } = latest.current;
-    const withEdits = t.filter((n) => flatten([n]).some((x) => (p.get(x.key) || []).some((y) => y.state === 'open')));
+    const withEdits = t.filter((n) => flatten([n]).some((x) => (p.get(x.key) || []).some((y) => WAITS.has(y.state))));
     const keys = (withEdits.length ? withEdits : t.slice(0, 1)).map((n) => n.key);
     if (!keys.length) return;
     setOpen((s) => new Set([...s, ...keys]));
@@ -149,7 +153,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const reviewable = units.filter((u) => u.state !== 'skipped');
   const finished = reviewable.filter((u) => u.state === 'done').length;
   const all = [...placed.values()].flat();
-  const waiting = all.filter((x) => x.state === 'open');
+  const waiting = all.filter((x) => WAITS.has(x.state));
   const inDoc = all.filter((x) => x.state === 'in').length;
   const working = units.find((u) => u.key === live?.unit) || units.find((u) => u.state === 'working');
   const secs = live?.wait ? Math.max(0, Math.ceil((live.wait.until - now) / 1000)) : 0;
@@ -317,7 +321,7 @@ function SectionCard({ node, depth }) {
     });
     const mine = placed.get(node.key) || [];
     const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
-    const openCount = deep.filter((x) => x.state === 'open').length;
+    const openCount = deep.filter((x) => WAITS.has(x.state)).length;
     const parts = top ? units.filter((u) => u.top === node.key) : [];
     const stateOf = parts.find((u) => u.state === 'working') ? 'working'
       : parts.some((u) => u.state === 'waiting') ? 'waiting'
