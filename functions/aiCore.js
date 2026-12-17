@@ -25,6 +25,15 @@ export function aiConfig(saved = {}) {
 /** Staff are not held to the per-person allowance, only to the day's pool. */
 export const isStaff = (role) => role === 'super_user' || role === 'admin';
 
+/**
+ * A paying account: unlimited on the app's own AI, with no daily allowance.
+ * The tier is set by the super user on the account (users/{uid}.plan) and is
+ * the one place the server reads it (owner, 18 Dec 2026). Nothing here takes
+ * money: the price and the way to pay are not built yet.
+ */
+export const PAID_PLANS = ['paid', 'personal', 'institution'];
+export const isPaidPlan = (profile) => PAID_PLANS.includes(profile?.plan);
+
 /** Only the app's owner may use Claude: it runs on their own paid key. */
 export const isOwner = (role) => role === 'super_user';
 
@@ -44,7 +53,10 @@ export function mayUseAi(profile, roleTable) {
  * Whether one more shared request fits today, and the figures to show.
  * `mine` and `all` are today's counts before this request.
  */
-export function quotaCheck({ mine = 0, all = 0, staff = false, cfg = AI_DEFAULTS }) {
+export function quotaCheck({ mine = 0, all = 0, staff = false, paid = false, cfg = AI_DEFAULTS }) {
+  // A paying account is unlimited: it is not counted against the free allowance
+  // and never refused for reaching it. This is the one place that decides it.
+  if (paid) return { ok: true, reason: '', quota: { unlimited: true, paid: true, limit: null, used: mine, left: null } };
   const limit = staff ? null : cfg.perUserDaily;
   const poolLeft = Math.max(0, cfg.dailyPool - all);
   const ownLeft = staff ? poolLeft : Math.max(0, cfg.perUserDaily - mine);

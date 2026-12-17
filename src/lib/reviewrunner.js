@@ -20,6 +20,8 @@ import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
 const TRIES = 8;
+// The longest a running review waits for an AI that is not there yet.
+const PATIENCE_MS = 10 * 60 * 1000;
 const ROUNDS = 3;
 const GAP = 4000;
 /** What a section says when the pinned AI could not answer: the person tries again later. */
@@ -200,8 +202,19 @@ async function readUnit(projectId, unit) {
         setReview(projectId, (r) => ({ ...r, status: 'needs-key', error: reason }));
         return 'stop';
       }
+      // The server names the moment the app's own keys come back (ai.js busyError).
+      // Waiting for a stated time is right; retrying every minute for hours against
+      // a condition that cannot change is what made the app say "busy" all night
+      // (owner's review, 18 Dec 2026). Past the patience, the review stops and says when.
+      const retryAt = Number(e?.retryAt) || 0;
+      const waitMs = retryAt ? Math.max(0, retryAt - Date.now()) : waitFor(n) * 1000;
+      if (e?.code === 'no-keys' || e?.code === 'off' || (retryAt && waitMs > PATIENCE_MS)) {
+        patchUnit(projectId, unit.key, { state: 'waiting', error: reason });
+        setReview(projectId, (r) => ({ ...r, status: 'paused', error: reason }));
+        return 'stop';
+      }
       if (n === TRIES) break;
-      const secs = waitFor(n);
+      const secs = Math.min(Math.max(1, Math.round(waitMs / 1000)), 180);
       setLive(projectId, { unit: unit.key, wait: { until: Date.now() + secs * 1000, reason, attempt: n } });
       await sleep(projectId, secs * 1000);
     }
