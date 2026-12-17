@@ -68,10 +68,17 @@ function placeOf(doc, unit, item) {
     return { paraId: p?.id || item.paraId || unit.ids[0], state: 'skipped' };
   }
   if (item.kind === 'replace') {
-    const p = pool.find((x) => plain(cur(x)).includes(plain(item.find).slice(0, 120)));
+    const has = (x) => plain(cur(x)).includes(plain(item.find).slice(0, 120));
+    // Look in the section first, then the whole document, as putting it in does,
+    // so a passage just past the section's edge is not called gone.
+    const p = pool.find(has) || doc.paras.find(has);
     if (p) return { paraId: p.id, state: 'open' };
     const done = pool.find((x) => plain(cur(x)).includes(words));
-    return done ? { paraId: done.id, state: 'in' } : { paraId: item.paraId || unit.ids[0], state: 'gone' };
+    if (done) return { paraId: done.id, state: 'in' };
+    // Nothing in the section was edited, so the text did not change: the review quoted
+    // words that are not in the paper as written. Say that, not that the text changed.
+    const touched = pool.some((x) => x.t !== undefined && x.t !== x.o);
+    return { paraId: item.paraId || unit.ids[0], state: touched ? 'gone' : 'unplaced' };
   }
   const there = pool.find((x) => plain(cur(x)).includes(words));
   if (there && item.status === 'in') return { paraId: there.id, state: 'in' };
@@ -527,6 +534,12 @@ function Suggestion({ row }) {
           <p className="muted flex flex-wrap items-center gap-2 text-[12px]">
             {L('Skipped', 'تخطيتَه')}
             <button type="button" onClick={() => markItem(project.id, unit.key, item.id, { status: 'open' })} className="btn-ghost min-h-[34px] px-2 text-[12px]">{L('Bring it back', 'أعده')}</button>
+          </p>
+        )}
+        {state === 'unplaced' && (
+          <p className="muted flex flex-wrap items-center gap-2 text-[12px]">
+            {L('I could not find these exact words in your text, so I cannot put this in for you. Change it by hand if it helps.', 'لم أجد هذه الكلمات بنصها في بحثك، فلا أستطيع إدخال التعديل. عدّله بيدك إن كان مفيدًا.')}
+            {item.status !== 'skipped' && <button type="button" onClick={() => markItem(project.id, unit.key, item.id, { status: 'skipped' })} className="btn-ghost min-h-[34px] px-2 text-[12px]">{L('Clear it', 'أزله')}</button>}
           </p>
         )}
         {state === 'gone' && (
