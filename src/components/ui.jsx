@@ -374,7 +374,13 @@ export function Sheet({ open, onClose, title, info, children, size, footer }) {
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    if (open && !node.open) { try { node.showModal(); } catch { node.setAttribute('open', ''); } }
+    if (open && !node.open) {
+      try { node.showModal(); } catch { node.setAttribute('open', ''); }
+      // showModal() puts focus on the first control inside, which drew a ring round the
+      // info icon on every phone tap (review, 18 Dec 2026). The dialog itself takes the
+      // focus instead: Escape and the tab order still work, and no control is ringed.
+      try { node.focus({ preventScroll: true }); } catch { /* older webview */ }
+    }
     if (!open && node.open) node.close();
   }, [open]);
   useEffect(() => {
@@ -398,7 +404,7 @@ export function Sheet({ open, onClose, title, info, children, size, footer }) {
   }, []);
   const full = size === 'full';
   return (
-    <dialog ref={ref} aria-label={typeof title === 'string' ? title : undefined}
+    <dialog ref={ref} tabIndex={-1} aria-label={typeof title === 'string' ? title : undefined}
       className={`sheet text-[color:inherit] m-auto hidden flex-col overflow-hidden border-0 bg-paper p-0 shadow-2xl open:flex backdrop:bg-slate-900/50 ${full
         ? 'h-[100dvh] max-h-[100dvh] w-screen max-w-[100vw] sm:h-[94dvh] sm:max-h-[94dvh] sm:w-[min(1100px,96vw)] sm:rounded-[24px]'
         : 'max-h-[86dvh] w-[calc(100vw-1.5rem)] max-w-2xl rounded-[24px]'}`}>

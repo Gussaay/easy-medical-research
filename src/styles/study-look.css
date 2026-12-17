@@ -57,7 +57,7 @@
   --brand-soft: #DDEBF7;
   --c-brand-soft: 221 235 247;
   --focus: #FF6B57;
-  --c-focus: 255 107 87;
+  --c-focus: 51 65 85; /* neutral, so a ring never reads as an error (18 Dec 2026) */
   --scrim: rgba(20,30,44,0.48);
   --shadow-card: 0 1px 2px rgba(20,30,44,0.06), 0 4px 14px rgba(20,30,44,0.06);
   --shadow-sheet: 0 -8px 32px rgba(20,30,44,0.16);
@@ -124,7 +124,7 @@
   --brand-soft: #17304A;
   --c-brand-soft: 23 48 74;
   --focus: #FF8F7F;
-  --c-focus: 255 143 127;
+  --c-focus: 148 163 184;
   --scrim: rgba(4,9,16,0.64);
 
   --deep: #0E2740;
@@ -190,7 +190,7 @@
     --brand-soft: #17304A;
     --c-brand-soft: 23 48 74;
     --focus: #FF8F7F;
-    --c-focus: 255 143 127;
+    --c-focus: 148 163 184;
     --scrim: rgba(4,9,16,0.64);
     --deep: #0E2740;
     --coral: #FF6B57;
