@@ -27,8 +27,9 @@ export default function UsageMeter({ id, className = '' }) {
     ? L(`${s.used} ${usedNoun} used ${per}`, `استُخدم ${s.used} من ${m.ar} ${per}`)
     : L(`${shownUsed} of ${s.limit} free ${noun} ${per}`, `${shownUsed} من ${s.limit} ${m.ar} المجانية ${per}`);
   let note = '';
-  if (s.mode === 'preview') note = L('Free and unlimited during the beta.', 'مجانية وبلا حد خلال الفترة التجريبية.');
-  else if (s.blocked) note = L(`You have used all ${s.limit}. They start again next ${s.per === 'day' ? 'day' : 'month'}, or see Plans.`, `استخدمتها كلها. تتجدد ${s.per === 'day' ? 'غدًا' : 'الشهر القادم'}، أو اطّلع على الخطط.`);
+  // During the beta the Plans page says once that nothing is stopped; repeating it
+  // under every meter read as a contradiction beside a limit line (owner, 18 Dec 2026).
+  if (s.blocked) note = L(`You have used all ${s.limit}. They start again next ${s.per === 'day' ? 'day' : 'month'}, or see Plans.`, `استخدمتها كلها. تتجدد ${s.per === 'day' ? 'غدًا' : 'الشهر القادم'}، أو اطّلع على الخطط.`);
   else if (s.left === 1) note = L('1 left.', 'بقي واحد.');
   return (
     <div className={`rounded-[14px] border px-3 py-2 ${className}`} style={{ borderColor: `${AMBER}66`, background: `${AMBER}14` }}
