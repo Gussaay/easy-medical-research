@@ -575,6 +575,12 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const reviewUnits = (reviewEntry?.review?.units || []).filter((u) => u.state !== 'skipped');
   const reviewWaiting = reviewUnits.flatMap((u) => u.items || []).filter((i) => !i.status || i.status === 'open').length;
   const reviewRead = reviewUnits.filter((u) => u.state === 'done').length;
+  // Parts the review leaves as they are, named so a different count after a new upload is explained.
+  const LEFT = { cover: ['the cover page', 'صفحة الغلاف'], contents: ['contents and lists', 'الفهارس والقوائم'], front: ['acknowledgements and declarations', 'الشكر والإقرارات'],
+    references: ['references (checked in their own panel)', 'المراجع (تُفحص في لوحتها)'], appendix: ['appendices', 'الملاحق'], arabic: ['the Arabic part', 'الجزء العربي'] };
+  const leftKinds = [...new Set((reviewEntry?.review?.units || []).filter((u) => u.state === 'skipped' && LEFT[u.skip]).map((u) => u.skip))];
+  const leftOut = leftKinds.map((k) => LEFT[k][0]);
+  const leftOutAr = leftKinds.map((k) => LEFT[k][1]);
   const unread = reviewUnits.filter((u) => u.state === 'failed').length;
   const [dataSets] = useStore('datasets', []);
   const hasData = Boolean(projectDataset(project, dataSets));
@@ -788,6 +794,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           ? L(`Your sections are read. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `قُرئت أقسام بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)
           : L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)}
       </p>
+      {leftOut.length > 0 && (
+        <p className="muted px-1 text-[12px] leading-5" data-testid="left-out">
+          {L(`Not reviewed, so not counted: ${leftOut.join(', ')}. These are left as they are.`, `لم تُراجع ولا تدخل في العدد: ${leftOutAr.join('، ')}. تبقى كما هي.`)}
+        </p>
+      )}
       {/* Thin coverage is never shown as a finished originality check (testers on 1.0.68: 7 of 69 read, "analysis finished"). */}
       {origThin && an.originality !== 'running' && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">

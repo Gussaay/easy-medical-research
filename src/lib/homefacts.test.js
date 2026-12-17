@@ -51,3 +51,15 @@ test('steps done count the steps in the log, even when an earlier step is still 
   const k = homeKpis({ projects: [{ id: 'p1', pathway: 'publish', guide: { start: 'paper', log } }], library: [] });
   assert.equal(k.steps.n, `3/${route.length}`);
 });
+
+test('Home says the route share the project page shows when chapter work counts before a step is finished', async () => {
+  const { pathwayById, routeFor } = await import('./pathways.js');
+  const route = routeFor(pathwayById('publish'), 'paper');
+  const projects = [{ id: 'p1', pathway: 'publish', guide: { start: 'paper', log: [] } }];
+  const k = homeKpis({ projects, library: [], progress: { p1: { pct: 27, total: route.length } } });
+  assert.equal(k.steps.n, `0/${route.length}`);
+  assert.equal(k.steps.routePct, 27);
+  assert.equal(k.steps.subEn, '27% of the route with chapter work · in 1 started project');
+  // A kept number for another route length is stale and is not used.
+  assert.equal(homeKpis({ projects, library: [], progress: { p1: { pct: 27, total: 99 } } }).steps.subEn, 'in 1 started project');
+});

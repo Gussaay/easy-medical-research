@@ -26,6 +26,7 @@ export default function Home() {
   const [projects] = useStore('projects', []);
   const [account] = useStore('account', null);
   const [stepSeen] = useStore('stepSeen', {});
+  const [progress] = useStore('projectProgress', {});
   const [snooze, setSnooze] = useStore('stallSnooze', {});
   const [fresh, setFresh] = useState([]);
   const [checking, setChecking] = useState(false);
@@ -100,7 +101,7 @@ export default function Home() {
   // Where each project stands, and which one has waited longest on one step.
   const now = Date.now();
   const where = projectWhere;
-  const kpis = homeKpis({ projects, library });
+  const kpis = homeKpis({ projects, library, progress });
   const facts = homeFacts({ projects, library, watches, now });
   const fact = facts.length ? facts[pick % facts.length] : null;
   const hello = greeting(new Date().getHours(), account?.name || '');

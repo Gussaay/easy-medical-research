@@ -301,7 +301,7 @@ Suggest edits that:
 - correct any figure in the chapter that differs from the dataset;
 - fill every [placeholder] the dataset can answer, and leave the others in [brackets];
 - report n/N with percentages, mean with SD or median with IQR, and test with p value where the dataset gives them;
-- where a test below says Fisher's exact test (or Fisher–Freeman–Halton) is reported because expected counts are below 5, replace the chapter's chi-square p value with that test's p value, name the test, and say again whether it is significant at 0.05;
+- where a test below says Fisher's exact test (or Fisher–Freeman–Halton) is reported because expected counts are below 5, report that test's p value and name the test, keep the chapter's chi-square p value beside it with its test named (it is correct for chi-square, never call it wrong), and say again whether the result is significant at 0.05;
 - where a test below gives a weight-adjusted result and says the conclusion changes after adjustment, add that adjusted result next to the unadjusted one;
 - keep the author's wording and order otherwise, and never invent a number, unit or reference.
 For each edit, copy the exact original sentence from the chapter as "find" (word for word) and give the corrected sentence as "replace", with a few words on why.

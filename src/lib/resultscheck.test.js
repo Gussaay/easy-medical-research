@@ -131,3 +131,11 @@ test('the model takes one visit of a repeated measure, the strongest first', () 
   assert.equal(model.run.predictors.filter((p) => p.startsWith('weight')).length, 1);
   assert.equal(model.run.predictors.length, 2);
 });
+
+test('the prompt keeps a chi-square p value beside the exact test and never calls it wrong', async () => {
+  const { enhancePrompt } = await import('./resultscheck.js');
+  const prompt = enhancePrompt('Results text', []);
+  assert.match(prompt, /keep the chapter's chi-square p value beside it/);
+  assert.match(prompt, /never call it wrong/);
+  assert.doesNotMatch(prompt, /replace the chapter's chi-square p value/);
+});

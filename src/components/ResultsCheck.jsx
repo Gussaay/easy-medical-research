@@ -122,22 +122,25 @@ export default function ResultsCheck({ dataset, plan }) {
       ) : (
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <p className="rounded-2xl bg-green-50 p-2.5 text-green-800"><span className="block text-xl font-extrabold">{matches.length}</span><span className="text-xs">match the data</span></p>
-            <p className="rounded-2xl bg-amber-50 p-2.5 text-amber-800"><span className="block text-xl font-extrabold">{differs.length + pflags.length}</span><span className="text-xs">differ</span></p>
+            <p className="rounded-2xl bg-green-50 p-2.5 text-green-800"><span className="block text-xl font-extrabold">{matches.length + pflags.length}</span><span className="text-xs">match the data</span></p>
+            <p className="rounded-2xl bg-amber-50 p-2.5 text-amber-800"><span className="block text-xl font-extrabold">{differs.length}</span><span className="text-xs">differ</span></p>
             <p className="rounded-2xl bg-slate-100 p-2.5 text-slate-700"><span className="block text-xl font-extrabold">{missing.length}</span><span className="text-xs">not reported</span></p>
           </div>
 
           {pflags.length > 0 && (
             <div className="space-y-2">
-              <p className="eyebrow">p values from a test that does not fit the table</p>
+              <p className="eyebrow">A better test for this table</p>
               {pflags.map((f, i) => (
-                <div key={i} className="rounded-2xl bg-amber-50 p-3 text-sm leading-relaxed text-amber-900">
-                  <p className="font-semibold">{f.step}: you wrote p = {f.written}, the data give {f.test} p = {f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}</p>
+                <div key={i} className="rounded-2xl bg-sky-50 p-3 text-sm leading-relaxed text-sky-900" data-testid="better-test">
+                  <p className="font-semibold">{f.step}: chi-square gives p = {f.written}, as you wrote.</p>
+                  <p className="mt-1">With expected counts below 5, {f.test} fits better: p = {f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. Both numbers are correct for this table; report the {f.test} p and you can keep the chi-square p beside it.</p>
                   <p className="mt-1"><span className="font-semibold">Your results:</span> {f.sentence}</p>
                   <p className="mt-1"><span className="font-semibold">The data:</span> {f.line}</p>
                   <p className="mt-1">{f.changes
-                    ? 'With the right test the result is no longer significant at 0.05, so the sentence needs rewording.'
-                    : 'The result stays on the same side of 0.05; only the test and the p value change.'}</p>
+                    ? (f.p < 0.05
+                      ? `With ${f.test} the result is significant at 0.05, so the sentence needs rewording.`
+                      : `With ${f.test} the result is not significant at 0.05, so the sentence needs rewording.`)
+                    : 'Both tests are on the same side of 0.05, so the conclusion stays the same.'}</p>
                 </div>
               ))}
             </div>

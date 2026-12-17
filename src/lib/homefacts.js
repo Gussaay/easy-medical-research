@@ -25,7 +25,7 @@ function standing(x) {
 }
 
 /** The three figures under the greeting. */
-export function homeKpis({ projects = [], library = [] } = {}) {
+export function homeKpis({ projects = [], library = [], progress = {} } = {}) {
   const all = projects.map((x) => ({ x, ...standing(x) }));
   const started = all.filter((s) => s.route.length);
   const underway = started.filter((s) => s.step).length;
@@ -33,6 +33,15 @@ export function homeKpis({ projects = [], library = [] } = {}) {
   const inProjects = uniqueWorks(library.filter((p) => p.projectId)).length;
   const stepsDone = started.reduce((n, s) => n + s.done, 0);
   const stepsAll = started.reduce((n, s) => n + s.route.length, 0);
+  // The route share each project page shows (chapter work counts before a step is finished),
+  // weighted by route length, so Home says the same as the project and the Projects list.
+  const routePct = stepsAll ? Math.round(started.reduce((n, s) => {
+    const kept = (progress || {})[s.x.id];
+    const pct = kept && kept.total === s.route.length ? kept.pct : Math.round((s.done / s.route.length) * 100);
+    return n + pct * s.route.length;
+  }, 0) / stepsAll) : 0;
+  const stepShare = stepsAll ? Math.round((stepsDone / stepsAll) * 100) : 0;
+  const withWork = routePct !== stepShare;
   return {
     projects: { n: projects.length, en: projects.length === 1 ? 'project' : 'projects', ar: 'مشاريعك',
       subEn: `${underway} under way`, subAr: `${underway} قيد العمل` },
@@ -43,8 +52,9 @@ export function homeKpis({ projects = [], library = [] } = {}) {
       subEn: [library.length > works.length ? extraCopies(library.length - works.length) : '', inProjects === works.length && works.length ? 'all in your projects' : `${inProjects} in your projects`].filter(Boolean).join(' · '),
       subAr: [library.length > works.length ? `${library.length - works.length} نسخة إضافية` : '', inProjects === works.length && works.length ? 'كلها في مشاريعك' : `${inProjects} في مشاريعك`].filter(Boolean).join(' · ') },
     steps: { n: `${stepsDone}/${stepsAll}`, en: 'steps done', ar: 'خطوات منجزة',
-      subEn: started.length ? `in ${started.length} started ${started.length === 1 ? 'project' : 'projects'}` : 'no project started yet',
-      subAr: started.length ? `في ${started.length} مشاريع بدأت` : 'لم يبدأ مشروع بعد' },
+      subEn: started.length ? `${withWork ? `${routePct}% of the route with chapter work · ` : ''}in ${started.length} started ${started.length === 1 ? 'project' : 'projects'}` : 'no project started yet',
+      subAr: started.length ? `${withWork ? `${routePct}% من المسار مع عمل الفصول · ` : ''}في ${started.length} مشاريع بدأت` : 'لم يبدأ مشروع بعد',
+      routePct },
   };
 }
 

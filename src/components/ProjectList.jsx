@@ -64,7 +64,9 @@ export default function ProjectList({ L }) {
                         <span className="block h-1 flex-1 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.15)]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={L('Share of the route done', 'نسبة المنجز من المسار')}>
                           <span className="mod-rule block h-full rounded-full" style={{ width: `${pct}%` }} />
                         </span>
-                        <span className="muted shrink-0 text-[11px] leading-4 tabular">{L(`${pct}% · ${done} of ${route.length} steps`, `${pct}% · ${done} من ${route.length} خطوات`)}</span>
+                        <span className="muted shrink-0 text-[11px] leading-4 tabular">{pct !== Math.round((done / route.length) * 100)
+                          ? L(`${pct}% with chapter work · ${done} of ${route.length} steps finished`, `${pct}% مع عمل الفصول · ${done} من ${route.length} خطوات مكتملة`)
+                          : L(`${pct}% · ${done} of ${route.length} steps`, `${pct}% · ${done} من ${route.length} خطوات`)}</span>
                       </span>
                     )}
                   </span>
