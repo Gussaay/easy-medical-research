@@ -1,0 +1,80 @@
+// v2: the ledger.
+//
+// One line per batch, appended to agent/library/<library>/ledger.jsonl and
+// committed, so a kill or a cancelled job loses at most one batch and the spend
+// can be read from the repo without opening a run log. A line says: when, which
+// phase, which model, how many units, what it cost, the running total, the cap
+// and why the batch stopped.
+//
+// The commit is best effort: a job without push permission still writes the
+// line locally and says so. It never throws, because losing the ledger must not
+// lose the work.
+import { appendFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+export const LEDGER_DIR = (library = process.env.LIBRARY_ID || 'child-core-v2') => `agent/library/${library}`;
+export const LEDGER_FILE = (library) => `${LEDGER_DIR(library)}/ledger.jsonl`;
+
+/** One ledger line. Money is in US dollars; a free-tier batch costs 0. */
+export function ledgerLine({
+  phase, model = '', units = 0, unit = 'units', inputTokens = 0, costUsd = 0,
+  cap = null, capUnit = '', stopReason = '', library = process.env.LIBRARY_ID || 'child-core-v2',
+  at = new Date(),
+}) {
+  return {
+    ts: at.toISOString(), library, phase, model, units, unit, inputTokens,
+    costUsd: round6(costUsd), totalUsd: null, cap, capUnit, stopReason,
+  };
+}
+
+const round6 = (x) => Math.round((Number(x) || 0) * 1e6) / 1e6;
+
+/** The running total before this line, read from the file it is appended to. */
+export function ledgerTotal(file) {
+  if (!existsSync(file)) return { units: {}, costUsd: 0, lines: 0 };
+  const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const units = {};
+  let costUsd = 0;
+  for (const l of lines) { units[l.phase] = (units[l.phase] || 0) + (Number(l.units) || 0); costUsd += Number(l.costUsd) || 0; }
+  return { units, costUsd: round6(costUsd), lines: lines.length };
+}
+
+/** Append one line with its running total. Returns the line as written. */
+export function appendLedger(line, { file } = {}) {
+  const path = file || LEDGER_FILE(line.library);
+  mkdirSync(dirname(path), { recursive: true });
+  const before = ledgerTotal(path);
+  const written = { ...line, totalUsd: round6(before.costUsd + (Number(line.costUsd) || 0)) };
+  appendFileSync(path, `${JSON.stringify(written)}\n`);
+  return written;
+}
+
+/**
+ * Commit the ledger. Called after every batch when LEDGER_COMMIT=1 (the
+ * workflow sets it and gives the job contents: write). Best effort: returns
+ * { committed, reason } and never throws.
+ */
+export function commitLedger(message, { file, env = process.env, cwd = process.cwd() } = {}) {
+  const path = file || LEDGER_FILE();
+  if (String(env.LEDGER_COMMIT || '') !== '1') return { committed: false, reason: 'LEDGER_COMMIT is not 1' };
+  if (!existsSync(path)) return { committed: false, reason: 'no ledger file yet' };
+  const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim();
+  try {
+    git('add', path);
+    git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'commit', '-m', `ledger: ${message}`.slice(0, 120), '--', path);
+    git('push', 'origin', 'HEAD');
+    return { committed: true, reason: '' };
+  } catch (e) {
+    const out = String(e?.stdout || '') + String(e?.stderr || '') + String(e?.message || '');
+    if (/nothing to commit|no changes added/i.test(out)) return { committed: false, reason: 'nothing to commit' };
+    return { committed: false, reason: out.slice(0, 200) || 'git failed' };
+  }
+}
+
+/** Record one batch: append the line and commit it. Returns the written line. */
+export function recordBatch(fields, opts = {}) {
+  const line = appendLedger(ledgerLine(fields), opts);
+  const c = commitLedger(`${line.phase} ${line.units} ${line.unit}${line.stopReason ? ` (${line.stopReason})` : ''}`, opts);
+  return { line, commit: c };
+}

@@ -1,16 +1,25 @@
-// Load the embedded library into Firestore: papers/{pmcid}, passages/{id}
-// with a 768-dimension vector, the vector indexes, and libraries/{name}.
-// Stops after MAX_WRITES (default 19,000, inside Firestore's free 20,000
-// writes a day). The owner chose one load on 2026-12-12 (MAX_WRITES high).
-//   OUT=out/library FIREBASE_SA=... node scripts/library/load.mjs
-import { readFileSync } from 'node:fs';
+// Load the embedded library into Firestore: papers/{pmcid}, passages/{id} with a
+// 768-dimension vector and `servable`, the vector indexes, and libraries/{name}.
+//
+// v2 (owner, 17 Dec 2026): the load runs under a budget block (maxWrites), stops
+// itself at the cap, re-reads agent/library-stop.json before every batch, and
+// writes one ledger line per batch. The vector indexes carry the metadata the
+// retrieval prefilter uses (`servable`, and `topic`+`servable`), so a search reads
+// a bounded slice of the collection instead of the whole of it.
+//   OUT=out/library BUDGET=... FIREBASE_SA=... node scripts/library/load.mjs
+import { readFileSync, appendFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { call, commit, docId, PROJECT } from './gcp.mjs';
-import { LIBRARY, TOPIC_TARGETS } from './topic.mjs';
+import { LIBRARY, TOPICS } from './topic.mjs';
+import { budgetFromEnv } from './v2/budget.mjs';
+import { checkStop, Stopped } from './v2/stop.mjs';
+import { recordBatch } from './v2/ledger.mjs';
 
 const OUT = process.env.OUT || 'out/library';
-const MAX = Number(process.env.MAX_WRITES) || 19000;
+const BUDGET = budgetFromEnv('load');
+const MAX = Number(BUDGET.maxWrites);
 const DIMS = 768;
+const BATCH = 200;
 const papers = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers;
 const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const ids = JSON.parse(readFileSync(`${OUT}/embeddings.ids.json`, 'utf8'));
@@ -21,11 +30,14 @@ if (ids.length < rows.length && !process.env.ALLOW_PARTIAL) {
   process.exit(1);
 }
 
-// 1. Vector indexes (flat: Firestore's exact nearest-neighbour search)
+// 1. Vector indexes: the plain one, and the two the prefilter needs.
+//    A filtered vector search needs the filtered field as a prefix of the index.
 const IX = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/passages/indexes`;
+const VECTOR = { fieldPath: 'embedding', vectorConfig: { dimension: DIMS, flat: {} } };
 for (const fields of [
-  [{ fieldPath: 'embedding', vectorConfig: { dimension: DIMS, flat: {} } }],
-  [{ fieldPath: 'topic', order: 'ASCENDING' }, { fieldPath: 'embedding', vectorConfig: { dimension: DIMS, flat: {} } }],
+  [VECTOR],
+  [{ fieldPath: 'servable', order: 'ASCENDING' }, VECTOR],
+  [{ fieldPath: 'topic', order: 'ASCENDING' }, { fieldPath: 'servable', order: 'ASCENDING' }, VECTOR],
 ]) {
   const r = await call('POST', IX, { queryScope: 'COLLECTION', fields });
   console.log('vector index', fields.map((f) => f.fieldPath).join('+'), r.ok ? 'creating' : r.status === 409 ? 'already there' : `${r.status} ${r.msg}`);
@@ -45,18 +57,32 @@ const writes = [
   ...papers.filter((p) => !ONLY || ONLY.has(p.id)).map((p) => ({ path: `papers/${p.id}`, data: { ...p, library: LIBRARY } })),
   ...rows.filter((r) => at.has(r.id) && (!ONLY || ONLY.has(r.paperId))).map((r) => {
     const i = at.get(r.id);
-    return { path: `passages/${docId(r.id)}`, data: { pid: r.id, paperId: r.paperId, library: LIBRARY, topic: r.topic, section: r.section, sectionType: r.sectionType, text: r.text, words: r.words, licence: r.licence, translate: r.translate, embedding: vecs.subarray(i * DIMS, (i + 1) * DIMS) } };
+    return { path: `passages/${docId(r.id)}`, data: { pid: r.id, paperId: r.paperId, library: LIBRARY, topic: r.topic, section: r.section, sectionType: r.sectionType, text: r.text, words: r.words, licence: r.licence, servable: r.servable !== false, translate: r.translate, embedding: vecs.subarray(i * DIMS, (i + 1) * DIMS) } };
   }),
 ];
 let n = ONLY ? 0 : from;
-const stop = Math.min(writes.length, from + MAX);
-while (n < stop) {
-  const chunk = writes.slice(n, Math.min(n + 200, stop));
+const cap = ONLY ? writes.length : Math.min(writes.length, from + MAX);
+let stopReason = '';
+while (n < cap) {
+  try { checkStop(); } catch (e) {
+    if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
+    throw e;
+  }
+  const chunk = writes.slice(n, Math.min(n + BATCH, cap));
   const r = await commit(chunk);
-  if (!r.ok) { console.log(`commit failed at ${n}: ${r.status} ${r.msg}`); break; }
+  if (!r.ok) { console.log(`commit failed at ${n}: ${r.status} ${r.msg}`); stopReason = 'commit failed'; break; }
   n += chunk.length;
-  if (n % 2000 < 200) console.log(`loaded ${n}/${writes.length}`);
+  // one ledger line per batch, committed
+  recordBatch({ phase: 'load', model: 'firestore', units: chunk.length, unit: 'writes', cap: MAX, capUnit: 'writes', stopReason: '', library: LIBRARY });
+  if (n % 2000 < BATCH) console.log(`loaded ${n}/${writes.length}`);
 }
-const loaded = ONLY ? from + n : n; const total = ONLY ? from + writes.length : writes.length;
-await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, topics: Object.keys(TOPIC_TARGETS), papers: papers.length, passages: rows.length, embedded: ids.length, loaded, total, complete: loaded >= total, at: new Date() } }]);
-console.log(JSON.stringify({ loaded: n, total: writes.length, complete: n >= writes.length }));
+const atCap = !ONLY && from + MAX < writes.length && n >= cap;
+if (atCap && !stopReason) stopReason = `cap reached: maxWrites ${MAX}`;
+const loaded = ONLY ? from + n : n;
+const total = ONLY ? from + writes.length : writes.length;
+const complete = loaded >= total;
+await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, topics: TOPICS, papers: papers.length, passages: rows.length, embedded: ids.length, loaded, total, complete, stopReason, at: new Date() } }]);
+recordBatch({ phase: 'load', model: 'firestore', units: 0, unit: 'writes', cap: MAX, capUnit: 'writes', stopReason: stopReason || (complete ? 'complete' : 'paused'), library: LIBRARY });
+console.log(JSON.stringify({ loaded: n, total: writes.length, complete, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);
+if (atCap) console.log('The write cap is reached: a normal stop. The next run carries on from the checkpoint.');

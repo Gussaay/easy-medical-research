@@ -1,34 +1,49 @@
-// Build library v1: catalogue (OpenAlex with a key, else Europe PMC), licence check (Europe PMC),
-// full text (Europe PMC JATS XML), passages, keyword index and reports.
-// Runs in GitHub Actions (the data services are reachable there).
+// Library v2: catalogue (OpenAlex with a key, else Europe PMC), full text (Europe PMC
+// JATS XML), passages, keyword index and reports. Runs in GitHub Actions (the data
+// services are reachable there).
 //   OUT=out/library node scripts/library/harvest.mjs
+//
+// v2 (owner, 17 Dec 2026) replaces the v1 shares:
+//  - no shares, no arrival-order cut: this step keeps every paper that passes the
+//    rules; merge.mjs applies each topic's cap by rank.
+//  - a budget block is required before the first candidate is read, and the job
+//    stops itself at the job-minutes cap.
+//  - agent/library-stop.json is re-read before every batch; when it appears the
+//    job keeps what it has, writes a ledger line and exits 0.
+//  - a ledger line after every batch: papers, minutes, cost, timestamp.
+//  - every paper and passage carries `licence` and `servable` (LICENCE_MODE).
+//
 // Env: OPENALEX_KEY (optional), LIMIT (optional, papers, for a dry run),
-//      SHARES=off   keep every paper that passes the rules (owner's choice, 2026-12-13),
-//      TOPIC_ONLY   run one topic's searches (the workflow runs the topics side by side),
-//      SHARD=i/n    take every n-th candidate, so a big topic can be split across jobs,
-//      HARVEST_MINUTES  stop taking new papers after this long and save what is kept.
-//      ADD_FILE     take only the papers this file names (agent/library-additions.json),
-//                   under the same licence and full-text rules; add.mjs joins them to a library.
-// With TOPIC_ONLY the keyword index is left to merge.mjs, which joins the parts.
+//      TOPIC_ONLY, SHARD=i/n, HARVEST_MINUTES, BUDGET (the plan job's JSON),
+//      LIBRARY_LICENCE_MODE=all|open, LIBRARY_ID, LEDGER_COMMIT=1.
 import { mkdirSync, writeFileSync, createWriteStream, readFileSync } from 'node:fs';
 import { gzipSync, createGzip } from 'node:zlib';
 import { finished } from 'node:stream/promises';
 import { readArticle } from '../../agent-functions/core/jats.js';
-import { licenceCode, licencePolicy } from '../../agent-functions/core/licence.js';
+import { licenceCode, licencePolicy, licenceMode, servableFor, pendingLicence } from '../../agent-functions/core/licence.js';
 import { toPassages } from '../../agent-functions/core/passages.js';
 import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
-import { LIBRARY, QUERIES, TARGET_PAPERS, TOPIC_TARGETS, ON_TOPIC_BY, CHILD, IMNCI_TITLE } from './topic.mjs';
+import { LIBRARY, QUERIES, TOPICS, ON_TOPIC_BY, CHILD, IMNCI_TITLE } from './topic.mjs';
+import { budgetFromEnv } from './v2/budget.mjs';
+import { checkStop, Stopped } from './v2/stop.mjs';
+import { recordBatch } from './v2/ledger.mjs';
+import { evidenceType, hits } from './v2/rank.mjs';
 
 const OUT = process.env.OUT || 'out/library';
-const NO_SHARES = String(process.env.SHARES || '').toLowerCase() === 'off';
-const LIMIT = Number(process.env.LIMIT) || (NO_SHARES ? Infinity : TARGET_PAPERS);
+// the same script serves the 'add' step (papers named one by one), which has its own budget entry
+const PHASE = process.env.HARVEST_PHASE || (process.env.ADD_FILE ? 'add' : 'harvest');
+const BUDGET = budgetFromEnv(PHASE);
+const LICENCE = licenceMode(process.env.LIBRARY_LICENCE_MODE);
+const LIMIT = Number(process.env.LIMIT) || Infinity;
 const TOPIC_ONLY = process.env.TOPIC_ONLY || '';
 const [SHARD_I, SHARD_N] = String(process.env.SHARD || '0/1').split('/').map(Number);
-const HDEADLINE = Date.now() + (Number(process.env.HARVEST_MINUTES) || 100000) * 60000;
+const MINUTES = Math.min(Number(process.env.HARVEST_MINUTES) || Infinity, Number(BUDGET.jobMinutes) || Infinity);
+const HDEADLINE = Date.now() + (Number.isFinite(MINUTES) ? MINUTES : 100000) * 60000;
 const ADD = process.env.ADD_FILE ? JSON.parse(readFileSync(process.env.ADD_FILE, 'utf8')).papers : null;
-if (TOPIC_ONLY && !TOPIC_TARGETS[TOPIC_ONLY]) { console.log(`Unknown topic ${TOPIC_ONLY}`); process.exit(1); }
+if (SHARD_N > Number(BUDGET.shards)) { console.log(`SHARD ${SHARD_I}/${SHARD_N} asks for more shards than the budget allows (${BUDGET.shards}).`); process.exit(1); }
+if (TOPIC_ONLY && !TOPICS.includes(TOPIC_ONLY)) { console.log(`Unknown topic ${TOPIC_ONLY}`); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
-const UA = 'EasyResearchAssistant-library-build/1.0 (+https://easy-medical-research.web.app)';
+const UA = 'EasyResearchAssistant-library-build/2.0 (+https://easy-medical-research.web.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function get(url, as = 'json', tries = 5) {
@@ -49,7 +64,7 @@ async function get(url, as = 'json', tries = 5) {
 
 const normDoi = (d) => String(d || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').trim() || null;
 const normPmc = (p) => { const m = String(p || '').match(/PMC?(\d+)/i) || String(p || '').match(/(\d+)$/); return m ? `PMC${m[1]}` : null; };
-const report = { library: LIBRARY, topicOnly: TOPIC_ONLY || null, shard: `${SHARD_I}/${SHARD_N}`, started: new Date().toISOString(), queries: [], counts: {} };
+const report = { library: LIBRARY, licenceMode: LICENCE, topicOnly: TOPIC_ONLY || null, shard: `${SHARD_I}/${SHARD_N}`, started: new Date().toISOString(), queries: [], counts: {} };
 const count = (k, n = 1) => { report.counts[k] = (report.counts[k] || 0) + n; };
 
 // 1. Catalogue ------------------------------------------------------------------
@@ -62,7 +77,12 @@ const byKey = new Map(); // pmcid -> candidate
 const topicOf = new Map(QUERIES.map(([q, , t]) => [q, t]));
 const doiToPmc = new Map();
 const meta = new Map(); // pmcid -> Europe PMC record facts
-const epmcFacts = (r) => ({ licence: r.license || '', isOpenAccess: r.isOpenAccess === 'Y', inEPMC: r.inEPMC === 'Y', pubTypes: [r.pubTypeList?.pubType || []].flat(), journal: r.journalInfo?.journal?.title || r.journalTitle || '', abstract: r.abstractText || '', title: r.title || '' });
+const epmcFacts = (r) => ({
+  licence: r.license || '', isOpenAccess: r.isOpenAccess === 'Y', inEPMC: r.inEPMC === 'Y',
+  pubTypes: [r.pubTypeList?.pubType || []].flat(), journal: r.journalInfo?.journal?.title || r.journalTitle || '',
+  abstract: r.abstractText || '', title: r.title || '',
+  commentCorrection: r.commentCorrectionList || null, pubTypeRaw: r.pubTypeList || null,
+});
 
 function add({ id, pmc, doi, title, year, type, cites }, q, rank) {
   if (!pmc) return;
@@ -136,10 +156,10 @@ for (const [q, max] of ADD ? [] : QUERIES.filter(([, , t]) => !TOPIC_ONLY || t =
   console.log(`catalogue "${q}": ${got}`);
 }
 let candidates = [...byKey.values()];
-// Papers the owner's sources call for, named one by one (no search, no topic share)
+// Papers the owner's sources call for, named one by one (no search, no cap)
 if (ADD) {
   candidates = ADD.map((a) => ({ pmcid: normPmc(a.pmcid), openalex: null, aliases: new Set(), dois: new Set(a.doi ? [normDoi(a.doi)] : []), pmcids: new Set([normPmc(a.pmcid)]), title: '', year: null, type: 'article', cites: 0, queries: new Set(['named']), score: 1, topic: a.topic, named: true }));
-  for (const c of candidates) if (!TOPIC_TARGETS[c.topic]) { console.log(`Unknown topic for ${c.pmcid}`); process.exit(1); }
+  for (const c of candidates) if (!TOPICS.includes(c.topic)) { console.log(`Unknown topic for ${c.pmcid}`); process.exit(1); }
 }
 report.counts['unique candidates'] = candidates.length;
 
@@ -158,8 +178,8 @@ for (const c of candidates) {
   if (!c.named && IMNCI_TITLE.test(c.title)) c.topic = 'imnci';
   const abs = meta.get(c.pmcid)?.abstract || '';
   const re = ON_TOPIC_BY[c.topic];
-  const hits = (abs.match(new RegExp(re.source, 'gi')) || []).length;
-  c.onTopic = c.named || re.test(c.title) || hits >= 3;
+  const topicHits = (abs.match(new RegExp(re.source, 'gi')) || []).length;
+  c.onTopic = c.named || re.test(c.title) || topicHits >= 3;
 }
 candidates = candidates.filter((c) => { if (!c.onTopic) { count('off-topic title'); return false; } return true; });
 candidates.sort((a, b) => b.rankScore - a.rankScore);
@@ -167,7 +187,7 @@ candidates.sort((a, b) => b.rankScore - a.rankScore);
 if (SHARD_N > 1) candidates = candidates.filter((c) => Number(c.pmcid.slice(3)) % SHARD_N === SHARD_I);
 report.counts['candidates for this job'] = candidates.length;
 
-// 2. Licence and retraction from Europe PMC ------------------------------------
+// 2. Licence, retraction and source facts from Europe PMC -------------------------
 const unknown = candidates.filter((c) => !meta.has(c.pmcid));
 for (let i = 0; i < unknown.length; i += 40) {
   const batch = unknown.slice(i, i + 40);
@@ -190,6 +210,9 @@ const licences = {};
 let passageCount = 0;
 let quarantined = 0;
 let tried = 0;
+let batchPapers = 0;
+let batchPassages = 0;
+let stopped = null;
 
 async function take(c) {
   const m = meta.get(c.pmcid);
@@ -197,7 +220,7 @@ async function take(c) {
   if (m.pubTypes.some((p) => /retract/i.test(p)) || /^retract/i.test(m.title)) { count('retracted or retraction notice'); return null; }
   const epmcCode = licenceCode(m.licence);
   licences[epmcCode] = (licences[epmcCode] || 0) + 1;
-  const pol = licencePolicy(epmcCode);
+  const pol = licencePolicy(epmcCode, LICENCE);
   if (!pol.keep) { count(`licence excluded: ${epmcCode}`); return null; }
   const xml = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/${c.pmcid}/fullTextXML`, 'text');
   if (!xml) { count('no full text XML'); return null; }
@@ -206,8 +229,8 @@ async function take(c) {
   // the stricter of the two licence statements wins
   const xmlCode = licenceCode(art.licenceUrl, art.licenceText);
   const xmlKnown = !['unknown', 'other'].includes(xmlCode);
-  const code = xmlKnown && (!licencePolicy(xmlCode).keep || xmlCode === 'cc-by-nd') ? xmlCode : epmcCode;
-  const policy = licencePolicy(code);
+  const code = xmlKnown && (!licencePolicy(xmlCode, LICENCE).keep || xmlCode === 'cc-by-nd') ? xmlCode : epmcCode;
+  const policy = licencePolicy(code, LICENCE);
   if (!policy.keep) { count(`licence excluded by the article itself: ${code}`); return null; }
   const text = `${art.title} ${art.abstract.join(' ')}`;
   if (!CHILD.test(text) && !CHILD.test(m.journal)) { count('not about children'); return null; }
@@ -215,12 +238,22 @@ async function take(c) {
   const paper = { id: c.pmcid, abstract: art.abstract.length ? art.abstract : (m.abstract ? [m.abstract.replace(/<[^>]+>/g, '')] : []), sections: art.sections, abstractOnly: policy.abstractOnly };
   const { passages, quarantined: q } = toPassages(paper);
   if (!passages.length) { count('no usable passages'); return null; }
-  const rows = passages.map((p) => ({ ...p, topic: c.topic, licence: code, translate: policy.translate }));
+  const servable = servableFor(code, LICENCE);
+  const rows = passages.map((p) => ({ ...p, topic: c.topic, licence: code, servable, translate: policy.translate }));
+  const title = art.title || c.title;
+  const abstractText = paper.abstract.join(' ');
+  const topicRe = ON_TOPIC_BY[c.topic];
   const record = {
-    id: c.pmcid, title: art.title || c.title, journal: art.journal || m.journal, year: art.year || c.year,
+    id: c.pmcid, title, journal: art.journal || m.journal, year: art.year || c.year,
     doi: art.doi || [...c.dois][0] || null, pmid: art.pmid, pmcid: c.pmcid, url: `https://europepmc.org/article/PMC/${c.pmcid.slice(3)}`,
-    licence: code, abstractOnly: policy.abstractOnly, translate: policy.translate, type: art.articleType || c.type,
-    aliases: { openalex: [...c.aliases], doi: [...c.dois], pmcid: [...c.pmcids] }, cites: c.cites, queries: [...c.queries], passages: passages.length, topic: c.topic,
+    licence: code, servable, abstractOnly: policy.abstractOnly, translate: policy.translate,
+    type: art.articleType || c.type, pubTypes: m.pubTypes,
+    // v2 ranking inputs, recorded here so merge ranks without reading anything else
+    titleHits: hits(topicRe, title), abstractHits: hits(topicRe, abstractText),
+    evidence: evidenceType(m.pubTypes, title), cites: c.cites,
+    // v2 status: merge.mjs checks both against Europe PMC and updates them
+    preprint: false, retracted: false, retractionNotice: null, status: 'unchecked',
+    aliases: { openalex: [...c.aliases], doi: [...c.dois], pmcid: [...c.pmcids] }, queries: [...c.queries], passages: passages.length, topic: c.topic,
   };
   return { record, rows, quarantined: q };
 }
@@ -236,44 +269,67 @@ function keep({ record, rows, quarantined: q }) {
   for (const x of q.slice(0, 3)) if (quarantine.length < 200) quarantine.push({ id: x.id, reason: x.reason, sample: x.text.slice(0, 200) });
 }
 
+/** One ledger line and a stop check, after every batch of kept papers. */
+function batchDone(reason = '') {
+  const line = recordBatch({
+    phase: 'harvest', model: 'europepmc', units: batchPapers, unit: 'papers',
+    cap: Number(BUDGET.jobMinutes), capUnit: 'jobMinutes', stopReason: reason, library: LIBRARY,
+  });
+  report.ledger = report.ledger || [];
+  report.ledger.push({ papers: batchPapers, passages: batchPassages, minutes: Number(((Date.now() - HDEADLINE) / 60000 + (Number.isFinite(MINUTES) ? MINUTES : 0)).toFixed(1)), stopReason: reason, committed: line.commit.committed });
+  batchPapers = 0; batchPassages = 0;
+}
+
 const POOL = 8;
 let next = 0;
-// Each topic fills its own share; a dry run (LIMIT) scales the shares down.
-// With SHARES=off every paper that passes the rules is kept.
-const scale = Number.isFinite(LIMIT) ? Math.min(1, LIMIT / TARGET_PAPERS) : 1;
-const share = Object.fromEntries(Object.entries(TOPIC_TARGETS).map(([t, n]) => [t, NO_SHARES ? Infinity : Math.max(1, Math.round(n * scale))]));
-const kept = Object.fromEntries(Object.keys(TOPIC_TARGETS).map((t) => [t, 0]));
-const pending = Object.fromEntries(Object.keys(TOPIC_TARGETS).map((t) => [t, 0]));
 async function worker() {
-  while (papers.length < LIMIT && next < candidates.length && Date.now() < HDEADLINE) {
+  while (papers.length < LIMIT && next < candidates.length && Date.now() < HDEADLINE && !stopped) {
+    try { checkStop(); } catch (e) {
+      if (e instanceof Stopped) { stopped = e.reason; break; }
+      throw e;
+    }
     const c = candidates[next++];
-    if (kept[c.topic] + pending[c.topic] >= share[c.topic]) continue;
     tried += 1;
-    pending[c.topic] += 1;
-    try { const got = await take(c); if (got && papers.length < LIMIT && kept[c.topic] < share[c.topic]) { keep(got); kept[c.topic] += 1; } } catch (e) { count('fetch errors'); console.log('error', c.pmcid, String(e.message || e).slice(0, 120)); }
-    finally { pending[c.topic] -= 1; }
-    if (tried % 100 === 0) console.log(`tried ${tried}, kept ${papers.length} ${JSON.stringify(kept)}, passages ${passageCount}`);
+    try {
+      const got = await take(c);
+      if (got && papers.length < LIMIT) {
+        keep(got);
+        batchPapers += 1; batchPassages += got.rows.length;
+        // one ledger line per 25 papers, and the switch re-read before the next one
+        if (batchPapers >= 25) batchDone('');
+      }
+    } catch (e) { count('fetch errors'); console.log('error', c.pmcid, String(e.message || e).slice(0, 120)); }
+    if (tried % 100 === 0) console.log(`tried ${tried}, kept ${papers.length}, passages ${passageCount}`);
     await sleep(100);
   }
 }
 await Promise.all(Array.from({ length: POOL }, worker));
+if (stopped) { count('stopped by the kill switch'); console.log(`kill switch: ${stopped}; keeping ${papers.length} papers`); }
 if (next < candidates.length && papers.length < LIMIT) { report.counts['left untried at the time limit'] = candidates.length - next; console.log(`time limit: ${candidates.length - next} candidates left untried`); }
+if (batchPapers) batchDone(stopped ? 'kill switch' : 'end of job');
 passagesOut.end();
 await finished(passagesFile);
 
 // 4. Keyword index and reports ----------------------------------------------------
 if (!TOPIC_ONLY) writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(buildIndex(allForIndex))));
-writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, built: new Date().toISOString(), papers }, null, 0));
+writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, licenceMode: LICENCE, built: new Date().toISOString(), papers }, null, 0));
+const pending = pendingLicence(Object.keys(licences));
 Object.assign(report, {
   finished: new Date().toISOString(),
-  papers: papers.length, byTopic: kept, shares: NO_SHARES ? 'none' : share, passages: passageCount, candidatesTried: tried,
+  papers: papers.length, byTopic: papers.reduce((a, p) => ({ ...a, [p.topic]: (a[p.topic] || 0) + 1 }), {}),
+  caps: 'applied in merge.mjs by rank', passages: passageCount, candidatesTried: tried,
+  budget: BUDGET, stoppedBy: stopped || null,
   quarantine: { passages: quarantined, rate: passageCount ? Number((quarantined / (quarantined + passageCount)).toFixed(4)) : 0, samples: quarantine.slice(0, 50) },
   licencesSeen: licences,
   licencesKept: papers.reduce((a, p) => ({ ...a, [p.licence]: (a[p.licence] || 0) + 1 }), {}),
+  pendingLicence: pending,
   abstractOnly: papers.filter((p) => p.abstractOnly).length,
   dedup: { merged: report.counts['duplicates merged'] || 0, withAliases: papers.filter((p) => p.aliases.doi.length > 1 || p.aliases.pmcid.length > 1 || p.aliases.openalex.length > 1).length },
   years: papers.reduce((a, p) => ({ ...a, [p.year]: (a[p.year] || 0) + 1 }), {}),
   estimatedTokens: allForIndex.reduce((n, p) => n + Math.round(p.text.split(/\s+/).length * 1.33), 0),
 });
 writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
-console.log(JSON.stringify({ papers: report.papers, passages: report.passages, quarantineRate: report.quarantine.rate, tokens: report.estimatedTokens, counts: report.counts }, null, 1));
+console.log(JSON.stringify({
+  papers: report.papers, byTopic: report.byTopic, passages: report.passages, quarantineRate: report.quarantine.rate,
+  tokens: report.estimatedTokens, licenceMode: LICENCE, pendingLicence: pending.total, counts: report.counts,
+}, null, 1));

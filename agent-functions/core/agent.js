@@ -28,7 +28,23 @@ export function chosenFirst(list, order) {
   return [...list.filter((_, i) => chosen.has(i)), ...list.filter((_, i) => !chosen.has(i))];
 }
 
-export async function retrieve(question, deps, { rerank = true, k = 20, keep = 8, pool = 30, lane = 3 } = {}) {
+/**
+ * v2: the retrieval budget is fixed here, not by the caller. The vector search
+ * reads at most LIMITS.pool passages, the keyword search the same, the reranker
+ * sees at most LIMITS.k and the answer at most LIMITS.keep. A caller that asks
+ * for more is clamped, so no future change to a caller can turn one question
+ * into an index scan. The guideline lane adds at most LIMITS.lane passages.
+ */
+export const LIMITS = { pool: 30, k: 20, keep: 8, lane: 3 };
+
+const clamp = (n, max) => Math.max(0, Math.min(Math.floor(Number(n) || 0), max));
+
+export async function retrieve(question, deps, opts = {}) {
+  const rerank = opts.rerank !== false;
+  const pool = clamp(opts.pool ?? LIMITS.pool, LIMITS.pool);
+  const k = clamp(opts.k ?? LIMITS.k, LIMITS.k);
+  const keep = clamp(opts.keep ?? LIMITS.keep, LIMITS.keep);
+  const lane = clamp(opts.lane ?? LIMITS.lane, LIMITS.lane);
   const t0 = Date.now();
   const hard = hardTerms(question);
   const kwTerms = keywordTerms(question);

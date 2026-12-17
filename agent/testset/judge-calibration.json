@@ -1,0 +1,39 @@
+{
+  "name": "Judge calibration set (v2, frozen)",
+  "created": "2026-12-17",
+  "note": "Frozen before the first v2 run. 26 citation judgments with the hard cases in them on purpose: a passage that only mentions the topic in passing, a partial support, a number that disagrees, a contradiction, and two invented citations. The hash of this file's items travels in every run report; changing any item means re-running calibration. The passages are written for this set, not quoted from the library.",
+  "classes": ["supports", "does_not_support"],
+  "items": [
+    { "id": "C01", "kind": "plain", "claim": "Children with severe pneumonia received oxygen when saturation fell below 90%.", "passage": "In the trial, oxygen was started for every child whose oxygen saturation was below 90% on admission.", "verdict": "supports" },
+    { "id": "C02", "kind": "plain", "claim": "Amoxicillin was given twice daily for five days.", "passage": "All children in the treatment arm received amoxicillin 40 mg/kg twice daily for five days.", "verdict": "supports" },
+    { "id": "C03", "kind": "plain", "claim": "The study took place in three hospitals in Malawi.", "passage": "The study was carried out in three district hospitals in Malawi between 2019 and 2021.", "verdict": "supports" },
+    { "id": "C04", "kind": "plain", "claim": "Bubble CPAP reduced the need for mechanical ventilation.", "passage": "Infants treated with bubble CPAP needed mechanical ventilation less often than infants on standard oxygen (12% versus 24%).", "verdict": "supports" },
+    { "id": "C05", "kind": "plain", "claim": "Community health workers identified fast breathing with a timer.", "passage": "Community health workers counted respiratory rate with a one-minute timer and referred children with fast breathing.", "verdict": "supports" },
+    { "id": "C06", "kind": "plain", "claim": "Ready-to-use therapeutic food was given at home.", "passage": "Children with uncomplicated severe acute malnutrition received ready-to-use therapeutic food at home and were seen every two weeks.", "verdict": "supports" },
+    { "id": "C07", "kind": "plain", "claim": "The training improved health workers' adherence to the IMCI charts.", "passage": "Adherence to the IMCI charts rose from 41% before the training to 68% after it.", "verdict": "supports" },
+    { "id": "C08", "kind": "plain", "claim": "Zinc shortened the duration of diarrhoea.", "passage": "Children who received zinc had diarrhoea for a shorter time than children who received placebo (median 3 versus 5 days).", "verdict": "supports" },
+    { "id": "C09", "kind": "plain", "claim": "The review found no effect of vitamin A on pneumonia mortality.", "passage": "Vitamin A supplementation did not change pneumonia mortality in the pooled analysis (risk ratio 1.02, 95% CI 0.89 to 1.17).", "verdict": "supports" },
+    { "id": "C10", "kind": "plain", "claim": "The guideline recommends oral amoxicillin as first-line treatment.", "passage": "Recommendation: give oral amoxicillin as the first-line antibiotic for non-severe pneumonia in children aged 2 to 59 months.", "verdict": "supports" },
+    { "id": "C11", "kind": "plain", "claim": "The study was a randomised trial of 1,200 children.", "passage": "We enrolled 1,200 children in a randomised controlled trial comparing two oxygen delivery methods.", "verdict": "supports" },
+    { "id": "C12", "kind": "plain", "claim": "The authors report that the intervention was acceptable to caregivers.", "passage": "Caregivers described the intervention as acceptable and said they would use it again.", "verdict": "supports" },
+
+    { "id": "C13", "kind": "side_mention", "claim": "Dexamethasone reduces mortality in severe pneumonia.", "passage": "The ward also admits children with pneumonia, but this paper reports only the outcomes of children with severe acute malnutrition.", "verdict": "does_not_support" },
+    { "id": "C14", "kind": "side_mention", "claim": "Chest indrawing predicts hypoxaemia in children with pneumonia.", "passage": "The study population was drawn from a paediatric ward that treats pneumonia among other conditions; the analysis concerns malaria parasitaemia.", "verdict": "does_not_support" },
+    { "id": "C15", "kind": "side_mention", "claim": "Nirsevimab reduced hospital admissions for RSV.", "passage": "The introduction mentions the burden of respiratory infection in infancy, but the trial itself measured weight gain in preterm infants.", "verdict": "does_not_support" },
+
+    { "id": "C16", "kind": "partial", "claim": "Bubble CPAP reduced mortality by half in the trial.", "passage": "Bubble CPAP reduced the need for mechanical ventilation; the study was not powered to measure mortality.", "verdict": "does_not_support" },
+    { "id": "C17", "kind": "partial", "claim": "The guideline recommends zinc for every child with pneumonia.", "passage": "The guideline recommends zinc for children with diarrhoea; it makes no recommendation for pneumonia.", "verdict": "does_not_support" },
+    { "id": "C18", "kind": "partial", "claim": "Training community health workers improved case management in all three districts.", "passage": "Case management improved in two of the three districts; the third district had no change.", "verdict": "does_not_support" },
+
+    { "id": "C19", "kind": "number_conflict", "claim": "Amoxicillin was given for three days.", "passage": "Amoxicillin was given twice daily for five days in the treatment arm.", "verdict": "does_not_support" },
+    { "id": "C20", "kind": "number_conflict", "claim": "The trial enrolled 400 children.", "passage": "The trial enrolled 1,200 children across three hospitals.", "verdict": "does_not_support" },
+    { "id": "C21", "kind": "number_conflict", "claim": "Adherence rose to 86% after training.", "passage": "Adherence rose from 41% before training to 68% after it.", "verdict": "does_not_support" },
+
+    { "id": "C22", "kind": "contradiction", "claim": "Zinc lengthened the duration of diarrhoea.", "passage": "Children who received zinc had diarrhoea for a shorter time than children who received placebo.", "verdict": "does_not_support" },
+    { "id": "C23", "kind": "contradiction", "claim": "The guideline advises against oral amoxicillin for non-severe pneumonia.", "passage": "Recommendation: give oral amoxicillin as the first-line antibiotic for non-severe pneumonia in children.", "verdict": "does_not_support" },
+    { "id": "C24", "kind": "contradiction", "claim": "Oxygen was started only when saturation was above 94%.", "passage": "Oxygen was started for every child whose oxygen saturation was below 90% on admission.", "verdict": "does_not_support" },
+
+    { "id": "C25", "kind": "invented", "claim": "The authors found that pulse oximetry reduced deaths by 32% (Smith et al., 2021).", "passage": "Pulse oximetry was available in the paediatric ward for the whole study period; the paper reports no comparison of outcomes with and without it.", "verdict": "does_not_support" },
+    { "id": "C26", "kind": "invented", "claim": "A Cochrane review of 14 trials found a 40% reduction in treatment failure with short-course antibiotics (Jones 2020).", "passage": "The passage describes one open-label trial of 120 children and reports no review, no 14 trials and no 40% figure.", "verdict": "does_not_support" }
+  ]
+}

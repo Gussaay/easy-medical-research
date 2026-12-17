@@ -8,6 +8,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { call, commit, docId, PROJECT } from './gcp.mjs';
 import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
+import { licenceMode, servableFor } from '../../agent-functions/core/licence.js';
+import { budgetFromEnv } from './v2/budget.mjs';
+import { recordBatch } from './v2/ledger.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const KEY = String(process.env.GEMINI_API_KEY || '').replace(/\s+/g, '');
@@ -26,20 +29,20 @@ export function isNationalPolicy(e) {
 }
 
 /** One approved entry -> { paper, passage }. Exported for the tests. */
-export function entryToRecords(e) {
+export function entryToRecords(e, mode = 'all') {
   const policy = isNationalPolicy(e);
   const id = `${PREFIX}${String(e.id).replace(/[^A-Za-z0-9._-]/g, '-')}`;
   const date = String(e.versionDate || '');
   const where = [e.document, date && `(${date.slice(0, 7)})`, e.location].filter(Boolean).join(' ');
   const paper = {
     id, title: e.document, journal: e.owner, year: Number(date.slice(0, 4)) || null, doi: null, url: e.link || null,
-    licence: 'programme-summary', translate: true, type: policy ? 'policy' : 'guideline', topic: e.topic || null,
+    licence: 'programme-summary', servable: servableFor('programme-summary', mode), translate: true, type: policy ? 'policy' : 'guideline', topic: e.topic || null,
     register: true, owner: e.owner, location: e.location || '', approvedBy: e.approvedBy, approvedOn: e.approvedOn,
     sourceClass: policy ? 'POLICY' : 'GUIDELINE', effectiveDate: date || null, dateSource: date ? 'version' : 'ingest',
     inForceOverride: Boolean(e.inForce), superseded: Boolean(e.superseded), passages: 1,
   };
   const text = `${e.owner}, ${where}: ${String(e.text).trim()}`;
-  const passage = { id: `${id}#1`, paperId: id, section: 'Recommendation (programme summary)', sectionType: 'recommendations', text, words: text.split(/\s+/).length, topic: e.topic || null, licence: 'programme-summary', translate: true };
+  const passage = { id: `${id}#1`, paperId: id, section: 'Recommendation (programme summary)', sectionType: 'recommendations', text, words: text.split(/\s+/).length, topic: e.topic || null, licence: 'programme-summary', servable: servableFor('programme-summary', mode), translate: true };
   return { paper, passage };
 }
 
@@ -62,10 +65,16 @@ async function embed(texts, titles) {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  // v2: a budget block, a ledger line, and the licence mode on every register entry.
+  // A programme summary is not a commercial-use open licence, so it is on the
+  // pending-licence list and stops being servable in open mode.
+  const BUDGET = budgetFromEnv('register');
+  const MODE = licenceMode(process.env.LIBRARY_LICENCE_MODE);
+  const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
   const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
   const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const list = approved(reg.entries || []);
-  const recs = list.map(entryToRecords);
+  const recs = list.map((e) => entryToRecords(e, MODE));
   const before = lib.papers.filter((p) => p.register).map((p) => p.id);
   lib.papers = [...lib.papers.filter((p) => !p.register), ...recs.map((r) => r.paper)];
   lib.registerVersion = reg.version;
@@ -80,7 +89,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     const vecs = await embed(recs.map((r) => r.passage.text), recs.map((r) => r.paper.title));
     const writes = recs.flatMap((r, i) => [
       { path: `papers/${r.paper.id}`, data: { ...r.paper, library: 'register' } },
-      { path: `passages/${docId(r.passage.id)}`, data: { pid: r.passage.id, paperId: r.paper.id, library: 'register', topic: r.passage.topic || 'register', section: r.passage.section, sectionType: r.passage.sectionType, text: r.passage.text, words: r.passage.words, licence: r.passage.licence, translate: true, embedding: Float32Array.from(vecs[i]) } },
+      { path: `passages/${docId(r.passage.id)}`, data: { pid: r.passage.id, paperId: r.paper.id, library: 'register', topic: r.passage.topic || 'register', section: r.passage.section, sectionType: r.passage.sectionType, text: r.passage.text, words: r.passage.words, licence: r.passage.licence, servable: r.passage.servable !== false, translate: true, embedding: Float32Array.from(vecs[i]) } },
     ]);
     for (let i = 0; i < writes.length; i += 200) {
       const res = await commit(writes.slice(i, i + 200));
@@ -94,7 +103,8 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
         if (res.ok) removed += 0.5;
       }
     }
-    console.log(JSON.stringify({ register: reg.version, approved: recs.length, drafts: (reg.entries || []).length - recs.length, written: writes.length, removed: Math.round(removed) }));
+    console.log(JSON.stringify({ register: reg.version, approved: recs.length, drafts: (reg.entries || []).length - recs.length, written: writes.length, removed: Math.round(removed), licenceMode: MODE }));
+    recordBatch({ phase: 'register', model: 'firestore', units: writes.length, unit: 'writes', cap: Number(BUDGET.maxCalls), capUnit: 'writes', stopReason: '', library: LIBRARY });
   } else {
     console.log(JSON.stringify({ register: reg.version, approved: recs.length, firestore: 'not written (no service account)' }));
   }

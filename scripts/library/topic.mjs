@@ -1,12 +1,16 @@
-// Library v1: childhood pneumonia and acute respiratory infection.
-// Each query runs against OpenAlex; results are merged, de-duplicated and
-// kept only with a commercial-use open-access licence and PMC full text.
-export const LIBRARY = 'child-core-v1';
+// Library v2: childhood pneumonia and acute respiratory infection, malnutrition
+// and growth, and IMNCI/mentorship.
+//
+// v2 replaces the v1 shares (2,500 / 700 / 300 papers kept by arrival) with a cap
+// per topic that binds by rank (owner, 17 Dec 2026): 400 papers a topic unless
+// the run file names another number. The harvest keeps every paper that passes
+// the rules; merge.mjs applies the cap and writes the papers that lose the cut
+// to capped-<topic>.json, so raising a cap later needs no re-harvest.
+export const LIBRARY = 'child-core-v2';
 export const TOPIC = 'pneumonia-ari';
-export const TARGET_PAPERS = 3500;
-// Each topic keeps its own share, so pneumonia isn't crowded out (used only when
-// the run file doesn't say "shares": "off"; the owner turned shares off on 2026-12-13).
-export const TOPIC_TARGETS = { 'pneumonia-ari': 2500, 'nutrition-growth': 700, imnci: 300 };
+export const TOPICS = ['pneumonia-ari', 'nutrition-growth', 'imnci'];
+export const DEFAULT_CAP = 400;
+export const TOPIC_CAPS = { 'pneumonia-ari': DEFAULT_CAP, 'nutrition-growth': DEFAULT_CAP, imnci: DEFAULT_CAP };
 
 export const QUERIES = [
   ['pneumonia children under five', 900, 'pneumonia-ari'],

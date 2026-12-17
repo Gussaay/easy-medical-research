@@ -19,7 +19,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
-import { retrieve, answer, labelled } from './core/agent.js';
+import { retrieve, answer, labelled, LIMITS } from './core/agent.js';
+import { prefilter } from './core/prefilter.js';
+import { cacheKey, cacheFresh } from './core/cache.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
@@ -70,23 +72,41 @@ function library() {
 const docId = (id) => id.replace(/[#/]/g, '_');
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function vectorSearch(vector, k) {
-  const snap = await db.collection('passages')
-    .findNearest({ vectorField: 'embedding', queryVector: FieldValue.vector(vector), limit: k, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' })
-    .get();
-  return snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, similarity: x.similarity }; });
+/**
+ * v2: the vector step is narrowed before it runs (metadata prefilter) and its
+ * size is fixed (hard top-K). Every passage carries `servable`; a question that
+ * names one library topic also narrows to that topic, so the index scan stays
+ * bounded as the corpus grows. If the prefiltered query is rejected (a missing
+ * composite index, say), the search runs unfiltered rather than returning
+ * nothing, and the passages are still filtered by `servable` after the read.
+ */
+async function vectorSearch(vector, k, topic = null) {
+  const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
+  const near = { vectorField: 'embedding', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
+  let snap;
+  try {
+    let q = db.collection('passages').where('servable', '==', true);
+    if (topic) q = q.where('topic', '==', topic);
+    snap = await q.findNearest(near).get();
+  } catch (e) {
+    logger.warn('prefiltered vector search refused, searching every passage', { error: String(e?.message || e).slice(0, 200), topic });
+    snap = await db.collection('passages').findNearest(near).get();
+  }
+  return snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: x.servable !== false, similarity: x.similarity }; })
+    .filter((x) => x.servable !== false);
 }
 
 // With the question's vector, each passage also gets its closeness to the question,
 // so the floor applies to passages found by keyword too (owner, 2026-12-15, after run 40).
 async function getPassages(ids, vector = null) {
   if (!ids.length) return new Map();
-  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', ...(vector ? ['embedding'] : [])];
+  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? ['embedding'] : [])];
   const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: mask });
   const m = new Map();
   for (const s of snaps) {
     if (!s.exists) continue;
     const x = s.data();
+    if (x.servable === false) continue; // the open-licence switch, applied on read as well as in the index
     const sim = vector ? closeness(vector, x.embedding) : null;
     m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, ...(typeof sim === 'number' ? { similarity: sim } : {}) });
   }
@@ -133,7 +153,8 @@ async function logCounts(uid, fields) {
 async function runSearch(question) {
   const lib = library();
   const v = await embedQuery(FREE_GEMINI.value(), question);
-  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
+  const pre = prefilter(question);
+  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k, pre.topic) }, { rerank: false });
   // Register entries (programme summaries) are not shown until Ghassan has
   // audited them and the owner has approved them for people to read (2026-12-15).
   const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
@@ -170,10 +191,12 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   if (task !== 'library-question') throw new HttpsError('unimplemented', 'drafts-later', { reason: 'drafts-later' });
 
   const lib = library();
-  // the pinned model is part of the cache key, so an answer from another model is never served as this one's
-  const key = createHash('sha256').update(`${cacheText(question)}|${lib.version}|${tier}|${PINNED.gemini}`).digest('hex');
+  // v2: the answer cache, keyed by the question (core/cache.js). The key carries the
+  // corpus version, the tier and the pinned model, so an answer from another library
+  // or another model is never served as this one's, and a stale entry is refetched.
+  const key = cacheKey(question, { library: lib.version, tier, model: PINNED.gemini });
   const cached = await db.doc(`agentCache/${key}`).get();
-  if (cached.exists) {
+  if (cached.exists && cacheFresh(cached.data()?.at)) {
     await logCounts(me.uid, { cached: 1 });
     return { ...cached.data().result, cached: true };
   }
@@ -186,6 +209,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   const geminiKey = tier === 2 ? PAID_GEMINI.value() : FREE_GEMINI.value();
   const order = tier === 2 ? [[gemini, geminiKey], [groq, GROQ.value()]] : [[gemini, geminiKey], [groq, GROQ.value()]];
   const v = await embedQuery(geminiKey, question);
+  const pre = prefilter(question);
   // Every model call is recorded (owner, 2026-12-14): purpose, provider, model,
   // version that answered, temperature, and fingerprints of prompt and reply.
   // No question or answer text, no user.
@@ -195,7 +219,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     index: lib.index,
     papers: lib.papers,
     getPassages: (ids) => getPassages(ids, v),
-    vectorSearch: (_, k) => vectorSearch(v, k),
+    vectorSearch: (_, k) => vectorSearch(v, k, pre.topic),
     // The same rules as the library search (owner, 2026-12-15 and 2026-12-16): no register entry
     // until Ghassan's audit and the owner's approval, and only passages close to the question,
     // about the same condition and age group.
@@ -298,8 +322,11 @@ async function mcpPaper(uid, paperId) {
   if (!paper || paper.register || String(paperId).startsWith('REG-')) return { refused: 'not-found' };
   let passages = [];
   try {
-    const snap = await db.collection('passages').where('paperId', '==', paperId).select('pid', 'section', 'text').limit(PAPER_PASSAGES).get();
-    passages = snap.docs.map((x) => x.data());
+    // v2: the licence switch applies here too. Read the flag and filter in code,
+    // so get_paper needs no extra composite index and can never serve a passage
+    // the open-licence mode has switched off.
+    const snap = await db.collection('passages').where('paperId', '==', paperId).select('pid', 'section', 'text', 'servable').limit(PAPER_PASSAGES * 2).get();
+    passages = snap.docs.map((x) => x.data()).filter((x) => x.servable !== false).slice(0, PAPER_PASSAGES);
   } catch (e) {
     console.error('agentMcp paper passages', e?.message || e); // the paper's details still go back
   }

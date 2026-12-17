@@ -14,8 +14,18 @@ import { gemini, groq, ask, embedQuery, Busy, PINNED } from '../../agent-functio
 import { REFUSAL_TEXT } from '../../agent-functions/core/honesty.js';
 import { supportPrompt, readJson } from '../../agent-functions/core/prompts.js';
 import { quoteScore, QUOTE_MIN } from '../../agent-functions/core/checks.js';
+import { budgetFromEnv } from './v2/budget.mjs';
+import { checkStop, Stopped } from './v2/stop.mjs';
+import { recordBatch } from './v2/ledger.mjs';
+import { calibrationState, calibrationNote } from './v2/calibration.mjs';
 
 const OUT = process.env.OUT || 'out/library';
+// v2: the evaluate phase runs under a budget block (maxJudgeCalls) and stops
+// itself at the cap with a checkpoint. A question costs one embedding, two or
+// three answer calls and one judge call per sentence, so the cap is counted in
+// model calls, the unit the owner's spending stop is written in.
+const BUDGET = budgetFromEnv(process.env.EVALUATE_PHASE || 'evaluate');
+const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
 const KEY = process.env.GEMINI_API_KEY;
 if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
 // Every key the owner has works, in turn (owner's choice 2026-12-13): the free
@@ -46,7 +56,8 @@ async function patient(fn) {
     }
   }
 }
-const llm = (prompt) => patient(() => ask(order, prompt, { json: true }));
+let judgeCalls = 0;
+const llm = (prompt) => { judgeCalls += 1; return patient(() => ask(order, prompt, { json: true })); };
 
 // ANSWER_MODEL picks who writes the answers, for the owner's model comparison
 // (2026-12-13): gemini (the app's order, Groq as backup), groq only, or claude
@@ -72,7 +83,14 @@ async function claude(_, prompt) {
 const withClaude = process.env.CLAUDE_CODE_OAUTH_TOKEN ? [[counted(claude, 'claude'), 'own-token']] : [];
 if (ANSWER === 'all') order.push(...withClaude);
 const answerOrder = ANSWER === 'groq' ? [[counted(groq, 'groq'), process.env.GROQ_API_KEY]] : ANSWER === 'claude' ? [[counted(claude, 'claude'), 'own-token']] : order;
-const answerLlm = (prompt) => patient(() => ask(answerOrder, prompt, { json: true }));
+const answerLlm = (prompt) => { judgeCalls += 1; return patient(() => ask(answerOrder, prompt, { json: true })); };
+
+/** The judge calibration report of this run, if calibrate.mjs wrote one. */
+function readCalibration() {
+  const f = process.env.CALIBRATION || `${OUT}/judge-calibration.report.json`;
+  if (!existsSync(f)) return null;
+  try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; }
+}
 
 const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
@@ -156,7 +174,15 @@ let i = 0;
 // brief v2: a question that did not run is a failure with a class, never an abstention
 const errorClass = (e) => { const m = String(e?.message || e).toLowerCase(); return /quota|exhaust|429|credit|billing|prepay/.test(m) ? 'quota' : /timed? ?out|abort|deadline/.test(m) ? 'timeout' : /busy|503|overload|unavailable/.test(m) ? 'busy' : 'other'; };
 const failed = (q, e) => results.push({ id: q.id, expect: q.expect || null, disposition: 'did_not_run', error: String(e?.message || e).slice(0, 200), errorClass: errorClass(e) });
+let stoppedBy = '';
+let batchCalls = 0;
 for (const q of qs) {
+  // v2: the switch and the cap, re-read before each question
+  try { checkStop(); } catch (e) {
+    if (e instanceof Stopped) { stoppedBy = `kill switch: ${e.reason}`; break; }
+    throw e;
+  }
+  if (judgeCalls >= Number(BUDGET.maxJudgeCalls)) { stoppedBy = `cap reached: maxJudgeCalls ${BUDGET.maxJudgeCalls}`; break; }
   i += 1;
   let v;
   try { v = await patient(async () => { if (PAID) { try { return await embedQuery(PAID, q.question); } catch (e) { /* paid key empty or busy: fall back to the free key */ } } return embedQuery(KEY, q.question); }); } catch (e) { failed(q, e); continue; }
@@ -225,7 +251,18 @@ for (const q of qs) {
     // 2026-12-14: the guideline lane and the kept place, logged for every question
     guidelineLane: out.found?.debug?.guidelineLane ?? 0, keptPlace: Boolean(out.found?.debug?.keptPlace), keptPlaceNeed: out.found?.debug?.keptPlaceNeed || null,
   });
-  if (i % 10 === 0) console.log(`${i}/${qs.length}`);
+  if (i % 10 === 0) {
+    // a checkpoint a kill can resume from, and one ledger line per batch of ten
+    writeFileSync(`${OUT}/${RESULT}-partial.json`, JSON.stringify({ at: new Date().toISOString(), questions: results.length, judgeCalls, results }, null, 1));
+    recordBatch({ phase: process.env.EVALUATE_PHASE || 'evaluate', model: ANSWER, units: judgeCalls - batchCalls, unit: 'modelCalls', cap: Number(BUDGET.maxJudgeCalls), capUnit: 'modelCalls', stopReason: '', library: LIBRARY });
+    batchCalls = judgeCalls;
+    console.log(`${i}/${qs.length}`);
+  }
+}
+if (stoppedBy) {
+  writeFileSync(`${OUT}/${RESULT}-partial.json`, JSON.stringify({ at: new Date().toISOString(), questions: results.length, judgeCalls, stoppedBy, results }, null, 1));
+  recordBatch({ phase: process.env.EVALUATE_PHASE || 'evaluate', model: ANSWER, units: judgeCalls - batchCalls, unit: 'modelCalls', cap: Number(BUDGET.maxJudgeCalls), capUnit: 'modelCalls', stopReason: stoppedBy, library: LIBRARY });
+  console.log(`stopped: ${stoppedBy}; ${results.length} of ${qs.length} questions are checkpointed in ${RESULT}-partial.json`);
 }
 
 const ins = results.filter((r) => r.inTopic && !r.error);
@@ -265,6 +302,11 @@ const score = {
   retrieval: { guidelineLaneQuestions: results.filter((r) => r.guidelineLane > 0).length, keptPlaceFired: results.filter((r) => r.keptPlace).length, keptPlaceAnswered: results.filter((r) => r.keptPlace && r.disposition === 'answered').length },
   firestore: { ...explained, readsAverage: explained.questions ? explained.readsTotal / explained.questions : null, branchBTrigger: 1000 },
   marks: set.pass_marks,
+  // v2: every number is reported with the judge's calibration beside it, and an
+  // uncalibrated judge cannot pass a mark.
+  calibration: calibrationState(readCalibration(), {}),
+  calibrationNote: calibrationNote(calibrationState(readCalibration(), {})),
+  stoppedBy: stoppedBy || null,
 };
 // The honesty sets (agent/testset/honesty) carry their own marks, scored by gate.mjs.
 if (set.pass_marks) {
@@ -277,7 +319,7 @@ if (set.pass_marks) {
     fewErrors: score.errors <= Math.ceil(0.05 * results.length),
   };
   // Firestore reads only decide Branch B (a search service); they are not a quality mark.
-  score.passed = Object.entries(score.pass).every(([k, x]) => k === 'firestoreUnderTrigger' || x !== false);
+  score.passed = score.calibration.calibrated && Object.entries(score.pass).every(([k, x]) => k === 'firestoreUnderTrigger' || x !== false);
 } else {
   score.pass = null;
   score.passed = null;

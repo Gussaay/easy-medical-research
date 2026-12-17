@@ -1,0 +1,280 @@
+// The v2 library pipeline (scripts/library/v2, agent-functions/core additions),
+// run with the app's tests: node --test src/lib/*.test.js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { budgetFor, requireBudget, validateRun, withinCap, BudgetMissing } from '../../scripts/library/v2/budget.mjs';
+import { stopRequested, checkStop, Stopped } from '../../scripts/library/v2/stop.mjs';
+import { ledgerLine, appendLedger, ledgerTotal, recordBatch } from '../../scripts/library/v2/ledger.mjs';
+import { evidenceType, rankInputs, rankPapers, applyCap, capsFor, DEFAULT_CAP } from '../../scripts/library/v2/rank.mjs';
+import { applyStatuses, retractionOf, statusQuery, readStatusResponse } from '../../scripts/library/v2/status.mjs';
+import { judgeAgreement, calibrationState, calibrationNote, setHash, CALIBRATION_MIN, SUPPORTS, DOES_NOT } from '../../scripts/library/v2/calibration.mjs';
+import { licencePolicy, licenceMode, servableFor, pendingLicence, COMMERCIAL } from '../../agent-functions/core/licence.js';
+import { prefilter, topicsFor } from '../../agent-functions/core/prefilter.js';
+import { retrieve, LIMITS } from '../../agent-functions/core/agent.js';
+import { cacheKey, cacheFresh } from '../../agent-functions/core/cache.js';
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'v2-'));
+
+// ---- budget -------------------------------------------------------------------
+test('v2 budget: no block, no run; a phase missing its keys refuses', () => {
+  const run = { steps: ['harvest', 'embed'], budget: { harvest: { shards: 5, jobMinutes: 1650 }, embed: { maxPassages: 30000, maxSpendUsd: 0 } } };
+  assert.equal(validateRun(run).ok, true);
+  assert.equal(budgetFor(run, 'embed').budget.maxPassages, 30000);
+
+  const missing = { steps: ['harvest', 'embed'], budget: { harvest: { shards: 5, jobMinutes: 1650 } } };
+  const v = validateRun(missing);
+  assert.equal(v.ok, false);
+  assert.match(v.problems[0], /embed/);
+  assert.throws(() => requireBudget(missing, 'embed'), BudgetMissing);
+
+  // a key present but not a number is missing
+  assert.equal(budgetFor({ budget: { load: { maxWrites: 'many' } } }, 'load').ok, false);
+  // an unknown phase is refused rather than silently unbudgeted
+  assert.match(budgetFor({ budget: {} }, 'nonsense').problem, /unknown phase/);
+  // a step the pipeline knows but the run does not budget is refused
+  assert.equal(validateRun({ steps: ['load'], budget: {} }).ok, false);
+  // no steps at all is refused
+  assert.equal(validateRun({ budget: {} }).ok, false);
+  assert.equal(withinCap(9, 10), true);
+  assert.equal(withinCap(10, 10), false);
+});
+
+// ---- kill switch --------------------------------------------------------------
+test('v2 kill switch: the file is read fresh every time', () => {
+  const dir = tmp();
+  const file = join(dir, 'library-stop.json');
+  assert.equal(stopRequested(file).stopped, false);
+  assert.equal(checkStop(file), false);
+  writeFileSync(file, JSON.stringify({ reason: 'stop spending' }));
+  assert.deepEqual(stopRequested(file), { stopped: true, reason: 'stop spending' });
+  assert.throws(() => checkStop(file), Stopped);
+  // a file that is not JSON still stops the run
+  writeFileSync(file, 'stop');
+  assert.equal(stopRequested(file).stopped, true);
+  assert.match(stopRequested(file).reason, /not readable/);
+});
+
+// ---- ledger -------------------------------------------------------------------
+test('v2 ledger: one line per batch, with the running total and the cap', () => {
+  const dir = tmp();
+  const file = join(dir, 'ledger.jsonl');
+  const first = appendLedger(ledgerLine({ phase: 'embed', model: 'gemini-embedding-001', units: 100, unit: 'passages', inputTokens: 15000, costUsd: 0.002, cap: 30000, capUnit: 'passages', library: 'child-core-v2' }), { file });
+  const second = appendLedger(ledgerLine({ phase: 'embed', units: 50, unit: 'passages', costUsd: 0.001, cap: 30000, capUnit: 'passages', library: 'child-core-v2', stopReason: 'cap reached' }), { file });
+  assert.equal(first.totalUsd, 0.002);
+  assert.equal(second.totalUsd, 0.003);
+  assert.equal(second.stopReason, 'cap reached');
+  const lines = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].phase, 'embed');
+  assert.equal(lines[0].cap, 30000);
+  assert.ok(lines[0].ts);
+  assert.deepEqual(ledgerTotal(file).units, { embed: 150 });
+  // no LEDGER_COMMIT: the line is written and nothing is committed
+  const r = recordBatch({ phase: 'load', units: 200, unit: 'writes', library: 'child-core-v2' }, { file, env: {} });
+  assert.equal(r.commit.committed, false);
+});
+
+// ---- ranking and caps ---------------------------------------------------------
+const ARI = /pneumonia|respiratory|oxygen/i;
+test('v2 rank: title hits, then abstract hits, then evidence type, then recency, then cites, then PMCID', () => {
+  assert.equal(evidenceType(['Systematic Review'], ''), 'systematic-review');
+  assert.equal(evidenceType(['Meta-Analysis'], ''), 'systematic-review');
+  assert.equal(evidenceType(['Practice Guideline'], ''), 'guideline');
+  assert.equal(evidenceType(['Randomized Controlled Trial'], ''), 'rct');
+  assert.equal(evidenceType([], 'A cohort study of children'), 'observational');
+  assert.equal(evidenceType(['Journal Article'], 'Something else'), 'other');
+
+  const papers = [
+    { id: 'PMC9', title: 'Other work', abstract: ['pneumonia pneumonia pneumonia'], year: 2024, cites: 100, pubTypes: [] },
+    { id: 'PMC2', title: 'Pneumonia in children', abstract: ['short'], year: 2010, cites: 1, pubTypes: ['Journal Article'] },
+    { id: 'PMC3', title: 'Pneumonia and oxygen', abstract: ['x'], year: 2015, cites: 5, pubTypes: ['Systematic Review'] },
+  ];
+  const ranked = rankPapers(papers, { topicRe: ARI });
+  // two title hits beat one; among the one-hit papers the systematic review comes first
+  assert.equal(ranked[0].id, 'PMC3');
+  assert.equal(ranked[1].id, 'PMC2');
+  assert.equal(ranked[2].id, 'PMC9');
+  // the same corpus re-ranks identically
+  assert.deepEqual(rankPapers(papers, { topicRe: ARI }).map((p) => p.id), ranked.map((p) => p.id));
+  // the tie-break is the PMCID, so the order is total
+  const tie = [
+    { id: 'PMC20', title: 'Pneumonia', abstract: [], year: 2020, cites: 0, pubTypes: [] },
+    { id: 'PMC10', title: 'Pneumonia', abstract: [], year: 2020, cites: 0, pubTypes: [] },
+  ];
+  assert.deepEqual(rankPapers(tie, { topicRe: ARI }).map((p) => p.id), ['PMC10', 'PMC20']);
+  assert.equal(rankInputs(papers[2], ARI).evidenceRank, 5);
+});
+
+test('v2 cap: 400 by default, by rank not arrival, and the losers are kept in the cut list', () => {
+  assert.equal(DEFAULT_CAP, 400);
+  assert.deepEqual(capsFor(['pneumonia-ari', 'imnci']), { 'pneumonia-ari': 400, imnci: 400 });
+  assert.deepEqual(capsFor(['pneumonia-ari', 'imnci'], { caps: { imnci: 25 } }), { 'pneumonia-ari': 400, imnci: 25 });
+
+  const many = Array.from({ length: 5 }, (_, i) => ({ id: `PMC${i + 1}`, title: `Pneumonia paper ${i}`, abstract: [], year: 2020 - i, cites: 0, pubTypes: [] }));
+  const { kept, cut, cap } = applyCap(many, 2, { topic: 'pneumonia-ari', topicRe: ARI });
+  assert.equal(cap, 2);
+  assert.equal(kept.length, 2);
+  assert.equal(cut.length, 3);
+  // recency decides inside one evidence type: the two newest stay
+  assert.deepEqual(kept.map((p) => p.id), ['PMC1', 'PMC2']);
+  assert.equal(cut[0].position, 3);
+  assert.match(cut[0].why, /below the cap of 2/);
+  assert.ok(cut[0].rank.titleHits >= 1);
+  // a higher cap later takes the papers already recorded, with no re-harvest
+  const raised = applyCap(many, 4, { topic: 'pneumonia-ari', topicRe: ARI });
+  assert.equal(raised.kept.length, 4);
+  assert.ok(raised.kept.some((p) => p.id === cut[0].id));
+});
+
+// ---- preprint and retraction status ------------------------------------------
+test('v2 status: published wins, unmatched keeps both tagged, withdrawn excluded, retracted flagged not deleted', () => {
+  const papers = [
+    { id: 'PMC1', title: 'Preprint with a published version', year: 2023, preprint: true },
+    { id: 'PMC2', title: 'The published version', year: 2024 },
+    { id: 'PMC3', title: 'Preprint with no link', year: 2023, preprint: true },
+    { id: 'PMC4', title: 'Withdrawn work', year: 2021 },
+    { id: 'PMC5', title: 'Retracted work', year: 2019 },
+    { id: 'PMC6', title: 'Fine work', year: 2020 },
+  ];
+  const statuses = new Map([
+    ['PMC1', { updateType: 'PUBLISHED_VERSION_AVAILABLE', publishedId: 'PMC2' }],
+    ['PMC3', { updateType: 'PUBLISHED_VERSION_AVAILABLE', publishedId: null }],
+    ['PMC4', { updateType: 'WITHDRAWN', publishedId: null }],
+    ['PMC5', { updateType: 'RETRACTED', publishedId: null }],
+    ['PMC2', { updateType: 'NO_UPDATE', publishedId: null }],
+    ['PMC6', { updateType: 'NO_UPDATE', publishedId: null }],
+  ]);
+  const retractions = new Map([['PMC5', { retracted: true, noticeId: 'R-1' }]]);
+  const out = applyStatuses(papers, statuses, { retractions });
+  const ids = out.papers.map((p) => p.id);
+  assert.ok(!ids.includes('PMC1'), 'the preprint with a published version goes');
+  assert.ok(!ids.includes('PMC4'), 'a withdrawn record is excluded');
+  assert.ok(ids.includes('PMC2'));
+  assert.ok(ids.includes('PMC3'), 'an unmatched preprint stays');
+  assert.equal(out.papers.find((p) => p.id === 'PMC3').preprint, true);
+  const retracted = out.papers.find((p) => p.id === 'PMC5');
+  assert.ok(retracted, 'a retracted paper is flagged, not deleted');
+  assert.equal(retracted.retracted, true);
+  assert.equal(retracted.retractionNotice, 'R-1');
+  assert.deepEqual(out.flagged.map((f) => f.id), ['PMC5']);
+  assert.equal(out.unchecked.length, 0);
+  // an unchecked record is reported as unchecked, never as clean
+  const unchecked = applyStatuses([{ id: 'PMC9', title: 'x' }], new Map());
+  assert.deepEqual(unchecked.unchecked, ['PMC9']);
+  assert.equal(unchecked.papers[0].status, 'unchecked');
+});
+
+test('v2 status: the request body and a tolerant read of the answer', () => {
+  assert.deepEqual(statusQuery(['PMC123', '10.1000/x']), [{ src: 'PMCID', extId: '123' }, { src: 'DOI', extId: '10.1000/x' }]);
+  const rows = readStatusResponse({ updateList: { update: [{ extId: '123', updateType: 'WITHDRAWN' }] } }, ['PMC123']);
+  assert.deepEqual(rows, [{ extId: 'PMC123', updateType: 'WITHDRAWN', publishedId: null }]);
+  assert.equal(retractionOf({ commentCorrectionList: { commentCorrection: [{ type: 'Retraction in', id: 'R-9' }] } }).retracted, true);
+  assert.equal(retractionOf({ pubTypes: ['Retracted Publication'] }).retracted, true);
+  assert.equal(retractionOf({ pubTypes: ['Journal Article'] }).retracted, false);
+});
+
+// ---- judge calibration --------------------------------------------------------
+test('v2 calibration: agreement, kappa, per class, and an uncalibrated number cannot pass', () => {
+  const items = [
+    { id: 'a', kind: 'plain', verdict: SUPPORTS, primary: SUPPORTS, second: SUPPORTS },
+    { id: 'b', kind: 'plain', verdict: SUPPORTS, primary: SUPPORTS, second: SUPPORTS },
+    { id: 'c', kind: 'side_mention', verdict: DOES_NOT, primary: DOES_NOT, second: DOES_NOT },
+    { id: 'd', kind: 'number_conflict', verdict: DOES_NOT, primary: DOES_NOT, second: SUPPORTS },
+  ];
+  const a = judgeAgreement(items);
+  assert.equal(a.n, 4);
+  assert.equal(a.agreement, 0.75);
+  assert.equal(a.perClass[SUPPORTS].agreement, 1);
+  assert.equal(a.perClass[DOES_NOT].agreement, 0.5);
+  assert.deepEqual(a.disagreements.map((d) => d.id), ['d']);
+  assert.equal(typeof a.kappa, 'number');
+  assert.ok(a.kappa < a.agreement);
+
+  assert.equal(calibrationState(null).calibrated, false);
+  assert.match(calibrationState(null).reason, /no judge calibration/);
+  assert.equal(calibrationState({ agreement: 0.8, kappa: 0.6 }).calibrated, false);
+  assert.match(calibrationNote(calibrationState({ agreement: 0.8 })), /^uncalibrated/);
+  const good = calibrationState({ agreement: 0.9, kappa: 0.79 });
+  assert.equal(good.calibrated, true);
+  assert.match(calibrationNote(good), /^calibrated: judges agree 90.0%/);
+  // a report for another frozen set is refused
+  assert.equal(calibrationState({ agreement: 0.95, hash: 'aaaa' }, { expectedHash: 'bbbb' }).calibrated, false);
+  // the mark is the one the skill names
+  assert.equal(CALIBRATION_MIN, 0.85);
+  // the frozen set hashes its items, and its hash changes when an item does
+  const set = JSON.parse(readFileSync('agent/testset/judge-calibration.json', 'utf8'));
+  assert.ok(set.items.length >= 20 && set.items.length <= 30);
+  const h = setHash(set);
+  assert.equal(h.length, 16);
+  assert.notEqual(setHash({ items: [...set.items.slice(1)] }), h);
+  assert.equal(set.items.filter((i) => i.kind === 'invented').length, 2);
+  for (const k of ['side_mention', 'partial', 'number_conflict', 'contradiction']) assert.ok(set.items.some((i) => i.kind === k), k);
+});
+
+// ---- licence and servable -----------------------------------------------------
+test('v2 licence: servable flags, the one switch, and the pending list', () => {
+  assert.throws(() => licenceMode(''), /LIBRARY_LICENCE_MODE must be/);
+  assert.throws(() => licenceMode('everything'), /LIBRARY_LICENCE_MODE must be/);
+  assert.equal(licenceMode('all'), 'all');
+  assert.equal(licenceMode('OPEN'), 'open');
+  // personal phase: everything is servable, the licence is still written down
+  assert.equal(servableFor('cc-by-nc', 'all'), true);
+  assert.equal(servableFor('unknown', 'all'), true);
+  assert.equal(licencePolicy('cc-by-nc', 'all').keep, true);
+  // before a public or paid release: only commercial-use open licences
+  assert.equal(servableFor('cc-by-nc', 'open'), false);
+  assert.equal(servableFor('cc-by-nd', 'open'), true);
+  assert.equal(servableFor('cc0', 'open'), true);
+  assert.equal(licencePolicy('cc-by-nc', 'open').keep, false);
+  assert.equal(licencePolicy('cc-by-nd', 'open').abstractOnly, true);
+  // the default of licencePolicy is the strict mode, never the wider one
+  assert.equal(licencePolicy('cc-by-nc').keep, false);
+  assert.deepEqual(COMMERCIAL.has('cc-by'), true);
+  const p = pendingLicence(['cc-by', 'cc-by-nc', 'cc-by-nc', 'unknown', 'programme-summary']);
+  assert.deepEqual(p.codes, ['cc-by-nc', 'programme-summary', 'unknown']);
+  assert.equal(p.total, 4);
+});
+
+// ---- retrieval cost control ---------------------------------------------------
+test('v2 prefilter: one topic when the question names one, none when it names several or none', () => {
+  assert.equal(prefilter('What oxygen saturation target for a child with pneumonia?').topic, 'pneumonia-ari');
+  assert.equal(prefilter('How should IMCI training be run for health workers?').topic, 'imnci');
+  assert.equal(prefilter('Treatment of severe acute malnutrition in children').topic, 'nutrition-growth');
+  assert.equal(prefilter('What is the capital of France?').topic, null);
+  assert.equal(prefilter('What is the capital of France?').servable, true);
+  // a question that names two topics searches both (no topic filter), so nothing is hidden
+  const both = prefilter('Pneumonia in children with severe acute malnutrition');
+  assert.ok(both.topics.length >= 2);
+  assert.equal(both.topic, null);
+  assert.deepEqual(topicsFor('pneumonia'), ['pneumonia-ari']);
+});
+
+test('v2 top-K: a caller cannot make one question read the whole index', async () => {
+  const seen = [];
+  const deps = {
+    papers: {},
+    vectorSearch: async (_q, k) => { seen.push(k); return []; },
+    getPassages: async () => new Map(),
+  };
+  await retrieve('pneumonia in children', deps, { rerank: false, pool: 5000, k: 5000, keep: 5000, lane: 5000 });
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0] <= LIMITS.pool, `vector search asked for ${seen[0]}, more than ${LIMITS.pool}`);
+  assert.equal(LIMITS.keep, 8);
+  assert.equal(LIMITS.pool, 30);
+});
+
+test('v2 answer cache: keyed by the question, the corpus and the model; stale entries are refetched', () => {
+  const a = cacheKey('What dose of amoxicillin?', { library: 'child-core-v2', tier: 1, model: 'gemini-3.5-flash-lite' });
+  const b = cacheKey('  what dose of amoxicillin  ', { library: 'child-core-v2', tier: 1, model: 'gemini-3.5-flash-lite' });
+  assert.equal(a, b, 'the same question normalises to the same key');
+  assert.notEqual(a, cacheKey('What dose of amoxicillin?', { library: 'child-core-v3', tier: 1, model: 'gemini-3.5-flash-lite' }));
+  assert.notEqual(a, cacheKey('What dose of amoxicillin?', { library: 'child-core-v2', tier: 2, model: 'gemini-3.5-flash-lite' }));
+  assert.notEqual(a, cacheKey('What dose of amoxicillin?', { library: 'child-core-v2', tier: 1, model: 'other-model' }));
+  assert.equal(cacheFresh(null), true);
+  assert.equal(cacheFresh(Date.now() - 1000), true);
+  assert.equal(cacheFresh(Date.now() - 40 * 24 * 60 * 60 * 1000), false);
+});
