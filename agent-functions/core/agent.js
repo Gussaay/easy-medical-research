@@ -183,6 +183,11 @@ export function labelled(passages, papers, allowList = []) {
       title: paper.title || '', paperTitle: paper.title || '', journal: paper.journal || '', year: paper.year,
       body: paper.body || paper.owner || null, jurisdiction: paper.jurisdiction || null,
       citation: paper.citation || null, authors: paper.authors || null,
+      // v2: what the source says about the journal, so a result can say where a
+      // paper sits without a rank invented from its title.
+      journalType: paper.journalType || null, journalQuartile: paper.journalQuartile || null,
+      journalQuartileSource: paper.journalQuartileSource || null, publisher: paper.publisher || null,
+      isOpenAccess: paper.isOpenAccess ?? null, indexedIn: paper.indexedIn || null,
       ...sourceOf(paper, allowList),
     };
   });

@@ -18,6 +18,7 @@ import { retrieve, LIMITS } from '../../agent-functions/core/agent.js';
 import { cacheKey, cacheFresh } from '../../agent-functions/core/cache.js';
 import { jurisdictionFor, citationOf, topicsOf, peerReviewOf, passageFields, paperFields, PASSAGE_FIELDS, PAPER_FIELDS } from '../../scripts/library/v2/schema.mjs';
 import { labelled } from '../../agent-functions/core/agent.js';
+import { splitRow, parseScimago, listYearOf, journalTypeOf, journalFieldsFor, normIssn } from '../../scripts/library/v2/journals.mjs';
 import { answerPrompt } from '../../agent-functions/core/prompts.js';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'v2-'));
@@ -391,4 +392,62 @@ test('schema: the body reaches the reader, in the passage object and in the answ
   const prompt = answerPrompt('What antibiotic?', [p], 'English');
   assert.match(prompt, /issued by WHO \(global\)/);
   assert.match(prompt, /name the issuing body in the sentence/);
+});
+
+test('journals: the SCImago list is matched on ISSN only, and a miss is unverified, never guessed', () => {
+  const csv = [
+    'Rank;Sourceid;Title;Type;Issn;Publisher;Open Access;Open Access Diamond;SJR;SJR Best Quartile;H index;Total Docs. (2025);Categories;Areas',
+    '1;28773;"Ca-A Cancer Journal for Clinicians";journal;"15424863, 00079235";"John Wiley and Sons Inc";No;No;104,065;Q1;236;48;"Hematology (Q1); Oncology (Q1)";"Medicine"',
+    '2;1;"Paediatrics and Child Health";journal;1234-5678;"Elsevier";Yes;No;1,5;Q2;40;10;"Pediatrics, Perinatology and Child Health (Q2)";"Medicine"',
+  ].join('\n');
+  const sc = parseScimago(csv);
+  assert.equal(sc.rows, 2);
+  assert.equal(sc.listYear, 2025);
+  assert.equal(splitRow('a;"b;c";d').join('|'), 'a|b;c|d');
+  assert.equal(normIssn('0007-9235'), '00079235');
+  assert.equal(listYearOf(['Total Docs. (2024)']), 2024);
+
+  // by the second ISSN the journal carries, not by its title
+  const hit = journalFieldsFor({ issns: ['9999-9999', '0007-9235'], pmid: '1' }, sc, { fetchedAt: '2026-12-17' });
+  assert.equal(hit.journalQuartile, 'Q1');
+  assert.equal(hit.journalSjr, 104.065);
+  assert.equal(hit.journalHIndex, 236);
+  assert.equal(hit.publisher, 'John Wiley and Sons Inc');
+  assert.equal(hit.isOpenAccess, false);
+  assert.deepEqual(hit.indexedIn, ['PubMed', 'Scopus']);
+  assert.equal(hit.journalType, 'specialty');
+  assert.match(hit.journalQuartileSource, /SCImago SJR 2025/);
+  assert.match(hit.journalQuartileSource, /not a JCR impact factor/);
+
+  // the same title without its ISSN proves nothing
+  const miss = journalFieldsFor({ issns: ['1111-2222'], pmid: null }, sc, { fetchedAt: '2026-12-17' });
+  assert.equal(miss.journalQuartile, null);
+  assert.equal(miss.journalType, null);
+  assert.equal(miss.indexedIn, null);
+  assert.match(miss.journalQuartileSource, /^unverified: no ISSN match/);
+
+  // with no list at all, every value is absent and still says why
+  const none = journalFieldsFor({ issns: ['0007-9235'], pmid: '1' }, parseScimago(''), { fetchedAt: '2026-12-17' });
+  assert.equal(none.journalQuartile, null);
+  assert.match(none.journalQuartileSource, /unverified/);
+
+  assert.equal(journalTypeOf(['Pediatrics, Perinatology and Child Health']), 'paediatric');
+  assert.equal(journalTypeOf(['Public Health, Environmental and Occupational Health']), 'public health');
+  assert.equal(journalTypeOf(['Medicine (miscellaneous)']), 'general medicine');
+  assert.equal(journalTypeOf(['Hematology']), 'specialty');
+  assert.equal(journalTypeOf([]), null);
+});
+
+test('journals: the fields ride in the same pass and reach the reader', () => {
+  const jf = { journalType: 'paediatric', isOpenAccess: true, indexedIn: ['PubMed', 'Scopus'], publisher: 'Elsevier', journalQuartile: 'Q2', journalQuartileSource: 'SCImago SJR 2025 (SJR best quartile, not a JCR impact factor); https://www.scimagojr.com/journalrank.php?out=xls; fetched 2026-12-17', journalSjr: 1.5, journalHIndex: 40, journalCategories: ['Pediatrics, Perinatology and Child Health'] };
+  const paper = { id: 'P1', title: 'Chest indrawing', journal: 'Paediatrics and Child Health', year: 2025, licence: 'cc-by' };
+  const fields = paperFields(paper, { journal: jf });
+  assert.equal(fields.journalQuartile, 'Q2');
+  assert.equal(fields.journalType, 'paediatric');
+  for (const k of Object.keys(jf)) assert.ok(PAPER_FIELDS.includes(k), `${k} in the field list`);
+  assert.ok(PASSAGE_FIELDS.includes('journalQuartileSource'));
+  const [p] = labelled([{ id: 'P1#1', paperId: 'P1', text: 'x', licence: 'cc-by' }], { P1: { ...paper, ...jf } });
+  assert.equal(p.journalQuartile, 'Q2');
+  assert.equal(p.journalType, 'paediatric');
+  assert.deepEqual(p.indexedIn, ['PubMed', 'Scopus']);
 });
