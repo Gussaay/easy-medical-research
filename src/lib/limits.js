@@ -108,9 +108,11 @@ export class LimitError extends Error {
     const s = meterNow(id);
     const m = meterById(id);
     const per = s.per === 'day' ? (arabic ? 'اليوم' : 'today') : (arabic ? 'هذا الشهر' : 'this month');
+    // A free user who meets the limit is told what it was and what a paid plan changes
+    // (owner, 18 Dec 2026: a gate nobody can see is a bug report waiting to happen).
     super(arabic
-      ? `استخدمت ${s.limit} من ${m.ar} المجانية ${per}. افتح الخطط لتستمر.`
-      : `You have used your ${s.limit} free ${m.en[s.limit === 1 ? 0 : 1]} ${per}. See Plans to carry on.`);
+      ? `استخدمت ${s.limit} من ${m.ar} المجانية ${per}. الباقة المدفوعة تلغي هذه الحدود: افتح الخطط لتستمر.`
+      : `You have used your ${s.limit} free ${m.en[s.limit === 1 ? 0 : 1]} ${per}. A paid plan removes these limits: see Plans to carry on.`);
     this.name = 'LimitError';
     this.meter = id;
   }
