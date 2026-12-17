@@ -19,3 +19,13 @@ test('under half the references read is never a verdict', () => {
   assert.match(v.shortEn, /Read 7 of 69/);
   assert.equal(originalityVerdict({ index: 3, coverage: { refs: 69, abstracts: 35 } }).judged, true);
 });
+
+import { trustReport } from './trustReport.js';
+
+test('counter consistency: the submit line names every state, so its parts add up to the total', () => {
+  const counts = { verified: 46, 'partially-verified': 4, mismatch: 14, 'no-index-record': 3, 'could-not-check': 2 };
+  const line = trustReport({ verifyRun: { counts } }).items.find((i) => i.id === 'verified').value;
+  const parts = [...line.matchAll(/(\d+) (?:verified|partly verified|mismatched|not found|other)/g)].map((m) => Number(m[1]));
+  assert.equal(parts.reduce((a, b) => a + b, 0), 69);
+  assert.match(line, /of 69$/);
+});

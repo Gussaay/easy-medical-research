@@ -93,7 +93,13 @@ export function trustReport({ papers = [], verifyRun = null, decisions = {}, dat
   const good = (counts.verified || 0) + 0.5 * (counts['partially-verified'] || 0);
   items.push({
     id: 'verified', en: 'References matched to the index', ar: 'مراجع مطابقة لقواعد البيانات',
-    value: total ? `${counts.verified || 0} verified, ${counts.mismatch || 0} mismatched, ${(counts['no-index-record'] || 0) + (counts['could-not-check'] || 0)} not found, of ${total}` : 'Not checked yet',
+    // Every state is named, so the parts add up to the total, as on Verify references (testers on 1.0.68:
+    // 46 + 14 + 5 = 65 shown "of 69", the 4 partly verified left out).
+    value: total ? (() => {
+      const named = (counts.verified || 0) + (counts['partially-verified'] || 0) + (counts.mismatch || 0) + (counts['no-index-record'] || 0) + (counts['could-not-check'] || 0);
+      const other = total - named;
+      return `${counts.verified || 0} verified, ${counts['partially-verified'] || 0} partly verified, ${counts.mismatch || 0} mismatched, ${(counts['no-index-record'] || 0) + (counts['could-not-check'] || 0)} not found${other ? `, ${other} other` : ''}, of ${total}`;
+    })() : 'Not checked yet',
     score: total ? good / total : null, to: '/verify',
     fix: counts.mismatch ? 'Fix the mismatched references: the details differ from the index.' : 'Paste your reference list into Verify references.',
     fixAr: counts.mismatch ? 'صحح المراجع غير المطابقة لأن تفاصيلها تختلف عن قاعدة البيانات.' : 'الصق قائمة مراجعك في التحقق من المراجع.',
