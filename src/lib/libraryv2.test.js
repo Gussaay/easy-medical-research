@@ -410,6 +410,8 @@ test('journals: the SCImago list is matched on ISSN only, and a miss is unverifi
   // by the second ISSN the journal carries, not by its title
   const hit = journalFieldsFor({ issns: ['9999-9999', '0007-9235'], pmid: '1' }, sc, { fetchedAt: '2026-12-17' });
   assert.equal(hit.journalQuartile, 'Q1');
+  assert.equal(hit.journalIssn, '0007-9235');
+  assert.deepEqual(hit.journalIssns, ['9999-9999', '0007-9235']);
   assert.equal(hit.journalSjr, 104.065);
   assert.equal(hit.journalHIndex, 236);
   assert.equal(hit.publisher, 'John Wiley and Sons Inc');
@@ -422,6 +424,8 @@ test('journals: the SCImago list is matched on ISSN only, and a miss is unverifi
   // the same title without its ISSN proves nothing
   const miss = journalFieldsFor({ issns: ['1111-2222'], pmid: null }, sc, { fetchedAt: '2026-12-17' });
   assert.equal(miss.journalQuartile, null);
+  assert.equal(miss.journalIssn, null);
+  assert.deepEqual(miss.journalIssns, ['1111-2222']);
   assert.equal(miss.journalType, null);
   assert.equal(miss.indexedIn, null);
   assert.match(miss.journalQuartileSource, /^unverified: no ISSN match/);

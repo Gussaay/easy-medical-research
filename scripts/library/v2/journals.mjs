@@ -96,7 +96,9 @@ export function journalTypeOf(categories = [], areas = []) {
 export function journalFieldsFor({ issns = [], pmid = null } = {}, scimago, { fetchedAt = null, via = null } = {}) {
   const byIssn = scimago?.byIssn || new Map();
   const listYear = scimago?.listYear || null;
-  const rec = issns.map(normIssn).map((k) => (k ? byIssn.get(k) : null)).find(Boolean) || null;
+  const stated = issns.map((i) => String(i || '').trim()).filter(Boolean);
+  const matched = stated.map((raw) => ({ raw, key: normIssn(raw) })).find((x) => x.key && byIssn.get(x.key)) || null;
+  const rec = matched ? byIssn.get(matched.key) : null;
   // Never a local path in a stored value: a copy is named by its URL, and a
   // copy handed in as a file is named as such.
   const from = via && via !== SCIMAGO_CSV ? (/^https?:/.test(via) ? ` (copy retrieved from ${via})` : ' (copy supplied as a file of the same list)') : '';
@@ -108,6 +110,10 @@ export function journalFieldsFor({ issns = [], pmid = null } = {}, scimago, { fe
   if (pmid) indexedIn.push('PubMed');
   if (rec) indexedIn.push('Scopus'); // the SCImago list is built from Scopus
   return {
+    // The join key, stored so the rank can be re-checked when the list is
+    // replaced: the ISSN that matched, and every ISSN the record states.
+    journalIssn: matched ? matched.raw : null,
+    journalIssns: stated.length ? stated : null,
     journalType: rec ? journalTypeOf(rec.categories, rec.areas) : null,
     isOpenAccess: rec ? rec.openAccess : null,
     indexedIn: indexedIn.length ? indexedIn : null,
