@@ -1,15 +1,16 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { PUBLISHING_TABS, publishingRoute, publishingUrl } from '../lib/routes.js';
 import {
   BadgeCheck, BookOpenCheck, GitCompareArrows, Loader2, PenLine, Plus,
   Search, Send, Trash2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
-import { tabFromUrl } from '../lib/modules.js';
 import { LocalJournals } from '../components/LocalJournals.jsx';
 import AutoFixPanel from '../components/AutoFixPanel.jsx';
 import { cautionFlags, hasCitationData, searchJournals, sortJournals } from '../lib/publishing.js';
 import { extractDois, readinessScan, uncitedClaims } from '../lib/readiness.js';
+import { SEEDED_PROFILES } from '../lib/journalProfiles.data.js';
 import { consistencyCheck } from '../lib/consistency.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
 import {
@@ -30,7 +31,18 @@ import { METRICS_DIFFER } from '../lib/metricSource.js';
 // Publishing studio: journal matching with quality/price/waiver
 // sorting, manuscript readiness + editing, and submission tracking.
 export default function Publishing() {
-  const [tab, setTab] = useState(() => tabFromUrl(['journals', 'manuscript', 'tracker'], 'journals'));
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const route = publishingRoute(pathname, search);
+  const [tab, setTab] = useState(route.tab);
+  // The address always names the tab that is showing, so a reload, a bookmark
+  // or a shared link opens the same surface, and Back returns here.
+  useEffect(() => { setTab(route.tab); }, [route.tab]);
+  const pickTab = (id) => {
+    setTab(id);
+    const next = publishingUrl({ tab: id, projectId: route.projectId });
+    if (`${pathname}${search}` !== next) navigate(next, { replace: true });
+  };
   const [keywords, setKeywords] = useState('');
   const [journals, setJournals] = useState(null);
   const [sort, setSort] = useState('match');
@@ -225,7 +237,7 @@ export default function Publishing() {
           <button
             key={id}
             className={`chip ${tab === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
-            onClick={() => setTab(id)}
+            onClick={() => pickTab(id)}
           >
             {label}
           </button>
@@ -238,9 +250,9 @@ export default function Publishing() {
           <section className="card space-y-2">
             <h3 className="font-extrabold">Journals with their own rules on file</h3>
             <p className="muted text-[13px] leading-5">
-              Five journals read from their own author guidelines: limits, required statements, reference style, price and
-              indexing, each with the page it came from. Ranked for this paper, with the journal-specific version ready to
-              copy, and a way to add a journal the app did not suggest.
+              {SEEDED_PROFILES.length} journals read from their own author guidelines: limits, required statements,
+              reference style, price and indexing, each with the page it came from. Ranked for this paper, with the
+              journal-specific version ready to copy, and a way to add a journal the app did not suggest.
             </p>
             <Link to="/journal-fit" className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
               <BookOpenCheck size={16} aria-hidden="true" /> Open Where to publish
