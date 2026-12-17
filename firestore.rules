@@ -32,8 +32,10 @@ service cloud.firestore {
 
     function validRole(r) { return r in ['super_user', 'admin', 'supervisor', 'user']; }
     function profileKeysOk(d) {
-      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo', 'platform', 'appVersion', 'permissions']);
+      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo', 'platform', 'appVersion', 'permissions', 'plan']);
     }
+    // Free (limited) or paid (unlimited). Only a super user sets it; nobody sets their own.
+    function validPlan(p) { return p in ['free', 'paid', 'personal', 'institution']; }
     // One person's own permissions: only true/false for the four personal ones.
     function personalPermsOk(d) {
       return !('permissions' in d) || (d.permissions is map
@@ -43,22 +45,24 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isMe(uid) || isAdmin();
 
-      // A new profile always starts as an active researcher.
+      // A new profile always starts as an active researcher on the free tier.
       allow create: if isMe(uid)
         && profileKeysOk(request.resource.data)
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
         && request.resource.data.role == 'user'
         && request.resource.data.status == 'active'
         && !('permissions' in request.resource.data)
         && request.resource.data.email == request.auth.token.get('email', '');
 
-      // The person may change their own name, last seen, device and usage, never role, status, permissions or email.
+      // The person may change their own name, last seen, device and usage, never role, status, plan, permissions or email.
       // An admin may change only role and status of someone else, within their reach.
       // A super user may also set someone else's own permissions.
       allow update: if profileKeysOk(request.resource.data) && personalPermsOk(request.resource.data) && (
         (isMe(uid)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt', 'permissions']))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt', 'permissions', 'plan']))
         || (isSuper() && !isMe(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions', 'plan'])
+          && (!('plan' in request.resource.data) || validPlan(request.resource.data.plan)))
         || (isMe(uid) && claimingOwner()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
           && request.resource.data.role == 'super_user')

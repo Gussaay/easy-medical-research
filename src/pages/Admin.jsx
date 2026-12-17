@@ -5,6 +5,7 @@ import { Page, ErrorNote, Info, Sheet } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, PERSONAL_PERMISSIONS, ROLES, assignableRoles, canManage, cleanOverrides, permissionsFor, roleLabel } from '../lib/permissions.js';
+import { tierOf } from '../lib/licence.js';
 import { summarizeAccounts } from '../lib/adminStats.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { DropOffTab, LimitsTab } from '../components/AdminInsights.jsx';
@@ -406,6 +407,7 @@ function UserSheet({ L, arabic, me, perms, busy, user, onClose, onChange }) {
   const when = (t) => (t ? new Date(t).toLocaleString() : '—');
   const rows = [
     [L('Email', 'البريد'), <span dir="ltr">{user.email}</span>],
+    [L('Tier', 'الباقة'), tierOf({ account: user }).unlimited ? L('Paid (unlimited)', 'مدفوع (بلا حد)') : L('Free (limited)', 'مجاني (محدود)')],
     [L('Role', 'الدور'), roleLabel(user.role || 'user', arabic)],
     [L('Status', 'الحالة'), user.status === 'blocked' ? L('Paused', 'موقوف') : L('Active', 'نشط')],
     [L('Joined', 'انضم'), when(user.createdAt)],
@@ -434,6 +436,19 @@ function UserSheet({ L, arabic, me, perms, busy, user, onClose, onChange }) {
             {user.status === 'blocked' ? L('Switch back on', 'أعد التفعيل') : L('Pause account', 'أوقف الحساب')}
           </button>
           {busy === user.uid && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+        </div>
+      )}
+      {custom && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[14px] border border-line p-3">
+          <span className="min-w-0 flex-1 text-[14px]">
+            <span className="font-semibold">{L('Tier', 'الباقة')}</span>
+            <span className="muted block text-[12px] leading-5">{L('Paid is unlimited: no daily allowance and no monthly free checks. The price and the way to pay are not built yet, so this is set by hand.', 'المدفوع بلا حد: لا حد يومي ولا فحوص مجانية شهرية. السعر وطريقة الدفع لم يُبنيَا بعد، لذا يُضبط يدويًا.')}</span>
+          </span>
+          <select className="input !min-h-[40px] !w-auto !py-1 text-[14px]" value={tierOf({ account: user }).unlimited ? 'paid' : 'free'}
+            onChange={(e) => onChange(user, { plan: e.target.value })} aria-label={L('Tier', 'الباقة')}>
+            <option value="free">{L('Free (limited)', 'مجاني (محدود)')}</option>
+            <option value="paid">{L('Paid (unlimited)', 'مدفوع (بلا حد)')}</option>
+          </select>
         </div>
       )}
       {custom && (

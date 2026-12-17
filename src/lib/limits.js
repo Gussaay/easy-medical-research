@@ -2,6 +2,11 @@
 // checks this month"). Nothing here takes money; it only counts and, when the
 // owner switches limits on, stops a free account at its allowance.
 //
+// Every feature asks one gate, gate(), and nothing else decides whether a use
+// is allowed (owner, 18 Dec 2026: one place, not a check in each feature). The
+// gate reads the account's tier from licence.js: a paid account is unlimited
+// and its meters are not even drawn.
+//
 // The owner sets the mode and the numbers in Admin > Limits (Firestore
 // config/limits). Modes:
 //   off      no meters, no limits
@@ -11,7 +16,7 @@
 // AI actions are not metered: each person runs them on their own key, and a
 // full review makes dozens of calls, so a daily AI cap would stop it halfway.
 import { getStore, setStore, useStore } from './store.js';
-import { entitlements } from './licence.js';
+import { tierOf } from './licence.js';
 
 export const METERS = [
   { id: 'refChecks', per: 'month', en: ['reference check', 'reference checks'], ar: 'فحوص المراجع' },
@@ -72,11 +77,31 @@ export function meterState({ id, meters = {}, config = DEFAULT_LIMITS, paid = fa
   return { id, used, limit, left, mode: c.mode, shown, blocked, over: used >= limit, per: meterById(id)?.per || 'month' };
 }
 
-const isPaid = () => entitlements(getStore('licence', {})).plan.id !== 'free';
+/** The account's tier right now: free (limited) or paid (unlimited). */
+export const tierNow = (now = Date.now()) => tierOf({ account: getStore('account', null), licence: getStore('licence', {}) }, now);
+
 const configNow = () => getStore('limitsConfig', null) || DEFAULT_LIMITS;
 
 /** Where a meter stands right now, from the device's store. */
-export const meterNow = (id) => meterState({ id, meters: getStore('meters', {}), config: configNow(), paid: isPaid() });
+export const meterNow = (id) => meterState({ id, meters: getStore('meters', {}), config: configNow(), paid: tierNow().unlimited });
+
+/**
+ * The one gate: may this feature be used now? Returns { ok, reason, tier, meter }.
+ * reason is '' when it may, 'paid' when a paying account needs no allowance,
+ * 'limit' when the free allowance is used up, 'preview' during the beta.
+ */
+export function gate(id, { account, licence, meters, config, now = Date.now() } = {}) {
+  const tier = tierOf({ account: account === undefined ? getStore('account', null) : account, licence: licence === undefined ? getStore('licence', {}) : licence }, now);
+  const meter = meterState({
+    id,
+    meters: meters === undefined ? getStore('meters', {}) : meters,
+    config: config === undefined ? configNow() : config,
+    paid: tier.unlimited,
+    now,
+  });
+  const reason = tier.unlimited ? 'paid' : meter.blocked ? 'limit' : 'ok';
+  return { ok: !meter.blocked, reason, tier, meter };
+}
 
 export class LimitError extends Error {
   constructor(id, arabic = false) {
@@ -96,7 +121,7 @@ export class LimitError extends Error {
  * Call it when a new check starts, not when one carries on.
  */
 export function spend(id) {
-  if (meterNow(id).blocked) {
+  if (!gate(id).ok) {
     import('./analytics.js').then((a) => a.track('limit_reached', { meter: id })).catch(() => {});
     return false;
   }
@@ -109,6 +134,7 @@ export function useMeter(id) {
   const [meters] = useStore('meters', {});
   const [config] = useStore('limitsConfig', null);
   const [licence] = useStore('licence', {});
-  const paid = entitlements(licence || {}).plan.id !== 'free';
+  const [account] = useStore('account', null);
+  const paid = tierOf({ account, licence: licence || {} }).unlimited;
   return meterState({ id, meters, config: config || DEFAULT_LIMITS, paid });
 }

@@ -100,6 +100,38 @@ export function checkSeatCode(input) {
   return { ok: true, code, tag: m[1] };
 }
 
+/**
+ * The two states every limit in the app hangs on (owner, 18 Dec 2026):
+ *   free  limited to what config/limits allows
+ *   paid  unlimited: nothing is counted and nothing is stopped
+ * A plan above free is paid; the price and the way to pay are not set yet, and
+ * nothing here takes money.
+ */
+export const TIERS = {
+  free: { id: 'free', unlimited: false, en: 'Free (limited)', ar: 'مجاني (محدود)' },
+  paid: { id: 'paid', unlimited: true, en: 'Paid (unlimited)', ar: 'مدفوع (بلا حد)' },
+};
+
+/**
+ * The account's tier, in one place, from the two records that can say it:
+ * the account itself (users/{uid}.plan, set by the super user on the server)
+ * and the licence kept on this device (a plan or a seat code). The account
+ * wins, so a tier set on the server holds on every device.
+ * Returns { id, unlimited, plan, source, expired }.
+ */
+export function tierOf({ account = null, licence = {} } = {}, now = Date.now()) {
+  const accountPlan = account?.plan;
+  if (accountPlan === 'paid' || accountPlan === 'personal' || accountPlan === 'institution') {
+    return { ...TIERS.paid, plan: planById(accountPlan), source: 'account', expired: false };
+  }
+  let planId = licence?.plan || 'free';
+  let expired = false;
+  if (planId !== 'free' && licence?.expires && new Date(licence.expires).getTime() < now) { planId = 'free'; expired = true; }
+  const plan = planById(planId);
+  const paid = plan.id !== 'free';
+  return { ...(paid ? TIERS.paid : TIERS.free), plan, source: planId === 'free' ? 'default' : 'device', expired };
+}
+
 /** What a licence allows today. */
 export function entitlements(licence = {}, now = Date.now()) {
   let planId = licence.plan || 'free';

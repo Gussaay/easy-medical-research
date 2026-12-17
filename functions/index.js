@@ -26,10 +26,11 @@ import { logger } from 'firebase-functions';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import Anthropic from '@anthropic-ai/sdk';
-import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isManager, isOwner, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
+import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isManager, isOwner, isPaidPlan, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
 import {
-  BUILTIN_ID, FREE_DAILY_REQUESTS, PROVIDERS, cleanEntry, cleanKey, geminiDaily, groqHeaders, isBuiltin, isKeyRejected,
-  keyDay, keyOrder, keyProblem, keyState, lastKeyDays, maskKey, poolSummary, remainingToday, restAfter, topUsers,
+  BUILTIN_ID, FREE_DAILY_REQUESTS, PROVIDERS, cleanEntry, cleanKey, geminiDaily, geminiQuotaId, groqHeaders, isBuiltin,
+  keepTier, keyDay, keyHealth, keyOrder, keyProblem, keyState, lastKeyDays, maskKey, poolProblem, poolSummary, remainingToday,
+  restAfter, skipReason, soonestRetry, tierFrom, topUsers,
 } from './keyPool.js';
 
 initializeApp();
@@ -97,9 +98,12 @@ async function askGroq(prompt, key, start = Date.now()) {
     } catch (e) { last = new Error(`Groq ${model}: ${e.message}`); if (timeLeft(start) < 5000) break; continue; }
     const limits = groqHeaders((h) => res.headers.get(h));
     if (res.status === 413) throw new TooLong('Too long for Groq.');
-    if (isKeyRejected(res.status)) throw new ProviderError(`Groq ${model}: ${res.status}`, { status: res.status, rejected: true, limits });
     if (!res.ok) {
-      const info = { status: res.status, daily: limits.providerLeft === 0, retryAfter: res.headers.get('retry-after'), limits };
+      const body = await res.text().catch(() => '');
+      // 401 and 403 are the key itself; a 400 is only the key when Groq says so.
+      const rejected = res.status === 401 || res.status === 403 || (res.status === 400 && /invalid[ _]?api[ _]?key/i.test(body));
+      if (rejected) throw new ProviderError(`Groq ${model}: ${res.status}`, { status: res.status, rejected: true, limits, body });
+      const info = { status: res.status, daily: limits.providerLeft === 0, retryAfter: res.headers.get('retry-after'), limits, body, network: res.status >= 500 };
       last = new ProviderError(`Groq ${model}: ${res.status}`, info);
       continue;
     }
@@ -123,12 +127,15 @@ async function askGemini(prompt, key, start = Date.now()) {
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, seed: AI_SEED } }),
       }, start);
     } catch (e) { last = new Error(`Gemini ${model}: ${e.message}`); if (timeLeft(start) < 5000) break; continue; }
-    if (isKeyRejected(res.status) && res.status !== 400) throw new ProviderError(`Gemini ${model}: ${res.status}`, { status: res.status, rejected: true });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      // 400 with API_KEY_INVALID is a bad key; any other 400 is about the request
-      if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(body)) throw new ProviderError(`Gemini ${model}: bad key`, { status: 400, rejected: true });
-      last = new ProviderError(`Gemini ${model}: ${res.status}`, { status: res.status, daily: res.status === 429 && geminiDaily(body), retryAfter: res.headers.get('retry-after') });
+      const quotaId = geminiQuotaId(body);
+      // 401 and 403 are the key itself (wrong, expired or switched off); a 400 is
+      // only the key when Google names the key in its answer.
+      if (res.status === 401 || res.status === 403 || (res.status === 400 && /API_KEY_INVALID|API key not valid|API key expired/i.test(body))) {
+        throw new ProviderError(`Gemini ${model}: ${res.status}`, { status: res.status, rejected: true, body, quotaId });
+      }
+      last = new ProviderError(`Gemini ${model}: ${res.status}`, { status: res.status, daily: res.status === 429 && geminiDaily(body), retryAfter: res.headers.get('retry-after'), body, quotaId, network: res.status >= 500 });
       continue;
     }
     const data = await res.json();
@@ -165,7 +172,7 @@ function promptOf(request, max) {
 }
 
 /** Counts one shared request, or refuses when today's allowance is used up. */
-async function take(uid, staff, cfg) {
+async function take(uid, staff, cfg, paid = false) {
   const day = today();
   const dayRef = db.doc(`aiUsage/${day}`);
   const mineRef = db.doc(`aiUsage/${day}/users/${uid}`);
@@ -173,7 +180,7 @@ async function take(uid, staff, cfg) {
     const [d, m] = await Promise.all([t.get(dayRef), t.get(mineRef)]);
     const all = Number(d.data()?.count) || 0;
     const mine = Number(m.data()?.count) || 0;
-    const check = quotaCheck({ mine, all, staff, cfg });
+    const check = quotaCheck({ mine, all, staff, paid, cfg });
     if (!check.ok) return check;
     t.set(dayRef, { count: FieldValue.increment(1), at: FieldValue.serverTimestamp() }, { merge: true });
     t.set(mineRef, { count: FieldValue.increment(1), at: FieldValue.serverTimestamp() }, { merge: true });
@@ -235,6 +242,29 @@ function keysToTry(pool, provider) {
   return ids.map((id) => ({ id, key: isBuiltin(id) ? builtinKey(provider) : pool.keys.find((k) => k.id === id)?.key })).filter((x) => x.key);
 }
 
+/** The provider's own words for a refusal, in one line, for the screen. */
+function providerWords(e) {
+  const body = String(e?.info?.body || '').replace(/\s+/g, ' ').trim();
+  if (body) {
+    const m = /"(?:message|error)"\s*:\s*"([^"]+)"/.exec(body) || /"message"\s*:\s*"([^"]+)"/.exec(body);
+    if (m) return m[1].slice(0, 200);
+    return body.slice(0, 200);
+  }
+  return String(e?.message || e).slice(0, 200);
+}
+
+/** Which kind of refusal this was, for the pop-up: ok, rejected, quota, network, model, toolong, other. */
+function refusalKind(e) {
+  if (!e) return 'other';
+  if (e instanceof TooLong) return 'toolong';
+  const info = e.info || {};
+  if (info.rejected) return 'rejected';
+  if (info.status === 429) return 'quota';
+  if (info.network || info.status >= 500) return 'network';
+  if (info.status === 400 || info.status === 404) return 'model';
+  return 'other';
+}
+
 /** Counts one answer on a key: requests, tokens, the person, and Groq's own figures. */
 async function noteKeyUse(id, uid, out = {}) {
   const day = keyDay();
@@ -251,16 +281,28 @@ async function noteKeyUse(id, uid, out = {}) {
   if (patch.providerLeft != null) u.providerLeft = patch.providerLeft;
   if (patch.providerLimit != null) u.providerLimit = patch.providerLimit;
   try { await db.doc(`aiKeyUsage/${day}/keys/${id}`).set(patch, { merge: true }); } catch (e) { logger.warn('key use not counted', { id, error: String(e.message || e) }); }
+  // The key answered, so it is working again: every stop it was under is cleared
+  // here, which is what makes a working key stop being skipped (18 Dec 2026).
+  const k = poolCache.keys.find((x) => x.id === id);
+  const keyPatch = { lastUsedAt: Date.now(), lastOkAt: Date.now(), lastModel: out.model || '', lastError: '', fails: 0, rests: 0, restUntil: 0, exhaustedUntil: 0, rejected: false, rejectedUntil: 0 };
+  const tier = tierFrom({ provider: k?.provider || out.provider, usage: u, limits: out.limits, now: Date.now() });
+  if (tier) keyPatch.tier = keepTier(k?.tier, tier);
+  if (k) Object.assign(k, keyPatch);
+  try { await db.doc(`aiKeys/${id}`).set(keyPatch, { merge: true }); } catch (e) { logger.warn('key health not saved', { id, error: String(e.message || e) }); }
 }
 
-/** A key that was refused rests (or is marked wrong), so the next one takes over. */
+/** A key that was refused rests (with backoff) or is marked refused, so the next one takes over. */
 async function noteKeyFail(id, provider, e) {
   const info = e?.info || {};
-  const restUntil = restAfter(info);
-  const patch = { lastError: String(e?.message || e).slice(0, 200), lastErrorAt: Date.now() };
-  if (restUntil) patch.restUntil = restUntil;
-  if (info.rejected && !isBuiltin(id)) patch.rejected = true;
+  const entry = poolCache.keys.find((x) => x.id === id) || {};
+  const fails = (Number(entry.fails) || 0) + 1;
+  const rests = (Number(entry.rests) || 0) + 1;
+  const rest = restAfter(info, Date.now(), info.rejected ? fails : rests);
+  const patch = { lastError: providerWords(e), lastErrorAt: Date.now(), fails, restUntil: rest.restUntil || 0, exhaustedUntil: rest.exhaustedUntil || 0 };
+  if (info.rejected) { patch.rejected = true; patch.rejectedUntil = rest.rejectedUntil; } else { patch.rests = rests; }
   if (isBuiltin(id)) patch.provider = provider;
+  const tier = info.quotaId ? tierFrom({ provider, quotaId: info.quotaId, now: Date.now() }) : null;
+  if (tier) patch.tier = keepTier(entry.tier, tier);
   const k = poolCache.keys.find((x) => x.id === id);
   if (k) Object.assign(k, patch);
   else if (isBuiltin(id)) poolCache.keys.push({ id, ...cleanEntry({ provider }), ...patch });
@@ -272,29 +314,56 @@ async function noteKeyFail(id, provider, e) {
   try { await Promise.all(writes); } catch (err) { logger.warn('key failure not saved', { id, error: String(err.message || err) }); }
 }
 
+/** The built-in keys as pool rows, for the wait and the reason. */
+const builtinRows = (pool, providers) => providers.map((p) => ({ id: BUILTIN_ID[p], ...builtinEntry(pool, p), provider: p }));
+const builtinMap = (pool, providers) => Object.fromEntries(providers.map((p) => [p, { has: Boolean(builtinKey(p)), entry: builtinEntry(pool, p) }]));
+
+// How long one request may wait for a cooling key before giving up on it.
+const POOL_WAIT_MS = 25000;
+
 /**
  * One shared request through the pool: the providers in their usual order,
- * and inside each, the keys with most room left first, then the built-in key.
+ * and inside each, the keys in the fixed order of keyOrder().
+ * When nothing answers it returns the reason, in plain parts, so the researcher
+ * is told what is actually wrong (no key, cooling until a time, refused, day
+ * used up) instead of a single "busy" (owner's review, 18 Dec 2026).
  */
 async function askPool(prompt, cfg, uid, start = Date.now()) {
-  const pool = await loadPool();
+  const order = sharedOrder(prompt.length, cfg);
+  let pool = await loadPool();
   let last = null;
-  for (const provider of sharedOrder(prompt.length, cfg)) {
-    for (const { id, key } of keysToTry(pool, provider)) {
-      if (timeLeft(start) < 5000) return { last };
-      try {
-        const out = await ask(provider, prompt, key, start);
-        await noteKeyUse(id, uid, out);
-        return { out: { text: out.text, model: out.model }, provider };
-      } catch (e) {
-        last = e;
-        logger.warn('shared AI key failed', { provider, key: id, error: String(e.message || e) });
-        if (e instanceof TooLong) break; // no Groq key takes a prompt this long
-        await noteKeyFail(id, provider, e);
+  for (let round = 0; round < 2; round += 1) {
+    for (const provider of order) {
+      for (const { id, key } of keysToTry(pool, provider)) {
+        if (timeLeft(start) < 5000) return { last, reason: { code: 'timeout', retryAt: 0, keys: [] } };
+        try {
+          const out = await ask(provider, prompt, key, start);
+          await noteKeyUse(id, uid, out);
+          return { out: { text: out.text, model: out.model }, provider };
+        } catch (e) {
+          last = e;
+          logger.warn('shared AI key failed', { provider, key: id, error: String(e.message || e) });
+          if (e instanceof TooLong) break; // no Groq key takes a prompt this long
+          await noteKeyFail(id, provider, e);
+        }
       }
     }
+    // Nothing answered. If every key is only cooling down for a moment, wait for
+    // the first one and try once more inside this same request, so a one-minute
+    // limit never reaches the researcher as "busy".
+    if (round === 0) {
+      const soon = soonestRetry([...pool.keys, ...builtinRows(pool, order)], pool.usage, Date.now(), order);
+      const wait = soon ? soon - Date.now() : 0;
+      if (wait > 0 && wait <= POOL_WAIT_MS && timeLeft(start) > wait + 15000) {
+        await new Promise((r) => setTimeout(r, wait));
+        pool = await loadPool(true);
+        continue;
+      }
+    }
+    break;
   }
-  return { last };
+  const reason = poolProblem(pool.keys, pool.usage, Date.now(), { providers: order, builtin: builtinMap(pool, order) });
+  return { last, reason };
 }
 
 export const aiShared = onCall(
@@ -304,7 +373,7 @@ export const aiShared = onCall(
     if (request.data?.task === 'quota') {
       const day = today();
       const [d, m] = await Promise.all([db.doc(`aiUsage/${day}`).get(), db.doc(`aiUsage/${day}/users/${uid}`).get()]);
-      return { quota: quotaCheck({ mine: Number(m.data()?.count) || 0, all: Number(d.data()?.count) || 0, staff: isStaff(profile.role), cfg }).quota, sharedOn: cfg.sharedOn };
+      return { quota: quotaCheck({ mine: Number(m.data()?.count) || 0, all: Number(d.data()?.count) || 0, staff: isStaff(profile.role), paid: isPaidPlan(profile), cfg }).quota, sharedOn: cfg.sharedOn };
     }
     if (request.data?.paid) {
       // the paid key: managers only, not counted against the free allowance
@@ -323,12 +392,14 @@ export const aiShared = onCall(
     }
     if (!cfg.sharedOn) throw new HttpsError('failed-precondition', 'shared-off');
     const prompt = promptOf(request, cfg.maxPromptChars);
-    const counted = await take(uid, isStaff(profile.role), cfg);
+    const counted = await take(uid, isStaff(profile.role), cfg, isPaidPlan(profile));
     if (!counted.ok) throw new HttpsError('resource-exhausted', counted.reason, { quota: counted.quota });
-    const { out, provider, last } = await askPool(prompt, cfg, uid);
+    const { out, provider, last, reason } = await askPool(prompt, cfg, uid);
     if (out) return { ...out, provider, quota: counted.quota };
     await giveBack(uid);
-    throw new HttpsError(last instanceof TooLong ? 'invalid-argument' : 'unavailable', last instanceof TooLong ? 'too long' : 'busy');
+    if (last instanceof TooLong) throw new HttpsError('invalid-argument', 'too long');
+    // The reason travels with the error so the app can name the cause and the time.
+    throw new HttpsError('unavailable', 'busy', { reason: reason || { code: 'unknown', retryAt: 0, keys: [] }, said: last ? providerWords(last) : '' });
   },
 );
 
@@ -385,24 +456,37 @@ async function manager(request) {
   return { uid, profile, owner: isOwner(role) };
 }
 
-/** One key's row for the dashboard: masked, with today's figures and its last 7 days. */
+/** One key's row for the dashboard: masked, with today's figures, its health and its last 7 days. */
 function keyRow(k, usageByDay, days, now) {
   const today = usageByDay[days[0]]?.[k.id] || {};
   const r = remainingToday(k, today);
   const builtin = isBuiltin(k.id);
+  const missing = builtin && !builtinKey(k.provider);
+  const health = missing
+    ? { health: 'missing', why: 'There is no built-in key in the secret store.', retryAt: 0 }
+    : keyHealth(builtin ? { ...k, rejected: false } : k, today, now);
   return {
     id: k.id,
     provider: k.provider,
     label: k.label || (builtin ? 'Built-in key' : ''),
     masked: builtin ? maskKey(builtinKey(k.provider)) : maskKey(k.key),
     builtin,
-    has: builtin ? Boolean(builtinKey(k.provider)) : true,
+    has: !missing,
     on: k.on,
-    state: builtin && !builtinKey(k.provider) ? 'missing' : keyState(builtin ? { ...k, rejected: false } : k, now),
+    state: missing ? 'missing' : keyState(builtin ? { ...k, rejected: false } : k, now),
+    health: health.health,
+    why: health.why,
+    retryAt: health.retryAt || 0,
     restUntil: k.restUntil || 0,
+    exhaustedUntil: k.exhaustedUntil || 0,
+    rejectedUntil: k.rejectedUntil || 0,
     dailyLimit: k.dailyLimit,
     lastError: k.lastError || '',
     lastErrorAt: k.lastErrorAt || 0,
+    lastOkAt: k.lastOkAt || 0,
+    lastUsedAt: k.lastUsedAt || 0,
+    lastModel: k.lastModel || '',
+    tier: k.tier || null,
     addedAt: k.addedAt || 0,
     today: { ...r, tokens: Number(today.tokens) || 0, errors: Number(today.errors) || 0, users: Object.keys(today.users || {}).length },
     week: days.map((d) => ({ day: d, requests: Number(usageByDay[d]?.[k.id]?.requests) || 0 })).reverse(),
@@ -444,17 +528,41 @@ async function listPool() {
   };
 }
 
-/** Sends the test prompt on one key; returns { ok, model, message }. */
-async function testKey(id, provider, key, uid) {
+/**
+ * One provider call on one key, the same code the pool itself runs, used by
+ * both Test entry points (the add sheet and a saved key in the list) so a Test
+ * proves what the pool will actually experience.
+ * Returns { ok, kind, message, providerSaid, model, status, rest }.
+ * `save` writes the key's health; the add sheet saves the record itself.
+ */
+async function probeKey({ id, provider, key, uid, save = true }) {
   try {
     const out = await ask(provider, TEST_PROMPT, key, Date.now());
     await noteKeyUse(id, uid, out);
-    await db.doc(`aiKeys/${id}`).set({ provider, rejected: false, restUntil: 0, lastError: '', lastOkAt: Date.now() }, { merge: true });
-    return { ok: true, model: out.model };
+    if (save) {
+      await db.doc(`aiKeys/${id}`).set({ provider, rejected: false, rejectedUntil: 0, restUntil: 0, exhaustedUntil: 0, lastError: '', lastOkAt: Date.now(), lastUsedAt: Date.now(), lastModel: out.model || '', fails: 0, rests: 0 }, { merge: true });
+    }
+    return { ok: true, kind: 'ok', model: out.model, message: `${provider === 'groq' ? 'Groq' : 'Google'} answered with ${out.model}.` };
   } catch (e) {
-    await noteKeyFail(id, provider, e);
-    return { ok: false, message: String(e?.message || e).slice(0, 200), rejected: Boolean(e?.info?.rejected) };
+    const kind = refusalKind(e);
+    const info = e?.info || {};
+    const rest = restAfter(info, Date.now(), 1);
+    if (save) await noteKeyFail(id, provider, e);
+    return { ok: false, kind, status: Number(info.status) || 0, providerSaid: providerWords(e), rest };
   }
+}
+
+/** The plain words for a probe result, in the pop-up. */
+function probeMessage(res, provider) {
+  const name = provider === 'groq' ? 'Groq' : 'Google';
+  if (res.ok) return `${name} answered with ${res.model}. The key works.`;
+  const said = res.providerSaid ? ` ${name} said: “${res.providerSaid}”` : '';
+  if (res.kind === 'rejected') return `${name} refused this key.${said} Check that it is the whole key, that it is still switched on in ${name === 'Google' ? 'Google AI Studio' : 'Groq’s console'}, and that it has no space inside.`;
+  if (res.kind === 'quota') return `${name} says this key has used its requests for now.${said} The key is kept and it comes back by itself.`;
+  if (res.kind === 'network') return `${name} could not be reached from the app’s server.${said} The key was not refused; try Test again in a minute.`;
+  if (res.kind === 'toolong') return `${name} says the test text is too long for this key.`;
+  if (res.kind === 'model') return `${name} did not accept the request for this key.${said}`;
+  return `${name} did not answer.${said || ' No reason was given.'}`;
 }
 
 export const aiKeysAdmin = onCall(
@@ -472,25 +580,28 @@ export const aiKeysAdmin = onCall(
       const provider = String(request.data?.provider || '');
       const key = cleanKey(request.data?.key);
       const problem = keyProblem(provider, key);
-      if (problem) throw new HttpsError('invalid-argument', problem);
+      // Only a missing key or an impossible length is refused here; the provider
+      // is the judge of the key itself (owner's review, 18 Dec 2026).
+      if (problem) return { ok: false, kind: 'empty', message: problem };
       const all = await db.collection('aiKeys').get();
-      if (all.size >= MAX_KEYS) throw new HttpsError('resource-exhausted', `The pool holds up to ${MAX_KEYS} keys.`);
+      if (all.size >= MAX_KEYS) return { ok: false, kind: 'full', message: `The pool holds up to ${MAX_KEYS} keys.` };
       if (all.docs.some((d) => cleanKey(d.data().key) === key) || PROVIDERS.some((p) => builtinKey(p) === key)) {
-        throw new HttpsError('already-exists', 'This key is already in the pool.');
+        return { ok: false, kind: 'duplicate', message: 'This key is already in the pool.' };
       }
       const newRef = db.collection('aiKeys').doc();
-      const check = await (async () => {
-        try { const out = await ask(provider, TEST_PROMPT, key, Date.now()); return { ok: true, model: out.model }; } catch (e) { return { ok: false, rejected: Boolean(e?.info?.rejected), message: String(e?.message || e).slice(0, 200), restUntil: restAfter(e?.info || {}) }; }
-      })();
-      if (!check.ok && check.rejected) throw new HttpsError('failed-precondition', `${provider === 'groq' ? 'Groq' : 'Google'} did not accept this key, so it was not added.`);
+      const probe = await probeKey({ id: newRef.id, provider, key, uid, save: false });
+      const message = probeMessage(probe, provider);
+      if (!probe.ok && probe.kind === 'rejected') return { ok: false, kind: 'rejected', message, providerSaid: probe.providerSaid };
       const entry = cleanEntry({ provider, label: request.data?.label, dailyLimit: request.data?.dailyLimit, on: true });
       await newRef.set({
         ...entry, key, addedBy: uid, addedAt: Date.now(),
-        lastError: check.ok ? '' : check.message, lastErrorAt: check.ok ? 0 : Date.now(), restUntil: check.ok ? 0 : (check.restUntil || 0),
-        lastOkAt: check.ok ? Date.now() : 0,
+        lastError: probe.ok ? '' : probe.providerSaid, lastErrorAt: probe.ok ? 0 : Date.now(),
+        restUntil: probe.rest?.restUntil || 0, exhaustedUntil: probe.rest?.exhaustedUntil || 0,
+        lastOkAt: probe.ok ? Date.now() : 0, lastUsedAt: Date.now(),
+        lastModel: probe.model || '', fails: probe.ok ? 0 : 1, rests: probe.ok ? 0 : 1,
       });
       poolCache.at = 0;
-      return { ok: true, id: newRef.id, test: check };
+      return { ok: true, id: newRef.id, kind: probe.kind, message, test: probe };
     }
 
     if (!ref || (!snap.exists && !isBuiltin(id))) throw new HttpsError('not-found', 'That key is not in the pool.');
@@ -501,7 +612,7 @@ export const aiKeysAdmin = onCall(
       if (typeof request.data?.on === 'boolean') patch.on = request.data.on;
       if ('label' in (request.data || {}) && !isBuiltin(id)) patch.label = cleanEntry({ label: request.data.label }).label;
       if ('dailyLimit' in (request.data || {})) patch.dailyLimit = cleanEntry({ dailyLimit: request.data.dailyLimit }).dailyLimit;
-      if (request.data?.on === true) { patch.rejected = false; patch.restUntil = 0; }
+      if (request.data?.on === true) { patch.rejected = false; patch.rejectedUntil = 0; patch.restUntil = 0; patch.exhaustedUntil = 0; patch.fails = 0; patch.rests = 0; }
       await ref.set(patch, { merge: true });
       poolCache.at = 0;
       return { ok: true };
@@ -515,9 +626,9 @@ export const aiKeysAdmin = onCall(
     if (action === 'test') {
       const key = isBuiltin(id) ? builtinKey(provider) : cleanKey(snap.data().key);
       if (!key) throw new HttpsError('failed-precondition', 'There is no built-in key in the secret store.');
-      const out = await testKey(id, provider, key, uid);
+      const probe = await probeKey({ id, provider, key, uid });
       poolCache.at = 0;
-      return out;
+      return { ...probe, message: probeMessage(probe, provider) };
     }
     throw new HttpsError('invalid-argument', 'Unknown action.');
   },

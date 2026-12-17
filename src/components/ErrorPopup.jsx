@@ -14,6 +14,7 @@ async function report(raw, tool, kind) {
 
 export default function ErrorPopup() {
   const [now, setNow] = useState(null);
+  const ref = useRef(null);
   const shownAt = useRef(new Map());
   useEffect(() => {
     const onError = (e) => {
@@ -38,13 +39,23 @@ export default function ErrorPopup() {
       window.removeEventListener('unhandledrejection', onRejection);
     };
   }, []);
-  if (!now) return null;
+  // The pop-up is a modal <dialog>, so it sits in the browser's top layer and
+  // lands above any sheet that is open. As a plain fixed div it painted *under*
+  // a sheet, and only its OK button showed below it (owner's review, 18 Dec 2026).
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (now && !node.open) { try { node.showModal(); } catch { node.setAttribute('open', ''); } }
+    if (!now && node.open) node.close();
+  }, [now]);
   const close = () => setNow(null);
-  const stale = /updated while it was open/.test(now.cause);
+  const stale = now ? /updated while it was open/.test(now.cause) : false;
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 p-3 sm:items-center" role="presentation" onClick={close}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="err-title" aria-describedby="err-body"
-        className="w-full max-w-md rounded-[20px] bg-card p-5 shadow-xl" onClick={(e) => e.stopPropagation()} data-error-popup>
+    <dialog ref={ref} aria-label={now ? (now.notice ? 'One thing first' : 'Something went wrong') : 'Error'}
+      className="m-auto hidden w-[calc(100vw-1.5rem)] max-w-md rounded-[20px] border-0 bg-card p-5 text-[color:inherit] shadow-xl open:block backdrop:bg-slate-900/40"
+      onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      {now && (
+      <div role="alertdialog" aria-modal="true" aria-labelledby="err-title" aria-describedby="err-body" data-error-popup>
         <div className="flex items-start gap-3">
           <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${now.notice ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-700'}`}>
             <TriangleAlert size={20} aria-hidden="true" />
@@ -68,6 +79,7 @@ export default function ErrorPopup() {
             : <button type="button" className="btn-primary min-h-[44px] px-5" onClick={close} autoFocus>OK</button>}
         </div>
       </div>
-    </div>
+      )}
+    </dialog>
   );
 }

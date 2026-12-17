@@ -189,13 +189,15 @@ async function loadProfile(user) {
       createdAt: F.serverTimestamp(), lastSeen: F.serverTimestamp(), usage: { aiCalls: 0 }, ...deviceInfo(),
     };
     await F.setDoc(ref, profile);
-    setStore('account', { ...getStore('account', {}), role: 'user', status: 'active', permissions: null });
+    setStore('account', { ...getStore('account', {}), role: 'user', status: 'active', permissions: null, plan: 'free' });
     return;
   }
   const d = snap.data();
   setStore('account', {
     ...getStore('account', {}), role: d.role || 'user', status: d.status || 'active',
     name: d.name || getStore('account', {}).name, permissions: d.permissions || null,
+    // free (limited) or paid (unlimited): set by the super user, read by limits.js
+    plan: d.plan || 'free',
   });
   F.updateDoc(ref, { lastSeen: F.serverTimestamp(), ...deviceInfo() }).catch(() => {});
 }
@@ -895,7 +897,7 @@ export async function listUsers() {
 
 export async function updateUser(uid, change) {
   const { F, db } = await fb();
-  const allowed = Object.fromEntries(Object.entries(change).filter(([k]) => ['role', 'status', 'permissions'].includes(k)));
+  const allowed = Object.fromEntries(Object.entries(change).filter(([k]) => ['role', 'status', 'permissions', 'plan'].includes(k)));
   try { await F.updateDoc(F.doc(db, 'users', uid), allowed); } catch (e) { throw new Error(cloudMessage(e)); }
 }
 

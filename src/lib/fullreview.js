@@ -298,6 +298,10 @@ export function applySuggestion(doc, item, unitIds = []) {
 
 /** Is this error worth waiting and trying again (a limit, a busy service, the network)? */
 export function canRetry(error) {
+  // A flagged error says what it is: busy or out of quota waits, a refused key needs Settings.
+  // The message is only read for errors that carry no flag.
+  if (error?.busy) return true;
+  if (error?.rejected) return false;
   const m = String(error?.message || error || '');
   if (/key|Settings|switched on|rejected|permission/i.test(m)) return false;
   return true;
