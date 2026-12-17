@@ -40,6 +40,7 @@ export default function Library() {
   });
   const [newProject, setNewProject] = useState('');
   const [selected, setSelected] = useState(new Set());
+  const [sureDelete, setSureDelete] = useState(false);
   const [topic, setTopic] = useState('');
   const [output, setOutput] = useState('');
   const [outputTitle, setOutputTitle] = useState('');
@@ -321,13 +322,27 @@ export default function Library() {
         </div>
       )}
 
-      {chosen.length > 0 && (
+      {chosen.length > 0 && (sureDelete ? (
+        <div className="sticky bottom-[88px] z-20 space-y-2 rounded-[20px] border border-red-200 bg-paper/95 p-3 shadow-card backdrop-blur">
+          <p className="text-[14px] font-semibold">{LIBL(`Delete ${countPapers(chosen.length)}?`, `حذف ${chosen.length === 1 ? 'ورقة واحدة' : `${chosen.length} أوراق`}؟`)}</p>
+          <p className="muted text-[13px]">{LIBL('They leave this folder and your library, on this device and in your account.', 'تُحذف من هذا المجلد ومن مكتبتك، على هذا الجهاز وفي حسابك.')}</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-soft min-h-[40px] px-4 text-sm text-red-700" onClick={() => { removeChosen(); setSureDelete(false); }}>
+              <Trash2 size={16} aria-hidden="true" /> {LIBL('Delete', 'احذف')}
+            </button>
+            <button className="btn-ghost min-h-[40px] px-3 text-sm" onClick={() => setSureDelete(false)}>{LIBL('Keep them', 'أبقِها')}</button>
+          </div>
+        </div>
+      ) : (
         <div className="sticky bottom-[88px] z-20 flex items-center gap-2 rounded-full border border-line bg-paper/95 p-1.5 ps-4 shadow-card backdrop-blur">
           <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{countPapers(chosen.length)} ticked</p>
           <button className="btn-ghost min-h-[40px] px-3 text-sm" onClick={() => setSelected(new Set())}>Clear</button>
+          <button className="btn-ghost min-h-[40px] px-3 text-sm text-red-700" onClick={() => setSureDelete(true)} aria-label={LIBL(`Delete ${countPapers(chosen.length)}`, 'حذف الأوراق المحددة')}>
+            <Trash2 size={16} aria-hidden="true" /> {LIBL('Delete', 'حذف')}
+          </button>
           <button className="btn-primary min-h-[40px] px-4 text-sm" onClick={() => setSheet('actions')}>Use them</button>
         </div>
-      )}
+      ))}
 
       <Sheet open={sheet === 'filter'} onClose={() => setSheet('')} title="Show">
         <p className="eyebrow">Project</p>

@@ -551,6 +551,9 @@ function ProjectSettings({ project, L, onMove }) {
             <span className="text-[14px]">{own
               ? L(`Delete this project? It has ${own} papers in your library.`, `حذف هذا المشروع؟ له ${own} ورقة في مكتبتك.`)
               : L('Delete this project?', 'حذف هذا المشروع؟')}</span>
+            {project.manuscript && (
+              <span className="muted w-full text-[13px]">{L('Its paper and every change made to it go too, from this device and your account.', 'وتُحذف معه ورقته وكل تعديل عليها، من هذا الجهاز ومن حسابك.')}</span>
+            )}
             <button className="btn-soft min-h-[44px] px-4 text-red-600" onClick={() => remove(true)}>
               {own ? L(`Delete it and its ${own} papers`, `احذفه مع أوراقه الـ${own}`) : L('Delete', 'حذف')}
             </button>

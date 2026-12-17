@@ -12,7 +12,8 @@
 //   config/permissions          the role × permission table (super users edit it)
 //   config/limits               free vs paid limits: mode and numbers (super users edit it)
 //   funnel/{uid}                the shape of each project's progress, for Admin > Drop-off
-import { clearAllExcept, clearStore, getStore, onStoreChange, setStore } from './store.js';
+import { clearAllExcept, clearStore, getStore, onStoreChange, setStore, storedKeys } from './store.js';
+import { leftoverKeys, projectsToDrop } from './projectdelete.js';
 import { firebaseApp } from './firebase.js';
 import { KEY_FIELDS, applyGone, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, removedIds, sigOf, syncPlan, unionGone } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
@@ -454,6 +455,71 @@ async function syncValue(key) {
 async function syncAll() {
   await syncGone();
   for (const key of allKeys()) await syncValue(key);
+  // Projects are level now, so a deleted project's own paper can go from here and from the account.
+  await dropDeletedPapers().catch(() => { /* tried again on the next sync */ });
+}
+
+// ---------- a deleted project's own paper ----------
+//
+// The paper's text and its inserted-text list are kept per project
+// (PER_PROJECT), each in its own account document. When a project is deleted,
+// on this device or another, they are removed from the device and from the
+// account too, so nothing of the paper is left behind (owner, 2026-12-17).
+
+const DROPPED = 'droppedProjects';
+const DROPPED_DONE = 'droppedProjectsDone';
+
+/** Stop syncing one deleted project's per-project values and remove them from this device. */
+function dropLocal(id) {
+  const all = { ...(getStore('syncState', {}) || {}) };
+  let changed = false;
+  for (const prefix of PER_PROJECT) {
+    const key = `${prefix}${id}`;
+    try { clearStore(key); } catch { /* storage blocked */ }
+    if (all[key]) { delete all[key]; changed = true; }
+    if (watching[key]) { watching[key](); delete watching[key]; }
+    clearTimeout(timers[key]);
+    delete pending[key];
+    delete seen[key];
+  }
+  if (changed) setStore('syncState', all, { fromCloud: true });
+}
+
+/** Called when a project is deleted on this device: its paper goes now here, and from the account when it can be reached. */
+export function forgetProjectData(id) {
+  if (id == null) return;
+  const list = (getStore(DROPPED, []) || []).map(String);
+  if (!list.includes(String(id))) setStore(DROPPED, [...list, String(id)], { fromCloud: true });
+  dropLocal(String(id));
+  if (ready) later('drop', dropDeletedPapers, 1500);
+}
+
+async function dropDeletedPapers() {
+  const live = (getStore('projects', []) || []).filter((p) => p && p.id != null).map((p) => String(p.id));
+  // Left on this device from projects deleted before this version, or on another device.
+  for (const key of leftoverKeys(storedKeys(), live, PER_PROJECT)) { try { clearStore(key); } catch { /* blocked */ } }
+  const done = { ...(getStore(DROPPED_DONE, {}) || {}) };
+  const ids = projectsToDrop({ dropped: getStore(DROPPED, []) || [], gone: goneFor('projects'), live, done });
+  if (!ids.length || !ready) return;
+  const { F, db } = await fb();
+  const uid = uidNow();
+  const del = (docId) => timed(F.deleteDoc(F.doc(db, 'users', uid, 'store', docId)), WRITE_MS);
+  for (const id of ids) {
+    dropLocal(id);
+    for (const prefix of PER_PROJECT) {
+      const key = `${prefix}${id}`;
+      const meta = await readMeta(key);
+      if (!meta) continue;
+      for (let i = 0; i < (meta.parts || 1); i += 1) {
+        await del(pieceId(key, meta.at, i));
+        await del(`${key}~${i}`);
+      }
+      await del(key);
+    }
+    done[id] = Date.now();
+    setStore(DROPPED_DONE, done, { fromCloud: true });
+    setStore(DROPPED, (getStore(DROPPED, []) || []).filter((x) => String(x) !== id), { fromCloud: true });
+  }
 }
 
 // ---------- deletes that stay deleted ----------

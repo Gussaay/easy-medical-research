@@ -25,8 +25,11 @@ export function deleteProject(id, { withPapers = false } = {}) {
   // With withPapers its papers go too; otherwise they stay in the Library, unfiled.
   setStore('library', libraryAfterDelete(getStore('library', []), id, withPapers));
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
-  // The paper's text and the inserted-text list kept for this project go too, so nothing of it is left behind.
+  // The project's paper goes with it: its editable copy, history and review ('manuscripts'),
+  // and the paper's text and inserted-text list kept for this project, here and in the account.
+  setStore('manuscripts', (getStore('manuscripts', []) || []).filter((m) => !m || m.id !== id));
   for (const prefix of ['manuscriptText:', 'inserted:']) { try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ } }
+  import('./cloud.js').then((c) => c.forgetProjectData(id)).catch(() => {});
 }
 
 export function setActiveProject(id) {
