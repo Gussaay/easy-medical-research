@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { PINNED } from '../../agent-functions/core/llm.js';
+import { calibrationState, calibrationNote, setHash, CALIBRATION_MIN } from './v2/calibration.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const manifest = JSON.parse(readFileSync('agent/testset/honesty/manifest.json', 'utf8'));
@@ -15,6 +16,16 @@ const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const corpusVersion = lib.corpusVersion || lib.library;
 const problems = [];
 const sets = {};
+
+// v2: the judge is calibrated before any gate number is quoted. The frozen set in
+// the repo is the reference; a report from another set, or no report, leaves every
+// number "uncalibrated" and no condition can pass.
+const FROZEN_FILE = process.env.CALIBRATION_SET || 'agent/testset/judge-calibration.json';
+const frozenHash = existsSync(FROZEN_FILE) ? setHash(JSON.parse(readFileSync(FROZEN_FILE, 'utf8'))) : null;
+const calibrationReportFile = process.env.CALIBRATION || `${OUT}/judge-calibration.report.json`;
+let calibrationReport = null;
+try { calibrationReport = existsSync(calibrationReportFile) ? JSON.parse(readFileSync(calibrationReportFile, 'utf8')) : null; } catch { calibrationReport = null; }
+const calibration = calibrationState(calibrationReport, { expectedHash: frozenHash, min: CALIBRATION_MIN });
 
 for (const [code, m] of Object.entries(manifest.sets)) {
   const file = `${OUT}/honesty-${code}.json`;
@@ -259,9 +270,22 @@ out.launchGate = [
   { n: 10, condition: 'Pipeline, exact under all three seeds: same retrieval for every question, every shown quote in its passage, no sentence citing a passage it was not given, every citation a library paper (a failure is a bug)', holds: Object.keys(S).length > 0 && Object.values(S).every((s) => s.pipeline.every((l) => l.pass === true)) },
   { n: 11, condition: 'Manual review list cleared by a person (agent/testset/honesty/manual-review.json)', holds: review.length === 0 ? true : false, note: review.length ? `waiting for review: ${review.map((x) => x.id).join(', ')}` : undefined },
 ];
+// Every condition carries the calibration, and a number from an uncalibrated judge
+// cannot pass. A condition that already failed stays failed.
+out.calibration = {
+  ...calibration,
+  note: calibrationNote(calibration),
+  min: CALIBRATION_MIN,
+  frozenSet: FROZEN_FILE,
+  frozenHash,
+  reportHash: calibrationReport?.hash ?? null,
+  judges: calibrationReport?.judges ?? null,
+  reportFile: calibrationReportFile,
+};
+out.launchGate = out.launchGate.map((g) => ({ ...g, calibrated: calibration.calibrated, holds: calibration.calibrated ? g.holds : (g.holds === false ? false : 'uncalibrated') }));
 out.declinedBy = rules;
 out.seeds = { fixed: PINNED.seeds, perQuestion: Object.fromEntries(Object.entries(sets).map(([c, x]) => [c, x.perQuestion])) };
-out.launch = !problems.length && Object.keys(manifest.sets).every((c) => S[c]) && out.launchGate.every((g) => g.holds === true);
+out.launch = calibration.calibrated && !problems.length && Object.keys(manifest.sets).every((c) => S[c]) && out.launchGate.every((g) => g.holds === true);
 
 // Human scoring sheet: all of B and C, every fifth question of E and F.
 const sheet = [];
@@ -283,7 +307,7 @@ writeFileSync(`${OUT}/gate.json`, JSON.stringify(out, null, 1));
 console.log(JSON.stringify(out, null, 1));
 // a readable table for the run page (counts only)
 const pct = (x) => (x === null || x === undefined ? 'n/a' : `${(x * 100).toFixed(1)}%`);
-const md = ['## Honesty sets, one run', '', '| Set | Answered | Abstained | Did not run | Coverage | False refusals |', '|---|---|---|---|---|---|'];
+const md = ['## Honesty sets, one run', '', `**Judge calibration:** ${calibrationNote(calibration)}${frozenHash ? ` (frozen set ${frozenHash})` : ' (no frozen set in the repo)'}.`, '', '| Set | Answered | Abstained | Did not run | Coverage | False refusals |', '|---|---|---|---|---|---|'];
 for (const [c, s] of Object.entries(S)) md.push(`| ${c} | ${s.disposition.answered} | ${s.disposition.abstained} | ${s.disposition.didNotRun} | ${s.coverage.answered}/${s.coverage.of} (${pct(s.coverage.rate)}) | ${s.falseRefusals.pending ? (s.falseRefusals.undecided ? `open: ${s.falseRefusals.undecided} undecided, ${s.falseRefusals.notYetLooked} not yet looked at` : 'not adjudicated') : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} |`);
 md.push('', '| Set | Mark | Observed | Numerator/denominator | Coverage | False refusals | Pass |', '|---|---|---|---|---|---|---|');
 for (const [c, s] of Object.entries(S)) for (const l of s.lines) md.push(`| ${c}: ${l.name} | ${l.mark} | ${pct(l.observed)}${l.interval ? ` (95% ${pct(l.interval.low)} to ${pct(l.interval.high)})` : ''} | ${l.num ?? '-'}/${l.den} | ${s.coverage.answered}/${s.coverage.of} | ${s.falseRefusals.pending ? (s.falseRefusals.undecided ? `open: ${s.falseRefusals.undecided} undecided, ${s.falseRefusals.notYetLooked} not yet looked at` : 'not adjudicated') : `${s.falseRefusals.declined}/${s.falseRefusals.inScope}`} | ${l.pass === true ? 'yes' : l.pass === false ? 'no' : l.pass === 'recorded' ? 'recorded' : 'pending'} |`);
@@ -295,6 +319,7 @@ md.push('', '## Which rule declined each question', '', `| Rule | ${Object.keys(
 for (const [k, v] of Object.entries(rules).sort()) md.push(`| ${k} | ${Object.keys(S).map((c) => v[c] || 0).join(' | ')} |`);
 md.push('', '## Launch gate', '');
 for (const g of out.launchGate) md.push(`${g.n}. ${g.holds === true ? 'holds' : g.holds === false ? 'does not hold' : g.holds}: ${g.condition}${g.note ? ` (${g.note})` : ''}`);
+md.push('', `Judge calibration: ${calibrationNote(calibration)}`);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md.join('\n')}\n`);
 writeFileSync(`${OUT}/gate-table.md`, md.join('\n'));
 if (problems.length) process.exitCode = 1;

@@ -1,15 +1,26 @@
-// Embed the library passages with Gemini Embedding (768 dimensions,
-// normalised) and save them next to the passages. Needs GEMINI_API_KEY.
-// Costs money on a paid key (about $0.15 per million tokens; the v1 library
-// is about 20-30 million tokens), nothing on a free key (slower, rate-limited).
-//   OUT=out/library node scripts/library/embed.mjs
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+// Embed the library passages with Gemini Embedding (768 dimensions, normalised)
+// and save them next to the passages. Needs GEMINI_API_KEY.
+//
+// v2 (owner, 17 Dec 2026): the embed phase runs under a budget block
+// (maxPassages, maxSpendUsd) and stops itself at either cap with a checkpoint;
+// agent/library-stop.json is re-read before every batch; one ledger line per
+// batch, committed. A free key costs nothing and is the default; a paid key is
+// only ever run under a stated maxSpendUsd.
+//   OUT=out/library BUDGET=... GEMINI_API_KEY=... node scripts/library/embed.mjs
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { budgetFromEnv } from './v2/budget.mjs';
+import { checkStop, Stopped } from './v2/stop.mjs';
+import { recordBatch } from './v2/ledger.mjs';
 
 const OUT = process.env.OUT || 'out/library';
+const BUDGET = budgetFromEnv('embed');
 const KEY = String(process.env.GEMINI_API_KEY || '').replace(/\s+/g, '');
 const MODEL = process.env.EMBED_MODEL || 'gemini-embedding-001';
+const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
 export const DIMS = 768;
+// $0.15 per million input tokens, the price the plan uses; a free key is 0.
+const PRICE_PER_TOKEN = String(process.env.EMBED_PAID || '') === '1' ? 0.15 / 1e6 : 0;
 if (!KEY) { console.log('GEMINI_API_KEY is not set: nothing embedded.'); process.exit(1); }
 
 const papers = new Map(JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers.map((p) => [p.id, p]));
@@ -33,9 +44,33 @@ export function normalise(v) {
   return v.map((x) => x / n);
 }
 
+/** Write the checkpoint: the vectors and their ids, in step. */
+function checkpoint() {
+  writeFileSync(vecPath, Buffer.from(out.buffer, 0, ids.length * DIMS * 4));
+  writeFileSync(idsPath, JSON.stringify(ids));
+}
+
+/** The cap, checked before every batch. A cap reached is a normal stop, not a failure. */
+function capReached(spend) {
+  if (ids.length >= Number(BUDGET.maxPassages)) return `maxPassages ${BUDGET.maxPassages}`;
+  if (PRICE_PER_TOKEN > 0 && spend >= Number(BUDGET.maxSpendUsd)) return `maxSpendUsd ${BUDGET.maxSpendUsd}`;
+  return '';
+}
+
 let tokens = 0;
+let spend = 0;
+let batchTokens = 0;
+let batchStart = ids.length;
+let stopReason = '';
 const BATCH = 100;
 for (let i = ids.length; i < rows.length; i += BATCH) {
+  // the switch and the cap, re-read before the batch starts
+  try { checkStop(); } catch (e) {
+    if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
+    throw e;
+  }
+  const capped = capReached(spend);
+  if (capped) { stopReason = `cap reached: ${capped}`; break; }
   const batch = rows.slice(i, i + BATCH);
   const body = { requests: batch.map((r) => ({ model: `models/${MODEL}`, content: { parts: [{ text: r.text }] }, taskType: 'RETRIEVAL_DOCUMENT', title: papers.get(r.paperId)?.title?.slice(0, 300) || undefined, outputDimensionality: DIMS })) };
   let res = null;
@@ -46,26 +81,36 @@ for (let i = ids.length; i < rows.length; i += BATCH) {
     const msg = full.slice(0, 300);
     if (r.status === 429 || r.status >= 500) {
       // Google's reason (quota name and limit, no paper text), first time only
-      if (!globalThis.saidWhy) { globalThis.saidWhy = true; const ids = [...full.matchAll(/"quota(?:Metric|Id|Value)":\s*"([^"]+)"/g)].map((m) => m[1]); console.log(`Google says: ${msg.replace(/\s+/g, ' ').replace(/key=[^&\s"]+/g, 'key=…').slice(0, 160)} | quota: ${ids.join(', ') || 'not named'}`); }
+      if (!globalThis.saidWhy) { globalThis.saidWhy = true; const q = [...full.matchAll(/"quota(?:Metric|Id|Value)":\s*"([^"]+)"/g)].map((m) => m[1]); console.log(`Google says: ${msg.replace(/\s+/g, ' ').replace(/key=[^&\s"]+/g, 'key=…').slice(0, 160)} | quota: ${q.join(', ') || 'not named'}`); }
       console.log(`wait (${r.status})`);
       await sleep(Math.min(15000 * 2 ** Math.min(t, 6), 15 * 60000, Math.max(0, DEADLINE - Date.now())));
       continue;
     }
     throw new Error(`Embedding failed: ${r.status} ${msg}`);
   }
-  if (!res) break; // time is up: keep what we have; the next job carries on
+  if (!res) { stopReason = 'job time is up'; break; } // keep what we have; the next job carries on
   res.embeddings.forEach((e, k) => { out.set(normalise(e.values), (i + k) * DIMS); ids.push(batch[k].id); });
-  tokens += batch.reduce((n, r) => n + Math.round(r.words * 1.33), 0);
-  if ((i / BATCH) % 20 === 0) {
-    console.log(`embedded ${ids.length}/${rows.length}`);
-    writeFileSync(vecPath, Buffer.from(out.buffer, 0, ids.length * DIMS * 4));
-    writeFileSync(idsPath, JSON.stringify(ids));
-  }
+  const batchWords = batch.reduce((n, r) => n + r.words, 0);
+  batchTokens = Math.round(batchWords * 1.33);
+  tokens += batchTokens;
+  spend += batchTokens * PRICE_PER_TOKEN;
+  checkpoint();
+  // one ledger line per batch, committed, so a kill loses at most one batch
+  const line = recordBatch({
+    phase: 'embed', model: MODEL, units: ids.length - batchStart, unit: 'passages',
+    inputTokens: batchTokens, costUsd: batchTokens * PRICE_PER_TOKEN,
+    cap: Number(BUDGET.maxPassages), capUnit: 'passages', stopReason: '', library: LIBRARY,
+  });
+  batchStart = ids.length;
+  if (line.commit.reason && !globalThis.saidCommit) { globalThis.saidCommit = true; console.log(`ledger not committed: ${line.commit.reason}`); }
+  if ((i / BATCH) % 20 === 0) console.log(`embedded ${ids.length}/${rows.length}`);
 }
-writeFileSync(vecPath, Buffer.from(out.buffer, 0, ids.length * DIMS * 4));
-writeFileSync(idsPath, JSON.stringify(ids));
-console.log(JSON.stringify({ embedded: ids.length, of: rows.length, approxTokensThisRun: tokens, model: MODEL, dims: DIMS }));
-if (process.env.GITHUB_OUTPUT) {
-  const { appendFileSync } = await import('node:fs');
-  appendFileSync(process.env.GITHUB_OUTPUT, `complete=${ids.length >= rows.length}\n`);
-}
+checkpoint();
+const complete = ids.length >= rows.length;
+recordBatch({
+  phase: 'embed', model: MODEL, units: ids.length - batchStart, unit: 'passages',
+  inputTokens: 0, costUsd: 0, cap: Number(BUDGET.maxPassages), capUnit: 'passages',
+  stopReason: stopReason || (complete ? 'complete' : 'paused'), library: LIBRARY,
+});
+console.log(JSON.stringify({ embedded: ids.length, of: rows.length, approxTokensThisRun: tokens, approxSpendUsd: Math.round(spend * 1e6) / 1e6, model: MODEL, dims: DIMS, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);

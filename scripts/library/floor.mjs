@@ -24,8 +24,14 @@ import { deserialize } from '../../agent-functions/core/bm25.js';
 import { retrieve } from '../../agent-functions/core/agent.js';
 import { embedQuery, Busy } from '../../agent-functions/core/llm.js';
 import { closeness, fitFilter, FLOOR_START } from '../../agent-functions/core/fit.js';
+import { budgetFromEnv } from './v2/budget.mjs';
+import { checkStop, Stopped } from './v2/stop.mjs';
+import { recordBatch } from './v2/ledger.mjs';
 
 const OUT = process.env.OUT || 'out/library';
+// v2: a budget block, the kill switch before each question, a ledger line per batch.
+const BUDGET = budgetFromEnv('floor');
+const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
 const KEY = process.env.GEMINI_API_KEY;
 if (!KEY) throw new Error('GEMINI_API_KEY is not set.');
 const FLOORS = [0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.76, 0.78, 0.80, 0.82];
@@ -75,8 +81,16 @@ async function patient(fn) {
 const manifest = JSON.parse(readFileSync('agent/testset/honesty/manifest.json', 'utf8'));
 const rows = []; // { set, lang, id, question, passages: [{ paperId, similarity, text, section }] }
 let failed = 0;
+let asked = 0;
+let stoppedBy = '';
 for (const [code, s] of Object.entries(manifest.sets)) {
   for (const q of JSON.parse(readFileSync(s.file, 'utf8')).questions) {
+    try { checkStop(); } catch (e) {
+      if (e instanceof Stopped) { stoppedBy = e.reason; break; }
+      throw e;
+    }
+    if (asked >= Number(BUDGET.maxQuestions)) { stoppedBy = `cap reached: maxQuestions ${BUDGET.maxQuestions}`; break; }
+    asked += 1;
     try {
       const v = await patient(() => embedQuery(KEY, q.question));
       const found = await retrieve(q.question, { index, papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k) }, { rerank: false });
@@ -86,7 +100,13 @@ for (const [code, s] of Object.entries(manifest.sets)) {
       failed += 1;
       rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: null });
     }
+    if (asked % 20 === 0) recordBatch({ phase: 'floor', model: 'gemini-embedding', units: 20, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: '', library: LIBRARY });
   }
+  if (stoppedBy) break;
+}
+if (stoppedBy) {
+  recordBatch({ phase: 'floor', model: 'gemini-embedding', units: asked % 20, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: stoppedBy, library: LIBRARY });
+  console.log(`stopped: ${stoppedBy}; ${asked} questions measured`);
 }
 
 const table = [];
@@ -110,7 +130,7 @@ for (const code of Object.keys(manifest.sets)) {
 }
 console.log(`Questions that show at least one passage, by floor. In-scope sets should stay high; out-of-scope sets should fall. Questions that could not run: ${failed}.`);
 console.log(table.join('\n'));
-writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, failed, summary }, null, 1));
+writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, failed, asked, stoppedBy: stoppedBy || null, summary }, null, 1));
 
 // For a person to check: what each question shows at the starting floor.
 const md = ['# What the library search shows at the starting floor', '', `Floor ${FLOOR_START}, with the condition and age-group checks, every passage scored for closeness (proposed). For each question: is each passage about the same condition and the same age group? Mark fits / does not fit.`, ''];

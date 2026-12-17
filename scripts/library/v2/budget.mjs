@@ -1,0 +1,77 @@
+// v2: no budget block, no run.
+//
+// agent/pipeline-run.json carries a `budget` object with one entry per phase.
+// A phase with no entry refuses to start, and so does an entry that lacks the
+// keys the phase must be capped on. The caps are read once by the plan job and
+// passed to each phase as BUDGET=<json>; the phase re-checks them itself, so a
+// job started by hand without a budget also refuses.
+//
+// A budget entry is numbers only. Nothing here decides what a run may spend;
+// it only refuses a run that never said.
+
+/** What each phase must declare. */
+export const PHASES = {
+  harvest: ['shards', 'jobMinutes'],
+  merge: ['maxPapers'],
+  embed: ['maxPassages', 'maxSpendUsd'],
+  load: ['maxWrites'],
+  evaluate: ['maxJudgeCalls'],
+  calibrate: ['maxJudgeCalls'],
+  floor: ['maxQuestions'],
+  classify: ['maxPapers'],
+  register: ['maxCalls'],
+  add: ['maxPapers'],
+  thesis: ['maxJudgeCalls'],
+  compare: ['maxJudgeCalls'],
+  honesty: ['maxJudgeCalls'],
+};
+
+export class BudgetMissing extends Error {}
+
+const num = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** One phase's budget, or a problem saying what is missing. */
+export function budgetFor(run, phase) {
+  const keys = PHASES[phase];
+  if (!keys) return { ok: false, problem: `unknown phase "${phase}" (known: ${Object.keys(PHASES).join(', ')})` };
+  const entry = run?.budget?.[phase];
+  if (!entry || typeof entry !== 'object') {
+    return { ok: false, problem: `phase "${phase}" has no budget entry; add budget.${phase} with ${keys.join(' and ')}` };
+  }
+  const missing = keys.filter((k) => !num(entry[k]));
+  if (missing.length) return { ok: false, problem: `phase "${phase}" budget is missing ${missing.join(' and ')} (a number, 0 or more)` };
+  return { ok: true, budget: entry };
+}
+
+/** The phase's budget, or throw. Call this before the first batch, never after. */
+export function requireBudget(run, phase) {
+  const r = budgetFor(run, phase);
+  if (!r.ok) throw new BudgetMissing(`${phase}: ${r.problem}`);
+  return r.budget;
+}
+
+/** Every step the run file lists must have a budget; the plan job refuses otherwise. */
+export function validateRun(run) {
+  const steps = Array.isArray(run?.steps) ? run.steps : [];
+  if (!steps.length) return { ok: false, steps, problems: ['the run file lists no steps'] };
+  const problems = [];
+  for (const s of steps) {
+    const r = budgetFor(run, s);
+    if (!r.ok) problems.push(r.problem);
+  }
+  return { ok: problems.length === 0, steps, problems };
+}
+
+/** Has a cap been reached? Reaching a cap is a normal stop, not a failure. */
+export function withinCap(used, cap) {
+  if (!num(cap)) return false;
+  return used < cap;
+}
+
+/** The BUDGET env of a phase, as JSON, with the same checks as requireBudget. */
+export function budgetFromEnv(phase, env = process.env) {
+  let run = null;
+  try { run = JSON.parse(env.BUDGET || 'null'); } catch { run = null; }
+  if (!run) throw new BudgetMissing(`${phase}: BUDGET is not set; the plan job passes budget.${phase} as JSON`);
+  return requireBudget(run, phase);
+}

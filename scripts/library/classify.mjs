@@ -9,8 +9,18 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { classifySource, effectiveDate } from '../../agent-functions/core/honesty.js';
+import { licenceMode, servableFor, pendingLicence } from '../../agent-functions/core/licence.js';
+import { budgetFromEnv } from './v2/budget.mjs';
+import { checkStop, Stopped } from './v2/stop.mjs';
+import { recordBatch } from './v2/ledger.mjs';
 
 const OUT = process.env.OUT || 'out/library';
+// v2: a budget block, the kill switch before each batch, a ledger line per batch,
+// and the licence flags stamped on every paper (mode from LIBRARY_LICENCE_MODE).
+const BUDGET = budgetFromEnv('classify');
+const MODE = licenceMode(process.env.LIBRARY_LICENCE_MODE);
+const LIBRARY = process.env.LIBRARY_ID || 'core';
+let batchPapers = 0;
 const UA = 'EasyResearchAssistant/1.0 (library build; https://easy-medical-research.web.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -42,6 +52,11 @@ let failed = 0;
 // classified from their article type, title and year alone (counted below).
 const STOP = Date.now() + Number(process.env.CLASSIFY_MINUTES || 12) * 60000;
 for (let i = 0; i < need.length; i += 40) {
+  try { checkStop(); } catch (e) {
+    if (e instanceof Stopped) { console.log(`stopped: ${e.reason}; keeping what is classified`); break; }
+    throw e;
+  }
+  if (i >= Number(BUDGET.maxPapers)) { console.log(`cap reached: maxPapers ${BUDGET.maxPapers}`); break; }
   if (Date.now() > STOP) { failed += need.length - i; console.log(`time limit: ${need.length - i} papers left to type and title only`); break; }
   if ((i / 40) % 10 === 0) console.log(`europe pmc ${i}/${need.length}`);
   const batch = need.slice(i, i + 40);
@@ -53,6 +68,9 @@ for (let i = 0; i < need.length; i += 40) {
       facts.set(id, { pubTypes: [r.pubTypeList?.pubType || []].flat(), publicationDate: r.firstPublicationDate || r.electronicPublicationDate || null });
     }
   } catch (e) { failed += batch.length; if (failed === batch.length) console.log(`europe pmc error: ${e?.name || 'error'} ${String(e?.message || '').slice(0, 60)}`); }
+  batchPapers += batch.length;
+  recordBatch({ phase: 'classify', model: 'europepmc', units: batchPapers, unit: 'papers', cap: Number(BUDGET.maxPapers), capUnit: 'papers', stopReason: '', library: LIBRARY });
+  batchPapers = 0;
   await sleep(150);
 }
 
@@ -65,6 +83,7 @@ for (const p of papers) {
   const entry = allow.sources.find((a) => (a.id && a.id === p.id) || (a.doi && String(a.doi).toLowerCase() === String(p.doi || '').toLowerCase())
     || (a.publisher && a.publisher === p.publisher) || (a.series && a.series === p.series));
   p.sourceClass = classifySource(p, allow.sources);
+  p.servable = servableFor(p.licence || 'unknown', MODE);
   const d = effectiveDate(p);
   p.effectiveDate = d.date;
   p.dateSource = d.source;
@@ -80,4 +99,4 @@ for (const p of [...papers].sort((a, b) => (a.id < b.id ? -1 : 1))) h.update(`${
 lib.corpusVersion = `${lib.library}-${h.digest('hex').slice(0, 12)}`;
 lib.allowlistVersion = allow.version;
 writeFileSync(file, JSON.stringify(lib));
-console.log(JSON.stringify({ papers: papers.length, corpusVersion: lib.corpusVersion, allowlist: allow.version, ...counts }));
+console.log(JSON.stringify({ papers: papers.length, corpusVersion: lib.corpusVersion, allowlist: allow.version, licenceMode: MODE, pendingLicence: pendingLicence(papers.map((p) => p.licence || 'unknown')).total, ...counts }));
