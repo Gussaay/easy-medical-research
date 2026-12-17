@@ -97,7 +97,10 @@ export function journalFieldsFor({ issns = [], pmid = null } = {}, scimago, { fe
   const byIssn = scimago?.byIssn || new Map();
   const listYear = scimago?.listYear || null;
   const rec = issns.map(normIssn).map((k) => (k ? byIssn.get(k) : null)).find(Boolean) || null;
-  const where = `${SCIMAGO_CSV}${via && via !== SCIMAGO_CSV ? ` (copy retrieved from ${via})` : ''}`;
+  // Never a local path in a stored value: a copy is named by its URL, and a
+  // copy handed in as a file is named as such.
+  const from = via && via !== SCIMAGO_CSV ? (/^https?:/.test(via) ? ` (copy retrieved from ${via})` : ' (copy supplied as a file of the same list)') : '';
+  const where = `${SCIMAGO_CSV}${from}`;
   const source = rec
     ? `SCImago SJR ${listYear || ''} (SJR best quartile, not a JCR impact factor); ${where}; fetched ${fetchedAt || ''}`.replace(/\s+/g, ' ').trim()
     : `unverified: no ISSN match in SCImago SJR ${listYear || ''}; ${where}; fetched ${fetchedAt || ''}`.replace(/\s+/g, ' ').trim();
