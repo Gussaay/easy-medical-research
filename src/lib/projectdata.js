@@ -57,6 +57,20 @@ export function projectDataset(project, datasets = getStore('datasets', [])) {
   return (Array.isArray(datasets) ? datasets : []).find((d) => d && d.id === project.dataId) || null;
 }
 
+/**
+ * Data files saved in the app that no project has taken yet: the person uploaded a data
+ * file, and the project they are in never linked it. Used to offer the link in the open
+ * instead of letting the flow finish with a dataset uploaded but unlinked
+ * (developer review, 17 Dec 2026).
+ */
+export function unlinkedDatasets(datasets = getStore('datasets', []), projects = getStore('projects', [])) {
+  const list = Array.isArray(datasets) ? datasets : [];
+  // Linked means some project points at it: a file taken off its project, or left behind by a
+  // project that was deleted, is loose again, and is offered rather than lost.
+  const used = new Set((Array.isArray(projects) ? projects : []).map((p) => p?.dataId).filter(Boolean));
+  return list.filter((d) => d && d.id && !used.has(d.id));
+}
+
 /** The route that starts from the data, for a pathway that has one. */
 export const DATA_START = { enhance: 'both', publish: 'data' };
 

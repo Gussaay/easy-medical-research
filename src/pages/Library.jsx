@@ -14,7 +14,9 @@ import { mapZoteroItems, newPapersOnly, zoteroCollections, zoteroItems, zoteroWh
 import { bibtex } from '../lib/citations.js';
 import { STYLES } from '../lib/citations.js';
 import { JournalClubSection } from '../components/round2b.jsx';
-import { CITE_FLAG_TEXT, citeCheck } from '../lib/refs.js';
+import { CITE_FLAG_TEXT, citeCheck, recheckReference } from '../lib/refs.js';
+import { VerdictProvenance } from '../components/Provenance.jsx';
+import { keptVerdictWords } from '../lib/shared.js';
 import { useArabic } from '../lib/lang.js';
 import { cleanTags, duplicateGroups, issueText, mergeDuplicates, needsReview, recordIssues, uniqueWorks } from '../lib/recordQuality.js';
 import { countPapers } from '../lib/plural.js';
@@ -24,6 +26,18 @@ import SectionBuilder from '../components/SectionBuilder.jsx';
 
 // Records to look at: details that look broken, or not yet matched to their source record.
 const flagged = (p) => needsReview(p) || citeCheck(p).flags.length > 0;
+
+// A paper that came from a project's reference list carries the verdict of its last check
+// and the day it was made, so the Library can say when it was checked and let it be checked
+// again here (developer review, 17 Dec 2026).
+const REF_STATE = {
+  verified: ['Verified', 'موثّق'], 'partially-verified': ['Partly verified', 'موثّق جزئيًا'],
+  mismatch: ['Details differ', 'تفاصيل مختلفة'], 'no-index-record': ['Not found', 'غير موجود'],
+  'could-not-check': ['Could not check', 'تعذّر الفحص'],
+};
+const isReference = (p) => Boolean(p?.refState) || String(p?.id || '').startsWith('ref:');
+const refStateName = (p) => (REF_STATE[p?.refState] || ['', '']);
+const keptVerdictLine = (p) => keptVerdictWords({ checkedAt: p?.refCheckedAt });
 
 export default function Library() {
   const libArabic = useArabic();
@@ -181,6 +195,19 @@ export default function Library() {
   const allTicked = visible.length > 0 && visible.every((p) => selected.has(p.id));
   const tickAll = () => setSelected(allTicked ? new Set() : new Set(visible.map((p) => p.id)));
   const [sheet, setSheet] = useState(''); // which pop-up is open: filter, actions, result, paper:<id>
+  const [rechecking, setRechecking] = useState('');
+  const [recheckNote, setRecheckNote] = useState('');
+  // Check one reference again from here: the new verdict replaces the kept one in the library
+  // and in the project, and the date it was made is shown with it.
+  const checkOneAgain = async (paper) => {
+    setRechecking(paper.id); setRecheckNote(''); setError('');
+    try {
+      const kept = await recheckReference(paper);
+      setRecheckNote(libArabic
+        ? `أُعيد فحص المرجع ${paper.refNumber ? `${paper.refNumber} ` : ''}الآن: ${(REF_STATE[kept.state] || ['', ''])[1]}.`
+        : `Reference ${paper.refNumber ? `${paper.refNumber} ` : ''}checked again now: ${(REF_STATE[kept.state] || ['', ''])[0]}.`);
+    } catch (e) { setError(e?.message || String(e)); } finally { setRechecking(''); }
+  };
   const openPaper = sheet.startsWith('paper:') ? library.find((p) => p.id === sheet.slice(6)) : null;
   const run = async (kind) => { setSheet('result'); await runAi(kind); };
   const moveChosen = (projectId) => {
@@ -308,6 +335,12 @@ export default function Library() {
                   </span>
                   {(paper.tags || []).length > 0 && (
                     <span className="mt-0.5 block truncate text-[11px] font-semibold text-brand-700">{cleanTags(paper.tags).map((t) => `#${t}`).join(' ')}</span>
+                  )}
+                  {isReference(paper) && paper.refState && paper.refState !== 'unchecked' && (
+                    <span className="mt-0.5 block text-[11px] font-semibold text-brand-800" data-provenance="verdict">
+                      {LIBL('Reference', 'المرجع')}: {(refStateName(paper))[libArabic ? 1 : 0]}
+                      {' · '}{LIBL(keptVerdictLine(paper).en, keptVerdictLine(paper).ar)}
+                    </span>
                   )}
                   {citeCheck(paper).flags.length > 0 && (
                     <span className="mt-0.5 block text-[11px] font-semibold text-amber-800">
@@ -634,6 +667,19 @@ export default function Library() {
                 <Trash2 size={16} /> Remove
               </button>
             </PaperCard>
+            {isReference(openPaper) && (
+              <div className="space-y-1.5 rounded-2xl bg-surface-wash p-3" role="note">
+                <p className="text-[13px] font-semibold">
+                  {LIBL('Reference verdict', 'حكم المرجع')}: {(refStateName(openPaper))[libArabic ? 1 : 0] || LIBL('not checked yet', 'لم يُفحص بعد')}
+                </p>
+                {openPaper.refState && openPaper.refState !== 'unchecked' && (
+                  <VerdictProvenance verdict={{ checkedAt: openPaper.refCheckedAt }} L={LIBL}
+                    busy={rechecking === openPaper.id} onAgain={() => checkOneAgain(openPaper)} />
+                )}
+                {rechecking === openPaper.id && <p className="muted text-[12px]">{LIBL('Checking this one again now…', 'أفحص هذا المرجع مجددًا الآن…')}</p>}
+                {recheckNote && rechecking !== openPaper.id && <p className="text-[12px] font-semibold text-emerald-700">{recheckNote}</p>}
+              </div>
+            )}
             {needsReview(openPaper) && (
               <div className="rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-900" role="note">
                 <p className="font-bold">Details under review</p>
