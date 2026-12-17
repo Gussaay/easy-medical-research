@@ -18,6 +18,7 @@ export const PHASES = {
   embed: ['maxPassages', 'maxSpendUsd'],
   load: ['maxWrites'],
   backfill: ['maxWrites'],
+  probe: ['maxQuestions'],
   evaluate: ['maxJudgeCalls'],
   calibrate: ['maxJudgeCalls'],
   floor: ['maxQuestions'],
