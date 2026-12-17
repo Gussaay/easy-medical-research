@@ -4,6 +4,9 @@
 // do when it does not match the published record.
 import { getStore, setStore } from './store.js';
 import { formatReference } from './citations.js';
+import { keepCheck } from './enhance.js';
+import { updateProject } from './projects.js';
+import { verifyReference } from './verifier.js';
 
 export const refId = (projectId, number) => `ref:${projectId}:${number}`;
 export const PAPER_TAG = 'From my paper';
@@ -57,7 +60,9 @@ export function captureReferences(projectId, refs) {
     const id = n === 1 ? refId(projectId, ref.number) : `${refId(projectId, ref.number)}-${n}`;
     const before = old.get(id);
     const details = refDetails(ref);
-    if (before && before.raw === ref.raw && before.refState === (ref.state || 'unchecked') && before.title === details.title && (before.doi || '') === (details.doi || '')) return before;
+    const checkedAt = ref.checkedAt || before?.refCheckedAt || '';
+    if (before && before.raw === ref.raw && before.refState === (ref.state || 'unchecked') && before.refCheckedAt === checkedAt
+      && before.title === details.title && (before.doi || '') === (details.doi || '')) return before;
     changes = true;
     return {
       ...(before || {}),
@@ -66,6 +71,9 @@ export function captureReferences(projectId, refs) {
       raw: ref.raw,
       refNumber: ref.number,
       refState: ref.state || 'unchecked',
+      // The date of the check that gave this verdict: the Library shows it, and says the
+      // verdict is kept from that check rather than made now (developer review, 17 Dec 2026).
+      refCheckedAt: checkedAt,
       tags: Array.from(new Set([...(before?.tags || []), PAPER_TAG])),
       projectId,
       savedAt: before?.savedAt || now,
@@ -76,6 +84,36 @@ export function captureReferences(projectId, refs) {
   const rest = library.filter((p) => !p.id.startsWith(prefix));
   setStore('library', [...items, ...rest]);
   return items.length;
+}
+
+/**
+ * Check one reference again now, from the Library: the kept verdict is replaced by the
+ * one the indexes give now, in the library item and in the project's own reference
+ * checks, so the paper and the library never disagree (developer review, 17 Dec 2026:
+ * a kept verdict had no date and no way to check it again where it was shown).
+ * Returns the new verdict, in the small shape the app keeps.
+ */
+export async function recheckReference(paper) {
+  const fresh = await verifyReference({
+    number: paper?.refNumber, raw: paper?.raw || paper?.title || '',
+    doi: paper?.doi || null, year: paper?.year || null, pages: paper?.pages || null,
+  });
+  const kept = keepCheck(fresh);
+  const library = getStore('library', []) || [];
+  setStore('library', library.map((p) => (p && p.id === paper.id
+    ? { ...p, ...refDetails(kept), refState: kept.state, refCheckedAt: kept.checkedAt || new Date().toISOString() }
+    : p)));
+  // The project keeps the same verdict for its own references panel, at the same number.
+  const [, projectId] = String(paper?.id || '').split(':');
+  const project = (getStore('projects', []) || []).find((p) => p && p.id === projectId);
+  const refs = project?.manuscript?.analysis?.references || [];
+  const at = refs.findIndex((r) => r && r.number === paper?.refNumber);
+  if (project && at >= 0) {
+    const checks = [...(project.manuscript.checks || refs.map(() => ({})))];
+    checks[at] = kept;
+    updateProject(project.id, { manuscript: { ...project.manuscript, checks } });
+  }
+  return kept;
 }
 
 const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0] || '');

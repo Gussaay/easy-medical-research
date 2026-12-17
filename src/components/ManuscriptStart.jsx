@@ -9,6 +9,7 @@ import ClaudeReview from './ClaudeReview.jsx';
 import { ChapterTools } from './ChapterWalk.jsx';
 import ExaminerPanel from './ExaminerPanel.jsx';
 import ProjectData from './ProjectData.jsx';
+import { VerdictProvenance } from './Provenance.jsx';
 import PaperHealth from './PaperHealth.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
 import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
@@ -1021,6 +1022,13 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
                     : <span className={`shrink-0 text-[12px] font-semibold ${st[3]}`}>{L(st[1], st[2])}</span>)}
                 </p>
                 {verifiedNote(r) && <p className="muted ms-8 text-[12px]">{L(verifiedNote(r).en, verifiedNote(r).ar)}</p>}
+                {/* The date this verdict was made, and that it is kept from that check: the same
+                    words as the Verify page and the Library (developer review, 17 Dec 2026). */}
+                {r.state && r.checkedAt && (
+                  <div className="ms-8">
+                    <VerdictProvenance verdict={r} L={L} busy={rechecking === idx || Boolean(checking)} onAgain={() => checkOne(idx)} />
+                  </div>
+                )}
                 {scopusHit(scopus, r) && <div className="ms-8"><ScopusNote hit={scopusHit(scopus, r)} ar={arabic} paperYear={Number(refDetails(r).year) || null} /></div>}
                 {editing?.idx === idx ? (
                   <div className="ms-8 space-y-2">
@@ -1080,9 +1088,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
                           <CheckCircle2 size={14} aria-hidden="true" /> {L('I opened it, it is right', 'فتحته، وهو صحيح')}
                         </button>
                       )}
-                      <button type="button" disabled={rechecking !== null || Boolean(checking)} onClick={() => checkOne(idx)} className="btn-ghost inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]">
-                        {rechecking === idx ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} {L('Check again', 'افحص مجددًا')}
-                      </button>
                     </div>
                   </div>
                 )}

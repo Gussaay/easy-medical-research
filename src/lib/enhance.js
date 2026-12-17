@@ -116,6 +116,10 @@ export function keepCheck(r) {
     } : null,
     fields: (r.fields || []).filter((f) => f.result !== 'match'),
     index: r.index || '', searched: r.searched || [], unanswered: r.unanswered || [], v: r.v || 1,
+    // The day the check was made travels with the verdict, so the paper's own references
+    // panel and the Library can say "checked 17 Dec · kept from that check"
+    // (developer review, 17 Dec 2026: the date was dropped here and never reached them).
+    checkedAt: r.checkedAt || '',
     ...(r.source ? { source: r.source } : {}), ...(r.link ? { link: r.link } : {}), ...(r.archivedYear ? { archivedYear: r.archivedYear } : {}),
     ...(r.note ? { note: r.note } : {}), ...(r.confirmedBy ? { confirmedBy: r.confirmedBy } : {}),
   };
