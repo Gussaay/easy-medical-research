@@ -125,11 +125,21 @@ export function paraDiff(p) {
 const stamp = (doc) => ({ ...doc, at: Date.now() });
 
 /** Set a paragraph's new text as a tracked change. */
-export function editPara(doc, id, text, meta = {}) {
+export function editPara(doc, id, text, meta = {}, extra = {}) {
   return stamp({
     ...doc,
-    paras: doc.paras.map((p) => (p.id === id ? { ...p, t: text, by: meta.by || 'You', why: meta.why || p.why || '', at: Date.now() } : p)),
+    paras: doc.paras.map((p) => (p.id === id ? { ...p, t: text, by: meta.by || 'You', why: meta.why || p.why || '', at: Date.now(), ...extra } : p)),
   });
+}
+
+/** One replacement on its own, used to rebuild a paragraph from its original text. */
+function applyOp(text, op) {
+  if (op.whole) return op.text;
+  if (text.includes(op.find)) return text.replace(op.find, op.text);
+  // The same words, with line breaks or double spaces in between.
+  const loose = new RegExp(String(op.find).trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'));
+  if (!loose.test(text)) throw new Error('That passage was not found in the document.');
+  return text.replace(loose, op.text);
 }
 
 /** Insert a new paragraph (tracked) after the paragraph with this id, or at the end. */
@@ -293,22 +303,18 @@ export function applyFix(doc, fix) {
   if (fix.kind === 'replace') {
     const needle = norm(fix.find);
     // A review of one section names its paragraphs, so the same words elsewhere are left alone.
-    const hit = (x) => norm(current(x)).includes(needle.slice(0, 120));
+    // The words are looked for in the text as it reads now and in the text as it came in, so a
+    // second fix to the same paragraph still finds the sentence it was written about.
+    const hit = (x) => norm(current(x)).includes(needle.slice(0, 120)) || norm(x.o).includes(needle.slice(0, 120));
     const pool = fix.ids?.length ? doc.paras.filter((x) => fix.ids.includes(x.id)) : doc.paras;
     const p = pool.find(hit) || (fix.ids?.length ? doc.paras.find(hit) : null);
     if (!p) throw new Error('That passage was not found in the document.');
-    const here = current(p);
-    let text = fix.text;
-    if (!fix.whole) {
-      if (here.includes(fix.find)) text = here.replace(fix.find, fix.text);
-      else {
-        // The same words, with line breaks or double spaces in between.
-        const loose = new RegExp(String(fix.find).trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'));
-        if (!loose.test(here)) throw new Error('That passage was not found in the document.');
-        text = here.replace(loose, fix.text);
-      }
-    }
-    return { doc: editPara(doc, p.id, text, meta), id: p.id, where: 'replaced' };
+    // Every fix waiting on this paragraph, rebuilt from the text as it came in: two fixes to
+    // the same paragraph become one change the author accepts or rejects once, and rejecting
+    // it puts the paragraph back exactly as it was.
+    const ops = [...(p.chain || []), { find: fix.find, text: fix.text, whole: Boolean(fix.whole) }];
+    const text = ops.reduce((acc, op) => applyOp(acc, op), p.o);
+    return { doc: editPara(doc, p.id, text, meta, { chain: ops }), id: p.id, where: 'replaced', merged: ops.length > 1 };
   }
   if (fix.kind === 'reference') {
     // One entry of the reference list, which a PDF may have split over several paragraphs.

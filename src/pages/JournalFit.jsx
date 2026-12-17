@@ -7,9 +7,10 @@ import { Page, CopyButton, ErrorNote, Sheet } from '../components/ui.jsx';
 import { useStore, uid } from '../lib/store.js';
 import { usePaper, useFill, startWith } from '../lib/paper.js';
 import {
-  CHECKED_ON, SEEDED_PROFILES, allProfiles, articleTypeOf, fetchGuidelines, paperFacts,
-  prepareForJournal, profileFromGuidelines, rankProfiles, valueOf,
+  CHECKED_ON, SEEDED_PROFILES, allProfiles, articleTypeOf, copySummaryLine, fetchGuidelines, paperFacts,
+  prepareForJournal, profileFromGuidelines, rankProfiles, submissionCopy, valueOf,
 } from '../lib/journalProfiles.js';
+import { copyLine, dropCopy, saveCopy, useCopies } from '../lib/submissionCopies.js';
 
 const TYPE_IDS = [
   ['research', 'Research article'],
@@ -46,6 +47,8 @@ export default function JournalFit() {
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [savedNote, setSavedNote] = useState('');
+  const [openedCopy, setOpenedCopy] = useState(null);
 
   const text = String(saved || '').trim();
   const profiles = useMemo(() => allProfiles(own), [own]);
@@ -60,6 +63,16 @@ export default function JournalFit() {
     : []), [profiles, facts, budget, freeOnly, wanted, type]);
 
   const prepared = useMemo(() => (open && text ? prepareForJournal(text, open, { articleType: type }) : null), [open, text, type]);
+  const projectId = paper?.projectId || null;
+  const copies = useCopies(projectId);
+  const keepCopy = () => {
+    if (!open) return;
+    const result = submissionCopy(text, open, { articleType: type });
+    const entry = saveCopy(projectId, result);
+    setSavedNote(entry
+      ? `Saved as a copy for ${entry.journalName}. Your research document was not changed.`
+      : 'Open this page from a project to keep the copy with your paper.');
+  };
 
   const readPage = async () => {
     setBusy('read'); setError(''); setDraft(null);
@@ -117,8 +130,15 @@ export default function JournalFit() {
               <h2 className="font-extrabold">What the ranking is based on</h2>
               <span className="chip bg-slate-100 text-slate-700">{facts.words.toLocaleString()} words</span>
             </div>
+            <p className="text-[12.5px] leading-5">
+              Measured on {paper?.name ? `“${paper.name}”` : 'the text you pasted'}: <span className="font-semibold">{facts.words.toLocaleString()} words before the references</span>, the same count the editor and the project header show, with an abstract of {facts.abstractWords.toLocaleString()} words.
+              {facts.sectionsComplete
+                ? ` Main text, Introduction to Conclusion: ${facts.mainWords.toLocaleString()} words.`
+                : ` The headings for ${facts.sectionsMissing.join(', ')} were not found, so the limit check counts ${facts.mainWords.toLocaleString()} words (all text except the abstract and the references), which is the stricter count.`}
+            </p>
             <div className="flex flex-wrap gap-1.5 text-[12px]">
               <span className="chip bg-slate-100 text-slate-700">Abstract {facts.abstractWords} words</span>
+              {facts.sectionsComplete && <span className="chip bg-slate-100 text-slate-700">Main text {facts.mainWords.toLocaleString()} words</span>}
               <span className="chip bg-slate-100 text-slate-700">{facts.keywords.length} keywords</span>
               <span className="chip bg-slate-100 text-slate-700">{facts.references} references</span>
               <span className="chip bg-slate-100 text-slate-700">{facts.figures} figures · {facts.tables} tables</span>
@@ -165,6 +185,24 @@ export default function JournalFit() {
             {!ranked.length && (
               <p className="card text-[13px]">No journal in the list matches those filters. Widen the budget or take off an indexing filter.</p>
             )}
+            {copies.length > 0 && (
+              <section className="card space-y-2">
+                <h3 className="font-extrabold">Copies you have kept</h3>
+                <p className="muted text-[12.5px] leading-4">Each one is a separate document made for that journal. Your research document is unchanged.</p>
+                <ul className="space-y-1.5">
+                  {copies.map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line px-3 py-2">
+                      <span className="min-w-0 text-[12.5px]">{copyLine(c)}</span>
+                      <span className="flex gap-1.5">
+                        <button type="button" onClick={() => setOpenedCopy(c)} className="btn-soft min-h-[32px] px-2.5 text-[12px]">Open</button>
+                        <button type="button" onClick={() => dropCopy(c.id)} className="btn-ghost min-h-[32px] px-2 text-[12px]">Remove</button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <ol className="space-y-3">
               {ranked.map((row, i) => (
                 <li key={row.profile.id} className="card space-y-2">
@@ -215,8 +253,41 @@ export default function JournalFit() {
         </>
       )}
 
-      <Sheet open={Boolean(open)} onClose={() => setOpen(null)} title={open ? `For ${open.name}` : ''} size="full">
-        {prepared && <Prepared prepared={prepared} />}
+      <Sheet open={Boolean(open)} onClose={() => { setOpen(null); setSavedNote(''); }} title={open ? `For ${open.name}` : ''} size="full">
+        {prepared && (
+          <div className="space-y-3">
+            <div className="rounded-[12px] border border-brand-200 bg-brand-50 p-3">
+              <p className="text-[12.5px] font-semibold text-brand-900">
+                {copySummaryLine({ journal: open, changes: prepared.changes })}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" onClick={keepCopy} className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-semibold">
+                  <BadgeCheck size={14} aria-hidden="true" /> Keep this copy for {open.short || open.name}
+                </button>
+                {projectId && <span className="self-center text-[11.5px]">Saved with this paper, one copy per journal.</span>}
+              </div>
+              {savedNote && <p className="mt-1.5 text-[12.5px] font-semibold text-emerald-700">{savedNote}</p>}
+            </div>
+            <Prepared prepared={prepared} />
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={Boolean(openedCopy)} onClose={() => setOpenedCopy(null)} title={openedCopy ? openedCopy.journalName : ''} size="full">
+        {openedCopy && (
+          <div className="space-y-3">
+            <p className="muted text-[12.5px] leading-4">{copyLine(openedCopy)}. Your research document is unchanged.</p>
+            {openedCopy.changes?.length > 0 && (
+              <ul className="space-y-1">
+                {openedCopy.changes.map((c, i) => (
+                  <li key={i} className="rounded-[10px] bg-surface-wash/70 p-2 text-[12px] leading-4"><span className="font-bold">{c.what}.</span> {c.note}</li>
+                ))}
+              </ul>
+            )}
+            <pre className="whitespace-pre-wrap rounded-[10px] bg-surface-wash/70 p-2.5 text-[12.5px] leading-5" dir="auto">{openedCopy.copy}</pre>
+            <CopyButton text={openedCopy.copy} label="Copy this submission" />
+          </div>
+        )}
       </Sheet>
 
       <Sheet open={addOpen} onClose={() => { setAddOpen(false); setDraft(null); }} title="Add a journal" size="full">
