@@ -127,3 +127,26 @@ test('results chapter: analyses suggested from the text, and the main outcome fo
   assert.equal(guessOutcome(cohort(), text), 'status');
   assert.ok(suggestFromText('').some((s) => s.id === 'objectives'));
 });
+
+test('the exact test for a larger table gives one p value whichever variable is on the rows, and names itself', () => {
+  // A generic 5 x 2 table with small expected counts (not any one study's data).
+  const t = [[2, 5], [7, 9], [12, 14], [4, 10], [0, 6]];
+  const flipped = t[0].map((_, j) => t.map((row) => row[j]));
+  assert.equal(exactRxC(t).p, exactRxC(flipped).p);
+  const levels = ['a', 'b', 'c', 'd', 'e'];
+  const fields = [
+    { name: 'grp', label: 'group', type: 'choice', options: levels },
+    { name: 'out', label: 'outcome', type: 'choice', options: ['no', 'yes'] },
+  ];
+  const records = [];
+  t.forEach((row, i) => row.forEach((n, j) => { for (let k = 0; k < n; k += 1) records.push({ values: { grp: levels[i], out: ['no', 'yes'][j] } }); }));
+  const ds = { fields, records };
+  const ab = runAnalysis(ds, { test: 'categorical', varA: 'grp', varB: 'out' });
+  const ba = runAnalysis(ds, { test: 'categorical', varA: 'out', varB: 'grp' });
+  assert.equal(ab.p, ba.p);
+  assert.equal(ab.test, 'Fisher–Freeman–Halton exact test');
+  assert.ok(Number.isFinite(ab.chiSquareP) && ab.chiSquareP !== ab.p);
+  const row = runAll(ds, 'out').rows.find((r) => r.field.name === 'grp');
+  assert.equal(row.test, 'Fisher–Freeman–Halton exact test');
+  assert.equal(row.p, ab.p);
+});

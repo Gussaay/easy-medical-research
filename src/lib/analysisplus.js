@@ -273,7 +273,7 @@ export function runAnalysis(dataset, spec, options = {}) {
       out = { ...chi };
       if (chi.minExpected < 5) {
         const exact = exactRxC(ct.table);
-        out = { ...out, exact, p: exact.p, chiSquareP: chi.p, warning: `${chi.expectedBelow5} of ${ct.rows.length * ct.cols.length} expected counts are below 5, so the exact p value (Fisher–Freeman–Halton, 10,000 random tables) is reported; chi-square alone would give ${pText(chi.p)}.` };
+        out = { ...out, exact, test: 'Fisher–Freeman–Halton exact test', p: exact.p, chiSquareP: chi.p, statistic: undefined, df: undefined, warning: `${chi.expectedBelow5} of ${ct.rows.length * ct.cols.length} expected counts are below 5, so the exact p value (Fisher–Freeman–Halton, 10,000 random tables) is reported; chi-square alone would give ${pText(chi.p)}.` };
       }
       view.direction = out.p < 0.05
         ? `${labelOf(ds, varB)} was distributed differently across ${lower1(labelOf(ds, varA))} (${pText(out.p)}); see the column percentages.`
@@ -500,7 +500,7 @@ export function runAll(dataset, outcome) {
 }
 
 /** Version of the statistics methods; raise it when a test, a rule or a rounding changes. */
-export const STATS_VERSION = 1;
+export const STATS_VERSION = 2;
 /** The fixed seed of the exact test that is simulated for tables larger than 2 x 2. */
 export const STATS_SEED = 20261216;
 

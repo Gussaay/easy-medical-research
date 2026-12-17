@@ -404,7 +404,13 @@ function seededRandom(seed) {
  * (random tables with the same row and column totals, as SPSS Exact Tests
  * does). Tables as probable or less probable than the observed one count.
  */
-export function exactRxC(table, simulations = 10000, seed = 20261216) {
+export function exactRxC(input, simulations = 10000, seed = 20261216) {
+  // One orientation for every table, so A x B and B x A draw the same random
+  // tables and give the same p value (the Analysis page and the Results check
+  // put the outcome on different sides).
+  const flip = (t) => t[0].map((_, j) => t.map((row) => row[j]));
+  const flipped = flip(input);
+  const table = input.length > flipped.length || (input.length === flipped.length && JSON.stringify(input) > JSON.stringify(flipped)) ? flipped : input;
   const rows = table.length; const cols = table[0].length;
   const rowLabels = []; const colLabels = [];
   table.forEach((row, i) => row.forEach((count, j) => {
