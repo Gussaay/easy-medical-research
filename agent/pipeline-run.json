@@ -1,15 +1,18 @@
 {
-  "note": "Run 41 (proposed, waits for Dr Qusay's yes): count the search floor as it is live and with every passage scored for closeness, Arabic and English, in and out of scope, on the run 34 library. Counts only; nothing on the server changes.",
-  "run": 41,
+  "note": "Run 42 (owner approved 17 Dec 2026): the search floor measured on the run 34 library, Arabic and English, in and out of scope, with the measured cost of each search (billed reads, documents read, passages returned). Floor step only: no harvest, no embed, no load, no answers. Counts only; free key; nothing on the server changes.",
+  "run": 42,
   "steps": [
     "floor"
   ],
   "limit": 0,
-  "shares": "off",
+  "freeOnly": true,
   "fromRun": {
     "id": 49386973012,
     "artifact": "library-34"
   },
-  "seeds": 1,
-  "freeOnly": true
+  "budget": {
+    "floor": {
+      "maxQuestions": 368
+    }
+  }
 }
