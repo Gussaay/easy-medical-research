@@ -270,3 +270,4 @@
 {"ts":"2026-12-17T22:19:50.290Z","library":"child-core-v2","phase":"journals","model":"europepmc","units":40,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0,"cap":4000,"capUnit":"papers","stopReason":""}
 {"ts":"2026-12-17T22:19:51.756Z","library":"child-core-v2","phase":"journals","model":"europepmc","units":1,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0,"cap":4000,"capUnit":"papers","stopReason":""}
 {"ts":"2026-12-17T22:20:11.912Z","library":"child-core-v2","phase":"backfill","model":"firestore","units":500,"unit":"writes","inputTokens":0,"costUsd":0.00045,"totalUsd":0.00045,"cap":80000,"capUnit":"writes","stopReason":""}
+{"ts":"2026-12-17T22:20:22.890Z","library":"child-core-v2","phase":"backfill","model":"firestore","units":500,"unit":"writes","inputTokens":0,"costUsd":0.00045,"totalUsd":0.0009,"cap":80000,"capUnit":"writes","stopReason":""}
