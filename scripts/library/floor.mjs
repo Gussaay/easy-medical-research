@@ -144,7 +144,8 @@ async function embedFor(question) {
 // in: one cached probe embedding decides whether this run can measure at all.
 try {
   await embedFor('quota check');
-  console.log(`floor: the key pool answers (${KEYS.length} key${KEYS.length === 1 ? '' : 's'}), ${Object.keys(VECTORS).length} question vectors cached`);
+  // Rate limits are per Google Cloud project, not per key: the count below is keys.
+  console.log(`floor: the key list answers (${KEYS.length} key${KEYS.length === 1 ? '' : 's'}; rate limits are per project, not per key, so this is not a project count), ${Object.keys(VECTORS).length} question vectors cached`);
 } catch (e) {
   if (!(e instanceof EmbeddingUnavailable)) throw e;
   console.log(`floor: cannot start, ${e.message}`);
