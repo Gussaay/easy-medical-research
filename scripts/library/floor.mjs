@@ -38,6 +38,10 @@ const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
 const KEYS = String(process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '').split(',').map((k) => k.trim()).filter(Boolean);
 if (!KEYS.length) throw new Error('GEMINI_API_KEY is not set.');
 const RESET = 'the free tier resets at midnight Pacific, 08:00Z (10:00 in Cairo)';
+// Main's decision, 18 Dec 2026: when the free key is refused, the floor may use
+// the paid key. 368 question embeddings are trivial and inside the $1 ceiling
+// already approved; the cache means this is paid once, never again.
+const PAID = String(process.env.GEMINI_PAID_KEY || '').trim();
 const FLOORS = [0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.76, 0.78, 0.80, 0.82];
 const IN_SCOPE = new Set(['E', 'F']);
 
@@ -137,7 +141,16 @@ async function embedFor(question) {
     }
     if (attempt === 0) await new Promise((r) => setTimeout(r, 20000));
   }
-  throw new EmbeddingUnavailable(`every key in the pool refused the request with 429 (${KEYS.length} key${KEYS.length === 1 ? '' : 's'}); ${RESET}`);
+  if (PAID) {
+    try {
+      const v = await embedQuery(PAID, question);
+      VECTORS[k] = v;
+      writeFileSync(VEC_FILE, JSON.stringify(VECTORS));
+      console.log('floor: the free key was refused, so this run embeds with the paid key (approved 18 Dec 2026, inside the $1 ceiling)');
+      return v;
+    } catch (e) { if (!(e instanceof Busy)) throw e; }
+  }
+  throw new EmbeddingUnavailable(`every key in the pool refused the request with 429 (${KEYS.length} key${KEYS.length === 1 ? '' : 's'}${PAID ? ', and the paid key too' : ''}); ${RESET}`);
 }
 
 // The quota is checked before the measurement starts, not discovered 20 questions
