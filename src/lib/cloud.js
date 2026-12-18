@@ -21,7 +21,7 @@ import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
 import { clearLibraryBackup } from './idb.js';
-import { syncableKeys } from './filehome.js';
+import { isFileKeyDoc, syncableKeys } from './filehome.js';
 import { clearAnswers } from './steady.js';
 
 // Everything a person would miss on their other device: projects, the paper's
@@ -851,6 +851,25 @@ export async function signOutHere({ keepKeys = false } = {}) {
   if (saved) clearStore('syncGone');
   setStore('account', null);
   setStore('permTable', null);
+}
+
+/**
+ * Remove the copy of the person's own file content from the account: the paper's
+ * text, its figures and its readings, and nothing else. Their settings, keys and
+ * projects stay. This device keeps its own copy. Called only when the person asks
+ * for it; switching where files live never deletes anything by itself.
+ */
+export async function deleteAccountFileCopy() {
+  const { F, db } = await fb();
+  const uid = getStore('account', {}).uid;
+  const list = await F.getDocs(F.collection(db, 'users', uid, 'store'));
+  const gone = list.docs.filter((d) => isFileKeyDoc(d.id));
+  if (!gone.length) return { deleted: [], note: 'There was nothing of yours in the account.' };
+  await Promise.all(gone.map((d) => F.deleteDoc(d.ref)));
+  // The account's notes about them must not pull them back down on the next sync.
+  clearStore('syncAt');
+  clearStore('syncState');
+  return { deleted: [...new Set(gone.map((d) => String(d.id).split('~')[0]))], note: '' };
 }
 
 /** Remove the copy of keys, projects and library from the account. This device keeps its own. */

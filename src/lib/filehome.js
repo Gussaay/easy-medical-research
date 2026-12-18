@@ -59,6 +59,10 @@ export const FILE_KEY_PREFIXES = ['manuscriptText:', 'inserted:', 'readings:'];
 
 export const isFileKey = (key) => FILE_KEYS.includes(key) || FILE_KEY_PREFIXES.some((p) => String(key).startsWith(p));
 
+// A value saved in pieces is stored as <key>~<at>~<i>, so a document in the account
+// is a file document when its own key is one.
+export const isFileKeyDoc = (id) => isFileKey(String(id).split('~')[0]);
+
 export const syncsFileKeys = () => getFileHome() === 'firebase';
 
 /** The keys that may go to the account, given the home in force. */

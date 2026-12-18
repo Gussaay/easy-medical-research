@@ -11,6 +11,7 @@ import { permissionsFor, roleLabel } from '../lib/permissions.js';
 import { KEY_FIELDS } from '../lib/syncmerge.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { DEFAULT_FILE_HOME, FILE_HOME_CHOICES, fileHomeChoice, setFileHome } from '../lib/filehome.js';
+import { deleteAccountFileCopy } from '../lib/cloud.js';
 import { APP_VERSION, IS_NATIVE } from '../lib/appVersion.js';
 import { APK_DOWNLOAD_URL, checkForUpdates, downloadApk, restartNow } from '../lib/appUpdate.js';
 import { useAppUpdate } from '../components/AppUpdate.jsx';
@@ -118,6 +119,28 @@ export default function Settings() {
 function FileHomeCard({ L, settings }) {
   const home = settings.fileHome || DEFAULT_FILE_HOME;
   const choice = fileHomeChoice(home);
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState('');
+  const NAMES = {
+    figures: L('the figures you added', 'الأشكال التي أضفتها'),
+    manuscripts: L('your paper', 'ورقتك'),
+    readingDocs: L('the papers you read', 'الأوراق التي قرأتها'),
+    'manuscriptText:': L("your paper's text", 'نص ورقتك'),
+    'inserted:': L('inserted text', 'النص المُدرج'),
+    'readings:': L('readings', 'القراءات'),
+  };
+  const removeCopy = async () => {
+    if (!sure) { setSure(true); return; }
+    setBusy(true); setSaid('');
+    try {
+      const out = await deleteAccountFileCopy();
+      setSaid(out.deleted.length
+        ? L(`Removed from your account: ${out.deleted.map((k) => NAMES[k] || k).join(', ')}. This device still has its own copy.`,
+          `حُذف من حسابك: ${out.deleted.map((k) => NAMES[k] || k).join('، ')}. هذا الجهاز ما زال يحتفظ بنسخته.`)
+        : L('There was nothing of yours in the account.', 'لا يوجد شيء من ملفاتك في الحساب.'));
+    } catch (e) { setSaid(e.message || String(e)); } finally { setBusy(false); setSure(false); }
+  };
   return (
     <section className="card space-y-3">
       <h2 className="flex items-center gap-2 text-[17px] font-semibold">
@@ -143,6 +166,21 @@ function FileHomeCard({ L, settings }) {
           {L('Your paper will not be saved to your account, so it will not open on another device.',
             'لن تُحفظ ورقتك في حسابك، فلن تُفتح على جهاز آخر.')}
         </p>
+      )}
+      {home !== 'firebase' && (
+        <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm ring-1 ring-amber-200">
+          <p>
+            {L('A copy of what you saved before you switched may still be in your account. Switching does not delete it, and if you switch back, what is still there comes back and this device\'s copy is uploaded again.',
+              'قد تكون نسخة مما حفظته قبل التبديل ما زالت في حسابك. التبديل لا يحذفها، وإذا عدت إلى حسابك عاد ما هو موجود فيه ورُفعت نسخة هذا الجهاز مرة أخرى.')}
+          </p>
+          <button type="button" className="btn-soft w-full justify-center" onClick={removeCopy} disabled={busy}>
+            <Trash2 size={18} aria-hidden="true" />
+            {busy ? L('Removing…', 'جارٍ الحذف…')
+              : sure ? L('Yes, remove the copy from my account', 'نعم، احذف النسخة من حسابي')
+                : L('Remove that copy from my account', 'احذف تلك النسخة من حسابي')}
+          </button>
+          {said && <p>{said}</p>}
+        </div>
       )}
     </section>
   );
