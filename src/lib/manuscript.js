@@ -170,7 +170,9 @@ const HEADINGS = [
   ['methods', /^(methods?|materials and methods|methodology|patients and methods|subjects and methods|study design)$|^المنهجيه$|^منهجيه البحث$|^منهج البحث$|^طرق البحث$|^المواد والطرق$|^المواد$|^المنهج$/],
   ['results', /^(results?|findings|results and analysis)$|^النتائج$|^نتائج الدراسه$/],
   ['discussion', /^discussion( and (recommendations?|conclusions?))?$|^المناقشه$/],
-  ['limitations', /^(limitations|strengths and limitations)$|^حدود الدراسه$|^المحددات$/],
+  // No `$` here on purpose: it was a prefix match before the Arabic words were added,
+  // and a contents line ("5.4 Limitations ......") must keep matching as it did.
+  ['limitations', /^(limitations|strengths and limitations)|^حدود الدراسه$|^المحددات$/],
   ['conclusion', /^(conclusions?|recommendations?|conclusion and recommendations?)$|^الخلاصه$|^الخالصه$|^الاستنتاج$|^الاستنتاجات$|^التوصيات$|^الخلاصه والتوصيات$/],
   ['workplan', /^(work ?plan|time ?line|timetable|gantt chart)$/],
   ['budget', /^budget$/],
