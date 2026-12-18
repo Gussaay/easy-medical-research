@@ -213,6 +213,16 @@ if (asked % 20 !== 0) {
   recordBatch({ phase: 'floor', model: 'gemini-embedding', units: asked % 20, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: stoppedBy ? stoppedBy : 'end of run', library: LIBRARY });
 }
 if (stoppedBy) console.log(`stopped: ${stoppedBy}; ${asked} questions measured`);
+// A floor number that covers only the survivors is worse than no number: more
+// than one question in twenty failing ends the run as a failure, with the reasons.
+const FAIL_SHARE = Number(process.env.FLOOR_MAX_FAIL_SHARE || 0.05);
+if (asked && failed / asked > FAIL_SHARE) {
+  console.log(`floor: FAILED: ${failed} of ${asked} questions could not run (${(100 * failed / asked).toFixed(1)}%, allowed ${(100 * FAIL_SHARE).toFixed(1)}%)`);
+  for (const f of failReasons) console.log(`floor:   ${f.at}: ${f.why}`);
+  console.log('floor: no average is reported from this run; the numbers above cover only the questions that ran');
+  recordBatch({ phase: 'floor', model: 'gemini-embedding', units: 0, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: `failed: ${failed}/${asked} questions could not run`, library: LIBRARY });
+  process.exit(1);
+}
 
 const table = [];
 const head = ['set', 'lang', 'n', 'checks', ...FLOORS.map((f) => f.toFixed(2))];
@@ -249,8 +259,22 @@ const cost = {
   passagesReturned: { average: avg(withCost, (r) => r.cost.returned), max: max(withCost, (r) => r.cost.returned) },
   passagesShownAtStartFloor: { average: avg(withCost, (r) => r.cost.shownAtStart), max: max(withCost, (r) => r.cost.shownAtStart) },
   vectorReturned: { average: avg(withCost, (r) => r.cost.vectorReturned), max: max(withCost, (r) => r.cost.vectorReturned) },
+  // Where the reads go: a search that shows at least one passage, against one that
+  // returns passages but shows none. If the second is a large share, the reads are
+  // being spent finding what the floor then discards.
+  byShown: {},
   bySet: {},
 };
+for (const [label, list] of [['shows at least one', withCost.filter((r) => r.cost.shownAtStart > 0)], ['shows none', withCost.filter((r) => r.cost.shownAtStart === 0)]]) {
+  cost.byShown[label] = {
+    questions: list.length,
+    share: withCost.length ? +(list.length / withCost.length).toFixed(3) : null,
+    indexReads: avg(list, (r) => r.cost.reads),
+    documentsRead: avg(list, (r) => r.cost.extraReads),
+    billedReadsPerQuery: avg(list, (r) => r.cost.reads + r.cost.extraReads),
+    passagesReturned: avg(list, (r) => r.cost.returned),
+  };
+}
 for (const code of Object.keys(manifest.sets)) {
   const list = withCost.filter((r) => r.set === code);
   if (!list.length) continue;
