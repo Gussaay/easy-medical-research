@@ -362,7 +362,12 @@ async function askNow(prompt, { provider, model } = {}) {
       // answering with another provider) is recorded here and shown, never silent.
       setStore('aiUsage', {
         ...bumpUsage(getStore('aiUsage', {})),
-        last: out.provider || p, lastModel: out.model || '', lastPinned: order[0], fallback: i > 0 || Boolean(out.rotated),
+        // `last` is the route that was asked (the app's AI, or the person's own key), and
+        // `servedBy` is the provider that actually answered inside it. The app's AI can be
+        // served by Groq without that being the person's Groq key: reading the two as one
+        // made the allowance line say "your own key answered" after a shared call
+        // (found on the live build, 18 Dec 2026).
+        last: p, servedBy: out.provider || p, lastModel: out.model || '', lastPinned: order[0], fallback: i > 0 || Boolean(out.rotated),
       });
       return out.text;
     } catch (e) {
@@ -420,7 +425,7 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal } = {}
   }
   setStore('aiUsage', {
     ...bumpUsage(getStore('aiUsage', {})),
-    last: out.provider, lastModel: out.model, lastPinned: plan.provider, fallback: Boolean(out.rotated),
+    last: plan.provider, servedBy: out.provider, lastModel: out.model, lastPinned: plan.provider, fallback: Boolean(out.rotated),
   });
   return { ...out, pinned: plan.provider, pinnedModel: plan.model, rotated: Boolean(out.rotated) };
 }
