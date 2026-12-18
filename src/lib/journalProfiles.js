@@ -48,7 +48,7 @@ export const valueOf = (field) => (field && typeof field === 'object' && 'v' in 
 
 // ---------------------------------------------------------------- ranking
 
-const countWords = (s) => (String(s || '').match(/\S+/g) || []).length;
+import { countWords } from './wordcount.js';
 
 /**
  * What the manuscript is, for fitting it against a journal.

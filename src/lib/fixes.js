@@ -1,6 +1,6 @@
 // Fixes for the gaps found in an uploaded manuscript: pure helpers, tested in fixes.test.js.
 
-const count = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
+import { countWords as count } from './wordcount.js';
 
 // ---------------------------------------------------------------- keywords
 

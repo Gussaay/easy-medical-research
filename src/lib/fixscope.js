@@ -13,7 +13,8 @@ export const squash = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 
 export const sameText = (a, b) => squash(a) === squash(b);
 
-export const wordCount = (t) => (String(t || '').match(/\S+/g) || []).length;
+import { countWords as wordCount } from './wordcount.js';
+export { wordCount };
 
 /** A short, stable name for one exact text, so a list can say what it was made from. */
 export function textKey(t) {

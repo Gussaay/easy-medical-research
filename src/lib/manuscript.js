@@ -345,7 +345,7 @@ export function sectionSpans(text) {
   });
 }
 
-const countWords = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
+import { countWords } from './wordcount.js';
 
 // ---------------------------------------------------------------- what it is
 
