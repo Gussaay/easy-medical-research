@@ -282,6 +282,7 @@ function AiKeys({ L }) {
   const [settings, setSettings] = useStore('settings', {});
   const [account] = useStore('account', null);
   const [quota] = useStore('aiQuota', null);
+  const [usage] = useStore('aiUsage', {});
   const [gemini, setGemini] = useState(settings.geminiKey || '');
   const [groq, setGroq] = useState(settings.groqKey || '');
   const [test, setTest] = useState('');
@@ -351,7 +352,11 @@ function AiKeys({ L }) {
     if (r === 'off') return L('Switched off for now', 'متوقف حاليًا');
     if (r === 'managers-only') return L('For managers only', 'للمديرين فقط');
     if (id === 'shared' && quota?.day === new Date().toDateString() && !quota.unlimited && quota.limit != null) {
-      return L(`${quota.left} of ${quota.limit} left today`, `بقي ${quota.left} من ${quota.limit} اليوم`);
+      // Say which AI answered the last action, so a person whose own key answered
+      // does not read an unmoved allowance as a broken meter (18 Dec 2026).
+      const own = ['gemini', 'groq'].includes(String(usage?.last || ''));
+      const left = L(`${quota.left} of ${quota.limit} left today`, `بقي ${quota.left} من ${quota.limit} اليوم`);
+      return own ? L(`${left} · your own key answered the last action, so this did not move`, `${left} · مفتاحك أجاب آخر عملية فلم يتحرك`) : left;
     }
     if (id === 'shared') {
       const paid = account?.plan && account.plan !== 'free';
