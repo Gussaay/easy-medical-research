@@ -2,6 +2,9 @@ import { useMemo } from 'react';
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import { ask } from '../lib/ai.js';
 import { compare, paraphrasePrompt, protect, refusalReason, restore } from '../lib/paraphrase.js';
+import { allowedFrom, checkNumbers } from '../lib/numberGuard.js';
+import { extractStudyNumbers } from '../lib/studyNumbers.js';
+import { shouldRephrase } from '../lib/rephraseGate.js';
 
 const ARABIC = /[؀-ۿ]/;
 
@@ -11,7 +14,16 @@ const ARABIC = /[؀-ۿ]/;
  * Returns { text, cites, numbers }.
  */
 export async function safeParaphrase(passage, L = (en) => en) {
+  // Nothing repeats in this passage? Then there is nothing to reword, and the
+  // model is not asked at all: the screen says it was left as it is, and why.
+  const gate = shouldRephrase(passage);
+  if (!gate.call) {
+    return { text: passage, unchanged: true, why: gate.why, reason: gate.reason, cites: 0, numbers: 0 };
+  }
   const { masked, tokens } = protect(passage);
+  // Every number the source holds, extracted by rules, is the only set the answer
+  // may use: a prompt asks, this check enforces (owner, 19 Dec 2026).
+  const allowed = allowedFrom(passage, extractStudyNumbers(passage));
   const arabic = ARABIC.test(passage);
   let why = '';
   let shown = '';
@@ -20,6 +32,12 @@ export async function safeParaphrase(passage, L = (en) => en) {
     const reply = await ask(paraphrasePrompt(masked, { arabic }) + extra);
     const res = restore(reply, tokens);
     if (res.ok) {
+      const numbers = checkNumbers(res.text, allowed);
+      if (!numbers.ok) {
+        why = `these numbers are not in the passage: ${numbers.offending.join(', ')}`;
+        shown = L(`the version used numbers that are not in your passage: ${numbers.offending.join(', ')}`, `النسخة استخدمت أرقامًا ليست في نصك: ${numbers.offending.join('، ')}`);
+        continue;
+      }
       return { text: res.text, cites: tokens.filter((t) => t.kind === 'cite').length, numbers: tokens.filter((t) => t.kind === 'number').length };
     }
     why = refusalReason(res);
