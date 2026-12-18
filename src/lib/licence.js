@@ -21,7 +21,7 @@ export const PLANS = [
     features: [
       ['Everything in Free', 'كل ما في المجاني'],
       ['Unlimited saved items', 'عناصر محفوظة بلا حد'],
-      ['Unlimited reference, originality and full-review checks', 'فحوص مراجع وأصالة ومراجعات كاملة بلا حد'],
+      ['Unlimited reference, originality and full-review checks (from the app)', 'فحوص مراجع وأصالة ومراجعات كاملة بلا حد (من التطبيق)'],
       ['Supervisor reviews and dual screening', 'مراجعة المشرف والفرز المزدوج'],
     ],
     limits: { savedItems: Infinity, aiPerDay: Infinity },

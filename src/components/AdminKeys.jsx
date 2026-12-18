@@ -77,6 +77,7 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[12px] font-bold text-brand-800">{PROVIDER[k.provider]}</span>
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{k.label || L('Unnamed key', 'مفتاح بلا اسم')}</span>
+        {k.project && <span className="rounded-full bg-surface-wash px-2 py-0.5 text-[12px] font-semibold" title={L('Keys from the same Google Cloud project share one quota.', 'مفاتيح المشروع نفسه تتشارك حدًا واحدًا.')}>{k.project}</span>}
         {tierChip(k, L)}
         {healthChip(k, L)}
       </div>
@@ -197,6 +198,13 @@ export function AddKey({ L, typical, onClose, onAdded }) {
                 'التطبيق لا يحكم على شكل المفتاح. يرسله إلى المزوّد مرة واحدة ويعرض رد المزوّد نفسه.')}
             </span>
           </label>
+          <label className="block text-[14px] font-semibold">{L('Project (optional)', 'المشروع (اختياري)')}
+            <input className="input mt-1" maxLength={60} placeholder={L('For example: easy-ai-3', 'مثال: easy-ai-3')} value={draft.project || ''} onChange={(e) => setDraft({ ...draft, project: e.target.value })} />
+            <span className="muted mt-1 block text-[12px] font-normal leading-5">
+              {L('Google’s limits are per project, not per key: two keys from one Cloud project share one quota, and a second key there adds no capacity. Give keys from the same project the same name and this screen counts them as one.',
+                'حدود Google لكل مشروع لا لكل مفتاح: مفتاحان من مشروع واحد يتشاركان حدًا واحدًا، والمفتاح الثاني فيه لا يضيف سعة. أعطِ مفاتيح المشروع نفسه الاسم نفسه ليعدّها هذا الشاشة واحدة.')}
+            </span>
+          </label>
           <label className="block text-[14px] font-semibold">{L('Requests a day (estimate only)', 'الطلبات في اليوم (تقدير فقط)')}
             <input className="input mt-1" type="number" min="1" step="1" inputMode="numeric" placeholder={String(typical?.[draft.provider] || '')} value={draft.dailyLimit} onChange={(e) => setDraft({ ...draft, dailyLimit: e.target.value })} />
             <span className="muted mt-1 block text-[12px] font-normal leading-5">
@@ -218,8 +226,8 @@ export function AddKey({ L, typical, onClose, onAdded }) {
   );
 }
 
-export function AiKeysTab({ L }) {
-  const [data, setData] = useState(null);
+export function AiKeysTab({ L, initial = null }) {
+  const [data, setData] = useState(initial);
   const [busy, setBusy] = useState('load');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
@@ -228,18 +236,19 @@ export function AiKeysTab({ L }) {
   const [filter, setFilter] = useState('all');
 
   const load = async () => {
+    if (initial) return; // a preview of the screen, with data handed in
     setBusy('load'); setError('');
     try { setData(await api('list')); } catch (e) { setError(e.message); }
     setBusy('');
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (what, k) => {
     setError('');
     let action = what; let extra = {};
     if (what === 'toggle') { action = 'update'; extra = { on: !k.on }; }
     if (what === 'limit') {
-      const v = window.prompt(L(`Requests a day for “${k.label}”. Leave empty for the ${k.provider === 'groq' ? 'figure Groq reports' : 'typical free limit'}.`, `الطلبات في اليوم لـ «${k.label}». اتركه فارغًا للحد المعتاد.`), k.dailyLimit || '');
+      const v = window.prompt(L(`Requests a day for “${k.label}”${k.project ? ` (counted across the whole project “${k.project}”, because Google’s limit is per project)` : ''}. Leave empty for the ${k.provider === 'groq' ? 'figure Groq reports' : 'typical free limit'}.`, `الطلبات في اليوم لـ «${k.label}»${k.project ? ` (تُعدّ على المشروع كله «${k.project}» لأن حد Google لكل مشروع)` : ''}. اتركه فارغًا للحد المعتاد.`), k.dailyLimit || '');
       if (v === null) return;
       action = 'update'; extra = { dailyLimit: v.trim() ? Number(v) : null };
     }
@@ -287,12 +296,30 @@ export function AiKeysTab({ L }) {
         {data.canEdit && <button type="button" className="btn-primary ms-auto !min-h-[40px]" onClick={() => setAdding(true)}><Plus size={17} /> {L('Add key', 'أضف مفتاحًا')}</button>}
         <Info title={L('How the key pool works', 'كيف تعمل مجموعة المفاتيح')}>
           {L('Each request keeps the usual order (Groq first, Gemini first for long texts). Inside a provider, keys that have answered before go first, then keys never asked, then keys that failed before but are ready again; inside each group the one used longest ago goes first, so load spreads. A key is only stopped by the provider’s own refusal or by a daily limit you set here: the “requests a day” figure is an estimate for this screen and never stops a key. A refusal cools the key down and it is tried again by itself, longer each time but never for good; a daily limit comes back when the provider’s day starts. Researchers who add their own key in Settings do not use the pool.',
-            'كل طلب يحافظ على الترتيب المعتاد. داخل المزوّد تأتي المفاتيح التي أجابت أولًا، ثم غير المجرَّبة، ثم التي فشلت سابقًا وجاهزة الآن، والأقدم استخدامًا أولًا. لا يوقف المفتاح إلا رفض المزوّد نفسه أو حد يومي تضعه أنت؛ رقم «الطلبات في اليوم» تقدير لهذه الشاشة ولا يوقف مفتاحًا. الرفض يريح المفتاح ثم يعود وحده، والحد اليومي يعود مع يوم المزوّد.')}
+            'كل طلب يحافظ على الترتيب المعتاد. داخل المزوّد تأتي المفاتيح التي أجابت أولًا، ثم غير المجرَّبة، ثم التي فشلت سابقًا وجاهزة الآن، والأقدم استخدامًا أولًا. لا يوقف المفتاح إلا رفض المزوّد نفسه أو حد يومي تضعه أنت؛ رقم «الطلبات في اليوم» تقدير لهذه الشاشة ولا يوقف مفتاحًا. الرفض يريح المفتاح ثم يعود وحده، والحد اليومي يعود مع يوم المزوّد. ومفاتيح المشروع الواحد تتشارك حدًا واحدًا: الثانية فيه لا تضيف سعة.')}
         </Info>
       </div>
       {!data.canEdit && <p className="muted text-[13px]">{L('Only the super user can add or change keys.', 'لا يضيف المفاتيح أو يغيّرها إلا المشرف العام.')}</p>}
       <ErrorNote error={error} />
 
+      {(data.projects || []).length > 1 && (
+        <div className="rounded-[18px] border border-line bg-card p-3">
+          <h3 className="text-[14px] font-semibold">{L('Capacity by project', 'السعة حسب المشروع')}</h3>
+          <p className="muted mt-0.5 text-[12px] leading-5">{L('Google’s limits are per project, not per key. Keys under one project share one quota, so they are counted together here.', 'حدود Google لكل مشروع لا لكل مفتاح. مفاتيح المشروع الواحد تتشارك حدًا واحدًا، لذا تُعدّ هنا معًا.')}</p>
+          <ul className="mt-2 space-y-1.5">
+            {(data.projects || []).map((p) => (
+              <li key={p.label} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-wash/60 px-2.5 py-2 text-[12px]">
+                <span className="font-semibold">{p.project || L('No project named', 'بلا مشروع')}</span>
+                <span className="muted">{p.ids.length} {p.ids.length === 1 ? L('key', 'مفتاح') : L('keys', 'مفاتيح')}</span>
+                <span className="muted">{L(`${fmt(p.used)} requests today`, `${fmt(p.used)} طلبًا اليوم`)}</span>
+                {p.cap ? <span className="muted">{L(`stopped at your limit of ${fmt(p.cap)}`, `يتوقف عند حدّك ${fmt(p.cap)}`)}</span> : null}
+                {p.exhaustedUntil > Date.now() && <span className="font-semibold text-amber-900">{L(`Day used up, back ${clock(p.exhaustedUntil)}`, `انتهى اليوم، يعود ${clock(p.exhaustedUntil)}`)}</span>}
+                {p.ids.length === 1 && !p.project && <span className="muted">{L('stands alone', 'مستقل')}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="space-y-2">
         {keys.map((k) => <KeyCard key={k.id} k={k} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />)}
       </ul>

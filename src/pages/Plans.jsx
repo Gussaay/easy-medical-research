@@ -58,7 +58,7 @@ function PlanList({ L }) {
             (owner, 18 Dec 2026): a page cannot say "limited" and "unlimited" at once. */}
         <p className="text-sm font-semibold">
           {tier.unlimited
-            ? L('Paid: unlimited. No daily allowance and no monthly free checks.', 'مدفوع: بلا حد. لا حد يومي ولا فحوص مجانية شهرية.')
+            ? L('Paid: unlimited from the app. No daily allowance and no monthly free checks. Your provider’s own limits still apply to any key you use.', 'مدفوع: بلا حد من التطبيق. لا حد يومي ولا فحوص مجانية شهرية. وتبقى حدود المزوّد نفسه سارية على أي مفتاح تستخدمه.')
             : limits.mode === 'on'
               ? L('Free: limited. The daily allowance and the monthly free checks below apply.', 'مجاني: محدود. يسري الحد اليومي والفحوص المجانية أدناه.')
               : limits.mode === 'preview'

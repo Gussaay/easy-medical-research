@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   BUILTIN_ID, FREE_DAILY_REQUESTS, backoff, capped, cleanEntry, geminiQuotaId, groqHeaders, keepTier, keyHealth,
   keyOrder, keyProblem, keyState, maskKey, nextDailyReset, poolProblem, poolSummary, remainingToday, restAfter,
-  retryDelaySeconds, skipReason, soonestRetry, tierFrom, topUsers,
+  projectGroups, retryDelaySeconds, skipReason, soonestRetry, tierFrom, topUsers,
 } from '../../functions/keyPool.js';
 
 const G = 'AIza' + 'x'.repeat(35);
@@ -188,4 +188,31 @@ test('pool summary adds up ready keys only for what is left', () => {
   const s = poolSummary(keys, { a: { requests: 50 }, b: { requests: 5 }, q: { requests: 1, providerLeft: 999, providerLimit: 1000 } });
   assert.deepEqual(s.gemini, { keys: 2, ready: 1, used: 55, left: 200, limit: 250, estimated: true });
   assert.deepEqual(s.groq, { keys: 1, ready: 1, used: 1, left: 999, limit: 1000, estimated: false });
+});
+
+test('keys from one project share one quota, because Google counts per project', () => {
+  const now = Date.now();
+  const keys = [
+    { id: 'a', ...cleanEntry({ provider: 'gemini', project: 'easy-ai-3' }) },
+    { id: 'b', ...cleanEntry({ provider: 'gemini', project: 'easy-ai-3' }) },
+    { id: 'c', ...cleanEntry({ provider: 'gemini', project: 'other-project' }) },
+    { id: 'd', ...cleanEntry({ provider: 'gemini' }) },
+  ];
+  const usage = { a: { requests: 200 }, b: { requests: 100 }, c: { requests: 5 }, d: { requests: 7 } };
+  const g = projectGroups(keys, usage);
+  assert.equal(g.list.length, 3, 'two projects plus one key that stands alone');
+  const shared = g.list.find((x) => x.project === 'easy-ai-3');
+  assert.deepEqual(shared.ids.sort(), ['a', 'b']);
+  assert.equal(shared.used, 300);
+  assert.equal(shared.shared, true);
+  assert.equal(g.list.find((x) => x.project === '').shared, false);
+  // The project's requests are what an owner-set limit counts.
+  assert.equal(g.effectiveUsage(keys[0], usage.a).requests, 300);
+  assert.equal(g.effectiveUsage(keys[3], usage.d).requests, 7, 'a key with no project counts alone');
+  // When the project runs out, every key in it is out, not just the one that was refused.
+  const spent = projectGroups([{ ...keys[0], exhaustedUntil: now + 60000 }, keys[1]], usage);
+  assert.equal(spent.effective(keys[1]).exhaustedUntil, now + 60000);
+  assert.equal(keyState(spent.effective(keys[1]), now), 'exhausted');
+  // A key in another project is untouched.
+  assert.equal(spent.effective(keys[2]).exhaustedUntil, 0);
 });
