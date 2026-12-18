@@ -15,7 +15,7 @@ import { consistencyCheck } from '../lib/consistency.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
 import {
   abstractAndTitles, coverLetter, editManuscript, editorReview, pinnedPlan, askPinnedOnce,
-  guidelinesCheck, hasKey, highlightsAndDisclosure, reviewerResponse, waiverLetter,
+  hasKey, highlightsAndDisclosure, reviewerResponse, waiverLetter,
 } from '../lib/ai.js';
 import { readLine } from '../lib/editorreview.js';
 import { checklistSplit, checklistPrompt, checklistMerge, checklistLine } from '../lib/checklistpass.js';
