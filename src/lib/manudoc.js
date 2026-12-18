@@ -251,6 +251,32 @@ export function setReview(projectId, fn) {
   return next;
 }
 
+// ---------- a new reading made beside his review ----------
+// A re-read never writes into `review`. It is kept here until he chooses: his review
+// stays whole on screen, and the new reading arrives next to it (owner, 18 Dec 2026).
+
+export function getReading(projectId) {
+  return getEntry(projectId)?.reading || null;
+}
+
+/** Change the reading being made beside his review: fn(reading) returns the new one. */
+export function setReading(projectId, fn) {
+  const entry = getEntry(projectId);
+  const next = fn(entry?.reading || null);
+  putEntry(projectId, { reading: next });
+  return next;
+}
+
+/** The review a new reading replaced, kept so taking it can be undone. */
+export function getReviewBefore(projectId) {
+  return getEntry(projectId)?.reviewBefore || null;
+}
+
+export function setReviewBefore(projectId, review) {
+  putEntry(projectId, { reviewBefore: review || null });
+  return review || null;
+}
+
 // ---------- the examiner panel's questions and the author's answers ----------
 
 export function getPanel(projectId) {

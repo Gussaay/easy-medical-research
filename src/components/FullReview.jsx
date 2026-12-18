@@ -22,7 +22,7 @@ const needsCheck = (item) => item?.flag === 'numbers' || item?.flag === 'name'
   || (item?.kind === 'replace' && (changesName(item.find, item.replace) || needsOwnCheck(item.find, item.replace)))
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 import { withDataFacts } from '../lib/projectdata.js';
-import { REVIEW_VERSION, againUnit, factsOf, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
+import { REVIEW_VERSION, againUnit, discardReading, factsOf, keepReading, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -59,6 +59,49 @@ function undoAndReopen(projectId, top = '') {
 }
 
 /**
+ * A new reading made beside his review. It never replaces what he has: the counts here
+ * are the new reading's own, his review keeps its number, and he chooses between them
+ * (owner, 18 Dec 2026: a re-read must not overwrite a finished review).
+ */
+function ReadingBeside({ project, reading, L }) {
+  if (!reading) return null;
+  const units = reading.units || [];
+  const parts = units.filter((u) => u.state !== 'skipped').length;
+  const done = units.filter((u) => u.state === 'done').length;
+  const items = units.reduce((n, u) => n + ((u.items || []).length), 0);
+  const running = reading.status === 'running';
+  const had = reading.beside?.items ?? 0;
+  const hadRead = reading.beside?.read ?? 0;
+  const hadParts = reading.beside?.parts ?? 0;
+  return (
+    <section className="rounded-[16px] border border-brand-200 bg-surface-wash p-3" data-testid="new-reading">
+      <p className="text-[14px] font-bold">
+        {running
+          ? L('A new reading is being made beside your review', 'قراءة جديدة تُعدّ بجانب مراجعتك')
+          : L('A new reading is ready beside your review', 'قراءة جديدة جاهزة بجانب مراجعتك')}
+      </p>
+      <p className="mt-1 text-[13px] leading-5">
+        {running
+          ? L(`Read so far: ${done} of ${parts} parts, ${items} suggestions. Your review is unchanged: ${had} suggestions from ${hadRead} of ${hadParts} parts.`,
+            `قُرئ حتى الآن: ${done} من ${parts} أجزاء، و${items} اقتراحًا. مراجعتك كما هي: ${had} اقتراحًا من ${hadRead} من ${hadParts} أجزاء.`)
+          : L(`The new reading has ${items} suggestions from ${done} of ${parts} parts. Your review has ${had} from ${hadRead} of ${hadParts} parts, and it stays as it is unless you take the new one.`,
+            `القراءة الجديدة فيها ${items} اقتراحًا من ${done} من ${parts} أجزاء. مراجعتك فيها ${had} من ${hadRead} من ${hadParts} أجزاء، وتبقى كما هي إن لم تأخذ الجديدة.`)}
+      </p>
+      {!running && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" onClick={() => keepReading(project.id)} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold" data-testid="take-new-reading">
+            {L('Take the new reading', 'خذ القراءة الجديدة')}
+          </button>
+          <button type="button" onClick={() => discardReading(project.id)} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[14px]" data-testid="keep-my-review">
+            {L('Keep my review', 'أبقِ مراجعتي')}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
  * The full review, section by section, in the document's own sections and
  * subsections. Every suggestion goes in as a tracked change with one tap,
  * and the last 10 steps of each section can be undone.
@@ -67,6 +110,8 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const entry = useEntry(project.id);
   const doc = entry?.doc || null;
   const review = entry?.review || null;
+  // A new reading made beside this review, if one is being made or is waiting for his answer.
+  const reading = entry?.reading || null;
   const live = useReviewLive(project.id);
   const [open, setOpen] = useState(() => new Set());
   const [msg, setMsg] = useState('');
@@ -254,6 +299,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         )}
         {/* The count and the chapters it counts are rendered here, in one pass, so the number
             above the chapters is the sum of the badges below them (18 Dec 2026). */}
+        <ReadingBeside project={project} reading={reading} L={L} />
         <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
           {tally.total === 0
             ? L('No suggestion is waiting below.', 'لا اقتراح ينتظر في الأسفل.')
@@ -289,6 +335,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           </div>
         )}
         {!review && <UsageMeter id="fullReview" className="mt-3" />}
+        <div className="mt-3"><ReadingBeside project={project} reading={reading} L={L} /></div>
         <div className="mt-3 flex flex-wrap gap-2">
           {!review && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Start the full review', 'ابدأ المراجعة الكاملة')}</button>

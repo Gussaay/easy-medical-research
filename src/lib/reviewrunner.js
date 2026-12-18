@@ -6,8 +6,8 @@
 // the next time the app opens. When the AI's limit is reached it waits and
 // tries again by itself, a little longer each time.
 import { useSyncExternalStore } from 'react';
-import { askPinnedOnce, hasKey, pinnedPlan } from './ai.js';
-import { ensureDoc, getEntry, getReview, setReview } from './manudoc.js';
+import { AI_NAMES, askPinnedOnce, hasKey, pinnedPlan, providerOrder } from './ai.js';
+import { ensureDoc, getEntry, getReading, getReview, setReview, setReviewBefore, setReading } from './manudoc.js';
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
@@ -25,8 +25,6 @@ const TRIES = 8;
 const PATIENCE_MS = 10 * 60 * 1000;
 const ROUNDS = 3;
 const GAP = 4000;
-/** What a section says when the pinned AI could not answer: the person tries again later. */
-const BUSY_READING = 'The AI is busy. Try again later.';
 
 // ---------- what is happening now (not saved: only while the app is open) ----------
 
@@ -68,9 +66,31 @@ export function factsOf(projectId) {
   };
 }
 
-const patchUnit = (projectId, key, change) => setReview(projectId, (r) => (r ? {
+// Where a run writes. 'review' is his review: the one on the screen and in his paper.
+// 'reading' is a new reading being made beside it. A re-read never writes into the review
+// he already has; it arrives as a reading of its own and he chooses (owner, 18 Dec 2026).
+const read = (projectId, where = 'review') => (where === 'reading' ? getReading(projectId) : getReview(projectId));
+const write = (projectId, fn, where = 'review') => (where === 'reading' ? setReading(projectId, fn) : setReview(projectId, fn));
+
+/** How many suggestions a review holds. */
+export const itemsIn = (review) => ((review?.units) || []).reduce((n, u) => n + ((u.items || []).length), 0);
+
+/**
+ * What pressing the read control does with what he already has. Pure, so it is tested:
+ * 'carry' - a reading he has not decided on yet is already here, and pressing again never
+ * throws it away; 'beside' - a fresh read of a review that holds suggestions goes next to
+ * it, because nothing of his is lost that way; 'again' - there is nothing to protect, so
+ * the review is started again as before.
+ */
+export function readingDecision({ review, reading, fresh } = {}) {
+  if (reading) return 'carry';
+  if (fresh && itemsIn(review) > 0) return 'beside';
+  return 'again';
+}
+
+const patchUnit = (projectId, key, change, where = 'review') => write(projectId, (r) => (r ? {
   ...r, units: r.units.map((u) => (u.key === key ? { ...u, ...(typeof change === 'function' ? change(u) : change) } : u)),
-} : r));
+} : r), where);
 
 /** A fresh plan of the review, from the document as it reads now. */
 function freshReview(doc, { fresh = false, previous = null } = {}) {
@@ -97,11 +117,11 @@ function freshReview(doc, { fresh = false, previous = null } = {}) {
 }
 
 /** The AI this review is pinned to; saved with the review the first time it is needed. */
-function planOf(projectId) {
-  const review = getReview(projectId);
+function planOf(projectId, where = 'review') {
+  const review = read(projectId, where);
   if (review?.plan?.provider && review.plan.provider !== 'none') return review.plan;
   const plan = pinnedPlan();
-  setReview(projectId, (r) => (r ? { ...r, plan } : r));
+  write(projectId, (r) => (r ? { ...r, plan } : r), where);
   return plan;
 }
 
@@ -117,21 +137,69 @@ function countPaper(projectId) {
   return true;
 }
 
-/** Start the review, or carry on with it. fresh: start again from the first section. */
+/** Start the review, or carry on with it. fresh: read the document again. */
 export function startReview(projectId, { fresh = false, name = '' } = {}) {
   const doc = ensureDoc(projectId, name);
   if (!doc) return null;
   const old = getReview(projectId);
+  const waiting = getReading(projectId);
+  const decision = readingDecision({ review: old, reading: waiting, fresh });
+  // A reading he has not answered yet is never thrown away by pressing the control again.
+  if (decision === 'carry') { run(projectId, 'reading'); return waiting; }
+  if (decision === 'beside') {
+    // Reading again while his review still holds suggestions: the new reading is made
+    // beside it, and his review is not touched until he chooses between them.
+    if (!countPaper(projectId)) return null;
+    setReading(projectId, () => ({
+      ...freshReview(doc, { fresh: true, previous: null }),
+      beside: {
+        at: old?.at || null,
+        items: itemsIn(old),
+        read: (old?.units || []).filter((u) => u.state === 'done').length,
+        parts: (old?.units || []).filter((u) => u.state !== 'skipped').length,
+      },
+    }));
+    run(projectId, 'reading');
+    return getReading(projectId);
+  }
   const starting = fresh || !old || old.v !== REVIEW_VERSION;
   if (starting && !countPaper(projectId)) return null;
   if (starting) setReview(projectId, () => freshReview(doc, { fresh, previous: old }));
   else setReview(projectId, (r) => ({ ...r, status: 'running', units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)) }));
-  run(projectId);
+  run(projectId, 'review');
+  return getReview(projectId);
+}
+
+/** He chose the new reading: it becomes his review, and the one it replaces is kept. */
+export function keepReading(projectId) {
+  const reading = getReading(projectId);
+  if (!reading) return getReview(projectId);
+  const old = getReview(projectId);
+  setReviewBefore(projectId, old || null);
+  setReview(projectId, () => ({ ...reading, status: 'done', doneAt: Date.now(), adoptedAt: Date.now(), replaced: { at: old?.at || null, items: itemsIn(old) } }));
+  setReading(projectId, () => null);
+  return getReview(projectId);
+}
+
+/** He kept his own review: the new reading is dropped and his review is untouched. */
+export function discardReading(projectId) {
+  setReading(projectId, () => null);
+  return getReview(projectId);
+}
+
+/** Undo taking a new reading: the review it replaced comes back. */
+export function undoKeep(projectId) {
+  const before = getEntry(projectId)?.reviewBefore || null;
+  if (!before) return null;
+  setReview(projectId, () => before);
+  setReviewBefore(projectId, null);
   return getReview(projectId);
 }
 
 export function pauseReview(projectId) {
-  setReview(projectId, (r) => (r ? { ...r, status: 'paused' } : r));
+  // Whichever reading is running: the new one if one is being made, else his review.
+  const where = getReading(projectId)?.status === 'running' ? 'reading' : 'review';
+  write(projectId, (r) => (r ? { ...r, status: 'paused' } : r), where);
   wake(projectId);
 }
 
@@ -139,11 +207,11 @@ export function pauseReview(projectId) {
 export function tryNow(projectId) { wake(projectId); }
 
 /** Read one section again. */
-export function againUnit(projectId, key) {
+export function againUnit(projectId, key, where = 'review') {
   // A deliberate fresh reading is a new round with its own fingerprint; earlier rounds stay kept.
-  patchUnit(projectId, key, (u) => ({ state: 'waiting', rounds: 0, error: '', round: (u.round || 0) + 1 }));
-  setReview(projectId, (r) => ({ ...r, status: 'running' }));
-  run(projectId);
+  patchUnit(projectId, key, (u) => ({ state: 'waiting', rounds: 0, error: '', round: (u.round || 0) + 1 }), where);
+  write(projectId, (r) => ({ ...r, status: 'running' }), where);
+  run(projectId, where);
 }
 
 /** Change one suggestion: its status ('open', 'in', 'skipped', 'gone'), its edited words, where it went. */
@@ -154,17 +222,18 @@ export function markItem(projectId, key, itemId, change) {
 /** Carry on with every review that was running when the app closed. */
 export function resumeReviews() {
   for (const entry of getStore('manuscripts', []) || []) {
-    if (entry?.review?.status === 'running') run(entry.id);
+    if (entry?.review?.status === 'running') run(entry.id, 'review');
+    else if (entry?.reading?.status === 'running') run(entry.id, 'reading');
   }
 }
 
 // ---------- the work ----------
 
-async function readUnit(projectId, unit, { fresh = false } = {}) {
+async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {}) {
   const doc = getEntry(projectId)?.doc;
   if (!doc) return 'stop';
   const text = unitText(doc, unit, getStore(figuresKey(projectId), null));
-  if ((text.match(/\S+/g) || []).length < 25) { patchUnit(projectId, unit.key, { state: 'skipped', skip: 'short' }); return 'next'; }
+  if ((text.match(/\S+/g) || []).length < 25) { patchUnit(projectId, unit.key, { state: 'skipped', skip: 'short' }, where); return 'next'; }
   const tree = outline(doc);
   const inside = flatten(tree).filter((n) => n.key !== unit.top && unit.ids.includes(n.key)).map((n) => n.title);
   const path = inside.length && unit.parts > 1 ? [`covering ${inside[0]}${inside.length > 1 ? ` to ${inside[inside.length - 1]}` : ''}`] : [];
@@ -172,13 +241,17 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
   const project = (getStore('projects', []) || []).find((p) => p.id === projectId);
   const known = withDataFacts(paperFacts(docText(doc), facts), project);
   const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
-  patchUnit(projectId, unit.key, { state: 'working', error: '' });
+  patchUnit(projectId, unit.key, { state: 'working', error: '' }, where);
   const paper = fingerprint(text);
-  const plan = planOf(projectId);
+  const plan = planOf(projectId, where);
   const round = unit.round || 0;
   const key = readingKey(prompt, { version: REVIEW_VERSION, round, plan });
-  for (let n = 1; n <= TRIES; n += 1) {
-    if (getReview(projectId)?.status !== 'running') { patchUnit(projectId, unit.key, { state: 'waiting' }); return 'stop'; }
+  // Asking one refusing AI again and again spends his quota and ends on the same words
+  // (round 4, 1.0.145: five attempts at one model, then "The AI is busy"). With nowhere to
+  // hand over, it is asked twice and then the panel says which AI and what to switch on.
+  let cap = TRIES;
+  for (let n = 1; n <= cap; n += 1) {
+    if (read(projectId, where)?.status !== 'running') { patchUnit(projectId, unit.key, { state: 'waiting' }, where); return 'stop'; }
     setLive(projectId, { unit: unit.key, wait: null });
     try {
       // Same text, same review (steady.js): the reading kept for this exact question is shown
@@ -202,7 +275,7 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
           temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
           at: kept.at || null, paper, replay: true, from: kept.from || 'account', rotated: Boolean(kept.rotated),
         };
-        patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: kept.at || Date.now(), fresh: false, by: run.model || run.provider, run, reused: true });
+        patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: kept.at || Date.now(), fresh: false, by: run.model || run.provider, run, reused: true }, where);
         return 'next';
       }
       // One pinned model, asked once: a busy AI is an error to try again later, never a
@@ -213,7 +286,7 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
       // a part answered by a different model is not accepted, it waits and is asked again.
       // A review assembled from four models is not one review (tester, 18 Dec 2026: 80, 84
       // and 0 suggestions from the same text on the same build).
-      const pinned = getReview(projectId)?.readBy || null;
+      const pinned = read(projectId, where)?.readBy || null;
       if (!sameModelAsReview(pinned, answer)) {
         const busy = new Error(`The AI that read the rest of your paper (${pinned.model}) is not answering. This part waits for it, so the review stays one model's reading.`);
         busy.busy = true;
@@ -221,14 +294,14 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
       }
       out = checkReply(answer.text, text, unit.key, known);
       if (!out) throw new Error('The AI answer could not be read.');
-      if (!pinned) setReview(projectId, (r) => (r && !r.readBy ? { ...r, readBy: { provider: answer.provider, model: answer.model } } : r));
+      if (!pinned) write(projectId, (r) => (r && !r.readBy ? { ...r, readBy: { provider: answer.provider, model: answer.model } } : r), where);
       const run = {
         provider: answer.provider, model: answer.model, pinned: plan.provider, pinnedModel: plan.model,
         temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
         at: Date.now(), paper, replay: false, rotated: Boolean(answer.rotated),
       };
       keepAnswer(key, answer.text, { ...run, items: out.items.length, projectId });
-      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: run.at, fresh: true, by: run.model || run.provider, run, reused: false });
+      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: run.at, fresh: true, by: run.model || run.provider, run, reused: false }, where);
       return 'next';
     } catch (e) {
       const reason = e?.message || String(e);
@@ -240,14 +313,17 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
       if (refused) {
         const next = nextPlan(plan);
         if (next && next.provider !== plan.provider) {
-          setReview(projectId, (r) => (r ? { ...r, plan: next, repinned: { from: plan.provider, to: next.provider, at: Date.now() } } : r));
-          patchUnit(projectId, unit.key, { state: 'waiting', error: '' });
+          write(projectId, (r) => (r ? { ...r, plan: next, repinned: { from: plan.provider, to: next.provider, at: Date.now() } } : r), where);
+          patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
           return 'next';
         }
+        // Nowhere to hand over: this is the only AI switched on, so two tries and then the
+        // words that name it, instead of eight attempts against a limit that will not lift.
+        cap = Math.min(cap, 2);
       }
       if (!canRetry(e)) {
-        patchUnit(projectId, unit.key, { state: 'waiting', error: reason });
-        setReview(projectId, (r) => ({ ...r, status: 'needs-key', error: reason }));
+        patchUnit(projectId, unit.key, { state: 'waiting', error: reason }, where);
+        write(projectId, (r) => ({ ...r, status: 'needs-key', error: reason }), where);
         return 'stop';
       }
       // The server names the moment the app's own keys come back (ai.js busyError).
@@ -257,8 +333,8 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
       const retryAt = Number(e?.retryAt) || 0;
       const waitMs = retryAt ? Math.max(0, retryAt - Date.now()) : waitFor(n) * 1000;
       if (e?.code === 'no-keys' || e?.code === 'off' || (retryAt && waitMs > PATIENCE_MS)) {
-        patchUnit(projectId, unit.key, { state: 'waiting', error: reason });
-        setReview(projectId, (r) => ({ ...r, status: 'paused', error: reason }));
+        patchUnit(projectId, unit.key, { state: 'waiting', error: reason }, where);
+        write(projectId, (r) => ({ ...r, status: 'paused', error: reason }), where);
         return 'stop';
       }
       if (n === TRIES) break;
@@ -268,37 +344,44 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
     }
   }
   // Busy or out of quota: say so plainly. The next try asks the same pinned model again.
-  patchUnit(projectId, unit.key, (u) => ({ state: 'failed', error: BUSY_READING, rounds: (u.rounds || 0) + 1 }));
+  // What he can act on: which AI refused, and whether there is another one to switch on.
+  const name = AI_NAMES[plan.provider] || plan.provider;
+  const others = providerOrder().filter((p) => p !== plan.provider);
+  const words = others.length
+    ? `${name} is busy or out of quota, and the next AI in your order did not answer either. Try again later.`
+    : `${name} is busy or out of quota, and no other AI is switched on. Turn on the app's AI, or add another key in Settings, or try again later.`;
+  patchUnit(projectId, unit.key, (u) => ({ state: 'failed', error: words, rounds: (u.rounds || 0) + 1 }), where);
   return 'next';
 }
 
 const running = new Set();
 
-async function run(projectId) {
-  if (running.has(projectId)) return;
-  running.add(projectId);
+async function run(projectId, where = 'review') {
+  const lane = `${projectId}:${where}`;
+  if (running.has(lane)) return;
+  running.add(lane);
   try {
     for (;;) {
-      const review = getReview(projectId);
+      const review = read(projectId, where);
       if (!review || review.status !== 'running') break;
-      if (!hasKey()) { setReview(projectId, (r) => ({ ...r, status: 'needs-key' })); break; }
+      if (!hasKey()) { write(projectId, (r) => ({ ...r, status: 'needs-key' }), where); break; }
       let unit = review.units.find((u) => u.state === 'waiting' || u.state === 'working');
       if (!unit) {
         // Parts that failed while the AI stayed busy get another round after a pause.
         const again = review.units.filter((u) => u.state === 'failed' && (u.rounds || 0) < ROUNDS);
-        if (!again.length) { setReview(projectId, (r) => ({ ...r, status: 'done', doneAt: Date.now() })); break; }
+        if (!again.length) { write(projectId, (r) => ({ ...r, status: 'done', doneAt: Date.now() }), where); break; }
         setLive(projectId, { unit: again[0].key, wait: { until: Date.now() + 120000, reason: 'The AI was busy', attempt: 0 } });
         await sleep(projectId, 120000);
-        if (getReview(projectId)?.status !== 'running') break;
-        again.forEach((u) => patchUnit(projectId, u.key, { state: 'waiting' }));
-        unit = getReview(projectId).units.find((u) => u.key === again[0].key);
+        if (read(projectId, where)?.status !== 'running') break;
+        again.forEach((u) => patchUnit(projectId, u.key, { state: 'waiting' }, where));
+        unit = read(projectId, where).units.find((u) => u.key === again[0].key);
       }
-      const out = await readUnit(projectId, unit, { fresh: Boolean(review.fresh) });
+      const out = await readUnit(projectId, unit, { fresh: Boolean(review.fresh), where });
       if (out === 'stop') break;
       await sleep(projectId, GAP);
     }
   } finally {
-    running.delete(projectId);
+    running.delete(lane);
     setLive(projectId, null);
   }
 }

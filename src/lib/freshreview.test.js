@@ -24,7 +24,7 @@ test('the runner asks the reuse decision with the review\'s own fresh flag', () 
   const runner = source('reviewrunner.js');
   // The decision is made once, from the flag carried by the review, and it gates keptAnswer.
   assert.match(runner, /const kept = reuseKept\(fresh\) \? await keptAnswer\(/, 'readUnit must gate the kept reading on the flag');
-  assert.match(runner, /readUnit\(projectId, unit, \{ fresh: Boolean\(review\.fresh\) \}\)/, 'run() must hand the review\'s flag to each unit');
+  assert.match(runner, /readUnit\(projectId, unit, \{ fresh: Boolean\(review\.fresh\), where \}\)/, 'run() must hand the review\'s flag to each unit');
   assert.match(runner, /fresh: Boolean\(fresh\) \}/, 'the review must record that it is a fresh one');
 });
 
