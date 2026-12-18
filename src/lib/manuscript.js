@@ -158,21 +158,25 @@ async function unzipEntry(bytes, wanted) {
 
 const HEADINGS = [
   ['abstract', /^(structured\s+)?abstract$|^summary$/],
-  ['keywords', /^key\s*words?$/],
-  ['introduction', /^(introduction|background)$/],
-  ['problem', /^(problem statement|statement of the problem)$/],
+  ['keywords', /^key\s*words?$|^الكلمات المفتاحية$|^كلمات مفتاحية$|^الكلمات الدالة$/],
+  // A literature review is a chapter of its own in his field, and it was being
+  // counted as unnamed body text (owner, 18 Dec 2026). It is a section like any
+  // other, so it goes in the section model and not in the matcher.
+  ['literature', /^(literature review|review of literature|literature)$|^مراجعه الادبيات$|^الدراسات السابقة$/],
+  ['introduction', /^(introduction|background)$|^المقدمه$|^مقدمه$|^تمهيد$|^التمهيد$|^خلفيه$|^الخلفيه$/],
+  ['problem', /^(problem statement|statement of the problem)$|^مشكله البحث$|^المشكله$/],
   ['rationale', /^(rationale|justification)/],
-  ['objectives', /^(aims?|objectives?|research objectives|study objectives|aims and objectives)$/],
-  ['methods', /^(methods?|materials and methods|methodology|patients and methods|subjects and methods|study design)$/],
-  ['results', /^(results?|findings|results and analysis)$/],
-  ['discussion', /^discussion( and (recommendations?|conclusions?))?$/],
-  ['limitations', /^(limitations|strengths and limitations)/],
-  ['conclusion', /^(conclusions?|recommendations?|conclusion and recommendations?)$/],
+  ['objectives', /^(aims?|objectives?|research objectives|study objectives|aims and objectives)$|^الاهداف$|^اهداف الدراسه$|^اهداف البحث$/],
+  ['methods', /^(methods?|materials and methods|methodology|patients and methods|subjects and methods|study design)$|^المنهجيه$|^منهجيه البحث$|^منهج البحث$|^طرق البحث$|^المواد والطرق$|^المواد$|^المنهج$/],
+  ['results', /^(results?|findings|results and analysis)$|^النتائج$|^نتائج الدراسه$/],
+  ['discussion', /^discussion( and (recommendations?|conclusions?))?$|^المناقشه$/],
+  ['limitations', /^(limitations|strengths and limitations)$|^حدود الدراسه$|^المحددات$/],
+  ['conclusion', /^(conclusions?|recommendations?|conclusion and recommendations?)$|^الخلاصه$|^الخالصه$|^الاستنتاج$|^الاستنتاجات$|^التوصيات$|^الخلاصه والتوصيات$/],
   ['workplan', /^(work ?plan|time ?line|timetable|gantt chart)$/],
   ['budget', /^budget$/],
   ['ethics', /^(ethical considerations?|ethics( approval| statement)?)$/],
   ['acknowledgements', /^acknowledge?ments?$/],
-  ['references', /^(references?|bibliography|literature cited|works cited)$/],
+  ['references', /^(references?|bibliography|literature cited|works cited)$|^المراجع$|^المصادر$|^قائمه المراجع$|^المراجع والمصادر$/],
   // Arabic: the singular ملحق ("ملحق 1") is an appendix too, as is الملاحق (review 1.0.55).
   ['appendix', /^(appendix|appendices|annex(es)?|supplementary|questionnaire|data collection (sheet|form|tool)|(?:ال)?ملحق|(?:ال)?ملاحق|(?:ال)?استبيان|استمارة)/],
   // A thesis's contents pages and lists, and the Arabic abstract of an English
@@ -191,14 +195,30 @@ const HEADINGS = [
 // rule (tester, 18 Dec 2026, his own paper). A combined heading is matched on
 // its parts, and the part that names the section last is the section: the noun
 // at the end is what the chapter is.
+// Arabic headings arrive with and without the hamza, with س or ص, and with ة or
+// ه, and the same word is spelled both ways in one document (his own الخلاصة came
+// out of the PDF as الخالصة). The vocabulary is written in one form and the
+// heading is reduced to it before it is compared, so a variant is the same
+// section rather than a heading the app failed to place.
+const arabicNorm = (s) => String(s)
+  .replace(/[\u064B-\u0652\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا')
+  .replace(/ى/g, 'ي')
+  .replace(/ة/g, 'ه');
+
+// The same words in Arabic as in English, matched the same way: a combined
+// heading is matched on its parts, and the part that names the section last is
+// the section, so "الأهداف والمنهجية" is Methods for the same reason
+// "Objectives and Methodology" is.
 function matchHeading(head) {
-  const direct = HEADINGS.find(([, re]) => re.test(head));
+  const hit = (word) => HEADINGS.find(([, re]) => re.test(word) || re.test(arabicNorm(word)));
+  const direct = hit(head);
   if (direct) return direct;
   const parts = String(head).split(/\s*(?:,|&|\band\b|و)\s*/).filter(Boolean);
   if (parts.length < 2) return null;
   for (let i = parts.length - 1; i >= 0; i -= 1) {
-    const hit = HEADINGS.find(([, re]) => re.test(parts[i]));
-    if (hit) return hit;
+    const found = hit(parts[i]);
+    if (found) return found;
   }
   return null;
 }
