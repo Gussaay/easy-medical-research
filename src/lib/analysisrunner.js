@@ -11,6 +11,7 @@ import { hasKey } from './ai.js';
 import { getStore, onStoreChange, useStore } from './store.js';
 import { updateProject } from './projects.js';
 import { analysisCounts, checkedCount, checksFromJob } from './enhance.js';
+import { reviewCoverage } from './reviewcoverage.js';
 import { LimitError, spend } from './limits.js';
 import { checkOriginality, markOriginalityStopped, originalityKey, originalityRunning, savedOriginality, useOriginalityFailure, useOriginalityStep } from './originalityrunner.js';
 
@@ -90,8 +91,13 @@ export function useAnalysis(project) {
   const originality = savedOriginality(project) ? 'done' : origStep ? 'running' : origFailure ? 'stopped' : 'waiting';
   const units = entry?.review?.units || [];
   const counts = analysisCounts({ refsTotal, refsDone, units, hasKey: hasKey(), originality });
+  // What the card may claim: every part read and every reference checked, not merely a counter at 100%.
+  const coverage = reviewCoverage({ refsTotal, refsDone, units, hasKey: hasKey(), originality });
   return {
     ...counts,
+    coverage,
+    refsTotal,
+    refsDone,
     refsChecked: refsTotal === 0 || refsDone >= refsTotal,
     units,
     review: entry?.review || null,

@@ -4,9 +4,10 @@
 // stages is, and the reference checks kept with the paper so they travel
 // with the account. Pure functions, tested.
 import { STAGES } from './pathways.js';
+import { reviewableParts } from './reviewcoverage.js';
 
 /** Units of the full review that are read by the AI (not left out on purpose). */
-const readUnits = (units = []) => units.filter((u) => u.state !== 'skipped');
+const readUnits = (units = []) => reviewableParts(units);
 /** A unit counts as finished once read, or once the AI gave up on it for good. */
 const unitFinished = (u, rounds = 3) => u.state === 'done' || (u.state === 'failed' && (u.rounds || 0) >= rounds);
 
@@ -16,7 +17,11 @@ const unitFinished = (u, rounds = 3) => u.state === 'done' || (u.state === 'fail
  * { done, total, pct, finished, parts: [{ id, done, total }], needsKey }
  */
 export function analysisCounts({ refsTotal = 0, refsDone = 0, units = [], hasKey = true, originality = 'waiting' } = {}) {
-  const read = hasKey ? readUnits(units) : [];
+  // The denominator is the paper, never what the app can do right now: dropping the
+  // sections when no AI key is set made the remaining parts add up to 100% and the
+  // card say "analysed" with nothing read (tester, 18 Dec 2026). A part that cannot be
+  // read stays in the total as unread, and reviewCoverage() decides what may be claimed.
+  const read = readUnits(units);
   const parts = [
     { id: 'references', done: Math.min(refsDone, refsTotal), total: refsTotal },
     { id: 'sections', done: read.filter((u) => unitFinished(u)).length, total: read.length },

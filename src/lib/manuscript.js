@@ -8,6 +8,7 @@ import { claimsToCite, readinessScan } from './readiness.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
 import { makeRow } from './tables.js';
+import { docText, newDoc } from './tracked.js';
 import { methodChecks } from './methodcheck.js';
 
 
@@ -415,6 +416,20 @@ const MISSING = { abstract: 'There is no abstract.', registration: 'There is no 
  */
 export function paperWords(text) {
   return countWords(String(text || '').replace(/\r/g, '').split(/\n\s*(references?|bibliography)\s*\n/i)[0]);
+}
+
+/**
+ * The words of the paper as the app holds it, counted through the same paragraph
+ * rebuild the editable copy uses. Two profiles showing the same uploaded text then
+ * show the same number, whether or not their editable copy has been made yet
+ * (tester, 18 Dec 2026: 9,206 and 9,214 for the same text key). It differs from
+ * the raw upload's own count only where a PDF's hyphenated line breaks became one
+ * word, which is how the editor reads them.
+ */
+export function textWords(text, name = '') {
+  const t = String(text || '');
+  if (!t.trim()) return 0;
+  return paperWords(docText(newDoc(t, { lines: /\.docx$/i.test(name) || /\.txt$|\.md$/i.test(name) })));
 }
 
 /** Everything the app can tell from the text alone. */

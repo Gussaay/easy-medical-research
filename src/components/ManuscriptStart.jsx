@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Panel, { PanelPart, PanelTools } from './Panel.jsx';
 import GapFix, { fixKind } from './GapFix.jsx';
@@ -22,7 +22,7 @@ import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/t
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { citeMarker, citeStyle, nextRefNumber, refEntry, withCitation } from '../lib/cite.js';
 import { captureReferences, PAPER_TAG, refDetails, refSuggestion, verifiedNote } from '../lib/refs.js';
-import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, paperWords, readManuscript, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart } from '../lib/manuscript.js';
+import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, paperWords, readManuscript, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart, textWords } from '../lib/manuscript.js';
 import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -160,10 +160,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   // The analysis card counts down an AI wait second by second, so it never looks frozen.
   const [, tickNow] = useState(0);
   useEffect(() => {
-    if (an.finished) return undefined;
+    if (an.coverage?.complete) return undefined;
     const t = setInterval(() => tickNow((x) => x + 1), 1000);
     return () => clearInterval(t);
-  }, [an.finished]);
+  }, [an.coverage?.complete]);
   // Links made for the older panels (from the welcome screen or the assistant) open the matching chapter.
   usePanelOpen('references', () => openPanel('chapter-references'));
   usePanelOpen('results', () => openPanel('chapter-results'));
@@ -187,14 +187,16 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const [refFilter, setRefFilter] = useState('');
   const [batchMsg, setBatchMsg] = useState('');
   const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmFresh, setConfirmFresh] = useState(false);
   const [showFacts, setShowFacts] = useState(false);
   const doc = useDoc(project.id);
   // The editable copy is saved from the start, so every step can be undone.
   useEffect(() => { ensureDoc(project.id, ms.name || ''); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const edits = changeCount(doc);
   const currentText = doc ? docText(doc) : getManuscriptText(project.id);
-  // The same word count as the editor: the text as it reads now, without the reference list.
-  const nowWords = currentText ? paperWords(currentText) : (ms?.analysis?.words || 0);
+  // The same word count as the editor, from the same paragraph rebuild whether or not the
+  // editable copy exists yet, so the same uploaded text counts the same in every profile.
+  const nowWords = doc ? paperWords(docText(doc)) : (currentText ? textWords(currentText, ms?.name) : (ms?.analysis?.words || 0));
   const save = (change) => updateProject(project.id, { manuscript: { ...ms, ...change } });
   // A review made by an older version is read again with the current one, from the saved text.
   useEffect(() => {
@@ -574,7 +576,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
 
   const reviewEntry = useEntry(project.id);
   const reviewUnits = (reviewEntry?.review?.units || []).filter((u) => u.state !== 'skipped');
-  const reviewWaiting = reviewUnits.flatMap((u) => u.items || []).filter((i) => !i.status || i.status === 'open').length;
+  // One count for the sentence above the chapters and for the chapters themselves (reviewcoverage.js).
+  const cover = an.coverage;
+  const reviewWaiting = cover.waiting;
   const reviewRead = reviewUnits.filter((u) => u.state === 'done').length;
   // Parts the review leaves as they are, named so a different count after a new upload is explained.
   const LEFT = { cover: ['the cover page', 'صفحة الغلاف'], contents: ['contents and lists', 'الفهارس والقوائم'], front: ['acknowledgements and declarations', 'الشكر والإقرارات'],
@@ -787,13 +791,77 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       {!an.originalityFailure.limit && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => retryOriginality(project.id)}>{L('Try again', 'حاول مجددًا')}</button>}
     </div>
   ) : null;
-  const analysisCard = an.finished ? (
+  // "Analysed" is every part read and every reference checked (reviewcoverage.js), never a
+  // counter that reached its total because the unread parts were dropped from it.
+  const refLine = an.refsTotal ? L(`${an.refsDone} of ${an.refsTotal} references checked`, `${an.refsDone} من ${an.refsTotal} مرجعًا مفحوصة`) : '';
+  const notReadLine = cover.unreadTitles.length
+    ? L(`Not read yet: ${cover.unreadTitles.join(', ')}.`, `لم يُقرأ بعد: ${cover.unreadTitles.join('، ')}.`)
+    : '';
+  const whyPartial = !cover.parts
+    ? L('The review of your paper has not started, so nothing in it has been read.', 'لم تبدأ مراجعة بحثك، فلم يُقرأ منه شيء.')
+    : an.needsKey
+    ? L('The language and content review needs an AI key. Add it in Settings, then read the rest.', 'مراجعة اللغة والمحتوى تحتاج مفتاح ذكاء اصطناعي. أضفه في الإعدادات ثم اقرأ الباقي.')
+    : an.review?.status === 'needs-key'
+      ? L(`The review stopped: ${an.review.error || 'the AI key was refused'}. Read the rest when it is fixed.`, `توقفت المراجعة: ${an.review.error || 'رُفض مفتاح الذكاء الاصطناعي'}. اقرأ الباقي بعد إصلاحه.`)
+      : an.review?.status === 'paused'
+        ? L(`The review paused after ${cover.read} of ${cover.parts} parts. Read the rest to finish it.`, `توقفت المراجعة بعد ${cover.read} من ${cover.parts} أجزاء. اقرأ الباقي لتكتمل.`)
+        : cover.failed
+          ? L(`${cover.failed === 1 ? 'One part was' : `${cover.failed} parts were`} not read because the AI did not answer.`, `لم يُقرأ ${cover.failed === 1 ? 'جزء واحد' : `${cover.failed} أجزاء`} لأن الذكاء الاصطناعي لم يُجب.`)
+          : L('The rest has not been read yet.', 'لم يُقرأ الباقي بعد.');
+  // A partial reading says so, with what was read, what was not, and the action that finishes it.
+  const partialCard = (
+    <section data-testid="analysis-partial" className="rounded-[20px] border border-amber-300 bg-amber-50 p-4 shadow-card" role="status">
+      <p className="flex items-start gap-2 text-[15px] font-bold leading-6 text-amber-900">
+        <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+        <span>{L('Not analysed yet: only part of your paper has been read.', 'لم يُحلَّل بعد: قُرئ جزء من بحثك فقط.')}</span>
+      </p>
+      <p className="mt-1 text-[13px] leading-5 text-amber-900" data-testid="analysis-partial-read">
+        {cover.parts === 0
+          ? L(`No part of your paper has been read yet${refLine ? `, and ${refLine}` : ''}.`, `لم يُقرأ أي جزء من بحثك بعد${refLine ? `، و${refLine}` : ''}.`)
+          : L(`Read so far: ${cover.read} of ${cover.parts} ${cover.parts === 1 ? 'part' : 'parts'}${refLine ? `, and ${refLine}` : ''}.`,
+            `قُرئ حتى الآن: ${cover.read} من ${cover.parts} أجزاء${refLine ? `، و${refLine}` : ''}.`)}
+      </p>
+      {notReadLine && <p className="mt-1 text-[13px] leading-5 text-amber-900" data-testid="analysis-partial-unread">{notReadLine}</p>}
+      <p className="mt-1 text-[13px] leading-5 text-amber-900">{whyPartial}</p>
+      <p className="muted mt-1 text-[12px] leading-5">
+        {L('The chapters below fill in as each part is read, so no suggestion count is given for a paper that has not been read whole.', 'تمتلئ الفصول أدناه مع قراءة كل جزء، فلا يُذكر عدد اقتراحات لبحث لم يُقرأ كاملًا.')}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {an.needsKey ? (
+          <button type="button" onClick={() => onOpen('/settings')} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
+            {L('Add an AI key in Settings', 'أضف مفتاح ذكاء اصطناعي في الإعدادات')}
+          </button>
+        ) : (
+          <button type="button" onClick={() => startReview(project.id, { name: ms?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
+            <Sparkles size={16} aria-hidden="true" /> {L('Read the rest', 'اقرأ الباقي')}
+          </button>
+        )}
+        {hasKey() && (confirmFresh ? (
+          <span className="flex flex-wrap items-center gap-2 text-[13px] text-amber-900">
+            {L('Read the whole document again? What is already in your document stays.', 'أقرأ المستند كله مجددًا؟ ما أُضيف إلى مستندك يبقى.')}
+            <button type="button" onClick={() => { setConfirmFresh(false); startReview(project.id, { fresh: true, name: ms?.name || '' }); }} className="btn-soft min-h-[38px] px-3 text-[13px]">{L('Yes, again', 'نعم، مجددًا')}</button>
+            <button type="button" onClick={() => setConfirmFresh(false)} className="btn-ghost min-h-[38px] px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setConfirmFresh(true)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]">
+            <RefreshCw size={16} aria-hidden="true" /> {L('Read the whole document again', 'اقرأ المستند كله مجددًا')}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+  const analysisCard = cover.complete ? (
     <div className="space-y-2">
       <p className="flex items-center gap-2 px-1 text-[13px] font-semibold text-emerald-700">
         <CheckCircle2 size={16} className="shrink-0" aria-hidden="true" />
         {origThin
           ? L(`Your sections are read. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `قُرئت أقسام بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)
-          : L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)}
+          : reviewWaiting > 0
+            ? L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)
+            // Zero because nothing was found is a different fact from zero because nothing was read.
+            : cover.inDocument > 0
+              ? L(`Your research is analysed. All ${cover.inDocument} ${cover.inDocument === 1 ? 'suggestion is' : 'suggestions are'} in your document.`, `حُلّل بحثك. كل الاقتراحات (${cover.inDocument}) في مستندك.`)
+              : L(`Your research is analysed. Nothing needed changing: the review of all ${cover.parts} ${cover.parts === 1 ? 'part' : 'parts'} found no suggestion.`, `حُلّل بحثك. لم يحتج شيء إلى تغيير: مراجعة الأجزاء الـ${cover.parts} كلها لم تجد اقتراحًا.`)}
       </p>
       {leftOut.length > 0 && (
         <p className="muted px-1 text-[12px] leading-5" data-testid="left-out">
@@ -816,7 +884,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       )}
       {originalityStopped}
     </div>
-  ) : (
+  ) : an.review?.status === 'running' ? (
     <section className="rounded-[20px] border border-line bg-card p-4 shadow-card" aria-live="polite">
       <div className="flex items-baseline justify-between gap-3">
         <p className="flex items-center gap-2 text-[16px] font-bold">
@@ -885,7 +953,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         <p className="mt-2 text-[13px] leading-5 text-amber-700">{L(`The review stopped: ${an.review.error || 'the AI key was refused'}. Try again, or check the AI in Settings.`, `توقفت المراجعة: ${an.review.error || 'رُفض مفتاح الذكاء الاصطناعي'}. حاول مجددًا، أو راجع الذكاء الاصطناعي في الإعدادات.`)}</p>
       )}
     </section>
-  );
+  ) : partialCard;
 
   const finishButton = (
     <button type="button" onClick={() => onPage('finish')} className="flex min-h-[64px] w-full items-center gap-3 rounded-[18px] border border-line bg-card px-4 py-3 text-start shadow-card">
