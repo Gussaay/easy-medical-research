@@ -4,7 +4,7 @@
 //   { id, name, pathway, createdAt, updated, guide: { start, index, log, help } }
 import { clearStore, getStore, setStore, uid } from './store.js';
 import { pathwayById } from './pathways.js';
-import { libraryAfterDelete } from './projectdelete.js';
+import { storesAfterDelete } from './projectdelete.js';
 import { READING_PREFIX } from './shared.js';
 
 export const EMPTY_GUIDE = { start: null, index: 0, log: [], help: [] };
@@ -21,27 +21,76 @@ export function updateProject(id, change) {
   setStore('projects', getStore('projects', []).map((p) => (p.id === id ? { ...p, ...change, updated: Date.now() } : p)));
 }
 
-export function deleteProject(id, { withPapers = false } = {}) {
-  const project = (getStore('projects', []) || []).find((p) => p.id === id);
+/** The stores a project's deletion has to look through, read once. */
+function projectStores() {
+  const projects = getStore('projects', []) || [];
+  return {
+    projects,
+    library: getStore('library', []) || [],
+    manuscripts: getStore('manuscripts', []) || [],
+    datasets: getStore('datasets', []) || [],
+    toolWork: getStore('toolWork', []) || [],
+    submissionCopies: getStore('submissionCopies', []) || [],
+    proposals: getStore('proposals', []) || [],
+    pipelines: getStore('pipelines', []) || [],
+    reading: getStore('reading', []) || [],
+  };
+}
+
+/** The stores as they stand, for the confirmation that names what will go. */
+export function projectStoresFor(project) {
+  return { ...projectStores(), project: project || null };
+}
+
+/**
+ * Delete a project and everything kept for it: the project, its paper with every
+ * change made to it, its data file, its saved tool results, its submission copies,
+ * its readings and its reference verdicts, its figures and drafts, and its place on
+ * the pathway — here and, through cloud.js, in the account. No other project loses
+ * anything (owner, 18 Dec 2026). Returns the project's name, or null when there is
+ * no such project.
+ */
+export function deleteProject(id, { withPapers = false, silent = false } = {}) {
+  const stores = projectStores();
+  const project = (stores.projects || []).find((p) => p && p.id === id);
+  if (!project) return null;
   // The reference verdicts checked for this project's list go with it, unless another
   // project still lists the same reference (that verdict is still in use there).
   const refs = (project?.manuscript?.analysis?.references || []).map((r) => r?.raw || '').filter(Boolean);
-  const liveRefs = (getStore('projects', []) || [])
+  const liveRefs = (stores.projects || [])
     .filter((p) => p && p.id !== id)
     .flatMap((p) => (p.manuscript?.analysis?.references || []).map((r) => r?.raw || ''))
     .filter(Boolean);
-  setStore('projects', getStore('projects', []).filter((p) => p.id !== id));
-  // With withPapers its papers go too; otherwise they stay in the Library, unfiled.
-  setStore('library', libraryAfterDelete(getStore('library', []), id, withPapers));
+  const next = storesAfterDelete({ ...stores, project }, id, { withPapers });
+  for (const [key, value] of Object.entries(next)) setStore(key, value);
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
-  // The project's paper goes with it: its editable copy, history and review ('manuscripts'),
-  // the paper's text and inserted-text list kept for this project, and the readings kept
-  // for its paper — here and, through cloud.js, in the account. A paper uploaded again is
-  // read fresh, not answered from the deleted project's reading (developer review, 17 Dec 2026).
-  setStore('manuscripts', (getStore('manuscripts', []) || []).filter((m) => !m || m.id !== id));
-  for (const prefix of ['manuscriptText:', 'inserted:', READING_PREFIX]) { try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ } }
+  // A value kept per project (<prefix><id>): the paper's text, the text inserted into it,
+  // its readings, its figures and charts, its saved drafts and its originality report.
+  // A paper uploaded again is read fresh, not answered from the deleted project's reading
+  // (developer review, 17 Dec 2026).
+  for (const prefix of ['manuscriptText:', 'inserted:', READING_PREFIX, 'figures:', 'drafts:', 'originality:']) {
+    try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ }
+  }
+  // Where the project stood: its progress number, when its step was last seen, a snoozed nudge.
+  for (const key of ['projectProgress', 'stepSeen', 'stallSnooze']) {
+    const all = { ...(getStore(key, {}) || {}) };
+    if (id in all) { delete all[id]; setStore(key, all); }
+  }
+  // The reference check that ran for this project, and the texts it fetched for its references.
+  const jobs = { ...(getStore('verifyJobs', {}) || {}) };
+  if (jobs[`project:${id}`]) { delete jobs[`project:${id}`]; setStore('verifyJobs', jobs); }
+  const texts = { ...(getStore('readingText', {}) || {}) };
+  let textsChanged = false;
+  for (const key of Object.keys(texts)) if (key.startsWith(`ref:${id}:`)) { delete texts[key]; textsChanged = true; }
+  if (textsChanged) setStore('readingText', texts);
+  // The readings kept on this device for the paper, and the account's copy of them.
+  import('./steady.js').then((s) => s.forgetReadings(id)).catch(() => {});
   import('./cloud.js').then((c) => c.forgetProjectData(id)).catch(() => {});
   import('./verifyrunner.js').then((v) => v.forgetProjectVerdicts(refs, liveRefs)).catch(() => {});
+  // The projects page says it is gone, so nobody is left wondering where it went
+  // (silent for a project cleared up in the background, not deleted by the person).
+  if (!silent) setStore('projectGone', { id, name: project.name || '', at: Date.now() });
+  return { name: project.name || '' };
 }
 
 export function setActiveProject(id) {
