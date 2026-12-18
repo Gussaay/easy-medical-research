@@ -104,6 +104,13 @@ for (let i = ids.length; i < rows.length; ) {
         console.log(`the key's quota is smaller than the batch: ${before} -> ${batchSize} passages a request`);
         continue;
       }
+      // A per-day quota does not come back inside this job: stop, checkpoint, and
+      // let the next job (or the next run) carry on after the reset. Waiting would
+      // spend the whole deadline doing nothing.
+      if (r.status === 429 && /per\s*day|PerDay|daily/i.test(full)) {
+        stopReason = 'daily quota exhausted; the next job carries on after the reset';
+        break;
+      }
       console.log(`wait (${r.status})`);
       await sleep(Math.min(15000 * 2 ** Math.min(t, 6), 15 * 60000, Math.max(0, DEADLINE - Date.now())));
       t += 1;
@@ -111,7 +118,7 @@ for (let i = ids.length; i < rows.length; ) {
     }
     throw new Error(`Embedding failed: ${r.status} ${msg}`);
   }
-  if (!res) { stopReason = 'job time is up'; break; } // keep what we have; the next job carries on
+  if (!res) { stopReason = stopReason || 'job time is up'; break; } // keep what we have; the next job carries on
   if (!Array.isArray(res.embeddings) || res.embeddings.length !== batch.length) {
     throw new Error(`the key returned ${res.embeddings?.length ?? 0} vectors for ${batch.length} passages`);
   }
@@ -145,5 +152,9 @@ recordBatch({
   inputTokens: 0, costUsd: 0, cap: Number(BUDGET.maxPassages), capUnit: 'passages',
   stopReason: stopReason || (complete ? 'complete' : 'paused'), library: LIBRARY,
 });
+writeFileSync(`${OUT}/progress.json`, JSON.stringify({
+  library: LIBRARY, embedded: ids.length, of: rows.length, complete: ids.length >= rows.length,
+  batch: batchSize, stopReason: stopReason || (complete ? 'complete' : 'paused'), at: new Date().toISOString(),
+}, null, 1));
 console.log(JSON.stringify({ embedded: ids.length, of: rows.length, tokensThisRun: tokens, measuredTokens, estimatedTokens, words: rows.slice(0, ids.length).reduce((n, r) => n + (Number(r.words) || 0), 0), approxTokensThisRun: tokens, approxSpendUsd: Math.round(spend * 1e6) / 1e6, model: MODEL, dims: DIMS, batch: batchSize, minutes, passagesPerMinute: minutes > 0 ? Math.round(((ids.length - startedWith) / minutes) * 10) / 10 : null, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);
