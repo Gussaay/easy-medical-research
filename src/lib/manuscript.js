@@ -248,6 +248,9 @@ export function unmatchedHeadings(text) {
     // A parenthesised line is a subtitle or a note, not a heading.
     if (/^\(.*\)$/.test(line)) continue;
     if (line.split(/\s+/).length > 6) continue;
+    // "Keywords: a; b" is a keywords line with its list on the same line, not
+    // a heading the app failed to place.
+    if (/^key\s*words?\s*:/i.test(line) || /^الكلمات المفتاحية\s*:/i.test(line)) continue;
     const head = cleanHeading(line);
     if (!head || matchHeading(head)) continue;
     // A bare "Chapter (3)" label is not a heading the app failed on, and the
