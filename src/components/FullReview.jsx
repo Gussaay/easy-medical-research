@@ -22,7 +22,7 @@ const needsCheck = (item) => item?.flag === 'numbers' || item?.flag === 'name'
   || (item?.kind === 'replace' && (changesName(item.find, item.replace) || needsOwnCheck(item.find, item.replace)))
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 import { withDataFacts } from '../lib/projectdata.js';
-import { REVIEW_VERSION, againUnit, discardReading, factsOf, keepReading, markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
+import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, pauseReview, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -56,6 +56,26 @@ function undoAndReopen(projectId, top = '') {
     for (const it of u.items || []) if (it.step === step.id) markItem(projectId, u.key, it.id, { status: 'open', paraId: '', step: '' });
   }
   return step;
+}
+
+/**
+ * The review a taken reading replaced. It is kept with the project, on this device and in
+ * his account, and it does not expire: he can go back to it days later (owner, 18 Dec 2026).
+ */
+function EarlierReview({ project, before, review, L }) {
+  if (!before || !review?.adoptedAt) return null;
+  const n = itemsIn(before);
+  return (
+    <section className="rounded-[16px] border border-slate-200 bg-surface-wash p-3" data-testid="earlier-review">
+      <p className="text-[13px] leading-5">
+        {L(`You took a new reading on ${dayLabel(review.adoptedAt)}. The review it replaced is kept, with its ${n} suggestions, and you can go back to it.`,
+          `أخذت قراءة جديدة في ${dayLabel(review.adoptedAt)}. المراجعة التي استبدلتها محفوظة، ومعها ${n} اقتراحًا، ويمكنك الرجوع إليها.`)}
+      </p>
+      <button type="button" onClick={() => undoKeep(project.id)} className="btn-soft mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[14px]" data-testid="back-to-earlier">
+        {L('Go back to my earlier review', 'ارجع إلى مراجعتي السابقة')}
+      </button>
+    </section>
+  );
 }
 
 /**
@@ -300,6 +320,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         {/* The count and the chapters it counts are rendered here, in one pass, so the number
             above the chapters is the sum of the badges below them (18 Dec 2026). */}
         <ReadingBeside project={project} reading={reading} L={L} />
+        <EarlierReview project={project} before={entry?.reviewBefore || null} review={review} L={L} />
         <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
           {tally.total === 0
             ? L('No suggestion is waiting below.', 'لا اقتراح ينتظر في الأسفل.')
