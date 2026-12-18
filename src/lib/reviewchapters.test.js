@@ -49,6 +49,20 @@ test('the badges add up to the sentence above them', () => {
   assert.equal(byChapter.get(chapter('Discussion').key), 0);
 });
 
+test('a suggestion claimed by two chapters is counted once', () => {
+  // The live case: a row keyed to a section that sits inside a chapter, and the same
+  // row reachable from the chapter card too. It must appear once in the sentence.
+  const units = [unitFor('Conclusion and Recommendations', [item('a'), item('b'), item('c')])];
+  const placed = placeReview(doc, units, tree);
+  const node = chapter('Conclusion and Recommendations');
+  const doubled = new Map(placed);
+  // A stale key pointing at a subsection of the same chapter, holding the same rows.
+  doubled.set('stale-subsection', placed.get(node.key));
+  const { total, byChapter } = chapterTally(doubled, tree);
+  assert.equal(total, [...byChapter.values()].reduce((a, b) => a + b, 0));
+  assert.equal(total, 3);
+});
+
 test('a suggestion is counted once, even when it sits in a subsection', () => {
   const units = [unitFor('Introduction', [item('a'), item('b')])];
   const placed = placeReview(doc, units, tree);
