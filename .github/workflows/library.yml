@@ -24,12 +24,9 @@ on:
 # One library run at a time. Two runs of this file racing the same collection
 # made a 14-minute measurement take the better part of an hour, and nothing here
 # needs two: a second run waits for the first to finish.
-# Off for the probe run only (main's standing decision for read-only probes,
-# 18 Dec 2026): three stalled floor runs hold the group and are doing nothing.
-# Restored in the commit right after the probe starts.
-# concurrency:
-#   group: library-v2
-#   cancel-in-progress: false
+concurrency:
+  group: library-v2
+  cancel-in-progress: false
 
 permissions:
   contents: write
