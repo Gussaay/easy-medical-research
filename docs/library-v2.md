@@ -144,3 +144,51 @@ rests on a guideline, and the MCP paper result carries all three.
 - No change to `main`, to `research-agent`, or to repository settings.
 - The guideline register and the pass marks are unchanged from the approved
   build skill.
+
+## Retrieval cost as shipped, and the prefilter: unproven
+
+**The number to quote is the unfiltered floor, measured in run 44 on all 368
+questions with no failures:** 806.07 billed reads per search (789 index reads
++ 17.07 document reads), 7.63 passages returned, 1.29 shown at floor 0.74, worst
+case 879. Free key, $0.
+
+The **metadata prefilter is not in the proven query path.** A filtered vector
+search on `passages` is refused by Firestore, and the refusal names the index it
+wants:
+
+```
+Missing vector index configuration. Please create the required index with the
+following gcloud command: gcloud firestore indexes composite create
+  --project=easy-medical-research --collection-group=passages --query-scope=COLLECTION
+  --field-config=order=ASCENDING,field-path=servable
+  --field-config=order=ASCENDING,field-path=topic
+  --field-config=vector-config='{"dimension":"768","flat": {}}',field-path=embedding
+```
+
+The order matters: `servable` first, then `topic`, then the vector. Creating it
+was attempted in runs 53 and 56 and did **not** take: the collection's index list
+still shows only `topic+__name__+embedding` and `__name__+embedding` (probe, run
+57, 09:51Z), and the filtered query still returns 400. The cause of the failed
+creation is not established.
+
+What that means for the app today: `agent-functions/index.js` `vectorSearch()`
+catches a refused prefiltered search, logs "prefiltered vector search refused,
+searching every passage", and runs the unfiltered search, applying `servable`
+after the read. **The app therefore works, at the measured unfiltered cost.** No
+user-visible behaviour depends on the prefilter.
+
+To finish it later: create the index above (or fix `scripts/library/index.mjs`'s
+creation request), confirm it appears READY in the collection's index list — not
+merely that the step said ready — then re-run the floor with `PREFILTER=1` and
+quote the number only when all 368 questions measure.
+
+### The lesson, so it is not repeated
+
+For two runs we reasoned from a status code: a filtered query returned HTTP 400
+with an empty message, and the retry loop turned it into what looked like a
+three-hour hang. Firestore's rejection **body** carried the answer the whole
+time. Read the provider's own words first: `scripts/library/probe-floor.mjs`
+prints the index list with states and the response body, and every phase should
+log the body of a refusal rather than its status. A swallowed error is worse than
+a failure: run 51 averaged 197 of 368 questions and printed a clean number, which
+is the exact kind of plausible-but-wrong output this pipeline exists to avoid.
