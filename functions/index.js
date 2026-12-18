@@ -562,11 +562,24 @@ async function listPool() {
     day: days[0],
     // Which key answered most recently: the thing he opens the page to find out.
     servingNow: serving ? { id: serving.id, label: serving.label, at: serving.lastOkAt, model: serving.lastModel } : null,
-    keys: live.map((r) => ({ ...r, topUser: r.topUser ? { uid: r.topUser, ...people[r.topUser] } : null })),
+    keys: live.map((r) => ({
+      ...r,
+      // Where the free/paid answer came from: the owner's own choice, what the
+      // provider's behaviour suggests, or nothing at all yet.
+      planSource: r.plan ? 'owner' : (r.tier?.verdict ? 'inferred' : 'unknown'),
+      topUser: r.topUser ? { uid: r.topUser, ...people[r.topUser] } : null,
+    })),
     removedKeys: removed.map((r) => ({ ...r, topUser: null })),
     // One row per provider project: how many keys share it and what it has left,
     // because Google's limits are per project, not per key (18 Dec 2026).
-    projects: groups.list.map((g) => ({ project: g.project, provider: g.provider, label: g.label, ids: g.ids, used: g.used, cap: g.cap, exhaustedUntil: g.exhaustedUntil, shared: g.shared })),
+    projects: groups.list.map((g) => {
+      // A project whose keys are all paid has no free project allowance to count
+      // down, so the dashboard must not draw one (18 Dec 2026).
+      const planOf = {};
+      rows.forEach((r) => { planOf[r.id] = r.plan; });
+      const paid = g.ids.length > 0 && g.ids.every((id) => planOf[id] === 'paid');
+      return { project: g.project, provider: g.provider, label: g.label, ids: g.ids, used: g.used, cap: g.cap, paid, exhaustedUntil: g.exhaustedUntil, shared: g.shared };
+    }),
     summary,
     top: { today: groupTopUsers(ledger.today, people), week: groupTopUsers(ledger.week, people) },
     typical: FREE_DAILY_REQUESTS,
@@ -658,6 +671,7 @@ export const aiKeysAdmin = onCall(
       if ('label' in (request.data || {}) && !isBuiltin(id)) patch.label = cleanEntry({ label: request.data.label }).label;
       if ('project' in (request.data || {}) && !isBuiltin(id)) patch.project = cleanEntry({ project: request.data.project }).project;
       if ('dailyLimit' in (request.data || {})) patch.dailyLimit = cleanEntry({ dailyLimit: request.data.dailyLimit }).dailyLimit;
+      if ('plan' in (request.data || {})) { patch.plan = cleanEntry({ plan: request.data.plan }).plan; patch.planSetAt = Date.now(); }
       if (request.data?.on === true) { patch.rejected = false; patch.rejectedUntil = 0; patch.restUntil = 0; patch.exhaustedUntil = 0; patch.fails = 0; patch.rests = 0; }
       await ref.set(patch, { merge: true });
       poolCache.at = 0;

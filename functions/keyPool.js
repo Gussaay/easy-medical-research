@@ -88,6 +88,11 @@ export function cleanEntry(raw = {}) {
     // one quota, and a second key there adds no capacity (Google's rate-limit
     // documentation, checked 18 Dec 2026).
     project: String(raw.project || '').trim().slice(0, 60),
+    // Free or paid, as the owner says it is. Empty means he has not said, and
+    // the dashboard shows what the provider's behaviour suggests instead,
+    // marked as inferred (18 Dec 2026).
+    plan: ['free', 'paid'].includes(raw.plan) ? raw.plan : '',
+    planSetAt: Number(raw.planSetAt) || 0,
     on: raw.on !== false,
     dailyLimit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : null,
     restUntil: Number(raw.restUntil) || 0,
@@ -125,6 +130,9 @@ export function dailyLimitOf(entry, usage = {}) {
  */
 export function remainingToday(entry, usage = {}) {
   const used = Number(usage.requests) || 0;
+  // A paid key is not on the free allowance, so there is no cap to show and
+  // nothing to run out of: only the provider's own limit applies.
+  if (entry?.plan === 'paid') return { used, limit: null, left: null, paid: true, estimated: false, source: 'paid' };
   const { limit, source } = dailyLimitOf(entry, usage);
   if (entry?.provider === 'groq' && Number.isFinite(Number(usage.providerLeft)) && usage.providerLeft !== null && usage.providerLeft !== undefined && !entry?.dailyLimit) {
     const left = Math.max(0, Number(usage.providerLeft));
@@ -152,7 +160,7 @@ export function keyState(entry, now = Date.now()) {
 }
 
 /** Has the owner's own daily limit been reached on this key? The one count that stops a key. */
-export const capped = (entry, usage = {}) => Boolean(entry?.dailyLimit) && (Number(usage.requests) || 0) >= entry.dailyLimit;
+export const capped = (entry, usage = {}) => Boolean(entry?.dailyLimit) && entry?.plan !== 'paid' && (Number(usage.requests) || 0) >= entry.dailyLimit;
 
 /**
  * The health of one key, as the dashboard shows it, with the evidence behind it:
@@ -212,12 +220,18 @@ export function skipReason(entry, usage = {}, now = Date.now()) {
  */
 export function keyOrder(provider, keys = [], usage = {}, now = Date.now(), builtin = { on: true, has: true }) {
   const rank = (k) => (Number(k.lastOkAt) ? 0 : (!k.lastUsedAt && !k.lastErrorAt ? 1 : 2));
+  // Free before unset before paid: a proven paid key is not spent while a free
+  // one that is proven too can answer. Proven-before-untested still comes first,
+  // so marking a key paid never sends a request to an untried key (18 Dec 2026).
+  const planRank = (k) => (k.plan === 'free' ? 0 : k.plan === 'paid' ? 2 : 1);
+  const room = (r) => (r?.limit ? r.left / r.limit : 0);
   const ready = keys
     .filter((k) => k.provider === provider && !isBuiltin(k.id) && !k.deleted && keyState(k, now) === 'ready' && !capped(k, usage[k.id]))
     .map((k) => ({ k, r: remainingToday(k, usage[k.id]) }))
     .sort((a, b) => rank(a.k) - rank(b.k)
+      || planRank(a.k) - planRank(b.k)
       || (Number(a.k.lastUsedAt) || 0) - (Number(b.k.lastUsedAt) || 0)
-      || (b.r.left / (b.r.limit || 1)) - (a.r.left / (a.r.limit || 1))
+      || room(b.r) - room(a.r)
       || String(a.k.id).localeCompare(String(b.k.id)))
     .map(({ k }) => k.id);
   if (builtin?.on !== false && builtin?.has) ready.push(BUILTIN_ID[provider]);

@@ -44,6 +44,18 @@ function tierChip(k, L) {
   return <span className="rounded-full border border-line px-2 py-0.5 text-[12px] font-semibold text-ink-soft" title={L('Nothing yet shows whether this key is paid or free.', 'لا شيء يوضّح بعد إن كان المفتاح مدفوعًا أم مجانيًا.')}>{L('Not known yet', 'غير معروف بعد')}</span>;
 }
 
+function Section({ title, hint, children }) {
+  return (
+    <section className="space-y-2">
+      <div>
+        <h2 className="text-[13px] font-bold uppercase tracking-wide text-brand-900">{title}</h2>
+        {hint && <p className="muted text-[12px] leading-5">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function LeftBar({ r }) {
   const pct = r.limit ? Math.min(100, Math.round((r.used / r.limit) * 100)) : 0;
   const tone = pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-brand-600';
@@ -78,8 +90,19 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
         <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[12px] font-bold text-brand-800">{PROVIDER[k.provider]}</span>
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{k.label || L('Unnamed key', 'مفتاح بلا اسم')}</span>
         {k.project && <span className="rounded-full bg-surface-wash px-2 py-0.5 text-[12px] font-semibold" title={L('Keys from the same Google Cloud project share one quota.', 'مفاتيح المشروع نفسه تتشارك حدًا واحدًا.')}>{k.project}</span>}
-        {tierChip(k, L)}
+        {!k.plan && tierChip(k, L)}
         {healthChip(k, L)}
+        {canEdit ? (
+          <label className="flex items-center gap-1 text-[12px]" title={L('Free keys serve first; a paid key is only spent when no free key can answer. The provider never says which plan a key is on, so this is your answer, not the provider’s.', 'المفاتيح المجانية تخدم أولًا؛ المفتاح المدفوع لا يُستهلك إلا حين لا يستطيع مجاني أن يجيب. المزوّد لا يصرّح بخطة المفتاح، فهذا جوابك أنت لا جواب المزوّد.')}>
+            <span className="muted">{L('Plan', 'الخطة')}</span>
+            <select className="rounded-lg border border-line bg-white px-1.5 py-1 text-[12px]" value={k.plan || ''} disabled={!!busy || k.builtin} onChange={(e) => onAct('plan', k, e.target.value)}>
+              <option value="">{L('Not set', 'غير محددة')}</option>
+              <option value="free">{L('Free', 'مجاني')}</option>
+              <option value="paid">{L('Paid', 'مدفوع')}</option>
+            </select>
+            {!k.plan && k.planSource === 'inferred' && <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">{L('inferred', 'مُستنتج')}</span>}
+          </label>
+        ) : null}
       </div>
       <p className="muted flex flex-wrap gap-x-3 text-[12px]">
         <span className="font-mono" dir="ltr">{k.masked || '—'}</span>
@@ -88,11 +111,20 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
         {k.builtin && <span>{L('Built-in key, used after the pool', 'المفتاح المدمج، يُستخدم بعد المجموعة')}</span>}
       </p>
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-[13px]">
-        <LeftBar r={r} />
-        <span className="tabular font-semibold">{fmt(r.used)} / {fmt(r.limit)}</span>
-        <span className="muted text-[12px]">
-          {L(`${fmt(r.left)} left today`, `متبقٍ اليوم ${fmt(r.left)}`)}{r.estimated ? L(' (estimated)', ' (تقديري)') : ''} · {limitWord}
-        </span>
+        {r.paid ? null : <LeftBar r={r} />}
+        {r.paid ? (
+          <>
+            <span className="tabular font-semibold">{fmt(r.used)}</span>
+            <span className="muted text-[12px]">{L('Paid key: no daily cap from the app. The provider’s own limit still applies.', 'مفتاح مدفوع: لا حد يومي من التطبيق. يبقى حد المزوّد نفسه.')}</span>
+          </>
+        ) : (
+          <>
+            <span className="tabular font-semibold">{fmt(r.used)} / {fmt(r.limit)}</span>
+            <span className="muted text-[12px]">
+              {L(`${fmt(r.left)} left today`, `متبقٍ اليوم ${fmt(r.left)}`)}{r.estimated ? L(' (estimated)', ' (تقديري)') : ''} · {limitWord}
+            </span>
+          </>
+        )}
         <Week week={k.week} />
       </div>
       <p className="muted flex flex-wrap gap-x-3 text-[12px]">
@@ -118,9 +150,11 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
           <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('replace', k)}>
             <KeyRound size={15} /> {L('Replace key', 'استبدل المفتاح')}
           </button>
-          <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('limit', k)}>
-            {L('Daily limit', 'الحد اليومي')}
-          </button>
+          {k.plan !== 'paid' && (
+            <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('limit', k)}>
+              {L('Daily limit', 'الحد اليومي')}
+            </button>
+          )}
           {!k.builtin && (
             <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px] text-red-700" disabled={!!busy} onClick={() => onAct('remove', k)}>
               <Trash2 size={15} /> {L('Remove', 'حذف')}
@@ -289,7 +323,7 @@ export function AiKeysTab({ L, initial = null }) {
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const act = async (what, k) => {
+  const act = async (what, k, value) => {
     setError('');
     let action = what; let extra = {};
     if (what === 'replace') { setReplacing(k); return; }
@@ -304,6 +338,7 @@ export function AiKeysTab({ L, initial = null }) {
       if (v === null) return;
       action = 'update'; extra = { dailyLimit: v.trim() ? Number(v) : null };
     }
+    if (what === 'plan') { action = 'update'; extra = { plan: value || '' }; }
     if (what === 'remove' && !window.confirm(L(`Remove “${k.label}” from the pool? Its key is deleted from the server.`, `حذف «${k.label}» من المجموعة؟ يُحذف مفتاحه من الخادم.`))) return;
     setBusy(`${what}-${k.id}`);
     try {
@@ -327,6 +362,7 @@ export function AiKeysTab({ L, initial = null }) {
   const top = data.top?.[period] || [];
   return (
     <section className="space-y-3">
+      <Section title={L('Is anything wrong?', 'هل هناك خلل؟')} hint={L('Each provider at a glance: how many of its keys can answer right now, and how much of today it has used.', 'كل مزوّد في لمحة: كم مفتاحًا يستطيع الرد الآن، وكم استُخدم اليوم.')}>
       <div className="grid grid-cols-2 gap-2">
         {Object.entries(PROVIDER).map(([id, name]) => {
           const s = data.summary[id] || {};
@@ -359,6 +395,9 @@ export function AiKeysTab({ L, initial = null }) {
           <span className="muted font-normal"> {L(`answered ${clock(data.servingNow.at)}${data.servingNow.model ? ` with ${data.servingNow.model}` : ''}`, `أجاب ${clock(data.servingNow.at)}${data.servingNow.model ? ` بـ ${data.servingNow.model}` : ''}`)}</span>
         </p>
       )}
+      </Section>
+
+      <Section title={L('The keys', 'المفاتيح')} hint={L('Every key in the pool, including the built-in one. The tabs carry a count, so a key is never hidden by the tab you are on.', 'كل مفتاح في المجموعة، ومنها المدمج. الألسنة تحمل عددها فلا يختفي مفتاح بسبب اللسان المفتوح.')}>
       <div className="flex flex-wrap items-center gap-1.5">
         {[['all', L('All keys', 'كل المفاتيح')], ['gemini', 'Gemini'], ['groq', 'Groq']].map(([id, name]) => {
           const n = (data.keys || []).filter((k) => id === 'all' || k.provider === id).length;
@@ -377,6 +416,11 @@ export function AiKeysTab({ L, initial = null }) {
       {!data.canEdit && <p className="muted text-[13px]">{L('Only the super user can add or change keys.', 'لا يضيف المفاتيح أو يغيّرها إلا المشرف العام.')}</p>}
       <ErrorNote error={error} />
 
+      <ul className="space-y-2">
+        {keys.map((k) => <KeyCard key={k.id} k={k} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />)}
+      </ul>
+      </Section>
+
       {(data.projects || []).filter((p) => filter === 'all' || p.provider === filter).length > 0 && (
         <div className="rounded-[18px] border border-line bg-card p-3">
           <h3 className="text-[14px] font-semibold">{L('Capacity by project', 'السعة حسب المشروع')}</h3>
@@ -389,7 +433,9 @@ export function AiKeysTab({ L, initial = null }) {
                 <span className="font-semibold">{p.project || L('No project named', 'بلا مشروع')}</span>
                 <span className="muted">{p.ids.length} {p.ids.length === 1 ? L('key', 'مفتاح') : L('keys', 'مفاتيح')}</span>
                 <span className="muted">{L(`${fmt(p.used)} requests today`, `${fmt(p.used)} طلبًا اليوم`)}</span>
-                {p.cap ? <span className="muted">{L(`stopped at your limit of ${fmt(p.cap)}`, `يتوقف عند حدّك ${fmt(p.cap)}`)}</span> : null}
+                {p.paid
+                  ? <span className="muted">{L('paid keys: no free allowance to count down', 'مفاتيح مدفوعة: لا سعة مجانية تُعدّ')}</span>
+                  : p.cap ? <span className="muted">{L(`stopped at your limit of ${fmt(p.cap)}`, `يتوقف عند حدّك ${fmt(p.cap)}`)}</span> : null}
                 {p.exhaustedUntil > Date.now() && <span className="font-semibold text-amber-900">{L(`Day used up, back ${clock(p.exhaustedUntil)}`, `انتهى اليوم، يعود ${clock(p.exhaustedUntil)}`)}</span>}
                 {p.ids.length === 1 && !p.project && <span className="muted">{L('stands alone', 'مستقل')}</span>}
               </li>
@@ -397,9 +443,6 @@ export function AiKeysTab({ L, initial = null }) {
           </ul>
         </div>
       )}
-      <ul className="space-y-2">
-        {keys.map((k) => <KeyCard key={k.id} k={k} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />)}
-      </ul>
 
       {!!(data.removedKeys || []).length && (
         <details className="rounded-[18px] border border-line bg-card p-3">
@@ -416,6 +459,7 @@ export function AiKeysTab({ L, initial = null }) {
           </ul>
         </details>
       )}
+      <Section title={L('Who is using it', 'من يستخدمه')} hint={L('Requests through the pool, by person, from the usage record.', 'الطلبات عبر المجموعة، لكل شخص، من سجل الاستخدام.')}>
       <div className="rounded-[18px] border border-line bg-card">
         <div className="flex items-center gap-2 px-3 pb-1 pt-3">
           <h3 className="flex-1 text-[14px] font-semibold">{L('Top users of the pool', 'الأكثر استخدامًا للمجموعة')}</h3>
@@ -446,6 +490,7 @@ export function AiKeysTab({ L, initial = null }) {
         </p>
       )}
       <p className="muted px-1 text-[12px] leading-5">{L(`Days follow the providers’ day, which starts at midnight in California (10 AM in Cairo). Today is ${data.day}.`, `الأيام تتبع يوم المزوّدين الذي يبدأ منتصف الليل في كاليفورنيا (10 صباحًا بتوقيت القاهرة). اليوم ${data.day}.`)}</p>
+      </Section>
 
       {adding && (
         <AddKey L={L} typical={data.typical} onClose={() => setAdding(false)}
