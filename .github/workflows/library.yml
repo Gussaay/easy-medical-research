@@ -58,24 +58,22 @@ jobs:
         run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js src/lib/honesty.test.js
       - name: Which Gemini keys are set (names only, never values)
         env:
-          A: ${{ secrets.LIBRARY_GEMINI_PAID_KEY }}
-          B: ${{ secrets.GEMINI_PAID_KEY }}
-          C: ${{ secrets.AGENT_GEMINI_PAID_KEY }}
-          D: ${{ secrets.PAID_GEMINI_KEY }}
-          E: ${{ secrets.GEMINI_API_KEY_PAID }}
-          F: ${{ secrets.LIBRARY_GEMINI_KEY }}
-          G: ${{ secrets.DRGUSSAAYGEMINKEY }}
-          H: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
-          I: ${{ secrets.LIBRARY_GEMINI_FREE_KEYS }}
+          K1: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
+          K2: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_2 }}
+          K3: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_3 }}
+          K4: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_4 }}
+          K5: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: |
-          for n in G:DRGUSSAAYGEMINKEY A:LIBRARY_GEMINI_PAID_KEY B:GEMINI_PAID_KEY C:AGENT_GEMINI_PAID_KEY D:PAID_GEMINI_KEY E:GEMINI_API_KEY_PAID F:LIBRARY_GEMINI_KEY H:LIBRARY_GEMINI_FREE_KEY I:LIBRARY_GEMINI_FREE_KEYS; do
+          # the five free keys are the only Gemini keys this pipeline may use
+          # (owner, 18 Dec 2026); this prints which of them exist, never a value
+          for n in K1:LIBRARY_GEMINI_FREE_KEY K2:LIBRARY_GEMINI_FREE_KEY_2 K3:LIBRARY_GEMINI_FREE_KEY_3 K4:LIBRARY_GEMINI_FREE_KEY_4 K5:LIBRARY_GEMINI_FREE_KEY_5; do
             v="${n%%:*}"; if [ -n "${!v}" ]; then echo "set: ${n#*:}"; else echo "not set: ${n#*:}"; fi
           done
       - name: Try one embedding with the key this run will use (status and quota names only)
         # the probe must use the key the run will use: a freeOnly run that probes the
         # paid key either spends or fails on a key it never needed
         env:
-          GEMINI_API_KEY: ${{ steps.run.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: node scripts/library/probe-embed.mjs
 
   harvest:
@@ -203,7 +201,7 @@ jobs:
           EMBED_BATCH: '30'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.plan.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: node scripts/library/smoke.mjs
       - name: Report
         if: always()
@@ -633,7 +631,7 @@ jobs:
         if: contains(needs.build.outputs.steps, 'calibrate') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'thesis') || contains(needs.build.outputs.steps, 'compare')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
@@ -651,7 +649,7 @@ jobs:
         if: contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY) }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
@@ -696,7 +694,7 @@ jobs:
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/probe-floor.mjs
@@ -716,13 +714,11 @@ jobs:
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           PREFILTER: '1'
-          # the key the app's search uses for the question embedding, and a pool
-          # of extras when they are set: the floor tries each in turn on a 429
+          # the question embedding: the five free keys are a pool, tried in turn on a
+          # 429. No paid key is passed, so a pool that is refused fails loudly instead
+          # of spending (owner, 18 Dec 2026)
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
-          GEMINI_API_KEYS: ${{ secrets.LIBRARY_GEMINI_FREE_KEYS }}
-          # main, 18 Dec 2026: when the free key is refused the floor may embed the
-          # 368 questions with the paid key, inside the $1 ceiling already approved
-          GEMINI_PAID_KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           # the probe first: it answers whether a filtered vector search or Query
@@ -739,7 +735,7 @@ jobs:
         if: contains(needs.build.outputs.steps, 'honesty')
         continue-on-error: true
         env:
-          KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
+          KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: |
           # the old moving alias, the pinned name and the embedding model
           for m in gemini-flash-lite-latest gemini-3.5-flash-lite gemini-embedding-001; do
@@ -755,9 +751,7 @@ jobs:
           # switches to them when Gemini is busy (it waits). Gate condition 9
           # checks every call.
           ANSWER_MODEL: gemini
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
-          # the owner's new paid key (added 2026-12-14 as DRGUSSAAYGEMINKEY), else the older one
-          GEMINI_PAID_KEY: ${{ needs.build.outputs.freeOnly != 'true' && (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY) || '' }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -795,7 +789,7 @@ jobs:
         env:
           OUT: out/library
           EVALUATE_PHASE: evaluate
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
@@ -814,7 +808,7 @@ jobs:
           EVALUATE_PHASE: thesis
           TESTSET: agent/testset/thesis-ftt.json
           RESULT: thesis-ftt
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
@@ -830,7 +824,7 @@ jobs:
           ANSWER_MODEL: gemini
           SAMPLE: '24'
           RESULT: compare-gemini
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -844,7 +838,7 @@ jobs:
           ANSWER_MODEL: groq
           SAMPLE: '24'
           RESULT: compare-groq
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -858,7 +852,7 @@ jobs:
           ANSWER_MODEL: claude
           SAMPLE: '24'
           RESULT: compare-claude
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
