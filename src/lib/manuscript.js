@@ -242,6 +242,11 @@ export function unmatchedHeadings(text) {
     if (/\.{3,}|…/.test(line)) continue; // a contents line, not a heading
     if (/[.,;:]$/.test(line)) continue;
     if (/^[\d\s|/–-]+$/.test(line)) continue;
+    // A page number, with or without the "P a g e" a PDF leaves beside it, in
+    // Western or Arabic-Indic digits.
+    if (/^[\d\u0660-\u0669\s|/–-]+(?:p\s*a\s*g\s*e)?\s*$/i.test(line)) continue;
+    // A parenthesised line is a subtitle or a note, not a heading.
+    if (/^\(.*\)$/.test(line)) continue;
     if (line.split(/\s+/).length > 6) continue;
     const head = cleanHeading(line);
     if (!head || matchHeading(head)) continue;
