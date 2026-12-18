@@ -1,12 +1,22 @@
 {
-  "note": "Run 51 (18 Dec 2026, after the free quota reset): probe the query, then create the topic+embedding index and measure the prefiltered floor on the backfilled corpus. The probe runs first so one run answers whether a filtered vector search or Query Explain on it is what stalled. Read-only on documents. Question embeddings: free key first, paid key only if the free key is refused (approved, inside the $1 ceiling); the vectors are cached so this is paid once at most.",
-  "run": 51,
-  "steps": ["index", "floor"],
+  "note": "Run 52: re-run the prefiltered floor. Run 51 measured 197 of 368 questions and could not run 171; floor.mjs now prints why, and the question vectors from run 51 are cached so this costs no embedding quota for those. Read-only. Free key first, paid only if the free key refuses.",
+  "run": 52,
+  "steps": [
+    "index",
+    "floor"
+  ],
   "limit": 0,
   "freeOnly": true,
-  "fromRun": { "id": 50169845729, "artifact": "library-47" },
+  "fromRun": {
+    "id": 50254505789,
+    "artifact": "library-51"
+  },
   "budget": {
-    "index": { "maxMinutes": 60 },
-    "floor": { "maxQuestions": 368 }
+    "index": {
+      "maxMinutes": 60
+    },
+    "floor": {
+      "maxQuestions": 368
+    }
   }
 }
