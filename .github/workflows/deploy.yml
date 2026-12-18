@@ -214,7 +214,7 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           (cd functions && npm ci --omit=dev)
           ok=1
-          for fn in aiShared aiClaude aiKeysAdmin aiUsageRollup; do
+          for fn in aiShared aiClaude aiKeysAdmin; do
             npx -y firebase-tools@15 deploy --only "functions:$fn" --project easy-medical-research --force --non-interactive \
               || { echo "::error::Could not deploy $fn."; ok=0; }
           done

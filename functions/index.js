@@ -21,14 +21,12 @@
 //
 // Both take { prompt } and return { text, provider, model, quota? }.
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions';
 import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import Anthropic from '@anthropic-ai/sdk';
-import { alertFor, expiredDays, foldBatch } from './aiUsage.js';
 import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isManager, isOwner, isPaidPlan, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
 import {
   BUILTIN_ID, FREE_DAILY_REQUESTS, PROVIDERS, cleanEntry, cleanKey, geminiDaily, geminiQuotaId, groqHeaders, isBuiltin,
@@ -730,86 +728,3 @@ export const aiKeysAdmin = onCall(
     throw new HttpsError('invalid-argument', 'Unknown action.');
   },
 );
-
-
-/**
- * The AI usage rollup (Admin > AI usage). Every half hour it reads the per-person
- * call logs (aiCalls/{uid}, at most a hundred entries each), folds only the entries
- * that arrived since that person's last roll into four small aggregate documents,
- * and marks how far it got. The admin page then reads a handful of documents
- * instead of a log, and its cost does not grow with traffic.
- *
- * Retention: the daily documents are pruned after aiUsage.js RETENTION_DAYS (30).
- * The per-person log is capped at a hundred entries by the rules and the app, so
- * the raw material cannot grow either. Key, model and task documents are running
- * counters, bounded by how many keys, models and tasks exist.
- */
-export const aiUsageRollup = onSchedule(
-  { schedule: 'every 30 minutes', timeZone: 'Africa/Cairo', memory: '256MiB', timeoutSeconds: 120, maxInstances: 1 },
-  async () => {
-    const db = getFirestore();
-    const users = await db.collection('aiCalls').limit(500).get();
-    let folded = 0;
-    for (const doc of users.docs) {
-      const data = doc.data() || {};
-      const rolledTo = String(data.rolledTo || '');
-      const entries = (Array.isArray(data.entries) ? data.entries : [])
-        .filter((e) => e && String(e.at || '') > rolledTo);
-      if (!entries.length) continue;
-      const plan = foldBatch(entries);
-      const batch = db.batch();
-      for (const { id, patch } of plan.days) batch.set(db.doc(`aiUsageDaily/${id}`), withIncrements(patch), { merge: true });
-      for (const { id, patch } of plan.keys) batch.set(db.doc(`aiUsageKeys/${id}`), withIncrements(patch), { merge: true });
-      for (const { id, patch } of plan.models) batch.set(db.doc(`aiUsageModels/${id}`), withIncrements(patch), { merge: true });
-      for (const { id, patch } of plan.tasks) batch.set(db.doc(`aiUsageTasks/${id}`), withIncrements(patch), { merge: true });
-      for (const { id, patch } of plan.taskModels || []) batch.set(db.doc(`aiUsageTaskModels/${id}`), withIncrements(patch), { merge: true });
-      const newest = entries.reduce((at, e) => (String(e.at || '') > at ? String(e.at) : at), rolledTo);
-      batch.set(doc.ref, { rolledTo: newest }, { merge: true });
-      await batch.commit();
-      folded += entries.length;
-    }
-    // Prune the days past the retention window.
-    const days = await db.collection('aiUsageDaily').limit(400).get();
-    const old = expiredDays(days.docs.map((d) => d.id));
-    if (old.length) {
-      const batch = db.batch();
-      for (const id of old) batch.delete(db.doc(`aiUsageDaily/${id}`));
-      await batch.commit();
-    }
-    // The alert, so a rise reaches the owner instead of waiting on him opening a
-    // page: the day's totals against two thresholds.
-    const todayId = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-    const todayDoc = await db.doc(`aiUsageDaily/${todayId}`).get();
-    const verdict = alertFor(todayDoc.data() || {});
-    if (verdict.alert) {
-      await db.doc(`aiUsageAlerts/${new Date().toISOString()}`).set({
-        at: FieldValue.serverTimestamp(), day: todayId, reasons: verdict.reasons, calls: verdict.calls,
-      });
-      logger.warn('ai usage alert', verdict);
-    }
-    // The versioned baseline: one row per release, so the next release has
-    // something to be compared with.
-    const release = process.env.APP_VERSION || 'unknown';
-    const totals = (await db.collection('aiUsageTasks').limit(300).get()).docs.reduce((acc, d) => {
-      const x = d.data() || {};
-      acc.calls += Number(x.calls) || 0;
-      acc.model += Number(x.model) || 0;
-      acc.failed += Number(x.failures) || 0;
-      acc.ms += Number(x.ms) || 0;
-      return acc;
-    }, { calls: 0, model: 0, failed: 0, ms: 0 });
-    await db.doc(`aiUsageReleases/${release}`).set({ ...totals, at: FieldValue.serverTimestamp() }, { merge: true });
-    logger.info('ai usage rolled up', { folded, users: users.size, prunedDays: old.length, alert: verdict.alert, release });
-    return { folded, prunedDays: old.length, alert: verdict.alert };
-  },
-);
-
-/** FieldValue.increment for every number in a folded patch, so two runs cannot lose a count. */
-function withIncrements(patch) {
-  const out = {};
-  for (const [key, value] of Object.entries(patch || {})) {
-    out[key] = typeof value === 'number' ? FieldValue.increment(value) : value;
-  }
-  out.at = FieldValue.serverTimestamp();
-  return out;
-}
