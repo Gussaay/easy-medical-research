@@ -137,6 +137,8 @@ export default function JournalFit() {
               Measured on {paper?.name ? `“${paper.name}”` : 'the text you pasted'}: <span className="font-semibold">{facts.words.toLocaleString()} words before the references</span>, the same count the editor and the project header show, with an abstract of {facts.abstractWords.toLocaleString()} words.
               {` Main text (every word before the references, except the abstract): ${facts.mainWords.toLocaleString()} words.`}
               {!facts.sectionsComplete && ` The headings for ${facts.sectionsMissing.join(', ')} were not found, so this is the stricter count.`}
+              {facts.headings?.methods && facts.headings.methods.toLowerCase() !== 'methods' && ` The heading used for Methods is “${facts.headings.methods}”.`}
+              {Boolean(facts.unmatchedHeadings?.length) && ` Headings I could not place, counted in the main text and not guessed into a section: ${facts.unmatchedHeadings.map((h) => `“${h}”`).join(', ')}.`}
               {` Whole document, references included: ${facts.counts.whole.toLocaleString()} words.`}
             </p>
             <div className="flex flex-wrap gap-1.5 text-[12px]">

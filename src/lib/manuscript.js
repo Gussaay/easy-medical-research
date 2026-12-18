@@ -184,6 +184,25 @@ const HEADINGS = [
 ];
 
 // "Chapter (5) Discussion", "5.1 DISCUSSION", "III. Methods" and "2) Results" are headings too.
+// A chapter heading often names two things: "Objectives and Methodology",
+// "Results and Discussion", "Materials and Methods". The app used to match only
+// the exact single word, so a thesis headed "Objectives and Methodology" had no
+// Methods section at all and the word count quietly fell back to a stricter
+// rule (tester, 18 Dec 2026, his own paper). A combined heading is matched on
+// its parts, and the part that names the section last is the section: the noun
+// at the end is what the chapter is.
+function matchHeading(head) {
+  const direct = HEADINGS.find(([, re]) => re.test(head));
+  if (direct) return direct;
+  const parts = String(head).split(/\s*(?:,|&|\band\b|و)\s*/).filter(Boolean);
+  if (parts.length < 2) return null;
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const hit = HEADINGS.find(([, re]) => re.test(parts[i]));
+    if (hit) return hit;
+  }
+  return null;
+}
+
 const cleanHeading = (line) => line.toLowerCase()
   .replace(/^chapter\s*\(?\s*[\divx]+\s*\)?\s*[:.\-–]?\s*/, '')
   .replace(/^(\d+(\.\d+)*[.)]?|[ivx]+[.)])\s+/, '')
@@ -208,6 +227,33 @@ export function abstractPart(id, line, seen, bodyLines) {
 /**
  * Split a document into its sections, keyed by a standard name.
  */
+/**
+ * Heading-shaped lines the app could not place. A document whose heading it has
+ * never seen should say so and name it, rather than quietly counting another
+ * way: the number is then visible as a guess instead of passing for a fact.
+ */
+export function unmatchedHeadings(text) {
+  const src = String(text || '').replace(/\r/g, '');
+  const out = [];
+  const firstLine = cleanHeading(src.split('\n').map((l) => l.trim()).find(Boolean) || '');
+  for (const raw of src.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.length < 4 || line.length > 70) continue;
+    if (/\.{3,}|…/.test(line)) continue; // a contents line, not a heading
+    if (/[.,;:]$/.test(line)) continue;
+    if (/^[\d\s|/–-]+$/.test(line)) continue;
+    if (line.split(/\s+/).length > 6) continue;
+    const head = cleanHeading(line);
+    if (!head || matchHeading(head)) continue;
+    // A bare "Chapter (3)" label is not a heading the app failed on, and the
+    // document's own first line is its title.
+    if (/^chapter\s*\(?\s*[\divx]+\s*\)?$/.test(head)) continue;
+    if (head === firstLine) continue;
+    if (!out.includes(line)) out.push(line);
+  }
+  return out.slice(0, 8);
+}
+
 export function splitSections(text) {
   const out = {};
   for (const span of sectionSpans(text)) {
@@ -240,7 +286,7 @@ export function sectionSpans(text) {
     const line = raw.trim();
     const words = line.split(/\s+/).length;
     const head = line && words <= 6 ? cleanHeading(line) : '';
-    const match = head && HEADINGS.find(([, re]) => re.test(head));
+    const match = head && matchHeading(head);
     const lineFrom = at;
     at += raw.length + 1;
     if (match && current.id === 'abstract' && inAbstract && abstractPart(match[0], line, inAbstract, current.lines)) {
