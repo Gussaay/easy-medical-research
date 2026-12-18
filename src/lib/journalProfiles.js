@@ -16,7 +16,7 @@
 //
 // Pure functions apart from fetchGuidelines, which needs the network.
 
-import { paperWords, sectionSpans, splitSections } from './manuscript.js';
+import { paperWords, sectionSpans, splitSections, unmatchedHeadings } from './manuscript.js';
 import { paperCounts } from './wordcount.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
@@ -76,6 +76,11 @@ export function paperFacts(text) {
   const found = parts.filter((k) => String(sections[k] || '').trim().length > 0);
   const missing = parts.filter((k) => !found.includes(k));
   const complete = missing.length === 0;
+  // The heading the app actually used for each section, and the headings it
+  // could not place, so a paper it does not recognise says so by name.
+  const headingOf = {};
+  for (const span of sectionSpans(t)) if (span.heading) headingOf[span.id] = span.heading.trim();
+  const unmatched = unmatchedHeadings(t);
   const abstract = abstractOnly(sections.abstract || '');
   const abstractWords = counts.abstract;
   const mainWords = counts.mainText;
@@ -99,6 +104,8 @@ export function paperFacts(text) {
     counts,
     sectionsFound: found,
     sectionsMissing: missing,
+    headings: headingOf,
+    unmatchedHeadings: unmatched,
     sectionsComplete: complete,
     references: refs.length,
     keywords,
