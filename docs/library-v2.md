@@ -169,6 +169,34 @@ and changing it needs the app's read path and a second set of vector indexes, so
 measurement batch is run with `harvest`, `embed` and `smoke` and no `load`. A load of
 a new corpus is a live change and needs the owner's yes.
 
+## Running overnight without a human
+
+A free-key build does not finish inside one run, and none of the three things that
+stop it is a failure: the day's request quota ends, a job reaches its time limit, or
+the run is cut off. Each is a pause.
+
+- `embed.mjs` checkpoints after every batch, writes `progress.json` next to the
+  vectors, and on a refusal that names a per-day quota it stops at once instead of
+  waiting out its deadline. A job that waits is a job that burns five hours to learn
+  what the 429 already said.
+- The `chain` job runs after every embed job and reads `progress.json` from the
+  run's artifact. When the corpus is not complete it writes the run file for the
+  next run, with `steps` minus `harvest`, `fromRun` pointing at this artifact and
+  the attempt count incremented, and pushes it to `library-v2`. A push of
+  `agent/pipeline-run.json` is what starts a run, so the chain needs no scheduler
+  and no file on `main`.
+- If the last stop was the daily quota, the chain job sleeps until just after the
+  reset (midnight Pacific, 08:00 UTC) when the reset is within its wait window, and
+  otherwise asks for the next run at once; that run's embed stops immediately and
+  its own chain job waits the rest. Jobs are free on a public repository, so
+  bridging the gap with two short hops costs nothing.
+- It stops on its own when the corpus is complete, when `agent/library-stop.json`
+  exists, or when the attempt count reaches `CHAIN_MAX_ATTEMPTS` (60), so a bug
+  cannot spin runs for a day.
+
+What still needs a person: nothing in the loop above. What needs his yes is the
+load of a new corpus into the live `passages` collection.
+
 ## Not in v2
 
 - No dispatch of a run from this branch: the owner schedules the first measured
