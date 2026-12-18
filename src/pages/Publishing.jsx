@@ -20,6 +20,8 @@ import {
 import { readLine } from '../lib/editorreview.js';
 import { checklistSplit, checklistPrompt, checklistMerge, checklistLine } from '../lib/checklistpass.js';
 import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge, guidelineLine } from '../lib/guidelinepass.js';
+import { route } from '../lib/routing.js';
+import { record } from '../lib/decisionlog.js';
 import { anonymize, fieldJournals, matchScore, statCheck, topTerms } from '../lib/publishing2.js';
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
@@ -128,10 +130,14 @@ export default function Publishing() {
   const runChecklist = async () => {
     setBusy('checklist'); setError(''); setAiOut(''); setAiTitle(`${design} check`); setReadNote('');
     try {
+      const started = Date.now();
       const split = checklistSplit(design, manuscript, null);
+      const want = route('checklistReview', { chars: manuscript.length });
+      record({ task: 'checklistReview', answeredBy: 'rules', why: `${split.found.length} of ${split.items.length} items found in the text by rule`, chars: manuscript.length });
       const plan = pinnedPlan();
       const res = await askPinnedOnce(checklistPrompt(design, split), plan);
       const model = plan.model || plan.provider || 'the model';
+      record({ task: 'checklistReview', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: manuscript.length });
       const merged = checklistMerge(split, res.text, model);
       const counts = merged.reduce((a, it) => ({ ...a, [it.verdict]: (a[it.verdict] || 0) + 1 }), {});
       setReadNote(`${split.found.length} of ${split.items.length} items were found in the text by rule (${split.share}%). Adequate ${counts.adequate || 0}, found but not adequate ${counts.partial || 0}, missing ${counts.missing || 0}.`);
@@ -145,11 +151,15 @@ export default function Publishing() {
   const runGuidelines = async () => {
     setBusy('guidelines'); setError(''); setAiOut(''); setAiTitle('Author-guidelines compliance'); setReadNote('');
     try {
+      const started = Date.now();
       const reqs = extractRequirements(guidelines);
       const split = requirementSplit(reqs, manuscript);
+      const want = route('guidelinesCheck', { chars: manuscript.length });
+      record({ task: 'guidelinesCheck', answeredBy: 'rules', why: `${reqs.length} requirements read from the guidelines`, chars: manuscript.length });
       const plan = pinnedPlan();
       const res = await askPinnedOnce(guidelinePrompt(reqs, split), plan);
       const model = plan.model || plan.provider || 'the model';
+      record({ task: 'guidelinesCheck', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: manuscript.length });
       const merged = guidelineMerge(split, res.text, model);
       const counts = merged.reduce((a, r) => ({ ...a, [r.verdict]: (a[r.verdict] || 0) + 1 }), {});
       setReadNote(`${reqs.length} requirements read from the guidelines. ${split.filter((r) => r.found).length} mentioned in the manuscript. Adequate ${counts.adequate || 0}, mentioned but not met ${counts.partial || 0}, missing ${counts.missing || 0}.`);
