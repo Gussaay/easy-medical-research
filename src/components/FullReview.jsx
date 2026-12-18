@@ -177,9 +177,12 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const newestReading = readUnits.map((u) => u.run).sort((a, b) => (Number(b?.at) || 0) - (Number(a?.at) || 0))[0] || null;
   const readingModels = [...new Set(readUnits.map((u) => u.run?.model || u.run?.provider || '').filter(Boolean))];
   const readingRecord = newestReading ? { at: newestReading.at, model: readingModels.join(', ') } : null;
+  // "Shown" is provenance, not coverage: these sections were read (some in an earlier sitting,
+  // kept in the account), and the rest were read now. Said plainly, so "6 of 10 sections shown"
+  // cannot be read as "only 6 of 10 were read" under a finished analysis (main, 18 Dec 2026).
   const replayNote = replayUnits.length
-    ? L(`${replayUnits.length} of ${readUnits.length} sections shown from the reading kept in your account. The same text gets the same review on every device.`,
-      `${replayUnits.length} من ${readUnits.length} أقسام تُعرض من القراءة المحفوظة في حسابك. النص نفسه يحصل على المراجعة نفسها على كل جهاز.`)
+    ? L(`${replayUnits.length} of the ${readUnits.length} sections read here come from the reading kept in your account; the other ${readUnits.length - replayUnits.length} were read in this sitting. All ${cover.parts} parts of your paper are read. The same text gets the same review on every device.`,
+      `${replayUnits.length} من الأقسام الـ${readUnits.length} المقروءة هنا مأخوذة من القراءة المحفوظة في حسابك، والباقي (${readUnits.length - replayUnits.length}) قُرئ الآن. كل أجزاء بحثك (${cover.parts}) مقروءة. النص نفسه يحصل على المراجعة نفسها على كل جهاز.`)
     : '';
 
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
