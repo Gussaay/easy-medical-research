@@ -6,6 +6,12 @@
 // agent/library-stop.json is re-read before every batch; one ledger line per
 // batch, committed. A free key costs nothing and is the default; a paid key is
 // only ever run under a stated maxSpendUsd.
+//
+// Batch size is a quota question, not a preference. The key's quota is counted in
+// input tokens a minute, and a request larger than that quota is refused every
+// time, so a batch that is too big waits out the whole deadline and embeds
+// nothing. EMBED_BATCH sets the start (30 passages, about 15,000 tokens, is the
+// free tier's measured size) and a refusal that names a token quota halves it.
 //   OUT=out/library BUDGET=... GEMINI_API_KEY=... node scripts/library/embed.mjs
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -18,6 +24,7 @@ const BUDGET = budgetFromEnv('embed');
 const KEY = String(process.env.GEMINI_API_KEY || '').replace(/\s+/g, '');
 const MODEL = process.env.EMBED_MODEL || 'gemini-embedding-001';
 const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
+const EMBED_URL = String(process.env.EMBED_URL || 'https://generativelanguage.googleapis.com/v1beta/models').replace(/\/$/, '');
 export const DIMS = 768;
 // $0.15 per million input tokens, the price the plan uses; a free key is 0.
 const PRICE_PER_TOKEN = String(process.env.EMBED_PAID || '') === '1' ? 0.15 / 1e6 : 0;
@@ -59,11 +66,15 @@ function capReached(spend) {
 
 let tokens = 0;
 let spend = 0;
-let batchTokens = 0;
 let batchStart = ids.length;
 let stopReason = '';
-const BATCH = 100;
-for (let i = ids.length; i < rows.length; i += BATCH) {
+const STARTED = Date.now();
+const startedWith = ids.length;
+// 30 passages is about 15,000 tokens, the free tier's measured size; a paid key
+// takes the larger batch it can afford. Either way, a refusal that names a token
+// quota halves it, because a request over the quota can never pass.
+let batchSize = Math.max(1, Math.min(100, Number(process.env.EMBED_BATCH) || 30));
+for (let i = ids.length; i < rows.length; ) {
   // the switch and the cap, re-read before the batch starts
   try { checkStop(); } catch (e) {
     if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
@@ -71,46 +82,61 @@ for (let i = ids.length; i < rows.length; i += BATCH) {
   }
   const capped = capReached(spend);
   if (capped) { stopReason = `cap reached: ${capped}`; break; }
-  const batch = rows.slice(i, i + BATCH);
-  const body = { requests: batch.map((r) => ({ model: `models/${MODEL}`, content: { parts: [{ text: r.text }] }, taskType: 'RETRIEVAL_DOCUMENT', title: papers.get(r.paperId)?.title?.slice(0, 300) || undefined, outputDimensionality: DIMS })) };
   let res = null;
-  for (let t = 0; Date.now() < DEADLINE; t += 1) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:batchEmbedContents`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY }, body: JSON.stringify(body) });
+  let batch = null;
+  for (let t = 0; Date.now() < DEADLINE; ) {
+    batch = rows.slice(i, i + batchSize);
+    const body = { requests: batch.map((r) => ({ model: `models/${MODEL}`, content: { parts: [{ text: r.text }] }, taskType: 'RETRIEVAL_DOCUMENT', title: papers.get(r.paperId)?.title?.slice(0, 300) || undefined, outputDimensionality: DIMS })) };
+    const r = await fetch(`${EMBED_URL}/${MODEL}:batchEmbedContents`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY }, body: JSON.stringify(body) });
     if (r.ok) { res = await r.json(); break; }
     const full = await r.text();
     const msg = full.slice(0, 300);
     if (r.status === 429 || r.status >= 500) {
       // Google's reason (quota name and limit, no paper text), first time only
       if (!globalThis.saidWhy) { globalThis.saidWhy = true; const q = [...full.matchAll(/"quota(?:Metric|Id|Value)":\s*"([^"]+)"/g)].map((m) => m[1]); console.log(`Google says: ${msg.replace(/\s+/g, ' ').replace(/key=[^&\s"]+/g, 'key=…').slice(0, 160)} | quota: ${q.join(', ') || 'not named'}`); }
+      // A batch bigger than the per-minute token quota is refused however long it
+      // waits: halve it and try again at once instead of waiting out the deadline.
+      if (r.status === 429 && batchSize > 1 && /token/i.test(full)) {
+        const before = batchSize;
+        batchSize = Math.max(1, Math.floor(batchSize / 2));
+        console.log(`the key's quota is smaller than the batch: ${before} -> ${batchSize} passages a request`);
+        continue;
+      }
       console.log(`wait (${r.status})`);
       await sleep(Math.min(15000 * 2 ** Math.min(t, 6), 15 * 60000, Math.max(0, DEADLINE - Date.now())));
+      t += 1;
       continue;
     }
     throw new Error(`Embedding failed: ${r.status} ${msg}`);
   }
   if (!res) { stopReason = 'job time is up'; break; } // keep what we have; the next job carries on
+  if (!Array.isArray(res.embeddings) || res.embeddings.length !== batch.length) {
+    throw new Error(`the key returned ${res.embeddings?.length ?? 0} vectors for ${batch.length} passages`);
+  }
   res.embeddings.forEach((e, k) => { out.set(normalise(e.values), (i + k) * DIMS); ids.push(batch[k].id); });
+  i += batch.length;
   const batchWords = batch.reduce((n, r) => n + r.words, 0);
-  batchTokens = Math.round(batchWords * 1.33);
+  const batchTokens = Math.round(batchWords * 1.33);
   tokens += batchTokens;
   spend += batchTokens * PRICE_PER_TOKEN;
   checkpoint();
   // one ledger line per batch, committed, so a kill loses at most one batch
   const line = recordBatch({
-    phase: 'embed', model: MODEL, units: ids.length - batchStart, unit: 'passages',
+    phase: 'embed', model: MODEL, units: batch.length, unit: 'passages',
     inputTokens: batchTokens, costUsd: batchTokens * PRICE_PER_TOKEN,
     cap: Number(BUDGET.maxPassages), capUnit: 'passages', stopReason: '', library: LIBRARY,
   });
   batchStart = ids.length;
   if (line.commit.reason && !globalThis.saidCommit) { globalThis.saidCommit = true; console.log(`ledger not committed: ${line.commit.reason}`); }
-  if ((i / BATCH) % 20 === 0) console.log(`embedded ${ids.length}/${rows.length}`);
+  if ((i / batchSize) % 20 === 0) console.log(`embedded ${ids.length}/${rows.length}`);
 }
 checkpoint();
 const complete = ids.length >= rows.length;
+const minutes = Math.round((Date.now() - STARTED) / 6000) / 10;
 recordBatch({
   phase: 'embed', model: MODEL, units: ids.length - batchStart, unit: 'passages',
   inputTokens: 0, costUsd: 0, cap: Number(BUDGET.maxPassages), capUnit: 'passages',
   stopReason: stopReason || (complete ? 'complete' : 'paused'), library: LIBRARY,
 });
-console.log(JSON.stringify({ embedded: ids.length, of: rows.length, approxTokensThisRun: tokens, approxSpendUsd: Math.round(spend * 1e6) / 1e6, model: MODEL, dims: DIMS, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
+console.log(JSON.stringify({ embedded: ids.length, of: rows.length, approxTokensThisRun: tokens, approxSpendUsd: Math.round(spend * 1e6) / 1e6, model: MODEL, dims: DIMS, batch: batchSize, minutes, passagesPerMinute: minutes > 0 ? Math.round(((ids.length - startedWith) / minutes) * 10) / 10 : null, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);

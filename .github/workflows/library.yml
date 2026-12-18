@@ -65,13 +65,17 @@ jobs:
           E: ${{ secrets.GEMINI_API_KEY_PAID }}
           F: ${{ secrets.LIBRARY_GEMINI_KEY }}
           G: ${{ secrets.DRGUSSAAYGEMINKEY }}
+          H: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
+          I: ${{ secrets.LIBRARY_GEMINI_FREE_KEYS }}
         run: |
           for n in G:DRGUSSAAYGEMINKEY A:LIBRARY_GEMINI_PAID_KEY B:GEMINI_PAID_KEY C:AGENT_GEMINI_PAID_KEY D:PAID_GEMINI_KEY E:GEMINI_API_KEY_PAID F:LIBRARY_GEMINI_KEY H:LIBRARY_GEMINI_FREE_KEY I:LIBRARY_GEMINI_FREE_KEYS; do
             v="${n%%:*}"; if [ -n "${!v}" ]; then echo "set: ${n#*:}"; else echo "not set: ${n#*:}"; fi
           done
-      - name: Try one embedding with the key (status and quota names only)
+      - name: Try one embedding with the key this run will use (status and quota names only)
+        # the probe must use the key the run will use: a freeOnly run that probes the
+        # paid key either spends or fails on a key it never needed
         env:
-          GEMINI_API_KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ steps.run.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/probe-embed.mjs
 
   harvest:
@@ -184,11 +188,23 @@ jobs:
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: EMBED_MINUTES=$(( 335 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
+      - name: Retrieval smoke on the built library (artifact only, nothing live)
+        if: contains(needs.plan.outputs.steps, 'smoke')
+        env:
+          OUT: out/library
+          EMBED_BATCH: '30'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.plan.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+        run: node scripts/library/smoke.mjs
       - name: Report
         if: always()
         run: |
           if [ -f out/library/report.json ]; then
             jq '{papers, byTopic, passages, duplicatesAcrossParts, parts: [.parts[]? | {part, papers}], quarantine: {rate: .quarantine.rate}, licencesKept, abstractOnly, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          if [ -f out/library/smoke.json ]; then
+            jq '{knownAnswer: (.knownAnswer | {asked, hitAt5, rate}), offTopic: (.offTopic | {asked, aboveFloor})}' out/library/smoke.json >> "$GITHUB_STEP_SUMMARY" || true
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -213,7 +229,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -234,7 +260,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -255,7 +291,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -276,7 +322,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -297,7 +353,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -318,7 +384,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -339,7 +415,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -360,7 +446,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -381,7 +477,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -402,7 +508,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -423,7 +539,17 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: ${{ needs.build.outputs.freeOnly == 'true' && '0' || '1' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
