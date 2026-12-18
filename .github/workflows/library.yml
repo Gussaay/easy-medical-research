@@ -108,6 +108,9 @@ jobs:
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
+          # five harvest jobs commit at once: each writes its own ledger file, so no
+          # line is lost to a push race (run 58 lost one of two)
+          LEDGER_SHARD: ${{ matrix.name }}
         run: node scripts/library/harvest.mjs
       - uses: actions/upload-artifact@v4
         with:
