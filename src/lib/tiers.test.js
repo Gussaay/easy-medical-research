@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TIERS, entitlements, tierOf } from './licence.js';
 import { DEFAULT_LIMITS, gate, meterState, periodOf } from './limits.js';
 import { busyError } from './ai.js';
-import { isPaidPlan, quotaCheck } from '../../functions/aiCore.js';
+import { AI_DEFAULTS, isPaidPlan, quotaCheck } from '../../functions/aiCore.js';
 
 const ON = { mode: 'on', free: { refChecks: 3, originality: 3, fullReview: 1 } };
 const used = (id, count) => ({ [id]: { period: periodOf('month'), count } });
@@ -47,7 +47,9 @@ test('one gate decides a free use, and a paid account never meets it', () => {
 });
 
 test('a paying account is unlimited on the server too, in the one place that counts', () => {
-  const free = quotaCheck({ mine: 25, all: 100 });
+  // at the day's allowance, not at some literal that a change to the default
+  // would silently move out from under the assertion
+  const free = quotaCheck({ mine: AI_DEFAULTS.perUserDaily, all: 100 });
   assert.equal(free.ok, false);
   assert.equal(free.reason, 'mine');
   const paid = quotaCheck({ mine: 900, all: 5000, paid: true });

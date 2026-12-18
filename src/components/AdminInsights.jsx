@@ -5,6 +5,7 @@ import { useStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { STALL_DAYS, dropOff, dropOffCsv, routeName, worstStep } from '../lib/funnel.js';
 import { DEFAULT_LIMITS, METERS, cleanLimits } from '../lib/limits.js';
+import { AI_CAP_FIELDS, aiCapsDraft, cleanAiCaps, effectiveAiCaps } from '../lib/aiCaps.js';
 
 const AMBER = '#E9A23B';
 const CONSOLE = 'https://console.firebase.google.com/project/easy-medical-research/analytics/app/web:YmUwN2ZjNDY1YWQwMDI2OGU0NzA0OA/events';
@@ -154,6 +155,95 @@ export function LimitsTab({ L, canEdit }) {
       <p className="muted px-1 text-[12px] leading-5">
         {L('Counts are kept on each device, so they are a soft limit for now. Payments are not connected: when limits are on, Plans still says payments are coming.',
           'تُحفظ العدّات على كل جهاز، فهي حد مرن حاليًا. الدفع غير مفعّل: عند تفعيل الحدود تقول صفحة الخطط إن الدفع قادم.')}
+      </p>
+      <AiCapCard L={L} canEdit={canEdit} />
+    </section>
+  );
+}
+
+// Admin > Limits, second card: the shared-key AI cap kept in config/ai. The
+// server reads that document over AI_DEFAULTS, so this card shows the number
+// actually in force and whether the document or the code default set it, and
+// writes only the two cap fields. Only a super user may write it; the rules
+// check config/{doc} again.
+export function AiCapCard({ L, canEdit }) {
+  const [saved, setSaved] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    import('../lib/cloud.js')
+      .then((m) => m.readAiCaps())
+      .then((doc) => { if (live) { setSaved(doc || {}); setDraft(aiCapsDraft(doc || {})); } })
+      .catch((e) => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, []);
+
+  const eff = effectiveAiCaps(saved || {});
+  const save = async () => {
+    setMsg(''); setError('');
+    const cleaned = cleanAiCaps(draft || {});
+    if (cleaned.error) {
+      setError(cleaned.error === 'poolBelowPerson'
+        ? L('The pool has to be at least what one researcher may use.', 'لازم يكون المخزون المشترك أكبر من حد الفرد أو يساويه.')
+        : L('Write a whole number, zero or more, in both boxes.', 'اكتب عددًا صحيحًا، صفرًا أو أكثر، في الخانتين.'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await (await import('../lib/cloud.js')).saveAiCaps(cleaned.caps);
+      setSaved({ ...(saved || {}), ...cleaned.caps });
+      setTouched(false);
+      setMsg(L('Saved. The server reads it on the next AI call.', 'حُفظ. السيرفر يقرأه في أول نداء ذكاء بعد كده.'));
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+
+  return (
+    <section className="card space-y-2">
+      <div>
+        <p className="text-[14px] font-semibold">{L('Shared AI cap (the app’s own key)', 'حد الذكاء المشترك (مفتاح التطبيق)')}</p>
+        <p className="muted text-[12px] leading-5">
+          {L('A full review makes dozens of calls, so the per-person cap has to clear one review. Kept in config/ai, where the server reads it.',
+            'المراجعة الكاملة بتعمل عشرات النداءات، فحد الفرد لازم يعدّي مراجعة كاملة. محفوظ في config/ai والسيرفر بيقرأه من هناك.')}
+        </p>
+      </div>
+      <fieldset className="space-y-2" disabled={!canEdit || !draft}>
+        <legend className="sr-only">{L('Shared AI cap', 'حد الذكاء المشترك')}</legend>
+        {AI_CAP_FIELDS.map((f) => (
+          <label key={f.key} className="flex items-center gap-3 text-[14px]">
+            <span className="min-w-0 flex-1">{L(f.en, f.ar)}</span>
+            <input type="number" min="0" step="1" className="input !w-24 text-center" value={draft ? draft[f.key] : ''}
+              onChange={(e) => { setTouched(true); setDraft({ ...draft, [f.key]: e.target.value }); }} />
+          </label>
+        ))}
+      </fieldset>
+      <div>
+        <p className="muted text-[12px] font-semibold uppercase tracking-wide">{L('In force now', 'الساري الآن')}</p>
+        <ul className="space-y-1 text-[13px]">
+          {AI_CAP_FIELDS.map((f) => (
+            <li key={f.key} className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1">{L(f.en, f.ar)}</span>
+              <span className="tabular font-bold">{eff[f.key].value.toLocaleString('en-US')}</span>
+              <span className="muted shrink-0 text-[12px]">
+                {eff[f.key].from === 'document' ? L('from config/ai', 'من config/ai') : L('code default', 'افتراضي الكود')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {canEdit
+        ? <button type="button" className="btn-primary w-full justify-center" disabled={busy || !draft} onClick={save}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />} {L('Save the AI cap', 'احفظ حد الذكاء')}</button>
+        : <p className="muted text-[13px]">{L('Only the super user can change the AI cap.', 'لا يغيّر حد الذكاء إلا المشرف العام.')}</p>}
+      <ErrorNote error={error} />
+      {msg && <p className="rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">{msg}</p>}
+      <p className="muted text-[12px] leading-5">
+        {L('The figures above are what the server would use right now: a value in config/ai when one is saved there, otherwise the default written in the code.',
+          'الأرقام اللي فوق هي اللي السيرفر بيستخدمها دلوقتي: قيمة من config/ai لو موجودة، وإلا الافتراضي المكتوب في الكود.')}
       </p>
     </section>
   );

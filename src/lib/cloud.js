@@ -230,6 +230,32 @@ export async function saveLimits(config) {
   } catch (e) { throw new Error(cloudMessage(e)); }
 }
 
+/**
+ * The shared-key AI cap (config/ai): what one researcher may make a day and what
+ * everyone together may make. The server reads the same document in
+ * functions/index.js; anything missing there falls back to AI_DEFAULTS in
+ * functions/aiCore.js. Anyone signed in may read it, only the super user may
+ * write it (firestore.rules, config/{doc}).
+ */
+export async function readAiCaps() {
+  const { F, db } = await fb();
+  const snap = await F.getDoc(F.doc(db, 'config', 'ai'));
+  return snap.exists() ? snap.data() : {};
+}
+
+/** Save the AI cap. Only the fields given are written, so other AI settings stay. */
+export async function saveAiCaps(caps) {
+  const { F, db } = await fb();
+  const patch = { at: F.serverTimestamp(), by: getStore('account', {}).email || '' };
+  for (const k of ['perUserDaily', 'dailyPool']) {
+    const n = Number(caps?.[k]);
+    if (Number.isFinite(n) && n >= 0) patch[k] = Math.floor(n);
+  }
+  try {
+    await F.setDoc(F.doc(db, 'config', 'ai'), patch, { merge: true });
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
 /** Keeps the shape of this account's project progress (no titles or text) for the drop-off table. */
 async function pushFunnel() {
   if (getStore('analyticsOff', false)) return;
