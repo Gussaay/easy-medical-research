@@ -105,6 +105,7 @@ async function worker(k, key) {
     writeFileSync(workerPath(k, 'json'), JSON.stringify({ worker: k, of: WORKERS, ids: ids.slice(0, at) }));
   };
 
+  try {
   while (at < mine.length) {
     try { checkStop(); } catch (e) {
       if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
@@ -172,6 +173,12 @@ async function worker(k, key) {
       cap: Number(BUDGET.maxPassages), capUnit: 'passages', stopReason: '', library: LIBRARY,
     }, { file: ledgerFile(k) });
     if (at % (batchSize * 10) < batchSize) console.log(`worker ${k}: ${at}/${mine.length}`);
+  }
+  } catch (e) {
+    // one key failing must not lose the other workers' work: record it and let the
+    // stitch and the ledger run as usual
+    stopReason = `failed: ${String(e?.message || e).slice(0, 160)}`;
+    console.log(`worker ${k} failed: ${stopReason}`);
   }
   checkpoint();
   recordBatch({
