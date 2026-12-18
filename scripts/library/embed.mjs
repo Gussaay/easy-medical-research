@@ -65,6 +65,8 @@ function capReached(spend) {
 }
 
 let tokens = 0;
+let measuredTokens = 0;
+let estimatedTokens = 0;
 let spend = 0;
 let batchStart = ids.length;
 let stopReason = '';
@@ -113,10 +115,15 @@ for (let i = ids.length; i < rows.length; ) {
   if (!Array.isArray(res.embeddings) || res.embeddings.length !== batch.length) {
     throw new Error(`the key returned ${res.embeddings?.length ?? 0} vectors for ${batch.length} passages`);
   }
+  // The API's own count when it sends one (EmbedContentResponse.usageMetadata),
+  // the word estimate only when it does not: the cost figure is the API's.
+  const reported = res.embeddings.reduce((n, e) => n + (Number(e.usageMetadata?.promptTokenCount) || 0), 0)
+    || Number(res.usageMetadata?.promptTokenCount) || 0;
   res.embeddings.forEach((e, k) => { out.set(normalise(e.values), (i + k) * DIMS); ids.push(batch[k].id); });
   i += batch.length;
   const batchWords = batch.reduce((n, r) => n + r.words, 0);
-  const batchTokens = Math.round(batchWords * 1.33);
+  const batchTokens = reported || Math.round(batchWords * 1.33);
+  if (reported) measuredTokens += reported; else estimatedTokens += Math.round(batchWords * 1.33);
   tokens += batchTokens;
   spend += batchTokens * PRICE_PER_TOKEN;
   checkpoint();
@@ -138,5 +145,5 @@ recordBatch({
   inputTokens: 0, costUsd: 0, cap: Number(BUDGET.maxPassages), capUnit: 'passages',
   stopReason: stopReason || (complete ? 'complete' : 'paused'), library: LIBRARY,
 });
-console.log(JSON.stringify({ embedded: ids.length, of: rows.length, approxTokensThisRun: tokens, approxSpendUsd: Math.round(spend * 1e6) / 1e6, model: MODEL, dims: DIMS, batch: batchSize, minutes, passagesPerMinute: minutes > 0 ? Math.round(((ids.length - startedWith) / minutes) * 10) / 10 : null, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
+console.log(JSON.stringify({ embedded: ids.length, of: rows.length, tokensThisRun: tokens, measuredTokens, estimatedTokens, words: rows.slice(0, ids.length).reduce((n, r) => n + (Number(r.words) || 0), 0), approxTokensThisRun: tokens, approxSpendUsd: Math.round(spend * 1e6) / 1e6, model: MODEL, dims: DIMS, batch: batchSize, minutes, passagesPerMinute: minutes > 0 ? Math.round(((ids.length - startedWith) / minutes) * 10) / 10 : null, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);
