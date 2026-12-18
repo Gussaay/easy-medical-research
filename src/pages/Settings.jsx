@@ -10,6 +10,7 @@ import { PROVIDER_NAMES, moveProvider, parseOrder, serializeOrder, unavailable }
 import { permissionsFor, roleLabel } from '../lib/permissions.js';
 import { KEY_FIELDS } from '../lib/syncmerge.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { DEFAULT_FILE_HOME, FILE_HOME_CHOICES, fileHomeChoice, setFileHome } from '../lib/filehome.js';
 import { APP_VERSION, IS_NATIVE } from '../lib/appVersion.js';
 import { APK_DOWNLOAD_URL, checkForUpdates, downloadApk, restartNow } from '../lib/appUpdate.js';
 import { useAppUpdate } from '../components/AppUpdate.jsx';
@@ -65,6 +66,8 @@ export default function Settings() {
         </div>
       </section>
 
+      <FileHomeCard L={L} settings={settings} />
+
       <AiKeys L={L} />
       <AiPrograms L={L} />
       <section className="card space-y-3">
@@ -106,6 +109,42 @@ export default function Settings() {
         </p>
       </section>
     </Page>
+  );
+}
+
+// Where this person's own files live. One choice, saved with their settings and
+// honoured in one place (lib/filehome.js), so no feature picks its own home and
+// no home falls back to another one when it fails.
+function FileHomeCard({ L, settings }) {
+  const home = settings.fileHome || DEFAULT_FILE_HOME;
+  const choice = fileHomeChoice(home);
+  return (
+    <section className="card space-y-3">
+      <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+        <CloudUpload size={20} className="text-brand-700" aria-hidden="true" /> {L('Where your files live', 'أين تُحفظ ملفاتك')}
+      </h2>
+      <p className="muted text-sm">{L('Your paper, the figures you add, and the drafts you save.', 'ورقتك، والأشكال التي تضيفها، والمسودات التي تحفظها.')}</p>
+      <div className="flex flex-wrap gap-2">
+        {FILE_HOME_CHOICES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className={`chip ${home === c.id ? 'chip-on' : ''}`}
+            aria-pressed={home === c.id}
+            onClick={() => setFileHome(c.id)}
+          >
+            {home === c.id && <Check size={15} aria-hidden="true" />} {L(c.en, c.ar)}
+          </button>
+        ))}
+      </div>
+      <p className="muted text-sm">{L(choice.detailEn, choice.detailAr)}</p>
+      {home !== 'firebase' && (
+        <p className="muted text-sm">
+          {L('Your paper will not be saved to your account, so it will not open on another device.',
+            'لن تُحفظ ورقتك في حسابك، فلن تُفتح على جهاز آخر.')}
+        </p>
+      )}
+    </section>
   );
 }
 

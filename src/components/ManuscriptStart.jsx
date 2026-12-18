@@ -40,6 +40,7 @@ import { allIds } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
 import { originalityVerdict } from '../lib/originalityverdict.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
+import { saveUserFile } from '../lib/filehome.js';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -94,6 +95,8 @@ export function ManuscriptUpload({ project, L, onOpen }) {
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Where the copy of the file itself went, in the home the person chose.
+  const [copy, setCopy] = useState('');
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState('');
   const publish = project.pathway === 'publish';
@@ -102,8 +105,20 @@ export function ManuscriptUpload({ project, L, onOpen }) {
 
   const onFile = async (file) => {
     if (!file) return;
-    setBusy(true); setError('');
-    try { const got = await withLimit(readManuscript(file)); await take(file.name, got.text, got.figures); } catch (e) { setError(uploadError(e, L)); } finally { setBusy(false); }
+    setBusy(true); setError(''); setCopy('');
+    try { const got = await withLimit(readManuscript(file)); await take(file.name, got.text, got.figures); } catch (e) { setError(uploadError(e, L)); setBusy(false); return; }
+    // The file itself goes to the home this person chose, through the one gate
+    // that knows where that is (lib/filehome.js). A failure here does not undo
+    // the paper being read, and it does not get saved somewhere else instead: it
+    // says the copy was not saved, and why.
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const saved = await saveUserFile({ name: file.name, mime: file.type || 'application/octet-stream', bytes });
+      setCopy(saved.home === 'device'
+        ? L('A copy of the file is kept on this device only.', 'نسخة من الملف محفوظة على هذا الجهاز فقط.')
+        : L('A copy of the file is saved where your files live.', 'نسخة من الملف محفوظة حيث تحفظ ملفاتك.'));
+    } catch (e) { setCopy(e.message || String(e)); }
+    setBusy(false);
   };
   const onPaste = async () => {
     setBusy(true); setError('');
@@ -143,6 +158,7 @@ export function ManuscriptUpload({ project, L, onOpen }) {
           </div>
         )}
         <ErrorNote error={error} />
+        {copy && <p className="muted mt-2 text-[13px] leading-5">{copy}</p>}
       </div>
       <ProjectData project={project} L={L} onOpen={onOpen} compact />
     </>

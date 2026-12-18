@@ -21,6 +21,7 @@ import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
 import { clearLibraryBackup } from './idb.js';
+import { syncableKeys } from './filehome.js';
 import { clearAnswers } from './steady.js';
 
 // Everything a person would miss on their other device: projects, the paper's
@@ -52,7 +53,9 @@ const WAIT = { readingDocs: 8000, refChecks: 5000 };
 export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:'];
 export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
 const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.id != null).flatMap((p) => PER_PROJECT.map((x) => `${x}${p.id}`));
-const allKeys = () => [...SYNCED, ...projectKeys()];
+// The person's own file content follows the home they chose (lib/filehome.js):
+// on "this device only" or Drive, none of it goes to the account.
+const allKeys = () => syncableKeys([...SYNCED, ...projectKeys()]);
 
 let ctx = null;
 let started = null;
