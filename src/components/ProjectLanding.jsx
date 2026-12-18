@@ -22,7 +22,9 @@ export default function ProjectLanding({ project, path, stages, overall, finishe
     if (st.state === 'before') return L('Before your starting point · open its tools', 'قبل نقطة بدايتك · افتح أدواتها');
     if (st.state === 'now') {
       if (st.id === 'research' && hasPaper) {
-        return analysis && !analysis.finished
+        // "Analysed" means every part read (reviewcoverage.js), not a counter that reached its total.
+        const done = analysis?.coverage ? analysis.coverage.complete : analysis?.finished;
+        return analysis && !done
           ? L(`Now · analysing your research, ${analysis.pct}%`, `الآن · أحلّل بحثك، ${analysis.pct}%`)
           : L('Now · improve it chapter by chapter', 'الآن · حسّنه فصلًا فصلًا');
       }

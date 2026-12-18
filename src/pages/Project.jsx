@@ -173,7 +173,7 @@ export default function Project() {
   };
   // With a paper, the research stage is one piece of work on the enhance page, so the assistant names it that way.
   const assistantRoute = hasPaperNow
-    ? route.map((s) => (s.stage === 'research' ? { ...s, en: an.finished ? 'Improve your research chapter by chapter' : 'Analysing your research', ar: an.finished ? 'حسّن بحثك فصلًا فصلًا' : 'تحليل بحثك' } : s))
+    ? route.map((s) => (s.stage === 'research' ? { ...s, en: (an.coverage ? an.coverage.complete : an.finished) ? 'Improve your research chapter by chapter' : 'Analysing your research', ar: (an.coverage ? an.coverage.complete : an.finished) ? 'حسّن بحثك فصلًا فصلًا' : 'تحليل بحثك' } : s))
     : route;
   /** The research is done: its steps are marked done, and the paper stage opens. */
   const researchDone = () => {

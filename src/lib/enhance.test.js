@@ -16,12 +16,16 @@ test('analysisCounts adds references, sections and originality into one counter'
   assert.equal(all.pct, 100);
 });
 
-test('analysisCounts leaves the AI review out without a key', () => {
+test('analysisCounts keeps the unread sections in the total when no key can read them', () => {
+  // Dropping them made the remaining parts add up to 100% and the card say "analysed"
+  // with nothing read (tester, 18 Dec 2026: 1 AI call, 0 of 10 parts, "80 suggestions").
   const c = analysisCounts({ refsTotal: 3, refsDone: 3, units: [u('waiting'), u('waiting')], hasKey: false, originality: 'done' });
-  assert.equal(c.total, 4);
-  assert.equal(c.finished, true);
+  assert.equal(c.total, 3 + 2 + 1);
+  assert.equal(c.done, 3 + 0 + 1);
+  assert.equal(c.finished, false);
   assert.equal(c.needsKey, true);
-  assert.deepEqual(c.parts.map((p) => p.id), ['references', 'originality']);
+  assert.deepEqual(c.parts.map((p) => p.id), ['references', 'sections', 'originality']);
+  assert.equal(c.parts.find((p) => p.id === 'sections').total, 2);
 });
 
 test('chapterReady opens a chapter only once its review is finished', () => {
