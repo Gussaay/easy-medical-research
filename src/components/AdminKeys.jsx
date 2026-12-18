@@ -90,17 +90,18 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
         <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[12px] font-bold text-brand-800">{PROVIDER[k.provider]}</span>
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{k.label || L('Unnamed key', 'مفتاح بلا اسم')}</span>
         {k.project && <span className="rounded-full bg-surface-wash px-2 py-0.5 text-[12px] font-semibold" title={L('Keys from the same Google Cloud project share one quota.', 'مفاتيح المشروع نفسه تتشارك حدًا واحدًا.')}>{k.project}</span>}
-        {!k.plan && tierChip(k, L)}
         {healthChip(k, L)}
         {canEdit ? (
           <label className="flex items-center gap-1 text-[12px]" title={L('Free keys serve first; a paid key is only spent when no free key can answer. The provider never says which plan a key is on, so this is your answer, not the provider’s.', 'المفاتيح المجانية تخدم أولًا؛ المفتاح المدفوع لا يُستهلك إلا حين لا يستطيع مجاني أن يجيب. المزوّد لا يصرّح بخطة المفتاح، فهذا جوابك أنت لا جواب المزوّد.')}>
             <span className="muted">{L('Plan', 'الخطة')}</span>
             <select className="rounded-lg border border-line bg-white px-1.5 py-1 text-[12px]" value={k.plan || ''} disabled={!!busy || k.builtin} onChange={(e) => onAct('plan', k, e.target.value)}>
-              <option value="">{L('Not set', 'غير محددة')}</option>
+              <option value="">{!k.plan && k.tier?.verdict
+                ? L(`Not set (evidence says ${k.tier.verdict})`, `غير محددة (الدليل يقول ${k.tier.verdict === 'paid' ? 'مدفوع' : 'مجاني'})`)
+                : L('Not set', 'غير محددة')}</option>
               <option value="free">{L('Free', 'مجاني')}</option>
               <option value="paid">{L('Paid', 'مدفوع')}</option>
             </select>
-            {!k.plan && k.planSource === 'inferred' && <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">{L('inferred', 'مُستنتج')}</span>}
+
           </label>
         ) : null}
       </div>
@@ -111,21 +112,24 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
         {k.builtin && <span>{L('Built-in key, used after the pool', 'المفتاح المدمج، يُستخدم بعد المجموعة')}</span>}
       </p>
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-[13px]">
-        {r.paid ? null : <LeftBar r={r} />}
         {r.paid ? (
           <>
             <span className="tabular font-semibold">{fmt(r.used)}</span>
-            <span className="muted text-[12px]">{L('Paid key: no daily cap from the app. The provider’s own limit still applies.', 'مفتاح مدفوع: لا حد يومي من التطبيق. يبقى حد المزوّد نفسه.')}</span>
+            <Week week={k.week} />
+            <span className="muted col-span-2 text-[12px]">{r.inferred
+              ? L('The provider’s own record says this key is past the free tier, so no free cap is shown. Its limit still applies.', 'سجل المزوّد نفسه يقول إن هذا المفتاح تجاوز الطبقة المجانية، فلا يُعرض حد مجاني. يبقى حده.')
+              : L('Paid key: no daily cap from the app. The provider’s own limit still applies.', 'مفتاح مدفوع: لا حد يومي من التطبيق. يبقى حد المزوّد نفسه.')}</span>
           </>
         ) : (
           <>
+            <LeftBar r={r} />
             <span className="tabular font-semibold">{fmt(r.used)} / {fmt(r.limit)}</span>
             <span className="muted text-[12px]">
               {L(`${fmt(r.left)} left today`, `متبقٍ اليوم ${fmt(r.left)}`)}{r.estimated ? L(' (estimated)', ' (تقديري)') : ''} · {limitWord}
             </span>
+            <Week week={k.week} />
           </>
         )}
-        <Week week={k.week} />
       </div>
       <p className="muted flex flex-wrap gap-x-3 text-[12px]">
         <span>{L(`${fmt(r.tokens)} tokens`, `${fmt(r.tokens)} رمز`)}</span>
@@ -300,8 +304,12 @@ function ReplaceSheet({ k, L, onClose, onDone }) {
 
 /** A row of the pool's users: a person, the deploy check folded into one line, or a uid with no profile. */
 function topName(u, L) {
-  if (u.kind === 'check') return L(`Automated deploy checks (${u.count})`, `فحوص النشر الآلية (${u.count})`);
-  if (u.kind === 'unknown') return L(`No profile (${u.count})`, `بلا ملف (${u.count})`);
+  // The count is a fact the server folds in, not something to print blind: a
+  // record without one gets the plain name, never "(undefined)".
+  const n = Number(u?.count);
+  const many = Number.isFinite(n) && n > 0 ? ` (${n})` : '';
+  if (u.kind === 'check') return L(`Automated deploy checks${many}`, `فحوص النشر الآلية${many}`);
+  if (u.kind === 'unknown') return L(`No profile${many}`, `بلا ملف${many}`);
   return u.name || u.email || L('No profile', 'بلا ملف');
 }
 

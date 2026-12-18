@@ -113,6 +113,11 @@ export function cleanEntry(raw = {}) {
     lastModel: String(raw.lastModel || '').slice(0, 80),
     fails: Number(raw.fails) || 0,
     rests: Number(raw.rests) || 0,
+    // What this key's own record says about its tier, so the dashboard can show
+    // the evidence and the meter can follow it when the owner has not said.
+    tier: raw.tier && typeof raw.tier === 'object' && ['free', 'paid'].includes(raw.tier.verdict)
+      ? { verdict: raw.tier.verdict, why: String(raw.tier.why || '').slice(0, 240), at: Number(raw.tier.at) || 0 }
+      : null,
   };
 }
 
@@ -131,8 +136,12 @@ export function dailyLimitOf(entry, usage = {}) {
 export function remainingToday(entry, usage = {}) {
   const used = Number(usage.requests) || 0;
   // A paid key is not on the free allowance, so there is no cap to show and
-  // nothing to run out of: only the provider's own limit applies.
-  if (entry?.plan === 'paid') return { used, limit: null, left: null, paid: true, estimated: false, source: 'paid' };
+  // nothing to run out of: only the provider's own limit applies. A key the
+  // owner has not marked but whose own record shows it past the free tier is
+  // shown the same way, marked as inferred, so the row never says paid and
+  // draws a free allowance at the same time (18 Dec 2026).
+  if (entry?.plan === 'paid') return { used, limit: null, left: null, paid: true, inferred: false, estimated: false, source: 'paid' };
+  if (!entry?.plan && entry?.tier?.verdict === 'paid') return { used, limit: null, left: null, paid: true, inferred: true, estimated: false, source: 'paid' };
   const { limit, source } = dailyLimitOf(entry, usage);
   if (entry?.provider === 'groq' && Number.isFinite(Number(usage.providerLeft)) && usage.providerLeft !== null && usage.providerLeft !== undefined && !entry?.dailyLimit) {
     const left = Math.max(0, Number(usage.providerLeft));
