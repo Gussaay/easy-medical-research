@@ -9,6 +9,7 @@ import { tierOf } from '../lib/licence.js';
 import { summarizeAccounts } from '../lib/adminStats.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { DropOffTab, LimitsTab } from '../components/AdminInsights.jsx';
+import AiUsageAdmin from '../components/AiUsageAdmin.jsx';
 import { AiKeysTab } from '../components/AdminKeys.jsx';
 import { AiUseTab } from '../components/AiUse.jsx';
 import { ErrorsTab } from '../components/AdminErrors.jsx';
@@ -29,6 +30,9 @@ const TABS = [
   { id: 'aikeys', icon: KeySquare, en: 'AI keys', ar: 'مفاتيح الذكاء', roles: ['super_user', 'admin'] },
   // what the AI calls were spent on, and what to change: managers only
   { id: 'aiuse', icon: Activity, en: 'AI use', ar: 'استخدام الذكاء', roles: ['super_user', 'admin'] },
+  // the rolled-up key, model and task usage, and the deterministic wins: the
+  // owner only (the rules let only a super user read the aggregates)
+  { id: 'aiusage', icon: Gauge, en: 'AI keys usage', ar: 'استخدام المفاتيح', roles: ['super_user'] },
   // error reports sent by the app: super user only (the server checks again)
   { id: 'errors', icon: Bug, en: 'Errors', ar: 'الأخطاء', roles: ['super_user'] },
   { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات', need: 'manageDatabase' },
@@ -94,6 +98,7 @@ export default function Admin() {
       {users && tab === 'usage' && <UsageTab L={L} users={users} />}
       {tab === 'dropoff' && perms.viewUsage && <DropOffTab L={L} arabic={arabic} />}
       {tab === 'limits' && <LimitsTab L={L} canEdit={account.role === 'super_user'} />}
+      {tab === 'aiusage' && <AiUsageAdmin L={L} />}
       {tab === 'aikeys' && ['super_user', 'admin'].includes(account.role) && <AiKeysTab L={L} />}
       {tab === 'aiuse' && ['super_user', 'admin'].includes(account.role) && <AiUseTab L={L} />}
       {tab === 'errors' && account.role === 'super_user' && <ErrorsTab L={L} />}

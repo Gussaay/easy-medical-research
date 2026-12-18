@@ -9,7 +9,10 @@
 /** Characters one request carries in one go; a longer manuscript is read in parts. */
 export const ONE_GO_LIMIT = 60000;
 
-const words = (text) => String(text || '').split(/\s+/).filter(Boolean).length;
+// The app's only counter (lib/wordcount.js): a second one here is how the same
+// paper came to be reported as three different numbers (owner, 19 Dec 2026).
+import { countWords } from './wordcount.js';
+const words = (text) => countWords(text);
 const nf = (n) => Number(n || 0).toLocaleString('en-US');
 
 /** How much of the manuscript a review read: { chars, words, read, percent, whole, parts }. */

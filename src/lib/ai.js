@@ -338,6 +338,13 @@ function askOne(p, prompt, settings, model) {
  * the kept answer back when the same question comes again (steady.js), so the same
  * text gets the same review. fresh: ask again even when an answer is kept, and keep the new one.
  */
+/** Which wall stopped a call: the provider's rate limit, or the day's allowance. */
+function wallOf(e) {
+  if (e?.code === 'exhausted' || /allowance|quota/i.test(String(e?.message || ''))) return 'quota';
+  if (Number(e?.status) === 429 || /rate.?limit|too many requests|busy/i.test(String(e?.message || ''))) return 'rate';
+  return '';
+}
+
 export async function ask(prompt, { provider, model, steady = false, fresh = false, capability, budget, json = false } = {}) {
   const key = steady ? answerKey(prompt, provider || 'ai') : null;
   if (key && !fresh) {
@@ -354,14 +361,21 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
   try {
     text = await askNow(prompt, { provider, model: chosen || undefined });
   } catch (e) {
-    recordCall({ task: cap, capability: cap, provider: provider || 'auto', model: chosen || '', chars, ms: Date.now() - started, ok: false, why: String(e?.message || e).slice(0, 140) });
+    recordCall({
+      task: cap, capability: cap, provider: provider || 'auto', model: chosen || '',
+      // which key answered (the shared pool or the person's own), and which wall it hit
+      key: provider === 'gemini' || provider === 'groq' ? 'personal' : 'shared',
+      wall: wallOf(e), chars, ms: Date.now() - started, ok: false, why: String(e?.message || e).slice(0, 140),
+    });
     throw e;
   }
   const usage = getStore('aiUsage', {}) || {};
+  const served = usage.servedBy || provider || 'auto';
   recordCall({
     task: cap, capability: cap,
-    provider: usage.servedBy || provider || 'auto',
+    provider: served,
     model: usage.lastModel || chosen || '',
+    key: served === 'gemini' || served === 'groq' ? 'personal' : 'shared',
     chars, ms: Date.now() - started, ok: true,
   });
   // A JSON answer that does not parse is a rejected result, and says so in the log.
@@ -453,13 +467,14 @@ export function nextPlan(plan, settings = settingsNow()) {
  * person is told to try later instead of getting a different model's numbers.
  * Returns { text, provider, model, pinned, pinnedModel, rotated }.
  */
-export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models } = {}) {
+export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models, run = '', capability = 'reason' } = {}) {
   if (!plan || !plan.provider || plan.provider === 'none') throw new Error(NO_AI);
   const account = getStore('account', null);
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
     throw new Error('Your account does not have the AI tools switched on. Ask the person who runs your workspace.');
   }
   const settings = settingsNow();
+  const started = Date.now();
   let out;
   if (plan.provider === 'gemini' || plan.provider === 'groq') {
     // The models to try for this reading, in order. Gemini has more than one and
@@ -481,12 +496,29 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, model
         throw e;
       }
     }
-    if (!out) throw lastBusy || new Error('The AI did not answer. Try again later.');
+    if (!out) {
+      recordCall({
+        task: 'review', capability, run, provider: plan.provider, model: plan.model,
+        key: plan.provider === 'gemini' || plan.provider === 'groq' ? 'personal' : 'shared',
+        chars: String(prompt || '').length, ms: Date.now() - started, ok: false,
+        wall: wallOf(lastBusy), why: String(lastBusy?.message || 'no answer').slice(0, 140),
+      });
+      throw lastBusy || new Error('The AI did not answer. Try again later.');
+    }
   } else {
     // The app's own AI and Claude answer from the server, which reports the model it used.
     out = await askServer(plan.provider, prompt);
     if (!out?.text) throw new Error('The AI returned an empty answer. Try again later.');
   }
+  // A pinned reading is logged like any other call, with the run it belongs to,
+  // so the admin page can say what a review costs and per task, not just per call.
+  recordCall({
+    task: 'review', capability, run,
+    provider: out.provider || plan.provider, model: out.model || plan.model,
+    key: plan.provider === 'gemini' || plan.provider === 'groq' ? 'personal' : 'shared',
+    chars: String(prompt || '').length, ms: Date.now() - started,
+    ok: true, accepted: undefined,
+  });
   setStore('aiUsage', {
     ...bumpUsage(getStore('aiUsage', {})),
     last: plan.provider, servedBy: out.provider, lastModel: out.model, lastPinned: plan.provider, fallback: Boolean(out.rotated),

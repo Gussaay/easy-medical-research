@@ -231,6 +231,29 @@ export async function saveLimits(config) {
 }
 
 /**
+ * The rolled-up AI usage the admin page shows: the daily documents, and the key,
+ * model and task counters. Four small reads, never a log scan. Written only by
+ * the scheduled aiUsageRollup function; the rules let the super user read them.
+ */
+export async function readAiUsage({ days = 14 } = {}) {
+  const { F, db } = await fb();
+  const [daily, keys, models, tasks] = await Promise.all([
+    F.getDocs(F.collection(db, 'aiUsageDaily')),
+    F.getDocs(F.collection(db, 'aiUsageKeys')),
+    F.getDocs(F.collection(db, 'aiUsageModels')),
+    F.getDocs(F.collection(db, 'aiUsageTasks')),
+  ]);
+  const asRows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const dayRows = asRows(daily);
+  return {
+    days: dayRows.slice(-days),
+    keys: asRows(keys),
+    models: asRows(models),
+    tasks: asRows(tasks),
+  };
+}
+
+/**
  * The capped AI call log, one document per person (aiCalls/{uid}): the last
  * hundred entries, nothing else. One small write per call, and a failure here
  * never breaks the call that produced it.

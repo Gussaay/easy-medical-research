@@ -331,7 +331,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       const answer = await askPinnedOnce(
         n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt,
         plan,
-        fixedModel ? { models: [fixedModel.model] } : undefined,
+        { ...(fixedModel ? { models: [fixedModel.model] } : {}), run: `${projectId}:${round}` },
       );
       // One review, one model. The route may choose which model at the start (the app's own
       // pool picks per request), so the first reading fixes it for the rest of this review:

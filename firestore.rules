@@ -147,6 +147,24 @@ service cloud.firestore {
         && request.resource.data.projects.size() <= 40;
     }
 
+    // The AI call log, one document per person: the last hundred calls, written
+    // by the app itself. The person reads and writes only their own; the super
+    // user reads the aggregates below, never this.
+    match /aiCalls/{uid} {
+      allow read: if isMe(uid);
+      allow write: if isMe(uid) && active()
+        && request.resource.data.keys().hasOnly(['entries', 'at', 'rolledTo'])
+        && request.resource.data.entries is list
+        && request.resource.data.entries.size() <= 100;
+    }
+
+    // The rolled-up AI usage (Admin > AI usage): written only by the scheduled
+    // function, read by the super user. Nobody writes these from the app.
+    match /aiUsageDaily/{day} { allow read: if isSuper(); allow write: if false; }
+    match /aiUsageKeys/{key} { allow read: if isSuper(); allow write: if false; }
+    match /aiUsageModels/{model} { allow read: if isSuper(); allow write: if false; }
+    match /aiUsageTasks/{task} { allow read: if isSuper(); allow write: if false; }
+
     // Error reports (Admin > Errors): anyone signed in sends their own, with only
     // time, tool, version, a cleaned message, kind and their account id; only the
     // super user reads and deletes them. Nobody edits one.
