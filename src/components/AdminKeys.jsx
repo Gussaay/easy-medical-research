@@ -70,7 +70,7 @@ function lastLine(k, L) {
 
 function KeyCard({ k, L, canEdit, busy, onAct }) {
   const r = k.today;
-  const limitWord = r.source === 'provider' ? L('Groq’s own figure', 'رقم Groq نفسه') : r.source === 'owner' ? L('your limit', 'حدّك') : L('estimate only', 'تقدير فقط');
+  const limitWord = r.source === 'provider' ? L('Groq’s own figure', 'رقم Groq نفسه') : r.source === 'owner' ? L('your limit', 'حدّك') : L('typical free limit', 'الحد المجاني المعتاد');
   const skipped = ['cooling', 'exhausted', 'refused', 'capped', 'off', 'missing'].includes(k.health);
   return (
     <li className="card space-y-2 !p-3">
@@ -277,13 +277,25 @@ export function AiKeysTab({ L, initial = null }) {
     <section className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
         {Object.entries(PROVIDER).map(([id, name]) => {
-          const s = data.summary[id];
+          const s = data.summary[id] || {};
+          const mine = data.keys.filter((k) => k.provider === id);
+          const usable = mine.filter((k) => k.state === 'ready').length;
+          const projects = Number(s.projects) || 0;
           return (
             <div key={id} className="card !p-3">
               <p className="text-[12px] font-semibold leading-4 text-brand-800">{name}</p>
-              <p className="tabular mt-1 text-[22px] font-bold leading-7">{fmt(s.left)}</p>
-              <p className="muted text-[12px] leading-4">{L('left today', 'متبقٍ اليوم')}{s.estimated ? L(' (estimated)', ' (تقديري)') : ''}</p>
-              <p className="muted mt-1 text-[12px] leading-4">{L(`${s.ready} of ${s.keys} keys working · ${fmt(s.used)} used today · ${fmt(s.limit)} a day on the working keys`, `${s.ready} من ${s.keys} مفاتيح تعمل · استُخدم اليوم ${fmt(s.used)} · ${fmt(s.limit)} يوميًا على المفاتيح العاملة`)}</p>
+              {!mine.length ? (
+                <p className="muted mt-1 text-[12px] leading-4">{L('No keys yet. Add one below.', 'لا مفاتيح بعد. أضف واحدًا أدناه.')}</p>
+              ) : (
+                <>
+                  <p className="tabular mt-1 text-[22px] font-bold leading-7">{fmt(s.left)}</p>
+                  <p className="muted text-[12px] leading-4">{L('left today', 'متبقٍ اليوم')}{s.estimated ? L(' (estimated)', ' (تقديري)') : ''}</p>
+                  {/* One clear thing: keys that can answer, out of the keys added. Room is per project,
+                      because keys from one project share one quota (owner, 18 Dec 2026). */}
+                  <p className="muted mt-1 text-[12px] leading-4">{L(`${usable} of ${mine.length} ${mine.length === 1 ? 'key' : 'keys'} can answer now`, `${usable} من ${mine.length} مفاتيح جاهزة الآن`)}</p>
+                  <p className="muted text-[12px] leading-4">{L(`${fmt(s.used)} used today · ${fmt(s.limit)} a day across ${projects} ${projects === 1 ? 'project' : 'projects'}`, `استُخدم اليوم ${fmt(s.used)} · ${fmt(s.limit)} يوميًا على ${projects} مشروع`)}</p>
+                </>
+              )}
             </div>
           );
         })}

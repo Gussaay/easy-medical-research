@@ -427,7 +427,12 @@ export function topUsers(rows = [], max = 10) {
     .map((r) => ({ ...r, share: Math.round((r.requests / total) * 1000) / 10 }));
 }
 
-/** Totals for the summary tiles: keys ready, used today on all keys, and the working keys' daily room and what is left of it. */
+/**
+ * Totals for the summary tiles. The daily room is counted per provider project,
+ * not per key, because keys from one project share one quota: two keys there do
+ * not make twice the room (18 Dec 2026). A project's room is the largest any of
+ * its ready keys reports.
+ */
 export function poolSummary(keys = [], usage = {}, now = Date.now()) {
   const out = {};
   for (const p of PROVIDERS) {
@@ -436,11 +441,22 @@ export function poolSummary(keys = [], usage = {}, now = Date.now()) {
     for (const k of mine) {
       const r = remainingToday(k, usage[k.id]);
       used += r.used;
-      if (keyState(k, now) !== 'ready') continue;
-      ready += 1; left += r.left; limit += r.limit;
-      if (r.estimated) estimated = true;
+      if (keyState(k, now) === 'ready') ready += 1;
     }
-    out[p] = { keys: mine.length, ready, used, left, limit, estimated };
+    const groups = projectGroups(mine, usage);
+    let counted = 0;
+    for (const group of groups.list) {
+      const readyKeys = group.ids.map((id) => mine.find((k) => k.id === id)).filter((k) => k && keyState(k, now) === 'ready');
+      if (!readyKeys.length) continue;
+      counted += 1;
+      // A project's room is its limit less everything the project has used today,
+      // not the sum of what each key thinks it has left.
+      const rooms = readyKeys.map((k) => remainingToday(k, groups.effectiveUsage(k, usage[k.id])));
+      limit += Math.max(...rooms.map((r) => r.limit || 0));
+      left += Math.max(...rooms.map((r) => r.left || 0));
+      if (rooms.some((r) => r.estimated)) estimated = true;
+    }
+    out[p] = { keys: mine.length, ready, used, left, limit, estimated, projects: counted };
   }
   return out;
 }
