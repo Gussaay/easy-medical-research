@@ -118,3 +118,23 @@ test('one word count for the same text, with or without the editable copy', () =
   // be smaller than the raw upload's own count: that is the number the editor shows.
   assert.equal(paperWords(raw), fromText + 2);
 });
+
+// One review, one model; and a kept reading that comes back empty is no reading.
+import { replayStillWhole, sameModelAsReview } from './fullreview.js';
+
+test('a part answered by another model does not join a review already read by one', () => {
+  const pin = { model: 'gemini-3.5-flash' };
+  assert.equal(sameModelAsReview(pin, { model: 'gemini-3.5-flash' }), true);
+  assert.equal(sameModelAsReview(pin, { model: 'openai/gpt-oss-120b' }), false);
+  // Before the first reading there is nothing to keep to, and a server that names no model is not a change.
+  assert.equal(sameModelAsReview(null, { model: 'anything' }), true);
+  assert.equal(sameModelAsReview(pin, {}), true);
+});
+
+test('a kept reading that comes back with fewer suggestions is not that reading', () => {
+  assert.equal(replayStillWhole(7, 7), true);
+  assert.equal(replayStillWhole(7, 8), true);
+  assert.equal(replayStillWhole(7, 0), false);
+  // A record kept before the count was stored cannot be judged, and is taken as it was.
+  assert.equal(replayStillWhole(undefined, 0), true);
+});

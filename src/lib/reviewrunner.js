@@ -12,7 +12,7 @@ import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
 import { withDataFacts } from './projectdata.js';
-import { canRetry, checkReply, paperFacts, reviewUnits, unitPrompt, unitText, waitFor } from './fullreview.js';
+import { canRetry, checkReply, paperFacts, replayStillWhole, reviewUnits, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
 import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
@@ -173,6 +173,11 @@ async function readUnit(projectId, unit) {
       // Only "Read it again" (a new round) asks afresh.
       const kept = await keptAnswer(key, { projectId });
       let out = kept?.text ? checkReply(kept.text, text, unit.key, known) : null;
+      // A kept reading that now yields fewer suggestions than it was kept with is not that
+      // reading: its quotes no longer match the text as this device holds it. Ask again
+      // rather than showing a part as read with nothing in it (tester, 18 Dec 2026: a replay
+      // in a fresh profile came back with 0 suggestions from 1 AI call and read as analysed).
+      if (out && !replayStillWhole(kept?.items, out.items.length)) out = null;
       if (out) {
         const run = {
           provider: kept.provider || '', model: kept.model || '', pinned: plan.provider, pinnedModel: plan.model,
@@ -185,14 +190,26 @@ async function readUnit(projectId, unit) {
       // One pinned model, asked once: a busy AI is an error to try again later, never a
       // different model's reading of the same chapter (pinned.js, ai.js askPinnedOnce).
       const answer = await askPinnedOnce(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt, plan);
+      // One review, one model. The route may choose which model at the start (the app's own
+      // pool picks per request), so the first reading fixes it for the rest of this review:
+      // a part answered by a different model is not accepted, it waits and is asked again.
+      // A review assembled from four models is not one review (tester, 18 Dec 2026: 80, 84
+      // and 0 suggestions from the same text on the same build).
+      const pinned = getReview(projectId)?.readBy || null;
+      if (!sameModelAsReview(pinned, answer)) {
+        const busy = new Error(`The AI that read the rest of your paper (${pinned.model}) is not answering. This part waits for it, so the review stays one model's reading.`);
+        busy.busy = true;
+        throw busy;
+      }
       out = checkReply(answer.text, text, unit.key, known);
       if (!out) throw new Error('The AI answer could not be read.');
+      if (!pinned) setReview(projectId, (r) => (r && !r.readBy ? { ...r, readBy: { provider: answer.provider, model: answer.model } } : r));
       const run = {
         provider: answer.provider, model: answer.model, pinned: plan.provider, pinnedModel: plan.model,
         temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
         at: Date.now(), paper, replay: false, rotated: Boolean(answer.rotated),
       };
-      keepAnswer(key, answer.text, { ...run, projectId });
+      keepAnswer(key, answer.text, { ...run, items: out.items.length, projectId });
       patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: run.at, fresh: false, by: run.model || run.provider, run, reused: false });
       return 'next';
     } catch (e) {
