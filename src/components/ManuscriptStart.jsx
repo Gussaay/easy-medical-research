@@ -33,11 +33,10 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { nextSteps, planFor } from '../lib/pathlist.js';
 import { retryOriginality, useAnalysis } from '../lib/analysisrunner.js';
 import { chapterReady, keepCheck } from '../lib/enhance.js';
-import { chapterTally, placeReview } from '../lib/reviewchapters.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import WritingCheck from './WritingCheck.jsx';
 import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
-import { allIds, outline } from '../lib/outline.js';
+import { allIds } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
 import { originalityVerdict } from '../lib/originalityverdict.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
@@ -584,11 +583,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   // The sentence above the chapters is the sum of the chapter badges, counted once
   // from the same rows (reviewchapters.js): it used to be a second count and the two
   // disagreed on screen (15 above, 22 below, 18 Dec 2026).
-  const reviewWaiting = useMemo(() => chapterTally(
-    placeReview(doc, reviewEntry?.review?.units || [], doc ? outline(doc) : []),
-    doc ? outline(doc) : [],
-    (n) => HIDDEN.includes(n.kind),
-  ).total, [doc, reviewEntry]);
+  // The chapter list below reports its own total (FullReview), so the sentence and the
+  // badges are one number from one place. Until it does, the review's own count stands.
+  const [chapterTotal, setChapterTotal] = useState(null);
+  const reviewWaiting = chapterTotal ?? cover.waiting;
   const reviewRead = reviewUnits.filter((u) => u.state === 'done').length;
   // Parts the review leaves as they are, named so a different count after a new upload is explained.
   const LEFT = { cover: ['the cover page', 'صفحة الغلاف'], contents: ['contents and lists', 'الفهارس والقوائم'], front: ['acknowledgements and declarations', 'الشكر والإقرارات'],
@@ -990,7 +988,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           {paperCard}
           {analysisCard}
           <h2 className="px-1 pt-2 text-[17px] font-bold leading-6">{L('Improve it chapter by chapter', 'حسّنه فصلًا فصلًا')}</h2>
-          <FullReview project={project} L={L} onShow={showDoc} clean ready={isReady} main={chapterMain} hide={(n) => HIDDEN.includes(n.kind)} />
+          <FullReview project={project} L={L} onShow={showDoc} clean ready={isReady} main={chapterMain} hide={(n) => HIDDEN.includes(n.kind)} onTally={setChapterTotal} />
           <Panel id="originality" icon={ScanSearch} title={L('Originality', 'الأصالة')}
             status={origSaved ? (origSaved.refs != null && origSaved.judged != null
               ? L(originalityVerdict({ index: origSaved.index, coverage: { refs: origSaved.refs, full: origSaved.read } }).shortEn, originalityVerdict({ index: origSaved.index, coverage: { refs: origSaved.refs, full: origSaved.read } }).shortAr)
