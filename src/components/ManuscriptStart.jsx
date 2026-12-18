@@ -863,6 +863,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
               ? L(`Your research is analysed. All ${cover.inDocument} ${cover.inDocument === 1 ? 'suggestion is' : 'suggestions are'} in your document.`, `حُلّل بحثك. كل الاقتراحات (${cover.inDocument}) في مستندك.`)
               : L(`Your research is analysed. Nothing needed changing: the review of all ${cover.parts} ${cover.parts === 1 ? 'part' : 'parts'} found no suggestion.`, `حُلّل بحثك. لم يحتج شيء إلى تغيير: مراجعة الأجزاء الـ${cover.parts} كلها لم تجد اقتراحًا.`)}
       </p>
+      {/* What was read, beside the claim that it was analysed: the reader can check the sentence. */}
+      <p className="muted px-1 text-[12px] leading-5" data-testid="analysis-read">
+        {L(`Read: all ${cover.parts} ${cover.parts === 1 ? 'part' : 'parts'} of your paper${refLine ? `, and ${refLine}` : ''}.`,
+          `قُرئ: كل أجزاء بحثك (${cover.parts})${refLine ? `، و${refLine}` : ''}.`)}
+      </p>
       {leftOut.length > 0 && (
         <p className="muted px-1 text-[12px] leading-5" data-testid="left-out">
           {L(`Not reviewed, so not counted: ${leftOut.join(', ')}. These are left as they are.`, `لم تُراجع ولا تدخل في العدد: ${leftOutAr.join('، ')}. تبقى كما هي.`)}
