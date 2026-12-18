@@ -75,21 +75,38 @@ export function commitLedger(message, { file, env = process.env, cwd = process.c
   if (String(env.LEDGER_COMMIT || '') !== '1') return { committed: false, reason: 'LEDGER_COMMIT is not 1' };
   if (!existsSync(path)) return { committed: false, reason: 'no ledger file yet' };
   const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim();
-  try {
-    git('add', path);
-    git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'commit', '-m', `ledger: ${message}`.slice(0, 120), '--', path);
-    git('push', 'origin', 'HEAD');
-    return { committed: true, reason: '' };
-  } catch (e) {
-    const out = String(e?.stdout || '') + String(e?.stderr || '') + String(e?.message || '');
-    if (/nothing to commit|no changes added/i.test(out)) return { committed: false, reason: 'nothing to commit' };
-    return { committed: false, reason: out.slice(0, 200) || 'git failed' };
+  // Every job checks out the commit that started the run, and the first job to
+  // commit moves the branch on. Without a rebase before the push, every later job's
+  // push is rejected and its line is lost (run 58: the merge and embed lines).
+  // Each job writes its own file, so a rebase cannot conflict.
+  const branch = String(env.LIBRARY_BRANCH || 'library-v2');
+  let last = '';
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      if (attempt === 0) {
+        git('add', path);
+        git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'commit', '-m', `ledger: ${message}`.slice(0, 120), '--', path);
+      } else {
+        git('fetch', '-q', 'origin', branch);
+        git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'rebase', 'FETCH_HEAD');
+      }
+      git('push', 'origin', `HEAD:${branch}`);
+      return { committed: true, reason: '' };
+    } catch (e) {
+      last = String(e?.stdout || '') + String(e?.stderr || '') + String(e?.message || '');
+      if (/nothing to commit|no changes added/i.test(last)) return { committed: false, reason: 'nothing to commit' };
+      if (!/rejected|non-fast-forward|fetch first|failed to push/i.test(last)) return { committed: false, reason: last.slice(0, 200) || 'git failed' };
+      try { git('rebase', '--abort'); } catch { /* nothing to abort */ }
+    }
   }
+  return { committed: false, reason: last.slice(0, 200) || 'git failed' };
 }
 
 /** Record one batch: append the line and commit it. Returns the written line. */
 export function recordBatch(fields, opts = {}) {
   const line = appendLedger(ledgerLine(fields), opts);
-  const c = commitLedger(`${line.phase} ${line.units} ${line.unit}${line.stopReason ? ` (${line.stopReason})` : ''}`, opts);
+  // commit the same file that was written: without the explicit path the commit
+  // step falls back to the default library, which is not always this line's
+  const c = commitLedger(`${line.phase} ${line.units} ${line.unit}${line.stopReason ? ` (${line.stopReason})` : ''}`, { ...opts, file: opts.file || LEDGER_FILE(line.library) });
   return { line, commit: c };
 }
