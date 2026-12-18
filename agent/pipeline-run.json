@@ -1,22 +1,18 @@
 {
-  "note": "Run 56: create the index Firestore named in run 55's rejection (servable ASC, topic ASC, embedding vector), then measure the prefiltered floor. The group is off for this run too because two stalled read-only runs (#53, #54) hold it; this run creates an index and reads, and races nothing. Read-only on documents.",
-  "run": 56,
+  "note": "Run 57: the probe against the index Firestore named (servable, topic, embedding), created in run 56. Read-only, three embeddings, four queries; it prints the index list with states and Firestore's own rejection body. This decides whether the filtered query answers now that the index exists.",
+  "run": 57,
   "steps": [
-    "index",
-    "floor"
+    "probe"
   ],
   "limit": 0,
   "freeOnly": true,
   "fromRun": {
-    "id": 50257342912,
-    "artifact": "library-52"
+    "id": 50264601500,
+    "artifact": "library-56"
   },
   "budget": {
-    "index": {
-      "maxMinutes": 60
-    },
-    "floor": {
-      "maxQuestions": 368
+    "probe": {
+      "maxQuestions": 1
     }
   }
 }
