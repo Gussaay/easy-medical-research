@@ -146,6 +146,20 @@ jobs:
           channelId: live
           projectId: easy-medical-research
 
+      # The storage rules, on their own, and a failure stops the run. The bucket's
+      # rules and storage.rules in the repository must never drift, and a rules
+      # deploy that warns instead of failing is exactly how they do. Only storage
+      # is deployed here, so a rules fix never becomes a redeploy of everything.
+      - name: Deploy the storage rules
+        if: env.HAS_FIREBASE == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@15 deploy --only storage --project easy-medical-research --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
+
       - name: Check the update files are live and readable by the app
         if: env.HAS_FIREBASE == 'true'
         continue-on-error: true
