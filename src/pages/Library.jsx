@@ -309,7 +309,7 @@ export default function Library() {
             // A Library folder left with no papers (after a move or a delete) can be removed here (review 1.0.55).
             <div className="flex flex-wrap items-center gap-2 px-3.5 py-3">
               <p className="muted min-w-0 flex-1 text-sm">This folder is empty.</p>
-              <button type="button" className="btn-ghost min-h-[40px] px-3 text-sm text-red-700" onClick={() => { deleteProject(emptyFolder.id); setActiveProject('none'); setSelected(new Set()); }}>
+              <button type="button" className="btn-ghost min-h-[40px] px-3 text-sm text-red-700" onClick={() => { deleteProject(emptyFolder.id, { silent: true }); setActiveProject('none'); setSelected(new Set()); }}>
                 <Trash2 size={16} aria-hidden="true" /> Delete folder
               </button>
             </div>
