@@ -25,9 +25,18 @@ export function ReadingProvenance({ record, L, fresh = false, onAgain = null, ag
       </p>
       {note && <span className="muted w-full">{note}</span>}
       {onAgain && (
-        <button type="button" disabled={busy} onClick={onAgain}
-          className="btn-ghost inline-flex min-h-[32px] shrink-0 items-center gap-1 px-2 text-[12px] font-semibold">
+        // A button that is disabled because the review is still running must say
+        // so. It used to be disabled with no word beside it, so pressing it did
+        // nothing and the app looked as if it had ignored him (round 1, 18 Dec).
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onAgain}
+          title={busy ? L('The review is still running. You can read the whole document again when it finishes.', 'المراجعة ما زالت تعمل. يمكنك قراءة المستند كله مجددًا عند انتهائها.') : undefined}
+          className="btn-ghost inline-flex min-h-[32px] shrink-0 items-center gap-1 px-2 text-[12px] font-semibold disabled:opacity-60"
+        >
           <RefreshCw size={12} className={busy ? 'animate-spin' : ''} aria-hidden="true" /> {L(againLabel.en, againLabel.ar)}
+          {busy ? L(' (when the review finishes)', ' (عند انتهاء المراجعة)') : ''}
         </button>
       )}
     </div>

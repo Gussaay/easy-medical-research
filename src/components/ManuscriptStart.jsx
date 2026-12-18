@@ -894,7 +894,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       </p>
       {leftOut.length > 0 && (
         <p className="muted px-1 text-[12px] leading-5" data-testid="left-out">
-          {L(`Not reviewed, so not counted: ${leftOut.join(', ')}. These are left as they are.`, `لم تُراجع ولا تدخل في العدد: ${leftOutAr.join('، ')}. تبقى كما هي.`)}
+          {L(`Counted in the word count, not reviewed: ${leftOut.join(', ')}. These are left as they are.`, `تُحسب في عدد الكلمات ولا تُراجع: ${leftOutAr.join('، ')}. تبقى كما هي.`)}
         </p>
       )}
       {/* Thin coverage is never shown as a finished originality check (testers on 1.0.68: 7 of 69 read, "analysis finished"). */}
