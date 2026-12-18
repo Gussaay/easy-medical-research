@@ -1,18 +1,29 @@
 {
-  "note": "Run 57: the probe against the index Firestore named (servable, topic, embedding), created in run 56. Read-only, three embeddings, four queries; it prints the index list with states and Firestore's own rejection body. This decides whether the filtered query answers now that the index exists.",
-  "run": 57,
+  "note": "Run 58: the measurement batch for library v2. Ten papers a harvest shard across the five shards, so about 50 papers; embedded on the free key under a stated cap; then the retrieval smoke on the artifact. No load: the live passages collection is not written. The minutes, the passage count and the smoke numbers size the full run.",
+  "run": 58,
   "steps": [
-    "probe"
+    "harvest",
+    "embed",
+    "smoke"
   ],
-  "limit": 0,
+  "limit": 10,
   "freeOnly": true,
-  "fromRun": {
-    "id": 50264601500,
-    "artifact": "library-56"
-  },
+  "seeds": 3,
+  "repeat": 1,
   "budget": {
-    "probe": {
-      "maxQuestions": 1
+    "harvest": {
+      "shards": 5,
+      "jobMinutes": 40
+    },
+    "merge": {
+      "maxPapers": 60
+    },
+    "embed": {
+      "maxPassages": 2000,
+      "maxSpendUsd": 0
+    },
+    "smoke": {
+      "maxQuestions": 20
     }
   }
 }
