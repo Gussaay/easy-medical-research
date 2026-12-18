@@ -19,12 +19,16 @@ const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
 export function allowanceView({ usage = {}, quota = null, now = Date.now() } = {}) {
   const today = dayOf(now);
   const actions = usage?.day === today ? Number(usage.count) || 0 : 0;
+  // `last` is the route asked: 'shared' means the app's own AI, whatever provider
+  // served it inside. `servedBy` names that provider, for anyone who wants the detail.
   const answeredBy = String(usage?.last || '');
+  const servedBy = String(usage?.servedBy || '');
   const fresh = Boolean(quota && quota.day === new Date(now).toDateString());
   const unlimited = Boolean(fresh && quota.unlimited);
   return {
     actions,
     answeredBy,
+    servedBy,
     answeredByOwnKey: answeredBy === 'gemini' || answeredBy === 'groq',
     answeredByApp: answeredBy === 'shared',
     appKnown: fresh,
