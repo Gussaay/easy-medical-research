@@ -3,8 +3,13 @@
 
 export const AI_DEFAULTS = {
   sharedOn: true, // the app's own key for everyone signed in
-  perUserDaily: 25, // shared requests one researcher may make a day
-  dailyPool: 800, // shared requests everyone together may make a day
+  // A full review makes dozens of shared calls before it finishes, so the
+  // per-person default has to clear one review with room to spare: 200 leaves
+  // about three full reviews a day for one researcher. The pool keeps the same
+  // 32-to-1 headroom it had before, so it is never the wall a single review
+  // hits first (owner, 19 Dec 2026).
+  perUserDaily: 200, // shared requests one researcher may make a day
+  dailyPool: 6400, // shared requests everyone together may make a day
   maxPromptChars: 120000, // one shared request
   longPromptChars: 24000, // above this, Gemini (long context) goes before Groq
 };
