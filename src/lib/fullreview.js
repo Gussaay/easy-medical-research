@@ -29,6 +29,14 @@ const LIMIT = 6500;
  * into parts of about 6,500 characters at subsection breaks when it is long.
  * [{ key, top, title, kind, part, parts, ids, skip }]
  */
+/**
+ * Whether a unit may show the reading the account already holds instead of asking
+ * again. A fresh review may not: "read the whole document again" is an instruction
+ * to read, and reusing the kept reading is what made that control a lie (round 2,
+ * 1.0.143, 18 Dec 2026: every unit came back fresh:false, reused:true).
+ */
+export const reuseKept = (fresh) => !fresh;
+
 export function reviewUnits(doc, tree = outline(doc)) {
   const byId = new Map((doc?.paras || []).map((p) => [p.id, p]));
   const units = [];

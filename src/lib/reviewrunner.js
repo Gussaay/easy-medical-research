@@ -12,7 +12,7 @@ import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
 import { withDataFacts } from './projectdata.js';
-import { canRetry, checkReply, paperFacts, replayStillWhole, reviewUnits, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
+import { canRetry, checkReply, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
 import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
@@ -72,14 +72,16 @@ const patchUnit = (projectId, key, change) => setReview(projectId, (r) => (r ? {
 } : r));
 
 /** A fresh plan of the review, from the document as it reads now. */
-function freshReview(doc) {
+function freshReview(doc, { fresh = false } = {}) {
   const units = reviewUnits(doc).map((u) => ({
     key: u.key, top: u.top, title: u.title, kind: u.kind, part: u.part, parts: u.parts, ids: u.ids,
     state: u.skip ? 'skipped' : 'waiting', skip: u.skip || '', summary: '', items: [], error: '', rounds: 0,
   }));
   // The one AI this whole review is pinned to, kept with the review so every section is
   // read by the same model even if Settings change while it runs (developer review, 17 Dec 2026).
-  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan() };
+  // `fresh` is the person's instruction to read the document again rather than show the
+  // reading the account already holds. It is kept with the review so a resumed run obeys it too.
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), fresh: Boolean(fresh) };
 }
 
 /** The AI this review is pinned to; saved with the review the first time it is needed. */
@@ -110,7 +112,7 @@ export function startReview(projectId, { fresh = false, name = '' } = {}) {
   const old = getReview(projectId);
   const starting = fresh || !old || old.v !== REVIEW_VERSION;
   if (starting && !countPaper(projectId)) return null;
-  if (starting) setReview(projectId, () => freshReview(doc));
+  if (starting) setReview(projectId, () => freshReview(doc, { fresh }));
   else setReview(projectId, (r) => ({ ...r, status: 'running', units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)) }));
   run(projectId);
   return getReview(projectId);
@@ -146,7 +148,7 @@ export function resumeReviews() {
 
 // ---------- the work ----------
 
-async function readUnit(projectId, unit) {
+async function readUnit(projectId, unit, { fresh = false } = {}) {
   const doc = getEntry(projectId)?.doc;
   if (!doc) return 'stop';
   const text = unitText(doc, unit, getStore(figuresKey(projectId), null));
@@ -171,7 +173,11 @@ async function readUnit(projectId, unit) {
       // again, from the account so every device shows the same one, and it says which model
       // made it and when. It is a replay, and is labelled as one (developer review, 17 Dec 2026).
       // Only "Read it again" (a new round) asks afresh.
-      const kept = await keptAnswer(key, { projectId });
+      // A fresh review asks again: the account's kept reading for this exact question is
+      // not what he asked for. Without this, "Read the whole document again" rebuilt the
+      // review and then replayed every part, which the panel then said honestly but which
+      // is not what the control promised (round 2, 1.0.143, 18 Dec 2026).
+      const kept = reuseKept(fresh) ? await keptAnswer(key, { projectId }) : null;
       let out = kept?.text ? checkReply(kept.text, text, unit.key, known) : null;
       // A kept reading that now yields fewer suggestions than it was kept with is not that
       // reading: its quotes no longer match the text as this device holds it. Ask again
@@ -210,7 +216,7 @@ async function readUnit(projectId, unit) {
         at: Date.now(), paper, replay: false, rotated: Boolean(answer.rotated),
       };
       keepAnswer(key, answer.text, { ...run, items: out.items.length, projectId });
-      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: run.at, fresh: false, by: run.model || run.provider, run, reused: false });
+      patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: run.at, fresh: true, by: run.model || run.provider, run, reused: false });
       return 'next';
     } catch (e) {
       const reason = e?.message || String(e);
@@ -262,7 +268,7 @@ async function run(projectId) {
         again.forEach((u) => patchUnit(projectId, u.key, { state: 'waiting' }));
         unit = getReview(projectId).units.find((u) => u.key === again[0].key);
       }
-      const out = await readUnit(projectId, unit);
+      const out = await readUnit(projectId, unit, { fresh: Boolean(review.fresh) });
       if (out === 'stop') break;
       await sleep(projectId, GAP);
     }
