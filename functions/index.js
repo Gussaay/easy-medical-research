@@ -566,7 +566,7 @@ async function listPool() {
     removedKeys: removed.map((r) => ({ ...r, topUser: null })),
     // One row per provider project: how many keys share it and what it has left,
     // because Google's limits are per project, not per key (18 Dec 2026).
-    projects: groups.list.map((g) => ({ project: g.project, label: g.label, ids: g.ids, used: g.used, cap: g.cap, exhaustedUntil: g.exhaustedUntil, shared: g.shared })),
+    projects: groups.list.map((g) => ({ project: g.project, provider: g.provider, label: g.label, ids: g.ids, used: g.used, cap: g.cap, exhaustedUntil: g.exhaustedUntil, shared: g.shared })),
     summary,
     top: { today: groupTopUsers(ledger.today, people), week: groupTopUsers(ledger.week, people) },
     typical: FREE_DAILY_REQUESTS,
@@ -646,7 +646,7 @@ export const aiKeysAdmin = onCall(
         lastModel: probe.model || '', fails: probe.ok ? 0 : 1, rests: probe.ok ? 0 : 1,
       });
       poolCache.at = 0;
-      return { ok: true, id: newRef.id, kind: probe.kind, message, test: probe, fingerprint: fingerprintOf(key) };
+      return { ok: true, id: newRef.id, provider, kind: probe.kind, message, test: probe, fingerprint: fingerprintOf(key) };
     }
 
     if (!ref || (!snap.exists && !isBuiltin(id))) throw new HttpsError('not-found', 'That key is not in the pool.');

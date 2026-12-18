@@ -346,8 +346,9 @@ export function projectGroups(keys = [], usage = {}) {
   const map = new Map();
   for (const k of keys) {
     const project = String(k.project || '').trim();
-    const id = project ? `project:${project}` : `key:${k.id}`;
-    const g = map.get(id) || { project, label: project || (k.label || k.id), ids: [], used: 0, cap: 0, exhaustedUntil: 0, shared: false };
+    // Grouped per provider too: a project name on Gemini says nothing about Groq.
+    const id = project ? `project:${k.provider}:${project}` : `key:${k.id}`;
+    const g = map.get(id) || { project, provider: k.provider, label: project || (k.label || k.id), ids: [], used: 0, cap: 0, exhaustedUntil: 0, shared: false };
     g.ids.push(k.id);
     g.used += Number(usage[k.id]?.requests) || 0;
     g.exhaustedUntil = Math.max(g.exhaustedUntil, Number(k.exhaustedUntil) || 0);

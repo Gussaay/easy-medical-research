@@ -360,9 +360,14 @@ export function AiKeysTab({ L, initial = null }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        {[['all', L('All keys', 'كل المفاتيح')], ['gemini', 'Gemini'], ['groq', 'Groq']].map(([id, name]) => (
-          <button key={id} type="button" className={`chip ${filter === id ? 'chip-on' : ''}`} onClick={() => setFilter(id)}>{name}</button>
-        ))}
+        {[['all', L('All keys', 'كل المفاتيح')], ['gemini', 'Gemini'], ['groq', 'Groq']].map(([id, name]) => {
+          const n = (data.keys || []).filter((k) => id === 'all' || k.provider === id).length;
+          return (
+            <button key={id} type="button" className={`chip ${filter === id ? 'chip-on' : ''}`} onClick={() => setFilter(id)}>
+              {name} <span className="muted">({n})</span>
+            </button>
+          );
+        })}
         {data.canEdit && <button type="button" className="btn-primary ms-auto !min-h-[40px]" onClick={() => setAdding(true)}><Plus size={17} /> {L('Add key', 'أضف مفتاحًا')}</button>}
         <Info title={L('How the key pool works', 'كيف تعمل مجموعة المفاتيح')}>
           {L('Each request keeps the usual order (Groq first, Gemini first for long texts). Inside a provider, keys that have answered before go first, then keys never asked, then keys that failed before but are ready again; inside each group the one used longest ago goes first, so load spreads. A key is only stopped by the provider’s own refusal or by a daily limit you set here: the “requests a day” figure is an estimate for this screen and never stops a key. A refusal cools the key down and it is tried again by itself, longer each time but never for good; a daily limit comes back when the provider’s day starts. Researchers who add their own key in Settings do not use the pool.',
@@ -372,13 +377,15 @@ export function AiKeysTab({ L, initial = null }) {
       {!data.canEdit && <p className="muted text-[13px]">{L('Only the super user can add or change keys.', 'لا يضيف المفاتيح أو يغيّرها إلا المشرف العام.')}</p>}
       <ErrorNote error={error} />
 
-      {(data.projects || []).length > 1 && (
+      {(data.projects || []).filter((p) => filter === 'all' || p.provider === filter).length > 0 && (
         <div className="rounded-[18px] border border-line bg-card p-3">
           <h3 className="text-[14px] font-semibold">{L('Capacity by project', 'السعة حسب المشروع')}</h3>
           <p className="muted mt-0.5 text-[12px] leading-5">{L('Google’s limits are per project, not per key. Keys under one project share one quota, so they are counted together here.', 'حدود Google لكل مشروع لا لكل مفتاح. مفاتيح المشروع الواحد تتشارك حدًا واحدًا، لذا تُعدّ هنا معًا.')}</p>
           <ul className="mt-2 space-y-1.5">
-            {(data.projects || []).map((p) => (
-              <li key={p.label} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-wash/60 px-2.5 py-2 text-[12px]">
+            {(data.projects || []).filter((p) => filter === 'all' || p.provider === filter).map((p) => (
+              <li key={`${p.provider}:${p.label}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-wash/60 px-2.5 py-2 text-[12px]">
+                {/* The provider, because a key you cannot see on this tab is usually on the other one. */}
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-800">{PROVIDER[p.provider] || p.provider}</span>
                 <span className="font-semibold">{p.project || L('No project named', 'بلا مشروع')}</span>
                 <span className="muted">{p.ids.length} {p.ids.length === 1 ? L('key', 'مفتاح') : L('keys', 'مفاتيح')}</span>
                 <span className="muted">{L(`${fmt(p.used)} requests today`, `${fmt(p.used)} طلبًا اليوم`)}</span>
@@ -442,7 +449,7 @@ export function AiKeysTab({ L, initial = null }) {
 
       {adding && (
         <AddKey L={L} typical={data.typical} onClose={() => setAdding(false)}
-          onAdded={async (r) => { setAdding(false); setResult(r || null); await load(); }} />
+          onAdded={async (r) => { setAdding(false); if (r?.provider) setFilter(r.provider); setResult(r || null); await load(); }} />
       )}
       {replacing && (
         <ReplaceSheet k={replacing} L={L} onClose={() => setReplacing(null)}
