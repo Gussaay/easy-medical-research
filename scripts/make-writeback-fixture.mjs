@@ -62,7 +62,10 @@ const body = [
   para(
     '<w:bidi/><w:jc w:val="both"/>',
     run('راجع معايير النمو في ')
+      + '<w:commentRangeStart w:id="4"/>'
       + '<w:hyperlink r:id="rId4" w:history="1"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/><w:rtl/></w:rPr><w:t>دليل منظمة الصحة العالمية</w:t></w:r></w:hyperlink>'
+      + '<w:commentRangeEnd w:id="4"/>'
+      + `<w:r>${ARABIC_RPR}<w:commentReference w:id="4"/></w:r>`
       + run(' قبل تفسير المؤشرات.'),
   ),
   // 6. Complex PAGE field.
@@ -108,7 +111,7 @@ const body = [
     '<w:tr>',
     '<w:tc><w:tcPr><w:tcW w:w="2800" w:type="dxa"/></w:tcPr>' + para('<w:bidi/>', run('6–12 شهراً')) + '</w:tc>',
     '<w:tc><w:tcPr><w:tcW w:w="1800" w:type="dxa"/></w:tcPr>' + para('<w:bidi/><w:jc w:val="center"/>', run('112')) + '</w:tc>',
-    '<w:tc><w:tcPr><w:tcW w:w="1800" w:type="dxa"/></w:tcPr>' + para('<w:bidi/><w:jc w:val="center"/>', run('52.8%')) + '</w:tc>',
+    '<w:tc><w:tcPr><w:tcW w:w="1800" w:type="dxa"/></w:tcPr>' + para('<w:bidi/><w:jc w:val="center"/>', '<w:commentRangeStart w:id="2"/>' + run('52.8%') + '<w:commentRangeEnd w:id="2"/>' + `<w:r>${ARABIC_RPR}<w:commentReference w:id="2"/></w:r>`) + '</w:tc>',
     '</w:tr>',
     '<w:tr>',
     '<w:tc><w:tcPr><w:tcW w:w="2800" w:type="dxa"/></w:tcPr>' + para('<w:bidi/>', run('13–24 شهراً')) + '</w:tc>',
@@ -132,7 +135,8 @@ const body = [
   ),
   para(
     '<w:jc w:val="left"/><w:ind w:left="360" w:hanging="360"/>',
-    run('2. de Onis M, Borghi E, Arimond M, et al. Prevalence of stunting and overweight. Matern Child Nutr. 2016;12(1):12-26. doi:10.1111/mcn.12222', LATIN_RPR),
+    run('2. de Onis M, Borghi E, Arimond M, et al. Prevalence of stunting and overweight. Matern Child Nutr. 2016;12(1):12-26. doi:10.1111/mcn.12222', LATIN_RPR)
+      + `<w:r>${LATIN_RPR}<w:commentReference w:id="3"/></w:r>`,
   ),
   para(
     '<w:bidi/><w:jc w:val="both"/><w:ind w:right="360" w:hanging="360"/>',
@@ -146,13 +150,15 @@ const stylesXml = `${XML}<w:styles xmlns:w="${W_NS}"><w:docDefaults><w:rPrDefaul
 
 const numberingXml = `${XML}<w:numbering xmlns:w="${W_NS}"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/><w:pPr><w:bidi/><w:ind w:right="360" w:hanging="360"/></w:pPr><w:rPr><w:rtl/></w:rPr></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2."/><w:lvlJc w:val="left"/><w:pPr><w:bidi/><w:ind w:right="720" w:hanging="360"/></w:pPr><w:rPr><w:rtl/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
 
-const commentsXml = `${XML}<w:comments xmlns:w="${W_NS}"><w:comment w:id="1" w:author="د. حسن" w:date="2026-12-11T08:30:00Z" w:initials="ح"><w:p><w:r><w:t xml:space="preserve">أي استبيان؟ اذكر المرجع وطريقة قياس الثبات.</w:t></w:r></w:p></w:comment></w:comments>`;
+const commentsXml = `${XML}<w:comments xmlns:w="${W_NS}" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:comment w:id="1" w:author="د. حسن" w:date="2026-12-11T08:30:00Z" w:initials="ح"><w:p w14:paraId="0A1B2C01"><w:r><w:t xml:space="preserve">أي استبيان؟ اذكر المرجع وطريقة قياس الثبات.</w:t></w:r></w:p></w:comment><w:comment w:id="2" w:author="د. حسن" w:date="2026-12-11T08:34:00Z" w:initials="ح"><w:p w14:paraId="0A1B2C02"><w:r><w:t xml:space="preserve">النسبة لا تساوي مجموع الفئتين. راجع الحساب.</w:t></w:r></w:p></w:comment><w:comment w:id="3" w:author="د. عوض" w:date="2026-12-12T10:05:00Z" w:initials="ع"><w:p w14:paraId="0A1B2C03"><w:r><w:t xml:space="preserve">أضف مرجعًا أحدث من 2020 لهذا الرقم.</w:t></w:r></w:p></w:comment><w:comment w:id="4" w:author="د. حسن" w:date="2026-12-12T11:20:00Z" w:initials="ح"><w:p w14:paraId="0A1B2C04"><w:r><w:t xml:space="preserve">الإصدار المذكور قديم. استخدم معايير 2006 المنشورة.</w:t></w:r></w:p></w:comment></w:comments>`;
 
-const documentRels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://www.who.int/tools/child-growth-standards" TargetMode="External"/></Relationships>`;
+const commentsExtendedXml = `${XML}<w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w15:commentEx w15:paraId="0A1B2C01" w15:done="0"/><w15:commentEx w15:paraId="0A1B2C02" w15:done="0"/><w15:commentEx w15:paraId="0A1B2C03" w15:done="1"/><w15:commentEx w15:paraId="0A1B2C04" w15:done="0"/></w15:commentsEx>`;
+
+const documentRels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/><Relationship Id="rId5" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://www.who.int/tools/child-growth-standards" TargetMode="External"/></Relationships>`;
 
 const rootRels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
 
-const contentTypes = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
+const contentTypes = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
 
 const coreXml = `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>رسالة ماجستير — التغذية التكميلية ونمو الأطفال</dc:title><dc:creator>Qusay Eltayeb</dc:creator><cp:lastModifiedBy>د. حسن</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">2026-12-01T08:00:00Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">2026-12-11T08:30:00Z</dcterms:modified></cp:coreProperties>`;
 
@@ -168,6 +174,7 @@ const parts = {
   'word/styles.xml': strToU8(stylesXml),
   'word/numbering.xml': strToU8(numberingXml),
   'word/comments.xml': strToU8(commentsXml),
+  'word/commentsExtended.xml': strToU8(commentsExtendedXml),
 };
 
 const fixed = new Date('2026-12-11T08:30:00Z');
