@@ -561,6 +561,9 @@ jobs:
           # of extras when they are set: the floor tries each in turn on a 429
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
           GEMINI_API_KEYS: ${{ secrets.LIBRARY_GEMINI_FREE_KEYS }}
+          # main, 18 Dec 2026: when the free key is refused the floor may embed the
+          # 368 questions with the paid key, inside the $1 ceiling already approved
+          GEMINI_PAID_KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           # the probe first: it answers whether a filtered vector search or Query

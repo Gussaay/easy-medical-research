@@ -13,28 +13,34 @@ import { call, fsValue, PROJECT } from './gcp.mjs';
 import { prefilter } from '../../agent-functions/core/prefilter.js';
 
 const OUT = process.env.OUT || 'out/library';
-const KEY = process.env.GEMINI_API_KEY || '';
+const KEYS = String(process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '').split(',').map((k) => k.trim()).filter(Boolean);
+const PAID = String(process.env.GEMINI_PAID_KEY || '').trim();
 const MODEL = process.env.EMBED_MODEL || 'gemini-embedding-001';
 const papers = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers;
 const questions = ['What antibiotic for chest indrawing pneumonia in a child under five?', 'How much amoxicillin per kg for severe pneumonia?', 'What is the WHO first line treatment for pneumonia in children?'];
 const now = () => Date.now();
 
-async function embed(text) {
+async function embed(text, key, label) {
   const t0 = now();
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:embedContent?key=${KEY}`, {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:embedContent?key=${key}`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ model: `models/${MODEL}`, content: { parts: [{ text }] }, taskType: 'RETRIEVAL_QUERY' }),
     signal: AbortSignal.timeout(60000),
   });
   const j = await r.json().catch(() => ({}));
-  return { status: r.status, ms: now() - t0, vector: j?.embedding?.values || null, error: j?.error?.status || j?.error?.message || null };
+  return { label, status: r.status, ms: now() - t0, vector: j?.embedding?.values || null, error: j?.error?.status || j?.error?.message || null };
 }
 
 const embs = [];
 for (const q of questions) {
-  const e = await embed(q);
-  console.log(`embed: HTTP ${e.status} in ${e.ms} ms${e.error ? ` (${e.error})` : ''}, ${e.vector ? `${e.vector.length} dims` : 'no vector'}`);
-  embs.push(e);
+  let e = null;
+  for (const key of KEYS) { e = await embed(q, key, 'free'); if (e.vector) break; }
+  console.log(`embed (free key): HTTP ${e?.status} in ${e?.ms} ms${e?.error ? ` (${e.error})` : ''}, ${e?.vector ? `${e.vector.length} dims` : 'no vector'}`);
+  if (!e?.vector && PAID) {
+    e = await embed(q, PAID, 'paid');
+    console.log(`embed (paid key): HTTP ${e.status} in ${e.ms} ms${e.error ? ` (${e.error})` : ''}, ${e.vector ? `${e.vector.length} dims` : 'no vector'}`);
+  }
+  embs.push(e || {});
 }
 const vector = (embs.find((e) => e.vector) || {}).vector;
 if (!vector) { console.log('probe: no query vector, stopping'); process.exit(1); }
