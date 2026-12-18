@@ -468,3 +468,4 @@
 {"ts":"2026-12-18T08:44:04.696Z","library":"child-core-v2","phase":"floor","model":"gemini-embedding","units":20,"unit":"questions","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":368,"capUnit":"questions","stopReason":""}
 {"ts":"2026-12-18T08:44:50.111Z","library":"child-core-v2","phase":"floor","model":"gemini-embedding","units":20,"unit":"questions","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":368,"capUnit":"questions","stopReason":""}
 {"ts":"2026-12-18T08:45:29.493Z","library":"child-core-v2","phase":"floor","model":"gemini-embedding","units":20,"unit":"questions","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":368,"capUnit":"questions","stopReason":""}
+{"ts":"2026-12-18T08:45:47.915Z","library":"child-core-v2","phase":"floor","model":"gemini-embedding","units":8,"unit":"questions","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":368,"capUnit":"questions","stopReason":"end of run"}
