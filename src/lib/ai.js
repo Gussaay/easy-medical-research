@@ -22,10 +22,12 @@ import { instructionsNote } from './reviewBuilder.js';
 import { ONE_GO_LIMIT, coverageOf, notesPrompt, partPrompt, wholePrompt } from './editorreview.js';
 import { AI_SEED, AI_TEMPERATURE, answerKey, keepAnswer, keptAnswer } from './steady.js';
 import { Busy, askPinned as pinnedRequest } from './pinned.js';
+import { CAPABILITIES, firstModel, inferCapability } from './aiRouter.js';
+import { logAcceptance, recordCall } from './aiCallLog.js';
 
 export { Busy } from './pinned.js';
 
-const MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+const MODELS = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 // Groq changes its line-up often, so the saved choice comes first and the
 // list is only a fallback; testGroqKey() picks from what Groq offers today.
 export const GROQ_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'moonshotai/kimi-k2-instruct', 'qwen/qwen3-32b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
@@ -82,9 +84,10 @@ class KeyError extends Error {}
 let lastModel = '';
 let lastProvider = '';
 
-async function askGemini(prompt, key) {
+async function askGemini(prompt, key, preferred) {
   let lastError = null;
-  for (const model of MODELS) {
+  const line = preferred ? [preferred, ...MODELS.filter((m) => m !== preferred)] : MODELS;
+  for (const model of line) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
@@ -326,7 +329,7 @@ export async function pickGroqModel(key) {
 /** One provider, by name. Returns { text, provider, model } (and rotated, for the app's own AI). */
 function askOne(p, prompt, settings, model) {
   if (p === 'groq') return askGroq(prompt, settings.groqKey, model || settings.groqModel);
-  if (p === 'gemini') return askGemini(prompt, settings.geminiKey);
+  if (p === 'gemini') return askGemini(prompt, settings.geminiKey, model);
   return askServer(p, prompt);
 }
 
@@ -335,15 +338,37 @@ function askOne(p, prompt, settings, model) {
  * the kept answer back when the same question comes again (steady.js), so the same
  * text gets the same review. fresh: ask again even when an answer is kept, and keep the new one.
  */
-export async function ask(prompt, { provider, model, steady = false, fresh = false } = {}) {
+export async function ask(prompt, { provider, model, steady = false, fresh = false, capability, budget, json = false } = {}) {
   const key = steady ? answerKey(prompt, provider || 'ai') : null;
   if (key && !fresh) {
     const kept = await keptAnswer(key);
     if (kept?.text) return kept.text;
   }
-  const text = await askNow(prompt, { provider, model });
+  // What this call needs, so the router can pick the cheapest model that does it:
+  // the call site's own word when it knows, otherwise read off the prompt.
+  const cap = CAPABILITIES.includes(capability) ? capability : inferCapability(prompt);
+  const chars = String(prompt || '').length;
+  const chosen = model || firstModel({ provider: provider || '', capability: cap, chars: budget ? Math.min(chars, budget) : chars });
+  const started = Date.now();
+  let text;
+  try {
+    text = await askNow(prompt, { provider, model: chosen || undefined });
+  } catch (e) {
+    recordCall({ task: cap, capability: cap, provider: provider || 'auto', model: chosen || '', chars, ms: Date.now() - started, ok: false, why: String(e?.message || e).slice(0, 140) });
+    throw e;
+  }
+  const usage = getStore('aiUsage', {}) || {};
+  recordCall({
+    task: cap, capability: cap,
+    provider: usage.servedBy || provider || 'auto',
+    model: usage.lastModel || chosen || '',
+    chars, ms: Date.now() - started, ok: true,
+  });
+  // A JSON answer that does not parse is a rejected result, and says so in the log.
+  if (json) {
+    try { JSON.parse(String(text).replace(/^```(?:json)?\s*|\s*```$/g, '')); logAcceptance(true); } catch { logAcceptance(false); }
+  }
   if (key) {
-    const usage = getStore('aiUsage', {}) || {};
     keepAnswer(key, text, { provider: usage.last || '', model: usage.lastModel || '', fallback: Boolean(usage.fallback) });
   }
   return text;

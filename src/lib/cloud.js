@@ -231,6 +231,22 @@ export async function saveLimits(config) {
 }
 
 /**
+ * The capped AI call log, one document per person (aiCalls/{uid}): the last
+ * hundred entries, nothing else. One small write per call, and a failure here
+ * never breaks the call that produced it.
+ */
+export async function saveAiCalls(entries) {
+  const uid = getStore('account', null)?.uid;
+  if (!uid) return false;
+  const { F, db } = await fb();
+  const capped = Array.isArray(entries) ? entries.slice(-100) : [];
+  try {
+    await F.setDoc(F.doc(db, 'aiCalls', uid), { entries: capped, at: F.serverTimestamp() });
+    return true;
+  } catch { return false; }
+}
+
+/**
  * The shared-key AI cap (config/ai): what one researcher may make a day and what
  * everyone together may make. The server reads the same document in
  * functions/index.js; anything missing there falls back to AI_DEFAULTS in
