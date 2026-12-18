@@ -63,8 +63,18 @@ const run = async (label, body) => {
   const r = await call('POST', '/documents:runQuery', body);
   const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document).length;
   const stats = (Array.isArray(r.j) ? r.j : []).find((x) => x.explainMetrics)?.explainMetrics?.executionStats;
-  console.log(`${label}: HTTP ${r.status} in ${now() - t0} ms, ${docs} documents, reads ${stats?.readOperations ?? 'n/a'}${r.ok ? '' : `, ${String(r.msg || '').slice(0, 120)}`}`);
+  console.log(`${label}: HTTP ${r.status} in ${now() - t0} ms, ${docs} documents, reads ${stats?.readOperations ?? 'n/a'}`);
+  // A rejection names the index it wants and the link that creates it; printing
+  // only the status has already cost two runs.
+  if (!r.ok) console.log(`${label}: body ${JSON.stringify(r.j).slice(0, 700)}`);
 };
+
+// The indexes and their state, before any query: a query can only be rejected by
+// an index that is missing or still building.
+const IX = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/passages/indexes`;
+const ix = await call('GET', IX);
+const rows = (ix.j.indexes || []).map((x) => `${(x.fields || []).map((f) => f.fieldPath + (f.vectorConfig ? '(vector)' : '')).join('+')}:${x.state}`);
+console.log(`indexes on passages: ${rows.length ? rows.join(', ') : `none listed (HTTP ${ix.status})`}`);
 
 await run('filtered, no explain', { structuredQuery });
 await run('filtered, explain', { structuredQuery, explainOptions: { analyze: true } });
