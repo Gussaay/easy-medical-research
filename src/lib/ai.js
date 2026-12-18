@@ -398,6 +398,22 @@ export function pinnedPlan(settings = settingsNow()) {
 }
 
 /**
+ * The next AI to pin a review to when the current one refuses (busy, over quota,
+ * overloaded). The pin exists so one review is one model's reading, not so that a
+ * refusing model can stop the review: the pool he pays for is the fallback, and the
+ * review re-pins as a whole rather than mixing two models inside one part.
+ */
+export function nextPlan(plan, settings = settingsNow()) {
+  const order = providerOrder(settings).filter((p) => p && p !== 'none');
+  const at = order.indexOf(plan && plan.provider);
+  const rest = at >= 0 ? order.slice(at + 1) : order.filter((p) => p !== (plan && plan.provider));
+  const provider = rest[0];
+  if (!provider) return null;
+  const model = provider === 'groq' ? (settings.groqModel || GROQ_MODELS[0]) : provider === 'gemini' ? MODELS[0] : provider;
+  return { provider, model, temperature: AI_TEMPERATURE, seed: AI_SEED };
+}
+
+/**
  * Ask the one AI a reading is pinned to, and nothing else: no second model, no other
  * provider inside the same reading (developer review, 17 Dec 2026). A busy or
  * over-quota AI throws a Busy error whose words are "busy, try again later", so the

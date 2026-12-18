@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { reuseKept } from './fullreview.js';
+import { nextPlan } from './ai.js';
 
 const source = (name) => fs.readFileSync(path.join(import.meta.dirname, name), 'utf8');
 
@@ -35,4 +36,28 @@ test('a unit that was read says fresh, and a unit that was reused says reused', 
   // The reading replayed from the account: fresh false, reused true.
   assert.match(runner, /fresh: false, by: run\.model \|\| run\.provider, run, reused: true/,
     'a replayed unit is not fresh');
+});
+
+test('a pinned model that refuses hands the review to the next AI in his order', () => {
+  const settings = { aiProvider: 'gemini,groq', geminiKey: 'g', groqKey: 'r' };
+  const plan = { provider: 'gemini', model: 'gemini-3.5-flash', temperature: 0, seed: 1 };
+  const next = nextPlan(plan, settings);
+  assert.ok(next, 'there is a next AI when the order has one');
+  assert.equal(next.provider, 'groq', 'the pool he pays for is the fallback');
+  // Nothing after the last provider: the review waits and says so rather than inventing one.
+  assert.equal(nextPlan({ ...plan, provider: 'groq' }, { aiProvider: 'groq', groqKey: 'r' }), null);
+});
+
+test('a refusing model re-pins the review instead of retrying the same one', () => {
+  const runner = source('reviewrunner.js');
+  assert.match(runner, /const next = nextPlan\(plan\);/, 'the runner must ask for the next AI');
+  assert.match(runner, /repinned: \{ from: plan\.provider, to: next\.provider/, 'and record that the review moved');
+});
+
+test('reading again never clears the review he already has', () => {
+  const runner = source('reviewrunner.js');
+  // The parts keep their suggestions until the new reading is written over them.
+  assert.match(runner, /summary: kept \? kept\.summary \|\| '' : '', items: kept \? kept\.items \|\| \[\] : \[\]/,
+    'a fresh review must carry the previous items forward');
+  assert.match(runner, /freshReview\(doc, \{ fresh, previous: old \}\)/, 'and it must be given the previous review');
 });

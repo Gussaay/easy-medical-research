@@ -13,6 +13,7 @@ import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
 import { withDataFacts } from './projectdata.js';
 import { canRetry, checkReply, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
+import { nextPlan } from './ai.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
 import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
@@ -72,11 +73,22 @@ const patchUnit = (projectId, key, change) => setReview(projectId, (r) => (r ? {
 } : r));
 
 /** A fresh plan of the review, from the document as it reads now. */
-function freshReview(doc, { fresh = false } = {}) {
-  const units = reviewUnits(doc).map((u) => ({
-    key: u.key, top: u.top, title: u.title, kind: u.kind, part: u.part, parts: u.parts, ids: u.ids,
-    state: u.skip ? 'skipped' : 'waiting', skip: u.skip || '', summary: '', items: [], error: '', rounds: 0,
-  }));
+function freshReview(doc, { fresh = false, previous = null } = {}) {
+  // Reading again must not cost him the review he already has. The parts keep their
+  // suggestions until the new reading of that part is written over them, so the screen
+  // never goes to zero and a read that fails leaves him where he was (round 3, 1.0.144:
+  // 63 suggestions became none, and 0 of 10 parts, and nothing was ever written).
+  const was = new Map(((previous && previous.units) || []).map((u) => [u.key, u]));
+  const units = reviewUnits(doc).map((u) => {
+    const kept = was.get(u.key);
+    return {
+      key: u.key, top: u.top, title: u.title, kind: u.kind, part: u.part, parts: u.parts, ids: u.ids,
+      state: u.skip ? 'skipped' : 'waiting', skip: u.skip || '', error: '', rounds: 0,
+      summary: kept ? kept.summary || '' : '', items: kept ? kept.items || [] : [],
+      at: kept ? kept.at || null : null, by: kept ? kept.by || null : null,
+      run: kept ? kept.run || null : null, fresh: false, reused: false, replacing: Boolean(kept && (kept.items || []).length),
+    };
+  });
   // The one AI this whole review is pinned to, kept with the review so every section is
   // read by the same model even if Settings change while it runs (developer review, 17 Dec 2026).
   // `fresh` is the person's instruction to read the document again rather than show the
@@ -112,7 +124,7 @@ export function startReview(projectId, { fresh = false, name = '' } = {}) {
   const old = getReview(projectId);
   const starting = fresh || !old || old.v !== REVIEW_VERSION;
   if (starting && !countPaper(projectId)) return null;
-  if (starting) setReview(projectId, () => freshReview(doc, { fresh }));
+  if (starting) setReview(projectId, () => freshReview(doc, { fresh, previous: old }));
   else setReview(projectId, (r) => ({ ...r, status: 'running', units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)) }));
   run(projectId);
   return getReview(projectId);
@@ -220,6 +232,19 @@ async function readUnit(projectId, unit, { fresh = false } = {}) {
       return 'next';
     } catch (e) {
       const reason = e?.message || String(e);
+      // A pinned model that refuses must not disable the pool he pays for. The review
+      // re-pins as a whole to the next AI in his order and asks that one; a part is still
+      // answered by one model, and the review says which (round 3, 1.0.144: every attempt
+      // went to one model that answered 429, and nothing else was ever asked).
+      const refused = e?.busy || e?.retryAt || /429|quota|busy|overloaded/i.test(reason);
+      if (refused) {
+        const next = nextPlan(plan);
+        if (next && next.provider !== plan.provider) {
+          setReview(projectId, (r) => (r ? { ...r, plan: next, repinned: { from: plan.provider, to: next.provider, at: Date.now() } } : r));
+          patchUnit(projectId, unit.key, { state: 'waiting', error: '' });
+          return 'next';
+        }
+      }
       if (!canRetry(e)) {
         patchUnit(projectId, unit.key, { state: 'waiting', error: reason });
         setReview(projectId, (r) => ({ ...r, status: 'needs-key', error: reason }));
