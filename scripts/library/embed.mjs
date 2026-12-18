@@ -39,7 +39,11 @@ export const DIMS = 768;
 const PRICE_PER_TOKEN = String(process.env.EMBED_PAID || '') === '1' ? 0.15 / 1e6 : 0;
 const KEYS = String(process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '')
   .split(/[,\s]+/).map((k) => k.trim()).filter(Boolean);
-if (!KEYS.length) { console.log('GEMINI_API_KEY / GEMINI_API_KEYS is not set: nothing embedded.'); process.exit(1); }
+if (!KEYS.length) {
+  // the pool is the five free keys and nothing else: no paid key is reached for here
+  console.log('No free key is set (LIBRARY_GEMINI_FREE_KEY, _2, _3, _4, _5): nothing embedded, and no paid key is used.');
+  process.exit(1);
+}
 const WORKERS = KEYS.length;
 
 const papers = new Map(JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers.map((p) => [p.id, p]));
