@@ -76,6 +76,26 @@ const write = (projectId, fn, where = 'review') => (where === 'reading' ? setRea
 export const itemsIn = (review) => ((review?.units) || []).reduce((n, u) => n + ((u.items || []).length), 0);
 
 /**
+ * What a reading has actually read. It is ready only when every part it set out to
+ * read has been read: a run that stopped after none of ten parts is not a reading,
+ * and a card that calls it ready is the same lie as a button that says it read and
+ * did not (round 5, 1.0.146: "ready" over 0 of 10 parts).
+ */
+export function readingState(reading) {
+  const units = (reading?.units) || [];
+  const parts = units.filter((u) => u.state !== 'skipped');
+  const done = parts.filter((u) => u.state === 'done');
+  const stopped = parts.find((u) => u.state === 'failed') || parts.find((u) => u.state === 'waiting' && u.error) || null;
+  const running = reading?.status === 'running';
+  const ready = parts.length > 0 && done.length === parts.length;
+  const reason = (stopped && stopped.error) || reading?.error || '';
+  return {
+    parts: parts.length, done: done.length, items: itemsIn(reading), running, ready, reason,
+    state: running ? 'reading' : ready ? 'ready' : 'stopped',
+  };
+}
+
+/**
  * What pressing the read control does with what he already has. Pure, so it is tested:
  * 'carry' - a reading he has not decided on yet is already here, and pressing again never
  * throws it away; 'beside' - a fresh read of a review that holds suggestions goes next to
@@ -174,6 +194,9 @@ export function startReview(projectId, { fresh = false, name = '' } = {}) {
 export function keepReading(projectId) {
   const reading = getReading(projectId);
   if (!reading) return getReview(projectId);
+  // A reading that read nothing is not a review: taking it would put an empty one in
+  // place of the review he has. It stays beside his until it has read something.
+  if (readingState(reading).done === 0) return getReview(projectId);
   const old = getReview(projectId);
   setReviewBefore(projectId, old || null);
   setReview(projectId, () => ({ ...reading, status: 'done', doneAt: Date.now(), adoptedAt: Date.now(), replaced: { at: old?.at || null, items: itemsIn(old) } }));
@@ -313,13 +336,26 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       if (refused) {
         const next = nextPlan(plan);
         if (next && next.provider !== plan.provider) {
-          write(projectId, (r) => (r ? { ...r, plan: next, repinned: { from: plan.provider, to: next.provider, at: Date.now() } } : r), where);
+          // He is told which AI took over, on the review itself, so the panel can say it.
+          write(projectId, (r) => (r ? {
+            ...r, plan: next, error: '',
+            repinned: { from: plan.provider, to: next.provider, at: Date.now() },
+            movedTo: { from: AI_NAMES[plan.provider] || plan.provider, to: AI_NAMES[next.provider] || next.provider, at: Date.now() },
+          } : r), where);
           patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
           return 'next';
         }
-        // Nowhere to hand over: this is the only AI switched on, so two tries and then the
-        // words that name it, instead of eight attempts against a limit that will not lift.
-        cap = Math.min(cap, 2);
+        // Nowhere to hand over: this is the only AI switched on and it is refusing, so the
+        // run stops here and says so, instead of asking the same model again and again
+        // (round 4, 1.0.145: five attempts at one model, then "The AI is busy").
+        const name = AI_NAMES[plan.provider] || plan.provider;
+        const others = providerOrder().filter((p) => p !== plan.provider);
+        const words = others.length
+          ? `${name} is busy or out of quota, and the next AI in your order did not answer either. Try again later.`
+          : `${name} is busy or out of quota, and no other AI is switched on. Turn on the app's AI, or add another key in Settings, or try again later.`;
+        patchUnit(projectId, unit.key, { state: 'failed', error: words, rounds: (unit.rounds || 0) + 1 }, where);
+        write(projectId, (r) => ({ ...r, status: 'paused', error: words }), where);
+        return 'stop';
       }
       if (!canRetry(e)) {
         patchUnit(projectId, unit.key, { state: 'waiting', error: reason }, where);
@@ -344,13 +380,9 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
     }
   }
   // Busy or out of quota: say so plainly. The next try asks the same pinned model again.
-  // What he can act on: which AI refused, and whether there is another one to switch on.
+  // Tried as many times as allowed without a refusal: say so in the AI's own words.
   const name = AI_NAMES[plan.provider] || plan.provider;
-  const others = providerOrder().filter((p) => p !== plan.provider);
-  const words = others.length
-    ? `${name} is busy or out of quota, and the next AI in your order did not answer either. Try again later.`
-    : `${name} is busy or out of quota, and no other AI is switched on. Turn on the app's AI, or add another key in Settings, or try again later.`;
-  patchUnit(projectId, unit.key, (u) => ({ state: 'failed', error: words, rounds: (u.rounds || 0) + 1 }), where);
+  patchUnit(projectId, unit.key, (u) => ({ state: 'failed', error: `${name} did not answer. Try again later.`, rounds: (u.rounds || 0) + 1 }), where);
   return 'next';
 }
 

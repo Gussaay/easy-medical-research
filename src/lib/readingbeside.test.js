@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { itemsIn, readingDecision } from './reviewrunner.js';
+import { itemsIn, readingDecision, readingState } from './reviewrunner.js';
 
 const source = (name) => fs.readFileSync(path.join(import.meta.dirname, name), 'utf8');
 
@@ -57,4 +57,37 @@ test('a resumed run knows which of the two it was reading', () => {
   const runner = source('reviewrunner.js');
   assert.match(runner, /run\(entry\.id, 'review'\)/, 'a review that was running resumes as the review');
   assert.match(runner, /run\(entry\.id, 'reading'\)/, 'a reading that was running resumes as the reading');
+});
+
+const done = (key, n) => ({ key, state: 'done', items: Array.from({ length: n }, (_, i) => ({ id: `${key}#${i}`, status: 'open' })) });
+
+test('a reading is ready only when every part it set out to read was read', () => {
+  const ready = readingState({ status: 'done', units: [done('a:0', 3), done('b:0', 5), { key: 'c:0', state: 'skipped', items: [] }] });
+  assert.equal(ready.state, 'ready');
+  assert.equal(ready.parts, 2);
+  assert.equal(ready.items, 8);
+
+  // Round 5 on 1.0.146: "A new reading is ready" over 0 of 10 parts. It is not ready.
+  const empty = readingState({ status: 'done', units: Array.from({ length: 10 }, (_, i) => ({ key: `u${i}:0`, state: 'waiting', items: [] })) });
+  assert.equal(empty.state, 'stopped');
+  assert.equal(empty.ready, false);
+  assert.equal(empty.done, 0);
+  assert.equal(empty.parts, 10);
+});
+
+test('a reading still being made says it is reading, not ready', () => {
+  const st = readingState({ status: 'running', units: [done('a:0', 2), { key: 'b:0', state: 'working', items: [] }] });
+  assert.equal(st.state, 'reading');
+  assert.equal(st.ready, false);
+});
+
+test('a stopped reading carries the reason it stopped', () => {
+  const st = readingState({ status: 'paused', error: 'Gemini (your key) is busy or out of quota, and no other AI is switched on.', units: [{ key: 'a:0', state: 'failed', error: 'Gemini is busy.', items: [] }] });
+  assert.equal(st.state, 'stopped');
+  assert.match(st.reason, /busy/);
+});
+
+test('a reading that read nothing cannot be taken as his review', () => {
+  const runner = source('reviewrunner.js');
+  assert.match(runner, /if \(readingState\(reading\)\.done === 0\) return getReview\(projectId\);/, 'taking an empty reading must be refused');
 });

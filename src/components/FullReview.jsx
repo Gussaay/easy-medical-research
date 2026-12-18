@@ -22,7 +22,7 @@ const needsCheck = (item) => item?.flag === 'numbers' || item?.flag === 'name'
   || (item?.kind === 'replace' && (changesName(item.find, item.replace) || needsOwnCheck(item.find, item.replace)))
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 import { withDataFacts } from '../lib/projectdata.js';
-import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, pauseReview, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
+import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, pauseReview, readingState, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -83,35 +83,41 @@ function EarlierReview({ project, before, review, L }) {
  * are the new reading's own, his review keeps its number, and he chooses between them
  * (owner, 18 Dec 2026: a re-read must not overwrite a finished review).
  */
-function ReadingBeside({ project, reading, L }) {
+function ReadingBeside({ project, reading, L, onRetry }) {
   if (!reading) return null;
-  const units = reading.units || [];
-  const parts = units.filter((u) => u.state !== 'skipped').length;
-  const done = units.filter((u) => u.state === 'done').length;
-  const items = units.reduce((n, u) => n + ((u.items || []).length), 0);
-  const running = reading.status === 'running';
+  const st = readingState(reading);
   const had = reading.beside?.items ?? 0;
   const hadRead = reading.beside?.read ?? 0;
   const hadParts = reading.beside?.parts ?? 0;
+  const title = st.state === 'reading'
+    ? L('A new reading is being made beside your review', 'قراءة جديدة تُعدّ بجانب مراجعتك')
+    : st.state === 'ready'
+      ? L('A new reading is ready beside your review', 'قراءة جديدة جاهزة بجانب مراجعتك')
+      : L('The new reading stopped beside your review', 'توقفت القراءة الجديدة بجانب مراجعتك');
+  const line = st.state === 'reading'
+    ? L(`Read so far: ${st.done} of ${st.parts} parts, ${st.items} suggestions. Your review is unchanged: ${had} suggestions from ${hadRead} of ${hadParts} parts.`,
+      `قُرئ حتى الآن: ${st.done} من ${st.parts} أجزاء، و${st.items} اقتراحًا. مراجعتك كما هي: ${had} اقتراحًا من ${hadRead} من ${hadParts} أجزاء.`)
+    : st.state === 'ready'
+      ? L(`It read all ${st.parts} parts and has ${st.items} suggestions. Your review has ${had} from ${hadRead} of ${hadParts} parts, and it stays as it is unless you take the new one.`,
+        `قُرئت الأجزاء الـ${st.parts} كلها، وفيها ${st.items} اقتراحًا. مراجعتك فيها ${had} من ${hadRead} من ${hadParts} أجزاء، وتبقى كما هي إن لم تأخذ الجديدة.`)
+      : L(`It read ${st.done} of ${st.parts} parts before it stopped${st.reason ? `: ${st.reason}` : '.'} Your review is unchanged: ${had} suggestions from ${hadRead} of ${hadParts} parts.`,
+        `قُرئ ${st.done} من ${st.parts} أجزاء قبل أن تتوقف${st.reason ? `: ${st.reason}` : '.'} مراجعتك كما هي: ${had} اقتراحًا من ${hadRead} من ${hadParts} أجزاء.`);
   return (
-    <section className="rounded-[16px] border border-brand-200 bg-surface-wash p-3" data-testid="new-reading">
-      <p className="text-[14px] font-bold">
-        {running
-          ? L('A new reading is being made beside your review', 'قراءة جديدة تُعدّ بجانب مراجعتك')
-          : L('A new reading is ready beside your review', 'قراءة جديدة جاهزة بجانب مراجعتك')}
-      </p>
-      <p className="mt-1 text-[13px] leading-5">
-        {running
-          ? L(`Read so far: ${done} of ${parts} parts, ${items} suggestions. Your review is unchanged: ${had} suggestions from ${hadRead} of ${hadParts} parts.`,
-            `قُرئ حتى الآن: ${done} من ${parts} أجزاء، و${items} اقتراحًا. مراجعتك كما هي: ${had} اقتراحًا من ${hadRead} من ${hadParts} أجزاء.`)
-          : L(`The new reading has ${items} suggestions from ${done} of ${parts} parts. Your review has ${had} from ${hadRead} of ${hadParts} parts, and it stays as it is unless you take the new one.`,
-            `القراءة الجديدة فيها ${items} اقتراحًا من ${done} من ${parts} أجزاء. مراجعتك فيها ${had} من ${hadRead} من ${hadParts} أجزاء، وتبقى كما هي إن لم تأخذ الجديدة.`)}
-      </p>
-      {!running && (
+    <section className="rounded-[16px] border border-brand-200 bg-surface-wash p-3" data-testid="new-reading" data-state={st.state}>
+      <p className="text-[14px] font-bold">{title}</p>
+      <p className="mt-1 text-[13px] leading-5" data-testid="new-reading-line">{line}</p>
+      {st.state !== 'reading' && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" onClick={() => keepReading(project.id)} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold" data-testid="take-new-reading">
-            {L('Take the new reading', 'خذ القراءة الجديدة')}
-          </button>
+          {st.state === 'ready' && (
+            <button type="button" onClick={() => keepReading(project.id)} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold" data-testid="take-new-reading">
+              {L('Take the new reading', 'خذ القراءة الجديدة')}
+            </button>
+          )}
+          {st.state === 'stopped' && onRetry && (
+            <button type="button" onClick={onRetry} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[14px]" data-testid="retry-reading">
+              {L('Try the new reading again', 'أعد القراءة الجديدة')}
+            </button>
+          )}
           <button type="button" onClick={() => discardReading(project.id)} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[14px]" data-testid="keep-my-review">
             {L('Keep my review', 'أبقِ مراجعتي')}
           </button>
@@ -272,7 +278,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const headline = () => {
     if (!review) return hasKey() ? L('Ready to read the whole document.', 'جاهز لقراءة المستند كله.') : L('Add your Gemini or Groq key in Settings, then come back here to start.', 'أضف مفتاح Gemini أو Groq في الإعدادات، ثم عد إلى هنا لتبدأ.');
     if (status === 'needs-key') return L(`The review stopped: ${review.error || 'the AI key is missing or was refused'}. Fix it in Settings, then carry on here.`, `توقفت المراجعة: ${review.error || 'مفتاح الذكاء الاصطناعي مفقود أو مرفوض'}. أصلحه في الإعدادات ثم تابع هنا.`);
-    if (status === 'paused') return L(`Paused after ${finished} of ${reviewable.length} parts.`, `متوقفة بعد ${finished} من ${reviewable.length} أجزاء.`);
+    if (status === 'paused') return review.error
+      ? L(`Paused after ${finished} of ${reviewable.length} parts: ${review.error}`, `متوقفة بعد ${finished} من ${reviewable.length} أجزاء: ${review.error}`)
+      : L(`Paused after ${finished} of ${reviewable.length} parts.`, `متوقفة بعد ${finished} من ${reviewable.length} أجزاء.`);
     if (status === 'done') {
       // A part the AI gave up on ends the review as 'done', so "all parts read" is checked
       // against the readings themselves, never against the status alone (tester, 18 Dec 2026).
@@ -319,7 +327,18 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         )}
         {/* The count and the chapters it counts are rendered here, in one pass, so the number
             above the chapters is the sum of the badges below them (18 Dec 2026). */}
-        <ReadingBeside project={project} reading={reading} L={L} />
+        {review?.status === 'paused' && review?.error && (
+          <p role="alert" className="rounded-[12px] bg-surface-wash px-2.5 py-1.5 text-[13px] font-semibold text-brand-900" data-testid="review-paused">
+            {L(`The review stopped: ${review.error}`, `توقفت المراجعة: ${review.error}`)}
+          </p>
+        )}
+        {review?.movedTo && (
+          <p className="px-1 text-[12px] leading-5" data-testid="review-moved">
+            {L(`${review.movedTo.from} refused, so ${review.movedTo.to} is reading the rest.`, `${review.movedTo.from} رفض، و${review.movedTo.to} يقرأ الباقي.`)}
+          </p>
+        )}
+        <ReadingBeside project={project} reading={reading} L={L}
+          onRetry={() => { discardReading(project.id); startReview(project.id, { fresh: true, name: project.manuscript?.name || '' }); }} />
         <EarlierReview project={project} before={entry?.reviewBefore || null} review={review} L={L} />
         <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
           {tally.total === 0
