@@ -237,11 +237,14 @@ export async function saveLimits(config) {
  */
 export async function readAiUsage({ days = 14 } = {}) {
   const { F, db } = await fb();
-  const [daily, keys, models, tasks] = await Promise.all([
+  const [daily, keys, models, tasks, taskModels, alerts, releases] = await Promise.all([
     F.getDocs(F.collection(db, 'aiUsageDaily')),
     F.getDocs(F.collection(db, 'aiUsageKeys')),
     F.getDocs(F.collection(db, 'aiUsageModels')),
     F.getDocs(F.collection(db, 'aiUsageTasks')),
+    F.getDocs(F.collection(db, 'aiUsageTaskModels')),
+    F.getDocs(F.collection(db, 'aiUsageAlerts')),
+    F.getDocs(F.collection(db, 'aiUsageReleases')),
   ]);
   const asRows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.id < b.id ? -1 : 1));
   const dayRows = asRows(daily);
@@ -250,6 +253,9 @@ export async function readAiUsage({ days = 14 } = {}) {
     keys: asRows(keys),
     models: asRows(models),
     tasks: asRows(tasks),
+    taskModels: asRows(taskModels),
+    alerts: asRows(alerts).slice(-10),
+    releases: asRows(releases),
   };
 }
 

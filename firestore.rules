@@ -164,6 +164,9 @@ service cloud.firestore {
     match /aiUsageKeys/{key} { allow read: if isSuper(); allow write: if false; }
     match /aiUsageModels/{model} { allow read: if isSuper(); allow write: if false; }
     match /aiUsageTasks/{task} { allow read: if isSuper(); allow write: if false; }
+    match /aiUsageTaskModels/{row} { allow read: if isSuper(); allow write: if false; }
+    match /aiUsageAlerts/{id} { allow read: if isSuper(); allow write: if false; }
+    match /aiUsageReleases/{release} { allow read: if isSuper(); allow write: if false; }
 
     // Error reports (Admin > Errors): anyone signed in sends their own, with only
     // time, tool, version, a cleaned message, kind and their account id; only the

@@ -28,7 +28,7 @@ import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import Anthropic from '@anthropic-ai/sdk';
-import { expiredDays, foldBatch } from './aiUsage.js';
+import { alertFor, expiredDays, foldBatch } from './aiUsage.js';
 import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isManager, isOwner, isPaidPlan, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
 import {
   BUILTIN_ID, FREE_DAILY_REQUESTS, PROVIDERS, cleanEntry, cleanKey, geminiDaily, geminiQuotaId, groqHeaders, isBuiltin,
@@ -762,6 +762,7 @@ export const aiUsageRollup = onSchedule(
       for (const { id, patch } of plan.keys) batch.set(db.doc(`aiUsageKeys/${id}`), withIncrements(patch), { merge: true });
       for (const { id, patch } of plan.models) batch.set(db.doc(`aiUsageModels/${id}`), withIncrements(patch), { merge: true });
       for (const { id, patch } of plan.tasks) batch.set(db.doc(`aiUsageTasks/${id}`), withIncrements(patch), { merge: true });
+      for (const { id, patch } of plan.taskModels || []) batch.set(db.doc(`aiUsageTaskModels/${id}`), withIncrements(patch), { merge: true });
       const newest = entries.reduce((at, e) => (String(e.at || '') > at ? String(e.at) : at), rolledTo);
       batch.set(doc.ref, { rolledTo: newest }, { merge: true });
       await batch.commit();
@@ -775,8 +776,31 @@ export const aiUsageRollup = onSchedule(
       for (const id of old) batch.delete(db.doc(`aiUsageDaily/${id}`));
       await batch.commit();
     }
-    logger.info('ai usage rolled up', { folded, users: users.size, prunedDays: old.length });
-    return { folded, prunedDays: old.length };
+    // The alert, so a rise reaches the owner instead of waiting on him opening a
+    // page: the day's totals against two thresholds.
+    const todayId = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+    const todayDoc = await db.doc(`aiUsageDaily/${todayId}`).get();
+    const verdict = alertFor(todayDoc.data() || {});
+    if (verdict.alert) {
+      await db.doc(`aiUsageAlerts/${new Date().toISOString()}`).set({
+        at: FieldValue.serverTimestamp(), day: todayId, reasons: verdict.reasons, calls: verdict.calls,
+      });
+      logger.warn('ai usage alert', verdict);
+    }
+    // The versioned baseline: one row per release, so the next release has
+    // something to be compared with.
+    const release = process.env.APP_VERSION || 'unknown';
+    const totals = (await db.collection('aiUsageTasks').limit(300).get()).docs.reduce((acc, d) => {
+      const x = d.data() || {};
+      acc.calls += Number(x.calls) || 0;
+      acc.model += Number(x.model) || 0;
+      acc.failed += Number(x.failures) || 0;
+      acc.ms += Number(x.ms) || 0;
+      return acc;
+    }, { calls: 0, model: 0, failed: 0, ms: 0 });
+    await db.doc(`aiUsageReleases/${release}`).set({ ...totals, at: FieldValue.serverTimestamp() }, { merge: true });
+    logger.info('ai usage rolled up', { folded, users: users.size, prunedDays: old.length, alert: verdict.alert, release });
+    return { folded, prunedDays: old.length, alert: verdict.alert };
   },
 );
 
