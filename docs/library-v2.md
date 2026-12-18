@@ -159,6 +159,27 @@ clinical test set: the known-answer questions come from the papers themselves, w
 makes them easier than a real question. The clinical sets live in `agent/testset`
 and run through the live agent (`evaluate.mjs`).
 
+## Several keys, several workers
+
+`GEMINI_API_KEYS` takes a comma-separated list and each key becomes a worker of its
+own (owner, 18 Dec 2026). Worker k embeds every Nth passage, keeps its own vector
+file (`embeddings.w<k>.f32` and `.json`) and its own ledger file
+(`ledger.embed-w<k>.jsonl`), so nothing is shared and a key being refused parks
+that worker while the others carry on. When the workers stop, `stitch()` writes the
+single `embeddings.f32` and `embeddings.ids.json` that load and the smoke test read,
+in passage order.
+
+The keys must be in different projects. Google counts the free-tier quota per
+project, not per key, so five keys in one project share one quota and gain nothing.
+
+A worker paces itself to the quota its key names in a 429 (`quotaValue` on a token
+metric): before each request it checks the tokens it has sent in the last minute and
+waits only for the room it needs. Backing off blindly after a refusal sleeps past
+the moment the quota comes back, which is how a free run spends hours asleep.
+
+Resuming with a different number of keys is refused rather than silently resharded:
+the checkpoint records how many workers wrote it.
+
 ## The load target is the live collection
 
 `load.mjs` writes into the `passages` and `papers` collections the app reads, with a
