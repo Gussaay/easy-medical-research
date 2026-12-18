@@ -68,14 +68,20 @@ test('the four quantities are defined, they add up, and each one says what it is
   assert.equal(countWords(''), 0);
 });
 
-test('the submission copy states its own count, and it is not the paper\'s', () => {
+test('the submission copy declares the paper\'s count, not its own', () => {
   const profile = SEEDED_PROFILES.find((p) => p.id === 'sjp');
   const copy = submissionCopy(PAPER, profile);
   const stated = Number((copy.copy.match(/Word count: ([\d,]+) main text/) || [])[1]?.replace(/,/g, ''));
-  assert.equal(stated, paperCounts(copy.copy).mainText, 'the title page counts the document it is on');
+  const doc = paperCounts(PAPER);
+  // A number about the research is measured on the research. The copy's own
+  // title page, keywords line and declarations are the app's words, not his.
+  assert.equal(stated, doc.mainText, 'the title page states the paper\'s main text');
   assert.equal(stated, copy.wordCheck.titlePageSays);
-  // And the paper's own number is kept beside it, so 9,206 and 11,560 stay apart.
-  assert.equal(copy.wordCheck.keptFromPaper, paperCounts(PAPER).withoutReferences);
+  assert.ok(copy.wordCheck.copyMainText >= doc.mainText, 'the copy is at least as long as the paper it carries');
+  // The abstract is the paper's too, and a shortened one is labelled as the copy's.
+  const statedAbstract = Number((copy.copy.match(/main text, ([\d,]+) abstract/) || [])[1]?.replace(/,/g, ''));
+  assert.equal(statedAbstract, doc.abstract, 'the title page states the paper\'s abstract');
+  assert.equal(copy.wordCheck.keptFromPaper, doc.withoutReferences);
   assert.notEqual(copy.wordCheck.copy, copy.wordCheck.keptFromPaper, 'the copy has inserted parts of its own');
 });
 

@@ -365,13 +365,30 @@ export function shapeAbstract(abstract, profile, articleType = 'research') {
   return out;
 }
 
+// The copy's abstract, when a journal limit made it a different length from the
+// author's. Named as the copy's, so the two numbers cannot be read as one.
+function replaceAbstractNote(abstract, facts) {
+  const words = Number(abstract && abstract.words);
+  if (!Number.isFinite(words) || words === facts.abstractWords) return '';
+  // Two facts, said as two facts: the author's abstract, and this copy's. It does
+  // not claim the copy met the journal's limit, because whether it did is the
+  // shaper's business and not this line's.
+  const how = words < facts.abstractWords ? 'shorter' : 'longer';
+  return `Abstract in this copy: ${words} words (the author's abstract is ${facts.abstractWords}; this copy's is ${how})`;
+}
+
 /**
  * The journal-specific version of the manuscript: what to send, and what changes.
- * mainWords, when the caller knows the word count of the copy it is building,
- * is the number the title page states, so the page never claims a count the
- * document under it does not have.
+ *
+ * The title page states the author's own document, never the copy it is stapled
+ * to. A number about the research is measured on the research; the copy's added
+ * title page, keywords line and declarations are the app's words, not the
+ * author's, and they must never enter a count a journal reads as a declaration
+ * about the manuscript. When the copy's abstract is trimmed for a journal limit,
+ * that is a different fact and it is labelled as the copy's, beside the
+ * document's own abstract count.
  */
-export function prepareForJournal(text, profile, { articleType = 'research', thesis = false, mainWords = null } = {}) {
+export function prepareForJournal(text, profile, { articleType = 'research', thesis = false } = {}) {
   const t = String(text || '');
   const facts = paperFacts(t);
   const type = articleTypeOf(profile, articleType);
@@ -411,7 +428,10 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
     'Authors: [full names, in the journal\'s order]',
     'Affiliations: [institution, city, country]',
     'Corresponding author: [name, address, email]',
-    `Word count: ${(Number.isFinite(mainWords) ? mainWords : facts.mainWords).toLocaleString()} main text, ${abstract.words} abstract`,
+    `Word count: ${facts.mainWords.toLocaleString()} main text, ${facts.abstractWords} abstract`,
+    // The copy's abstract is only its own number when the journal's limit made it
+    // a different length from the document's; then it is said so, here.
+    ...(replaceAbstractNote(abstract, facts) ? [replaceAbstractNote(abstract, facts)] : []),
     `Keywords: ${facts.keywords.length || '[to add]'}`,
     `Figures: ${facts.figures}; Tables: ${facts.tables}; References: ${facts.references}`,
   ].join('\n');
@@ -641,7 +661,7 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   const keptBodyWords = paperCounts(kept.filter((s) => s.id !== 'references').map(keptText).join('\n\n')).withoutReferences;
   const keptWords = paperCounts(kept.map(keptText).join('\n\n')).whole;
   const paperWithoutReferences = paperCounts(canonical).withoutReferences;
-  const prepared = prepareForJournal(canonical, profile, { articleType, thesis, mainWords: paperCounts(canonical).mainText });
+  const prepared = prepareForJournal(canonical, profile, { articleType, thesis });
   const sourceAbstract = (abstractSpan || {}).body || '';
   const sourceKeywords = ((keywordsSpan || {}).body || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
 
@@ -662,12 +682,12 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   }
   if (!placed) blocks.push('DECLARATIONS', declarations);
   let copy = `${blocks.map((b) => String(b).trim()).filter(Boolean).join('\n\n')}\n`;
-  // The title page states the count of the document it is attached to: this
-  // copy, counted by the one counter. Swapping a number for another number does
-  // not change how many words the copy has, so this is settled in one pass.
+  // The title page was written from the author's document and is left exactly as
+  // it was written. It used to be overwritten here with the count of this copy,
+  // which made the same paper carry 9,206 in the header and 9,629 on its own
+  // title page, because the copy adds a title page and a keywords line of its own.
+  // A count that includes the app's added matter is not a count of the research.
   const copyCounts = paperCounts(copy);
-  const stated = `Word count: ${copyCounts.mainText.toLocaleString()} main text, ${copyCounts.abstract.toLocaleString()} abstract`;
-  copy = copy.replace(/Word count: [\d,]+ main text, [\d,]+ abstract/, stated);
 
   // What the copy holds, part by part, and what it does not. This is what the
   // change list is built from, so a copy that lost a section cannot claim it
@@ -746,7 +766,10 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
       copyWithoutReferences: copyCounts.withoutReferences,
       keptFromPaper: paperWithoutReferences,
       keptBody: keptBodyWords,
-      titlePageSays: copyCounts.mainText,
+      // What the title page actually says: the author's own main text. copyCounts
+      // is the copy's own size, which is a different fact and is not declared.
+      titlePageSays: paperCounts(canonical).mainText,
+      copyMainText: copyCounts.mainText,
     },
     generatedOn: generatedOn || new Date().toISOString(),
     note: 'This is a copy made for one journal. Your research document is unchanged: open it and you will find it as you left it.',

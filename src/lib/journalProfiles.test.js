@@ -376,16 +376,18 @@ test('a thesis the app cannot read as headings keeps every chapter in the copy',
   }
 });
 
-test('the copy states a word count that is its own, part by part', () => {
+test('the copy states the author\'s document, not the copy, part by part', () => {
   const sjp = SEEDED_PROFILES.find((p) => p.id === 'sjp');
   const out = submissionCopy(THESIS, sjp);
   const claimed = Number((out.copy.match(/Word count: ([\d,]+) main text/) || [])[1]?.replace(/,/g, ''));
   assert.ok(claimed > 0);
-  // The title page states the count of the document it is on: this copy, counted
-  // by the one counter. It is not the paper's own count, and both are labelled.
-  const copyMain = paperCounts(out.copy).mainText;
-  assert.equal(claimed, copyMain, 'the title page count is this copy main text');
+  // The title page states the author's research document. The copy adds a title
+  // page, a keywords line and declarations of its own, and none of that is the
+  // author's research: a journal reads the line as a declaration about the paper.
+  const docMain = paperCounts(THESIS).mainText;
+  assert.equal(claimed, docMain, 'the title page count is the author\'s main text');
   assert.equal(claimed, out.wordCheck.titlePageSays);
+  assert.notEqual(claimed, out.wordCheck.copyMainText, 'the copy\'s own size is a different number, and it is not declared');
   const keptIn = out.sections.filter((s) => s.kept && s.id !== 'references').reduce((n, s) => n + s.sourceWords, 0);
   assert.equal(keptIn, out.wordCheck.keptBody, 'the count adds up the parts that are in the copy');
   // What is not carried over is only what the change list names.
