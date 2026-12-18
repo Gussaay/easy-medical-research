@@ -1,6 +1,6 @@
 {
-  "note": "Run 58: the measurement batch for library v2. Ten papers a harvest shard across the five shards, so about 50 papers; embedded on the free key under a stated cap; then the retrieval smoke on the artifact. No load: the live passages collection is not written. The minutes, the passage count and the smoke numbers size the full run.",
-  "run": 58,
+  "note": "Run 59: the measurement batch for library v2. Ten papers a harvest shard across the five shards, so about 50 papers; embedded on the free key under a stated cap; then the retrieval smoke on the artifact. No load: the live passages collection is not written. The minutes, the passage count and the smoke numbers size the full run.",
+  "run": 59,
   "steps": [
     "harvest",
     "embed",
