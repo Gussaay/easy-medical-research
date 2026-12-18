@@ -216,14 +216,33 @@ test('the abstract is put in the journal shape from the paper own sentences', ()
   assert.ok(out.changes.length, 'the change is stated');
 });
 
-test('an abstract over the limit comes with a shorter version and says so', () => {
+test('an abstract over the limit is cut to the limit, and says so', () => {
   const gph = SEEDED_PROFILES.find((p) => p.id === 'gph');
   const long = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} says something about the infants in the study.`).join(' ');
   const out = shapeAbstract(long, gph);
-  assert.ok(out.over > 0);
+  const limit = out.limit;
+  assert.ok(limit > 0);
+  // What the copy carries is what the limit was checked against, and it fits.
   assert.ok(out.trimmed);
-  assert.ok(out.trimmed.split(/\s+/).length <= 150);
+  assert.ok(out.shaped.split(/\s+/).length <= limit, 'the abstract in the copy is within the journal\'s limit');
+  assert.equal(out.over, 0);
+  assert.equal(out.words, out.shaped.split(/\s+/).length, 'the count is the count of what the copy carries');
   assert.ok(out.changes.some((c) => c.what === 'Abstract length' && /read it before using it/.test(c.note)));
+});
+
+test('every seeded profile: the copy\'s abstract fits its limit, or the copy says it does not', () => {
+  // A note claiming compliance is a testable claim, so it is tested.
+  const long = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} says something about the infants in the study.`).join(' ');
+  for (const profile of SEEDED_PROFILES) {
+    const out = shapeAbstract(long, profile);
+    if (!out.limit) continue;
+    const words = out.shaped.split(/\s+/).filter(Boolean).length;
+    const note = (out.changes.find((c) => c.what === 'Abstract length') || {}).note || '';
+    if (words <= out.limit) continue;
+    assert.match(note, /could not cut it to the limit|real length|shorten it yourself/i,
+      `${profile.id}: ${words} words against ${out.limit}, so the copy must say it is over`);
+    assert.doesNotMatch(note, /stops at the limit/, `${profile.id}: it must not claim a limit it did not meet`);
+  }
 });
 
 test('preparing for a journal lists the limits, the missing statements and the changes', () => {

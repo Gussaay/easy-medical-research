@@ -355,12 +355,34 @@ export function shapeAbstract(abstract, profile, articleType = 'research') {
     out.changes.push({ what: 'Abstract structure', note: 'The journal asks for an unstructured abstract: the headings were taken out and the sentences kept.' });
   }
 
+  // The shaped abstract is what the copy carries, so the count that decides the
+  // limit is the count of the shaped text, not of the text that went in. A
+  // structured abstract is longer than its source by the headings it gained, and
+  // a limit checked against the source let 656 words through against a 250-word
+  // limit while the note said it had stopped at the limit.
+  out.words = countWords(out.shaped);
+  out.over = limit ? Math.max(0, out.words - limit) : 0;
   if (limit && out.over > 0) {
-    out.trimmed = trimTo(out.shaped.replace(/^(Background|Methods|Results|Conclusions): /gm, ''), limit);
-    out.changes.push({
-      what: 'Abstract length',
-      note: `${words} words against a ${limit}-word limit. The shorter version below keeps the paper's own opening sentences and stops at the limit: read it before using it, because something will be missing.`,
-    });
+    const trimmed = trimTo(out.shaped.replace(/^(Background|Methods|Results|Conclusions): /gm, ''), limit);
+    const trimmedWords = countWords(trimmed);
+    if (trimmedWords > 0 && trimmedWords <= limit) {
+      // The cut version is the copy's abstract, and the note says what it did.
+      out.trimmed = trimmed;
+      out.shaped = trimmed;
+      out.words = trimmedWords;
+      out.over = 0;
+      out.changes.push({
+        what: 'Abstract length',
+        note: `${words} words against a ${limit}-word limit. The version below keeps the paper's own opening sentences and stops at ${trimmedWords} words${out.style === 'structured' ? ', with the headings dropped so the length fits' : ''}: read it before using it, because something will be missing.`,
+      });
+    } else {
+      // It cannot cut without losing a sentence it would have to keep, so it says
+      // so instead of claiming a limit it did not meet.
+      out.changes.push({
+        what: 'Abstract length',
+        note: `This abstract is ${out.words} words against a ${limit}-word limit, and the app could not cut it to the limit without dropping a sentence from the middle. The abstract below is the paper's own, at its real length: shorten it yourself before you submit.`,
+      });
+    }
   }
   return out;
 }
