@@ -11,8 +11,9 @@ import { ReadingProvenance } from './Provenance.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
-import { allIds, flatten, outline, shownChapters, topOf } from '../lib/outline.js';
-import { WAITS, chapterWaits, reviewCoverage } from '../lib/reviewcoverage.js';
+import { allIds, flatten, outline, shownChapters } from '../lib/outline.js';
+import { WAITS, reviewCoverage } from '../lib/reviewcoverage.js';
+import { chapterWaitsOf, placeReview } from '../lib/reviewchapters.js';
 import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, needsOwnCheck, numbersIn, paperFacts } from '../lib/fullreview.js';
 
 /** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
@@ -57,41 +58,6 @@ function undoAndReopen(projectId, top = '') {
   return step;
 }
 
-/** Where a suggestion sits now: its paragraph, and whether it is still waiting, in, or no longer fits. */
-// The waiting set is the one in reviewcoverage.js, so a chapter's badge and the sentence
-// above the chapters count the same suggestions (they summed to 83 against a stated 80).
-
-function placeOf(doc, unit, item) {
-  const byId = new Map(doc.paras.map((p) => [p.id, p]));
-  const pool = unit.ids.map((id) => byId.get(id)).filter(Boolean);
-  const words = plain(item.edited ?? (item.kind === 'add' ? item.text : item.replace)).slice(0, 120);
-  if (item.status === 'in' && item.paraId && byId.has(item.paraId)) {
-    const here = plain(cur(byId.get(item.paraId)));
-    if (here.includes(words)) return { paraId: item.paraId, state: 'in' };
-  }
-  if (item.status === 'skipped') {
-    const p = item.kind === 'replace' ? pool.find((x) => plain(cur(x)).includes(plain(item.find).slice(0, 120))) : null;
-    return { paraId: p?.id || item.paraId || unit.ids[0], state: 'skipped' };
-  }
-  if (item.kind === 'replace') {
-    const has = (x) => plain(cur(x)).includes(plain(item.find).slice(0, 120));
-    // Look in the section first, then the whole document, as putting it in does,
-    // so a passage just past the section's edge is not called gone.
-    const p = pool.find(has) || doc.paras.find(has);
-    if (p) return { paraId: p.id, state: 'open' };
-    const done = pool.find((x) => plain(cur(x)).includes(words));
-    if (done) return { paraId: done.id, state: 'in' };
-    // Nothing in the section was edited, so the text did not change: the review quoted
-    // words that are not in the paper as written. Say that, not that the text changed.
-    const touched = pool.some((x) => x.t !== undefined && x.t !== x.o);
-    return { paraId: item.paraId || unit.ids[0], state: touched ? 'gone' : 'unplaced' };
-  }
-  const there = pool.find((x) => plain(cur(x)).includes(words));
-  if (there && item.status === 'in') return { paraId: there.id, state: 'in' };
-  const anchor = item.after ? pool.find((x) => plain(cur(x)).includes(plain(item.after).slice(0, 120))) : null;
-  return { paraId: (anchor || pool[pool.length - 1])?.id || unit.ids[0], state: 'open' };
-}
-
 /**
  * The full review, section by section, in the document's own sections and
  * subsections. Every suggestion goes in as a tracked change with one tap,
@@ -124,19 +90,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const units = review?.units || [];
   // Every suggestion, under the chapter that holds it. Subsections are not
   // shown on their own: each chapter is one card, reviewed whole.
-  const placed = useMemo(() => {
-    const map = new Map();
-    if (!doc) return map;
-    for (const unit of units) {
-      for (const item of unit.items || []) {
-        const where = placeOf(doc, unit, item);
-        const key = topOf(tree, where.paraId) || unit.top;
-        if (!map.has(key)) map.set(key, []);
-        map.get(key).push({ unit, item, ...where });
-      }
-    }
-    return map;
-  }, [doc, units, tree]);
+  const placed = useMemo(() => placeReview(doc, units, tree), [doc, units, tree]);
 
   // "N suggested edits wait in the full review" (assistant, reminders): open every
   // chapter that holds one and go to the first (owner's test on 1.0.65: it opened nothing).
@@ -180,10 +134,23 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   // "Shown" is provenance, not coverage: these sections were read (some in an earlier sitting,
   // kept in the account), and the rest were read now. Said plainly, so "6 of 10 sections shown"
   // cannot be read as "only 6 of 10 were read" under a finished analysis (main, 18 Dec 2026).
-  const replayNote = replayUnits.length
-    ? L(`${replayUnits.length} of the ${readUnits.length} sections read here come from the reading kept in your account; the other ${readUnits.length - replayUnits.length} were read in this sitting. All ${cover.parts} parts of your paper are read. The same text gets the same review on every device.`,
-      `${replayUnits.length} من الأقسام الـ${readUnits.length} المقروءة هنا مأخوذة من القراءة المحفوظة في حسابك، والباقي (${readUnits.length - replayUnits.length}) قُرئ الآن. كل أجزاء بحثك (${cover.parts}) مقروءة. النص نفسه يحصل على المراجعة نفسها على كل جهاز.`)
-    : '';
+  // Which models actually answered, part by part. More than one means this is not one
+  // model's reading, and the panel says so instead of promising sameness: the same text
+  // gave 80, 84 and 0 suggestions on the same build, by which model answered (18 Dec 2026).
+  const modelParts = new Map();
+  for (const u of readUnits) {
+    const m = u.run?.model || u.run?.provider || '';
+    if (m) modelParts.set(m, (modelParts.get(m) || 0) + 1);
+  }
+  const mixed = modelParts.size > 1;
+  const modelList = [...modelParts.entries()].map(([m, n]) => `${m} (${n})`).join(', ');
+  const replayNote = mixed
+    ? L(`More than one model read this review: ${modelList} parts each. A different model can read the same text differently, so another account may get other suggestions.`,
+      `قرأ هذه المراجعة أكثر من نموذج: ${modelList} جزءًا لكل منها. النموذج المختلف قد يقرأ النص نفسه بشكل مختلف، فقد يحصل حساب آخر على اقتراحات أخرى.`)
+    : replayUnits.length
+      ? L(`${replayUnits.length} of the ${readUnits.length} sections read here come from the reading kept in your account; the other ${readUnits.length - replayUnits.length} were read in this sitting. All ${cover.parts} parts of your paper are read. The reading kept in your account shows the same review on every device you sign in on.`,
+        `${replayUnits.length} من الأقسام الـ${readUnits.length} المقروءة هنا مأخوذة من القراءة المحفوظة في حسابك، والباقي (${readUnits.length - replayUnits.length}) قُرئ الآن. كل أجزاء بحثك (${cover.parts}) مقروءة. القراءة المحفوظة في حسابك تُظهر المراجعة نفسها على كل جهاز تسجّل الدخول منه.`)
+      : '';
 
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const reveal = (key) => setOpen((s) => (s.has(key) ? s : new Set([...s, key])));
@@ -378,7 +345,7 @@ function SectionCard({ node, depth }) {
     });
     const mine = placed.get(node.key) || [];
     const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
-    const openCount = chapterWaits(deep);
+    const openCount = chapterWaitsOf(placed, node);
     const parts = top ? units.filter((u) => u.top === node.key) : [];
     const stateOf = parts.find((u) => u.state === 'working') ? 'working'
       : parts.some((u) => u.state === 'waiting') ? 'waiting'

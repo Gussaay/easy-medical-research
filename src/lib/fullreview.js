@@ -297,6 +297,30 @@ export function applySuggestion(doc, item, unitIds = []) {
 }
 
 /** Is this error worth waiting and trying again (a limit, a busy service, the network)? */
+/**
+ * Whether a reading answered by `answer` may join a review already read by `pin`.
+ * One review is one model's reading: the route may choose the model at the start,
+ * and after that a different model's answer is not accepted (tester, 18 Dec 2026).
+ */
+export function sameModelAsReview(pin, answer) {
+  const pinned = String(pin?.model || '').trim();
+  const served = String(answer?.model || '').trim();
+  if (!pinned || !served) return true;
+  return pinned === served;
+}
+
+/**
+ * Whether a kept reading still counts as that reading. It is kept with the number
+ * of suggestions it produced; when it is read back with fewer, its quotes no longer
+ * match the text as this device holds it, so it is no reading at all — the part must
+ * be read again rather than shown as read with nothing in it (18 Dec 2026).
+ */
+export function replayStillWhole(keptItems, itemsNow) {
+  const kept = Number(keptItems);
+  if (!Number.isFinite(kept)) return true;
+  return Number(itemsNow) >= kept;
+}
+
 export function canRetry(error) {
   // A flagged error says what it is: busy or out of quota waits, a refused key needs Settings.
   // The message is only read for errors that carry no flag.

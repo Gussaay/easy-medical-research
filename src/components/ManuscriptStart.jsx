@@ -33,10 +33,11 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { nextSteps, planFor } from '../lib/pathlist.js';
 import { retryOriginality, useAnalysis } from '../lib/analysisrunner.js';
 import { chapterReady, keepCheck } from '../lib/enhance.js';
+import { chapterTally, placeReview } from '../lib/reviewchapters.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import WritingCheck from './WritingCheck.jsx';
 import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
-import { allIds } from '../lib/outline.js';
+import { allIds, outline } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
 import { originalityVerdict } from '../lib/originalityverdict.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
@@ -148,6 +149,9 @@ export function ManuscriptUpload({ project, L, onOpen }) {
     </>
   );
 }
+
+/** Chapters the list never shows as their own card (they hold no suggestions of their own). */
+const HIDDEN = ['cover', 'contents', 'front', 'appendix'];
 
 const GAP_TITLES = { statement: 'Ready to paste', keywords: 'Keywords', checklist: 'Reporting checklist', audit: 'Citation problems', search: 'Newer evidence', uncited: 'Claims without a source', ci: 'Confidence interval', sample: 'Sample size', abstract: 'Shorter abstract', open: 'Next step' };
 const GAP_TITLES_AR = { statement: 'جاهز للصق', keywords: 'الكلمات المفتاحية', checklist: 'قائمة التحقق', audit: 'مشكلات الاستشهاد', search: 'أدلة أحدث', uncited: 'ادعاءات بلا مصدر', ci: 'فترة الثقة', sample: 'حجم العينة', abstract: 'ملخص أقصر', open: 'الخطوة التالية' };
@@ -576,9 +580,15 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
 
   const reviewEntry = useEntry(project.id);
   const reviewUnits = (reviewEntry?.review?.units || []).filter((u) => u.state !== 'skipped');
-  // One count for the sentence above the chapters and for the chapters themselves (reviewcoverage.js).
   const cover = an.coverage;
-  const reviewWaiting = cover.waiting;
+  // The sentence above the chapters is the sum of the chapter badges, counted once
+  // from the same rows (reviewchapters.js): it used to be a second count and the two
+  // disagreed on screen (15 above, 22 below, 18 Dec 2026).
+  const reviewWaiting = useMemo(() => chapterTally(
+    placeReview(doc, reviewEntry?.review?.units || [], doc ? outline(doc) : []),
+    doc ? outline(doc) : [],
+    (n) => HIDDEN.includes(n.kind),
+  ).total, [doc, reviewEntry]);
   const reviewRead = reviewUnits.filter((u) => u.state === 'done').length;
   // Parts the review leaves as they are, named so a different count after a new upload is explained.
   const LEFT = { cover: ['the cover page', 'صفحة الغلاف'], contents: ['contents and lists', 'الفهارس والقوائم'], front: ['acknowledgements and declarations', 'الشكر والإقرارات'],
@@ -735,7 +745,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const ch = CHAPTERS.find((c) => c.id === kind && !['references', 'originality'].includes(c.id));
     return ch ? <ChapterTools id={kind} chapter={ch} {...chapterProps} bare /> : null;
   };
-  const HIDDEN = ['cover', 'contents', 'front', 'appendix'];
   const isReady = (node, parts) => chapterReady(parts, { refsChecked: an.refsChecked, hasKey: hasKey(), kind: node.kind || '' });
   const origSaved = ms.originality && ms.originality.at === ms.at ? ms.originality : null;
   const origThin = Boolean(origSaved && origSaved.refs != null && origSaved.judged === false);
