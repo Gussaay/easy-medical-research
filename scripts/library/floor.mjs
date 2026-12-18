@@ -170,6 +170,7 @@ try {
 const manifest = JSON.parse(readFileSync('agent/testset/honesty/manifest.json', 'utf8'));
 const rows = []; // { set, lang, id, question, passages: [{ paperId, similarity, text, section }] }
 let failed = 0;
+const failReasons = [];
 let asked = 0;
 let stoppedBy = '';
 for (const [code, s] of Object.entries(manifest.sets)) {
@@ -197,6 +198,10 @@ for (const [code, s] of Object.entries(manifest.sets)) {
       extraReads = 0;
     } catch (e) {
       failed += 1;
+      // the reason matters: a swallowed error turns a broken run into a quiet one
+      const why = String(e?.message || e).slice(0, 160);
+      if (failReasons.length < 5 || !failReasons.some((f) => f.why === why)) failReasons.push({ why, at: `${code}/${q.lang}/${q.id}` });
+      if (failReasons.length <= 5) console.log(`floor: ${code}/${q.lang}/${q.id} could not run: ${why}`);
       rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: null });
     }
     if (asked % 20 === 0) recordBatch({ phase: 'floor', model: 'gemini-embedding', units: 20, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: '', library: LIBRARY });
@@ -260,7 +265,7 @@ for (const code of Object.keys(manifest.sets)) {
 }
 console.log(`Cost per search, measured on ${cost.questions} questions: ${cost.billedReadsPerQuery.average} billed reads (${cost.indexReads.average} index + ${cost.documentsRead.average} documents), ${cost.passagesReturned.average} passages returned, ${cost.passagesShownAtStartFloor.average} shown at floor ${FLOOR_START}; worst ${cost.billedReadsPerQuery.max} reads.`);
 console.log(JSON.stringify(cost, null, 1));
-writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, prefilter: PREFILTER, failed, asked, stoppedBy: stoppedBy || null, cost, summary }, null, 1));
+writeFileSync(`${OUT}/floor.json`, JSON.stringify({ floors: FLOORS, start: FLOOR_START, prefilter: PREFILTER, failed, failReasons, asked, stoppedBy: stoppedBy || null, cost, summary }, null, 1));
 
 // For a person to check: what each question shows at the starting floor.
 const md = ['# What the library search shows at the starting floor', '', `Floor ${FLOOR_START}, with the condition and age-group checks, every passage scored for closeness (proposed). For each question: is each passage about the same condition and the same age group? Mark fits / does not fit.`, ''];

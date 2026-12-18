@@ -24,7 +24,9 @@ async function embed(text, key, label) {
   const t0 = now();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:embedContent?key=${key}`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model: `models/${MODEL}`, content: { parts: [{ text }] }, taskType: 'RETRIEVAL_QUERY' }),
+    // the same shape the floor asks for: the index is 768 dimensions, and a
+    // 3072-dimension vector is rejected with 400 before any query runs
+    body: JSON.stringify({ model: `models/${MODEL}`, content: { parts: [{ text }] }, taskType: 'RETRIEVAL_QUERY', outputDimensionality: Number(process.env.EMBED_DIMS || 768) }),
     signal: AbortSignal.timeout(60000),
   });
   const j = await r.json().catch(() => ({}));
