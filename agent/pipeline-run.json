@@ -1,6 +1,6 @@
 {
-  "note": "Run 52: re-run the prefiltered floor. Run 51 measured 197 of 368 questions and could not run 171; floor.mjs now prints why, and the question vectors from run 51 are cached so this costs no embedding quota for those. Read-only. Free key first, paid only if the free key refuses.",
-  "run": 52,
+  "note": "Run 53: the floor again, with all three vector indexes created (the filtered query was rejected 400 because only topic+embedding existed) and the first failures printing their stack. Read-only. Question vectors cached from runs 51 and 52.",
+  "run": 53,
   "steps": [
     "index",
     "floor"
@@ -8,8 +8,8 @@
   "limit": 0,
   "freeOnly": true,
   "fromRun": {
-    "id": 50254505789,
-    "artifact": "library-51"
+    "id": 50257342912,
+    "artifact": "library-52"
   },
   "budget": {
     "index": {
