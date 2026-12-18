@@ -137,6 +137,38 @@ rests on a guideline, and the MCP paper result carries all three.
 4. The status pass: retraction and preprint verdicts.
 5. Deploy, then the switch.
 
+## Free-tier embedding, and the smoke check
+
+The free key is limited per minute on input tokens, and a request larger than that
+minute's quota is refused every time it is tried: a batch that is too big waits out
+the whole job and embeds nothing. `embed.mjs` starts at `EMBED_BATCH` (30 passages,
+about 15,000 tokens, the free tier's measured size) and halves the batch when a
+refusal names a token quota, down to one passage. A run that ends before every
+passage is embedded is normal: it checkpoints, and the next embed job carries on.
+
+`freeOnly: true` in the run file picks the free key for the first embed job and for
+every continuation job (embed2 to embed12), and the plan job probes that same key,
+so a free-only run cannot fall back to the paid key anywhere in the chain.
+
+`scripts/library/smoke.mjs` (step `smoke`, budget `maxQuestions`) answers one
+question on the built artifact alone, with no Firestore write: for each sampled
+paper the question is that paper's title and the first words of its abstract, and
+the paper has to be in the top 5; five off-topic questions have to stay under the
+0.74 floor. It is a retrieval sanity check on the batch that was just built, not the
+clinical test set: the known-answer questions come from the papers themselves, which
+makes them easier than a real question. The clinical sets live in `agent/testset`
+and run through the live agent (`evaluate.mjs`).
+
+## The load target is the live collection
+
+`load.mjs` writes into the `passages` and `papers` collections the app reads, with a
+`library` field and a `libraries/<id>` document. So a load is visible to users as
+soon as it commits; there is no separate corpus collection. The build skill asks for
+`library-<id>-<corpusVersion>` collections instead. That is not what this code does,
+and changing it needs the app's read path and a second set of vector indexes, so a
+measurement batch is run with `harvest`, `embed` and `smoke` and no `load`. A load of
+a new corpus is a live change and needs the owner's yes.
+
 ## Not in v2
 
 - No dispatch of a run from this branch: the owner schedules the first measured
