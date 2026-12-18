@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   BUILTIN_ID, FREE_DAILY_REQUESTS, backoff, capped, cleanEntry, geminiQuotaId, groqHeaders, keepTier, keyHealth,
   keyOrder, keyProblem, keyState, maskKey, nextDailyReset, poolProblem, poolSummary, remainingToday, restAfter,
-  projectGroups, retryDelaySeconds, skipReason, soonestRetry, tierFrom, topUsers,
+  groupTopUsers, projectGroups, retryDelaySeconds, skipReason, soonestRetry, tierFrom, topUsers,
 } from '../../functions/keyPool.js';
 
 const G = 'AIza' + 'x'.repeat(35);
@@ -232,4 +232,52 @@ test('two keys in one project add no daily room, and the tile counts projects', 
   const spent = poolSummary([{ ...keys[0], exhaustedUntil: Date.now() + 60000 }, keys[2]], {});
   assert.equal(spent.gemini.projects, 1);
   assert.equal(spent.gemini.limit, 250);
+});
+
+test('the pool’s users: people by name, deploy checks folded into one line', () => {
+  const rows = [
+    { uid: 'u-gassan', requests: 20, tokens: 200 },
+    { uid: 'ci-smoke-50174842491', requests: 2, tokens: 30 },
+    { uid: 'ci-smoke-50175128789', requests: 2, tokens: 30 },
+    { uid: 'ci-smoke-50177150091', requests: 2, tokens: 30 },
+    { uid: 'gone-1', requests: 4, tokens: 40 },
+    { uid: 'gone-2', requests: 1, tokens: 10 },
+  ];
+  const people = { 'u-gassan': { name: 'Gassan', email: 'gassaan@gmail.com' }, 'ci-smoke-1': { name: '', email: '' } };
+  const out = groupTopUsers(rows, people);
+  // Seven ledger rows become three lines, not seven.
+  assert.equal(out.length, 3);
+  const person = out.find((r) => r.kind === 'person');
+  assert.equal(person.name, 'Gassan');
+  assert.equal(person.requests, 20);
+  const check = out.find((r) => r.kind === 'check');
+  assert.equal(check.count, 3);
+  assert.equal(check.requests, 6, 'the check rows are summed, not repeated');
+  const unknown = out.find((r) => r.kind === 'unknown');
+  assert.equal(unknown.count, 2);
+  assert.equal(unknown.requests, 5);
+  const total = out.reduce((s2, r) => s2 + r.share, 0);
+  assert.ok(Math.abs(total - 100) < 0.3);
+  assert.ok(out.every((r) => r.kind !== 'removed'));
+});
+
+test('a uid with a profile and no name is still that person, not an unknown', () => {
+  const out = groupTopUsers([{ uid: 'x', requests: 3, tokens: 0 }], { x: { name: '', email: 'x@example.com' } });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].kind, 'person');
+  assert.equal(out[0].email, 'x@example.com');
+});
+
+test('a removed key keeps its record but is never used again', () => {
+  const now = Date.now();
+  const gone = { id: 'g', ...cleanEntry({ provider: 'gemini', deleted: true, deletedAt: now, label: 'old key' }) };
+  const live = { id: 'l', ...cleanEntry({ provider: 'gemini' }) };
+  assert.equal(keyState(gone, now), 'deleted');
+  assert.equal(keyHealth(gone, {}, now).health, 'removed');
+  assert.deepEqual(keyOrder('gemini', [gone, live], {}, now, { on: false, has: false }), ['l']);
+  // A pool of only removed keys is empty, and says so rather than looking broken.
+  assert.deepEqual(keyOrder('gemini', [gone], {}, now, { on: false, has: false }), []);
+  assert.equal(poolProblem([gone], {}, now, { providers: ['gemini'] }).code, 'deleted');
+  // The record still answers what it spent, which is why it is kept.
+  assert.equal(remainingToday(gone, { requests: 12 }).used, 12);
 });
