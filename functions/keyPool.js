@@ -97,6 +97,13 @@ export function cleanEntry(raw = {}) {
     lastError: String(raw.lastError || '').slice(0, 200),
     lastErrorAt: Number(raw.lastErrorAt) || 0,
     lastOkAt: Number(raw.lastOkAt) || 0,
+    // A removed key keeps its record so the usage ledger can still name it:
+    // `deleted` takes it out of the pool and off the trial order, and its history
+    // stays readable (18 Dec 2026).
+    deleted: raw.deleted === true,
+    deletedAt: Number(raw.deletedAt) || 0,
+    replacedAt: Number(raw.replacedAt) || 0,
+    replacements: Number(raw.replacements) || 0,
     lastUsedAt: Number(raw.lastUsedAt) || 0,
     lastModel: String(raw.lastModel || '').slice(0, 80),
     fails: Number(raw.fails) || 0,
@@ -136,6 +143,7 @@ export function remainingToday(entry, usage = {}) {
  * as ready, so a key that was stuck refused for ever gets one more try.
  */
 export function keyState(entry, now = Date.now()) {
+  if (entry?.deleted) return 'deleted';
   if (!entry?.on) return 'off';
   if ((Number(entry.restUntil) || 0) > now) return 'resting';
   if ((Number(entry.exhaustedUntil) || 0) > now) return 'exhausted';
@@ -164,6 +172,7 @@ export function keyHealth(entry, usage = {}, now = Date.now()) {
   const lastOkAt = Number(entry?.lastOkAt) || 0;
   const lastError = String(entry?.lastError || '');
   const base = { lastUsedAt, lastOkAt, lastError, retryAt: 0 };
+  if (state === 'deleted') return { ...base, health: 'removed', why: 'Removed from the pool. Its history is kept.' };
   if (state === 'off') return { ...base, health: 'off', why: 'Switched off.' };
   if (state === 'resting') return { ...base, health: 'cooling', retryAt: Number(entry.restUntil) || 0, why: 'Cooling down after a refusal from the provider.' };
   if (state === 'exhausted') return { ...base, health: 'exhausted', retryAt: Number(entry.exhaustedUntil) || day, why: 'The provider says this key has used its requests for today.' };
@@ -181,6 +190,7 @@ export function keyHealth(entry, usage = {}, now = Date.now()) {
 export function skipReason(entry, usage = {}, now = Date.now()) {
   const state = keyState(entry, now);
   const day = nextDailyReset(now);
+  if (state === 'deleted') return { state, code: 'deleted', retryAt: 0, why: 'Removed from the pool.' };
   if (state === 'off') return { state, code: 'off', retryAt: 0, why: 'Switched off.' };
   if (state === 'resting') return { state, code: 'resting', retryAt: Number(entry.restUntil) || 0, why: 'Resting after the provider refused a request.' };
   if (state === 'exhausted') return { state, code: 'exhausted', retryAt: Number(entry.exhaustedUntil) || day, why: 'The provider says this key has used its requests for today.' };
@@ -203,7 +213,7 @@ export function skipReason(entry, usage = {}, now = Date.now()) {
 export function keyOrder(provider, keys = [], usage = {}, now = Date.now(), builtin = { on: true, has: true }) {
   const rank = (k) => (Number(k.lastOkAt) ? 0 : (!k.lastUsedAt && !k.lastErrorAt ? 1 : 2));
   const ready = keys
-    .filter((k) => k.provider === provider && !isBuiltin(k.id) && keyState(k, now) === 'ready' && !capped(k, usage[k.id]))
+    .filter((k) => k.provider === provider && !isBuiltin(k.id) && !k.deleted && keyState(k, now) === 'ready' && !capped(k, usage[k.id]))
     .map((k) => ({ k, r: remainingToday(k, usage[k.id]) }))
     .sort((a, b) => rank(a.k) - rank(b.k)
       || (Number(a.k.lastUsedAt) || 0) - (Number(b.k.lastUsedAt) || 0)
@@ -422,6 +432,56 @@ export function topUsers(rows = [], max = 10) {
   const list = [...by.values()].filter((r) => r.requests > 0);
   const total = list.reduce((s, r) => s + r.requests, 0) || 1;
   return list
+    .sort((a, b) => b.requests - a.requests || b.tokens - a.tokens)
+    .slice(0, max)
+    .map((r) => ({ ...r, share: Math.round((r.requests / total) * 1000) / 10 }));
+}
+
+/**
+ * Who used the pool, with the uids that no longer have a profile folded together
+ * (18 Dec 2026). The ledger keeps a uid for every caller, but a uid whose profile
+ * is gone is not a person to show seven times over: the deploy check leaves one
+ * per run, and the screen called each of them "Removed account", naming a
+ * deletion that never happened.
+ *
+ * rows: [{ uid, requests, tokens }]; people: uid -> { name, email }.
+ * Returns at most `max` rows, largest first, each with kind:
+ *   person   a profile with a name or an email
+ *   check    a uid the deploy check gave itself (ci-smoke-<run>), folded into one row
+ *   unknown  no profile and no way to say who it was, folded into one row
+ * A folded row carries count, and its requests and tokens are the sum.
+ */
+export function groupTopUsers(rows = [], people = {}, max = 10) {
+  const by = new Map();
+  for (const r of rows) {
+    if (!r?.uid) continue;
+    const cur = by.get(r.uid) || { uid: r.uid, requests: 0, tokens: 0 };
+    cur.requests += Number(r.requests) || 0;
+    cur.tokens += Number(r.tokens) || 0;
+    by.set(r.uid, cur);
+  }
+  const peopleRows = [];
+  const checks = [];
+  const unknown = [];
+  for (const r of by.values()) {
+    if (!r.requests) continue;
+    const p = people[r.uid] || {};
+    if (p.name || p.email) peopleRows.push({ ...r, name: p.name || '', email: p.email || '', kind: 'person', count: 1 });
+    else if (/^ci-smoke-/i.test(r.uid)) checks.push(r);
+    else unknown.push(r);
+  }
+  const fold = (list, kind) => (list.length ? [{
+    uid: kind,
+    name: '',
+    email: '',
+    kind,
+    count: list.length,
+    requests: list.reduce((s, r) => s + r.requests, 0),
+    tokens: list.reduce((s, r) => s + r.tokens, 0),
+  }] : []);
+  const all = [...peopleRows, ...fold(checks, 'check'), ...fold(unknown, 'unknown')];
+  const total = all.reduce((s, r) => s + r.requests, 0) || 1;
+  return all
     .sort((a, b) => b.requests - a.requests || b.tokens - a.tokens)
     .slice(0, max)
     .map((r) => ({ ...r, share: Math.round((r.requests / total) * 1000) / 10 }));

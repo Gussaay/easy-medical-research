@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FlaskConical, Loader2, Plus, Power, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, FlaskConical, KeyRound, Loader2, Plus, Power, Trash2, TriangleAlert } from 'lucide-react';
 import { ErrorNote, Info, Sheet } from './ui.jsx';
 
 // Admin > AI keys: the shared Gemini and Groq keys every researcher's free app
@@ -83,6 +83,8 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
       </div>
       <p className="muted flex flex-wrap gap-x-3 text-[12px]">
         <span className="font-mono" dir="ltr">{k.masked || '—'}</span>
+        {k.fingerprint && <span className="font-mono text-[11px]" dir="ltr" title={L('A one-way fingerprint: enough to tell two keys apart, never enough to use one.', 'بصمة أحادية الاتجاه: تكفي للتمييز بين مفتاحين ولا تكفي لاستخدام أحدهما.')}>{k.fingerprint}</span>}
+        {k.replacedAt > 0 && <span>{L(`replaced ${at(k.replacedAt)}`, `استُبدل ${at(k.replacedAt)}`)}</span>}
         {k.builtin && <span>{L('Built-in key, used after the pool', 'المفتاح المدمج، يُستخدم بعد المجموعة')}</span>}
       </p>
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-[13px]">
@@ -112,6 +114,9 @@ function KeyCard({ k, L, canEdit, busy, onAct }) {
           </button>
           <button type="button" className="btn-soft !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('toggle', k)}>
             <Power size={15} /> {k.on ? L('Switch off', 'إيقاف') : L('Switch on', 'تشغيل')}
+          </button>
+          <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('replace', k)}>
+            <KeyRound size={15} /> {L('Replace key', 'استبدل المفتاح')}
           </button>
           <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('limit', k)}>
             {L('Daily limit', 'الحد اليومي')}
@@ -226,11 +231,52 @@ export function AddKey({ L, typical, onClose, onAdded }) {
   );
 }
 
+/** A new value in the same place: write-only, tested by the provider before it is kept. */
+function ReplaceSheet({ k, L, onClose, onDone }) {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true); setError('');
+    try {
+      const res = await api('replace', { id: k.id, key: value });
+      onDone(res);
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  return (
+    <Sheet open onClose={onClose} title={L(`Replace the key for “${k.label || k.masked}”`, `استبدال مفتاح «${k.label || k.masked}»`)}>
+      <div className="space-y-3 pb-2">
+        <p className="muted text-[12px] leading-5">
+          {L('The name, the project and the usage history stay. Only the key itself changes, and it is sent to the provider once before it is kept.',
+            'يبقى الاسم والمشروع وسجل الاستخدام. يتغيّر المفتاح وحده، ويُرسل إلى المزوّد مرة واحدة قبل حفظه.')}
+        </p>
+        <label className="block text-[14px] font-semibold">{L('New key', 'المفتاح الجديد')}
+          <input className="input mt-1 font-mono" type="password" autoComplete="off" spellCheck={false} dir="ltr"
+            placeholder={L('Paste the whole key', 'الصق المفتاح كاملًا')} value={value} onChange={(e) => setValue(e.target.value)} />
+        </label>
+        <ErrorNote error={error} />
+        <button type="button" className="btn-primary w-full justify-center" disabled={busy || !value.trim()} onClick={go}>
+          {busy ? <Loader2 size={17} className="animate-spin" /> : <KeyRound size={17} />} {L('Test and replace', 'اختبر واستبدل')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** A row of the pool's users: a person, the deploy check folded into one line, or a uid with no profile. */
+function topName(u, L) {
+  if (u.kind === 'check') return L(`Automated deploy checks (${u.count})`, `فحوص النشر الآلية (${u.count})`);
+  if (u.kind === 'unknown') return L(`No profile (${u.count})`, `بلا ملف (${u.count})`);
+  return u.name || u.email || L('No profile', 'بلا ملف');
+}
+
 export function AiKeysTab({ L, initial = null }) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState('load');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
+  const [replacing, setReplacing] = useState(null);
   const [result, setResult] = useState(null);
   const [period, setPeriod] = useState('today');
   const [filter, setFilter] = useState('all');
@@ -246,7 +292,13 @@ export function AiKeysTab({ L, initial = null }) {
   const act = async (what, k) => {
     setError('');
     let action = what; let extra = {};
-    if (what === 'toggle') { action = 'update'; extra = { on: !k.on }; }
+    if (what === 'replace') { setReplacing(k); return; }
+    if (what === 'toggle') {
+      // Turning off the last key that can answer leaves the app AI with nothing: say so first.
+      const usable = (data?.keys || []).filter((x) => x.state === 'ready' && x.id !== k.id).length;
+      if (k.on && usable === 0 && !window.confirm(L('This is the last key that can answer. Switching it off leaves the app’s AI with no key until another is added or switched on. Continue?', 'هذا آخر مفتاح يستطيع الرد. إيقافه يترك ذكاء التطبيق بلا مفتاح حتى يُضاف آخر أو يُشغَّل. أتابع؟'))) return;
+      action = 'update'; extra = { on: !k.on };
+    }
     if (what === 'limit') {
       const v = window.prompt(L(`Requests a day for “${k.label}”${k.project ? ` (counted across the whole project “${k.project}”, because Google’s limit is per project)` : ''}. Leave empty for the ${k.provider === 'groq' ? 'figure Groq reports' : 'typical free limit'}.`, `الطلبات في اليوم لـ «${k.label}»${k.project ? ` (تُعدّ على المشروع كله «${k.project}» لأن حد Google لكل مشروع)` : ''}. اتركه فارغًا للحد المعتاد.`), k.dailyLimit || '');
       if (v === null) return;
@@ -301,6 +353,12 @@ export function AiKeysTab({ L, initial = null }) {
         })}
       </div>
 
+      {data.servingNow && (
+        <p className="rounded-2xl bg-emerald-50 px-3 py-2 text-[13px] font-semibold text-emerald-900">
+          {L(`Serving now: ${data.servingNow.label || data.servingNow.id}`, `يخدم الآن: ${data.servingNow.label || data.servingNow.id}`)}
+          <span className="muted font-normal"> {L(`answered ${clock(data.servingNow.at)}${data.servingNow.model ? ` with ${data.servingNow.model}` : ''}`, `أجاب ${clock(data.servingNow.at)}${data.servingNow.model ? ` بـ ${data.servingNow.model}` : ''}`)}</span>
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         {[['all', L('All keys', 'كل المفاتيح')], ['gemini', 'Gemini'], ['groq', 'Groq']].map(([id, name]) => (
           <button key={id} type="button" className={`chip ${filter === id ? 'chip-on' : ''}`} onClick={() => setFilter(id)}>{name}</button>
@@ -336,6 +394,21 @@ export function AiKeysTab({ L, initial = null }) {
         {keys.map((k) => <KeyCard key={k.id} k={k} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />)}
       </ul>
 
+      {!!(data.removedKeys || []).length && (
+        <details className="rounded-[18px] border border-line bg-card p-3">
+          <summary className="cursor-pointer text-[14px] font-semibold">{L(`Removed keys (${data.removedKeys.length}) — history kept`, `مفاتيح محذوفة (${data.removedKeys.length}) — السجل محفوظ`)}</summary>
+          <p className="muted mt-1 text-[12px] leading-5">{L('A removed key is never used again. Its record stays so the usage below can still name what it spent.', 'المفتاح المحذوف لا يُستخدم مجددًا. يبقى سجله ليظل الاستخدام أدناه قادرًا على تسمية ما أنفقه.')}</p>
+          <ul className="mt-2 space-y-1.5">
+            {(data.removedKeys || []).map((k) => (
+              <li key={k.id} className="rounded-xl bg-surface-wash/60 px-2.5 py-2 text-[12px]">
+                <span className="font-semibold">{PROVIDER[k.provider]} · {k.label || L('Unnamed key', 'مفتاح بلا اسم')}</span>
+                <span className="muted"> · <span className="font-mono" dir="ltr">{k.masked || '—'} {k.fingerprint}</span></span>
+                <span className="muted"> · {L(`removed ${at(k.deletedAt)}`, `حُذف ${at(k.deletedAt)}`)} · {L(`${fmt(k.today?.used)} requests today`, `${fmt(k.today?.used)} طلبًا اليوم`)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="rounded-[18px] border border-line bg-card">
         <div className="flex items-center gap-2 px-3 pb-1 pt-3">
           <h3 className="flex-1 text-[14px] font-semibold">{L('Top users of the pool', 'الأكثر استخدامًا للمجموعة')}</h3>
@@ -349,7 +422,7 @@ export function AiKeysTab({ L, initial = null }) {
             <tbody>
               {top.map((u, i) => (
                 <tr key={u.uid} className={i ? 'border-t border-line' : ''}>
-                  <td className="truncate px-3 py-2">{u.name || u.email || L('Removed account', 'حساب محذوف')}</td>
+                  <td className="truncate px-3 py-2">{topName(u, L)}</td>
                   <td className="tabular px-2 py-2 text-end font-semibold">{fmt(u.requests)}</td>
                   <td className="tabular px-2 py-2 text-end">{fmt(u.tokens)}</td>
                   <td className="tabular px-2 py-2 text-end">{u.share}%</td>
@@ -359,11 +432,21 @@ export function AiKeysTab({ L, initial = null }) {
           </table>
         )}
       </div>
+      {top.some((u) => u.kind === 'check' || u.kind === 'unknown') && (
+        <p className="muted px-1 text-[12px] leading-5">
+          {L('“Automated deploy checks” are the app’s own post-deploy test, one throwaway account per release, folded into one line. “No profile” is a usage record whose account no longer has a profile: the request was real, the person cannot be named.',
+            '«فحوص النشر الآلية» هو اختبار التطبيق بعد كل نشر، حساب مؤقت لكل إصدار، مجمّع في سطر واحد. «بلا ملف» سجل استخدام لحساب لم يبق له ملف: الطلب حقيقي لكن لا يمكن تسمية صاحبه.')}
+        </p>
+      )}
       <p className="muted px-1 text-[12px] leading-5">{L(`Days follow the providers’ day, which starts at midnight in California (10 AM in Cairo). Today is ${data.day}.`, `الأيام تتبع يوم المزوّدين الذي يبدأ منتصف الليل في كاليفورنيا (10 صباحًا بتوقيت القاهرة). اليوم ${data.day}.`)}</p>
 
       {adding && (
         <AddKey L={L} typical={data.typical} onClose={() => setAdding(false)}
           onAdded={async (r) => { setAdding(false); setResult(r || null); await load(); }} />
+      )}
+      {replacing && (
+        <ReplaceSheet k={replacing} L={L} onClose={() => setReplacing(null)}
+          onDone={async (res) => { setReplacing(null); setResult({ ...res, kind: res.kind || (res.ok ? 'ok' : 'other'), message: res.message || '' }); await load(); }} />
       )}
       <ResultSheet result={result} L={L} onClose={() => setResult(null)} />
     </section>

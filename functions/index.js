@@ -23,13 +23,14 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions';
+import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import Anthropic from '@anthropic-ai/sdk';
 import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isManager, isOwner, isPaidPlan, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
 import {
   BUILTIN_ID, FREE_DAILY_REQUESTS, PROVIDERS, cleanEntry, cleanKey, geminiDaily, geminiQuotaId, groqHeaders, isBuiltin,
-  keepTier, keyDay, keyHealth, keyOrder, keyProblem, keyState, lastKeyDays, maskKey, poolProblem, poolSummary, projectGroups, remainingToday,
+  groupTopUsers, keepTier, keyDay, keyHealth, keyOrder, keyProblem, keyState, lastKeyDays, maskKey, poolProblem, poolSummary, projectGroups, remainingToday,
   restAfter, skipReason, soonestRetry, tierFrom, topUsers,
 } from './keyPool.js';
 
@@ -231,6 +232,17 @@ async function loadPool(force = false) {
   };
   return poolCache;
 }
+
+/**
+ * A short, one-way fingerprint of a key: enough to tell two keys apart when both
+ * masks look alike, and never enough to use one. The value itself is never sent
+ * back to any browser (18 Dec 2026).
+ */
+const fingerprintOf = (key) => {
+  const k = cleanKey(key);
+  if (!k) return '';
+  return createHash('sha256').update(k).digest('hex').slice(0, 8).toUpperCase();
+};
 
 /** The built-in key's own row, or the default when the owner never changed it. */
 const builtinEntry = (pool, provider) => pool.keys.find((k) => k.id === BUILTIN_ID[provider]) || { id: BUILTIN_ID[provider], ...cleanEntry({ provider }) };
@@ -486,6 +498,11 @@ function keyRow(eff, usageByDay, days, now, rawEntry = null) {
     label: k.label || (builtin ? 'Built-in key' : ''),
     project: k.project || '',
     masked: builtin ? maskKey(builtinKey(k.provider)) : maskKey(k.key),
+    fingerprint: builtin ? fingerprintOf(builtinKey(k.provider)) : fingerprintOf(k.key),
+    deleted: k.deleted === true,
+    deletedAt: k.deletedAt || 0,
+    replacedAt: k.replacedAt || 0,
+    replacements: k.replacements || 0,
     builtin,
     has: !missing,
     on: k.on,
@@ -521,7 +538,7 @@ async function listPool() {
   for (const p of PROVIDERS) if (!raw.some((k) => k.id === BUILTIN_ID[p])) raw.push({ id: BUILTIN_ID[p], ...cleanEntry({ provider: p }) });
   for (const p of PROVIDERS) { const b = raw.find((k) => k.id === BUILTIN_ID[p]); b.provider = p; }
   const usageByDay = Object.fromEntries(days.map((d, i) => [d, Object.fromEntries(daySnaps[i].docs.map((x) => [x.id, x.data()]))]));
-  const counted = raw.filter((k) => !isBuiltin(k.id) || builtinKey(k.provider));
+  const counted = raw.filter((k) => (!isBuiltin(k.id) || builtinKey(k.provider)) && !k.deleted);
   // One quota per provider project: a project that ran out takes its keys with it
   // on screen too, so "3 of 4 working" never counts a key the pool would skip.
   const groups = projectGroups(counted, usageByDay[days[0]] || {});
@@ -532,21 +549,26 @@ async function listPool() {
   const per = (dayList) => {
     const list = [];
     for (const d of dayList) for (const u of Object.values(usageByDay[d] || {})) for (const [uid, v] of Object.entries(u.users || {})) list.push({ uid, requests: v?.r, tokens: v?.t });
-    return topUsers(list, 10);
+    return list;
   };
-  const tops = { today: per([days[0]]), week: per(days) };
-  const uids = [...new Set([...tops.today, ...tops.week, ...rows].map((x) => x.uid || x.topUser).filter(Boolean))];
+  const ledger = { today: per([days[0]]), week: per(days) };
+  const uids = [...new Set([...ledger.today, ...ledger.week, ...rows].map((x) => x.uid || x.topUser).filter(Boolean))];
   const people = Object.fromEntries((await Promise.all(uids.map((u) => db.doc(`users/${u}`).get())))
     .map((d) => [d.id, d.exists ? { name: d.data().name || '', email: d.data().email || '' } : { name: '', email: '' }]));
-  const named = (list) => list.map((x) => ({ ...x, ...people[x.uid] }));
+  const live = rows.filter((r) => !r.deleted);
+  const removed = rows.filter((r) => r.deleted).sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+  const serving = live.filter((r) => r.lastOkAt).sort((a, b) => b.lastOkAt - a.lastOkAt)[0] || null;
   return {
     day: days[0],
-    keys: rows.map((r) => ({ ...r, topUser: r.topUser ? { uid: r.topUser, ...people[r.topUser] } : null })),
+    // Which key answered most recently: the thing he opens the page to find out.
+    servingNow: serving ? { id: serving.id, label: serving.label, at: serving.lastOkAt, model: serving.lastModel } : null,
+    keys: live.map((r) => ({ ...r, topUser: r.topUser ? { uid: r.topUser, ...people[r.topUser] } : null })),
+    removedKeys: removed.map((r) => ({ ...r, topUser: null })),
     // One row per provider project: how many keys share it and what it has left,
     // because Google's limits are per project, not per key (18 Dec 2026).
     projects: groups.list.map((g) => ({ project: g.project, label: g.label, ids: g.ids, used: g.used, cap: g.cap, exhaustedUntil: g.exhaustedUntil, shared: g.shared })),
     summary,
-    top: { today: named(tops.today), week: named(tops.week) },
+    top: { today: groupTopUsers(ledger.today, people), week: groupTopUsers(ledger.week, people) },
     typical: FREE_DAILY_REQUESTS,
   };
 }
@@ -624,7 +646,7 @@ export const aiKeysAdmin = onCall(
         lastModel: probe.model || '', fails: probe.ok ? 0 : 1, rests: probe.ok ? 0 : 1,
       });
       poolCache.at = 0;
-      return { ok: true, id: newRef.id, kind: probe.kind, message, test: probe };
+      return { ok: true, id: newRef.id, kind: probe.kind, message, test: probe, fingerprint: fingerprintOf(key) };
     }
 
     if (!ref || (!snap.exists && !isBuiltin(id))) throw new HttpsError('not-found', 'That key is not in the pool.');
@@ -643,13 +665,48 @@ export const aiKeysAdmin = onCall(
     }
     if (action === 'remove') {
       if (isBuiltin(id)) throw new HttpsError('invalid-argument', 'The built-in key can be switched off, not removed.');
-      await ref.delete();
+      // The record stays so the usage ledger can still name what this key spent;
+      // only the secret goes. A deleted key is never tried again (18 Dec 2026).
+      const old = snap.data() || {};
+      const entry = cleanEntry(old);
+      await ref.set({
+        provider, label: entry.label, project: entry.project,
+        key: '', masked: maskKey(old.key), fingerprint: fingerprintOf(old.key),
+        deleted: true, deletedAt: Date.now(), on: false,
+        restUntil: 0, exhaustedUntil: 0, rejectedUntil: 0, rejected: false,
+      }, { merge: true });
       poolCache.at = 0;
-      return { ok: true };
+      return { ok: true, removed: true };
+    }
+    if (action === 'replace') {
+      // A new value in the same place: the label, the project and the ledger stay,
+      // so swapping a dead key for a live one needs no deploy and loses no history.
+      if (isBuiltin(id)) throw new HttpsError('invalid-argument', 'The built-in key comes from the secret store, not from this page.');
+      const key = cleanKey(request.data?.key);
+      const problem = keyProblem(provider, key);
+      if (problem) return { ok: false, kind: 'empty', message: problem };
+      const all = await db.collection('aiKeys').get();
+      if (all.docs.some((d) => d.id !== id && cleanKey(d.data().key) === key) || PROVIDERS.some((p) => builtinKey(p) === key)) {
+        return { ok: false, kind: 'duplicate', message: 'This key is already in the pool.' };
+      }
+      const probe = await probeKey({ id, provider, key, uid, save: false });
+      const message = probeMessage(probe, provider);
+      if (!probe.ok && probe.kind === 'rejected') return { ok: false, kind: 'rejected', message, providerSaid: probe.providerSaid };
+      await ref.set({
+        key, masked: maskKey(key), fingerprint: fingerprintOf(key), provider,
+        on: true, deleted: false, deletedAt: 0,
+        replacedAt: Date.now(), replacements: FieldValue.increment(1),
+        restUntil: probe.rest?.restUntil || 0, exhaustedUntil: probe.rest?.exhaustedUntil || 0,
+        rejected: false, rejectedUntil: 0, fails: probe.ok ? 0 : 1, rests: probe.ok ? 0 : 1,
+        lastError: probe.ok ? '' : probe.providerSaid, lastErrorAt: probe.ok ? 0 : Date.now(),
+        lastOkAt: probe.ok ? Date.now() : 0, lastUsedAt: Date.now(), lastModel: probe.model || '',
+      }, { merge: true });
+      poolCache.at = 0;
+      return { ok: true, kind: probe.kind, message, test: probe, fingerprint: fingerprintOf(key) };
     }
     if (action === 'test') {
       const key = isBuiltin(id) ? builtinKey(provider) : cleanKey(snap.data().key);
-      if (!key) throw new HttpsError('failed-precondition', 'There is no built-in key in the secret store.');
+      if (!key) return { ok: false, kind: 'empty', message: isBuiltin(id) ? 'There is no built-in key in the secret store.' : 'This key was removed. Add it again to use it.' };
       const probe = await probeKey({ id, provider, key, uid });
       poolCache.at = 0;
       return { ...probe, message: probeMessage(probe, provider) };

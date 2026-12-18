@@ -17,7 +17,7 @@ const require = createRequire(new URL('../functions/package.json', import.meta.u
 // firebase-admin 14 has only the modular API (no admin.credential or admin.auth()).
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const PROJECT = 'easy-medical-research';
 const WEB_KEY = 'AIzaSyBPSs1zRypmuInLvYheStH53F9siXeX-kU'; // public web identifier, as in src/lib/firebase.js
@@ -79,10 +79,18 @@ try {
   console.log(`Check could not run: ${String(e.message || e).slice(0, 200)}`);
 } finally {
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); // as functions/aiCore.js today()
+  const keyDay = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }); // as functions/keyPool.js keyDay()
+  // The pool's per-key ledger keeps what the shared keys spent - that line is the
+  // audit trail and stays. What must go is this throwaway uid in it: left behind,
+  // it showed up in Admin > AI keys as "Removed account" once per deploy, naming a
+  // deletion that never happened (18 Dec 2026).
+  let ledger = [];
+  try { ledger = (await db.collection(`aiKeyUsage/${keyDay}/keys`).get()).docs; } catch { /* nothing to clean */ }
   await Promise.allSettled([
     db.doc(`users/${uid}`).delete(),
     getAuth().deleteUser(uid),
     db.doc(`aiUsage/${day}/users/${uid}`).delete(),
+    ...ledger.map((d) => d.ref.update({ [`users.${uid}`]: FieldValue.delete() })),
   ]);
 }
 if (failed) {
