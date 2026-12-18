@@ -91,3 +91,12 @@ test('a reading that read nothing cannot be taken as his review', () => {
   const runner = source('reviewrunner.js');
   assert.match(runner, /if \(readingState\(reading\)\.done === 0\) return getReview\(projectId\);/, 'taking an empty reading must be refused');
 });
+
+test('the day\'s allowance running out is a refusal the review can act on, not a missing key', () => {
+  const ai = source('ai.js');
+  // It must carry the flags the runner reads: busy, a code, and when it comes back.
+  assert.match(ai, /const err = busyError\(\{ \.\.\.\(e\?\.details \|\| \{\}\), reason: \{ \.\.\(e\?\.details\?\.reason \|\| \{\}\), code: 'exhausted' \} \}, which\);/,
+    'a used-up allowance must be a busy error with the exhausted code');
+  const runner = source('reviewrunner.js');
+  assert.match(runner, /has used today's allowance\. No other AI is switched on/, 'and the panel must name it and say no other AI is switched on');
+});

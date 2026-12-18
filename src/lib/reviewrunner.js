@@ -350,9 +350,12 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         // (round 4, 1.0.145: five attempts at one model, then "The AI is busy").
         const name = AI_NAMES[plan.provider] || plan.provider;
         const others = providerOrder().filter((p) => p !== plan.provider);
+        const spent = e?.code === 'exhausted';
         const words = others.length
-          ? `${name} is busy or out of quota, and the next AI in your order did not answer either. Try again later.`
-          : `${name} is busy or out of quota, and no other AI is switched on. Turn on the app's AI, or add another key in Settings, or try again later.`;
+          ? `${name} refused, and the next AI in your order did not answer either. Try again later.`
+          : spent
+            ? `${name} has used today's allowance. No other AI is switched on: add your own Gemini or Groq key in Settings, or come back tomorrow.`
+            : `${name} is busy or out of quota, and no other AI is switched on. Turn on the app's AI, or add another key in Settings, or try again later.`;
         patchUnit(projectId, unit.key, { state: 'failed', error: words, rounds: (unit.rounds || 0) + 1 }, where);
         write(projectId, (r) => ({ ...r, status: 'paused', error: words }), where);
         return 'stop';

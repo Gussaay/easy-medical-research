@@ -257,9 +257,17 @@ function functionError(e, which) {
   }
   if (code === 'resource-exhausted' && which === 'shared') {
     if (e?.details?.quota) setStore('aiQuota', { ...e.details.quota, day: new Date().toDateString() });
-    return new Error(msg === 'pool'
-      ? 'The app AI has reached today’s limit for everyone. It opens again tomorrow, or add your own free key in Settings.'
-      : 'You have used today’s free app AI. It opens again tomorrow, or add your own free Gemini or Groq key in Settings for more.');
+    // The day's allowance being used up is a refusal, not a missing key: it carries busy,
+    // the code and the moment it comes back, so a running review can hand over to another
+    // AI or say which one stopped and whether another is switched on. Without the flags it
+    // read as "your key is missing or was refused" and named no AI (round 6, 1.0.147).
+    const err = busyError({ ...(e?.details || {}), reason: { ...(e?.details?.reason || {}), code: 'exhausted' } }, which);
+    if (msg) {
+      err.message = msg === 'pool'
+        ? 'The app AI has reached today’s limit for everyone. It opens again tomorrow, or add your own free key in Settings.'
+        : 'You have used today’s free app AI. It opens again tomorrow, or add your own free Gemini or Groq key in Settings for more.';
+    }
+    return err;
   }
   if (code === 'unauthenticated') return new Error('Sign in again to use the app AI.');
   if (code === 'permission-denied') return new KeyError(msg || 'This account cannot use that AI.');
