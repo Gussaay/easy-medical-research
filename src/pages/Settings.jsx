@@ -366,7 +366,17 @@ function AiKeys({ L }) {
   const [busy, setBusy] = useState('');
   const arabic = L('en', 'ar') === 'ar';
   useEffect(() => { setGemini(settings.geminiKey || ''); setGroq(settings.groqKey || ''); }, [settings.geminiKey, settings.groqKey]);
-  useEffect(() => { if (account?.uid) refreshAiQuota(); }, [account?.uid]);
+  // The server owns the count. Ask it when this panel opens, whenever the app
+  // comes back to the foreground, and after every AI action, so the number on
+  // screen is the server's current count and not a value carried over from an
+  // earlier reply (tester, 19 Dec 2026).
+  useEffect(() => {
+    if (!account?.uid) return undefined;
+    refreshAiQuota();
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshAiQuota(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [account?.uid, usage.count, usage.last, usage.servedBy]);
 
   const state = aiState(settings, account);
   const managersOnly = (id) => id === 'claude' || id === 'paid';

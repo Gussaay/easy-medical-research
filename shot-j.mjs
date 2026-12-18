@@ -1,0 +1,20 @@
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+const stub = fs.readFileSync('/tmp/work/cloud-stub.js', 'utf8');
+const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await ctx.addInitScript(() => {
+  localStorage.setItem('era:account', JSON.stringify({ uid: 'u1', email: 'p@local' }));
+  localStorage.setItem('era:cloud', JSON.stringify({ authChecked: true }));
+  localStorage.setItem('era:settings', JSON.stringify({ lang: 'en', theme: 'light', onboarded: true }));
+});
+await ctx.route('**/*', (r) => (/^http:\/\/localhost/.test(r.request().url()) ? r.continue() : r.abort()));
+await ctx.route('**/src/lib/cloud.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: stub }));
+const page = await ctx.newPage();
+await page.goto('http://localhost:5173/preview.html#/publishing?tab=journals', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+await page.mouse.wheel(0, 420);
+await page.waitForTimeout(500);
+await page.screenshot({ path: '/downloads/era-shots4/55-journals-count.png' });
+console.log((await page.locator('text=/journals read from their own author guidelines/').first().innerText()).replace(/\s+/g, ' ').slice(0, 90));
+await browser.close();

@@ -56,7 +56,14 @@ function PlanList({ L }) {
   const note = allowanceNote(counts, L);
   // The allowance is the server's number, so read it when this page opens rather
   // than showing whatever was last seen on another screen.
-  useEffect(() => { refreshAiQuota(); }, []);
+  // The server's count, re-read whenever this page opens or the app comes back
+  // to the foreground, so the allowance line is never a stale number.
+  useEffect(() => {
+    refreshAiQuota();
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshAiQuota(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
   const fmt = (n) => (n === Infinity ? L('no limit', 'بلا حد') : n);
   return (
     <>

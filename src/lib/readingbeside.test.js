@@ -98,5 +98,8 @@ test('the day\'s allowance running out is a refusal the review can act on, not a
   assert.match(ai, /code: 'exhausted'/, 'a used-up allowance must carry the exhausted code');
   assert.match(ai, /const err = busyError\(/, 'and it must be a busy error, not a plain one');
   const runner = source('reviewrunner.js');
-  assert.match(runner, /has used today's allowance\. No other AI is switched on/, 'and the panel must name it and say no other AI is switched on');
+  assert.match(runner, /has used today.s allowance/, 'and the panel must name the allowance as the cause');
+  // 19 Dec 2026: the panel may no longer say "no other AI is switched on" while the
+  // app's own AI exists and is only switched off, so the wording moved into stopWords.
+  assert.doesNotMatch(runner, /No other AI is switched on/, 'and it must not claim no other AI exists');
 });

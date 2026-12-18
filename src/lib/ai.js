@@ -428,7 +428,7 @@ export function nextPlan(plan, settings = settingsNow()) {
  * person is told to try later instead of getting a different model's numbers.
  * Returns { text, provider, model, pinned, pinnedModel, rotated }.
  */
-export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal } = {}) {
+export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models } = {}) {
   if (!plan || !plan.provider || plan.provider === 'none') throw new Error(NO_AI);
   const account = getStore('account', null);
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
@@ -437,11 +437,26 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal } = {}
   const settings = settingsNow();
   let out;
   if (plan.provider === 'gemini' || plan.provider === 'groq') {
-    out = await pinnedRequest({
-      provider: plan.provider, model: plan.model, prompt,
-      geminiKey: settings.geminiKey || '', groqKey: settings.groqKey || '',
-      temperature: plan.temperature ?? AI_TEMPERATURE, seed: plan.seed ?? AI_SEED, signal,
-    });
+    // The models to try for this reading, in order. Gemini has more than one and
+    // they fail independently, so a provider-side failure moves to the next one;
+    // anything else (a refused key, a reply that cannot be used) stops here.
+    const line = models || (plan.provider === 'gemini' ? geminiModelsFor(plan) : [plan.model]);
+    let lastBusy = null;
+    for (const model of line) {
+      try {
+        out = await pinnedRequest({
+          provider: plan.provider, model, prompt,
+          geminiKey: settings.geminiKey || '', groqKey: settings.groqKey || '',
+          temperature: plan.temperature ?? AI_TEMPERATURE, seed: plan.seed ?? AI_SEED, signal,
+        });
+        break;
+      } catch (e) {
+        const providerSide = e instanceof Busy && (e.status >= 500 || e.status === 429 || e.status === 408 || e.timeout);
+        if (providerSide && model !== line[line.length - 1]) { lastBusy = e; continue; }
+        throw e;
+      }
+    }
+    if (!out) throw lastBusy || new Error('The AI did not answer. Try again later.');
   } else {
     // The app's own AI and Claude answer from the server, which reports the model it used.
     out = await askServer(plan.provider, prompt);
@@ -450,8 +465,34 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal } = {}
   setStore('aiUsage', {
     ...bumpUsage(getStore('aiUsage', {})),
     last: plan.provider, servedBy: out.provider, lastModel: out.model, lastPinned: plan.provider, fallback: Boolean(out.rotated),
+    // which model actually answered, when it was not the pinned one
+    modelFellBack: Boolean(out.model && plan.model && out.model !== plan.model),
   });
-  return { ...out, pinned: plan.provider, pinnedModel: plan.model, rotated: Boolean(out.rotated) };
+  return { ...out, pinned: plan.provider, pinnedModel: plan.model, rotated: Boolean(out.rotated), modelFellBack: Boolean(out.model && plan.model && out.model !== plan.model) };
+}
+
+/**
+ * Gemini's models for one reading: the pinned one first, then the rest of the
+ * line-up. A provider-side failure (5xx, 429, a timeout) may be answered by the
+ * next model on the same key, because availability is not a reading's content;
+ * a content or validation failure never moves to another model, because the
+ * numbers have to be comparable (tester, 19 Dec 2026).
+ */
+export function geminiModelsFor(plan = {}) {
+  const first = plan.model || MODELS[0];
+  return [first, ...MODELS.filter((m) => m !== first)];
+}
+
+/**
+ * How the app's own AI stands right now, for messages that must not claim "no
+ * other AI is switched on" while it exists but is off: 'on' when it is in the
+ * order, 'off' when the owner or the build switched it off, 'signed-out' when it
+ * is there but needs a sign-in.
+ */
+export function appAiStanding(settings = settingsNow(), account = getStore('account', null)) {
+  if (!sharedOff) return 'on';
+  if (!account?.uid) return 'signed-out';
+  return 'off';
 }
 
 /** Names of the AIs, for messages about which one answered. */

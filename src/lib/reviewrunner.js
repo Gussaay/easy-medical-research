@@ -6,7 +6,7 @@
 // the next time the app opens. When the AI's limit is reached it waits and
 // tries again by itself, a little longer each time.
 import { useSyncExternalStore } from 'react';
-import { AI_NAMES, askPinnedOnce, hasKey, pinnedPlan, providerOrder } from './ai.js';
+import { AI_NAMES, appAiStanding, askPinnedOnce, hasKey, pinnedPlan, providerOrder } from './ai.js';
 import { ensureDoc, getEntry, getReading, getReview, setReview, setReviewBefore, setReading } from './manudoc.js';
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
@@ -20,6 +20,27 @@ import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
 
 // 2: chapters read whole, with table cells and dates no longer taken for headings.
 export const REVIEW_VERSION = 2;
+
+/**
+ * What the panel says when a review stops for want of an AI. It names what
+ * actually happened: the provider not answering, a rate limit, or the day's
+ * allowance spent. It never says "no other AI is switched on" while the app's
+ * own AI exists but is switched off, and it never calls an outage a quota
+ * (tester, 19 Dec 2026).
+ */
+export function stopWords({ name, spent = false, down = false, status = 0, others = 0, appAi = 'on' }) {
+  if (others) return `${name} refused, and the next AI in your order did not answer either. Try again later.`;
+  const wayOut = appAi === 'off'
+    ? 'The app’s own AI is switched off in this build: switch it on in Settings, or add your own Gemini or Groq key.'
+    : appAi === 'signed-out'
+      ? 'Sign in to use the app’s own AI, or add your own Gemini or Groq key in Settings.'
+      : 'Add your own Gemini or Groq key in Settings.';
+  if (down) {
+    return `${name} is not answering right now: the provider returned ${status || 'no reply'}. Nothing is lost, the review carries on from this section when the provider is back. ${wayOut}`;
+  }
+  if (spent) return `${name} has used today’s allowance. ${wayOut} Or come back tomorrow.`;
+  return `${name} is rate-limited for the moment, which is not your allowance running out. ${wayOut} Or try again in a few minutes.`;
+}
 const TRIES = 8;
 // The longest a running review waits for an AI that is not there yet.
 const PATIENCE_MS = 10 * 60 * 1000;
@@ -303,13 +324,21 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       }
       // One pinned model, asked once: a busy AI is an error to try again later, never a
       // different model's reading of the same chapter (pinned.js, ai.js askPinnedOnce).
-      const answer = await askPinnedOnce(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt, plan);
+      // A review that already has its model asks that one model only. Before the
+      // first answer there is nothing to keep consistent yet, so askPinnedOnce may
+      // move down Gemini's line-up when the provider is down (tester, 19 Dec 2026).
+      const fixedModel = read(projectId, where)?.readBy || null;
+      const answer = await askPinnedOnce(
+        n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt,
+        plan,
+        fixedModel ? { models: [fixedModel.model] } : undefined,
+      );
       // One review, one model. The route may choose which model at the start (the app's own
       // pool picks per request), so the first reading fixes it for the rest of this review:
       // a part answered by a different model is not accepted, it waits and is asked again.
       // A review assembled from four models is not one review (tester, 18 Dec 2026: 80, 84
       // and 0 suggestions from the same text on the same build).
-      const pinned = read(projectId, where)?.readBy || null;
+      const pinned = fixedModel;
       if (!sameModelAsReview(pinned, answer)) {
         const busy = new Error(`The AI that read the rest of your paper (${pinned.model}) is not answering. This part waits for it, so the review stays one model's reading.`);
         busy.busy = true;
@@ -350,12 +379,14 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         // (round 4, 1.0.145: five attempts at one model, then "The AI is busy").
         const name = AI_NAMES[plan.provider] || plan.provider;
         const others = providerOrder().filter((p) => p !== plan.provider);
-        const spent = e?.code === 'exhausted';
-        const words = others.length
-          ? `${name} refused, and the next AI in your order did not answer either. Try again later.`
-          : spent
-            ? `${name} has used today's allowance. No other AI is switched on: add your own Gemini or Groq key in Settings, or come back tomorrow.`
-            : `${name} is busy or out of quota, and no other AI is switched on. Turn on the app's AI, or add another key in Settings, or try again later.`;
+        const words = stopWords({
+          name,
+          spent: e?.code === 'exhausted',
+          down: Number(e?.status) >= 500 || e?.timeout === true,
+          status: Number(e?.status) || 0,
+          others: others.length,
+          appAi: appAiStanding(),
+        });
         patchUnit(projectId, unit.key, { state: 'failed', error: words, rounds: (unit.rounds || 0) + 1 }, where);
         write(projectId, (r) => ({ ...r, status: 'paused', error: words }), where);
         return 'stop';

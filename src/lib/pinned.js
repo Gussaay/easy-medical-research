@@ -21,6 +21,11 @@ export class Busy extends Error {
     this.name = 'Busy';
     this.busy = true;
     this.retryAfter = Number(info.retryAfter) || 0;
+    // Which side failed, so a caller can say "the provider is not answering"
+    // instead of calling every busy signal a spent allowance: 5xx and 408 mean
+    // the provider is down, 429 means rate-limited, 0 means no reply at all.
+    this.status = Number(info.status) || 0;
+    this.timeout = Boolean(info.timeout);
   }
 }
 
@@ -71,13 +76,13 @@ async function geminiOnce({ model, prompt, key, fetchImpl, temperature, seed, si
       signal,
     });
   } catch (e) {
-    if (e?.name === 'AbortError') throw new Busy('The AI took too long. Try again later.');
+    if (e?.name === 'AbortError') throw new Busy('The AI took too long. Try again later.', { timeout: true });
     throw new Busy('Could not reach Gemini. Check your connection, then try again.', {});
   }
   if (res.status === 400 || res.status === 403) {
     throw new KeyRejected('Gemini refused your key. It may have expired or been switched off. Check it in Settings, or make a new one in Google AI Studio.');
   }
-  if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res) });
+  if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res), status: res.status });
   if (res.status === 404) throw new Error(`The model ${model} is not available on this key. Choose another model in Settings.`);
   if (!res.ok) throw new Error(`Gemini error ${res.status}.`);
   const data = await res.json();
@@ -97,14 +102,14 @@ async function groqOnce({ model, prompt, key, fetchImpl, temperature, seed, sign
       signal,
     });
   } catch (e) {
-    if (e?.name === 'AbortError') throw new Busy('The AI took too long. Try again later.');
+    if (e?.name === 'AbortError') throw new Busy('The AI took too long. Try again later.', { timeout: true });
     throw new Busy('Could not reach Groq. Check your connection, then try again.');
   }
   if (res.status === 401 || res.status === 403) {
     throw new KeyRejected('Groq rejected the key. Check it in Settings (it should start with "gsk_").');
   }
   if (res.status === 413) throw new Error('That is too long for Groq in one go. Try a shorter text, or use Gemini.');
-  if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res) });
+  if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res), status: res.status });
   if (res.status === 404 || res.status === 400) throw new Error(`The model ${model} is not available on this key. Choose another model in Settings.`);
   if (!res.ok) throw new Error(`Groq error ${res.status}.`);
   const data = await res.json();
