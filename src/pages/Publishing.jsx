@@ -14,10 +14,11 @@ import { SEEDED_PROFILES } from '../lib/journalProfiles.data.js';
 import { consistencyCheck } from '../lib/consistency.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
 import {
-  abstractAndTitles, checklistReview, coverLetter, editManuscript, editorReview,
+  abstractAndTitles, coverLetter, editManuscript, editorReview, pinnedPlan, askPinnedOnce,
   guidelinesCheck, hasKey, highlightsAndDisclosure, reviewerResponse, waiverLetter,
 } from '../lib/ai.js';
 import { readLine } from '../lib/editorreview.js';
+import { checklistSplit, checklistPrompt, checklistMerge, checklistLine } from '../lib/checklistpass.js';
 import { anonymize, fieldJournals, matchScore, statCheck, topTerms } from '../lib/publishing2.js';
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
@@ -121,6 +122,23 @@ export default function Publishing() {
   // The editor review reads the whole manuscript, in parts when it is long, and
   // says in plain words what it read, so its verdict is never read as covering
   // text the editor never saw (round 21, build 1.0.90).
+  // Rules find the items; a model judges the sentences. Every line says which
+  // of the two decided it, and a found item is not a pass (18 Dec 2026).
+  const runChecklist = async () => {
+    setBusy('checklist'); setError(''); setAiOut(''); setAiTitle(`${design} check`); setReadNote('');
+    try {
+      const split = checklistSplit(design, manuscript, null);
+      const plan = pinnedPlan();
+      const res = await askPinnedOnce(checklistPrompt(design, split), plan);
+      const model = plan.model || plan.provider || 'the model';
+      const merged = checklistMerge(split, res.text, model);
+      const counts = merged.reduce((a, it) => ({ ...a, [it.verdict]: (a[it.verdict] || 0) + 1 }), {});
+      setReadNote(`${split.found.length} of ${split.items.length} items were found in the text by rule (${split.share}%). Adequate ${counts.adequate || 0}, found but not adequate ${counts.partial || 0}, missing ${counts.missing || 0}.`);
+      setAiOut(`${merged.map((it) => checklistLine(it)).join('\n')}\n\n---\n${res.text}`);
+    } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+
   const runEditorReview = async () => {
     setBusy('structure'); setError(''); setAiOut(''); setAiTitle('Editor review'); setReadNote('');
     try {
@@ -443,7 +461,7 @@ export default function Publishing() {
               <button
                 className="btn-soft px-4"
                 disabled={manuscript.trim().length < 200 || Boolean(busy)}
-                onClick={() => runAi('checklist', () => checklistReview(manuscript, design), `${design} check`)}
+                onClick={runChecklist}
               >
                 {busy === 'checklist' ? <Loader2 size={17} className="animate-spin" /> : <BadgeCheck size={17} />}
                 Reporting checklist
