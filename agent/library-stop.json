@@ -1,5 +1,0 @@
-{
-  "reason": "Run 58's chain is embedding against a spent daily quota on a tree with no per-day check, so embed2 to embed12 would each retry the same wall for 335 minutes. Every job in that chain checks this file before its first batch, so this stops the rest of the chain. It is removed by the run 60 commit.",
-  "at": "2026-12-19T00:18:00Z",
-  "by": "library-pipeline"
-}

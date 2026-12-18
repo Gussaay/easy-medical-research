@@ -1,25 +1,24 @@
 {
-  "note": "Run 59: the measurement batch for library v2. Ten papers a harvest shard across the five shards, so about 50 papers; embedded on the free key under a stated cap; then the retrieval smoke on the artifact. No load: the live passages collection is not written. The minutes, the passage count and the smoke numbers size the full run.",
-  "run": 59,
+  "note": "Run 60: the measurement batch on the paced five-key embed, taking run 58's five harvest parts instead of harvesting again, because run 58's embed step lost its ledger lines and its own cap was still not reached after 112 minutes. Same papers and passages as run 58, so the passages-a-minute and the smoke hit rate are comparable with it. The cap is 2,500 because the set is close to 2,000 and a stop below the set would leave the smoke reading a half-embedded library. If run 59 finishes with usable parts, swap its run id and number in for run 58's. No load: the live passages collection is not written.",
+  "run": 60,
   "steps": [
-    "harvest",
+    "merge",
     "embed",
     "smoke"
   ],
-  "limit": 10,
   "freeOnly": true,
+  "partsFrom": {
+    "id": 50355241299,
+    "number": 58
+  },
   "seeds": 3,
   "repeat": 1,
   "budget": {
-    "harvest": {
-      "shards": 5,
-      "jobMinutes": 40
-    },
     "merge": {
       "maxPapers": 60
     },
     "embed": {
-      "maxPassages": 2000,
+      "maxPassages": 2500,
       "maxSpendUsd": 0
     },
     "smoke": {
