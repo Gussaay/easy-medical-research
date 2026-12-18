@@ -249,7 +249,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         {readingRecord && (
           <div className="rounded-[12px] bg-surface-wash px-2.5 py-1.5">
             <ReadingProvenance record={readingRecord} fresh={!replayUnits.length} L={L} note={replayNote} busy={status === 'running'}
-              onAgain={() => setConfirmAgain(true)} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
+              onAgain={() => startReview(project.id, { fresh: true, name: project.manuscript?.name || '' })} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
           </div>
         )}
         {/* The count and the chapters it counts are rendered here, in one pass, so the number
@@ -278,7 +278,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
             {readingRecord && (
               <div className="mt-1.5 rounded-[12px] bg-surface-wash px-2.5 py-1.5">
                 <ReadingProvenance record={readingRecord} fresh={!replayUnits.length} L={L} note={replayNote} busy={status === 'running'}
-                  onAgain={() => setConfirmAgain(true)} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
+                  onAgain={() => startReview(project.id, { fresh: true, name: project.manuscript?.name || '' })} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
               </div>
             )}
           </div>
