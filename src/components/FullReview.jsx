@@ -152,7 +152,6 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         `${replayUnits.length} من الأقسام الـ${readUnits.length} المقروءة هنا مأخوذة من القراءة المحفوظة في حسابك، والباقي (${readUnits.length - replayUnits.length}) قُرئ الآن. كل أجزاء بحثك (${cover.parts}) مقروءة. القراءة المحفوظة في حسابك تُظهر المراجعة نفسها على كل جهاز تسجّل الدخول منه.`)
       : '';
 
-  useEffect(() => { if (clean && onTally) onTally(tally.total); }, [clean, onTally, tally.total]);
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const reveal = (key) => setOpen((s) => (s.has(key) ? s : new Set([...s, key])));
   const typeName = (t) => L((TYPE[t] || TYPE.language)[0], (TYPE[t] || TYPE.language)[1]);
@@ -239,6 +238,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   // The sentence above the chapters is this number: the sum of the badges rendered below,
   // counted once, here, from the same rows (tester, 18 Dec 2026: 15 above against 22 below).
   const tally = chapterTally(placed, shownTree, null);
+  useEffect(() => { if (clean && onTally) onTally(tally.total); }, [clean, onTally, tally.total]);
   if (clean) {
     // The enhance page: only the chapters, in the paper's own order. The
     // analysis counter above them says how far the review has gone.
