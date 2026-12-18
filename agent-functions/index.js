@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
 import { retrieve, answer, labelled, LIMITS } from './core/agent.js';
 import { prefilter } from './core/prefilter.js';
+import { searchWithFallback, emptyReason } from './core/searchfallback.js';
 import { cacheKey, cacheFresh } from './core/cache.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
@@ -80,20 +81,31 @@ const today = () => new Date().toISOString().slice(0, 10);
  * composite index, say), the search runs unfiltered rather than returning
  * nothing, and the passages are still filtered by `servable` after the read.
  */
+let lastSearch = { searched: null, topic: null, returned: null };
+/** How the last vector search went: filtered, unfiltered after a refusal, unfiltered after an empty result, or nothing anywhere. */
+export const lastVectorSearch = () => ({ ...lastSearch });
+
 async function vectorSearch(vector, k, topic = null) {
   const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
   const near = { vectorField: 'embedding', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
-  let snap;
-  try {
-    let q = db.collection('passages').where('servable', '==', true);
-    if (topic) q = q.where('topic', '==', topic);
-    snap = await q.findNearest(near).get();
-  } catch (e) {
-    logger.warn('prefiltered vector search refused, searching every passage', { error: String(e?.message || e).slice(0, 200), topic });
-    snap = await db.collection('passages').findNearest(near).get();
-  }
-  return snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: x.servable !== false, similarity: x.similarity }; })
+  const mapDocs = (snap) => snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: x.servable !== false, similarity: x.similarity }; })
     .filter((x) => x.servable !== false);
+  const everything = async () => mapDocs(await db.collection('passages').findNearest(near).get());
+  // A refusal is loud; an empty result is quiet, and a passage that lacks the
+  // filtered field is excluded without an error at all. Both fall back, and the
+  // result says which one happened (core/searchfallback.js).
+  const { docs, searched } = await searchWithFallback({
+    topic,
+    filtered: async () => {
+      let q = db.collection('passages').where('servable', '==', true);
+      if (topic) q = q.where('topic', '==', topic);
+      return mapDocs(await q.findNearest(near).get());
+    },
+    unfiltered: everything,
+    log: (why, e) => logger.warn(why === 'refused' ? 'prefiltered vector search refused, searching every passage' : 'prefiltered vector search returned nothing, searching every passage', { topic, error: e ? String(e?.message || e).slice(0, 200) : undefined }),
+  });
+  lastSearch = { searched, topic: topic || null, returned: docs.length };
+  return docs;
 }
 
 // With the question's vector, each passage also gets its closeness to the question,
@@ -162,6 +174,7 @@ async function runSearch(question) {
   const { shown, hidden } = fitFilter(question, open, lib.papers, FLOOR_START);
   return {
     library: lib.version, floor: FLOOR_START, hidden,
+    searched: lastSearch.searched, emptyReason: shown.length ? null : emptyReason(lastSearch.searched),
     bestSim: Math.max(0, ...shown.map((p) => (typeof p.similarity === 'number' ? p.similarity : 0))),
     passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
     missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])),

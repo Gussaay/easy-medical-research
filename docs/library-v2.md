@@ -192,3 +192,39 @@ prints the index list with states and the response body, and every phase should
 log the body of a refusal rather than its status. A swallowed error is worse than
 a failure: run 51 averaged 197 of 368 questions and printed a clean number, which
 is the exact kind of plausible-but-wrong output this pipeline exists to avoid.
+
+## The live check, and the empty-result defect
+
+Run on the live build 1.0.121, signed in, on `#/ask` (18 Dec 2026):
+
+- "What antibiotic is recommended for chest indrawing pneumonia in a child under
+  five?" answered oral amoxicillin first-line, citing Pathak 2025, Wilkes 2022,
+  Pathak 2026, the EMPIC trial 2022 and Patel 2015, and returned 22 papers
+  ordered by study type. The top hits are on the question and carry the quote
+  that answers it ("Oral amoxicillin (5-day course)… is recommended (RR = 0.66
+  for treatment failure)"); papers that do not answer it are labelled "Not about
+  this" rather than silently ranked. It cites PMC12793930, one of the backfilled
+  papers, so the corpus being served is the backfilled one.
+- "In a child with severe pneumonia, what oxygen saturation threshold should
+  trigger oxygen therapy?" answered SpO2 below 90%, with 90–93% as moderate
+  hypoxaemia needing reassessment, sourced to Graham et al. 2024, and said
+  plainly that no systematic review or trial on that threshold was among the
+  supplied papers.
+
+**Latency, honestly:** 43 seconds on the first and between 40 and 75 seconds on
+the second, measured loosely between click and rendered answer. That is slow for
+a clinical question; the time is dominated by the answer models, not the search,
+and it deserves its own look now that correctness is settled.
+
+**The empty-result defect, found by this check and fixed.** `vectorSearch` caught
+a *refused* prefiltered query and retried unfiltered, but had no handling for one
+that returned *nothing*. A passage lacking `servable` is excluded by the where
+clause with no error at all — before the backfill every passage was in that
+state, so the search would have returned an empty list that looked like "the
+library has nothing". Fixed in `agent-functions/core/searchfallback.js`: a
+filtered search that returns nothing now retries unfiltered before giving up, and
+the result says which of the four things happened (`filtered`,
+`unfiltered-after-refusal`, `unfiltered-after-empty`, `nothing-anywhere`) so the
+screen can tell "no passage answers this" apart from "the search never looked".
+`src/lib/searchfallback.test.js` holds the case that would have caught it: a
+corpus where a passage has no `servable`, asserted to be findable anyway.
