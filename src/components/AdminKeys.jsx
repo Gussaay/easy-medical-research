@@ -99,8 +99,7 @@ function stateWord(k, L) {
 }
 
 /** One key's row: only what he opens the page to answer. The rest is behind the arrow. */
-function KeyTable({ keys, L, canEdit, busy, onAct }) {
-  const [open, setOpen] = useState({});
+function KeyTable({ keys, L, canEdit, busy, onAct, open, setOpen }) {
   return (
     <div className="overflow-x-auto rounded-[18px] border border-line bg-card">
       <table className="min-w-full table-fixed text-[13px]">
@@ -128,7 +127,7 @@ function KeyTable({ keys, L, canEdit, busy, onAct }) {
                     <span className="muted block truncate font-mono text-[11px]" dir="ltr">{k.masked || '—'}</span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] md:hidden">
                       <span className="font-semibold">{k.pending ? L('Just added', 'أُضيف الآن') : stateWord(k, L)}</span>
-                      <span className="muted">· {fmt(r.used)}{r.paid ? L(' · no cap', ' · بلا حد') : ` / ${fmt(r.limit)}`}</span>
+                      <span className="muted">· {fmt(r.used)}{r.paid ? L(' · no app cap', ' · بلا حد من التطبيق') : ` / ${fmt(r.limit)}`}</span>
                     </span>
                   </td>
                   <td className="min-w-0 px-1 py-2">
@@ -151,7 +150,7 @@ function KeyTable({ keys, L, canEdit, busy, onAct }) {
                     {r.paid ? (
                       <>
                         <span className="block font-semibold">{fmt(r.used)}</span>
-                        <span className="muted block text-[11px]">{L('no cap', 'بلا حد')}</span>
+                        <span className="muted block text-[11px]">{L('no app cap', 'بلا حد من التطبيق')}</span>
                       </>
                     ) : (
                       <span className="font-semibold">{fmt(r.used)} / {fmt(r.limit)}</span>
@@ -203,9 +202,10 @@ function KeyDetail({ k, r, L, canEdit, busy, onAct }) {
     [L('Project', 'المشروع'), k.project || L('none: stands alone', 'لا شيء: مستقل')],
     [L('Fingerprint', 'البصمة'), k.fingerprint || '—'],
     [L('Last used', 'آخر استخدام'), k.lastUsedAt ? at(k.lastUsedAt) : L('never', 'أبدًا')],
+    [L('Last model', 'آخر نموذج'), k.lastModel || '—'],
     [L('Today', 'اليوم'), r.paid
       ? L(`${fmt(r.used)} requests, no free cap to count down`, `${fmt(r.used)} طلبًا، بلا سعة مجانية تُعدّ`)
-      : L(`${fmt(r.used)} of ${fmt(r.limit)}${r.estimated ? ' (estimated)' : ''}, ${fmt(r.left)} left`, `${fmt(r.used)} من ${fmt(r.limit)}${r.estimated ? ' (تقديري)' : ''}، متبقٍ ${fmt(r.left)}`)],
+      : L(`${fmt(r.used)} of ${fmt(r.limit)}${r.estimated ? ' (estimated)' : ''}`, `${fmt(r.used)} من ${fmt(r.limit)}${r.estimated ? ' (تقديري)' : ''}`)],
     [L('Tokens today', 'الرموز اليوم'), fmt(r.tokens)],
     [L('People today', 'الأشخاص اليوم'), fmt(r.users)],
     [L('Refusals today', 'الرفض اليوم'), fmt(r.errors)],
@@ -237,7 +237,7 @@ function KeyDetail({ k, r, L, canEdit, busy, onAct }) {
       {r.paid && <p className="muted text-[12px]">{r.inferred
         ? L('The provider’s own record says this key is past the free tier, so no free cap is shown. Its limit still applies.', 'سجل المزوّد نفسه يقول إن هذا المفتاح تجاوز الطبقة المجانية، فلا يُعرض حد مجاني. يبقى حده.')
         : L('Paid key: no daily cap from the app. The provider’s own limit still applies.', 'مفتاح مدفوع: لا حد يومي من التطبيق. يبقى حد المزوّد نفسه.')}</p>}
-      <p className="text-[12px]">{lastLine(k, L)}</p>
+      {k.lastErrorAt && k.lastErrorAt >= (k.lastOkAt || 0) && <p className="text-[12px]">{lastLine(k, L)}</p>}
       {['cooling', 'exhausted', 'refused', 'capped', 'off', 'missing'].includes(k.health) && (
         <p className="text-[12px] font-semibold text-amber-900">{L('Skipped: ', 'مُستبعد: ')}{k.why}</p>
       )}
@@ -433,7 +433,7 @@ function topName(u, L) {
 
 export function AiKeysTab({ L, initial = null }) {
   const [data, setData] = useState(initial);
-  const [busy, setBusy] = useState('load');
+  const [busy, setBusy] = useState(initial ? '' : 'load');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [replacing, setReplacing] = useState(null);
@@ -444,6 +444,9 @@ export function AiKeysTab({ L, initial = null }) {
   const [loadedAt, setLoadedAt] = useState(0);
   const [stale, setStale] = useState(false);
   const [pendingKeys, setPendingKeys] = useState([]);
+  // Which rows are open lives here, above the table, so a refresh (or a banner
+  // appearing above it) never closes the row he is reading.
+  const [openRows, setOpenRows] = useState({});
   const [newerBuild, setNewerBuild] = useState(false);
 
   const load = async () => {
@@ -493,7 +496,11 @@ export function AiKeysTab({ L, initial = null }) {
       action = 'update'; extra = { dailyLimit: v.trim() ? Number(v) : null };
     }
     if (what === 'plan') { action = 'update'; extra = { plan: value || '' }; }
-    if (what === 'remove' && !window.confirm(L(`Remove “${k.label}” from the pool? Its key is deleted from the server.`, `حذف «${k.label}» من المجموعة؟ يُحذف مفتاحه من الخادم.`))) return;
+    if (what === 'remove') {
+      // Always a question, always with the key named: four rows on a phone look alike.
+      const who = k.label || k.masked || k.id;
+      if (!window.confirm(L(`Remove “${who}” from the pool?\n\nIt stops serving straight away. Its usage history stays, and the key itself is deleted from the server.`, `حذف «${who}» من المجموعة؟\n\nيتوقف عن الخدمة فورًا. يبقى سجل استخدامه، ويُحذف المفتاح نفسه من الخادم.`))) return;
+    }
     setBusy(`${what}-${k.id}`);
     try {
       const res = await api(action, { id: k.id, ...extra });
@@ -591,7 +598,7 @@ export function AiKeysTab({ L, initial = null }) {
       {!data.canEdit && <p className="muted text-[13px]">{L('Only the super user can add or change keys.', 'لا يضيف المفاتيح أو يغيّرها إلا المشرف العام.')}</p>}
       <ErrorNote error={error} />
 
-      <KeyTable keys={keys} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />
+      <KeyTable keys={keys} L={L} canEdit={data.canEdit} busy={busy} onAct={act} open={openRows} setOpen={setOpenRows} />
       </Section>
 
       {(data.projects || []).filter((p) => filter === 'all' || p.provider === filter).length > 0 && (
