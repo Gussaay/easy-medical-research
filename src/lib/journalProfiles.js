@@ -17,6 +17,7 @@
 // Pure functions apart from fetchGuidelines, which needs the network.
 
 import { paperWords, sectionSpans, splitSections } from './manuscript.js';
+import { paperCounts } from './wordcount.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
 
@@ -66,16 +67,18 @@ const countWords = (s) => (String(s || '').match(/\S+/g) || []).length;
 export function paperFacts(text) {
   const t = String(text || '');
   const sections = splitSections(t);
-  const total = paperWords(t);
+  // One counter, one definition each: see src/lib/wordcount.js. The headline
+  // number is the words before the reference list, the same number the project
+  // header, the editor and the journal fit page show.
+  const counts = paperCounts(t);
+  const total = counts.withoutReferences;
   const parts = ['introduction', 'methods', 'results', 'discussion', 'conclusion'];
   const found = parts.filter((k) => String(sections[k] || '').trim().length > 0);
   const missing = parts.filter((k) => !found.includes(k));
   const complete = missing.length === 0;
   const abstract = abstractOnly(sections.abstract || '');
-  const abstractWords = countWords(abstract);
-  const mainWords = complete
-    ? countWords(parts.map((k) => sections[k]).join('\n'))
-    : Math.max(0, total - abstractWords);
+  const abstractWords = counts.abstract;
+  const mainWords = counts.mainText;
   const refs = parseReferenceList(sections.references || '');
   // Keywords are one line under the abstract. When the headings after them are
   // not recognised the section swallows the body, so only the first line counts
@@ -92,7 +95,8 @@ export function paperFacts(text) {
     abstractWords,
     words: total,
     mainWords,
-    mainBasis: complete ? 'main text, Introduction to Conclusion' : 'all text except the abstract and the references',
+    mainBasis: 'main text: every word before the references, except the abstract',
+    counts,
     sectionsFound: found,
     sectionsMissing: missing,
     sectionsComplete: complete,
@@ -400,7 +404,7 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
     'Authors: [full names, in the journal\'s order]',
     'Affiliations: [institution, city, country]',
     'Corresponding author: [name, address, email]',
-    `Word count: ${(Number.isFinite(mainWords) ? mainWords : facts.words).toLocaleString()} main text, ${abstract.words} abstract`,
+    `Word count: ${(Number.isFinite(mainWords) ? mainWords : facts.mainWords).toLocaleString()} main text, ${abstract.words} abstract`,
     `Keywords: ${facts.keywords.length || '[to add]'}`,
     `Figures: ${facts.figures}; Tables: ${facts.tables}; References: ${facts.references}`,
   ].join('\n');
@@ -624,10 +628,13 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   const replacedIds = new Set([...(replaceAbstract ? ['abstract'] : []), ...(replaceKeywords ? ['keywords'] : [])]);
   const kept = spans.filter((s) => !replacedIds.has(s.id));
   const keptText = (span) => (span.id === 'front' ? frontRest : span.full);
-  // The copy's own main text: every kept word except the paper's reference list.
-  const keptBodyWords = kept.filter((s) => s.id !== 'references').reduce((n, s) => n + words(keptText(s)), 0);
-  const keptWords = kept.reduce((n, s) => n + words(keptText(s)), 0);
-  const prepared = prepareForJournal(canonical, profile, { articleType, thesis, mainWords: keptBodyWords });
+  // The copy's own numbers, and the paper's, all from the one counter: the
+  // copy counted as a document of its own, and what it kept from the paper
+  // counted the same way the header counts the paper.
+  const keptBodyWords = paperCounts(kept.filter((s) => s.id !== 'references').map(keptText).join('\n\n')).withoutReferences;
+  const keptWords = paperCounts(kept.map(keptText).join('\n\n')).whole;
+  const paperWithoutReferences = paperCounts(canonical).withoutReferences;
+  const prepared = prepareForJournal(canonical, profile, { articleType, thesis, mainWords: paperCounts(canonical).mainText });
   const sourceAbstract = (abstractSpan || {}).body || '';
   const sourceKeywords = ((keywordsSpan || {}).body || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
 
@@ -647,7 +654,13 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
     blocks.push(span.full.trim());
   }
   if (!placed) blocks.push('DECLARATIONS', declarations);
-  const copy = `${blocks.map((b) => String(b).trim()).filter(Boolean).join('\n\n')}\n`;
+  let copy = `${blocks.map((b) => String(b).trim()).filter(Boolean).join('\n\n')}\n`;
+  // The title page states the count of the document it is attached to: this
+  // copy, counted by the one counter. Swapping a number for another number does
+  // not change how many words the copy has, so this is settled in one pass.
+  const copyCounts = paperCounts(copy);
+  const stated = `Word count: ${copyCounts.mainText.toLocaleString()} main text, ${copyCounts.abstract.toLocaleString()} abstract`;
+  copy = copy.replace(/Word count: [\d,]+ main text, [\d,]+ abstract/, stated);
 
   // What the copy holds, part by part, and what it does not. This is what the
   // change list is built from, so a copy that lost a section cannot claim it
@@ -722,10 +735,11 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
     dropped,
     wordCheck: {
       source: totalWords,
-      copy: words(copy),
-      keptFromPaper: keptWords,
+      copy: copyCounts.whole,
+      copyWithoutReferences: copyCounts.withoutReferences,
+      keptFromPaper: paperWithoutReferences,
       keptBody: keptBodyWords,
-      titlePageSays: keptBodyWords,
+      titlePageSays: copyCounts.mainText,
     },
     generatedOn: generatedOn || new Date().toISOString(),
     note: 'This is a copy made for one journal. Your research document is unchanged: open it and you will find it as you left it.',
@@ -736,7 +750,9 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
 export function copySummaryLine(result) {
   const n = result?.changes?.length || 0;
   const kept = result?.wordCheck?.keptFromPaper;
-  const keptLine = Number.isFinite(kept) ? ` It keeps your own text word for word: ${kept.toLocaleString()} words.` : '';
+  // The same number the project header shows, with its definition, so 9,206 and
+  // 11,560 can never be read as two answers to one question.
+  const keptLine = Number.isFinite(kept) ? ` It keeps your own text word for word: ${kept.toLocaleString()} words (every word before the reference list).` : '';
   if (result?.dropped?.length) {
     return `This copy leaves out ${result.dropped.length} part${result.dropped.length === 1 ? '' : 's'} of your paper (${result.dropped.slice(0, 4).join('; ')}). Read the change list before you use it.`;
   }

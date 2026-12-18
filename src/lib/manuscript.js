@@ -4,6 +4,7 @@
 // optional citation check (Crossref) and the optional AI review go online.
 // Pure parts are tested in manuscript.test.js.
 import { figureMarker, readDocxFigures } from './figures.js';
+import { paperCounts } from './wordcount.js';
 import { claimsToCite, readinessScan } from './readiness.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
@@ -415,7 +416,9 @@ const MISSING = { abstract: 'There is no abstract.', registration: 'There is no 
  * said 9,214 and the editor 11,566).
  */
 export function paperWords(text) {
-  return countWords(String(text || '').replace(/\r/g, '').split(/\n\s*(references?|bibliography)\s*\n/i)[0]);
+  // The counter itself lives in wordcount.js, so every screen that shows a
+  // count shows the same one: the words before the reference list.
+  return paperCounts(text).withoutReferences;
 }
 
 /**
