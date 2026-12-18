@@ -13,7 +13,7 @@ import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByTe
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
 import { allIds, flatten, outline, shownChapters } from '../lib/outline.js';
 import { WAITS, reviewCoverage } from '../lib/reviewcoverage.js';
-import { chapterTally, chapterWaitsOf, placeReview } from '../lib/reviewchapters.js';
+import { chapterTally, placeReview } from '../lib/reviewchapters.js';
 import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, needsOwnCheck, numbersIn, paperFacts } from '../lib/fullreview.js';
 
 /** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
@@ -243,7 +243,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     // The enhance page: only the chapters, in the paper's own order. The
     // analysis counter above them says how far the review has gone.
     return (
-      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
+      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main, tally }}>
         {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
         <ErrorNote error={error} />
         {readingRecord && (
@@ -330,7 +330,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         </div>
       )}
       {review && (
-        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools }}>
+        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, tally }}>
           <div className="space-y-2">
             {tree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
           </div>
@@ -343,7 +343,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
 const ReviewCtx = createContext(null);
 
 function SectionCard({ node, depth }) {
-  const { project, L, doc, entry, tree, shown, reveal, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main } = useContext(ReviewCtx);
+  const { project, L, doc, entry, tree, shown, reveal, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main, tally } = useContext(ReviewCtx);
     // Numbered among the chapters on screen, so a hidden title page doesn't make the first one 2.
     const order = Math.max(0, (shown || tree).findIndex((t) => t.key === node.key));
     const isOpen = open.has(node.key);
@@ -356,7 +356,7 @@ function SectionCard({ node, depth }) {
     });
     const mine = placed.get(node.key) || [];
     const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
-    const openCount = chapterWaitsOf(placed, node);
+    const openCount = tally?.byChapter?.get(node.key) || 0;
     const parts = top ? units.filter((u) => u.top === node.key) : [];
     const stateOf = parts.find((u) => u.state === 'working') ? 'working'
       : parts.some((u) => u.state === 'waiting') ? 'waiting'

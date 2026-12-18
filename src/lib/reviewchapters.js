@@ -77,28 +77,41 @@ export function placeReview(doc, units = [], tree = []) {
 }
 
 /**
- * The numbers on the screen: the badge of every chapter the list shows, and the
- * sentence above the chapters, which is the sum of those badges. Counted from the
- * same rows in the same pass, so the two cannot disagree however a suggestion was
- * placed.
+ * The numbers on the screen: each chapter's badge, and the sentence above the
+ * chapters, which is the sum of those badges.
+ *
+ * Every suggestion is claimed by the first chapter that holds it and counted
+ * there once; a suggestion is never counted twice, however the tree nests or
+ * however a stale review keyed it (live, 18 Dec 2026: 17 waiting in the review,
+ * 24 across the chapters, 7 of them under one chapter).
  */
 export function chapterTally(placed, tree = [], hide = null) {
   const shown = hide
     ? tree.filter((n) => !hide(n) || flatten([n]).some((x) => (placed.get(x.key) || []).length))
     : tree;
-  const byChapter = new Map();
+  const byChapter = new Map(shown.map((n) => [n.key, 0]));
+  const claimed = new Set();
   let total = 0;
   for (const node of shown) {
-    const n = chapterWaitsOf(placed, node);
-    byChapter.set(node.key, n);
-    total += n;
+    for (const x of flatten([node])) {
+      for (const row of placed.get(x.key) || []) {
+        const id = `${row.unit?.key || ''}:${row.item?.id ?? ''}`;
+        if (claimed.has(id)) continue;
+        claimed.add(id);
+        if (!waitsForPerson(row.item)) continue;
+        byChapter.set(node.key, (byChapter.get(node.key) || 0) + 1);
+        total += 1;
+      }
+    }
   }
   // Without a document there is no chapter list to add up: every waiting suggestion counts.
   if (!tree.length) {
-    for (const [key, rows] of placed) {
-      const n = rows.filter((r) => waitsForPerson(r.item)).length;
-      byChapter.set(key, n);
-      total += n;
+    for (const rows of placed.values()) {
+      for (const row of rows) {
+        if (!waitsForPerson(row.item)) continue;
+        total += 1;
+        byChapter.set(row.unit?.top || '', (byChapter.get(row.unit?.top || '') || 0) + 1);
+      }
     }
   }
   return { total, byChapter };
