@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, Check, Download, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
@@ -8,6 +8,8 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { AllMeters } from '../components/UsageMeter.jsx';
 import { DEFAULT_LIMITS, METERS, cleanLimits } from '../lib/limits.js';
 import { PLANS, checkSeatCode, daysLeft, entitlements, makeSeatCodes, orgTag, seatsCsv, tierOf, usedToday } from '../lib/licence.js';
+import { allowanceNote, allowanceView } from '../lib/aicount.js';
+import { refreshAiQuota } from '../lib/ai.js';
 
 // Plans and institution licences. The screens and the rules are real; payment
 // is not connected, so nothing here can take money.
@@ -43,12 +45,18 @@ export default function Plans() {
 function PlanList({ L }) {
   const [licence] = useStore('licence', {});
   const [usage] = useStore('aiUsage', {});
+  const [quota] = useStore('aiQuota', null);
   const [library] = useStore('library', []);
   const [limitsConfig] = useStore('limitsConfig', null);
   const limits = cleanLimits(limitsConfig || DEFAULT_LIMITS);
   const ent = entitlements(licence);
   const [account] = useStore('account', null);
   const tier = tierOf({ account, licence });
+  const counts = allowanceView({ usage, quota });
+  const note = allowanceNote(counts, L);
+  // The allowance is the server's number, so read it when this page opens rather
+  // than showing whatever was last seen on another screen.
+  useEffect(() => { refreshAiQuota(); }, []);
   const fmt = (n) => (n === Infinity ? L('no limit', 'بلا حد') : n);
   return (
     <>
@@ -70,7 +78,12 @@ function PlanList({ L }) {
         )}
         {ent.expired && <p className="text-sm font-semibold text-amber-800">{L('Your institution licence has ended, so you are back on Free.', 'انتهى ترخيص مؤسستك فعدت إلى الخطة المجانية.')}</p>}
         <p className="text-sm">{L('Saved items', 'العناصر المحفوظة')}: {limits.mode === 'on' || ent.plan.id !== 'free' ? `${library.length} / ${fmt(ent.savedLimit)}` : `${library.length} · ${L('no limit during the beta', 'بلا حد خلال الفترة التجريبية')}`}</p>
-        <p className="text-sm">{L('AI actions today', 'عمليات الذكاء الاصطناعي اليوم')}: {usedToday(usage)}</p>
+        {/* Two counters, two scopes: the device's actions, and the app's own allowance (server). */}
+        <p className="text-sm">{L('AI actions today (any AI, on this device)', 'عمليات الذكاء الاصطناعي اليوم (أي ذكاء، على هذا الجهاز)')}: {counts.actions || usedToday(usage)}</p>
+        {counts.appKnown && !counts.unlimited && counts.appLimit != null && (
+          <p className="text-sm">{L(`App AI allowance left today: ${counts.appLeft} of ${counts.appLimit}`, `حد ذكاء التطبيق المتبقي اليوم: ${counts.appLeft} من ${counts.appLimit}`)}</p>
+        )}
+        {note && <p className="muted text-[12px] leading-5">{note}</p>}
         <AllMeters ids={METERS.map((m) => m.id)} />
         <p className="muted text-[13px]">
           {L('The app’s own AI runs on a daily allowance (shown in Settings). With your own Gemini or Groq key there is no limit from the app. The meters above show the free checks each month.',
