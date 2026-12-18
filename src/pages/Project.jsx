@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, Database, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, Database, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
 import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
@@ -9,13 +9,14 @@ import { DATA_START, attachData, unlinkedDatasets } from '../lib/projectdata.js'
 import ProjectData from '../components/ProjectData.jsx';
 import { PATHWAYS, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
 import { StageRange, StageStrip } from '../components/Stages.jsx';
-import { EMPTY_GUIDE, deleteProject, setActiveProject, updateProject } from '../lib/projects.js';
+import { EMPTY_GUIDE, setActiveProject, updateProject } from '../lib/projects.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { progressNudge, seenStep } from '../lib/nudge.js';
 import { cancelReminder, remindLater } from '../lib/reminders.js';
 import { useArabic } from '../lib/lang.js';
 import { STEP_PANEL, openPanel, toolsOutside, useAnyPanel } from '../lib/panels.js';
 import ProjectAssistant from '../components/ProjectAssistant.jsx';
+import { DeleteProjectRow } from '../components/DeleteProject.jsx';
 import { track, trackStep } from '../lib/analytics.js';
 import UsageMeter from '../components/UsageMeter.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
@@ -512,6 +513,7 @@ export default function Project() {
             <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
           </Link>
           <ProjectSettings project={project} L={L} onMove={moveTo} />
+          <DeleteProjectRow project={project} L={L} onDeleted={() => navigate('/projects')} />
         </div>}
 
         <SignInNudge />
@@ -567,12 +569,7 @@ export function PathwayChoice({ L, value, onPick }) {
 }
 
 function ProjectSettings({ project, L, onMove }) {
-  const navigate = useNavigate();
   const [name, setName] = useState(project.name);
-  const [sure, setSure] = useState(false);
-  const [library] = useStore('library', []);
-  const own = library.filter((x) => x.projectId === project.id).length;
-  const remove = (withPapers) => { deleteProject(project.id, { withPapers }); navigate('/projects'); };
   return (
     <details className="rounded-[20px] border border-line bg-card px-4 py-3 shadow-card">
       <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-2 text-[15px] font-semibold">
@@ -591,28 +588,6 @@ function ProjectSettings({ project, L, onMove }) {
           <p className="text-[13px] font-medium">{L('Pathway (changing it starts the guide again)', 'المسار (تغييره يبدأ المرشد من جديد)')}</p>
           <PathwayChoice L={L} value={project.pathway} onPick={(id) => id !== project.pathway && onMove(id)} />
         </div>
-        {sure ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px]">{own
-              ? L(`Delete this project? It has ${own} papers in your library.`, `حذف هذا المشروع؟ له ${own} ورقة في مكتبتك.`)
-              : L('Delete this project?', 'حذف هذا المشروع؟')}</span>
-            {project.manuscript && (
-              <span className="muted w-full text-[13px]">{L('Its paper and every change made to it go too, from this device and your account.', 'وتُحذف معه ورقته وكل تعديل عليها، من هذا الجهاز ومن حسابك.')}</span>
-            )}
-            <span className="muted w-full text-[13px]">{L('Its readings and reference checks go too, from this device and your account. A paper uploaded again is read fresh.', 'وتُحذف معه قراءاته وفحوص مراجعه، من هذا الجهاز ومن حسابك. والورقة التي تُرفع من جديد تُقرأ قراءة جديدة.')}</span>
-            <button className="btn-soft min-h-[44px] px-4 text-red-600" onClick={() => remove(true)}>
-              {own ? L(`Delete it and its ${own} papers`, `احذفه مع أوراقه الـ${own}`) : L('Delete', 'حذف')}
-            </button>
-            {own > 0 && (
-              <button className="btn-ghost min-h-[44px] px-4" onClick={() => remove(false)}>{L('Delete it, keep the papers', 'احذفه وأبقِ الأوراق')}</button>
-            )}
-            <button className="btn-ghost min-h-[44px] px-4" onClick={() => setSure(false)}>{L('Keep it', 'أبقِه')}</button>
-          </div>
-        ) : (
-          <button className="btn-ghost min-h-[44px] px-0 text-red-600" onClick={() => setSure(true)}>
-            <Trash2 size={16} aria-hidden="true" /> {L('Delete project', 'حذف المشروع')}
-          </button>
-        )}
       </div>
     </details>
   );

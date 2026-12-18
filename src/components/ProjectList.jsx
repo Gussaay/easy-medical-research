@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Trash2 } from 'lucide-react';
 import { useStore } from '../lib/store.js';
+import DeleteProjectDialog from './DeleteProject.jsx';
 import { PATHWAYS, doneIn, pathwayById, positionIn, routeFor, stageById } from '../lib/pathways.js';
 import { StageRange } from './Stages.jsx';
 import { STALL_DAYS, daysOn } from '../lib/nudge.js';
@@ -21,6 +23,8 @@ export default function ProjectList({ L }) {
   const [projects] = useStore('projects', []);
   const [stepSeen] = useStore('stepSeen', {});
   const [progress] = useStore('projectProgress', {});
+  // The project whose deletion is being confirmed, if any: the row's bin opens it.
+  const [toDelete, setToDelete] = useState(null);
   const now = Date.now();
   const sorted = [...projects].sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const where = projectWhere;
@@ -45,7 +49,8 @@ export default function ProjectList({ L }) {
             const short = p ? SHORT[p.id] : null;
             return (
               <li key={x.id} className={`${p ? `mod-${p.tone}` : ''} ${i ? 'border-t border-line' : ''}`}>
-                <Link to={`/project/${x.id}`} className="flex min-h-[64px] items-center gap-3 px-3.5 py-2.5 hover:bg-surface-wash">
+                <div className="flex items-center">
+                <Link to={`/project/${x.id}`} className="flex min-h-[64px] min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 hover:bg-surface-wash">
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className={`line-clamp-2 min-w-0 break-words text-[15px] font-semibold leading-6 ${untitled ? 'text-slate-500' : ''}`} dir="auto">
@@ -72,6 +77,13 @@ export default function ProjectList({ L }) {
                   </span>
                   <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
                 </Link>
+                <button type="button" onClick={() => setToDelete(x)} data-delete-project={x.id}
+                  aria-label={L(`Delete ${x.name || 'this project'}`, `احذف ${x.name || 'هذا المشروع'}`)}
+                  title={L('Delete this project', 'احذف هذا المشروع')}
+                  className="me-1 grid h-12 w-12 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/30">
+                  <Trash2 size={18} aria-hidden="true" />
+                </button>
+                </div>
               </li>
             );
           })}
@@ -101,6 +113,7 @@ export default function ProjectList({ L }) {
           </ul>
         </>
       )}
+      <DeleteProjectDialog project={toDelete} L={L} open={Boolean(toDelete)} onClose={() => setToDelete(null)} onDeleted={() => setToDelete(null)} />
     </>
   );
 }

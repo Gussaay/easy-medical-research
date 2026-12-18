@@ -72,7 +72,7 @@ export default function Welcome() {
       finish();
       setResult({ project, analysis });
     } catch (e) {
-      if (project) deleteProject(project.id, { withPapers: true });
+      if (project) deleteProject(project.id, { withPapers: true, silent: true });
       setError(uploadError(e, L));
     } finally { setBusy(false); }
   };
