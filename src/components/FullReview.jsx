@@ -12,6 +12,7 @@ import { parseJsonReply } from '../lib/fixes.js';
 import { docBlob, ensureDoc, getEntry, saveDoc, sectionSteps, undoById, undoByText, undoLast, useEntry } from '../lib/manudoc.js';
 import { changeCount, docText, wordDiff } from '../lib/tracked.js';
 import { allIds, flatten, outline, shownChapters, topOf } from '../lib/outline.js';
+import { WAITS, chapterWaits, reviewCoverage } from '../lib/reviewcoverage.js';
 import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, needsOwnCheck, numbersIn, paperFacts } from '../lib/fullreview.js';
 
 /** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
@@ -57,9 +58,8 @@ function undoAndReopen(projectId, top = '') {
 }
 
 /** Where a suggestion sits now: its paragraph, and whether it is still waiting, in, or no longer fits. */
-// A suggestion still waits for the person when it can be put in, or when it can only be
-// changed by hand or cleared: each counts in its chapter, as in the total above the chapters.
-const WAITS = new Set(['open', 'unplaced', 'gone']);
+// The waiting set is the one in reviewcoverage.js, so a chapter's badge and the sentence
+// above the chapters count the same suggestions (they summed to 83 against a stated 80).
 
 function placeOf(doc, unit, item) {
   const byId = new Map(doc.paras.map((p) => [p.id, p]));
@@ -153,6 +153,8 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
 
   if (!doc) return null;
   const reviewable = units.filter((u) => u.state !== 'skipped');
+  // How much of the paper was actually read, so "done" is never passed off as "all parts read".
+  const cover = reviewCoverage({ units, hasKey: hasKey() });
   const finished = reviewable.filter((u) => u.state === 'done').length;
   const all = [...placed.values()].flat();
   const waiting = all.filter((x) => WAITS.has(x.state));
@@ -168,7 +170,13 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const replayUnits = readUnits.filter((u) => u.reused);
   const newestReplay = replayUnits.map((u) => u.run).sort((a, b) => (Number(b?.at) || 0) - (Number(a?.at) || 0))[0] || null;
   const replayModels = [...new Set(replayUnits.map((u) => u.run?.model || u.run?.provider || '').filter(Boolean))];
-  const replayRecord = newestReplay ? { at: newestReplay.at, model: replayModels.join(', ') } : null;
+  // Any saved reading, replayed or made in this sitting, gets the control that asks for a fresh
+  // one: forcing a new read is what a researcher does when they doubt what is on screen. It used
+  // to appear only for a replay, so a profile with a fresh reading had no way to read it again
+  // from this page (tester, 18 Dec 2026).
+  const newestReading = readUnits.map((u) => u.run).sort((a, b) => (Number(b?.at) || 0) - (Number(a?.at) || 0))[0] || null;
+  const readingModels = [...new Set(readUnits.map((u) => u.run?.model || u.run?.provider || '').filter(Boolean))];
+  const readingRecord = newestReading ? { at: newestReading.at, model: readingModels.join(', ') } : null;
   const replayNote = replayUnits.length
     ? L(`${replayUnits.length} of ${readUnits.length} sections shown from the reading kept in your account. The same text gets the same review on every device.`,
       `${replayUnits.length} من ${readUnits.length} أقسام تُعرض من القراءة المحفوظة في حسابك. النص نفسه يحصل على المراجعة نفسها على كل جهاز.`)
@@ -230,7 +238,16 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     if (!review) return hasKey() ? L('Ready to read the whole document.', 'جاهز لقراءة المستند كله.') : L('Add your Gemini or Groq key in Settings, then come back here to start.', 'أضف مفتاح Gemini أو Groq في الإعدادات، ثم عد إلى هنا لتبدأ.');
     if (status === 'needs-key') return L(`The review stopped: ${review.error || 'the AI key is missing or was refused'}. Fix it in Settings, then carry on here.`, `توقفت المراجعة: ${review.error || 'مفتاح الذكاء الاصطناعي مفقود أو مرفوض'}. أصلحه في الإعدادات ثم تابع هنا.`);
     if (status === 'paused') return L(`Paused after ${finished} of ${reviewable.length} parts.`, `متوقفة بعد ${finished} من ${reviewable.length} أجزاء.`);
-    if (status === 'done') return L(`Done: all ${reviewable.length} parts read. ${waiting.length} suggestions wait for you, ${inDoc} are in your document.`, `اكتملت: قُرئت الأجزاء الـ${reviewable.length}. ${waiting.length} اقتراحات تنتظرك، و${inDoc} في مستندك.`);
+    if (status === 'done') {
+      // A part the AI gave up on ends the review as 'done', so "all parts read" is checked
+      // against the readings themselves, never against the status alone (tester, 18 Dec 2026).
+      if (cover.unread > 0) {
+        return L(`The review ended after ${cover.read} of ${cover.parts} parts: ${cover.unreadTitles.join(', ')} ${cover.unread === 1 ? 'was' : 'were'} not read. Read the rest to finish it.`,
+          `انتهت المراجعة بعد ${cover.read} من ${cover.parts} أجزاء: لم يُقرأ ${cover.unreadTitles.join('، ')}. اقرأ الباقي لتكتمل.`);
+      }
+      if (!waiting.length && !inDoc) return L(`Done: all ${cover.parts} parts read, and nothing needed changing.`, `اكتملت: قُرئت الأجزاء الـ${cover.parts} كلها، ولم يحتج شيء إلى تغيير.`);
+      return L(`Done: all ${cover.parts} parts read. ${waiting.length} suggestions wait for you, ${inDoc} are in your document.`, `اكتملت: قُرئت الأجزاء الـ${cover.parts}. ${waiting.length} اقتراحات تنتظرك، و${inDoc} في مستندك.`);
+    }
     if (live?.wait) {
       // A busy or over-quota AI says so in its own words, so the person knows to come
       // back later rather than reading a different model's numbers (developer review, 17 Dec 2026).
@@ -255,9 +272,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
       <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main }}>
         {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
         <ErrorNote error={error} />
-        {replayRecord && (
+        {readingRecord && (
           <div className="rounded-[12px] bg-surface-wash px-2.5 py-1.5">
-            <ReadingProvenance record={replayRecord} L={L} note={replayNote} busy={status === 'running'}
+            <ReadingProvenance record={readingRecord} fresh={!replayUnits.length} L={L} note={replayNote} busy={status === 'running'}
               onAgain={() => setConfirmAgain(true)} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
           </div>
         )}
@@ -277,9 +294,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           <div className="min-w-0 flex-1">
             <p className="text-[16px] font-bold">{L('Full review of your document', 'مراجعة كاملة لمستندك')}</p>
             <p className="text-[13px] leading-5 [overflow-wrap:anywhere]" aria-live="polite">{headline()}</p>
-            {replayRecord && (
+            {readingRecord && (
               <div className="mt-1.5 rounded-[12px] bg-surface-wash px-2.5 py-1.5">
-                <ReadingProvenance record={replayRecord} L={L} note={replayNote} busy={status === 'running'}
+                <ReadingProvenance record={readingRecord} fresh={!replayUnits.length} L={L} note={replayNote} busy={status === 'running'}
                   onAgain={() => setConfirmAgain(true)} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
               </div>
             )}
@@ -299,6 +316,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           {status === 'running' && live?.wait && <button type="button" onClick={() => tryNow(project.id)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><RefreshCw size={16} aria-hidden="true" /> {L('Try now', 'حاول الآن')}</button>}
           {(status === 'paused' || status === 'needs-key') && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Carry on', 'تابع')}</button>
+          )}
+          {status === 'done' && cover.unread > 0 && hasKey() && (
+            <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Read the rest', 'اقرأ الباقي')}</button>
           )}
           {waiting.length > 1 && (
             <button type="button" onClick={() => putIn(waiting, { bulk: true })} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(`Put all ${waiting.length} in`, `أضف الـ${waiting.length} كلها`)}</button>
@@ -355,7 +375,7 @@ function SectionCard({ node, depth }) {
     });
     const mine = placed.get(node.key) || [];
     const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
-    const openCount = deep.filter((x) => WAITS.has(x.state)).length;
+    const openCount = chapterWaits(deep);
     const parts = top ? units.filter((u) => u.top === node.key) : [];
     const stateOf = parts.find((u) => u.state === 'working') ? 'working'
       : parts.some((u) => u.state === 'waiting') ? 'waiting'
