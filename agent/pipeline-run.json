@@ -1,8 +1,9 @@
 {
-  "note": "Run 55: the probe alone (run 54 was pushed with the wrong step list and is a stray floor run; it will stall read-only and time out). It prints the indexes on the passages collection with their states, and Firestore's own rejection body, which names the index it wants and the link that creates it. Read-only, three embeddings, four queries.",
-  "run": 55,
+  "note": "Run 56: create the index Firestore named in run 55's rejection (servable ASC, topic ASC, embedding vector), then measure the prefiltered floor. The group is off for this run too because two stalled read-only runs (#53, #54) hold it; this run creates an index and reads, and races nothing. Read-only on documents.",
+  "run": 56,
   "steps": [
-    "probe"
+    "index",
+    "floor"
   ],
   "limit": 0,
   "freeOnly": true,
@@ -11,8 +12,11 @@
     "artifact": "library-52"
   },
   "budget": {
-    "probe": {
-      "maxQuestions": 1
+    "index": {
+      "maxMinutes": 60
+    },
+    "floor": {
+      "maxQuestions": 368
     }
   }
 }
