@@ -37,3 +37,14 @@ test('an unlimited plan says so instead of showing an allowance', () => {
   assert.equal(v.unlimited, true);
   assert.match(allowanceNote(v), /no allowance/);
 });
+
+test('the app AI served by Groq is still the app AI, not the person’s Groq key', () => {
+  // Live 1.0.110: a Test on the app's AI was answered by Groq inside the pool, and the
+  // allowance line wrongly said "your own key answered" while the allowance had moved.
+  const v = allowanceView({ usage: { day: today, count: 14, last: 'shared', servedBy: 'groq' }, quota: { day: now.toDateString(), used: 1, left: 24, limit: 25 }, now });
+  assert.equal(v.answeredByApp, true);
+  assert.equal(v.answeredByOwnKey, false);
+  assert.equal(v.servedBy, 'groq');
+  assert.equal(v.appLeft, 24);
+  assert.equal(allowanceNote(v), '', 'no note when the allowance did move');
+});
