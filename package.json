@@ -3,14 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Easy Research Assistant — literature review, citation, analysis, originality check and human-voice writing (React web + Capacitor Android)",
+  "description": "Easy Research Assistant \u2014 literature review, citation, analysis, originality check and human-voice writing (React web + Capacitor Android)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/lib/*.test.js",
+    "test": "node --test \"src/lib/*.test.js\" \"src/lib/*.test.ts\"",
     "mobile:sync": "npm run build && npx cap sync android",
-    "test:routes": "node scripts/route-smoke.mjs"
+    "test:routes": "node scripts/route-smoke.mjs",
+    "typecheck": "tsc -p tsconfig.writeback.json"
   },
   "dependencies": {
     "@capacitor-community/file-opener": "^7.0.1",
@@ -45,6 +46,7 @@
     "postcss": "^8.5.33",
     "puppeteer-core": "^26.3.0",
     "tailwindcss": "^3.4.19",
+    "typescript": "5.9",
     "vite": "^7.3.8"
   }
 }
