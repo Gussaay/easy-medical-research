@@ -186,8 +186,8 @@ test('pool summary adds up ready keys only for what is left', () => {
     { id: 'q', ...cleanEntry({ provider: 'groq' }) },
   ];
   const s = poolSummary(keys, { a: { requests: 50 }, b: { requests: 5 }, q: { requests: 1, providerLeft: 999, providerLimit: 1000 } });
-  assert.deepEqual(s.gemini, { keys: 2, ready: 1, used: 55, left: 200, limit: 250, estimated: true });
-  assert.deepEqual(s.groq, { keys: 1, ready: 1, used: 1, left: 999, limit: 1000, estimated: false });
+  assert.deepEqual(s.gemini, { keys: 2, ready: 1, used: 55, left: 200, limit: 250, estimated: true, projects: 1 });
+  assert.deepEqual(s.groq, { keys: 1, ready: 1, used: 1, left: 999, limit: 1000, estimated: false, projects: 1 });
 });
 
 test('keys from one project share one quota, because Google counts per project', () => {
@@ -215,4 +215,21 @@ test('keys from one project share one quota, because Google counts per project',
   assert.equal(keyState(spent.effective(keys[1]), now), 'exhausted');
   // A key in another project is untouched.
   assert.equal(spent.effective(keys[2]).exhaustedUntil, 0);
+});
+
+test('two keys in one project add no daily room, and the tile counts projects', () => {
+  const keys = [
+    { id: 'a', ...cleanEntry({ provider: 'gemini', project: 'p1' }) },
+    { id: 'b', ...cleanEntry({ provider: 'gemini', project: 'p1' }) },
+    { id: 'c', ...cleanEntry({ provider: 'gemini', project: 'p2' }) },
+  ];
+  const s = poolSummary(keys, { a: { requests: 10 }, b: { requests: 5 }, c: { requests: 1 } });
+  assert.equal(s.gemini.keys, 3);
+  assert.equal(s.gemini.projects, 2, 'two projects, not three keys');
+  assert.equal(s.gemini.limit, 500, 'two projects of 250, never three times 250');
+  assert.equal(s.gemini.left, 484, '250-15 for the shared project, 250-1 for the other');
+  // A spent project contributes no room, whichever key of it is asked.
+  const spent = poolSummary([{ ...keys[0], exhaustedUntil: Date.now() + 60000 }, keys[2]], {});
+  assert.equal(spent.gemini.projects, 1);
+  assert.equal(spent.gemini.limit, 250);
 });
