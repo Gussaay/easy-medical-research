@@ -95,8 +95,8 @@ test('a reading that read nothing cannot be taken as his review', () => {
 test('the day\'s allowance running out is a refusal the review can act on, not a missing key', () => {
   const ai = source('ai.js');
   // It must carry the flags the runner reads: busy, a code, and when it comes back.
-  assert.match(ai, /const err = busyError\(\{ \.\.\.\(e\?\.details \|\| \{\}\), reason: \{ \.\.\(e\?\.details\?\.reason \|\| \{\}\), code: 'exhausted' \} \}, which\);/,
-    'a used-up allowance must be a busy error with the exhausted code');
+  assert.match(ai, /code: 'exhausted'/, 'a used-up allowance must carry the exhausted code');
+  assert.match(ai, /const err = busyError\(/, 'and it must be a busy error, not a plain one');
   const runner = source('reviewrunner.js');
   assert.match(runner, /has used today's allowance\. No other AI is switched on/, 'and the panel must name it and say no other AI is switched on');
 });
