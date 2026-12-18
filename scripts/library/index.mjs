@@ -23,7 +23,10 @@ const WANTED = [
 const IX = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/passages/indexes`;
 
 // Only the ones the caller asked for: INDEXES=topic+embedding
-const wanted = String(process.env.INDEXES || 'topic+embedding').split(',').map((s) => s.trim()).filter(Boolean);
+// All three by default: the prefilter filters on servable and on topic at once,
+// and Firestore needs an index that carries both equality fields before the
+// vector field, or the query is rejected with 400 (measured: probe, run 52).
+const wanted = String(process.env.INDEXES || 'topic+embedding,servable+embedding,topic+servable+embedding').split(',').map((s) => s.trim()).filter(Boolean);
 for (const w of WANTED.filter((x) => wanted.includes(x.name))) {
   const r = await call('POST', IX, { queryScope: 'COLLECTION', fields: w.fields });
   console.log(`index ${w.name}: ${r.ok ? 'creating' : r.status === 409 ? 'already there' : `${r.status} ${r.msg}`}`);

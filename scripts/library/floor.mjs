@@ -202,6 +202,8 @@ for (const [code, s] of Object.entries(manifest.sets)) {
       const why = String(e?.message || e).slice(0, 160);
       if (failReasons.length < 5 || !failReasons.some((f) => f.why === why)) failReasons.push({ why, at: `${code}/${q.lang}/${q.id}` });
       if (failReasons.length <= 5) console.log(`floor: ${code}/${q.lang}/${q.id} could not run: ${why}`);
+      // the first three carry their stack: a message alone has already cost a run
+      if (failed <= 3) console.log(`floor: stack ${failed}: ${String(e?.stack || '').split('\n').slice(0, 4).join(' | ')}`);
       rows.push({ set: code, lang: q.lang, id: q.id, question: q.question, passages: null });
     }
     if (asked % 20 === 0) recordBatch({ phase: 'floor', model: 'gemini-embedding', units: 20, unit: 'questions', cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: '', library: LIBRARY });
