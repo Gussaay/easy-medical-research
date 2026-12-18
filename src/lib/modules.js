@@ -6,7 +6,7 @@ import {
   FileText, FileUp, Filter, GraduationCap, Image, Layers, Library, Lightbulb, ListChecks,
   MessageCircleQuestion, Network, PenLine, Podcast, Quote, Ruler, ScanSearch, ScrollText, Send,
   ShieldCheck, Sigma, Sparkles, Stethoscope, Timer, Users, Wand2, EyeOff, Scale, Palette, Shapes, Workflow,
-  Languages, UserCheck, BadgeCheck, Target, MessageSquareReply, Bell, Terminal,
+  Languages, UserCheck, BadgeCheck, Target, MessageSquareReply, MessageSquareText, Bell, Terminal,
 } from 'lucide-react';
 import { ENGLISH_ONLY } from './store.js';
 
@@ -92,6 +92,7 @@ export const MODULES = [
       { to: '/figures?tab=abstract', icon: Palette, title: 'Graphical abstract', ar: 'الملخص المصور', tag: 'Your study as one journal-ready picture', tagAr: 'دراستك في صورة واحدة جاهزة للمجلة' },
       { to: '/trust', icon: BadgeCheck, title: 'Trust report', ar: 'تقرير الموثوقية', tag: 'What was checked, and the AI-use statement', tagAr: 'ما الذي فُحص وبيان استخدام الذكاء الاصطناعي' },
       { to: '/submit-check', icon: ListChecks, title: 'Before you submit', ar: 'قبل الإرسال', tag: 'References, citations and Scopus in one report', tagAr: 'المراجع والاستشهادات وScopus في تقرير واحد' },
+      { to: '/comment-round', icon: MessageSquareText, title: 'Supervisor comments in Word', ar: 'ملاحظات المشرف في Word', tag: 'Every comment beside the words it points at, then the tracked file and the letter', tagAr: 'كل ملاحظة بجانب النص الذي تشير إليه، ثم الملف بالتعديلات وخطاب الرد' },
       { to: '/response-builder', icon: MessageSquareReply, title: 'Response to reviewers', ar: 'الرد على المراجعين', tag: 'Every comment answered, as one letter', tagAr: 'الرد على كل ملاحظة في رسالة واحدة' },
       { to: '/supervisor', icon: UserCheck, title: 'Supervisor sign-off', ar: 'اعتماد المشرف', tag: 'A final read before you submit', tagAr: 'قراءة أخيرة قبل الإرسال' },
       { to: '/publishing?tab=tracker', icon: Timer, title: 'Submission tracker', ar: 'متابعة الإرسال', tag: 'Where each paper stands', tagAr: 'أين وصلت كل ورقة' },

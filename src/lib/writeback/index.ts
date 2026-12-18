@@ -21,3 +21,14 @@ export {
   applyEdits, ensureNamespaces, assertNamespaces, maxRevisionId,
 } from './apply.ts';
 export type { Edit, ApplyResult, AppliedChange, RefusedChange } from './apply.ts';
+
+export { readComments } from './comments.ts';
+export type { WordComment, CommentsRead, CommentAnchorStatus } from './comments.ts';
+export {
+  runRound, checkProposal, proposalPrompt, parseProposal, ROUND_MESSAGES,
+} from './round.ts';
+export type {
+  Decision, RoundRow, RoundResult, RoundReceipt, RoundOutcome, ProposalCheck, ProposalProblem, ParsedProposal,
+} from './round.ts';
+export { responseLetter } from './letter.ts';
+export type { LetterMeta } from './letter.ts';
