@@ -184,9 +184,12 @@ jobs:
         if: contains(needs.plan.outputs.steps, 'embed')
         env:
           OUT: out/library
-          # the owner's paid key when it is set (added 2026-12-13), else the free key;
-          # "freeOnly" in the run file (owner's choice 2026-12-14) uses the free key only
-          GEMINI_API_KEY: ${{ needs.plan.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          # the owner's paid key when it is set (added 2026-12-13), else the free keys;
+          # "freeOnly" in the run file (owner's choice 2026-12-14) uses the free keys only.
+          # Each key becomes its own worker with its own slice, vector file and ledger
+          # file (owner, 18 Dec 2026). Keys in one project share one quota: they must
+          # be in different projects to add up.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
           EMBED_PAID: ${{ needs.plan.outputs.freeOnly == 'true' && '0' || '1' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
@@ -242,7 +245,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -273,7 +276,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -304,7 +307,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -335,7 +338,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -366,7 +369,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -397,7 +400,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -428,7 +431,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -459,7 +462,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -490,7 +493,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -521,7 +524,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -552,7 +555,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
+          GEMINI_API_KEYS: ${{ needs.build.outputs.freeOnly == 'true' && format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
         run: node scripts/library/embed.mjs
       - uses: actions/upload-artifact@v4
         if: always()
