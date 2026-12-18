@@ -135,13 +135,13 @@ export default function JournalFit() {
             </div>
             <p className="text-[12.5px] leading-5">
               Measured on {paper?.name ? `“${paper.name}”` : 'the text you pasted'}: <span className="font-semibold">{facts.words.toLocaleString()} words before the references</span>, the same count the editor and the project header show, with an abstract of {facts.abstractWords.toLocaleString()} words.
-              {facts.sectionsComplete
-                ? ` Main text, Introduction to Conclusion: ${facts.mainWords.toLocaleString()} words.`
-                : ` The headings for ${facts.sectionsMissing.join(', ')} were not found, so the limit check counts ${facts.mainWords.toLocaleString()} words (all text except the abstract and the references), which is the stricter count.`}
+              {` Main text (every word before the references, except the abstract): ${facts.mainWords.toLocaleString()} words.`}
+              {!facts.sectionsComplete && ` The headings for ${facts.sectionsMissing.join(', ')} were not found, so this is the stricter count.`}
+              {` Whole document, references included: ${facts.counts.whole.toLocaleString()} words.`}
             </p>
             <div className="flex flex-wrap gap-1.5 text-[12px]">
               <span className="chip bg-slate-100 text-slate-700">Abstract {facts.abstractWords} words</span>
-              {facts.sectionsComplete && <span className="chip bg-slate-100 text-slate-700">Main text {facts.mainWords.toLocaleString()} words</span>}
+              <span className="chip bg-slate-100 text-slate-700" title="Every word before the references, except the abstract">Main text {facts.mainWords.toLocaleString()} words</span>
               <span className="chip bg-slate-100 text-slate-700">{facts.keywords.length} keywords</span>
               <span className="chip bg-slate-100 text-slate-700">{facts.references} references</span>
               <span className="chip bg-slate-100 text-slate-700">{facts.figures} figures · {facts.tables} tables</span>

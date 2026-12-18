@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { paperCounts } from './wordcount.js';
 import assert from 'node:assert/strict';
 import {
   SEEDED_PROFILES, allProfiles, articleTypeOf, collectProfiles, copySummaryLine, fitProfile, paperFacts,
@@ -118,7 +119,7 @@ test('the word count is the count the editor shows, and the basis is named', () 
   assert.equal(facts.words, paperWords(PAPER), 'the same number as the editor and the project header');
   assert.equal(facts.sectionsComplete, true);
   assert.ok(facts.mainWords < facts.words, 'the main text is part of the paper, not all of it');
-  assert.match(facts.mainBasis, /Introduction to Conclusion/);
+  assert.match(facts.mainBasis, /except the abstract/);
   assert.ok(facts.abstractWords > 30 && facts.abstractWords < 120);
   assert.ok(facts.mainWords > 0 && facts.mainWords < facts.words);
 });
@@ -138,7 +139,7 @@ test('a paper whose headings are not recognised is counted whole, not in parts',
   assert.equal(facts.sectionsComplete, false);
   assert.equal(facts.words, paperWords(thesis));
   assert.equal(facts.mainWords, facts.words - facts.abstractWords, 'nothing is dropped except the abstract');
-  assert.match(facts.mainBasis, /all text except the abstract and the references/);
+  assert.match(facts.mainBasis, /every word before the references, except the abstract/);
   assert.deepEqual(facts.sectionsMissing, ['introduction', 'methods', 'results', 'discussion', 'conclusion']);
   const pamj = SEEDED_PROFILES.find((p) => p.id === 'pamj');
   const fit = fitProfile(pamj, facts);
@@ -168,7 +169,7 @@ test('the length reason says which text was counted and by how much it is over',
   const length = fit.reasons.find((r) => /^Length:/.test(r.text));
   assert.ok(length);
   assert.match(length.text, /over the 3,000-word limit/);
-  assert.match(length.text, /main text, Introduction to Conclusion|all text except the abstract/);
+  assert.match(length.text, /except the abstract/);
   const over = facts.mainWords - 3000;
   assert.ok(length.text.includes(over.toLocaleString('en-US')), 'the overrun matches the count it names');
 });
@@ -380,7 +381,11 @@ test('the copy states a word count that is its own, part by part', () => {
   const out = submissionCopy(THESIS, sjp);
   const claimed = Number((out.copy.match(/Word count: ([\d,]+) main text/) || [])[1]?.replace(/,/g, ''));
   assert.ok(claimed > 0);
-  assert.equal(claimed, out.wordCheck.keptBody, 'the title page count is the copy own main text');
+  // The title page states the count of the document it is on: this copy, counted
+  // by the one counter. It is not the paper's own count, and both are labelled.
+  const copyMain = paperCounts(out.copy).mainText;
+  assert.equal(claimed, copyMain, 'the title page count is this copy main text');
+  assert.equal(claimed, out.wordCheck.titlePageSays);
   const keptIn = out.sections.filter((s) => s.kept && s.id !== 'references').reduce((n, s) => n + s.sourceWords, 0);
   assert.equal(keptIn, out.wordCheck.keptBody, 'the count adds up the parts that are in the copy');
   // What is not carried over is only what the change list names.
