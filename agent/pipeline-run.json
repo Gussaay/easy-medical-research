@@ -1,6 +1,6 @@
 {
-  "note": "Run 53: the floor again, with all three vector indexes created (the filtered query was rejected 400 because only topic+embedding existed) and the first failures printing their stack. Read-only. Question vectors cached from runs 51 and 52.",
-  "run": 53,
+  "note": "Run 54: the probe alone, with the concurrency group off for this run only (main's decision, 18 Dec 2026). It prints the indexes on the passages collection with their states and, on a rejection, Firestore's own response body, which names the index it wants and the link that creates it. Read-only, three embeddings, four queries.",
+  "run": 54,
   "steps": [
     "index",
     "floor"
