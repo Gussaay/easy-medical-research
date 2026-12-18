@@ -8,6 +8,7 @@ import { poolPrevalence, subgroupAnalysis, metaRegression, hartungKnapp, trimAnd
 import { medianIqrToMeanSd, medianRangeToMeanSd, ciToSd, combineGroups, orToSmd } from '../lib/converters.js';
 import { riskDifferenceEffect, remlTau2, poolWithTau2, dtaMeta, trialSequential, networkMeta } from '../lib/meta3.js';
 import { extractStudy, hasKey } from '../lib/ai.js';
+import { extractByRules, fieldsNeedingModel } from '../lib/studyextract.js';
 import { downloadDocx } from '../lib/docx.js';
 import { useStore, uid } from '../lib/store.js';
 import { PdfExtractionSection } from '../components/round2b.jsx';
@@ -177,8 +178,15 @@ export default function Meta() {
   const runExtraction = async () => {
     setBusy('extract'); setError(''); setAiOut('');
     try {
-      const out = await extractStudy(extractText, EXTRACT_FIELDS);
-      setAiOut(out);
+      // Numbers already in the text are read by rule; the model is asked only
+      // for the fields rules could not settle (18 Dec 2026).
+      const found = extractByRules(extractText, EXTRACT_FIELDS);
+      const left = fieldsNeedingModel(extractText, EXTRACT_FIELDS);
+      const ruled = Object.entries(found).map(([k, v]) => `${k}: ${v.value}  [in the text: "${v.evidence}"]`).join('\n');
+      const out = left.length
+        ? await extractStudy(extractText, left, found)
+        : 'Every field asked for was found in the text by rule, so no model was called.';
+      setAiOut(ruled ? `${ruled}\n\n${out}` : out);
       setExtractions([{ id: uid(), text: out, date: new Date().toISOString().slice(0, 10) }, ...extractions]);
     } catch (e) { setError(e.message); }
     setBusy('');

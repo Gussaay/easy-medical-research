@@ -676,8 +676,11 @@ export const caseReportDraft = (fields) => ask(
 );
 
 /** Structured extraction pre-fill from an abstract/full text. */
-export const extractStudy = (text, fields) => ask(
-  `Extract these fields from the study text below: ${fields.join(', ')}.\nReturn one line per field as "Field: value". Write "Not reported" when absent — never guess a number.\n\n--- STUDY TEXT ---\n${text.slice(0, 20000)}`,
+export const extractStudy = (text, fields, known = {}) => ask(
+  `Extract these fields from the study text below: ${fields.join(', ')}.\nReturn one line per field as "Field: value". Write "Not reported" when absent — never guess a number.${
+  Object.keys(known).length
+    ? `\n\nThese values were already found in the text by rule. Copy them exactly as given and do not change a digit:\n${Object.entries(known).map(([k, v]) => `${k}: ${v.value}`).join('\n')}`
+    : ''}\n\n--- STUDY TEXT ---\n${text.slice(0, 20000)}`,
 );
 
 /** Chat with an uploaded PDF, grounded in its text. */

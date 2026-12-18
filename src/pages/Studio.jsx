@@ -7,6 +7,7 @@ import { similarity, distinctivePhrases } from '../lib/originality.js';
 import { similarityReport, reportToText } from '../lib/similarityReport.js';
 import { downloadDocx } from '../lib/docx.js';
 import { appraiseText, editToStyle, humanize, paraphraseHelp, styleProfile } from '../lib/ai.js';
+import { humanizeCheck } from '../lib/stockphrases.js';
 import ParaphraseCoach from '../components/ParaphraseCoach.jsx';
 import { patchwriting, plainEnglish, styleMetrics } from '../lib/voice2.js';
 import { useStore } from '../lib/store.js';
@@ -43,10 +44,16 @@ function Voice() {
   const [out, setOut] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
 
   const run = async () => {
     setBusy(true); setError(''); setOut('');
-    try { setOut(await humanize(text, tone)); }
+    try {
+      const check = humanizeCheck(text);
+      if (check.clean) { setOut(text); setNote(check.why); setBusy(false); return; }
+      setNote(check.why);
+      setOut(await humanize(text, tone));
+    }
     catch (e) { setError(e.message); }
     setBusy(false);
   };
@@ -63,7 +70,7 @@ function Voice() {
   };
 
   const runStyled = async () => {
-    setProfileBusy('edit'); setError(''); setOut('');
+    setProfileBusy('edit'); setError(''); setOut(''); setNote('');
     try { setOut(await editToStyle(text, profile)); }
     catch (e) { setError(e.message); }
     setProfileBusy('');
@@ -165,7 +172,8 @@ function Voice() {
       </div>
       {out && (
         <section className="card animate-rise space-y-3">
-          <p className="eyebrow">Rewritten — check every fact and citation before using</p>
+          <p className="eyebrow">{note ? 'Left as it is' : 'Rewritten — check every fact and citation before using'}</p>
+          {note && <p className="muted text-[12px]">{note}</p>}
           <AiText text={out} save />
           <CopyButton text={out} label="Copy rewritten text" className="btn-primary" />
         </section>
@@ -185,7 +193,7 @@ function Analysis() {
   const [error, setError] = useState('');
 
   const run = async () => {
-    setBusy(true); setError(''); setOut('');
+    setBusy(true); setError(''); setOut(''); setNote('');
     try { setOut(await appraiseText(text)); }
     catch (e) { setError(e.message); }
     setBusy(false);
