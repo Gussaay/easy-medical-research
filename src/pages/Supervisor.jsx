@@ -1,6 +1,7 @@
 import { ErrorReport } from '../components/ui.jsx';
 import { useState } from 'react';
-import { CheckCircle2, Download, FileUp, MessageSquareText, Send, UserCheck } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Download, FileUp, MessageSquareText, Send, UserCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { tabFromUrl } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
@@ -28,6 +29,14 @@ export default function Supervisor() {
   ];
   return (
     <Page title={L('Supervisor review', 'مراجعة المشرف')} subtitle={L('Send your work, get comments and a sign-off', 'أرسل عملك واستلم الملاحظات والاعتماد')}>
+      <Link to="/comment-round" className="card flex items-center gap-3">
+        <MessageSquareText size={20} className="shrink-0 text-brand-800" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold">{L('Comments inside the Word file', 'الملاحظات داخل ملف Word')}</span>
+          <span className="muted block text-[13px] leading-snug">{L('Upload the chapter with the supervisor’s comments, and take back the file with tracked changes plus the response letter.', 'ارفع الفصل وفيه ملاحظات المشرف، واستلم الملف بالتعديلات المتتبعة وخطاب الرد.')}</span>
+        </span>
+        <ChevronLeft size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+      </Link>
       <div className="flex flex-wrap gap-2" role="tablist">
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id}
