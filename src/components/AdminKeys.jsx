@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Check, FlaskConical, KeyRound, Loader2, Plus, Power, Trash2, TriangleAlert } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { Check, ChevronDown, ChevronUp, FlaskConical, KeyRound, Loader2, Plus, Power, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { ErrorNote, Info, Sheet } from './ui.jsx';
+import { APP_VERSION } from '../lib/appVersion.js';
+
+// The build this page came from. A tab left open keeps its old bundle, and in a
+// key manager that is how a person adds the same key twice (18 Dec 2026).
+const BUILD = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
 // Admin > AI keys: the shared Gemini and Groq keys every researcher's free app
 // AI runs on (functions/keyPool.js). Managers see it; only the super user
@@ -80,93 +85,195 @@ function lastLine(k, L) {
   return L(`Last used ${at(k.lastUsedAt || k.lastOkAt)}${k.lastModel ? `, answered with ${k.lastModel}` : ''}.`, `آخر استخدام ${at(k.lastUsedAt || k.lastOkAt)}${k.lastModel ? `، أجاب بـ ${k.lastModel}` : ''}.`);
 }
 
-function KeyCard({ k, L, canEdit, busy, onAct }) {
-  const r = k.today;
-  const limitWord = r.source === 'provider' ? L('Groq’s own figure', 'رقم Groq نفسه') : r.source === 'owner' ? L('your limit', 'حدّك') : L('typical free limit', 'الحد المجاني المعتاد');
-  const skipped = ['cooling', 'exhausted', 'refused', 'capped', 'off', 'missing'].includes(k.health);
-  return (
-    <li className="card space-y-2 !p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[12px] font-bold text-brand-800">{PROVIDER[k.provider]}</span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{k.label || L('Unnamed key', 'مفتاح بلا اسم')}</span>
-        {k.project && <span className="rounded-full bg-surface-wash px-2 py-0.5 text-[12px] font-semibold" title={L('Keys from the same Google Cloud project share one quota.', 'مفاتيح المشروع نفسه تتشارك حدًا واحدًا.')}>{k.project}</span>}
-        {healthChip(k, L)}
-        {canEdit ? (
-          <label className="flex items-center gap-1 text-[12px]" title={L('Free keys serve first; a paid key is only spent when no free key can answer. The provider never says which plan a key is on, so this is your answer, not the provider’s.', 'المفاتيح المجانية تخدم أولًا؛ المفتاح المدفوع لا يُستهلك إلا حين لا يستطيع مجاني أن يجيب. المزوّد لا يصرّح بخطة المفتاح، فهذا جوابك أنت لا جواب المزوّد.')}>
-            <span className="muted">{L('Plan', 'الخطة')}</span>
-            <select className="rounded-lg border border-line bg-white px-1.5 py-1 text-[12px]" value={k.plan || ''} disabled={!!busy || k.builtin} onChange={(e) => onAct('plan', k, e.target.value)}>
-              <option value="">{!k.plan && k.tier?.verdict
-                ? L(`Not set (evidence says ${k.tier.verdict})`, `غير محددة (الدليل يقول ${k.tier.verdict === 'paid' ? 'مدفوع' : 'مجاني'})`)
-                : L('Not set', 'غير محددة')}</option>
-              <option value="free">{L('Free', 'مجاني')}</option>
-              <option value="paid">{L('Paid', 'مدفوع')}</option>
-            </select>
+/** The row's own state, in one word he can act on, never a silent blank. */
+function stateWord(k, L) {
+  return {
+    working: L('Working', 'يعمل'),
+    cooling: L('Cooling down', 'يرتاح'),
+    exhausted: L('Day used up', 'انتهى اليوم'),
+    refused: L('Refused', 'مرفوض'),
+    capped: L('At your limit', 'عند حدّك'),
+    off: L('Off', 'موقوف'),
+    missing: L('No key', 'لا مفتاح'),
+  }[k.health] || L('Working', 'يعمل');
+}
 
-          </label>
-        ) : null}
-      </div>
-      <p className="muted flex flex-wrap gap-x-3 text-[12px]">
-        <span className="font-mono" dir="ltr">{k.masked || '—'}</span>
-        {k.fingerprint && <span className="font-mono text-[11px]" dir="ltr" title={L('A one-way fingerprint: enough to tell two keys apart, never enough to use one.', 'بصمة أحادية الاتجاه: تكفي للتمييز بين مفتاحين ولا تكفي لاستخدام أحدهما.')}>{k.fingerprint}</span>}
-        {k.replacedAt > 0 && <span>{L(`replaced ${at(k.replacedAt)}`, `استُبدل ${at(k.replacedAt)}`)}</span>}
-        {k.builtin && <span>{L('Built-in key, used after the pool', 'المفتاح المدمج، يُستخدم بعد المجموعة')}</span>}
-      </p>
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-[13px]">
-        {r.paid ? (
-          <>
-            <span className="tabular font-semibold">{fmt(r.used)}</span>
-            <Week week={k.week} />
-            <span className="muted col-span-2 text-[12px]">{r.inferred
-              ? L('The provider’s own record says this key is past the free tier, so no free cap is shown. Its limit still applies.', 'سجل المزوّد نفسه يقول إن هذا المفتاح تجاوز الطبقة المجانية، فلا يُعرض حد مجاني. يبقى حده.')
-              : L('Paid key: no daily cap from the app. The provider’s own limit still applies.', 'مفتاح مدفوع: لا حد يومي من التطبيق. يبقى حد المزوّد نفسه.')}</span>
-          </>
-        ) : (
-          <>
-            <LeftBar r={r} />
-            <span className="tabular font-semibold">{fmt(r.used)} / {fmt(r.limit)}</span>
-            <span className="muted text-[12px]">
-              {L(`${fmt(r.left)} left today`, `متبقٍ اليوم ${fmt(r.left)}`)}{r.estimated ? L(' (estimated)', ' (تقديري)') : ''} · {limitWord}
-            </span>
-            <Week week={k.week} />
-          </>
-        )}
-      </div>
-      <p className="muted flex flex-wrap gap-x-3 text-[12px]">
-        <span>{L(`${fmt(r.tokens)} tokens`, `${fmt(r.tokens)} رمز`)}</span>
-        <span>{L(`${r.users} ${r.users === 1 ? 'person' : 'people'} today`, `${r.users} أشخاص اليوم`)}</span>
-        {r.errors > 0 && <span>{L(`${r.errors} ${r.errors === 1 ? 'refusal' : 'refusals'}`, `${r.errors} رفض`)}</span>}
-        {k.topUser && <span>{L('Top user: ', 'الأكثر استخدامًا: ')}{k.topUser.name || k.topUser.email || '—'}</span>}
-      </p>
-      {/* The pool's opinion of this key, without pressing anything. */}
-      <div className="space-y-1 rounded-xl bg-surface-wash/60 px-2.5 py-2 text-[12px] leading-5">
-        <p>{lastLine(k, L)}</p>
-        {skipped && <p className="font-semibold text-amber-900">{L('Skipped: ', 'مُستبعد: ')}{k.why}</p>}
-        {k.tier?.why && <p className="muted">{L('Paid or free: ', 'مدفوع أم مجاني: ')}{k.tier.why}</p>}
+/** One key's row: only what he opens the page to answer. The rest is behind the arrow. */
+function KeyTable({ keys, L, canEdit, busy, onAct }) {
+  const [open, setOpen] = useState({});
+  return (
+    <div className="overflow-x-auto rounded-[18px] border border-line bg-card">
+      <table className="min-w-full table-fixed text-[13px]">
+        <thead className="bg-surface-wash">
+          <tr className="text-[12px] text-brand-900">
+            <th className="px-3 py-2 text-start font-semibold">{L('Key', 'المفتاح')}</th>
+            <th className="w-[92px] px-1 py-2 text-start font-semibold md:w-[116px]">{L('Plan', 'الخطة')}</th>
+            <th className="hidden w-[96px] px-2 py-2 text-end font-semibold md:table-cell">{L('Today', 'اليوم')}</th>
+            <th className="hidden w-[104px] px-2 py-2 text-start font-semibold md:table-cell">{L('State', 'الحال')}</th>
+            <th className="w-[62px] md:w-[152px]" />
+          </tr>
+        </thead>
+        <tbody>
+          {keys.map((k) => {
+            const r = k.today || {};
+            const isOpen = !!open[k.id];
+            return (
+              <Fragment key={k.id}>
+                <tr className="border-t border-line transition-colors hover:bg-surface-wash/50">
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-800">{PROVIDER[k.provider]}</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold">{k.label || L('Unnamed key', 'مفتاح بلا اسم')}</span>
+                    </div>
+                    <span className="muted block truncate font-mono text-[11px]" dir="ltr">{k.masked || '—'}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] md:hidden">
+                      <span className="font-semibold">{k.pending ? L('Just added', 'أُضيف الآن') : stateWord(k, L)}</span>
+                      <span className="muted">· {fmt(r.used)}{r.paid ? L(' · no cap', ' · بلا حد') : ` / ${fmt(r.limit)}`}</span>
+                    </span>
+                  </td>
+                  <td className="min-w-0 px-1 py-2">
+                    <span className="text-[12px] font-semibold md:hidden">
+                      {k.plan === 'paid' ? L('Paid', 'مدفوع') : k.plan === 'free' ? L('Free', 'مجاني') : (k.tier?.verdict ? L(`Not set · ${k.tier.verdict}?`, `غير محددة · ${k.tier.verdict === 'paid' ? 'مدفوع؟' : 'مجاني؟'}`) : L('Not set', 'غير محددة'))}
+                    </span>
+                    {canEdit && !k.builtin ? (
+                      <select className="hidden w-full min-w-0 rounded-lg border border-line bg-white px-1 py-1 text-[11px] md:block" value={k.plan || ''} disabled={!!busy}
+                        title={L('Free keys serve first. The provider does not say which plan a key is on, so this is your answer.', 'المفاتيح المجانية تخدم أولًا. المزوّد لا يصرّح بخطة المفتاح، فهذا جوابك أنت.')}
+                        onChange={(e) => onAct('plan', k, e.target.value)}>
+                        <option value="">{!k.plan && k.tier?.verdict
+                          ? L(`Not set · ${k.tier.verdict}?`, `غير محددة · ${k.tier.verdict === 'paid' ? 'مدفوع؟' : 'مجاني؟'}`)
+                          : L('Not set', 'غير محددة')}</option>
+                        <option value="free">{L('Free', 'مجاني')}</option>
+                        <option value="paid">{L('Paid', 'مدفوع')}</option>
+                      </select>
+                    ) : <span className="muted hidden px-1 text-[12px] md:block">{k.plan === 'paid' ? L('Paid', 'مدفوع') : k.plan === 'free' ? L('Free', 'مجاني') : '—'}</span>}
+                  </td>
+                  <td className="tabular hidden px-2 py-2 text-end md:table-cell">
+                    {r.paid ? (
+                      <>
+                        <span className="block font-semibold">{fmt(r.used)}</span>
+                        <span className="muted block text-[11px]">{L('no cap', 'بلا حد')}</span>
+                      </>
+                    ) : (
+                      <span className="font-semibold">{fmt(r.used)} / {fmt(r.limit)}</span>
+                    )}
+                  </td>
+                  <td className="hidden px-2 py-2 md:table-cell">
+                    <span className="block truncate text-[12px] font-semibold">{k.pending ? L('Just added', 'أُضيف الآن') : stateWord(k, L)}</span>
+                    {k.pending && <span className="muted block truncate text-[11px]">{L('not confirmed by a refresh yet', 'لم يؤكده تحديث بعد')}</span>}
+                    {k.health !== 'working' && k.why && <span className="muted block truncate text-[11px]">{k.why}</span>}
+                  </td>
+                  <td className="px-1 py-2">
+                    <div className="flex items-center justify-end gap-1">
+                      {canEdit && !k.builtin && (
+                        <button type="button" disabled={!!busy} onClick={() => onAct('remove', k)}
+                          title={L('Remove this key', 'احذف هذا المفتاح')}
+                          className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-1.5 py-1 text-[11px] font-medium text-red-600 transition-colors hover:bg-red-100 disabled:opacity-50">
+                          <Trash2 size={13} /> <span className="hidden md:inline">{L('Delete', 'حذف')}</span>
+                        </button>
+                      )}
+                      <button type="button" aria-expanded={isOpen}
+                        className="inline-flex items-center gap-1 rounded border border-line bg-white px-1.5 py-1 text-[11px] font-medium text-brand-800 transition-colors hover:bg-surface-wash"
+                        title={isOpen ? L('Hide the details', 'إخفاء التفاصيل') : L('More information', 'مزيد من المعلومات')}
+                        onClick={() => setOpen((o) => ({ ...o, [k.id]: !o[k.id] }))}>
+                        <span className="hidden md:inline">{L('Info', 'تفاصيل')}</span>
+                        {isOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                {isOpen && (
+                  <tr className="border-t border-line bg-surface-wash/40">
+                    <td colSpan={5} className="px-3 py-2">
+                      <KeyDetail k={k} r={r} L={L} canEdit={canEdit} busy={busy} onAct={onAct} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Everything the row leaves out, with the qualifiers that belong with it. */
+function KeyDetail({ k, r, L, canEdit, busy, onAct }) {
+  const facts = [
+    [L('Project', 'المشروع'), k.project || L('none: stands alone', 'لا شيء: مستقل')],
+    [L('Fingerprint', 'البصمة'), k.fingerprint || '—'],
+    [L('Last used', 'آخر استخدام'), k.lastUsedAt ? at(k.lastUsedAt) : L('never', 'أبدًا')],
+    [L('Today', 'اليوم'), r.paid
+      ? L(`${fmt(r.used)} requests, no free cap to count down`, `${fmt(r.used)} طلبًا، بلا سعة مجانية تُعدّ`)
+      : L(`${fmt(r.used)} of ${fmt(r.limit)}${r.estimated ? ' (estimated)' : ''}, ${fmt(r.left)} left`, `${fmt(r.used)} من ${fmt(r.limit)}${r.estimated ? ' (تقديري)' : ''}، متبقٍ ${fmt(r.left)}`)],
+    [L('Tokens today', 'الرموز اليوم'), fmt(r.tokens)],
+    [L('People today', 'الأشخاص اليوم'), fmt(r.users)],
+    [L('Refusals today', 'الرفض اليوم'), fmt(r.errors)],
+    [L('Top user', 'الأكثر استخدامًا'), k.topUser ? (k.topUser.name || k.topUser.email || '—') : '—'],
+  ];
+  return (
+    <div className="space-y-2">
+      {canEdit && !k.builtin && (
+        <label className="flex items-center gap-2 text-[12px] font-semibold">
+          {L('Plan', 'الخطة')}
+          <select className="rounded-lg border border-line bg-white px-2 py-1 text-[12px]" value={k.plan || ''} disabled={!!busy}
+            onChange={(e) => onAct('plan', k, e.target.value)}>
+            <option value="">{!k.plan && k.tier?.verdict ? L(`Not set · evidence says ${k.tier.verdict}`, `غير محددة · الدليل يقول ${k.tier.verdict === 'paid' ? 'مدفوع' : 'مجاني'}`) : L('Not set', 'غير محددة')}</option>
+            <option value="free">{L('Free', 'مجاني')}</option>
+            <option value="paid">{L('Paid', 'مدفوع')}</option>
+          </select>
+          <span className="muted font-normal">{L('Free keys serve first.', 'المفاتيح المجانية تخدم أولًا.')}</span>
+        </label>
+      )}
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
+        {facts.map(([t, v]) => (
+          <div key={t} className="min-w-0">
+            <dt className="muted">{t}</dt>
+            <dd className="truncate font-medium" dir="auto">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {r.estimated && <p className="muted text-[12px]">{L('The daily figure is an estimate for this screen and never stops a key.', 'الرقم اليومي تقدير لهذه الشاشة ولا يوقف مفتاحًا.')}</p>}
+      {r.paid && <p className="muted text-[12px]">{r.inferred
+        ? L('The provider’s own record says this key is past the free tier, so no free cap is shown. Its limit still applies.', 'سجل المزوّد نفسه يقول إن هذا المفتاح تجاوز الطبقة المجانية، فلا يُعرض حد مجاني. يبقى حده.')
+        : L('Paid key: no daily cap from the app. The provider’s own limit still applies.', 'مفتاح مدفوع: لا حد يومي من التطبيق. يبقى حد المزوّد نفسه.')}</p>}
+      <p className="text-[12px]">{lastLine(k, L)}</p>
+      {['cooling', 'exhausted', 'refused', 'capped', 'off', 'missing'].includes(k.health) && (
+        <p className="text-[12px] font-semibold text-amber-900">{L('Skipped: ', 'مُستبعد: ')}{k.why}</p>
+      )}
+      {k.tier?.why && <p className="muted text-[12px]">{L('Paid or free: ', 'مدفوع أم مجاني: ')}{k.tier.why}</p>}
+      {k.builtin && <p className="muted text-[12px]">{L('Built-in key, used after the pool.', 'المفتاح المدمج، يُستخدم بعد المجموعة.')}</p>}
+      {k.replacedAt > 0 && <p className="muted text-[12px]">{L(`replaced ${at(k.replacedAt)}`, `استُبدل ${at(k.replacedAt)}`)}</p>}
+      <div className="flex items-center gap-2">
+        <span className="muted text-[11px]">{L('Last 7 days', 'آخر 7 أيام')}</span>
+        <Week week={k.week || []} />
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-soft !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy || k.health === 'missing'} onClick={() => onAct('test', k)}>
+          <button type="button" className="btn-soft !min-h-[34px] !px-3 !text-[13px]" disabled={!!busy || k.health === 'missing'} onClick={() => onAct('test', k)}>
             {busy === `test-${k.id}` ? <Loader2 size={15} className="animate-spin" /> : <FlaskConical size={15} />} {L('Test', 'اختبار')}
           </button>
-          <button type="button" className="btn-soft !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('toggle', k)}>
+          <button type="button" className="btn-soft !min-h-[34px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('toggle', k)}>
             <Power size={15} /> {k.on ? L('Switch off', 'إيقاف') : L('Switch on', 'تشغيل')}
           </button>
-          <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('replace', k)}>
-            <KeyRound size={15} /> {L('Replace key', 'استبدل المفتاح')}
-          </button>
+          {!k.builtin && (
+            <button type="button" className="btn-ghost !min-h-[34px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('replace', k)}>
+              <KeyRound size={15} /> {L('Replace key', 'استبدل المفتاح')}
+            </button>
+          )}
           {k.plan !== 'paid' && (
-            <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('limit', k)}>
+            <button type="button" className="btn-ghost !min-h-[34px] !px-3 !text-[13px]" disabled={!!busy} onClick={() => onAct('limit', k)}>
               {L('Daily limit', 'الحد اليومي')}
             </button>
           )}
           {!k.builtin && (
-            <button type="button" className="btn-ghost !min-h-[36px] !px-3 !text-[13px] text-red-700" disabled={!!busy} onClick={() => onAct('remove', k)}>
+            <button type="button" className="btn-ghost !min-h-[34px] !px-3 !text-[13px] text-red-700" disabled={!!busy} onClick={() => onAct('remove', k)}>
               <Trash2 size={15} /> {L('Remove', 'حذف')}
             </button>
           )}
         </div>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -217,7 +324,18 @@ export function AddKey({ L, typical, onClose, onAdded }) {
       if (!res.ok) { setResult(res); setBusy(false); return; }
       setDraft({ ...draft, key: '' });
       // The sheet closes and the result moves up to the list, so it stays on screen.
-      onAdded({ ...res.test, kind: res.test?.kind || 'ok', message: res.test?.message || res.message });
+      onAdded({
+        ...res.test,
+        kind: res.test?.kind || 'ok',
+        message: res.test?.message || res.message,
+        id: res.id,
+        provider: res.provider || draft.provider,
+        label: draft.label,
+        project: draft.project,
+        // The key itself stays in this browser: only its ends go to the list.
+        masked: draft.key.length > 10 ? `${draft.key.slice(0, 4)}…${draft.key.slice(-4)}` : '',
+        fingerprint: res.fingerprint || '',
+      });
     } catch (e) { setError(e.message); }
     setBusy(false);
   };
@@ -322,14 +440,42 @@ export function AiKeysTab({ L, initial = null }) {
   const [result, setResult] = useState(null);
   const [period, setPeriod] = useState('today');
   const [filter, setFilter] = useState('all');
+  // What the list on screen actually is, so it never looks current when it is not.
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [stale, setStale] = useState(false);
+  const [pendingKeys, setPendingKeys] = useState([]);
+  const [newerBuild, setNewerBuild] = useState(false);
 
   const load = async () => {
     if (initial) return; // a preview of the screen, with data handed in
     setBusy('load'); setError('');
-    try { setData(await api('list')); } catch (e) { setError(e.message); }
+    try {
+      const fresh = await api('list');
+      setData(fresh); setLoadedAt(Date.now()); setStale(false); setPendingKeys([]);
+    } catch (e) { setError(e.message); setStale(true); }
     setBusy('');
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // The server publishes which build is live. If it is not this one, say so.
+    let gone = false;
+    fetch('/version.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((v) => { if (!gone && v?.build && v.build !== BUILD) setNewerBuild(true); })
+      .catch(() => {});
+    return () => { gone = true; };
+  }, []);
+
+  // A key he just added shows up straight away, marked until a refresh settles it.
+  const addProvisional = (r) => {
+    setPendingKeys((p) => [...p, {
+      id: r.id || `pending-${Date.now()}`, provider: r.provider || 'gemini', label: r.label || '', project: r.project || '',
+      masked: r.masked || '', fingerprint: r.fingerprint || '', on: true, state: 'ready',
+      health: r.kind === 'quota' ? 'exhausted' : 'working', why: '', plan: '', planSource: 'unknown', pending: true,
+      today: { used: 0, limit: 250, left: 250, estimated: true, source: 'typical', tokens: 0, users: 0, errors: 0 },
+      week: [], tier: null, topUser: null,
+    }]);
+  };
 
   const act = async (what, k, value) => {
     setError('');
@@ -366,7 +512,7 @@ export function AiKeysTab({ L, initial = null }) {
     );
   }
 
-  const keys = data.keys.filter((k) => filter === 'all' || k.provider === filter);
+  const keys = [...data.keys, ...pendingKeys].filter((k) => filter === 'all' || k.provider === filter);
   const top = data.top?.[period] || [];
   return (
     <section className="space-y-3">
@@ -405,6 +551,27 @@ export function AiKeysTab({ L, initial = null }) {
       )}
       </Section>
 
+      {stale && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900">
+          <p className="font-semibold">{L('This list is not current.', 'هذه القائمة غير محدّثة.')}</p>
+          <p>{loadedAt
+            ? L(`It is the list from ${clock(loadedAt)}. The refresh after that did not go through, so anything added or changed since then is not shown.`, `إنها قائمة ${clock(loadedAt)}. لم ينجح التحديث بعدها، فما أُضيف أو تغيّر منذ ذلك الحين غير معروض.`)
+            : L('It could not be loaded at all.', 'تعذّر تحميلها.')}</p>
+          <button type="button" className="mt-1 inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2 py-1 text-[12px] font-medium text-amber-900" onClick={load} disabled={busy === 'load'}>
+            {busy === 'load' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} {L('Try again', 'أعد المحاولة')}
+          </button>
+        </div>
+      )}
+      {newerBuild && (
+        <div className="rounded-2xl border border-brand-200 bg-brand-50 px-3 py-2 text-[12px] leading-5 text-brand-900">
+          <p className="font-semibold">{L('A newer version of the app is live.', 'هناك إصدار أحدث من التطبيق.')}</p>
+          <p>{L('This page is still the one it loaded. Reload to work on the current version.', 'هذه الصفحة لا تزال النسخة التي حُمّلت. أعد التحميل للعمل على الإصدار الحالي.')}</p>
+          <button type="button" className="mt-1 inline-flex items-center gap-1 rounded border border-brand-300 bg-white px-2 py-1 text-[12px] font-medium text-brand-900" onClick={() => window.location.reload()}>
+            <RefreshCw size={13} /> {L('Reload', 'أعد التحميل')}
+          </button>
+        </div>
+      )}
+
       <Section title={L('The keys', 'المفاتيح')} hint={L('Every key in the pool, including the built-in one. The tabs carry a count, so a key is never hidden by the tab you are on.', 'كل مفتاح في المجموعة، ومنها المدمج. الألسنة تحمل عددها فلا يختفي مفتاح بسبب اللسان المفتوح.')}>
       <div className="flex flex-wrap items-center gap-1.5">
         {[['all', L('All keys', 'كل المفاتيح')], ['gemini', 'Gemini'], ['groq', 'Groq']].map(([id, name]) => {
@@ -424,9 +591,7 @@ export function AiKeysTab({ L, initial = null }) {
       {!data.canEdit && <p className="muted text-[13px]">{L('Only the super user can add or change keys.', 'لا يضيف المفاتيح أو يغيّرها إلا المشرف العام.')}</p>}
       <ErrorNote error={error} />
 
-      <ul className="space-y-2">
-        {keys.map((k) => <KeyCard key={k.id} k={k} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />)}
-      </ul>
+      <KeyTable keys={keys} L={L} canEdit={data.canEdit} busy={busy} onAct={act} />
       </Section>
 
       {(data.projects || []).filter((p) => filter === 'all' || p.provider === filter).length > 0 && (
@@ -497,12 +662,13 @@ export function AiKeysTab({ L, initial = null }) {
             '«فحوص النشر الآلية» هو اختبار التطبيق بعد كل نشر، حساب مؤقت لكل إصدار، مجمّع في سطر واحد. «بلا ملف» سجل استخدام لحساب لم يبق له ملف: الطلب حقيقي لكن لا يمكن تسمية صاحبه.')}
         </p>
       )}
+      <p className="muted px-1 text-[11px] leading-5" dir="ltr">{`${L('Page build', 'إصدار الصفحة')} ${BUILD} · ${APP_VERSION}`}</p>
       <p className="muted px-1 text-[12px] leading-5">{L(`Days follow the providers’ day, which starts at midnight in California (10 AM in Cairo). Today is ${data.day}.`, `الأيام تتبع يوم المزوّدين الذي يبدأ منتصف الليل في كاليفورنيا (10 صباحًا بتوقيت القاهرة). اليوم ${data.day}.`)}</p>
       </Section>
 
       {adding && (
         <AddKey L={L} typical={data.typical} onClose={() => setAdding(false)}
-          onAdded={async (r) => { setAdding(false); if (r?.provider) setFilter(r.provider); setResult(r || null); await load(); }} />
+          onAdded={async (r) => { setAdding(false); if (r?.provider) setFilter(r.provider); addProvisional(r || {}); setResult(r || null); await load(); }} />
       )}
       {replacing && (
         <ReplaceSheet k={replacing} L={L} onClose={() => setReplacing(null)}
