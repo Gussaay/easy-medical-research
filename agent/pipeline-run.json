@@ -1,9 +1,8 @@
 {
-  "note": "Run 54: the probe alone, with the concurrency group off for this run only (main's decision, 18 Dec 2026). It prints the indexes on the passages collection with their states and, on a rejection, Firestore's own response body, which names the index it wants and the link that creates it. Read-only, three embeddings, four queries.",
-  "run": 54,
+  "note": "Run 55: the probe alone (run 54 was pushed with the wrong step list and is a stray floor run; it will stall read-only and time out). It prints the indexes on the passages collection with their states, and Firestore's own rejection body, which names the index it wants and the link that creates it. Read-only, three embeddings, four queries.",
+  "run": 55,
   "steps": [
-    "index",
-    "floor"
+    "probe"
   ],
   "limit": 0,
   "freeOnly": true,
@@ -12,11 +11,8 @@
     "artifact": "library-52"
   },
   "budget": {
-    "index": {
-      "maxMinutes": 60
-    },
-    "floor": {
-      "maxQuestions": 368
+    "probe": {
+      "maxQuestions": 1
     }
   }
 }
