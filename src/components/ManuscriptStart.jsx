@@ -862,13 +862,14 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       <p className="flex items-center gap-2 px-1 text-[13px] font-semibold text-emerald-700">
         <CheckCircle2 size={16} className="shrink-0" aria-hidden="true" />
         {origThin
-          ? L(`Your sections are read. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `قُرئت أقسام بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)
-          : reviewWaiting > 0
-            ? L(`Your research is analysed. ${reviewWaiting} ${reviewWaiting === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `حُلّل بحثك. ${reviewWaiting} اقتراحات تنتظرك في الأسفل.`)
-            // Zero because nothing was found is a different fact from zero because nothing was read.
-            : cover.inDocument > 0
-              ? L(`Your research is analysed. All ${cover.inDocument} ${cover.inDocument === 1 ? 'suggestion is' : 'suggestions are'} in your document.`, `حُلّل بحثك. كل الاقتراحات (${cover.inDocument}) في مستندك.`)
-              : L(`Your research is analysed. Nothing needed changing: the review of all ${cover.parts} ${cover.parts === 1 ? 'part' : 'parts'} found no suggestion.`, `حُلّل بحثك. لم يحتج شيء إلى تغيير: مراجعة الأجزاء الـ${cover.parts} كلها لم تجد اقتراحًا.`)}
+          ? L('Your sections are read.', 'قُرئت أقسام بحثك.')
+          : cover.inDocument > 0 && cover.waiting === 0
+            ? L(`Your research is analysed. All ${cover.inDocument} ${cover.inDocument === 1 ? 'suggestion is' : 'suggestions are'} in your document.`, `حُلّل بحثك. كل الاقتراحات (${cover.inDocument}) في مستندك.`)
+            : cover.waiting === 0
+              ? L(`Your research is analysed. Nothing needed changing: the review of all ${cover.parts} ${cover.parts === 1 ? 'part' : 'parts'} found no suggestion.`, `حُلّل بحثك. لم يحتج شيء إلى تغيير: مراجعة الأجزاء الـ${cover.parts} كلها لم تجد اقتراحًا.`)
+              // The number of suggestions is stated by the chapter list itself, beside the chapters
+              // it counts (FullReview), so this sentence never carries a second count.
+              : L('Your research is analysed.', 'حُلّل بحثك.')}
       </p>
       {/* What was read, beside the claim that it was analysed: the reader can check the sentence. */}
       <p className="muted px-1 text-[12px] leading-5" data-testid="analysis-read">

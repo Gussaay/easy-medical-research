@@ -252,6 +252,13 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
               onAgain={() => setConfirmAgain(true)} againLabel={{ en: 'Read the whole document again', ar: 'اقرأ المستند كله مجددًا' }} />
           </div>
         )}
+        {/* The count and the chapters it counts are rendered here, in one pass, so the number
+            above the chapters is the sum of the badges below them (18 Dec 2026). */}
+        <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
+          {tally.total === 0
+            ? L('No suggestion is waiting below.', 'لا اقتراح ينتظر في الأسفل.')
+            : L(`${tally.total} ${tally.total === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `${tally.total} اقتراحات تنتظرك في الأسفل.`)}
+        </p>
         <div className="space-y-2">
           {shownTree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
         </div>
