@@ -722,6 +722,25 @@
       "approvedOn": "2026-12-14"
     },
     {
+      "id": "who-pd-2024-danger-signs",
+      "owner": "WHO",
+      "kind": "guideline",
+      "document": "Guideline on management of pneumonia and diarrhoea in children up to 10 years of age",
+      "versionDate": "2024-12-31",
+      "link": "https://www.who.int/publications/i/item/9789240103412",
+      "inForce": false,
+      "superseded": false,
+      "status": "draft",
+      "location": "Pneumonia, footnote 2 to the recommendations, p. 5",
+      "topic": "pneumonia-ari",
+      "claimTypes": [
+        "GUIDELINE_RECOMMENDATION"
+      ],
+      "text": "Danger signs in a child aged 2-59 months with pneumonia are: inability to drink or breastfeed, vomiting everything, convulsions, lethargy or unconsciousness, stridor, and hypoxaemia.",
+      "textAr": "علامات الخطر في الطفل من عمر شهرين إلى 59 شهرا المصاب بالالتهاب الرئوي هي: العجز عن الشرب أو الرضاعة، التقيؤ لكل شيء، التشنجات، الخمول أو فقدان الوعي، الصرير (stridor)، ونقص الأكسجين في الدم (hypoxaemia).",
+      "basis": "Read from the document on 2026-12-18, footnote 2 to the pneumonia recommendations, p. 5. Draft: the owner has not approved it for the library."
+    },
+    {
       "id": "who-2014-severe-injectable",
       "owner": "WHO",
       "kind": "guideline",
@@ -772,7 +791,7 @@
       "kind": "guideline",
       "document": "Pocket book of hospital care for children: guidelines for the management of common childhood illnesses, 2nd edition",
       "versionDate": "2013-06-03",
-      "location": "Chapter 10, oxygen therapy",
+      "location": "Chapter 4, pneumonia, pp. 80 and 82; section 10.7, p. 312 (the IMCI Chart Booklet, March 2014, cough or difficult breathing chart, p. 2, gives the same cut-off)",
       "link": "https://www.who.int/publications/i/item/9789241548373",
       "inForce": true,
       "superseded": false,
@@ -781,11 +800,10 @@
         "GUIDELINE_RECOMMENDATION",
         "DOSE_OR_THRESHOLD"
       ],
-      "text": "Give oxygen to children whose oxygen saturation is below 90% on pulse oximetry; where no oximeter is available, give oxygen for central cyanosis, grunting, inability to drink or feed because of breathing difficulty, or severe chest indrawing.",
-      "textAr": "يُعطى الأكسجين للأطفال الذين تقل نسبة تشبع الأكسجين لديهم عن 90% بجهاز قياس الأكسجين؛ وعند عدم توفره يُعطى للزرقة المركزية أو الأنين أو العجز عن الشرب أو الرضاعة بسبب صعوبة التنفس أو انسحاب الصدر الشديد.",
+      "text": "Give oxygen to a child aged 2-59 months with pneumonia if oxygen saturation is below 90% on pulse oximetry, or if there is central cyanosis.",
+      "textAr": "يُعطى الأكسجين للطفل من عمر شهرين إلى 59 شهرا المصاب بالالتهاب الرئوي إذا كانت نسبة تشبع الأكسجين أقل من 90% بجهاز قياس الأكسجين، أو إذا كانت هناك زرقة مركزية.",
       "status": "approved",
-      "testDraft": true,
-      "basis": "Test draft written by Claude from its knowledge of the named document on 2026-12-14, on the owner's instruction; to be replaced by the team's checked entries.",
+      "basis": "Read from the document on 2026-12-18: Pocket book of hospital care for children, 2nd ed. 2013, pp. 80 and 82 and section 10.7 p. 312, with the same cut-off in the IMCI Chart Booklet (March 2014), cough or difficult breathing chart p. 2. Replaces the 2026-12-14 test draft.",
       "approvedBy": "National Child Health Program manager, Sudan FMOH",
       "approvedOn": "2026-12-14"
     },
