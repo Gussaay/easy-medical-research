@@ -29,7 +29,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CLAUDE_MAX_PROMPT_CHARS, aiConfig, isManager, isOwner, isPaidPlan, isStaff, mayUseAi, quotaCheck, sharedOrder, today } from './aiCore.js';
 import {
   BUILTIN_ID, FREE_DAILY_REQUESTS, PROVIDERS, cleanEntry, cleanKey, geminiDaily, geminiQuotaId, groqHeaders, isBuiltin,
-  keepTier, keyDay, keyHealth, keyOrder, keyProblem, keyState, lastKeyDays, maskKey, poolProblem, poolSummary, remainingToday,
+  keepTier, keyDay, keyHealth, keyOrder, keyProblem, keyState, lastKeyDays, maskKey, poolProblem, poolSummary, projectGroups, remainingToday,
   restAfter, skipReason, soonestRetry, tierFrom, topUsers,
 } from './keyPool.js';
 
@@ -235,10 +235,22 @@ async function loadPool(force = false) {
 /** The built-in key's own row, or the default when the owner never changed it. */
 const builtinEntry = (pool, provider) => pool.keys.find((k) => k.id === BUILTIN_ID[provider]) || { id: BUILTIN_ID[provider], ...cleanEntry({ provider }) };
 
+/**
+ * The pool as the request should see it: keys grouped by provider project, so a
+ * project that has run out takes all its keys with it and an owner-set daily
+ * limit counts the project's requests rather than one key's (18 Dec 2026).
+ */
+function poolView(pool) {
+  const groups = projectGroups(pool.keys, pool.usage);
+  const keys = pool.keys.map(groups.effective);
+  const usage = Object.fromEntries(pool.keys.map((k) => [k.id, groups.effectiveUsage(k, pool.usage[k.id])]));
+  return { keys, usage, groups };
+}
+
 /** The keys to try for one provider, with the key text itself, in order. */
-function keysToTry(pool, provider) {
+function keysToTry(pool, provider, view = poolView(pool)) {
   const b = builtinEntry(pool, provider);
-  const ids = keyOrder(provider, pool.keys, pool.usage, Date.now(), { on: keyState({ ...b, rejected: false }) === 'ready', has: Boolean(builtinKey(provider)) });
+  const ids = keyOrder(provider, view.keys, view.usage, Date.now(), { on: keyState({ ...b, rejected: false }) === 'ready', has: Boolean(builtinKey(provider)) });
   return ids.map((id) => ({ id, key: isBuiltin(id) ? builtinKey(provider) : pool.keys.find((k) => k.id === id)?.key })).filter((x) => x.key);
 }
 
@@ -331,10 +343,11 @@ const POOL_WAIT_MS = 25000;
 async function askPool(prompt, cfg, uid, start = Date.now()) {
   const order = sharedOrder(prompt.length, cfg);
   let pool = await loadPool();
+  let view = poolView(pool);
   let last = null;
   for (let round = 0; round < 2; round += 1) {
     for (const provider of order) {
-      for (const { id, key } of keysToTry(pool, provider)) {
+      for (const { id, key } of keysToTry(pool, provider, view)) {
         if (timeLeft(start) < 5000) return { last, reason: { code: 'timeout', retryAt: 0, keys: [] } };
         try {
           const out = await ask(provider, prompt, key, start);
@@ -352,17 +365,18 @@ async function askPool(prompt, cfg, uid, start = Date.now()) {
     // the first one and try once more inside this same request, so a one-minute
     // limit never reaches the researcher as "busy".
     if (round === 0) {
-      const soon = soonestRetry([...pool.keys, ...builtinRows(pool, order)], pool.usage, Date.now(), order);
+      const soon = soonestRetry([...view.keys, ...builtinRows(pool, order)], view.usage, Date.now(), order);
       const wait = soon ? soon - Date.now() : 0;
       if (wait > 0 && wait <= POOL_WAIT_MS && timeLeft(start) > wait + 15000) {
         await new Promise((r) => setTimeout(r, wait));
         pool = await loadPool(true);
+        view = poolView(pool);
         continue;
       }
     }
     break;
   }
-  const reason = poolProblem(pool.keys, pool.usage, Date.now(), { providers: order, builtin: builtinMap(pool, order) });
+  const reason = poolProblem(view.keys, view.usage, Date.now(), { providers: order, builtin: builtinMap(pool, order) });
   return { last, reason };
 }
 
@@ -457,7 +471,8 @@ async function manager(request) {
 }
 
 /** One key's row for the dashboard: masked, with today's figures, its health and its last 7 days. */
-function keyRow(k, usageByDay, days, now) {
+function keyRow(eff, usageByDay, days, now, rawEntry = null) {
+  const k = { ...eff, ...(rawEntry ? { project: rawEntry.project } : {}) };
   const today = usageByDay[days[0]]?.[k.id] || {};
   const r = remainingToday(k, today);
   const builtin = isBuiltin(k.id);
@@ -469,6 +484,7 @@ function keyRow(k, usageByDay, days, now) {
     id: k.id,
     provider: k.provider,
     label: k.label || (builtin ? 'Built-in key' : ''),
+    project: k.project || '',
     masked: builtin ? maskKey(builtinKey(k.provider)) : maskKey(k.key),
     builtin,
     has: !missing,
@@ -505,10 +521,14 @@ async function listPool() {
   for (const p of PROVIDERS) if (!raw.some((k) => k.id === BUILTIN_ID[p])) raw.push({ id: BUILTIN_ID[p], ...cleanEntry({ provider: p }) });
   for (const p of PROVIDERS) { const b = raw.find((k) => k.id === BUILTIN_ID[p]); b.provider = p; }
   const usageByDay = Object.fromEntries(days.map((d, i) => [d, Object.fromEntries(daySnaps[i].docs.map((x) => [x.id, x.data()]))]));
-  const rows = raw.map((k) => keyRow(k, usageByDay, days, now))
-    .sort((a, b) => a.provider.localeCompare(b.provider) || Number(a.builtin) - Number(b.builtin) || (a.addedAt || 0) - (b.addedAt || 0));
   const counted = raw.filter((k) => !isBuiltin(k.id) || builtinKey(k.provider));
-  const summary = poolSummary(counted, usageByDay[days[0]] || {}, now);
+  // One quota per provider project: a project that ran out takes its keys with it
+  // on screen too, so "3 of 4 working" never counts a key the pool would skip.
+  const groups = projectGroups(counted, usageByDay[days[0]] || {});
+  const rows = raw.map((k) => keyRow(groups.effective(k), usageByDay, days, now, k))
+    .sort((a, b) => a.provider.localeCompare(b.provider) || Number(a.builtin) - Number(b.builtin) || (a.addedAt || 0) - (b.addedAt || 0));
+  const effectiveUsage = Object.fromEntries(counted.map((k) => [k.id, groups.effectiveUsage(k, usageByDay[days[0]]?.[k.id] || {})]));
+  const summary = poolSummary(counted.map(groups.effective), effectiveUsage, now);
   const per = (dayList) => {
     const list = [];
     for (const d of dayList) for (const u of Object.values(usageByDay[d] || {})) for (const [uid, v] of Object.entries(u.users || {})) list.push({ uid, requests: v?.r, tokens: v?.t });
@@ -522,6 +542,9 @@ async function listPool() {
   return {
     day: days[0],
     keys: rows.map((r) => ({ ...r, topUser: r.topUser ? { uid: r.topUser, ...people[r.topUser] } : null })),
+    // One row per provider project: how many keys share it and what it has left,
+    // because Google's limits are per project, not per key (18 Dec 2026).
+    projects: groups.list.map((g) => ({ project: g.project, label: g.label, ids: g.ids, used: g.used, cap: g.cap, exhaustedUntil: g.exhaustedUntil, shared: g.shared })),
     summary,
     top: { today: named(tops.today), week: named(tops.week) },
     typical: FREE_DAILY_REQUESTS,
@@ -592,7 +615,7 @@ export const aiKeysAdmin = onCall(
       const probe = await probeKey({ id: newRef.id, provider, key, uid, save: false });
       const message = probeMessage(probe, provider);
       if (!probe.ok && probe.kind === 'rejected') return { ok: false, kind: 'rejected', message, providerSaid: probe.providerSaid };
-      const entry = cleanEntry({ provider, label: request.data?.label, dailyLimit: request.data?.dailyLimit, on: true });
+      const entry = cleanEntry({ provider, label: request.data?.label, project: request.data?.project, dailyLimit: request.data?.dailyLimit, on: true });
       await newRef.set({
         ...entry, key, addedBy: uid, addedAt: Date.now(),
         lastError: probe.ok ? '' : probe.providerSaid, lastErrorAt: probe.ok ? 0 : Date.now(),
@@ -611,6 +634,7 @@ export const aiKeysAdmin = onCall(
       const patch = { provider };
       if (typeof request.data?.on === 'boolean') patch.on = request.data.on;
       if ('label' in (request.data || {}) && !isBuiltin(id)) patch.label = cleanEntry({ label: request.data.label }).label;
+      if ('project' in (request.data || {}) && !isBuiltin(id)) patch.project = cleanEntry({ project: request.data.project }).project;
       if ('dailyLimit' in (request.data || {})) patch.dailyLimit = cleanEntry({ dailyLimit: request.data.dailyLimit }).dailyLimit;
       if (request.data?.on === true) { patch.rejected = false; patch.rejectedUntil = 0; patch.restUntil = 0; patch.exhaustedUntil = 0; patch.fails = 0; patch.rests = 0; }
       await ref.set(patch, { merge: true });
