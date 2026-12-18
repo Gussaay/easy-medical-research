@@ -19,6 +19,7 @@ import {
 } from '../lib/ai.js';
 import { readLine } from '../lib/editorreview.js';
 import { checklistSplit, checklistPrompt, checklistMerge, checklistLine } from '../lib/checklistpass.js';
+import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge, guidelineLine } from '../lib/guidelinepass.js';
 import { anonymize, fieldJournals, matchScore, statCheck, topTerms } from '../lib/publishing2.js';
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
@@ -135,6 +136,24 @@ export default function Publishing() {
       const counts = merged.reduce((a, it) => ({ ...a, [it.verdict]: (a[it.verdict] || 0) + 1 }), {});
       setReadNote(`${split.found.length} of ${split.items.length} items were found in the text by rule (${split.share}%). Adequate ${counts.adequate || 0}, found but not adequate ${counts.partial || 0}, missing ${counts.missing || 0}.`);
       setAiOut(`${merged.map((it) => checklistLine(it)).join('\n')}\n\n---\n${res.text}`);
+    } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+
+  // Author guidelines the same way: rules read the requirement lines and find
+  // which the manuscript mentions, the model judges whether it meets them.
+  const runGuidelines = async () => {
+    setBusy('guidelines'); setError(''); setAiOut(''); setAiTitle('Author-guidelines compliance'); setReadNote('');
+    try {
+      const reqs = extractRequirements(guidelines);
+      const split = requirementSplit(reqs, manuscript);
+      const plan = pinnedPlan();
+      const res = await askPinnedOnce(guidelinePrompt(reqs, split), plan);
+      const model = plan.model || plan.provider || 'the model';
+      const merged = guidelineMerge(split, res.text, model);
+      const counts = merged.reduce((a, r) => ({ ...a, [r.verdict]: (a[r.verdict] || 0) + 1 }), {});
+      setReadNote(`${reqs.length} requirements read from the guidelines. ${split.filter((r) => r.found).length} mentioned in the manuscript. Adequate ${counts.adequate || 0}, mentioned but not met ${counts.partial || 0}, missing ${counts.missing || 0}.`);
+      setAiOut(`${merged.map((r) => guidelineLine(r)).join('\n')}\n\n---\n${res.text}`);
     } catch (e) { setError(e.message); }
     setBusy('');
   };
@@ -575,7 +594,7 @@ export default function Publishing() {
             <button
               className="btn-soft w-full"
               disabled={!guidelines.trim() || manuscript.trim().length < 200 || Boolean(busy)}
-              onClick={() => runAi('guidelines', () => guidelinesCheck(guidelines, manuscript), 'Author-guidelines compliance')}
+              onClick={runGuidelines}
             >
               {busy === 'guidelines' ? <Loader2 size={17} className="animate-spin" /> : <BadgeCheck size={17} />}
               Check against author guidelines
