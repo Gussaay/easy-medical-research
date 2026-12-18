@@ -85,6 +85,34 @@ function lastLine(k, L) {
   return L(`Last used ${at(k.lastUsedAt || k.lastOkAt)}${k.lastModel ? `, answered with ${k.lastModel}` : ''}.`, `آخر استخدام ${at(k.lastUsedAt || k.lastOkAt)}${k.lastModel ? `، أجاب بـ ${k.lastModel}` : ''}.`);
 }
 
+/** The list on screen is not the list on the server, and it says so with the time. */
+export function StaleBanner({ loadedAt, L, onRetry, busy }) {
+  return (
+    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900">
+      <p className="font-semibold">{L('This list is not current.', 'هذه القائمة غير محدّثة.')}</p>
+      <p>{loadedAt
+        ? L(`It is the list from ${clock(loadedAt)}. The refresh after that did not go through, so anything added or changed since then is not shown.`, `إنها قائمة ${clock(loadedAt)}. لم ينجح التحديث بعدها، فما أُضيف أو تغيّر منذ ذلك الحين غير معروض.`)
+        : L('It could not be loaded at all.', 'تعذّر تحميلها.')}</p>
+      <button type="button" className="mt-1 inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2 py-1 text-[12px] font-medium text-amber-900" onClick={onRetry} disabled={busy === 'load'}>
+        {busy === 'load' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} {L('Try again', 'أعد المحاولة')}
+      </button>
+    </div>
+  );
+}
+
+/** The tab is running an older bundle than the one the server is serving. */
+export function NewerBuildBanner({ L }) {
+  return (
+    <div className="rounded-2xl border border-brand-200 bg-brand-50 px-3 py-2 text-[12px] leading-5 text-brand-900">
+      <p className="font-semibold">{L('A newer version of the app is live.', 'هناك إصدار أحدث من التطبيق.')}</p>
+      <p>{L('This page is still the one it loaded. Reload to work on the current version.', 'هذه الصفحة لا تزال النسخة التي حُمّلت. أعد التحميل للعمل على الإصدار الحالي.')}</p>
+      <button type="button" className="mt-1 inline-flex items-center gap-1 rounded border border-brand-300 bg-white px-2 py-1 text-[12px] font-medium text-brand-900" onClick={() => window.location.reload()}>
+        <RefreshCw size={13} /> {L('Reload', 'أعد التحميل')}
+      </button>
+    </div>
+  );
+}
+
 /** The row's own state, in one word he can act on, never a silent blank. */
 function stateWord(k, L) {
   return {
@@ -558,26 +586,8 @@ export function AiKeysTab({ L, initial = null }) {
       )}
       </Section>
 
-      {stale && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900">
-          <p className="font-semibold">{L('This list is not current.', 'هذه القائمة غير محدّثة.')}</p>
-          <p>{loadedAt
-            ? L(`It is the list from ${clock(loadedAt)}. The refresh after that did not go through, so anything added or changed since then is not shown.`, `إنها قائمة ${clock(loadedAt)}. لم ينجح التحديث بعدها، فما أُضيف أو تغيّر منذ ذلك الحين غير معروض.`)
-            : L('It could not be loaded at all.', 'تعذّر تحميلها.')}</p>
-          <button type="button" className="mt-1 inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2 py-1 text-[12px] font-medium text-amber-900" onClick={load} disabled={busy === 'load'}>
-            {busy === 'load' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} {L('Try again', 'أعد المحاولة')}
-          </button>
-        </div>
-      )}
-      {newerBuild && (
-        <div className="rounded-2xl border border-brand-200 bg-brand-50 px-3 py-2 text-[12px] leading-5 text-brand-900">
-          <p className="font-semibold">{L('A newer version of the app is live.', 'هناك إصدار أحدث من التطبيق.')}</p>
-          <p>{L('This page is still the one it loaded. Reload to work on the current version.', 'هذه الصفحة لا تزال النسخة التي حُمّلت. أعد التحميل للعمل على الإصدار الحالي.')}</p>
-          <button type="button" className="mt-1 inline-flex items-center gap-1 rounded border border-brand-300 bg-white px-2 py-1 text-[12px] font-medium text-brand-900" onClick={() => window.location.reload()}>
-            <RefreshCw size={13} /> {L('Reload', 'أعد التحميل')}
-          </button>
-        </div>
-      )}
+      {stale && <StaleBanner loadedAt={loadedAt} L={L} onRetry={load} busy={busy} />}
+      {newerBuild && <NewerBuildBanner L={L} />}
 
       <Section title={L('The keys', 'المفاتيح')} hint={L('Every key in the pool, including the built-in one. The tabs carry a count, so a key is never hidden by the tab you are on.', 'كل مفتاح في المجموعة، ومنها المدمج. الألسنة تحمل عددها فلا يختفي مفتاح بسبب اللسان المفتوح.')}>
       <div className="flex flex-wrap items-center gap-1.5">
