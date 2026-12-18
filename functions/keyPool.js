@@ -83,6 +83,11 @@ export function cleanEntry(raw = {}) {
   return {
     provider,
     label: String(raw.label || '').trim().slice(0, 60),
+    // The Google Cloud project a Gemini key belongs to, as the owner names it.
+    // Rate limits are per project, not per key: keys sharing one project share
+    // one quota, and a second key there adds no capacity (Google's rate-limit
+    // documentation, checked 18 Dec 2026).
+    project: String(raw.project || '').trim().slice(0, 60),
     on: raw.on !== false,
     dailyLimit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : null,
     restUntil: Number(raw.restUntil) || 0,
@@ -312,6 +317,49 @@ export function keepTier(prev, next) {
   if (!prev?.verdict || prev.verdict === 'undetermined') return next;
   if (prev.verdict === next.verdict) return { ...prev, why: next.why || prev.why, at: next.at || prev.at };
   return prev;
+}
+
+// ---------- one quota per project ----------
+/**
+ * Keys that share one provider quota. Google's rate limits are per project and
+ * per model, not per key, so two keys from the same Cloud project do not double
+ * anything: the project is the unit that runs out. Keys carry a project name the
+ * owner sets; a key with no project name stands alone, because nothing says it
+ * shares a quota with another.
+ *
+ * Returns { list, forKey, effective, effectiveUsage }:
+ *   list            one row per project: { project, label, ids, used, cap, exhaustedUntil, shared }
+ *   effective(k)    the key as the pool should see it: a project's exhaustion counts for each of its keys
+ *   effectiveUsage  today's requests for the key's project, which an owner-set daily limit counts against
+ */
+export function projectGroups(keys = [], usage = {}) {
+  const map = new Map();
+  for (const k of keys) {
+    const project = String(k.project || '').trim();
+    const id = project ? `project:${project}` : `key:${k.id}`;
+    const g = map.get(id) || { project, label: project || (k.label || k.id), ids: [], used: 0, cap: 0, exhaustedUntil: 0, shared: false };
+    g.ids.push(k.id);
+    g.used += Number(usage[k.id]?.requests) || 0;
+    g.exhaustedUntil = Math.max(g.exhaustedUntil, Number(k.exhaustedUntil) || 0);
+    if (k.dailyLimit) g.cap = g.cap ? Math.min(g.cap, k.dailyLimit) : k.dailyLimit;
+    g.shared = g.ids.length > 1;
+    map.set(id, g);
+  }
+  const list = [...map.values()];
+  const byKey = new Map();
+  for (const g of list) for (const id of g.ids) byKey.set(id, g);
+  return {
+    list,
+    forKey: (id) => byKey.get(id) || { project: '', used: 0, cap: 0, exhaustedUntil: 0, shared: false, ids: [] },
+    effective: (k) => {
+      const g = byKey.get(k.id);
+      return g && g.project ? { ...k, exhaustedUntil: Math.max(Number(k.exhaustedUntil) || 0, g.exhaustedUntil) } : k;
+    },
+    effectiveUsage: (k, u = {}) => {
+      const g = byKey.get(k.id);
+      return g && g.project ? { ...u, requests: g.used } : u;
+    },
+  };
 }
 
 // ---------- why the pool cannot answer ----------
