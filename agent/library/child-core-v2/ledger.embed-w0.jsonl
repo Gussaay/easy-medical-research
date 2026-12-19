@@ -10,3 +10,4 @@
 {"ts":"2026-12-19T08:58:31.875Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":8,"unit":"passages","inputTokens":2486,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":""}
 {"ts":"2026-12-19T08:58:33.349Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":248,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":"complete"}
 {"ts":"2026-12-19T20:01:20.296Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":30,"unit":"passages","inputTokens":7827,"costUsd":0,"totalUsd":0.071436,"cap":32000,"capUnit":"passages","stopReason":""}
+{"ts":"2026-12-19T20:01:29.208Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":30,"unit":"passages","inputTokens":6747,"costUsd":0,"totalUsd":0.071436,"cap":32000,"capUnit":"passages","stopReason":""}
