@@ -209,7 +209,10 @@ jobs:
         if: contains(needs.plan.outputs.steps, 'smoke') && steps.embed.outputs.complete != 'false'
         env:
           OUT: out/library
-          EMBED_BATCH: '30'
+          # the free tier's daily cap counts requests, so a bigger batch buys more
+          # passages per day: 1,239 passages is 13 requests at 100, and 42 at 30.
+          # The embed halves the batch itself when the per-minute token quota refuses it.
+          EMBED_BATCH: '100'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
@@ -253,7 +256,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -284,7 +287,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -315,7 +318,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -346,7 +349,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -377,7 +380,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -408,7 +411,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -439,7 +442,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -470,7 +473,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -501,7 +504,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -532,7 +535,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
@@ -563,7 +566,7 @@ jobs:
           # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
           # embed step, and the batch the key's quota allows.
           EMBED_PAID: '0'
-          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '30' || '100' }}
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
