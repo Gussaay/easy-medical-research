@@ -486,3 +486,4 @@
 {"ts":"2026-12-18T18:05:42.599Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":10,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":40,"capUnit":"jobMinutes","stopReason":"end of job"}
 {"ts":"2026-12-19T08:54:03.185Z","library":"child-core-v2","phase":"merge","model":"europepmc","units":0,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":60,"capUnit":"papers","stopReason":""}
 {"ts":"2026-12-19T08:54:13.050Z","library":"child-core-v2","phase":"smoke","model":"gemini-embedding-001","units":5,"unit":"questions","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":20,"capUnit":"questions","stopReason":""}
+{"ts":"2026-12-19T09:55:26.941Z","library":"child-core-v2","phase":"smoke","model":"gemini-embedding-001","units":25,"unit":"questions","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":20,"capUnit":"questions","stopReason":""}
