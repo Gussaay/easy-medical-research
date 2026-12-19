@@ -119,6 +119,9 @@ const result = {
   note: 'Known-answer questions are built from each paper itself, so this is an index and retrieval sanity check, not the clinical test set. The clinical sets live in agent/testset and run through the live agent (evaluate.mjs).',
 };
 writeFileSync(`${OUT}/smoke.json`, JSON.stringify(result, null, 1));
-recordBatch({ phase: 'smoke', model: MODEL, units: known.length + off.length, unit: 'questions', inputTokens: 0, costUsd: 0, cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: '', library: LIBRARY });
+// The hit rate belongs in the ledger, not only in the job's log: the log is gone in
+// ninety days and unreadable without a token, and this is the number the whole
+// measurement turns on.
+recordBatch({ phase: 'smoke', model: MODEL, units: known.length + off.length, unit: 'questions', inputTokens: 0, costUsd: 0, cap: Number(BUDGET.maxQuestions), capUnit: 'questions', stopReason: '', library: LIBRARY, note: `hitAt5 ${hits} of ${known.length}, off-topic above ${FLOOR}: ${off.filter((o) => o.aboveFloor).length} of ${off.length}` });
 console.log(JSON.stringify({ knownAnswer: result.knownAnswer.asked, hitAt5: hits, offTopicAboveFloor: result.offTopic.aboveFloor }));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `hitAt5=${hits}\n`);
