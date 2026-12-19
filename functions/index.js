@@ -289,11 +289,46 @@ function refusalKind(e) {
   return 'other';
 }
 
+/**
+ * Reserve one request against a key before it is made.
+ *
+ * The owner's own daily limit was checked against a snapshot up to 30 seconds old and
+ * counted only after the answer came back, so every request already in flight passed a
+ * gate that read 99 of 100 and the counter landed past its own limit - the Groq key
+ * reading 112 of 100 (owner, 19 Dec 2026). The provider's day is not the problem here:
+ * keyDay() and nextDailyReset() are both Los Angeles, so the counter and its reset agree.
+ * Reserving makes the cap count what is in flight, which is what it is meant to count.
+ */
+async function reserveKeyUse(id) {
+  const u = poolCache.usage[id] || (poolCache.usage[id] = {});
+  u.requests = (Number(u.requests) || 0) + 1;
+  try {
+    await db.doc(`aiKeyUsage/${keyDay()}/keys/${id}`).set({ requests: FieldValue.increment(1) }, { merge: true });
+    return true;
+  } catch (e) {
+    logger.warn('key reservation not counted', { id, error: String(e.message || e) });
+    return false;
+  }
+}
+
+/** Give a reservation back when the request it was made for did not happen. */
+async function releaseKeyUse(id) {
+  const u = poolCache.usage[id];
+  if (u && Number(u.requests) > 0) u.requests = Number(u.requests) - 1;
+  try {
+    await db.doc(`aiKeyUsage/${keyDay()}/keys/${id}`).set({ requests: FieldValue.increment(-1) }, { merge: true });
+  } catch (e) {
+    logger.warn('key reservation not released', { id, error: String(e.message || e) });
+  }
+}
+
 /** Counts one answer on a key: requests, tokens, the person, and Groq's own figures. */
-async function noteKeyUse(id, uid, out = {}) {
+async function noteKeyUse(id, uid, out = {}, { reserved = false } = {}) {
   const day = keyDay();
   const patch = {
-    requests: FieldValue.increment(1),
+    // A reserved request was counted before it was made, so it is not counted again
+    // here; an unreserved one (the Test button) is counted on the answer.
+    ...(reserved ? {} : { requests: FieldValue.increment(1) }),
     tokens: FieldValue.increment(out.tokens || 0),
     lastAt: FieldValue.serverTimestamp(),
     users: { [uid]: { r: FieldValue.increment(1), t: FieldValue.increment(out.tokens || 0) } },
@@ -355,19 +390,24 @@ const POOL_WAIT_MS = 25000;
 async function askPool(prompt, cfg, uid, start = Date.now()) {
   const order = sharedOrder(prompt.length, cfg);
   let pool = await loadPool();
+  // An owner-set daily limit is the one count that stops a key, so it is read fresh
+  // rather than from a snapshot: a 30-second-old view is how a key went past its own cap.
+  if (pool.keys.some((k) => Number(k.dailyLimit) > 0)) pool = await loadPool(true);
   let view = poolView(pool);
   let last = null;
   for (let round = 0; round < 2; round += 1) {
     for (const provider of order) {
       for (const { id, key } of keysToTry(pool, provider, view)) {
         if (timeLeft(start) < 5000) return { last, reason: { code: 'timeout', retryAt: 0, keys: [] } };
+        const reserved = await reserveKeyUse(id);
         try {
           const out = await ask(provider, prompt, key, start);
-          await noteKeyUse(id, uid, out);
+          await noteKeyUse(id, uid, out, { reserved });
           return { out: { text: out.text, model: out.model }, provider };
         } catch (e) {
           last = e;
           logger.warn('shared AI key failed', { provider, key: id, error: String(e.message || e) });
+          if (reserved) await releaseKeyUse(id);
           if (e instanceof TooLong) break; // no Groq key takes a prompt this long
           await noteKeyFail(id, provider, e);
         }
