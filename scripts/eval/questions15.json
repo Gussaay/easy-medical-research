@@ -1,0 +1,107 @@
+[
+ {
+  "id": "q01",
+  "question": "What are the leading causes of death in infants in the United States?",
+  "expectedPage": "13",
+  "chapter": "Overview of Pediatrics",
+  "source": "original15"
+ },
+ {
+  "id": "q02",
+  "question": "Why is asthma worse among poor and minority children?",
+  "expectedPage": "10",
+  "chapter": "Child Health Disparities",
+  "source": "original15"
+ },
+ {
+  "id": "q03",
+  "question": "How much zinc is given to a child with acute diarrhea?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15"
+ },
+ {
+  "id": "q04",
+  "question": "How often do medication errors harm children in hospital?",
+  "expectedPage": "42",
+  "chapter": "Safety in Healthcare for Children",
+  "source": "original15"
+ },
+ {
+  "id": "q05",
+  "question": "When must a child's own assent be obtained for research?",
+  "expectedPage": "53",
+  "chapter": "Ethics in Pediatric Care",
+  "source": "original15"
+ },
+ {
+  "id": "q06",
+  "question": "What opioid is used for breathlessness in a dying child?",
+  "expectedPage": "66",
+  "chapter": "Pediatric Palliative Care",
+  "source": "original15"
+ },
+ {
+  "id": "q07",
+  "question": "What health screening does a child entering foster care need?",
+  "expectedPage": "77",
+  "chapter": "Foster and Kinship Care",
+  "source": "original15"
+ },
+ {
+  "id": "q08",
+  "question": "When can a toddler travel facing forward in a car seat?",
+  "expectedPage": "96",
+  "chapter": "Injury Control",
+  "source": "original15"
+ },
+ {
+  "id": "q09",
+  "question": "Which bruises in a young infant suggest physical abuse?",
+  "expectedPage": "115",
+  "chapter": "Abused and Neglected Children",
+  "source": "original15"
+ },
+ {
+  "id": "q10",
+  "question": "When is a bone age radiograph useful?",
+  "expectedPage": "177",
+  "chapter": "Assessment of Growth",
+  "source": "original15"
+ },
+ {
+  "id": "q11",
+  "question": "What should be done for a simple febrile seizure?",
+  "expectedPage": "189",
+  "chapter": "Febrile Seizures",
+  "source": "original15"
+ },
+ {
+  "id": "q12",
+  "question": "When should the tonsils be removed for sleep apnea in a child?",
+  "expectedPage": "208",
+  "chapter": "Sleep Medicine",
+  "source": "original15"
+ },
+ {
+  "id": "q13",
+  "question": "What is the warning about antidepressants and suicide risk in children?",
+  "expectedPage": "259",
+  "chapter": "Mood Disorders",
+  "source": "original15"
+ },
+ {
+  "id": "q14",
+  "question": "How do you prevent refeeding syndrome in a severely malnourished child?",
+  "expectedPage": "273",
+  "chapter": "Eating Disorders",
+  "source": "original15"
+ },
+ {
+  "id": "q15",
+  "question": "How is dehydration from diarrhea classified and treated?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15"
+ }
+]

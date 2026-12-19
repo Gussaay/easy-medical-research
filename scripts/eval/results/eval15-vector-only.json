@@ -1,0 +1,977 @@
+[
+ {
+  "id": "q01",
+  "question": "What are the leading causes of death in infants in the United States?",
+  "expectedPage": "13",
+  "chapter": "Overview of Pediatrics",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011828",
+    "page": "993",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011846",
+    "page": "994",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011845",
+    "page": "994",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000421",
+    "page": "2",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011829",
+    "page": "993",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011847",
+    "page": "994",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011830",
+    "page": "993",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011853",
+    "page": "995",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000412",
+    "page": "1",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000423",
+    "page": "2",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q02",
+  "question": "Why is asthma worse among poor and minority children?",
+  "expectedPage": "10",
+  "chapter": "Child Health Disparities",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000532",
+    "page": "12",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000531",
+    "page": "12",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000509",
+    "page": "9",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016134",
+    "page": "1387",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016133",
+    "page": "1387",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000533",
+    "page": "12",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000610",
+    "page": "18",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000508",
+    "page": "9",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000609",
+    "page": "18",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016135",
+    "page": "1387",
+    "section": "Childhood Asthma"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q03",
+  "question": "How much zinc is given to a child with acute diarrhea?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001534",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001535",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020489",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020606",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020607",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001531",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001530",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020488",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001532",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020559",
+    "page": "1784",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q04",
+  "question": "How often do medication errors harm children in hospital?",
+  "expectedPage": "42",
+  "chapter": "Safety in Healthcare for Children",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000863",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000867",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000868",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000864",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000865",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000866",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000938",
+    "page": "49",
+    "section": "Safety in Healthcare for Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000875",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000869",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000939",
+    "page": "49",
+    "section": "Safety in Healthcare for Children"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "q05",
+  "question": "When must a child's own assent be obtained for research?",
+  "expectedPage": "53",
+  "chapter": "Ethics in Pediatric Care",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001035",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001036",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001037",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001034",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001017",
+    "page": "54",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001031",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000965",
+    "page": "51",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001033",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000963",
+    "page": "51",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000964",
+    "page": "51",
+    "section": "Ethics in Pediatric Care"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q06",
+  "question": "What opioid is used for breathlessness in a dying child?",
+  "expectedPage": "66",
+  "chapter": "Pediatric Palliative Care",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001193",
+    "page": "70",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001194",
+    "page": "70",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008622",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008621",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008623",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001146",
+    "page": "64",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001147",
+    "page": "64",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008619",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001153",
+    "page": "65",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008620",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q07",
+  "question": "What health screening does a child entering foster care need?",
+  "expectedPage": "77",
+  "chapter": "Foster and Kinship Care",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001290",
+    "page": "76",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-10.1",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001295",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001296",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001299",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001281",
+    "page": "76",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001297",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001282",
+    "page": "76",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001302",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001301",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q08",
+  "question": "When can a toddler travel facing forward in a car seat?",
+  "expectedPage": "96",
+  "chapter": "Injury Control",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001533",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-14.5",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001532",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001530",
+    "page": "95",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001544",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001545",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001519",
+    "page": "94",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001529",
+    "page": "95",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001534",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001537",
+    "page": "96",
+    "section": "Injury Control"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q09",
+  "question": "Which bruises in a young infant suggest physical abuse?",
+  "expectedPage": "115",
+  "chapter": "Abused and Neglected Children",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001765",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001767",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001766",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001768",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001772",
+    "page": "116",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001748",
+    "page": "114",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001749",
+    "page": "114",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001780",
+    "page": "116",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001770",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001769",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q10",
+  "question": "When is a bone age radiograph useful?",
+  "expectedPage": "177",
+  "chapter": "Assessment of Growth",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-022526",
+    "page": "4338",
+    "section": "General Considerations in Skeletal Dysplasias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005937",
+    "page": "479",
+    "section": "Vitamin D Deficiency (Rickets) and Excess"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-17.4",
+    "page": "119",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002457",
+    "page": "177",
+    "section": "Assessment of Growth"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002458",
+    "page": "177",
+    "section": "Assessment of Growth"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021677",
+    "page": "4263",
+    "section": "The Upper Limb"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001809",
+    "page": "119",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001786",
+    "page": "117",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021546",
+    "page": "4251",
+    "section": "The Spine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-17.5",
+    "page": "119",
+    "section": "Abused and Neglected Children"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q11",
+  "question": "What should be done for a simple febrile seizure?",
+  "expectedPage": "189",
+  "chapter": "Febrile Seizures",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015035",
+    "page": "3595",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002613",
+    "page": "189",
+    "section": "Child Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015062",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015063",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015060",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015061",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015072",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015034",
+    "page": "3595",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-633.5",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-025584",
+    "page": "2180",
+    "section": "Malaria (Plasmodium)"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q12",
+  "question": "When should the tonsils be removed for sleep apnea in a child?",
+  "expectedPage": "208",
+  "chapter": "Sleep Medicine",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003794",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002864",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003796",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002865",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003795",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003791",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002863",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003789",
+    "page": "2563",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002867",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003792",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q13",
+  "question": "What is the warning about antidepressants and suicide risk in children?",
+  "expectedPage": "259",
+  "chapter": "Mood Disorders",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003058",
+    "page": "224",
+    "section": "Psychopharmacology"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008501",
+    "page": "689",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008467",
+    "page": "686",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003057",
+    "page": "224",
+    "section": "Psychopharmacology"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003442",
+    "page": "259",
+    "section": "Mood Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003443",
+    "page": "259",
+    "section": "Mood Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003545",
+    "page": "267",
+    "section": "Suicide and Attempted Suicide"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003532",
+    "page": "265",
+    "section": "Suicide and Attempted Suicide"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003376",
+    "page": "253",
+    "section": "Anxiety Disorders, Obsessive- Compulsive Disorder, and Post traumatic Stress Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003059",
+    "page": "224",
+    "section": "Psychopharmacology"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q14",
+  "question": "How do you prevent refeeding syndrome in a severely malnourished child?",
+  "expectedPage": "273",
+  "chapter": "Eating Disorders",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005433",
+    "page": "427",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005466",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005474",
+    "page": "432",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005463",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005476",
+    "page": "432",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005462",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005469",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005479",
+    "page": "432",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-62.11",
+    "page": "430",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005467",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q15",
+  "question": "How is dehydration from diarrhea classified and treated?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001506",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001505",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001586",
+    "page": "2376",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001585",
+    "page": "2376",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001507",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001651",
+    "page": "2382",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001633",
+    "page": "2380",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020593",
+    "page": "1786",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001632",
+    "page": "2380",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001450",
+    "page": "2364",
+    "section": "Acute Gastroenteritis in Children"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ }
+]

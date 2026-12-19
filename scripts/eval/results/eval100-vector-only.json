@@ -1,0 +1,6502 @@
+[
+ {
+  "id": "q01",
+  "question": "What are the leading causes of death in infants in the United States?",
+  "expectedPage": "13",
+  "chapter": "Overview of Pediatrics",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011828",
+    "page": "993",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011846",
+    "page": "994",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011845",
+    "page": "994",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000421",
+    "page": "2",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011829",
+    "page": "993",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011847",
+    "page": "994",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011830",
+    "page": "993",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011853",
+    "page": "995",
+    "section": "Overview of Morbidity and Mortality"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000412",
+    "page": "1",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000423",
+    "page": "2",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q02",
+  "question": "Why is asthma worse among poor and minority children?",
+  "expectedPage": "10",
+  "chapter": "Child Health Disparities",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000532",
+    "page": "12",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000531",
+    "page": "12",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000509",
+    "page": "9",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016134",
+    "page": "1387",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016133",
+    "page": "1387",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000533",
+    "page": "12",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000610",
+    "page": "18",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000508",
+    "page": "9",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000609",
+    "page": "18",
+    "section": "Child Health Disparities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016135",
+    "page": "1387",
+    "section": "Childhood Asthma"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q03",
+  "question": "How much zinc is given to a child with acute diarrhea?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001534",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001535",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020489",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020606",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020607",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001531",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001530",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020488",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001532",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020559",
+    "page": "1784",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q04",
+  "question": "How often do medication errors harm children in hospital?",
+  "expectedPage": "42",
+  "chapter": "Safety in Healthcare for Children",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000863",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000867",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000868",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000864",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000865",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000866",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000938",
+    "page": "49",
+    "section": "Safety in Healthcare for Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000875",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000869",
+    "page": "42",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000939",
+    "page": "49",
+    "section": "Safety in Healthcare for Children"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "q05",
+  "question": "When must a child's own assent be obtained for research?",
+  "expectedPage": "53",
+  "chapter": "Ethics in Pediatric Care",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001035",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001036",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001037",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001034",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001017",
+    "page": "54",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001031",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000965",
+    "page": "51",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001033",
+    "page": "55",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000963",
+    "page": "51",
+    "section": "Ethics in Pediatric Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000964",
+    "page": "51",
+    "section": "Ethics in Pediatric Care"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q06",
+  "question": "What opioid is used for breathlessness in a dying child?",
+  "expectedPage": "66",
+  "chapter": "Pediatric Palliative Care",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001193",
+    "page": "70",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001194",
+    "page": "70",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008622",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008621",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008623",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001146",
+    "page": "64",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001147",
+    "page": "64",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008619",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001153",
+    "page": "65",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008620",
+    "page": "697",
+    "section": "Pediatric Pain Management"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q07",
+  "question": "What health screening does a child entering foster care need?",
+  "expectedPage": "77",
+  "chapter": "Foster and Kinship Care",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001290",
+    "page": "76",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-10.1",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001295",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001296",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001299",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001281",
+    "page": "76",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001297",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001282",
+    "page": "76",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001302",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001301",
+    "page": "77",
+    "section": "Foster and Kinship Care"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q08",
+  "question": "When can a toddler travel facing forward in a car seat?",
+  "expectedPage": "96",
+  "chapter": "Injury Control",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001533",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-14.5",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001532",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001530",
+    "page": "95",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001544",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001545",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001519",
+    "page": "94",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001529",
+    "page": "95",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001534",
+    "page": "96",
+    "section": "Injury Control"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001537",
+    "page": "96",
+    "section": "Injury Control"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q09",
+  "question": "Which bruises in a young infant suggest physical abuse?",
+  "expectedPage": "115",
+  "chapter": "Abused and Neglected Children",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001765",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001767",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001766",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001768",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001772",
+    "page": "116",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001748",
+    "page": "114",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001749",
+    "page": "114",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001780",
+    "page": "116",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001770",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001769",
+    "page": "115",
+    "section": "Abused and Neglected Children"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q10",
+  "question": "When is a bone age radiograph useful?",
+  "expectedPage": "177",
+  "chapter": "Assessment of Growth",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-022526",
+    "page": "4338",
+    "section": "General Considerations in Skeletal Dysplasias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005937",
+    "page": "479",
+    "section": "Vitamin D Deficiency (Rickets) and Excess"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-17.4",
+    "page": "119",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002457",
+    "page": "177",
+    "section": "Assessment of Growth"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002458",
+    "page": "177",
+    "section": "Assessment of Growth"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021677",
+    "page": "4263",
+    "section": "The Upper Limb"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001809",
+    "page": "119",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001786",
+    "page": "117",
+    "section": "Abused and Neglected Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021546",
+    "page": "4251",
+    "section": "The Spine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-17.5",
+    "page": "119",
+    "section": "Abused and Neglected Children"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q11",
+  "question": "What should be done for a simple febrile seizure?",
+  "expectedPage": "189",
+  "chapter": "Febrile Seizures",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015035",
+    "page": "3595",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002613",
+    "page": "189",
+    "section": "Child Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015062",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015063",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015060",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015061",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015072",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015034",
+    "page": "3595",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-633.5",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-025584",
+    "page": "2180",
+    "section": "Malaria (Plasmodium)"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q12",
+  "question": "When should the tonsils be removed for sleep apnea in a child?",
+  "expectedPage": "208",
+  "chapter": "Sleep Medicine",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003794",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002864",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003796",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002865",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003795",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003791",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002863",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003789",
+    "page": "2563",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002867",
+    "page": "208",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003792",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q13",
+  "question": "What is the warning about antidepressants and suicide risk in children?",
+  "expectedPage": "259",
+  "chapter": "Mood Disorders",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003058",
+    "page": "224",
+    "section": "Psychopharmacology"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008501",
+    "page": "689",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008467",
+    "page": "686",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003057",
+    "page": "224",
+    "section": "Psychopharmacology"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003442",
+    "page": "259",
+    "section": "Mood Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003443",
+    "page": "259",
+    "section": "Mood Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003545",
+    "page": "267",
+    "section": "Suicide and Attempted Suicide"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003532",
+    "page": "265",
+    "section": "Suicide and Attempted Suicide"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003376",
+    "page": "253",
+    "section": "Anxiety Disorders, Obsessive- Compulsive Disorder, and Post traumatic Stress Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-003059",
+    "page": "224",
+    "section": "Psychopharmacology"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "q14",
+  "question": "How do you prevent refeeding syndrome in a severely malnourished child?",
+  "expectedPage": "273",
+  "chapter": "Eating Disorders",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005433",
+    "page": "427",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005466",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005474",
+    "page": "432",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005463",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005476",
+    "page": "432",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005462",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005469",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005479",
+    "page": "432",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-62.11",
+    "page": "430",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005467",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "q15",
+  "question": "How is dehydration from diarrhea classified and treated?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001506",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001505",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001586",
+    "page": "2376",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001585",
+    "page": "2376",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001507",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001651",
+    "page": "2382",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001633",
+    "page": "2380",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020593",
+    "page": "1786",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001632",
+    "page": "2380",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001450",
+    "page": "2364",
+    "section": "Acute Gastroenteritis in Children"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n016",
+  "question": "How much fluid bolus do you give a child in septic shock?",
+  "expectedPage": "530",
+  "chapter": "Deficit Therapy",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-85.3",
+    "page": "609",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007479",
+    "page": "609",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007493",
+    "page": "611",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007492",
+    "page": "611",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007480",
+    "page": "609",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007473",
+    "page": "608",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006619",
+    "page": "530",
+    "section": "Deficit Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006618",
+    "page": "530",
+    "section": "Deficit Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007481",
+    "page": "609",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007472",
+    "page": "608",
+    "section": "Shock"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": false,
+  "near10": true,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "n017",
+  "question": "What dose of dexamethasone is used for croup?",
+  "expectedPage": "2027",
+  "chapter": "Parainfluenza Viruses",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003875",
+    "page": "2571",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003876",
+    "page": "2571",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023678",
+    "page": "2027",
+    "section": "Parainfluenza Viruses"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003874",
+    "page": "2571",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023677",
+    "page": "2027",
+    "section": "Parainfluenza Viruses"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023676",
+    "page": "2027",
+    "section": "Parainfluenza Viruses"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016362",
+    "page": "1408",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003881",
+    "page": "2571",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003877",
+    "page": "2571",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007812",
+    "page": "634",
+    "section": "Altitude- Associated Illness in Children"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n018",
+  "question": "What antibiotic treats Lyme arthritis in a child?",
+  "expectedPage": "1885",
+  "chapter": "Lyme Disease (Borrelia burgdorferi)",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021995",
+    "page": "4293",
+    "section": "Septic Arthritis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021835",
+    "page": "1885",
+    "section": "Lyme Disease (Borrelia burgdorferi)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021776",
+    "page": "1881",
+    "section": "Lyme Disease (Borrelia burgdorferi)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021839",
+    "page": "1886",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021829",
+    "page": "1885",
+    "section": "Lyme Disease (Borrelia burgdorferi)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021836",
+    "page": "1885",
+    "section": "Lyme Disease (Borrelia burgdorferi)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021834",
+    "page": "1885",
+    "section": "Lyme Disease (Borrelia burgdorferi)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020890",
+    "page": "1808",
+    "section": "Brucella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021831",
+    "page": "1885",
+    "section": "Lyme Disease (Borrelia burgdorferi)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021850",
+    "page": "1886",
+    "section": null
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n019",
+  "question": "What dose of epinephrine is used in paediatric cardiac arrest?",
+  "expectedPage": "566",
+  "chapter": "Pediatric Cardiorespiratory Emergencies and Resuscitation",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007921",
+    "page": "642",
+    "section": "Drowning and Submersion Injury"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006994",
+    "page": "561",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007030",
+    "page": "565",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-79.5",
+    "page": "563",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007052",
+    "page": "568",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007041",
+    "page": "566",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012689",
+    "page": "1071",
+    "section": "Neonatal Resuscitation and Delivery Room Emergencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007920",
+    "page": "642",
+    "section": "Drowning and Submersion Injury"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007058",
+    "page": "568",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007029",
+    "page": "565",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n020",
+  "question": "How is hypoglycaemia treated in a newborn?",
+  "expectedPage": "982",
+  "chapter": "Hypoglycemia",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011747",
+    "page": "983",
+    "section": "Hypoglycemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013467",
+    "page": "1140",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011751",
+    "page": "984",
+    "section": "Hypoglycemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011819",
+    "page": "991",
+    "section": "Hypoglycemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013487",
+    "page": "1143",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011748",
+    "page": "983",
+    "section": "Hypoglycemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005443",
+    "page": "429",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011779",
+    "page": "987",
+    "section": "Hypoglycemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-147.4",
+    "page": "1142",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011817",
+    "page": "991",
+    "section": "Hypoglycemia"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n021",
+  "question": "What haemoglobin level triggers transfusion in a stable child?",
+  "expectedPage": "651",
+  "chapter": "Burn Injuries",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008695",
+    "page": "3014",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008692",
+    "page": "3014",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008697",
+    "page": "3015",
+    "section": "Red Blood Cell Transfusions and Erythropoietin Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008688",
+    "page": "3014",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008707",
+    "page": "3015",
+    "section": "Red Blood Cell Transfusions and Erythropoietin Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-519.1",
+    "page": "3014",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008696",
+    "page": "3014",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008708",
+    "page": "3015",
+    "section": "Red Blood Cell Transfusions and Erythropoietin Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008687",
+    "page": "3014",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008685",
+    "page": "3014",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n022",
+  "question": "How is maintenance fluid calculated for a 10 kg child?",
+  "expectedPage": "526",
+  "chapter": "Maintenance and Replacement Therapy",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-74.3",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006567",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006577",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006575",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006573",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006566",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006572",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006574",
+    "page": "526",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006557",
+    "page": "525",
+    "section": "Maintenance and Replacement Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006578",
+    "page": "527",
+    "section": "Maintenance and Replacement Therapy"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n023",
+  "question": "What dose of ondansetron is given for gastroenteritis?",
+  "expectedPage": "1452",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001538",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023980",
+    "page": "2052",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000060",
+    "page": "2230",
+    "section": "Major Symptoms and Signs of Digestive Tract Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008443",
+    "page": "684",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001797",
+    "page": "2395",
+    "section": "Cyclic Vomiting Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016804",
+    "page": "1452",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001673",
+    "page": "2384",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001798",
+    "page": "2395",
+    "section": "Cyclic Vomiting Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001791",
+    "page": "2395",
+    "section": "Cyclic Vomiting Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016803",
+    "page": "1452",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n024",
+  "question": "How is anaphylaxis treated in a child?",
+  "expectedPage": "1437",
+  "chapter": "Anaphylaxis",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016686",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-190.5",
+    "page": "1438",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016682",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016681",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016633",
+    "page": "1434",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016687",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016675",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016500",
+    "page": "1420",
+    "section": "Insect Allergy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016663",
+    "page": "1437",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016773",
+    "page": "1448",
+    "section": "Food Allergy and Adverse Reactions to Foods"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n025",
+  "question": "What is the treatment for Kawasaki disease?",
+  "expectedPage": "1546-1547",
+  "chapter": "Kawasaki Disease",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017737",
+    "page": "1546",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-208.6",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017757",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-208.5",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017756",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017754",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017748",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017701",
+    "page": "1542",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017746",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017749",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n026",
+  "question": "When should you suspect severe combined immunodeficiency in an infant?",
+  "expectedPage": "1263-1265",
+  "chapter": "T-Cell and Combined Deficiencies",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-165.4",
+    "page": "1265",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014843",
+    "page": "1265",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-165.2",
+    "page": "1266",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014837",
+    "page": "1265",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014809",
+    "page": "1262",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014838",
+    "page": "1265",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014842",
+    "page": "1265",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014817",
+    "page": "1263",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014861",
+    "page": "1269",
+    "section": "T-Cell and Combined Deficiencies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014928",
+    "page": "1275",
+    "section": "T-Cell and Combined Deficiencies"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n027",
+  "question": "How is phenylketonuria managed?",
+  "expectedPage": "814",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009742",
+    "page": "812",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009748",
+    "page": "813",
+    "section": "Defects in Metabolism of Amino Acids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009749",
+    "page": "813",
+    "section": "Defects in Metabolism of Amino Acids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009750",
+    "page": "813",
+    "section": "Defects in Metabolism of Amino Acids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009269",
+    "page": "756",
+    "section": "Integration of Genetics into Pediatric Practice"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009745",
+    "page": "812",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009759",
+    "page": "814",
+    "section": "Defects in Metabolism of Amino Acids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009760",
+    "page": "814",
+    "section": "Defects in Metabolism of Amino Acids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009744",
+    "page": "812",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009747",
+    "page": "812",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n028",
+  "question": "Which prenatal test confirms Down syndrome?",
+  "expectedPage": "1025",
+  "chapter": "The Fetus",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012217",
+    "page": "1028",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009361",
+    "page": "766",
+    "section": "Chromosome Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012218",
+    "page": "1028",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008988",
+    "page": "728",
+    "section": "Genetics in Pediatric Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012219",
+    "page": "1028",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009360",
+    "page": "766",
+    "section": "Chromosome Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012195",
+    "page": "1025",
+    "section": "The Fetus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009519",
+    "page": "785",
+    "section": "Dysmorphology, Phenotyping, and Sequences"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008989",
+    "page": "728",
+    "section": "Genetics in Pediatric Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-009435",
+    "page": "774",
+    "section": "Chromosome Disorders"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": false,
+  "near10": true,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "n029",
+  "question": "How much sleep does an adolescent need?",
+  "expectedPage": "202",
+  "chapter": "Sleep Medicine",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-23.2",
+    "page": "155",
+    "section": "The First Year"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002814",
+    "page": "204",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002787",
+    "page": "202",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002786",
+    "page": "202",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002970",
+    "page": "215",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002223",
+    "page": "154",
+    "section": "The First Year"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002813",
+    "page": "204",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002828",
+    "page": "205",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002822",
+    "page": "205",
+    "section": "Sleep Medicine"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002791",
+    "page": "202",
+    "section": "Sleep Medicine"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n030",
+  "question": "What is first-line drug treatment for ADHD in a school-age child?",
+  "expectedPage": "225",
+  "chapter": "Psychopharmacology",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004121",
+    "page": "313",
+    "section": "Attention- Deficit/ Hyperactivity Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004120",
+    "page": "313",
+    "section": "Attention- Deficit/ Hyperactivity Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004132",
+    "page": "314",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004119",
+    "page": "313",
+    "section": "Attention- Deficit/ Hyperactivity Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004146",
+    "page": "315",
+    "section": "Dyslexia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004064",
+    "page": "308",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004071",
+    "page": "309",
+    "section": "Attention- Deficit/ Hyperactivity Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004133",
+    "page": "314",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004070",
+    "page": "309",
+    "section": "Attention- Deficit/ Hyperactivity Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004136",
+    "page": "314",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n031",
+  "question": "How is severe acute malnutrition managed in a child?",
+  "expectedPage": "431",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-62.7",
+    "page": "428",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005415",
+    "page": "426",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-62.7",
+    "page": "428",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005416",
+    "page": "426",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005463",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005414",
+    "page": "426",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-62.8",
+    "page": "431",
+    "section": "Refeeding Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005433",
+    "page": "427",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005434",
+    "page": "428",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005417",
+    "page": "426",
+    "section": "Nutrition, Food Security, and Health"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n032",
+  "question": "What signs identify shock in a child?",
+  "expectedPage": "605",
+  "chapter": "Shock",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007378",
+    "page": "600",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007435",
+    "page": "605",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006927",
+    "page": "555",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006846",
+    "page": "548",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007382",
+    "page": "600",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006854",
+    "page": "548",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007431",
+    "page": "605",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007436",
+    "page": "605",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007377",
+    "page": "600",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000772",
+    "page": "33",
+    "section": "Global Child Health"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n033",
+  "question": "How is atopic dermatitis treated in children?",
+  "expectedPage": "1413",
+  "chapter": "Atopic Dermatitis (Atopic Eczema)",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016426",
+    "page": "1414",
+    "section": "Atopic Dermatitis (Atopic Eczema)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019923",
+    "page": "4087",
+    "section": "Eczematous Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016413",
+    "page": "1412",
+    "section": "Atopic Dermatitis (Atopic Eczema)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019460",
+    "page": "4039",
+    "section": "Principles of Dermatologic Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016408",
+    "page": "1411",
+    "section": "Atopic Dermatitis (Atopic Eczema)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019970",
+    "page": "4092",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016412",
+    "page": "1412",
+    "section": "Atopic Dermatitis (Atopic Eczema)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019950",
+    "page": "4090",
+    "section": "Eczematous Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019924",
+    "page": "4087",
+    "section": "Eczematous Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016422",
+    "page": "1413",
+    "section": "Atopic Dermatitis (Atopic Eczema)"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n034",
+  "question": "How does acute lymphoblastic leukaemia usually present in a child?",
+  "expectedPage": "3098",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009568",
+    "page": "3097",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009565",
+    "page": "3097",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009582",
+    "page": "3098",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009644",
+    "page": "3104",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009567",
+    "page": "3097",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009583",
+    "page": "3098",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009720",
+    "page": "3111",
+    "section": "Lymphoma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009666",
+    "page": "3105",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009581",
+    "page": "3098",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-004805",
+    "page": "371",
+    "section": "Down Syndrome and Other Abnormalities of Chromosome Number"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n035",
+  "question": "What criteria diagnose rheumatic fever?",
+  "expectedPage": "1712",
+  "chapter": "Group A Streptococcus",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-229.2",
+    "page": "1712",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019595",
+    "page": "1711",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007167",
+    "page": "2872",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019616",
+    "page": "1713",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-229.3",
+    "page": "1714",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019602",
+    "page": "1712",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018073",
+    "page": "1580",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017740",
+    "page": "1546",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019594",
+    "page": "1711",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017213",
+    "page": "1494",
+    "section": "Systemic Lupus Erythematosus"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n036",
+  "question": "How is an acute asthma attack treated in the emergency department?",
+  "expectedPage": "1409",
+  "chapter": "Childhood Asthma",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-185.6",
+    "page": "1407",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016358",
+    "page": "1408",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-185.4",
+    "page": "1389",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016365",
+    "page": "1408",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004392",
+    "page": "2620",
+    "section": "Immune and Inflammatory Lung Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016672",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016364",
+    "page": "1408",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016361",
+    "page": "1408",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-185.17",
+    "page": "1405",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016359",
+    "page": "1408",
+    "section": "Childhood Asthma"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n037",
+  "question": "What is the first-line antibiotic for acute otitis media in a child under two?",
+  "expectedPage": "1758",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-680.3",
+    "page": "4009",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019150",
+    "page": "4009",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019154",
+    "page": "4009",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019174",
+    "page": "4011",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019149",
+    "page": "4008",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019152",
+    "page": "4009",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019187",
+    "page": "4011",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019138",
+    "page": "4008",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019139",
+    "page": "4008",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019145",
+    "page": "4008",
+    "section": "Otitis Media"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n038",
+  "question": "What dose of oral iron is used for iron deficiency anaemia?",
+  "expectedPage": "211",
+  "chapter": "Sleep Medicine",
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014283",
+    "page": "1214",
+    "section": "Menstruation-Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007943",
+    "page": "2947",
+    "section": "Iron- Deficiency Anemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007942",
+    "page": "2947",
+    "section": "Iron- Deficiency Anemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007935",
+    "page": "2946",
+    "section": "Iron- Deficiency Anemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014281",
+    "page": "1214",
+    "section": "Menstruation-Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007936",
+    "page": "2946",
+    "section": "Iron- Deficiency Anemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007903",
+    "page": "2944",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007947",
+    "page": "2948",
+    "section": "Iron- Deficiency Anemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007945",
+    "page": "2947",
+    "section": "Iron- Deficiency Anemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007952",
+    "page": "2948",
+    "section": "Iron- Deficiency Anemia"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n039",
+  "question": "What fluid bolus do you give a child in diabetic ketoacidosis before starting insulin?",
+  "expectedPage": "3524",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014255",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014256",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014259",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014254",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014258",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014295",
+    "page": "3528",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014257",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014277",
+    "page": "3526",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014283",
+    "page": "3527",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014296",
+    "page": "3528",
+    "section": "Diabetes Mellitus"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n040",
+  "question": "What insulin infusion rate is used in paediatric diabetic ketoacidosis?",
+  "expectedPage": "3525",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014259",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014408",
+    "page": "3536",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014283",
+    "page": "3527",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014268",
+    "page": "3526",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014258",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014296",
+    "page": "3528",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014255",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014267",
+    "page": "3526",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014284",
+    "page": "3527",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014256",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n041",
+  "question": "How much intravenous calcium gluconate do you give for hypocalcaemic tetany?",
+  "expectedPage": "475",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013201",
+    "page": "3437",
+    "section": "Hypoparathyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013202",
+    "page": "3437",
+    "section": "Hypoparathyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013200",
+    "page": "3437",
+    "section": "Hypoparathyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005878",
+    "page": "475",
+    "section": "Vitamin D Deficiency (Rickets) and Excess"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005877",
+    "page": "475",
+    "section": "Vitamin D Deficiency (Rickets) and Excess"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013206",
+    "page": "3438",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-002952",
+    "page": "2498",
+    "section": "Acute Hepatic Failure"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011066",
+    "page": "3245",
+    "section": "Renal Failure"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013203",
+    "page": "3437",
+    "section": "Hypoparathyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-021080",
+    "page": "1823",
+    "section": "Tetanus (Clostridium tetani)"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n042",
+  "question": "What dose of dexamethasone is given with the first antibiotic for bacterial meningitis?",
+  "expectedPage": "3771",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016862",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016871",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016870",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016857",
+    "page": "3770",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016868",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016856",
+    "page": "3770",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016869",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016873",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016867",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016866",
+    "page": "3771",
+    "section": "Central Nervous System Infections"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n043",
+  "question": "Which antibiotic is added to cover resistant pneumococcus in suspected bacterial meningitis?",
+  "expectedPage": "1646",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019468",
+    "page": "1703",
+    "section": "Streptococcus pneumoniae (Pneumococcus)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019467",
+    "page": "1703",
+    "section": "Streptococcus pneumoniae (Pneumococcus)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019469",
+    "page": "1703",
+    "section": "Streptococcus pneumoniae (Pneumococcus)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019465",
+    "page": "1703",
+    "section": "Streptococcus pneumoniae (Pneumococcus)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016851",
+    "page": "3770",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016857",
+    "page": "3770",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016840",
+    "page": "3769",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019464",
+    "page": "1703",
+    "section": "Streptococcus pneumoniae (Pneumococcus)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016878",
+    "page": "3772",
+    "section": "Central Nervous System Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016841",
+    "page": "3769",
+    "section": "Central Nervous System Infections"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n044",
+  "question": "What dose of aciclovir is used for herpes simplex encephalitis?",
+  "expectedPage": "1998",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023263",
+    "page": "1998",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023257",
+    "page": "1997",
+    "section": "Herpes Simplex Virus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023252",
+    "page": "1996",
+    "section": "Herpes Simplex Virus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023265",
+    "page": "1998",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023264",
+    "page": "1998",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022683",
+    "page": "1950",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023356",
+    "page": "2004",
+    "section": "Varicella- Zoster Virus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023353",
+    "page": "2004",
+    "section": "Varicella- Zoster Virus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023361",
+    "page": "2004",
+    "section": "Varicella- Zoster Virus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022682",
+    "page": "1950",
+    "section": null
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n045",
+  "question": "What loading dose of phenytoin is used in convulsive status epilepticus?",
+  "expectedPage": "1067",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-633.23",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015385",
+    "page": "3623",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015384",
+    "page": "3623",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-025585",
+    "page": "2180",
+    "section": "Malaria (Plasmodium)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012632",
+    "page": "1067",
+    "section": "Nervous System Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015257",
+    "page": "3612",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015430",
+    "page": "3627",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015439",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015437",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015381",
+    "page": "3623",
+    "section": "Seizures in Childhood"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n046",
+  "question": "How much lorazepam is given for a seizure lasting more than five minutes?",
+  "expectedPage": "3627",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015378",
+    "page": "3623",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015438",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015434",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015440",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015435",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015065",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015439",
+    "page": "3628",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015379",
+    "page": "3623",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-025584",
+    "page": "2180",
+    "section": "Malaria (Plasmodium)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015428",
+    "page": "3627",
+    "section": "Seizures in Childhood"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n047",
+  "question": "What systolic blood pressure defines hypotension in a child aged 1 to 5 years?",
+  "expectedPage": "609",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006912",
+    "page": "552",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007566",
+    "page": "2910",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007565",
+    "page": "2910",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007567",
+    "page": "2910",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006929",
+    "page": "555",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007568",
+    "page": "2910",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007477",
+    "page": "609",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-005794",
+    "page": "2745",
+    "section": "History and Physical Examination in Cardiac Evaluation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007347",
+    "page": "597",
+    "section": "Syncope"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007569",
+    "page": "2910",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n048",
+  "question": "What urine output is considered oliguria in a child?",
+  "expectedPage": "605",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006596",
+    "page": "528",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010799",
+    "page": "3219",
+    "section": "Clinical Evaluation of the Child with Proteinuria"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-565.1",
+    "page": "3219",
+    "section": "Clinical Evaluation of the Child with Proteinuria"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010800",
+    "page": "3219",
+    "section": "Clinical Evaluation of the Child with Proteinuria"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-74.7",
+    "page": "528",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010804",
+    "page": "3219",
+    "section": "Clinical Evaluation of the Child with Proteinuria"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006626",
+    "page": "530",
+    "section": "Deficit Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010807",
+    "page": "3220",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011622",
+    "page": "3296",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010805",
+    "page": "3219",
+    "section": "Clinical Evaluation of the Child with Proteinuria"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n049",
+  "question": "At what bilirubin level is phototherapy started in a term newborn?",
+  "expectedPage": "1113",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013152",
+    "page": "1112",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013156",
+    "page": "1112",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013162",
+    "page": "1113",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013161",
+    "page": "1113",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013168",
+    "page": "1114",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-002465",
+    "page": "2456",
+    "section": "Metabolic Diseases of the Liver"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013165",
+    "page": "1113",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013169",
+    "page": "1114",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013164",
+    "page": "1113",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-137.6",
+    "page": "1113",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "n050",
+  "question": "At what bilirubin level is exchange transfusion considered in a preterm infant?",
+  "expectedPage": "1116",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013183",
+    "page": "1115",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013184",
+    "page": "1115",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013182",
+    "page": "1115",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-137.9",
+    "page": "1115",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-137.10",
+    "page": "1116",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013189",
+    "page": "1116",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013283",
+    "page": "1124",
+    "section": "Hemolytic Disease of the Fetus and Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013185",
+    "page": "1115",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013186",
+    "page": "1115",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-137.8",
+    "page": "1114",
+    "section": "Jaundice and Hyperbilirubinemia in the Newborn"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n051",
+  "question": "How is acute chest syndrome in sickle cell disease treated?",
+  "expectedPage": "2973",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008193",
+    "page": "2973",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008197",
+    "page": "2973",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008203",
+    "page": "2974",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008198",
+    "page": "2973",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008228",
+    "page": "2975",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008196",
+    "page": "2973",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008153",
+    "page": "2969",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008192",
+    "page": "2973",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008222",
+    "page": "2975",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008138",
+    "page": "2968",
+    "section": "Hemoglobinopathies"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n052",
+  "question": "What dose of intravenous immunoglobulin is used for immune thrombocytopenia?",
+  "expectedPage": "3054",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009160",
+    "page": "3054",
+    "section": "Platelet and Blood Vessel Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009167",
+    "page": "3054",
+    "section": "Platelet and Blood Vessel Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022833",
+    "page": "1964",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009159",
+    "page": "3054",
+    "section": "Platelet and Blood Vessel Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009161",
+    "page": "3054",
+    "section": "Platelet and Blood Vessel Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017756",
+    "page": "1547",
+    "section": "Kawasaki Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018148",
+    "page": "1586",
+    "section": "Immunization Practices"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018147",
+    "page": "1586",
+    "section": "Immunization Practices"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009166",
+    "page": "3054",
+    "section": "Platelet and Blood Vessel Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018159",
+    "page": "1587",
+    "section": "Immunization Practices"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n053",
+  "question": "What starting dose of levothyroxine is used in congenital hypothyroidism?",
+  "expectedPage": "3406",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012861",
+    "page": "3406",
+    "section": "Hypothyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012862",
+    "page": "3406",
+    "section": "Hypothyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012865",
+    "page": "3406",
+    "section": "Hypothyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012863",
+    "page": "3406",
+    "section": "Hypothyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012802",
+    "page": "3402",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-603.2",
+    "page": "3408",
+    "section": "Hypothyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013016",
+    "page": "3420",
+    "section": "Thyrotoxicosis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012864",
+    "page": "3406",
+    "section": "Hypothyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012867",
+    "page": "3406",
+    "section": "Hypothyroidism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012905",
+    "page": "3410",
+    "section": null
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n054",
+  "question": "How is newly diagnosed type 1 diabetes mellitus started on insulin?",
+  "expectedPage": "3528",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014203",
+    "page": "3520",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014132",
+    "page": "3515",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014131",
+    "page": "3515",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014298",
+    "page": "3528",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014327",
+    "page": "3530",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014198",
+    "page": "3520",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014225",
+    "page": "3522",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014299",
+    "page": "3528",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014308",
+    "page": "3528",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-629.4",
+    "page": "3522",
+    "section": "Diabetes Mellitus"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n055",
+  "question": "When is antibiotic prophylaxis used in vesicoureteral reflux?",
+  "expectedPage": "3273",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011382",
+    "page": "3273",
+    "section": "Vesicoureteral Reflux"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011393",
+    "page": "3274",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011352",
+    "page": "3269",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011383",
+    "page": "3273",
+    "section": "Vesicoureteral Reflux"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011351",
+    "page": "3269",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011394",
+    "page": "3274",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011384",
+    "page": "3273",
+    "section": "Vesicoureteral Reflux"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011381",
+    "page": "3273",
+    "section": "Vesicoureteral Reflux"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011350",
+    "page": "3269",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011390",
+    "page": "3273",
+    "section": "Vesicoureteral Reflux"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n056",
+  "question": "When are corticosteroids used in Henoch-Schonlein purpura?",
+  "expectedPage": "1555",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-210.3",
+    "page": "1557",
+    "section": "Vasculitis Syndromes"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017851",
+    "page": "1557",
+    "section": "Vasculitis Syndromes"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-686.6",
+    "page": "4033",
+    "section": "Dermatologic Evaluation of the Patient"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017807",
+    "page": "1552",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017831",
+    "page": "1555",
+    "section": "Vasculitis Syndromes"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017884",
+    "page": "1561",
+    "section": "Vasculitis Syndromes"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005824",
+    "page": "469",
+    "section": "Vitamin C (Ascorbic Acid) Deficiency and Excess"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-016726",
+    "page": "3757",
+    "section": "Central Nervous System Vasculitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-210.2",
+    "page": "1557",
+    "section": "Vasculitis Syndromes"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-017830",
+    "page": "1555",
+    "section": "Vasculitis Syndromes"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n057",
+  "question": "What is the treatment for acute severe ulcerative colitis in a child?",
+  "expectedPage": "2315",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000927",
+    "page": "2316",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000928",
+    "page": "2316",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000913",
+    "page": "2314",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000914",
+    "page": "2314",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000906",
+    "page": "2313",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000912",
+    "page": "2314",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000932",
+    "page": "2316",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-382.2",
+    "page": "2313",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000907",
+    "page": "2313",
+    "section": "Inflammatory Bowel Disease"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-000926",
+    "page": "2316",
+    "section": "Inflammatory Bowel Disease"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n058",
+  "question": "At what age is the first dose of measles vaccine given where measles is endemic?",
+  "expectedPage": "1611",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022768",
+    "page": "1958",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018568",
+    "page": "1628",
+    "section": "Health Advice for Children Traveling Internationally"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022826",
+    "page": "1963",
+    "section": "Measles"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-293.1",
+    "page": "1959",
+    "section": "Measles"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022825",
+    "page": "1963",
+    "section": "Measles"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022767",
+    "page": "1958",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018569",
+    "page": "1628",
+    "section": "Health Advice for Children Traveling Internationally"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018149",
+    "page": "1586",
+    "section": "Immunization Practices"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000758",
+    "page": "31",
+    "section": "Global Child Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-022823",
+    "page": "1963",
+    "section": "Measles"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n059",
+  "question": "What is the dose of nebulised salbutamol in an acute asthma attack?",
+  "expectedPage": "1405",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016344",
+    "page": "1406",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016330",
+    "page": "1405",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016334",
+    "page": "1405",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016329",
+    "page": "1405",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016333",
+    "page": "1405",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016284",
+    "page": "1401",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016332",
+    "page": "1405",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016331",
+    "page": "1405",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016345",
+    "page": "1406",
+    "section": "Childhood Asthma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016326",
+    "page": "1404",
+    "section": "Childhood Asthma"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n060",
+  "question": "How is a hypertensive emergency in a child treated?",
+  "expectedPage": "2919",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006904",
+    "page": "552",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-494.4",
+    "page": "2917",
+    "section": "Systemic Hypertension"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007918",
+    "page": "642",
+    "section": "Drowning and Submersion Injury"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007572",
+    "page": "2910",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007573",
+    "page": "2910",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007610",
+    "page": "2914",
+    "section": "Systemic Hypertension"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006898",
+    "page": "551",
+    "section": "Triage of the Acutely Ill Child"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007639",
+    "page": "2917",
+    "section": "Systemic Hypertension"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007636",
+    "page": "2917",
+    "section": "Systemic Hypertension"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005434",
+    "page": "428",
+    "section": "Nutrition, Food Security, and Health"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n061",
+  "question": "What is the first-line treatment for a child with nephrotic syndrome?",
+  "expectedPage": "3229",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-567.4",
+    "page": "3230",
+    "section": "Nephrotic Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010830",
+    "page": "3222",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010919",
+    "page": "3232",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010879",
+    "page": "3228",
+    "section": "Nephrotic Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010882",
+    "page": "3229",
+    "section": "Nephrotic Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010886",
+    "page": "3229",
+    "section": "Nephrotic Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010829",
+    "page": "3222",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010890",
+    "page": "3229",
+    "section": "Nephrotic Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010900",
+    "page": "3230",
+    "section": "Nephrotic Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-010905",
+    "page": "3231",
+    "section": "Nephrotic Syndrome"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n062",
+  "question": "What are the indications for intubation in a child with croup?",
+  "expectedPage": "558",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003877",
+    "page": "2571",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003846",
+    "page": "2569",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003891",
+    "page": "2572",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003890",
+    "page": "2572",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003885",
+    "page": "2572",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006897",
+    "page": "551",
+    "section": "Triage of the Acutely Ill Child"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006974",
+    "page": "559",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003869",
+    "page": "2571",
+    "section": "Acute Inflammatory Upper Airway Obstruction"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006971",
+    "page": "559",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006973",
+    "page": "559",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n063",
+  "question": "What dose of zinc is given in acute diarrhoea?",
+  "expectedPage": "1780",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001534",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001535",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020606",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020489",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020607",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001531",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001532",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020488",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-388.6",
+    "page": "2383",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020559",
+    "page": "1784",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n064",
+  "question": "What dose of zinc is given in acute diarrhoea?",
+  "expectedPage": "1780",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001534",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001535",
+    "page": "2372",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020606",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020489",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020607",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001531",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001532",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020488",
+    "page": "1779",
+    "section": "Shigella"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-388.6",
+    "page": "2383",
+    "section": "Chronic Diarrhea"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020559",
+    "page": "1784",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n065",
+  "question": "How is a child with febrile neutropenia managed?",
+  "expectedPage": "3093",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018958",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-015848",
+    "page": "1362",
+    "section": "Infectious Complications of Hematopoietic Stem Cell Transplantation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-015299",
+    "page": "1312",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018959",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018830",
+    "page": "1650",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-015298",
+    "page": "1312",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-223.1",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009534",
+    "page": "3093",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018965",
+    "page": "1663",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-015852",
+    "page": "1362",
+    "section": "Infectious Complications of Hematopoietic Stem Cell Transplantation"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n066",
+  "question": "Which antibiotics are used as single-agent empirical therapy in febrile neutropenia?",
+  "expectedPage": "1801",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018963",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018958",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-223.1",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018968",
+    "page": "1663",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018964",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-015852",
+    "page": "1362",
+    "section": "Infectious Complications of Hematopoietic Stem Cell Transplantation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-015848",
+    "page": "1362",
+    "section": "Infectious Complications of Hematopoietic Stem Cell Transplantation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-015865",
+    "page": "1363",
+    "section": "Infectious Complications of Hematopoietic Stem Cell Transplantation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018953",
+    "page": "1662",
+    "section": "Infections in Immunocompromised Persons"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008751",
+    "page": "3018",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "n067",
+  "question": "How is tumour lysis syndrome prevented?",
+  "expectedPage": "3101",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009621",
+    "page": "3101",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009531",
+    "page": "3092",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009522",
+    "page": "3091",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011046",
+    "page": "3244",
+    "section": "Renal Failure"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009523",
+    "page": "3091",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006309",
+    "page": "508",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009736",
+    "page": "3112",
+    "section": "Lymphoma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009742",
+    "page": "3113",
+    "section": "Lymphoma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006181",
+    "page": "498",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009521",
+    "page": "3091",
+    "section": "Principles of Cancer Treatment"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n068",
+  "question": "What is the dose of allopurinol used to prevent tumour lysis syndrome?",
+  "expectedPage": "3113",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009621",
+    "page": "3101",
+    "section": "The Leukemias"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009523",
+    "page": "3091",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009524",
+    "page": "3091",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009742",
+    "page": "3113",
+    "section": "Lymphoma"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011346",
+    "page": "950",
+    "section": "Disorders of Purine and Pyrimidine Metabolism"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009531",
+    "page": "3092",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009497",
+    "page": "3088",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009503",
+    "page": "3089",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009522",
+    "page": "3091",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009498",
+    "page": "3088",
+    "section": "Principles of Cancer Treatment"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n069",
+  "question": "What position and additional care are used in anaphylaxis after adrenaline?",
+  "expectedPage": "1439",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016675",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016672",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016674",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016673",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016676",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016681",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016682",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-190.3",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016687",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-190.6",
+    "page": "1440",
+    "section": null
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "n070",
+  "question": "How is refractory anaphylaxis treated?",
+  "expectedPage": "1439",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-190.5",
+    "page": "1438",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016675",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016674",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-190.3",
+    "page": "1439",
+    "section": "Anaphylaxis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016682",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-023915",
+    "page": "4466",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016500",
+    "page": "1420",
+    "section": "Insect Allergy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016681",
+    "page": "1440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016773",
+    "page": "1448",
+    "section": "Food Allergy and Adverse Reactions to Foods"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-016596",
+    "page": "1431",
+    "section": "Urticaria (Hives) and Angioedema"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n071",
+  "question": "What is the dose of naloxone for opioid-induced respiratory depression?",
+  "expectedPage": "684",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-93.8",
+    "page": "684",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008440",
+    "page": "684",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014216",
+    "page": "1208",
+    "section": "Substance Use Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008439",
+    "page": "684",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007012",
+    "page": "563",
+    "section": "Pediatric Cardiorespiratory Emergencies and Resuscitation"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014215",
+    "page": "1208",
+    "section": "Substance Use Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008313",
+    "page": "673",
+    "section": "Anesthesia and Perioperative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-014214",
+    "page": "1208",
+    "section": "Substance Use Disorder"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008422",
+    "page": "682",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008805",
+    "page": "713",
+    "section": "Poisoning"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n072",
+  "question": "How is paracetamol overdose treated?",
+  "expectedPage": "707",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008792",
+    "page": "712",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008779",
+    "page": "711",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008703",
+    "page": "705",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008757",
+    "page": "710",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008797",
+    "page": "712",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008778",
+    "page": "711",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008796",
+    "page": "712",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008793",
+    "page": "712",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008795",
+    "page": "712",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008794",
+    "page": "712",
+    "section": "Poisoning"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n073",
+  "question": "What single dose of paracetamol is considered toxic in a child?",
+  "expectedPage": "710",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008757",
+    "page": "710",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008407",
+    "page": "681",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008408",
+    "page": "681",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008766",
+    "page": "710",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008794",
+    "page": "712",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008412",
+    "page": "681",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008406",
+    "page": "681",
+    "section": "Pediatric Pain Management"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008667",
+    "page": "700",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-001155",
+    "page": "65",
+    "section": "Pediatric Palliative Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-94.1",
+    "page": "710",
+    "section": "Poisoning"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "n074",
+  "question": "How is acute iron poisoning treated?",
+  "expectedPage": "707",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008841",
+    "page": "715",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008840",
+    "page": "715",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005441",
+    "page": "428",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-023615",
+    "page": "4440",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007935",
+    "page": "2946",
+    "section": "Iron- Deficiency Anemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008842",
+    "page": "715",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008839",
+    "page": "715",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008731",
+    "page": "707",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008850",
+    "page": "715",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008838",
+    "page": "715",
+    "section": "Poisoning"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n075",
+  "question": "How is acute bacterial sinusitis treated?",
+  "expectedPage": "1758",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003684",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003688",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003685",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003689",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003683",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003693",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003687",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003686",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003691",
+    "page": "2555",
+    "section": "Sinusitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-429.2",
+    "page": "2556",
+    "section": "Sinusitis"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n076",
+  "question": "When is tonsillectomy indicated in a child?",
+  "expectedPage": "2563",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003796",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003792",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003795",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003789",
+    "page": "2563",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003793",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003790",
+    "page": "2563",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003788",
+    "page": "2563",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003791",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003794",
+    "page": "2564",
+    "section": "Tonsils and Adenoids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-003785",
+    "page": "2563",
+    "section": "Tonsils and Adenoids"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n077",
+  "question": "How is acute otitis media treated in a child?",
+  "expectedPage": "4009",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019138",
+    "page": "4008",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019139",
+    "page": "4008",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019149",
+    "page": "4008",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019155",
+    "page": "4009",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019154",
+    "page": "4009",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020213",
+    "page": "1758",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019146",
+    "page": "4008",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019274",
+    "page": "4019",
+    "section": "Acute Mastoiditis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-019185",
+    "page": "4011",
+    "section": "Otitis Media"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-680.6",
+    "page": "4009",
+    "section": "Otitis Media"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n078",
+  "question": "How is bronchiolitis managed in an infant?",
+  "expectedPage": "2033",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004052",
+    "page": "2588",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004050",
+    "page": "2588",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004038",
+    "page": "2587",
+    "section": "Wheezing, Bronchiolitis, and Bronchitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004049",
+    "page": "2588",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004044",
+    "page": "2587",
+    "section": "Wheezing, Bronchiolitis, and Bronchitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004045",
+    "page": "2587",
+    "section": "Wheezing, Bronchiolitis, and Bronchitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004051",
+    "page": "2588",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004040",
+    "page": "2587",
+    "section": "Wheezing, Bronchiolitis, and Bronchitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004019",
+    "page": "2585",
+    "section": "Wheezing, Bronchiolitis, and Bronchitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-004035",
+    "page": "2587",
+    "section": "Wheezing, Bronchiolitis, and Bronchitis"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n079",
+  "question": "How is type 2 diabetes in an adolescent treated?",
+  "expectedPage": "3337",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-629.11",
+    "page": "3540",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014466",
+    "page": "3540",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014481",
+    "page": "3541",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014137",
+    "page": "3515",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014482",
+    "page": "3541",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014400",
+    "page": "3535",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014471",
+    "page": "3541",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014470",
+    "page": "3541",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014401",
+    "page": "3535",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014465",
+    "page": "3540",
+    "section": "Diabetes Mellitus"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n080",
+  "question": "How is obesity defined in a child?",
+  "expectedPage": "408",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005531",
+    "page": "438",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002461",
+    "page": "177",
+    "section": "Assessment of Growth"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005530",
+    "page": "438",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005585",
+    "page": "445",
+    "section": "Overweight and Obesity"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005532",
+    "page": "438",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005565",
+    "page": "442",
+    "section": "Overweight and Obesity"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005566",
+    "page": "442",
+    "section": "Overweight and Obesity"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005528",
+    "page": "438",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-65.5",
+    "page": "446",
+    "section": "Overweight and Obesity"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005581",
+    "page": "445",
+    "section": "Overweight and Obesity"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n081",
+  "question": "What prophylaxis is given after acute rheumatic fever?",
+  "expectedPage": "1715",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-229.4",
+    "page": "1715",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019634",
+    "page": "1714",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019648",
+    "page": "1715",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019632",
+    "page": "1714",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019633",
+    "page": "1714",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-229.5",
+    "page": "1715",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019647",
+    "page": "1715",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019626",
+    "page": "1714",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019627",
+    "page": "1714",
+    "section": "Group A Streptococcus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019646",
+    "page": "1715",
+    "section": "Group A Streptococcus"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": false,
+  "chap10": false
+ },
+ {
+  "id": "n082",
+  "question": "How long is antibiotic treatment for osteomyelitis?",
+  "expectedPage": "4294",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021946",
+    "page": "4290",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021952",
+    "page": "4290",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021947",
+    "page": "4290",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021937",
+    "page": "4289",
+    "section": "Osteomyelitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021951",
+    "page": "4290",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021953",
+    "page": "4290",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021997",
+    "page": "4294",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021998",
+    "page": "4294",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021999",
+    "page": "4294",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021948",
+    "page": "4290",
+    "section": null
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": false,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n083",
+  "question": "What oral antibiotic is used for a urinary tract infection in a child?",
+  "expectedPage": "3267",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011326",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011327",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011325",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011323",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011324",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011332",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011331",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011334",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-575.4",
+    "page": "3269",
+    "section": "Urinary Tract Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011328",
+    "page": "3267",
+    "section": "Urinary Tract Infections"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n084",
+  "question": "How is acute bacterial conjunctivitis treated?",
+  "expectedPage": "3941",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018436",
+    "page": "3939",
+    "section": "Disorders of the Conjunctiva"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018435",
+    "page": "3939",
+    "section": "Disorders of the Conjunctiva"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018441",
+    "page": "3940",
+    "section": "Disorders of the Conjunctiva"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018442",
+    "page": "3940",
+    "section": "Disorders of the Conjunctiva"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018437",
+    "page": "3939",
+    "section": "Disorders of the Conjunctiva"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018443",
+    "page": "3940",
+    "section": "Disorders of the Conjunctiva"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020215",
+    "page": "1758",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002610",
+    "page": "189",
+    "section": "Child Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018444",
+    "page": "3940",
+    "section": "Disorders of the Conjunctiva"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-018434",
+    "page": "3939",
+    "section": "Disorders of the Conjunctiva"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n085",
+  "question": "What dose of caffeine citrate is used for apnoea of prematurity?",
+  "expectedPage": "1076",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012743",
+    "page": "1076",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012742",
+    "page": "1076",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012744",
+    "page": "1076",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012741",
+    "page": "1076",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012745",
+    "page": "1076",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012864",
+    "page": "1085",
+    "section": "Bronchopulmonary Dysplasia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012747",
+    "page": "1076",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012738",
+    "page": "1076",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-012890",
+    "page": "1087",
+    "section": "Bronchopulmonary Dysplasia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008332",
+    "page": "675",
+    "section": "Anesthesia and Perioperative Care"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n086",
+  "question": "What empirical antibiotics are used for neonatal sepsis?",
+  "expectedPage": "1719",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013558",
+    "page": "1149",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013557",
+    "page": "1149",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-148.10",
+    "page": "1151",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013559",
+    "page": "1149",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-148.8",
+    "page": "1149",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019100",
+    "page": "1672",
+    "section": "Principles of Antibacterial Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-021938",
+    "page": "4289",
+    "section": "Osteomyelitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013080",
+    "page": "1104",
+    "section": "Necrotizing Enterocolitis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-148.9",
+    "page": "1150",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013576",
+    "page": "1150",
+    "section": "Epidemiology of Infections"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": false,
+  "chap10": true
+ },
+ {
+  "id": "n087",
+  "question": "What are the doses of ampicillin and gentamicin in a young infant?",
+  "expectedPage": "430",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007150",
+    "page": "2870",
+    "section": "Infective Endocarditis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007151",
+    "page": "2870",
+    "section": "Infective Endocarditis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007146",
+    "page": "2870",
+    "section": "Infective Endocarditis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013559",
+    "page": "1149",
+    "section": "Epidemiology of Infections"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007149",
+    "page": "2870",
+    "section": "Infective Endocarditis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019143",
+    "page": "1675",
+    "section": "Principles of Antibacterial Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-279.1",
+    "page": "1917",
+    "section": "Principles of Antifungal Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-007147",
+    "page": "2870",
+    "section": "Infective Endocarditis"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019855",
+    "page": "1731",
+    "section": "Listeria monocytogenes"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-280.1",
+    "page": "1923",
+    "section": "Candida"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n088",
+  "question": "Do antipyretics prevent recurrent febrile seizures?",
+  "expectedPage": "3597",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015067",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015068",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015072",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015066",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018729",
+    "page": "1642",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015071",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018728",
+    "page": "1642",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015038",
+    "page": "3595",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015065",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-018730",
+    "page": "1642",
+    "section": null
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n089",
+  "question": "What rescue medication is prescribed for a child with febrile seizures?",
+  "expectedPage": "3597",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015066",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015065",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015064",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015184",
+    "page": "3605",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015072",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015067",
+    "page": "3597",
+    "section": "Seizures in Childhood"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-002613",
+    "page": "189",
+    "section": "Child Care"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-025586",
+    "page": "2180",
+    "section": "Malaria (Plasmodium)"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-008862",
+    "page": "716",
+    "section": "Poisoning"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-025585",
+    "page": "2180",
+    "section": "Malaria (Plasmodium)"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n090",
+  "question": "What drugs abort an acute migraine attack in a child?",
+  "expectedPage": "3646",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015660",
+    "page": "3645",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015680",
+    "page": "3647",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015693",
+    "page": "3648",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015694",
+    "page": "3648",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015654",
+    "page": "3644",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015684",
+    "page": "3647",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015669",
+    "page": "3646",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015679",
+    "page": "3647",
+    "section": "Headaches"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-390.4",
+    "page": "2395",
+    "section": "Cyclic Vomiting Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-015695",
+    "page": "3648",
+    "section": "Headaches"
+   }
+  ],
+  "hit5": false,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n091",
+  "question": "What glucose criteria diagnose diabetes mellitus?",
+  "expectedPage": "4472",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014161",
+    "page": "3517",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-629.2",
+    "page": "3517",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014131",
+    "page": "3515",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014130",
+    "page": "3515",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014127",
+    "page": "3515",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014522",
+    "page": "3545",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-113.2",
+    "page": "980",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-113.4",
+    "page": "986",
+    "section": "Hypoglycemia"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014162",
+    "page": "3517",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014151",
+    "page": "3517",
+    "section": "Diabetes Mellitus"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n092",
+  "question": "How is cerebral oedema complicating diabetic ketoacidosis treated?",
+  "expectedPage": "3527",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-figure-629.5",
+    "page": "3525",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014264",
+    "page": "3525",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014257",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014289",
+    "page": "3527",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014250",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014251",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014253",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014254",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014288",
+    "page": "3527",
+    "section": "Diabetes Mellitus"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-014256",
+    "page": "3524",
+    "section": "Diabetes Mellitus"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n093",
+  "question": "How is SIADH treated?",
+  "expectedPage": "588",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006141",
+    "page": "495",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012523",
+    "page": "3378",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006142",
+    "page": "495",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006140",
+    "page": "495",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012473",
+    "page": "3374",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009532",
+    "page": "3092",
+    "section": "Principles of Cancer Treatment"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006135",
+    "page": "494",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012508",
+    "page": "3378",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-012474",
+    "page": "3374",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006143",
+    "page": "495",
+    "section": "Electrolyte and Acid- Base Disorders"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n094",
+  "question": "How is congenital adrenal hyperplasia treated?",
+  "expectedPage": "3464",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-cap-table-616.1",
+    "page": "3464",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013533",
+    "page": "3467",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013505",
+    "page": "3464",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013512",
+    "page": "3465",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013534",
+    "page": "3467",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013560",
+    "page": "3468",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013490",
+    "page": "3462",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013572",
+    "page": "3469",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013566",
+    "page": "3469",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013539",
+    "page": "3467",
+    "section": "Congenital Adrenal Hyperplasia and Related Disorders"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n095",
+  "question": "What dose of hydrocortisone is used in an adrenal crisis?",
+  "expectedPage": "2231",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013426",
+    "page": "3458",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013430",
+    "page": "3458",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013429",
+    "page": "3458",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013427",
+    "page": "3458",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013421",
+    "page": "3457",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013428",
+    "page": "3458",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-007497",
+    "page": "611",
+    "section": "Shock"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013621",
+    "page": "3474",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013420",
+    "page": "3457",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-013453",
+    "page": "3459",
+    "section": "Adrenocortical Insufficiency and Altered Sensitivity to Corticosteroids"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n096",
+  "question": "How is hyperkalaemia treated in a child?",
+  "expectedPage": "3245",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006182",
+    "page": "498",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006183",
+    "page": "498",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011014",
+    "page": "3241",
+    "section": "Inherited Tubular Transport Abnormalities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-011015",
+    "page": "3241",
+    "section": "Inherited Tubular Transport Abnormalities"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006188",
+    "page": "498",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006184",
+    "page": "498",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006505",
+    "page": "521",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006631",
+    "page": "531",
+    "section": "Deficit Therapy"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006180",
+    "page": "498",
+    "section": "Electrolyte and Acid- Base Disorders"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-006450",
+    "page": "518",
+    "section": "Electrolyte and Acid- Base Disorders"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n097",
+  "question": "What dose of vitamin K is given to a newborn?",
+  "expectedPage": "1005",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-011986",
+    "page": "1005",
+    "section": "The Newborn Infant"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005982",
+    "page": "482",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005985",
+    "page": "482",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005983",
+    "page": "482",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013317",
+    "page": "1127",
+    "section": "Hemorrhage in the Newborn Infant"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013313",
+    "page": "1126",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013312",
+    "page": "1126",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013325",
+    "page": "1127",
+    "section": "Hemorrhage in the Newborn Infant"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-009088",
+    "page": "3046",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013314",
+    "page": "1126",
+    "section": null
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n098",
+  "question": "How is neonatal abstinence syndrome assessed?",
+  "expectedPage": "1133",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013372",
+    "page": "1132",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013374",
+    "page": "1132",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-table-145.2",
+    "page": "1134",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013373",
+    "page": "1132",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013391",
+    "page": "1133",
+    "section": "Neonatal Abstinence Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013375",
+    "page": "1132",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013389",
+    "page": "1133",
+    "section": "Neonatal Abstinence Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-cap-figure-145.1",
+    "page": "1132",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013383",
+    "page": "1133",
+    "section": "Neonatal Abstinence Syndrome"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-013390",
+    "page": "1133",
+    "section": "Neonatal Abstinence Syndrome"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n099",
+  "question": "Why is penicillin prophylaxis started early in sickle cell disease?",
+  "expectedPage": "2",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-000418",
+    "page": "2",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008136",
+    "page": "2968",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008240",
+    "page": "2976",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008135",
+    "page": "2968",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008139",
+    "page": "2968",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008138",
+    "page": "2968",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008132",
+    "page": "2968",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008239",
+    "page": "2976",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-008137",
+    "page": "2968",
+    "section": "Hemoglobinopathies"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-019491",
+    "page": "1705",
+    "section": "Streptococcus pneumoniae (Pneumococcus)"
+   }
+  ],
+  "hit5": true,
+  "hit10": true,
+  "near5": true,
+  "near10": true,
+  "chap5": true,
+  "chap10": true
+ },
+ {
+  "id": "n100",
+  "question": "How is severe dehydration treated in a child with diarrhoea?",
+  "expectedPage": "530",
+  "chapter": null,
+  "source": "new",
+  "hits": [
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001505",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001522",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001528",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001523",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001506",
+    "page": "2369",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001529",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-020601",
+    "page": "1787",
+    "section": "Cholera"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-005434",
+    "page": "428",
+    "section": "Nutrition, Food Security, and Health"
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-1-023981",
+    "page": "2052",
+    "section": null
+   },
+   {
+    "id": "nelson-textbook-of-pediatrics-volume-2-001531",
+    "page": "2371",
+    "section": "Acute Gastroenteritis in Children"
+   }
+  ],
+  "hit5": false,
+  "hit10": false,
+  "near5": false,
+  "near10": false,
+  "chap5": true,
+  "chap10": true
+ }
+]

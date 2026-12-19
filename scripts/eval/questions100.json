@@ -1,0 +1,702 @@
+[
+ {
+  "id": "q01",
+  "question": "What are the leading causes of death in infants in the United States?",
+  "expectedPage": "13",
+  "chapter": "Overview of Pediatrics",
+  "source": "original15"
+ },
+ {
+  "id": "q02",
+  "question": "Why is asthma worse among poor and minority children?",
+  "expectedPage": "10",
+  "chapter": "Child Health Disparities",
+  "source": "original15"
+ },
+ {
+  "id": "q03",
+  "question": "How much zinc is given to a child with acute diarrhea?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15"
+ },
+ {
+  "id": "q04",
+  "question": "How often do medication errors harm children in hospital?",
+  "expectedPage": "42",
+  "chapter": "Safety in Healthcare for Children",
+  "source": "original15"
+ },
+ {
+  "id": "q05",
+  "question": "When must a child's own assent be obtained for research?",
+  "expectedPage": "53",
+  "chapter": "Ethics in Pediatric Care",
+  "source": "original15"
+ },
+ {
+  "id": "q06",
+  "question": "What opioid is used for breathlessness in a dying child?",
+  "expectedPage": "66",
+  "chapter": "Pediatric Palliative Care",
+  "source": "original15"
+ },
+ {
+  "id": "q07",
+  "question": "What health screening does a child entering foster care need?",
+  "expectedPage": "77",
+  "chapter": "Foster and Kinship Care",
+  "source": "original15"
+ },
+ {
+  "id": "q08",
+  "question": "When can a toddler travel facing forward in a car seat?",
+  "expectedPage": "96",
+  "chapter": "Injury Control",
+  "source": "original15"
+ },
+ {
+  "id": "q09",
+  "question": "Which bruises in a young infant suggest physical abuse?",
+  "expectedPage": "115",
+  "chapter": "Abused and Neglected Children",
+  "source": "original15"
+ },
+ {
+  "id": "q10",
+  "question": "When is a bone age radiograph useful?",
+  "expectedPage": "177",
+  "chapter": "Assessment of Growth",
+  "source": "original15"
+ },
+ {
+  "id": "q11",
+  "question": "What should be done for a simple febrile seizure?",
+  "expectedPage": "189",
+  "chapter": "Febrile Seizures",
+  "source": "original15"
+ },
+ {
+  "id": "q12",
+  "question": "When should the tonsils be removed for sleep apnea in a child?",
+  "expectedPage": "208",
+  "chapter": "Sleep Medicine",
+  "source": "original15"
+ },
+ {
+  "id": "q13",
+  "question": "What is the warning about antidepressants and suicide risk in children?",
+  "expectedPage": "259",
+  "chapter": "Mood Disorders",
+  "source": "original15"
+ },
+ {
+  "id": "q14",
+  "question": "How do you prevent refeeding syndrome in a severely malnourished child?",
+  "expectedPage": "273",
+  "chapter": "Eating Disorders",
+  "source": "original15"
+ },
+ {
+  "id": "q15",
+  "question": "How is dehydration from diarrhea classified and treated?",
+  "expectedPage": "32",
+  "chapter": "Global Child Health",
+  "source": "original15"
+ },
+ {
+  "id": "n016",
+  "question": "How much fluid bolus do you give a child in septic shock?",
+  "expectedPage": "530",
+  "chapter": "Deficit Therapy",
+  "source": "new"
+ },
+ {
+  "id": "n017",
+  "question": "What dose of dexamethasone is used for croup?",
+  "expectedPage": "2027",
+  "chapter": "Parainfluenza Viruses",
+  "source": "new"
+ },
+ {
+  "id": "n018",
+  "question": "What antibiotic treats Lyme arthritis in a child?",
+  "expectedPage": "1885",
+  "chapter": "Lyme Disease (Borrelia burgdorferi)",
+  "source": "new"
+ },
+ {
+  "id": "n019",
+  "question": "What dose of epinephrine is used in paediatric cardiac arrest?",
+  "expectedPage": "566",
+  "chapter": "Pediatric Cardiorespiratory Emergencies and Resuscitation",
+  "source": "new"
+ },
+ {
+  "id": "n020",
+  "question": "How is hypoglycaemia treated in a newborn?",
+  "expectedPage": "982",
+  "chapter": "Hypoglycemia",
+  "source": "new"
+ },
+ {
+  "id": "n021",
+  "question": "What haemoglobin level triggers transfusion in a stable child?",
+  "expectedPage": "651",
+  "chapter": "Burn Injuries",
+  "source": "new"
+ },
+ {
+  "id": "n022",
+  "question": "How is maintenance fluid calculated for a 10 kg child?",
+  "expectedPage": "526",
+  "chapter": "Maintenance and Replacement Therapy",
+  "source": "new"
+ },
+ {
+  "id": "n023",
+  "question": "What dose of ondansetron is given for gastroenteritis?",
+  "expectedPage": "1452",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n024",
+  "question": "How is anaphylaxis treated in a child?",
+  "expectedPage": "1437",
+  "chapter": "Anaphylaxis",
+  "source": "new"
+ },
+ {
+  "id": "n025",
+  "question": "What is the treatment for Kawasaki disease?",
+  "expectedPage": "1546-1547",
+  "chapter": "Kawasaki Disease",
+  "source": "new"
+ },
+ {
+  "id": "n026",
+  "question": "When should you suspect severe combined immunodeficiency in an infant?",
+  "expectedPage": "1263-1265",
+  "chapter": "T-Cell and Combined Deficiencies",
+  "source": "new"
+ },
+ {
+  "id": "n027",
+  "question": "How is phenylketonuria managed?",
+  "expectedPage": "814",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n028",
+  "question": "Which prenatal test confirms Down syndrome?",
+  "expectedPage": "1025",
+  "chapter": "The Fetus",
+  "source": "new"
+ },
+ {
+  "id": "n029",
+  "question": "How much sleep does an adolescent need?",
+  "expectedPage": "202",
+  "chapter": "Sleep Medicine",
+  "source": "new"
+ },
+ {
+  "id": "n030",
+  "question": "What is first-line drug treatment for ADHD in a school-age child?",
+  "expectedPage": "225",
+  "chapter": "Psychopharmacology",
+  "source": "new"
+ },
+ {
+  "id": "n031",
+  "question": "How is severe acute malnutrition managed in a child?",
+  "expectedPage": "431",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n032",
+  "question": "What signs identify shock in a child?",
+  "expectedPage": "605",
+  "chapter": "Shock",
+  "source": "new"
+ },
+ {
+  "id": "n033",
+  "question": "How is atopic dermatitis treated in children?",
+  "expectedPage": "1413",
+  "chapter": "Atopic Dermatitis (Atopic Eczema)",
+  "source": "new"
+ },
+ {
+  "id": "n034",
+  "question": "How does acute lymphoblastic leukaemia usually present in a child?",
+  "expectedPage": "3098",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n035",
+  "question": "What criteria diagnose rheumatic fever?",
+  "expectedPage": "1712",
+  "chapter": "Group A Streptococcus",
+  "source": "new"
+ },
+ {
+  "id": "n036",
+  "question": "How is an acute asthma attack treated in the emergency department?",
+  "expectedPage": "1409",
+  "chapter": "Childhood Asthma",
+  "source": "new"
+ },
+ {
+  "id": "n037",
+  "question": "What is the first-line antibiotic for acute otitis media in a child under two?",
+  "expectedPage": "1758",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n038",
+  "question": "What dose of oral iron is used for iron deficiency anaemia?",
+  "expectedPage": "211",
+  "chapter": "Sleep Medicine",
+  "source": "new"
+ },
+ {
+  "id": "n039",
+  "question": "What fluid bolus do you give a child in diabetic ketoacidosis before starting insulin?",
+  "expectedPage": "3524",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n040",
+  "question": "What insulin infusion rate is used in paediatric diabetic ketoacidosis?",
+  "expectedPage": "3525",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n041",
+  "question": "How much intravenous calcium gluconate do you give for hypocalcaemic tetany?",
+  "expectedPage": "475",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n042",
+  "question": "What dose of dexamethasone is given with the first antibiotic for bacterial meningitis?",
+  "expectedPage": "3771",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n043",
+  "question": "Which antibiotic is added to cover resistant pneumococcus in suspected bacterial meningitis?",
+  "expectedPage": "1646",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n044",
+  "question": "What dose of aciclovir is used for herpes simplex encephalitis?",
+  "expectedPage": "1998",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n045",
+  "question": "What loading dose of phenytoin is used in convulsive status epilepticus?",
+  "expectedPage": "1067",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n046",
+  "question": "How much lorazepam is given for a seizure lasting more than five minutes?",
+  "expectedPage": "3627",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n047",
+  "question": "What systolic blood pressure defines hypotension in a child aged 1 to 5 years?",
+  "expectedPage": "609",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n048",
+  "question": "What urine output is considered oliguria in a child?",
+  "expectedPage": "605",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n049",
+  "question": "At what bilirubin level is phototherapy started in a term newborn?",
+  "expectedPage": "1113",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n050",
+  "question": "At what bilirubin level is exchange transfusion considered in a preterm infant?",
+  "expectedPage": "1116",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n051",
+  "question": "How is acute chest syndrome in sickle cell disease treated?",
+  "expectedPage": "2973",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n052",
+  "question": "What dose of intravenous immunoglobulin is used for immune thrombocytopenia?",
+  "expectedPage": "3054",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n053",
+  "question": "What starting dose of levothyroxine is used in congenital hypothyroidism?",
+  "expectedPage": "3406",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n054",
+  "question": "How is newly diagnosed type 1 diabetes mellitus started on insulin?",
+  "expectedPage": "3528",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n055",
+  "question": "When is antibiotic prophylaxis used in vesicoureteral reflux?",
+  "expectedPage": "3273",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n056",
+  "question": "When are corticosteroids used in Henoch-Schonlein purpura?",
+  "expectedPage": "1555",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n057",
+  "question": "What is the treatment for acute severe ulcerative colitis in a child?",
+  "expectedPage": "2315",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n058",
+  "question": "At what age is the first dose of measles vaccine given where measles is endemic?",
+  "expectedPage": "1611",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n059",
+  "question": "What is the dose of nebulised salbutamol in an acute asthma attack?",
+  "expectedPage": "1405",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n060",
+  "question": "How is a hypertensive emergency in a child treated?",
+  "expectedPage": "2919",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n061",
+  "question": "What is the first-line treatment for a child with nephrotic syndrome?",
+  "expectedPage": "3229",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n062",
+  "question": "What are the indications for intubation in a child with croup?",
+  "expectedPage": "558",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n063",
+  "question": "What dose of zinc is given in acute diarrhoea?",
+  "expectedPage": "1780",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n064",
+  "question": "What dose of zinc is given in acute diarrhoea?",
+  "expectedPage": "1780",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n065",
+  "question": "How is a child with febrile neutropenia managed?",
+  "expectedPage": "3093",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n066",
+  "question": "Which antibiotics are used as single-agent empirical therapy in febrile neutropenia?",
+  "expectedPage": "1801",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n067",
+  "question": "How is tumour lysis syndrome prevented?",
+  "expectedPage": "3101",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n068",
+  "question": "What is the dose of allopurinol used to prevent tumour lysis syndrome?",
+  "expectedPage": "3113",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n069",
+  "question": "What position and additional care are used in anaphylaxis after adrenaline?",
+  "expectedPage": "1439",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n070",
+  "question": "How is refractory anaphylaxis treated?",
+  "expectedPage": "1439",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n071",
+  "question": "What is the dose of naloxone for opioid-induced respiratory depression?",
+  "expectedPage": "684",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n072",
+  "question": "How is paracetamol overdose treated?",
+  "expectedPage": "707",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n073",
+  "question": "What single dose of paracetamol is considered toxic in a child?",
+  "expectedPage": "710",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n074",
+  "question": "How is acute iron poisoning treated?",
+  "expectedPage": "707",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n075",
+  "question": "How is acute bacterial sinusitis treated?",
+  "expectedPage": "1758",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n076",
+  "question": "When is tonsillectomy indicated in a child?",
+  "expectedPage": "2563",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n077",
+  "question": "How is acute otitis media treated in a child?",
+  "expectedPage": "4009",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n078",
+  "question": "How is bronchiolitis managed in an infant?",
+  "expectedPage": "2033",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n079",
+  "question": "How is type 2 diabetes in an adolescent treated?",
+  "expectedPage": "3337",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n080",
+  "question": "How is obesity defined in a child?",
+  "expectedPage": "408",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n081",
+  "question": "What prophylaxis is given after acute rheumatic fever?",
+  "expectedPage": "1715",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n082",
+  "question": "How long is antibiotic treatment for osteomyelitis?",
+  "expectedPage": "4294",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n083",
+  "question": "What oral antibiotic is used for a urinary tract infection in a child?",
+  "expectedPage": "3267",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n084",
+  "question": "How is acute bacterial conjunctivitis treated?",
+  "expectedPage": "3941",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n085",
+  "question": "What dose of caffeine citrate is used for apnoea of prematurity?",
+  "expectedPage": "1076",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n086",
+  "question": "What empirical antibiotics are used for neonatal sepsis?",
+  "expectedPage": "1719",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n087",
+  "question": "What are the doses of ampicillin and gentamicin in a young infant?",
+  "expectedPage": "430",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n088",
+  "question": "Do antipyretics prevent recurrent febrile seizures?",
+  "expectedPage": "3597",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n089",
+  "question": "What rescue medication is prescribed for a child with febrile seizures?",
+  "expectedPage": "3597",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n090",
+  "question": "What drugs abort an acute migraine attack in a child?",
+  "expectedPage": "3646",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n091",
+  "question": "What glucose criteria diagnose diabetes mellitus?",
+  "expectedPage": "4472",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n092",
+  "question": "How is cerebral oedema complicating diabetic ketoacidosis treated?",
+  "expectedPage": "3527",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n093",
+  "question": "How is SIADH treated?",
+  "expectedPage": "588",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n094",
+  "question": "How is congenital adrenal hyperplasia treated?",
+  "expectedPage": "3464",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n095",
+  "question": "What dose of hydrocortisone is used in an adrenal crisis?",
+  "expectedPage": "2231",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n096",
+  "question": "How is hyperkalaemia treated in a child?",
+  "expectedPage": "3245",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n097",
+  "question": "What dose of vitamin K is given to a newborn?",
+  "expectedPage": "1005",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n098",
+  "question": "How is neonatal abstinence syndrome assessed?",
+  "expectedPage": "1133",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n099",
+  "question": "Why is penicillin prophylaxis started early in sickle cell disease?",
+  "expectedPage": "2",
+  "chapter": null,
+  "source": "new"
+ },
+ {
+  "id": "n100",
+  "question": "How is severe dehydration treated in a child with diarrhoea?",
+  "expectedPage": "530",
+  "chapter": null,
+  "source": "new"
+ }
+]
