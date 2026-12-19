@@ -7,7 +7,7 @@ and passes a test that fakes the outside world, and has never met the real servi
 This file describes the tree it is committed in, and it is updated in the same commit
 as the work it describes.
 
-Last updated: 19 Dec 2026, 08:55 EET.
+Last updated: 19 Dec 2026, 09:45 EET.
 
 ## Built, and verified
 
@@ -15,6 +15,7 @@ Last updated: 19 Dec 2026, 08:55 EET.
 |---|---|---|
 | Budget gate | A run file that lists a step with no budget entry is refused before anything starts, including `merge`, which `harvest` implies | `scripts/library/v2/budget.mjs`, `plan.mjs`; local check 18 Dec: plan exits 1 on a harvest run with no merge budget and names the missing entry |
 | Kill switch | `agent/library-stop.json` stops a long step before its next batch, keeps the checkpoint, exits 0, records the reason. Since 19 Dec the catalogue search honours it too, not just the paper loop | `scripts/library/v2/stop.mjs`; local check 18 Dec: embed stopped at 0 of 48 with `kill switch: test the switch` in the ledger. Local check 19 Dec: with the file present, harvest stops in 0.05 s at the catalogue, reports "stopped by the kill switch" and makes no request. The gap was real: run 59's two completed shards spent 49 and 55 minutes in the catalogue before the paper loop ever saw the switch |
+| Job-minutes deadline | `harvest` stops at `jobMinutes`, keeps what it has and reports how many candidates were left untried. Since 19 Dec the catalogue search honours it too, not just the paper loop | `harvest.mjs`; local check 19 Dec: with `jobMinutes` at 0.0001 and no stop file, harvest stopped at the catalogue with `deadline - job minutes reached in the catalogue (cap 0.0001 min)`, kept 0 papers, left 59 candidates untried and made no further request. Found the same way as the kill-switch gap, by watching a run that would not stop: run 59's three pneumonia shards ran 62 minutes against a 40-minute budget, all of it in the catalogue |
 | Ledger | One line per batch, one file per job, rebase and retry before the push so a later job's line still lands | `scripts/library/v2/ledger.mjs` (in the tree at c47190c2; local hash 4acefda); local check: two writers on two clones both landed on a bare remote. 486 lines in `agent/library/child-core-v2/ledger.jsonl` from runs to 18 Dec. The rebase itself has **never run in Actions** |
 | Per-topic cap by rank | 400 papers a topic unless the run file says otherwise; the papers that lose the cut are written to `capped-<topic>.json` with their rank inputs | `scripts/library/v2/rank.mjs`, `merge.mjs`; local dry run 18 Dec on synthetic parts: 6 papers, cap 3, 3 kept and 3 cut with rank inputs. **Never run at a 400 cap** |
 | Merge strictness | De-duplicates by PMCID and DOI, checks Europe PMC preprint and retraction status, and refuses a corpus that was not checked | `merge.mjs`, `v2/status.mjs`; local check 18 Dec: the merge stops unless `ALLOW_UNCHECKED_STATUS=1` when the status pass is skipped. The status pass has run over 3,242 papers (ledger) |
