@@ -58,7 +58,9 @@ export function rowFromEuropePmc(row, { direction = 'forward' } = {}) {
     return {
         doi: bareDoi(row.doi || ''),
         pmid: String(row.id || row.pmid || ''),
-        title: String(row.title || '').trim(),
+        // Europe PMC reference records sometimes carry the title only in the book or report
+        // details; a row with no title at all is dropped rather than added to a library blank.
+        title: String(row.title || row.bookOrReportDetails?.title || '').trim(),
         year: Number(row.pubYear) || null,
         journal: String(row.journalAbbreviation || row.journalTitle || '').trim(),
         citedBy: Number.isFinite(Number(row.citedByCount)) ? Number(row.citedByCount) : null,
@@ -231,9 +233,10 @@ export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50, mailt
         byDoi.set(row.doi, (byDoi.get(row.doi) || 0) + 1);
     }
     const withPairs = (rows) => rows.map((row) => ({ ...row, alsoIn: row.doi && byDoi.get(row.doi) > 1 ? byDoi.get(row.doi) : 0 }));
-    out.backward = rankRows(withPairs(out.backward));
-    out.forward = rankRows(withPairs(out.forward));
-    out.later = rankRows(withPairs(out.later));
+    const titled = (rows) => rows.filter((row) => row.title);
+    out.backward = rankRows(withPairs(titled(out.backward)));
+    out.forward = rankRows(withPairs(titled(out.forward)));
+    out.later = rankRows(withPairs(titled(out.later)));
     out.forwardVerdict = forwardVerdict({ seedYear: seed.year, forwardCount: out.forward.length });
     return out;
 }

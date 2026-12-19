@@ -91,3 +91,19 @@ test('a rate limit is retried once before a source is called failed', async () =
     assert.ok(out.backward.length >= 1);
     assert.equal(out.backward[0].citedBy, 7, 'the count comes through, so the row is not ranked as uncited');
 });
+
+test('a record with no title is not put in the lists, and never added to a library blank', async () => {
+    const fetchImpl = async (url) => {
+        if (String(url).includes('europepmc') && String(url).includes('/references')) {
+            return { ok: true, json: async () => ({ referenceList: { reference: [
+                { id: '1', title: '', doi: '10.1/blank' },
+                { id: '2', title: 'A real reference', doi: '10.1/real' },
+            ] } }) };
+        }
+        if (String(url).includes('europepmc')) return { ok: true, json: async () => ({ resultList: { result: [{ pmid: '1', citedByCount: 0 }] }, citationList: { citation: [] } }) };
+        return { ok: false, status: 429, json: async () => ({}) };
+    };
+    const seed = { doi: '10.1/seed', openAlexId: 'W1', year: 2020, authors: [], referencedWorks: [] };
+    const out = await snowballHop(seed, { fetchImpl });
+    assert.deepEqual(out.backward.map((r) => r.doi), ['10.1/real']);
+});
