@@ -81,3 +81,42 @@ test('a model the key does not have is named, and nothing else is asked', async 
 test('the words a person reads when the AI is busy are plain', () => {
   assert.equal(BUSY, 'The AI is busy. Try again later.');
 });
+
+// A 400 is not a refused key (owner, 19 Dec 2026). Google answers 400 for a
+// malformed request, a stopped prompt and a bad key alike, so the body decides:
+// only its own key words are a refused key, and anything else says what came back.
+const gemini400 = (message) => ({ status: 400, body: { error: { code: 400, message, status: 'INVALID_ARGUMENT' } } });
+
+test('a 400 that is about the key is a refused key', async () => {
+  const { fetchImpl } = stub([gemini400('API key not valid. Please pass a valid API key.')]);
+  await assert.rejects(
+    askPinned({ provider: 'gemini', model: 'gemini-3.5-flash', prompt: 'p', geminiKey: 'k', fetchImpl }),
+    (e) => e instanceof KeyRejected && /refused your key/i.test(e.message),
+  );
+});
+
+test('any other 400 says what came back and is not called a refused key', async () => {
+  const { fetchImpl } = stub([gemini400('The request was blocked by the safety filter.')]);
+  await assert.rejects(
+    askPinned({ provider: 'gemini', model: 'gemini-3.5-flash', prompt: 'p', geminiKey: 'k', fetchImpl }),
+    (e) => !(e instanceof KeyRejected)
+      && /400/.test(e.message)
+      && /safety filter/.test(e.message),
+  );
+});
+
+test('a 403 is a refused key', async () => {
+  const { fetchImpl } = stub([{ status: 403, body: { error: { message: 'permission denied' } } }]);
+  await assert.rejects(
+    askPinned({ provider: 'gemini', model: 'gemini-3.5-flash', prompt: 'p', geminiKey: 'k', fetchImpl }),
+    (e) => e instanceof KeyRejected,
+  );
+});
+
+test('a Groq 400 says what came back instead of blaming the model list', async () => {
+  const { fetchImpl } = stub([{ status: 400, body: { error: { message: 'messages: role must be user or assistant' } } }]);
+  await assert.rejects(
+    askPinned({ provider: 'groq', model: 'openai/gpt-oss-120b', prompt: 'p', groqKey: 'k', fetchImpl }),
+    (e) => /400/.test(e.message) && /role must be user/.test(e.message) && !/not available on this key/.test(e.message),
+  );
+});

@@ -72,9 +72,23 @@ export function unavailable(id, { geminiKey, groqKey, signedIn, owner, manager, 
   return 'unknown';
 }
 
-/** The providers to try, in order: switched on and usable now. */
+/**
+ * The providers to try, in order: switched on and usable now.
+ *
+ * A key of his own comes first and the app's free AI is the fallback, not the other
+ * way round (owner, 19 Dec 2026). The default order put the app's AI first, so a
+ * spent app allowance stopped a review he could have finished on his own key, and
+ * the handover only appeared after the run had already failed. An order he saved
+ * himself is left exactly as he set it: this only reorders the default.
+ */
 export function usableOrder(saved, state) {
-  return parseOrder(saved).filter((i) => i.on && !unavailable(i.id, state)).map((i) => i.id);
+  const order = parseOrder(saved).filter((i) => i.on && !unavailable(i.id, state)).map((i) => i.id);
+  const text = String(saved || '').trim();
+  const chosen = text && text !== 'auto' && text !== 'gemini' && text !== 'groq';
+  if (chosen) return order;
+  const own = order.filter((p) => p === 'gemini' || p === 'groq');
+  const rest = order.filter((p) => p !== 'gemini' && p !== 'groq');
+  return [...own, ...rest];
 }
 
 /** Providers that read a long document in one go (Groq's free tier cannot). */

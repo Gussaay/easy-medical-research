@@ -68,7 +68,7 @@ function sleep(projectId, ms) {
     sleepers.set(projectId, done);
   });
 }
-const wake = (projectId) => sleepers.get(projectId)?.();
+const wake = (projectId) => { const done = sleepers.get(projectId); if (!done) return false; done(); return true; };
 
 // ---------- the saved review ----------
 
@@ -247,8 +247,38 @@ export function pauseReview(projectId) {
   wake(projectId);
 }
 
-/** Skip the wait and try now. */
-export function tryNow(projectId) { wake(projectId); }
+/**
+ * The "Try now" press. It either asks the AI at once or says, on the panel, what
+ * the review is waiting for and until when. It never does nothing quietly: a press
+ * that changes nothing on screen is a button that looks broken, and a person
+ * pressing it has already been told to wait once (owner, 19 Dec 2026).
+ */
+export function tryNow(projectId) {
+  const where = getReading(projectId)?.status === 'running' ? 'reading' : 'review';
+  const review = read(projectId, where);
+  const here = live.get(projectId) || {};
+  const say = (text) => { setLive(projectId, { ...here, wait: null, note: text }); return { fired: false, where, reason: text }; };
+  const go = () => { setLive(projectId, { ...here, note: '' }); return { fired: true, where }; };
+  if (wake(projectId)) return go();
+  if (!review) return say('There is no review here to carry on with. Start the full review first.');
+  if (review.status === 'running') {
+    // Running, but nothing is asleep: the loop is between parts, or it stopped with
+    // the app. Starting the lane again asks the AI now.
+    run(projectId, where);
+    return go();
+  }
+  if (review.status === 'paused' || review.status === 'needs-key') {
+    // The wait is over but the run had stopped: press means carry on from here.
+    write(projectId, (r) => (r ? {
+      ...r, status: 'running', error: '',
+      units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)),
+    } : r), where);
+    run(projectId, where);
+    return go();
+  }
+  if (review.status === 'done') return say('This review is finished. Read the document again to ask the AI once more.');
+  return say(`Nothing is waiting: the review is ${review.status}.`);
+}
 
 /** Read one section again. */
 export function againUnit(projectId, key, where = 'review') {

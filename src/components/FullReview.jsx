@@ -382,6 +382,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           )}
           {status === 'running' && <button type="button" onClick={() => pauseReview(project.id)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Pause size={16} aria-hidden="true" /> {L('Pause', 'إيقاف مؤقت')}</button>}
           {status === 'running' && live?.wait && <button type="button" onClick={() => tryNow(project.id)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><RefreshCw size={16} aria-hidden="true" /> {L('Try now', 'حاول الآن')}</button>}
+          {live?.note && <p className="text-[13px] leading-5" dir="auto">{live.note}</p>}
           {(status === 'paused' || status === 'needs-key') && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Carry on', 'تابع')}</button>
           )}

@@ -968,6 +968,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
               {(stalled || keyStop) && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Try again', 'حاول مجددًا')}</button>}
               {paused && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Carry on', 'تابع')}</button>}
             </div>
+            {reviewLive?.note && <p className="text-[13px] leading-5" dir="auto">{reviewLive.note}</p>}
           </div>
         );
       })()}

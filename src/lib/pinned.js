@@ -42,6 +42,29 @@ const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GROQ = 'https://api.groq.com/openai/v1';
 
 const busyStatus = (status) => status === 429 || status === 408 || status >= 500;
+
+/** What the provider actually said, for a failure that is not a refused key. */
+async function bodyText(res) {
+  try {
+    if (typeof res.text === 'function') return await res.text();
+    if (typeof res.json === 'function') return JSON.stringify(await res.json());
+  } catch { /* nothing readable */ }
+  return '';
+}
+function sayWhatCame(body) {
+  const text = String(body || '').replace(/\s+/g, ' ').trim();
+  try {
+    const j = JSON.parse(text);
+    const m = j?.error?.message || j?.message;
+    if (m) return String(m).slice(0, 200);
+  } catch { /* not JSON: use it as it is */ }
+  return text.slice(0, 200) || 'no reason given';
+}
+
+/** The words for a key that really was refused. */
+const KEY_REFUSED = 'Gemini refused your key. It may have expired or been switched off. Check it in Settings, or make a new one in Google AI Studio.';
+/** Google's own words for a key problem, which is the only 400 that is about the key. */
+const KEY_PROBLEM = /API_KEY_INVALID|API key not valid|API key expired|apiKeyInvalid|API key is invalid/i;
 const retryAfter = (res) => Math.min(Number(res?.headers?.get?.('retry-after')) || 0, 120);
 
 /**
@@ -79,8 +102,15 @@ async function geminiOnce({ model, prompt, key, fetchImpl, temperature, seed, si
     if (e?.name === 'AbortError') throw new Busy('The AI took too long. Try again later.', { timeout: true });
     throw new Busy('Could not reach Gemini. Check your connection, then try again.', {});
   }
-  if (res.status === 400 || res.status === 403) {
-    throw new KeyRejected('Gemini refused your key. It may have expired or been switched off. Check it in Settings, or make a new one in Google AI Studio.');
+  // A 400 is not a refused key. Google answers 400 for a malformed request, a shape
+  // the model does not take, a prompt its filter stopped, and for a bad key - so the
+  // body decides, and anything else says what actually came back. Reading every 400
+  // as "your key was refused" sent a working key to Settings (owner, 19 Dec 2026).
+  if (res.status === 401 || res.status === 403) throw new KeyRejected(KEY_REFUSED);
+  if (res.status === 400) {
+    const body = await bodyText(res);
+    if (KEY_PROBLEM.test(body)) throw new KeyRejected(KEY_REFUSED);
+    throw new Error(`Gemini refused the request (400): ${sayWhatCame(body)}`);
   }
   if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res), status: res.status });
   if (res.status === 404) throw new Error(`The model ${model} is not available on this key. Choose another model in Settings.`);
@@ -110,7 +140,8 @@ async function groqOnce({ model, prompt, key, fetchImpl, temperature, seed, sign
   }
   if (res.status === 413) throw new Error('That is too long for Groq in one go. Try a shorter text, or use Gemini.');
   if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res), status: res.status });
-  if (res.status === 404 || res.status === 400) throw new Error(`The model ${model} is not available on this key. Choose another model in Settings.`);
+  if (res.status === 404) throw new Error(`The model ${model} is not available on this key. Choose another model in Settings.`);
+  if (res.status === 400) throw new Error(`Groq refused the request (400): ${sayWhatCame(await bodyText(res))}`);
   if (!res.ok) throw new Error(`Groq error ${res.status}.`);
   const data = await res.json();
   const text = String(data?.choices?.[0]?.message?.content || '').replace(/<think[\s\S]*?<\/think>/g, '');
