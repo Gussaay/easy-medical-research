@@ -19,7 +19,7 @@
 // embed then stops at once and its own chain job waits the rest). Jobs are free on
 // a public repository, so bridging a gap with two short hops costs nothing.
 //   GH_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/library/chain.mjs
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 
@@ -71,7 +71,11 @@ const run = () => JSON.parse(readFileSync(RUN_FILE, 'utf8'));
 async function progress() {
   const headers = { authorization: `Bearer ${TOKEN}`, accept: 'application/vnd.github+json' };
   const list = await (await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${RUN_ID}/artifacts`, { headers })).json();
-  const art = (list.artifacts || []).find((a) => /^library-/.test(a.name) && !a.expired);
+  // The newest library artifact is the one to read: a run that embedded across
+  // several jobs leaves one per job, and the earlier ones are incomplete.
+  const art = (list.artifacts || [])
+    .filter((a) => /^library-/.test(a.name) && !a.expired)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
   if (!art) return { why: 'no library artifact on this run' };
   const zip = await fetch(art.archive_download_url, { headers, redirect: 'follow' });
   if (!zip.ok) return { why: `artifact download failed: ${zip.status}` };
@@ -90,9 +94,17 @@ function msUntilReset(now = new Date()) {
 export async function main() {
 if (existsSync('agent/library-stop.json')) { log('kill switch is on: no chain.'); return; }
 const runFile = run();
+// The job that sees the corpus finished is also the only place the retrieval smoke
+// can run: the build job's embed is often paused and a continuation job finishes
+// the work, so a smoke that only lived in the build job would never see a complete
+// library (run 60, 19 Dec: complete after embed2, and no smoke ran at all).
+const say = (kv) => { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${kv}\n`); };
 const attempt = Number(runFile.resume?.attempt || 0);
 const { progress: p, artifact, why } = await progress();
 if (!p) { log(`no chain: ${why}.`); return; }
+say(`complete=${Boolean(p.complete)}`);
+say(`artifact=${artifact}`);
+say(`budget=${JSON.stringify({ budget: runFile.budget })}`);
 if (p.complete) { log('the corpus is fully embedded: no chain.'); return; }
 if (attempt >= MAX_ATTEMPTS) { log(`attempt ${attempt} of ${MAX_ATTEMPTS}: stopping the chain for a human.`); return; }
 

@@ -38,6 +38,10 @@ const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8
 const ids = JSON.parse(readFileSync(`${OUT}/embeddings.ids.json`, 'utf8'));
 const vecs = new Float32Array(readFileSync(`${OUT}/embeddings.f32`).buffer.slice(0));
 if (ids.length < rows.length) { console.log(`Only ${ids.length} of ${rows.length} passages are embedded: the smoke test needs all of them.`); process.exit(1); }
+// An empty library has no known-answer set, and a smoke test that asks nothing
+// passes for the wrong reason: run 59's did exactly that on 19 Dec and reported
+// success on 0 passages. No questions is a failure, loudly, not a pass.
+if (!papers.length || !rows.length) { console.log(`No library to test: ${papers.length} papers, ${rows.length} passages. A smoke test with no known-answer questions proves nothing, so this fails rather than passes.`); process.exit(1); }
 const rowOf = new Map(rows.map((r, i) => [r.id, i]));
 
 /** Vectors are normalised at embed time, so the dot product is the cosine. */
@@ -72,6 +76,7 @@ const candidates = papers.filter((p) => perPaper.get(p.id)).map((p) => p.id);
 const want = Math.min(Number(BUDGET.maxQuestions) || 20, candidates.length);
 const step = Math.max(1, Math.floor(candidates.length / want));
 const picked = candidates.filter((_, i) => i % step === 0).slice(0, want);
+if (!picked.length) { console.log(`No known-answer questions: ${papers.length} papers and ${rows.length} passages gave ${candidates.length} usable papers. Failing rather than passing on nothing.`); process.exit(1); }
 
 const OFF_TOPIC = [
   'How do I replace the brake pads on a 2014 Toyota Corolla?',
