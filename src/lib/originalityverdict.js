@@ -9,8 +9,11 @@
 // demand: a bare percentage invites people to read 2.4% as "I am original", and
 // the per-source list is the real defence if the paper is ever questioned.
 import { BANDS, bandFor } from './similarityReport.js';
+import { plural, readOf } from './coverage.js';
 
-export const readOf = (c = {}) => (c.full || 0) + (c.abstracts || 0);
+// The definition of "read" lives in coverage.js, so the band, the card and the breakdown
+// cannot drift apart (1.0.174: three totals for one list of 69).
+export { readOf };
 
 /** True when under half the references were read, or none at all. */
 export const thinCoverage = (c = {}) => readOf(c) === 0 || ((c.refs || 0) > 0 && readOf(c) < c.refs / 2);
@@ -38,9 +41,9 @@ export function originalityVerdict(result) {
     return {
       judged: false, band: null, bandAr: null, step: null, color: '#64748B', read, refs, index, none: index === 0,
       en, ar,
-      detailEn: refs ? `${read} of ${refs} references read` : 'No reference could be read',
+      detailEn: refs ? `${read} of ${refs} ${plural(refs, 'reference', 'references')} read` : 'No reference could be read',
       detailAr: refs ? `قُرئ ${read} من ${refs} مرجعًا` : 'تعذّرت قراءة أي مرجع',
-      exactEn: `${index}% overlap in the ${read} that were read`,
+      exactEn: `${index}% overlap in the ${read} that ${plural(read, 'was', 'were')} read`,
       exactAr: `تشابه ${index}% في الـ${read} المقروءة`,
       overlapEn: `${index}% overlap in the ${read} that were read`,
       overlapAr: `تشابه ${index}% في الـ${read} المقروءة`,
@@ -56,7 +59,7 @@ export function originalityVerdict(result) {
     en: `${band} similarity`,
     ar: `تشابه ${bandAr}`,
     // The coverage that gives the band its meaning.
-    detailEn: `${read} of ${refs} references read`,
+    detailEn: `${read} of ${refs} ${plural(refs, 'reference', 'references')} read`,
     detailAr: `قُرئ ${read} من ${refs} مرجعًا`,
     // On demand only.
     exactEn: `${index}% similarity in checked sources`,

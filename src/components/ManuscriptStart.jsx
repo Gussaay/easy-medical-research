@@ -39,6 +39,7 @@ import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/f
 import { allIds } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
 import { originalityVerdict } from '../lib/originalityverdict.js';
+import { plural } from '../lib/coverage.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { saveUserFile } from '../lib/filehome.js';
 
@@ -898,12 +899,28 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         </p>
       )}
       {/* Thin coverage is never shown as a finished originality check (testers on 1.0.68: 7 of 69 read, "analysis finished"). */}
-      {origThin && an.originality !== 'running' && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">
-          <span className="min-w-0 flex-1">{L(`Originality is not judged yet: ${origSaved.read} of ${origSaved.refs} references could be read. Reading again keeps these and adds the rest it can reach.`, `لم يُحكم على الأصالة بعد: قُرئ ${origSaved.read} من ${origSaved.refs} مرجعًا. القراءة مجددًا تحتفظ بهذه وتضيف ما يمكن الوصول إليه من الباقي.`)}</span>
+      {origThin && (an.originality === 'running' ? (
+        // The hundred seconds this takes are visible: what it is doing, the count it started from,
+        // and a button that cannot be pressed again (tester on 1.0.174: the panel sat unchanged).
+        <div className="rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status" aria-live="polite" data-testid="originality-running">
+          <p className="flex items-start gap-2">
+            <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-brand-700" aria-hidden="true" />
+            <span className="min-w-0 flex-1">{L(`Reading the rest of your references now. This check started from ${origSaved.read} of ${origSaved.refs} ${plural(origSaved.refs, 'reference', 'references')} read.`,
+              `أقرأ بقية مراجعك الآن. بدأ هذا الفحص وقد قُرئ ${origSaved.read} من ${origSaved.refs} مرجعًا.`)}</span>
+          </p>
+          {an.originalityStep && <p className="mt-1 ps-6 text-[12px] leading-5" data-testid="originality-step">{L(an.originalityStep.en, an.originalityStep.ar)}</p>}
+          <div className="mt-2">
+            <button type="button" disabled aria-busy="true" className="btn-soft inline-flex min-h-[40px] cursor-progress items-center gap-1.5 px-3 text-[14px] opacity-70">
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" /> {L('Reading…', 'أقرأ…')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status" data-testid="originality-thin">
+          <span className="min-w-0 flex-1">{L(`Originality is not judged yet: ${origSaved.read} of ${origSaved.refs} ${plural(origSaved.refs, 'reference', 'references')} could be read. Reading again keeps these and adds the rest it can reach.`, `لم يُحكم على الأصالة بعد: قُرئ ${origSaved.read} من ${origSaved.refs} مرجعًا. القراءة مجددًا تحتفظ بهذه وتضيف ما يمكن الوصول إليه من الباقي.`)}</span>
           <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => retryOriginality(project.id)}>{L('Read the rest', 'اقرأ الباقي')}</button>
         </div>
-      )}
+      ))}
       {/* Sections the AI gave up on count as finished so the bar reaches 100%; say so and offer to read them again (review 1.0.55). */}
       {unread > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" role="status">

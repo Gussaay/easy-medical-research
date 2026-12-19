@@ -10,6 +10,7 @@ import { useStore } from '../lib/store.js';
 import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityFailure, useOriginalityStep } from '../lib/originalityrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { originalityVerdict, thinCoverage } from '../lib/originalityverdict.js';
+import { coverageWords, plural, readOf } from '../lib/coverage.js';
 import { BANDS } from '../lib/similarityReport.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { LimitError, spend } from '../lib/limits.js';
@@ -35,15 +36,16 @@ const STATE_WORDS = {
  */
 export function similarityLine(result, L) {
   const c = result.coverage || {};
-  const checked = (c.full || 0) + (c.abstracts || 0);
+  const checked = readOf(c);
+  const refs = c.refs || 0;
   const v = originalityVerdict(result);
   // The band leads; the exact figure is available in the report itself (18 Dec 2026).
   if (!v.judged) {
-    return L(`Read ${checked} of ${c.refs || 0} references, too few to judge similarity`,
-      `قُرئ ${checked} من ${c.refs || 0} مرجعًا، وهذا أقل من أن يُحكم بالتشابه`);
+    return L(`Read ${checked} of ${refs} ${plural(refs, 'reference', 'references')}, too few to judge similarity`,
+      `قُرئ ${checked} من ${refs} مرجعًا، وهذا أقل من أن يُحكم بالتشابه`);
   }
-  return L(`Similarity ${v.band.toLowerCase()} in checked sources (${checked} of ${c.refs || 0} references, plus ${c.similar || 0} similar papers)`,
-    `التشابه ${v.bandAr} في المصادر المفحوصة (${checked} من ${c.refs || 0} مرجعًا، و${c.similar || 0} أوراق مشابهة)`);
+  return L(`Similarity ${v.band.toLowerCase()} in checked sources (${checked} of ${refs} ${plural(refs, 'reference', 'references')}, plus ${c.similar || 0} similar ${plural(c.similar || 0, 'paper', 'papers')})`,
+    `التشابه ${v.bandAr} في المصادر المفحوصة (${checked} من ${refs} مرجعًا، و${c.similar || 0} أوراق مشابهة)`);
 }
 
 /** True when under half the references were read, so the figure says little. */
@@ -101,7 +103,8 @@ export function sourceLine(m) {
  */
 export function ReportHead({ result, L }) {
   const c = result.coverage || {};
-  const read = (c.full || 0) + (c.abstracts || 0);
+  const read = readOf(c);
+  const words = coverageWords(c);
   const by = result.byFrom || {};
   const thin = thinCoverage(c);
   const verdict = originalityVerdict(result);
@@ -145,17 +148,22 @@ export function ReportHead({ result, L }) {
           <p className="text-[15px] font-semibold text-ink">{L(verdict.exactEn, verdict.exactAr)}</p>
           <p>{L(`Your references ${by.ref ?? 0}%, similar papers ${by.similar ?? 0}%.`,
             `مراجعك ${by.ref ?? 0}%، الأوراق المشابهة ${by.similar ?? 0}%.`)}</p>
+          {/* One definition of read, the same words as the card and the breakdown (coverage.js). */}
+          <p data-testid="coverage-line">{L(words.en, words.ar)}</p>
           <p>
-            {L(`${c.full || 0} full texts and ${c.abstracts || 0} abstracts of your ${c.refs || 0} references, plus ${c.similar || 0} similar papers (${c.similarFull || 0} full texts).`,
-              `${c.full || 0} نصوص كاملة و${c.abstracts || 0} ملخصات من مراجعك الـ${c.refs || 0}، و${c.similar || 0} أوراق مشابهة (${c.similarFull || 0} نصوص كاملة).`)}
-            {c.missing > 0 && ` ${L(`${c.missing} could not be found or read online.`, `تعذّر العثور على ${c.missing} أو قراءتها.`)}`}
+            {L(`Plus ${c.similar || 0} similar ${plural(c.similar || 0, 'paper', 'papers')} on your topic, ${c.similarFull || 0} of them with a full text.`,
+              `و${c.similar || 0} أوراق مشابهة في موضوعك، ${c.similarFull || 0} منها بنص كامل.`)}
+          </p>
+          <p className="muted">
+            {L('A reference counts as read when its abstract or full text was compared with your paper. A web page, a book, and a paper with no abstract online are named as not read, with the reason.',
+              'يُعدّ المرجع مقروءًا حين يُقارَن ملخصه أو نصه الكامل ببحثك. أما صفحة الويب والكتاب والورقة التي لا ملخص لها فتُذكر على أنها لم تُقرأ، مع السبب.')}
           </p>
           {result.before && (
             <p className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-full border border-line bg-white px-2 py-0.5 font-semibold">{L('First check', 'أول فحص')} {result.before.index}%</span>
               <span aria-hidden="true">→</span>
               <span className="rounded-full border border-brand-300 bg-white px-2 py-0.5 font-semibold text-brand-900">{L('Now', 'الآن')} {result.index}%</span>
-              {result.before.read !== read && <span className="muted">{L(`(${result.before.read} then, ${read} now references read)`, `(${result.before.read} مقروءة وقتها، ${read} الآن)`)}</span>}
+              {result.before.read !== read && <span className="muted">{L(`(${result.before.read} then, ${read} now ${plural(read, 'reference', 'references')} read)`, `(${result.before.read} مقروءة وقتها، ${read} الآن)`)}</span>}
             </p>
           )}
         </div>
@@ -243,12 +251,13 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
           <PrimarySources result={result} body={body} text={text} L={L} onApply={onApply} onCite={onCite} />
         )}
       {(c.status || []).length > 0 && (() => {
-        const counts = {};
-        c.status.forEach((x) => { counts[x.state] = (counts[x.state] || 0) + 1; });
         const unread = c.status.filter((x) => x.state !== 'full' && x.state !== 'abstract');
+        // The exact figure and this line are the same sentence from coverage.js, so they cannot
+        // disagree, and read and not read are separate so no group can be taken for the other.
+        const words = coverageWords(c);
         return (
           <details className="rounded-xl border border-line p-2.5 text-[13px] leading-5">
-            <summary className="cursor-pointer font-semibold">{L(`Each reference: ${Object.entries(counts).map(([k, n]) => `${n} ${STATE_WORDS[k]?.[0] || k}`).join(', ')}`, `كل مرجع: ${Object.entries(counts).map(([k, n]) => `${n} ${STATE_WORDS[k]?.[1] || k}`).join('، ')}`)}</summary>
+            <summary className="cursor-pointer font-semibold" data-testid="coverage-breakdown">{L(words.en, words.ar)}</summary>
             {unread.length > 0 && (
               <ul className="mt-2 space-y-0.5">
                 {unread.map((x) => <li key={x.number}>{L(`Reference ${x.number}: ${STATE_WORDS[x.state]?.[0] || x.state}`, `المرجع ${x.number}: ${STATE_WORDS[x.state]?.[1] || x.state}`)}</li>)}
