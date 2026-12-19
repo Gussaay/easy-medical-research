@@ -7,7 +7,7 @@ and passes a test that fakes the outside world, and has never met the real servi
 This file describes the tree it is committed in, and it is updated in the same commit
 as the work it describes.
 
-Last updated: 18 Dec 2026, 22:15 EET.
+Last updated: 19 Dec 2026, 02:15 EET.
 
 ## Built, and verified
 
@@ -29,7 +29,7 @@ Last updated: 18 Dec 2026, 22:15 EET.
 | Token count from the API | Reads `usageMetadata.promptTokenCount` and reports measured and estimated tokens separately | `embed.mjs`; fake endpoint only. No real `usageMetadata` has been seen yet |
 | Daily-quota pause | A per-day 429 checkpoints and stops instead of waiting out the deadline | `embed.mjs`; fake 429 with a per-day quota stopped at 30 of 48 with the reason. **No real per-day 429 seen** |
 | Chain | A run that stops writes the next run file and pushes it, waits for the quota reset when it is within its window, and is bounded at 60 attempts | `scripts/library/chain.mjs` and the `chain` job; stubbed API and a real zip: the run file was written with `fromRun` and attempt 1. **Never run in Actions** |
-| Retrieval smoke | Known-answer questions built from each paper's title and abstract, plus five off-topic questions that must stay under the 0.74 floor, all on the artifact with no Firestore write | `scripts/library/smoke.mjs`; synthetic corpus and fake embedder: 3 of 3 known-answer hits, 0 off-topic above the floor. **Never run on a real batch** |
+| Retrieval smoke | Known-answer questions built from each paper's title and abstract, plus five off-topic questions that must stay under the 0.74 floor, all on the artifact with no Firestore write | `scripts/library/smoke.mjs`; synthetic corpus and fake embedder: 3 of 3 known-answer hits, 0 off-topic above the floor. **Never produced a real hit rate.** On run 58 it ran against a paused embed and exited 1 in 0 seconds, so the smoke step now skips when the embed did not complete |
 
 ## Blocked, and on whom
 

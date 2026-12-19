@@ -195,7 +195,11 @@ jobs:
           LEDGER_COMMIT: '1'
         run: EMBED_MINUTES=$(( 335 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
       - name: Retrieval smoke on the built library (artifact only, nothing live)
-        if: contains(needs.plan.outputs.steps, 'smoke')
+        # smoke.mjs exits 1 when only part of the passages are embedded, which is
+        # right for the script and wrong for the run: a paused embed is a pause, not
+        # a failure. Run 58's smoke failed in 0 seconds this way at 23:51:33Z. The
+        # smoke belongs after the library is complete, so a paused embed skips it.
+        if: contains(needs.plan.outputs.steps, 'smoke') && steps.embed.outputs.complete != 'false'
         env:
           OUT: out/library
           EMBED_BATCH: '30'
