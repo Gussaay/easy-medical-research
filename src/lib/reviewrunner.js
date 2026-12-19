@@ -12,7 +12,7 @@ import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
 import { withDataFacts } from './projectdata.js';
-import { canRetry, checkReply, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
+import { canRetry, checkReply, isInterruption, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { nextPlan } from './ai.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
@@ -54,6 +54,15 @@ export function mismatchWords(pin, answer) {
     return `The app’s free AI answered with a different model (${served}), so this part waited rather than mixing two readings. Read the rest again to finish it on one model.`;
   }
   return `The AI that read the rest of your paper answered with a different model (${served}${asked ? ` instead of ${asked}` : ''}), so this part waited rather than mixing two readings.`;
+}
+
+/**
+ * What the panel says when the answer was interrupted rather than refused: the page was
+ * reloaded, the tab closed, or the connection dropped. It says so, and it does not put
+ * the provider's name on it (parent review, 19 Dec 2026).
+ */
+export function interruptionWords(name = 'The AI') {
+  return `${name} was not asked again: the answer in flight was cut off (the page was reloaded, the tab closed, or the connection dropped). Nothing failed at the AI itself. Carry on and this part is asked again.`;
 }
 
 const TRIES = 8;
@@ -327,6 +336,9 @@ export function resumeReviews() {
 async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {}) {
   const doc = getEntry(projectId)?.doc;
   if (!doc) return 'stop';
+  // A part still marked "working" when the run reaches it was cut off by a reload or a
+  // closed tab: its first attempt here is a resume, not a fresh ask.
+  const resumed = unit.state === 'working';
   const text = unitText(doc, unit, getStore(figuresKey(projectId), null));
   if ((text.match(/\S+/g) || []).length < 25) { patchUnit(projectId, unit.key, { state: 'skipped', skip: 'short' }, where); return 'next'; }
   const tree = outline(doc);
@@ -436,7 +448,12 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         write(projectId, (r) => ({ ...r, status: 'paused', error: reason }), where);
         return 'stop';
       }
-      const refused = e?.busy || e?.retryAt || /429|quota|busy|overloaded/i.test(reason);
+      // Never attribute to a provider a failure that happened in our own guard or our own
+      // interruption, and never say "refused" unless a provider actually refused. A reload
+      // that killed an answer, or the first ask after one, is our interruption: the part is
+      // asked again on the same AI rather than moving the whole review (19 Dec 2026).
+      const cut = isInterruption(e) || (resumed && n === 1 && !Number(e?.status));
+      const refused = !cut && (e?.busy || e?.retryAt || /429|quota|busy|overloaded/i.test(reason));
       if (refused) {
         const next = nextPlan(plan);
         if (next && next.provider !== plan.provider) {
@@ -458,6 +475,13 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         // (round 4, 1.0.145: five attempts at one model, then "The AI is busy").
         const name = AI_NAMES[plan.provider] || plan.provider;
         const others = providerOrder().filter((p) => p !== plan.provider);
+        // A cut-off answer is not a refusal, and the sentence must not read like one.
+        if (isInterruption(e)) {
+          const cut = interruptionWords(name);
+          patchUnit(projectId, unit.key, { state: 'waiting', error: cut, rounds: unit.rounds || 0 }, where);
+          write(projectId, (r) => ({ ...r, status: 'paused', error: cut }), where);
+          return 'stop';
+        }
         const words = stopWords({
           name,
           spent: e?.code === 'exhausted',

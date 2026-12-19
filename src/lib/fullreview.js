@@ -335,6 +335,27 @@ export function replayStillWhole(keptItems, itemsNow) {
   return Number(itemsNow) >= kept;
 }
 
+/**
+ * Whether an error is our own interruption rather than the provider answering.
+ *
+ * A page reload, a closed tab or a dropped connection kills the answer that was in
+ * flight; nothing was refused, and the provider was never asked again. Treating that
+ * as a refusal moved the whole review to another AI and told the person his key had
+ * refused, on a call the provider never failed (Malaz test, 19 Dec 2026: a reload at
+ * 11:49:59 re-pinned account B's review, and no failed call exists in its log).
+ *
+ * The rule, for every surface: never attribute to a provider a failure that happened
+ * in our own guard or our own interruption, and never say "refused" unless a provider
+ * actually refused.
+ */
+export function isInterruption(error) {
+  if (!error) return false;
+  if (error.interrupted === true) return true;
+  if (error.name === 'AbortError') return true;
+  const m = String(error.message || error || '');
+  return /abort|interrupt|failed to fetch|load failed|network ?error|networkrequestfailed|offline|connection (?:lost|closed)/i.test(m);
+}
+
 export function canRetry(error) {
   // A flagged error says what it is: busy or out of quota waits, a refused key needs Settings.
   // The message is only read for errors that carry no flag.
