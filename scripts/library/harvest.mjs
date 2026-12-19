@@ -46,6 +46,21 @@ mkdirSync(OUT, { recursive: true });
 const UA = 'EasyResearchAssistant-library-build/2.0 (+https://easy-medical-research.web.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The kill switch has to reach the catalogue phase too. The search loops can sit
+// for most of an hour on a slow or throttled source (run 59, 19 Dec: two shards
+// spent 49 and 55 minutes in the catalogue), and a switch that only the paper
+// loop honours lets a job that should stop carry on searching. This records the
+// reason and lets the run finish as a normal stop with what it has, which is
+// nothing when it happens this early.
+let stoppedInCatalogue = '';
+function stopNow() {
+  try { checkStop(); } catch (e) {
+    if (e instanceof Stopped) { stoppedInCatalogue = e.reason; return true; }
+    throw e;
+  }
+  return false;
+}
+
 async function get(url, as = 'json', tries = 5) {
   for (let i = 0; i < tries; i += 1) {
     try {
@@ -105,6 +120,7 @@ async function fromOpenAlex(q, max) {
   let cursor = '*';
   let got = 0;
   while (cursor && got < max) {
+    if (stopNow()) break;
     const j = await get(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&filter=${FILTER}&select=${SELECT}&per_page=200&cursor=${encodeURIComponent(cursor)}&api_key=${process.env.OPENALEX_KEY}`);
     if (!j?.results?.length) break;
     for (const w of j.results) {
@@ -122,6 +138,7 @@ async function fromEuropePmc(q, max) {
   let cursor = '*';
   let got = 0;
   while (cursor && got < max) {
+    if (stopNow()) break;
     const query = `(${q}) AND ${EPMC_FILTER}`;
     const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&resultType=core&format=json&pageSize=${Math.min(500, max)}&cursorMark=${encodeURIComponent(cursor)}`);
     const rows = j?.resultList?.result || [];
@@ -153,6 +170,7 @@ for (const [q, max] of ADD ? [] : QUERIES.filter(([, , t]) => !TOPIC_ONLY || t =
   }
   if (!useOpenAlex) got = await fromEuropePmc(q, max);
   report.queries.push({ q, rows: got });
+  if (stoppedInCatalogue) { console.log('kill switch: stopping the catalogue'); break; }
   console.log(`catalogue "${q}": ${got}`);
 }
 let candidates = [...byKey.values()];
@@ -212,7 +230,7 @@ let quarantined = 0;
 let tried = 0;
 let batchPapers = 0;
 let batchPassages = 0;
-let stopped = null;
+let stopped = stoppedInCatalogue || null;
 
 async function take(c) {
   const m = meta.get(c.pmcid);
