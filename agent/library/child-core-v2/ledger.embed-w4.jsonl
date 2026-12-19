@@ -1,1 +1,2 @@
 {"ts":"2026-12-19T08:54:10.953Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":0,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":"complete"}
+{"ts":"2026-12-19T08:55:29.113Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":30,"unit":"passages","inputTokens":6838,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":""}
