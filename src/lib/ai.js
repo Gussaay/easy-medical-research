@@ -70,6 +70,38 @@ export function modelForProvider(provider, model = '') {
   return '';
 }
 
+/**
+ * Whether this provider's model is chosen by the server, one request at a time.
+ *
+ * The plan then carries the provider's own name as its model ('shared', 'paid',
+ * 'claude'), because there is no single model to name: the app's own pool picks
+ * per request. Such a plan must be pinned by provider, and the model that
+ * answered is adopted as the review's model - comparing the answer against the
+ * literal 'shared' rejected every answer the app's free AI gave and stopped a
+ * reading at 7 of 10 parts (Malaz test, 19 Dec 2026).
+ */
+export function serverPickedModel(provider = '', model = '') {
+  const p = String(provider || '').trim();
+  if (!p || p === 'gemini' || p === 'groq') return false;
+  const m = String(model || '').trim();
+  return !m || m === p;
+}
+
+/**
+ * The model a review is held to, for the plan it is running under.
+ *
+ * A provider whose model the server chooses pins the review by provider: the model
+ * that answered is recorded, and it never constrains the next part, because the pool
+ * decides per request and can serve a model from another family. Reviews stored before
+ * that flag existed are read against the plan, so a review begun on 1.0.164 carries on
+ * instead of stopping (19 Dec 2026).
+ */
+export function reviewPin(plan, readBy = null) {
+  if (!readBy) return null;
+  const serverPicked = Boolean(readBy.serverPicked || serverPickedModel(plan?.provider, plan?.model));
+  return { ...readBy, serverPicked };
+}
+
 /** What decides which providers can be used now. */
 export function aiState(settings = settingsNow(), account = getStore('account', null)) {
   return {

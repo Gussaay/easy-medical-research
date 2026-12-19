@@ -103,3 +103,11 @@ test('the day\'s allowance running out is a refusal the review can act on, not a
   // app's own AI exists and is only switched off, so the wording moved into stopWords.
   assert.doesNotMatch(runner, /No other AI is switched on/, 'and it must not claim no other AI exists');
 });
+
+test('a new reading clears the previous reading’s verdict', () => {
+  // 19 Dec 2026: the old reading's stop sentence stayed on screen beside the new one, so
+  // one screen carried a verdict from a run that was not the one in progress.
+  const runner = source('reviewrunner.js');
+  assert.match(runner, /if \(old && \(old\.error \|\| old\.movedTo\)\)/, 'the beside branch clears the old verdict');
+  assert.match(runner, /\{ \.\.\.r, error: '', movedTo: null \}/, 'the error and the moved-to line both go');
+});

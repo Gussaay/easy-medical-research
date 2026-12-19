@@ -131,6 +131,24 @@ test('a part answered by another model does not join a review already read by on
   assert.equal(sameModelAsReview(pin, {}), true);
 });
 
+test('the app’s free AI is pinned by provider, and the model that answered is adopted', () => {
+  // Its pool picks the model per request, so the plan carries 'shared' as its model and
+  // no answer can match that word. 19 Dec 2026: every answer was rejected as a change of
+  // model, the reading stopped at 7 of 10 parts, and the panel called it a refusal.
+  const pinned = { provider: 'gemini', model: 'gemini-3.5-flash-lite', serverPicked: true };
+  assert.equal(sameModelAsReview(pinned, { provider: 'gemini', model: 'gemini-3.5-flash-lite' }), true);
+  assert.equal(sameModelAsReview(pinned, { provider: 'gemini', model: 'gemini-3.5-flash' }), true,
+    'another model from the same provider joins the review the provider is pinned to');
+  // The pool decides per request and can serve a model from another family: the tester's
+  // 1.0.164 project came back servedBy groq from the app's own AI (19 Dec 2026).
+  assert.equal(sameModelAsReview(pinned, { provider: 'groq', model: 'openai/gpt-oss-120b' }), true,
+    'whatever the pool serves is that provider answering');
+  // The literal the plan carries is not a model name, and never matches one.
+  assert.equal(sameModelAsReview({ provider: 'shared', model: 'shared', serverPicked: true }, { provider: 'gemini', model: 'gemini-3.5-flash-lite' }), true);
+  // A personal-key provider keeps the old behaviour: one model, matched by name.
+  assert.equal(sameModelAsReview({ provider: 'gemini', model: 'gemini-3.5-flash' }, { provider: 'gemini', model: 'gemini-3.5-flash-lite' }), false);
+});
+
 test('a kept reading that comes back with fewer suggestions is not that reading', () => {
   assert.equal(replayStillWhole(7, 7), true);
   assert.equal(replayStillWhole(7, 8), true);

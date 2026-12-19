@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { geminiModelsFor } from './ai.js';
-import { stopWords } from './reviewrunner.js';
+import { mismatchWords, stopWords } from './reviewrunner.js';
 
 test('the pinned model is asked first and the rest of the line-up after it', () => {
   const line = geminiModelsFor({ model: 'gemini-3.5-flash-lite' });
@@ -43,4 +43,17 @@ test('a rate limit is named as a rate limit', () => {
 test('when another AI in the order was tried too, the message says that', () => {
   const words = stopWords({ name: 'Gemini (your key)', spent: true, others: 1, appAi: 'on' });
   assert.match(words, /did not answer either/);
+});
+
+test('a different model answering is never reported as a refusal', () => {
+  // 19 Dec 2026: the guard in our own code held the part back, and the panel told the
+  // person the app's AI "refused" and the next AI did not answer either. It answered.
+  const shared = mismatchWords({ provider: 'gemini', model: 'gemini-3.5-flash-lite', serverPicked: true }, { model: 'gemini-3.5-flash' });
+  assert.doesNotMatch(shared, /refus/i);
+  assert.match(shared, /answered with a different model/);
+  assert.match(shared, /gemini-3\.5-flash/);
+  const own = mismatchWords({ model: 'gemini-3.5-flash' }, { model: 'openai/gpt-oss-120b' });
+  assert.doesNotMatch(own, /refus/i);
+  assert.match(own, /different model/);
+  assert.match(own, /instead of gemini-3\.5-flash/);
 });

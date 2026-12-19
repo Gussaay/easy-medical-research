@@ -6,7 +6,7 @@
 // the next time the app opens. When the AI's limit is reached it waits and
 // tries again by itself, a little longer each time.
 import { useSyncExternalStore } from 'react';
-import { AI_NAMES, appAiStanding, askPinnedOnce, hasKey, pinnedPlan, providerOrder } from './ai.js';
+import { AI_NAMES, appAiStanding, askPinnedOnce, hasKey, pinnedPlan, providerOrder, reviewPin, serverPickedModel } from './ai.js';
 import { ensureDoc, getEntry, getReading, getReview, setReview, setReviewBefore, setReading } from './manudoc.js';
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
@@ -41,6 +41,21 @@ export function stopWords({ name, spent = false, down = false, status = 0, other
   if (spent) return `${name} has used today’s allowance. ${wayOut} Or come back tomorrow.`;
   return `${name} is rate-limited for the moment, which is not your allowance running out. ${wayOut} Or try again in a few minutes.`;
 }
+/**
+ * What the panel says when a part came back from a different model than the one the
+ * review is pinned to. It is not a refusal: the AI answered, and our own guard held
+ * the part back so one review stays one model's reading. Saying "refused" here blamed
+ * the provider for a check of ours (parent review, 19 Dec 2026).
+ */
+export function mismatchWords(pin, answer) {
+  const served = String(answer?.model || '').trim() || 'another model';
+  const asked = String(pin?.model || '').trim();
+  if (pin?.serverPicked) {
+    return `The app’s free AI answered with a different model (${served}), so this part waited rather than mixing two readings. Read the rest again to finish it on one model.`;
+  }
+  return `The AI that read the rest of your paper answered with a different model (${served}${asked ? ` instead of ${asked}` : ''}), so this part waited rather than mixing two readings.`;
+}
+
 const TRIES = 8;
 // The longest a running review waits for an AI that is not there yet.
 const PATIENCE_MS = 10 * 60 * 1000;
@@ -191,6 +206,12 @@ export function startReview(projectId, { fresh = false, name = '' } = {}) {
     // Reading again while his review still holds suggestions: the new reading is made
     // beside it, and his review is not touched until he chooses between them.
     if (!countPaper(projectId)) return null;
+    // A verdict belongs to the run that made it. Starting a new reading clears the
+    // previous one's stop message, so the screen cannot show the old reading's words
+    // beside the reading now in progress (parent review, 19 Dec 2026).
+    if (old && (old.error || old.movedTo)) {
+      setReview(projectId, (r) => (r ? { ...r, error: '', movedTo: null } : r));
+    }
     setReading(projectId, () => ({
       ...freshReview(doc, { fresh: true, previous: null }),
       beside: {
@@ -358,28 +379,42 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       // first answer there is nothing to keep consistent yet, so askPinnedOnce may
       // move down Gemini's line-up when the provider is down (tester, 19 Dec 2026).
       const fixedModel = read(projectId, where)?.readBy || null;
+      // The plan's provider may be one whose model the server chooses ('shared'): the
+      // review is then pinned by provider, and the model that answered is a record of
+      // what read it, never a constraint on the next part. Such a provider is asked
+      // without a model list, because naming one asks for something its pool may not
+      // serve that request (19 Dec 2026: the pool answered with a Groq model).
+      const serverPinned = serverPickedModel(plan.provider, plan.model);
+      const pinned = reviewPin(plan, fixedModel);
       // The model that read the rest is only a constraint on the provider that read
       // it: after a re-pin the old model name belongs to the AI the review left.
-      const sameProvider = fixedModel && fixedModel.provider === plan.provider;
+      const sameProvider = pinned && pinned.provider === plan.provider && !pinned.serverPicked;
       const answer = await askPinnedOnce(
         n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt,
         plan,
         { ...(sameProvider ? { models: [fixedModel.model] } : {}), run: `${projectId}:${round}` },
       );
-      // One review, one model. The route may choose which model at the start (the app's own
-      // pool picks per request), so the first reading fixes it for the rest of this review:
-      // a part answered by a different model is not accepted, it waits and is asked again.
-      // A review assembled from four models is not one review (tester, 18 Dec 2026: 80, 84
-      // and 0 suggestions from the same text on the same build).
-      const pinned = fixedModel;
+      // One review, one model. The route may choose which model at the start, so the first
+      // reading fixes it for the rest of this review: a part answered by a different model
+      // is not accepted, it waits and is asked again. A review assembled from four models
+      // is not one review (tester, 18 Dec 2026: 80, 84 and 0 suggestions from the same text
+      // on the same build). The app's own AI is the exception: its pool chooses the model
+      // per request, so it is pinned by provider and every answer it gives counts.
       if (!sameModelAsReview(pinned, answer)) {
-        const busy = new Error(`The AI that read the rest of your paper (${pinned.model}) is not answering. This part waits for it, so the review stays one model's reading.`);
+        const busy = new Error(mismatchWords(pinned, answer));
+        // Busy, so the part is asked again rather than lost; and flagged as a mismatch,
+        // so it is never reported as a refusal by the provider.
         busy.busy = true;
+        busy.mismatch = true;
+        busy.served = String(answer?.model || '');
         throw busy;
       }
       out = checkReply(answer.text, text, unit.key, known);
       if (!out) throw new Error('The AI answer could not be read.');
-      if (!pinned) write(projectId, (r) => (r && !r.readBy ? { ...r, readBy: { provider: answer.provider, model: answer.model } } : r), where);
+      // The first answer fixes the review's model. A provider whose model the server
+      // chooses is fixed by provider, and the model that answered is adopted, so the
+      // panel can say which one read the paper.
+      if (!fixedModel) write(projectId, (r) => (r && !r.readBy ? { ...r, readBy: { provider: answer.provider, model: answer.model, serverPicked: serverPinned } } : r), where);
       const run = {
         provider: answer.provider, model: answer.model, pinned: plan.provider, pinnedModel: plan.model,
         temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
@@ -394,6 +429,13 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       // re-pins as a whole to the next AI in his order and asks that one; a part is still
       // answered by one model, and the review says which (round 3, 1.0.144: every attempt
       // went to one model that answered 429, and nothing else was ever asked).
+      // A different model answering is not a refusal, and it has no next AI to hand
+      // over to: the part waits, and the panel says what actually happened.
+      if (e?.mismatch) {
+        patchUnit(projectId, unit.key, { state: 'failed', error: reason, rounds: (unit.rounds || 0) + 1 }, where);
+        write(projectId, (r) => ({ ...r, status: 'paused', error: reason }), where);
+        return 'stop';
+      }
       const refused = e?.busy || e?.retryAt || /429|quota|busy|overloaded/i.test(reason);
       if (refused) {
         const next = nextPlan(plan);

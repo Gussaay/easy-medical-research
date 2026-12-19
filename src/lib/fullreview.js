@@ -314,6 +314,12 @@ export function sameModelAsReview(pin, answer) {
   const pinned = String(pin?.model || '').trim();
   const served = String(answer?.model || '').trim();
   if (!pinned || !served) return true;
+  // A provider whose model the server chooses is pinned by provider, not by name:
+  // the plan carries the provider's own word ('shared') as its model, and no answer
+  // can match it. Comparing the two strings rejected every answer the app's free AI
+  // gave, so the review stopped at 7 of 10 parts and the panel called it a refusal
+  // (Malaz test, 19 Dec 2026). The model it answered with is adopted as the pin.
+  if (pin?.serverPicked) return true;
   return pinned === served;
 }
 

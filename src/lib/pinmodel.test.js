@@ -7,7 +7,7 @@
 // parts to whatever provider it was pinned to now.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { askPinnedOnce, geminiModelsFor, modelBelongs, modelForProvider } from './ai.js';
+import { askPinnedOnce, geminiModelsFor, modelBelongs, modelForProvider, reviewPin, serverPickedModel } from './ai.js';
 import { askPinned } from './pinned.js';
 
 const ok = { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"summary":"ok"}' }] } }] }) };
@@ -62,6 +62,21 @@ test('the runner only constrains the model on the provider that read the rest', 
   const fs = await import('node:fs');
   const path = await import('node:path');
   const runner = fs.readFileSync(path.join(import.meta.dirname, 'reviewrunner.js'), 'utf8');
-  assert.match(runner, /const sameProvider = fixedModel && fixedModel\.provider === plan\.provider;/, 'the model is only a constraint on its own provider');
+  assert.match(runner, /const sameProvider = pinned && pinned\.provider === plan\.provider && !pinned\.serverPicked;/, 'the model is only a constraint on its own provider, and never on a provider whose model the server chooses');
   assert.match(runner, /readBy: \{ provider: next\.provider, model: next\.model \},/, 'a re-pin moves the model with the provider');
+});
+
+test('a review the app’s own AI read is pinned by provider, including one stored before that flag existed', () => {
+  // 1.0.164 stored readBy as the model that answered, with no flag: the next part was
+  // compared against that name, the pool served another model, and the reading stopped
+  // after one part while every press re-read the same one (tester, 19 Dec 2026).
+  const stored = { provider: 'groq', model: 'openai/gpt-oss-120b' };
+  const plan = { provider: 'shared', model: 'shared' };
+  assert.equal(serverPickedModel(plan.provider, plan.model), true, 'the plan names no model');
+  assert.equal(serverPickedModel('gemini', 'gemini-3.5-flash'), false, 'a personal key names its model');
+  assert.deepEqual(reviewPin(plan, stored), { ...stored, serverPicked: true });
+  // A review on his own Gemini key keeps the model it started on.
+  assert.deepEqual(reviewPin({ provider: 'gemini', model: 'gemini-3.5-flash' }, { provider: 'gemini', model: 'gemini-3.5-flash' }),
+    { provider: 'gemini', model: 'gemini-3.5-flash', serverPicked: false });
+  assert.equal(reviewPin(plan, null), null);
 });
