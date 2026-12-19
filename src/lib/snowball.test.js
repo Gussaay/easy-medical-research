@@ -77,3 +77,17 @@ test('a source that fails leaves its own rows empty and does not sink the other 
     assert.equal(out.forward.length, 0);
     assert.ok(out.forwardVerdict, 'the panel still gets a verdict on the forward list');
 });
+
+test('a rate limit is retried once before a source is called failed', async () => {
+    let calls = 0;
+    const fetchImpl = async () => {
+        calls += 1;
+        if (calls === 1) return { ok: false, status: 429, json: async () => ({}) };
+        return { ok: true, json: async () => ({ results: [{ id: 'https://openalex.org/W2', title: 'Back', publication_year: 2019, cited_by_count: 7 }] }) };
+    };
+    const seed = { doi: '10.1/seed', openAlexId: 'W1', year: 2020, authors: [], referencedWorks: ['W2'] };
+    const out = await snowballHop(seed, { fetchImpl });
+    assert.equal(out.sources.openalex.ok, true, 'the second try answered, so the source is not called failed');
+    assert.ok(out.backward.length >= 1);
+    assert.equal(out.backward[0].citedBy, 7, 'the count comes through, so the row is not ranked as uncited');
+});

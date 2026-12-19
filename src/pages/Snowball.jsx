@@ -127,6 +127,14 @@ export default function Snowball() {
                         </section>
                     )}
 
+                    {(hop.sources.openalex?.ok === false || hop.sources.europepmc?.ok === false) && (
+                        <p role="status" className="card text-[13px] font-semibold leading-relaxed text-amber-800">
+                            {[
+                                hop.sources.openalex?.ok === false ? L(`OpenAlex did not answer just now (${hop.sources.openalex.why}), so these lists may be shorter than they should be.`, `لم يُجب OpenAlex الآن (${hop.sources.openalex.why})، فقد تكون هذه القوائم أقصر مما ينبغي.`) : '',
+                                hop.sources.europepmc?.ok === false ? L(`Europe PMC did not answer just now (${hop.sources.europepmc.why}), so the second opinion is missing from these lists.`, `لم يُجب Europe PMC الآن (${hop.sources.europepmc.why})، فالرأي الثاني غائب عن هذه القوائم.`) : '',
+                            ].filter(Boolean).join(' ')}
+                        </p>
+                    )}
                     <p className="card muted text-[12px] leading-relaxed">
                         {L('Counts come from OpenAlex and Europe PMC separately and are never averaged: the two disagree, and each number stays with the source that gave it.', 'الأرقام تأتي من OpenAlex و Europe PMC كل على حدة ولا تُجمع: المصدران يختلفان، ويبقى كل رقم مع مصدره.')}
                         {' '}{L('Nothing on this page uses an AI model.', 'لا شيء في هذه الصفحة يستخدم نموذج ذكاء اصطناعي.')}

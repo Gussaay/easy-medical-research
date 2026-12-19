@@ -112,10 +112,23 @@ export function withoutSeen(rows = [], seen = new Set()) {
     });
 }
 
-async function getJson(url, fetchImpl) {
-    const res = await fetchImpl(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`The source returned ${res.status}.`);
-    return res.json();
+/**
+ * One request, retried once on a rate limit or a server wobble. OpenAlex answers 429 for a
+ * shared address often enough that a single try would quietly leave a list half built
+ * (live, 19 Dec 2026: the backward list came back from Europe PMC alone with no sign why).
+ */
+async function getJson(url, fetchImpl, { tries = 2, pauseMs = 1200 } = {}) {
+    let last = null;
+    for (let i = 0; i < tries; i += 1) {
+        const res = await fetchImpl(url, { headers: { Accept: 'application/json' } });
+        if (res.ok) return res.json();
+        last = res.status;
+        if (!(res.status === 429 || res.status >= 500) || i === tries - 1) break;
+        await new Promise((r) => setTimeout(r, pauseMs));
+    }
+    const err = new Error(`The source returned ${last}.`);
+    err.status = last;
+    throw err;
 }
 
 /** The seed itself: what the two services know about the paper being snowballed. */
@@ -168,7 +181,7 @@ export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50 } = {}
         }
         out.sources.openalex = { ok: true, backward: out.backward.length, forward: out.forward.length };
     } catch (e) {
-        out.sources.openalex = { ok: false, why: String(e.message || e) };
+        out.sources.openalex = { ok: false, why: String(e.message || e), status: Number(e.status) || 0 };
     }
 
     // Europe PMC: the second opinion, by PMID, with its own counts and its own lists.
@@ -188,7 +201,7 @@ export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50 } = {}
             out.sources.europepmc = { ok: true, pmid: null, note: 'Europe PMC has no record for this DOI.' };
         }
     } catch (e) {
-        out.sources.europepmc = { ok: false, why: String(e.message || e) };
+        out.sources.europepmc = { ok: false, why: String(e.message || e), status: Number(e.status) || 0 };
     }
 
     // The same paper can arrive from both sources: keep both rows so each source's count
