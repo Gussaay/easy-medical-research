@@ -245,6 +245,10 @@ console.log(JSON.stringify({
   tokensThisRun: measuredTokens + estimatedTokens, measuredTokens, estimatedTokens,
   words: rows.reduce((n, r) => n + (Number(r.words) || 0), 0),
   model: MODEL, dims: DIMS, minutes,
+  // the free tier's daily cap is counted in requests, so this is the number that
+  // says what a run cost: 1,239 passages is 13 requests at a batch of 100
+  requests: perWorker.reduce((n, p) => n + (Number(p?.requests) || 0), 0),
+  passagesPerRequest: (() => { const q = perWorker.reduce((n, p) => n + (Number(p?.requests) || 0), 0); return q ? Math.round((stitched.stitched / q) * 10) / 10 : null; })(),
   passagesPerMinute: minutes > 0 ? Math.round(((stitched.stitched - stitchedBefore) / minutes) * 10) / 10 : null,
   perWorker,
   stopReason: complete ? 'complete' : 'paused',
