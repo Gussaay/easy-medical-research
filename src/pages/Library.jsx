@@ -230,6 +230,11 @@ export default function Library() {
 
   return (
     <Page title="Library" subtitle={`Your saved papers. Tick papers to draft a review, a synthesis matrix or an outline from them. Drafts cite only the ticked papers, in ${styleName} style.`}>
+      {/* Snowballing starts from a paper the person already trusts, so its door is here. */}
+      <Link to="/snowball" className="card flex items-center gap-2 text-sm font-semibold">
+        <Network size={16} aria-hidden="true" />
+        {settings.lang === 'ar' ? 'توسّع من الاستشهادات: من ورقة تثق بها إلى ما تستشهد به وما يستشهد بها' : 'Snowball citations: from a paper you trust to what it cites and what cites it'}
+      </Link>
       <div className="flex gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Search your library</span>
