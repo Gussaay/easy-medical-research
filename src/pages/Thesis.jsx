@@ -1,25 +1,31 @@
 import { useMemo, useState } from 'react';
-import { Download, Plus, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, Download, FileText } from 'lucide-react';
 import ThesisFormat from '../components/ThesisFormat.jsx';
 import { downloadThesisDocx } from '../lib/thesisDocx.js';
-import { Page, CopyButton } from '../components/ui.jsx';
+import { CopyButton } from '../components/ui.jsx';
 import { downloadDocx } from '../lib/docx.js';
-import { useStore, uid } from '../lib/store.js';
+import { useStore } from '../lib/store.js';
 import { usePaper, useFill } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import Journey from '../components/Journey.jsx';
 import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
 import EditAssist from '../components/EditAssist.jsx';
 import PromptLibrary from '../components/PromptLibrary.jsx';
-import { CitationHealthPanel, ChapterSources, CiteTextarea } from '../components/CiteTools.jsx';
+import { CitationHealthPanel, ChapterSources } from '../components/CiteTools.jsx';
 import IntegrityGate, { textPrint, useGate } from '../components/IntegrityGate.jsx';
 import { citationHealth } from '../lib/citationHealth.js';
 import { framePieces, gateHints } from '../lib/integrityGates.js';
 import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
 import { appliedSummary } from '../lib/thesisDocx.js';
+import ProjectPick from '../components/ProjectPick.jsx';
+import WritingWorkspace from '../components/WritingWorkspace.jsx';
 
-// Thesis formatter: title page, abstract, contents, chapters,
-// references → one formatted Word document.
+// Writing the thesis: one page for the whole manuscript, the outline beside it,
+// and a chip on every citation that opens the sentence of the paper behind it.
+// The title page, the checks and the export sit under the page, folded away, so
+// the writing is what the screen is for.
+
 const DEFAULT_CHAPTERS = [
   'Chapter 1: Introduction', 'Chapter 2: Literature Review',
   'Chapter 3: Materials and Methods', 'Chapter 4: Results',
@@ -32,7 +38,21 @@ const META_DEFAULTS = {
 // Fixed ids, so two devices that both start from the defaults have the same chapters, not twelve.
 const defaultChapters = () => DEFAULT_CHAPTERS.map((title, i) => ({ id: `chapter-${i + 1}`, title, body: '' }));
 
+/** A folded section of the page: its heading, and what it holds. */
+function Fold({ title, summary, children, open = false }) {
+  return (
+    <details open={open} className="card">
+      <summary className="flex cursor-pointer list-none items-baseline justify-between gap-2">
+        <span className="text-[15px] font-bold">{title}</span>
+        {summary && <span className="text-[12px] text-slate-500">{summary}</span>}
+      </summary>
+      <div className="mt-3 space-y-3">{children}</div>
+    </details>
+  );
+}
+
 export default function Thesis() {
+  const navigate = useNavigate();
   const [savedMeta, setMeta] = useStore('thesisMeta', META_DEFAULTS);
   const [savedAbstract, setAbstract] = useStore('thesisAbstract', '');
   const [savedChapters, setChapters] = useStore('thesisChapters', defaultChapters());
@@ -45,6 +65,11 @@ export default function Thesis() {
   const abstract = typeof savedAbstract === 'string' ? savedAbstract : '';
   const chapters = Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : defaultChapters();
   const references = typeof savedReferences === 'string' ? savedReferences : '';
+  // Where each chapter stands with a supervisor, and the passage kept with each citation.
+  const [savedApprovals, setApprovals] = useStore('thesisApprovals', {});
+  const approvals = savedApprovals && typeof savedApprovals === 'object' && !Array.isArray(savedApprovals) ? savedApprovals : {};
+  const [savedSupport, setSupport] = useStore('thesisCiteSupport', {});
+  const support = savedSupport && typeof savedSupport === 'object' && !Array.isArray(savedSupport) ? savedSupport : {};
   const paper = usePaper();
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, references, setReferences, 'references');
@@ -93,101 +118,106 @@ export default function Thesis() {
     </label>
   );
 
+  const exportWord = () => {
+    if (gate.open) { setShowGate(true); return; }
+    // With rules chosen, the file carries them: page setup, styles, numbering, page numbers.
+    if (thesisFormat) {
+      downloadThesisDocx({ meta, abstract, chapters, references, format: thesisFormat, title: meta.title || 'Thesis' }, 'thesis');
+    } else {
+      downloadDocx(documentText, 'thesis', meta.title || 'Thesis');
+    }
+  };
+
   return (
-    <Page pick="paper" title="Thesis formatter" subtitle="Title page to references, out as Word">
-      <Journey id="thesis" title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
-        templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />
-      <ThesisFormat format={thesisFormat} setFormat={(f) => {
-        setThesisFormat(f);
-        // The university the rules came from fills the cover, unless the person already named one.
-        if (f?.kind === 'university' && !meta.university) setMeta({ ...meta, university: f.en });
-      }} />
-      <section className="card grid grid-cols-2 gap-3">
-        {field('University', 'university')}
-        {field('Faculty / institute', 'faculty')}
-        {field('Degree (MSc, MD, PhD…)', 'degree')}
-        {field('Year', 'year')}
-        <div className="col-span-2">{field('Thesis title', 'title')}</div>
-        {field('Author', 'author')}
-        {field('Supervisor', 'supervisor')}
-      </section>
-      <section className="card space-y-3">
-        <label className="block">
-          <span className="text-sm font-bold">Abstract</span>
-          <FromPaper paper={paper} value={abstract} set={setAbstract} pick="abstract" what="abstract" whatAr="الملخص" />
-          <textarea className="input mt-1 min-h-[110px]" value={abstract}
-            onChange={(e) => setAbstract(e.target.value)}
-            placeholder="Background, objectives, methods, results, conclusion…" />
-        </label>
-        {chapters.map((chapter) => (
-          <div key={chapter.id} className="rounded-2xl bg-slate-50 p-3">
-            <div className="flex gap-2">
-              <input className="input flex-1 font-bold" value={chapter.title}
-                onChange={(e) => setChapters(chapters.map((c) => (c.id === chapter.id ? { ...c, title: e.target.value } : c)))} />
-              <button className="btn-ghost px-2 text-red-500" aria-label="Remove chapter"
-                onClick={() => setChapters(chapters.filter((c) => c.id !== chapter.id))}><Trash2 size={17} /></button>
-            </div>
-            <CiteTextarea
-              chapter={chapter} library={library} references={references} setReferences={setReferences}
-              collection={(chapterSources || {})[chapter.id] || ''}
-              onBody={(body) => setChapters(chapters.map((c) => (c.id === chapter.id ? { ...c, body } : c)))}
-            />
-            <p className="muted mt-1 text-[12px] font-semibold">
-              {chapter.body.trim() ? `${chapter.body.trim().split(/\s+/).length.toLocaleString()} words` : 'Empty'}
-            </p>
-            <ChapterPrompts chapter={chapter} />
-            <ChapterSources chapter={chapter} library={library} />
+    <div className="mx-auto min-h-screen max-w-6xl pb-28">
+      <header className="pt-safe sticky top-0 z-20 border-b border-line/70 bg-paper/95 backdrop-blur">
+        <div className="flex min-h-[60px] items-center gap-2 px-3">
+          <button type="button" onClick={() => navigate('/')} aria-label="Back" className="-ms-1 flex h-11 w-11 items-center justify-center rounded-full text-brand-800 hover:bg-brand-100">
+            <ChevronLeft size={20} aria-hidden="true" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-[19px] font-semibold leading-[26px]">Write</h1>
+            <p className="truncate text-[12px] leading-4 text-slate-500">{meta.title || 'Your thesis'} · the whole manuscript on one page</p>
           </div>
-        ))}
-        <button className="btn-soft w-full"
-          onClick={() => setChapters([...chapters, { id: uid(), title: `Chapter ${chapters.length + 1}: `, body: '' }])}>
-          <Plus size={17} /> Add chapter
-        </button>
-        <label className="block">
-          <span className="text-sm font-bold">References</span>
-          <FromPaper paper={paper} value={references} set={setReferences} pick="references" what="reference list" whatAr="قائمة المراجع" />
-          <textarea className="input mt-1 min-h-[110px]" value={references}
-            onChange={(e) => setReferences(e.target.value)}
-            placeholder="One reference per line, in your university's style (build them in Citation studio)" />
-        </label>
-      </section>
-      <EditAssist chapters={chapters} setChapters={setChapters} />
-      <LitCoach chapters={chapters} />
-      <PromptLibrary topic={meta.title || ''} />
-      <RefsReport chapters={chapters} references={references} />
-      <CitationHealthPanel chapters={chapters} references={references} setReferences={setReferences} library={library} />
-      {(showGate || !gate.open) && <IntegrityGate stage="export" gate={gate} hints={hints} />}
-      <section className="card space-y-2">
-        <button className="btn-primary w-full"
-          onClick={() => {
-            if (gate.open) { setShowGate(true); return; }
-            // With rules chosen, the file carries them: page setup, styles, numbering, page numbers.
-            if (thesisFormat) {
-              downloadThesisDocx({ meta, abstract, chapters, references, format: thesisFormat, title: meta.title || 'Thesis' }, 'thesis');
-            } else {
-              downloadDocx(documentText, 'thesis', meta.title || 'Thesis');
-            }
-          }}>
-          <Download size={18} /> {gate.open ? `Confirm the integrity checklist first (${gate.done} of ${gate.total})` : 'Download thesis as Word (.docx)'}
-        </button>
-        {showGate && gate.open && <p className="muted text-[13px]">Confirm each line of the integrity checklist above, and the download opens.</p>}
-        <div className="flex gap-2">
-          <CopyButton text={documentText} label="Copy full text" />
-          <button className="btn-soft min-h-[38px] px-3 text-sm" onClick={() => setPreview(!preview)}>
-            {preview ? 'Hide' : 'Show'} structure preview
+          <button type="button" onClick={exportWord} className="btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
+            <Download size={15} aria-hidden="true" /> Word
           </button>
         </div>
-        {preview && (
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-2xl bg-slate-50 p-3 text-[13px]">
-            {documentText.slice(0, 4000)}
-          </pre>
-        )}
-        <p className="muted text-[13px] leading-relaxed">
-          {thesisFormat
-            ? `Formatting: ${thesisFormat.kind === 'uploaded' ? `the format read from ${thesisFormat.en}` : `${thesisFormat.en} rules`} — ${appliedSummary(thesisFormat).join('; ')}.`
-            : "Formatting: A4, justified text, styled headings, contents page. Choose your university above to apply its own rules, or upload an accepted thesis to copy its format."}
-        </p>
-      </section>
-    </Page>
+      </header>
+
+      <main className="space-y-3 px-3 pt-3">
+        <ProjectPick kind="paper" />
+
+        <WritingWorkspace
+          abstract={abstract} setAbstract={setAbstract}
+          chapters={chapters} setChapters={setChapters}
+          references={references} setReferences={setReferences}
+          library={library}
+          approvals={approvals} setApprovals={setApprovals}
+          support={support} setSupport={setSupport}
+        />
+
+        <Fold title="Thesis details and format" summary={thesisFormat ? (thesisFormat.kind === 'uploaded' ? `format from ${thesisFormat.en}` : `${thesisFormat.en} rules`) : 'A4, default format'}>
+          <ThesisFormat format={thesisFormat} setFormat={(f) => {
+            setThesisFormat(f);
+            // The university the rules came from fills the cover, unless the person already named one.
+            if (f?.kind === 'university' && !meta.university) setMeta({ ...meta, university: f.en });
+          }} />
+          <Journey id="thesis" title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
+            templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />
+          <div className="grid grid-cols-2 gap-3">
+            {field('University', 'university')}
+            {field('Faculty / institute', 'faculty')}
+            {field('Degree (MSc, MD, PhD…)', 'degree')}
+            {field('Year', 'year')}
+            <div className="col-span-2">{field('Thesis title', 'title')}</div>
+            {field('Author', 'author')}
+            {field('Supervisor', 'supervisor')}
+          </div>
+          <FromPaper paper={paper} value={references} set={setReferences} pick="references" what="reference list" whatAr="قائمة المراجع" />
+        </Fold>
+
+        <Fold title="Checks and help" summary={`${citationHealth(chapters, references, library).fix} to fix · ${citationHealth(chapters, references, library).look} to look at`}>
+          <RefsReport chapters={chapters} references={references} />
+          <CitationHealthPanel chapters={chapters} references={references} setReferences={setReferences} library={library} />
+          {chapters.map((chapter) => (
+            <details key={chapter.id} className="rounded-xl border border-line p-2.5">
+              <summary className="cursor-pointer text-[13px] font-bold" dir="auto">{chapter.title || 'Untitled chapter'}</summary>
+              <div className="mt-2 space-y-2">
+                <ChapterPrompts chapter={chapter} />
+                <ChapterSources chapter={chapter} library={library} collection={(chapterSources || {})[chapter.id] || ''} />
+              </div>
+            </details>
+          ))}
+          <EditAssist chapters={chapters} setChapters={setChapters} />
+          <LitCoach chapters={chapters} />
+          <PromptLibrary topic={meta.title || ''} />
+        </Fold>
+
+        <Fold title="Export" summary={gate.open ? `checklist ${gate.done} of ${gate.total}` : 'ready'}>
+          {(showGate || !gate.open) && <IntegrityGate stage="export" gate={gate} hints={hints} />}
+          <button type="button" onClick={exportWord} className="btn-primary w-full">
+            <Download size={18} aria-hidden="true" /> {gate.open ? `Confirm the integrity checklist first (${gate.done} of ${gate.total})` : 'Download thesis as Word (.docx)'}
+          </button>
+          {showGate && gate.open && <p className="muted text-[13px]">Confirm each line of the integrity checklist above, and the download opens.</p>}
+          <div className="flex gap-2">
+            <CopyButton text={documentText} label="Copy full text" />
+            <button type="button" className="btn-soft min-h-[38px] px-3 text-sm" onClick={() => setPreview(!preview)}>
+              <FileText size={15} className="me-1 inline" aria-hidden="true" /> {preview ? 'Hide' : 'Show'} structure preview
+            </button>
+          </div>
+          {preview && (
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-2xl bg-slate-50 p-3 text-[13px]">
+              {documentText.slice(0, 4000)}
+            </pre>
+          )}
+          <p className="muted text-[13px] leading-relaxed">
+            {thesisFormat
+              ? `Formatting: ${thesisFormat.kind === 'uploaded' ? `the format read from ${thesisFormat.en}` : `${thesisFormat.en} rules`} — ${appliedSummary(thesisFormat).join('; ')}.`
+              : 'Formatting: A4, justified text, styled headings, contents page. Choose your university above to apply its own rules, or upload an accepted thesis to copy its format.'}
+          </p>
+        </Fold>
+      </main>
+    </div>
   );
 }
