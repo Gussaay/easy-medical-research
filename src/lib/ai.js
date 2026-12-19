@@ -45,6 +45,31 @@ const timed = () => timeLimit(OWN_KEY_MS);
 // button, instead of failing afterwards with a server code (QA: "internal [0]").
 let sharedOff = SEARCH_ONLY;
 
+/**
+ * Does this model name belong to this provider?
+ *
+ * A plan carries a provider and a model, and they were allowed to drift: a review
+ * pinned to Gemini could carry a Groq model name left over from the answers before
+ * it, and that name went to Google's endpoint - `models/openai%2Fgpt-oss-120b`
+ * - which Google rejects with a 400 "unexpected model name format" (Malaz test,
+ * 19 Dec 2026, ten times in one reading). A model name is not portable.
+ */
+export function modelBelongs(provider, model = '') {
+  const m = String(model || '');
+  if (!m) return false;
+  if (provider === 'gemini') return MODELS.includes(m);
+  if (provider === 'groq') return GROQ_MODELS.includes(m) || /^[a-z0-9.-]+\/[a-z0-9.-]+$/i.test(m);
+  return false;
+}
+
+/** The model to use on this provider: its own when it belongs, otherwise the provider's first. */
+export function modelForProvider(provider, model = '') {
+  if (modelBelongs(provider, model)) return model;
+  if (provider === 'gemini') return MODELS[0];
+  if (provider === 'groq') return GROQ_MODELS[0];
+  return '';
+}
+
 /** What decides which providers can be used now. */
 export function aiState(settings = settingsNow(), account = getStore('account', null)) {
   return {
@@ -101,8 +126,19 @@ async function askGemini(prompt, key, preferred) {
           signal: timed(),
         },
       );
-      if (res.status === 400 || res.status === 403) {
+      // Only a refusal of the key itself is a key error. A 400 is also what Google
+      // says for a malformed request - including a model name it cannot serve - and
+      // reading that as "your key was refused" sent a working key to Settings twice.
+      if (res.status === 401 || res.status === 403) {
         throw new KeyError('Gemini refused your key. It may have expired or been switched off. Check it in Settings, or make a new one in Google AI Studio.');
+      }
+      if (res.status === 400) {
+        const said = await res.text().catch(() => '');
+        if (/API_KEY_INVALID|API key not valid|API key expired|apiKeyInvalid/i.test(said)) {
+          throw new KeyError('Gemini refused your key. It may have expired or been switched off. Check it in Settings, or make a new one in Google AI Studio.');
+        }
+        lastError = new Error(`Gemini refused the request (400): ${String(said).replace(/\s+/g, ' ').slice(0, 200) || 'no reason given'}`);
+        continue;
       }
       if (!res.ok) { lastError = new Error(`Gemini error ${res.status}.`); continue; }
       const data = await res.json();
@@ -469,6 +505,13 @@ export function nextPlan(plan, settings = settingsNow()) {
  */
 export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models, run = '', capability = 'reason' } = {}) {
   if (!plan || !plan.provider || plan.provider === 'none') throw new Error(NO_AI);
+  // A plan carries its provider and its model together. When the two disagree -
+  // a model name left from the provider this review used before it re-pinned -
+  // the model is re-pinned to this provider rather than sent to an endpoint that
+  // cannot serve it.
+  if ((plan.provider === 'gemini' || plan.provider === 'groq') && !modelBelongs(plan.provider, plan.model)) {
+    plan = { ...plan, model: modelForProvider(plan.provider, plan.model), repinnedModel: true };
+  }
   const account = getStore('account', null);
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
     throw new Error('Your account does not have the AI tools switched on. Ask the person who runs your workspace.');
@@ -480,7 +523,8 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, model
     // The models to try for this reading, in order. Gemini has more than one and
     // they fail independently, so a provider-side failure moves to the next one;
     // anything else (a refused key, a reply that cannot be used) stops here.
-    const line = models || (plan.provider === 'gemini' ? geminiModelsFor(plan) : [plan.model]);
+    const asked = (models || []).filter((m) => modelBelongs(plan.provider, m));
+    const line = (asked.length ? asked : null) || (plan.provider === 'gemini' ? geminiModelsFor(plan) : [plan.model]);
     let lastBusy = null;
     for (const model of line) {
       try {
@@ -536,7 +580,9 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, model
  * numbers have to be comparable (tester, 19 Dec 2026).
  */
 export function geminiModelsFor(plan = {}) {
-  const first = plan.model || MODELS[0];
+  // Only Gemini models: a plan that still carries another provider's model must not
+  // put that name in front of Google's endpoint.
+  const first = modelBelongs('gemini', plan.model) ? plan.model : MODELS[0];
   return [first, ...MODELS.filter((m) => m !== first)];
 }
 

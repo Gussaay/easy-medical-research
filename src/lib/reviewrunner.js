@@ -358,10 +358,13 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       // first answer there is nothing to keep consistent yet, so askPinnedOnce may
       // move down Gemini's line-up when the provider is down (tester, 19 Dec 2026).
       const fixedModel = read(projectId, where)?.readBy || null;
+      // The model that read the rest is only a constraint on the provider that read
+      // it: after a re-pin the old model name belongs to the AI the review left.
+      const sameProvider = fixedModel && fixedModel.provider === plan.provider;
       const answer = await askPinnedOnce(
         n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt,
         plan,
-        { ...(fixedModel ? { models: [fixedModel.model] } : {}), run: `${projectId}:${round}` },
+        { ...(sameProvider ? { models: [fixedModel.model] } : {}), run: `${projectId}:${round}` },
       );
       // One review, one model. The route may choose which model at the start (the app's own
       // pool picks per request), so the first reading fixes it for the rest of this review:
@@ -398,6 +401,10 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
           // He is told which AI took over, on the review itself, so the panel can say it.
           write(projectId, (r) => (r ? {
             ...r, plan: next, error: '',
+            // The review re-pins as a whole, so the model that read the earlier parts
+            // belongs to the AI it has left: carrying it forward put a Groq model name
+            // in front of Google's endpoint (Malaz test, 19 Dec 2026).
+            readBy: { provider: next.provider, model: next.model },
             repinned: { from: plan.provider, to: next.provider, at: Date.now() },
             movedTo: { from: AI_NAMES[plan.provider] || plan.provider, to: AI_NAMES[next.provider] || next.provider, at: Date.now() },
           } : r), where);

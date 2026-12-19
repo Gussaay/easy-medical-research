@@ -85,8 +85,18 @@ export async function askPinned({
   throw new Error(`${provider} is answered by the app's server, not one model here.`);
 }
 
+// A model name is not portable between providers: a Groq name sent to Google is a
+// 400 "unexpected model name format", not a refused key (Malaz test, 19 Dec 2026).
+const GEMINI_MODEL = /^gemini-/;
+const GROQ_MODEL = /^[a-z0-9.-]+\/[a-z0-9.-]+$/i;
+const FIRST_GEMINI = 'gemini-3.5-flash';
+const FIRST_GROQ = 'openai/gpt-oss-120b';
+
 async function geminiOnce({ model, prompt, key, fetchImpl, temperature, seed, signal }) {
   if (!key) throw new KeyRejected('Add your Gemini key in Settings.');
+  // The last guard before the request: whatever the plan says, a model Google cannot
+  // serve is replaced by one it can.
+  if (!GEMINI_MODEL.test(String(model || ''))) model = FIRST_GEMINI;
   let res;
   try {
     res = await fetchImpl(`${GEMINI}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
@@ -123,6 +133,7 @@ async function geminiOnce({ model, prompt, key, fetchImpl, temperature, seed, si
 
 async function groqOnce({ model, prompt, key, fetchImpl, temperature, seed, signal }) {
   if (!key) throw new KeyRejected('Add your Groq key in Settings.');
+  if (!GROQ_MODEL.test(String(model || '')) || GEMINI_MODEL.test(String(model || ''))) model = FIRST_GROQ;
   let res;
   try {
     res = await fetchImpl(`${GROQ}/chat/completions`, {
