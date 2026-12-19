@@ -34,11 +34,14 @@ export function ledgerFiles(library) {
 export function ledgerLine({
   phase, model = '', units = 0, unit = 'units', inputTokens = 0, costUsd = 0,
   cap = null, capUnit = '', stopReason = '', library = process.env.LIBRARY_ID || 'child-core-v2',
-  at = new Date(),
+  note = '', at = new Date(),
 }) {
   return {
     ts: at.toISOString(), library, phase, model, units, unit, inputTokens,
     costUsd: round6(costUsd), totalUsd: null, cap, capUnit, stopReason,
+    // the number the line is about, when the unit alone does not say it (a smoke
+    // run's units are questions, and the hit rate is what matters). Empty otherwise.
+    ...(note ? { note } : {}),
   };
 }
 
