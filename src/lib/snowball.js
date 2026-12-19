@@ -117,6 +117,16 @@ export function withoutSeen(rows = [], seen = new Set()) {
  * shared address often enough that a single try would quietly leave a list half built
  * (live, 19 Dec 2026: the backward list came back from Europe PMC alone with no sign why).
  */
+/**
+ * OpenAlex gives a named contact a larger allowance than an anonymous one, and a shared
+ * browser address hits 429 quickly without it (live, 19 Dec 2026). The address is the
+ * signed-in person's own, sent only to OpenAlex, only for this.
+ */
+function polite(mailto = '') {
+    const email = String(mailto || '').trim();
+    return email && /^[^@\s]+@[^@\s]+$/.test(email) ? `&mailto=${encodeURIComponent(email)}` : '';
+}
+
 async function getJson(url, fetchImpl, { tries = 2, pauseMs = 1200 } = {}) {
     let last = null;
     for (let i = 0; i < tries; i += 1) {
@@ -132,10 +142,10 @@ async function getJson(url, fetchImpl, { tries = 2, pauseMs = 1200 } = {}) {
 }
 
 /** The seed itself: what the two services know about the paper being snowballed. */
-export async function snowballSeed(doi, { fetchImpl = fetch } = {}) {
+export async function snowballSeed(doi, { fetchImpl = fetch, mailto = '' } = {}) {
     const id = bareDoi(doi);
     if (!id) throw new Error('A DOI is needed to start from a paper.');
-    const work = await getJson(`${OA}/works/doi:${id}?select=${SELECT},referenced_works`, fetchImpl);
+    const work = await getJson(`${OA}/works/doi:${id}?select=${SELECT},referenced_works${polite(mailto)}`, fetchImpl);
     const authors = (work.authorships || []).map((a) => a.author?.id).filter(Boolean);
     return {
         doi: bareDoi(work.doi || id),
@@ -153,7 +163,7 @@ export async function snowballSeed(doi, { fetchImpl = fetch } = {}) {
  * that returned it. A source that fails leaves its own rows empty and says so; it never
  * stops the other one.
  */
-export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50 } = {}) {
+export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50, mailto = '' } = {}) {
     const out = { backward: [], forward: [], later: [], sources: {} };
 
     // OpenAlex: the primary source, already wired for the reference checks. Each direction
@@ -165,13 +175,13 @@ export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50 } = {}
     const ids = seed.referencedWorks.slice(0, perPage);
     if (ids.length) {
         try {
-            const data = await getJson(`${OA}/works?filter=openalex:${ids.join('|')}&per-page=${perPage}&select=${SELECT}`, fetchImpl);
+            const data = await getJson(`${OA}/works?filter=openalex:${ids.join('|')}&per-page=${perPage}&select=${SELECT}${polite(mailto)}`, fetchImpl);
             out.backward.push(...(data.results || []).map((w) => rowFromOpenAlex(w, { direction: 'backward' })).filter(Boolean));
             out.sources.openalex.backward = out.backward.length;
         } catch (e) { failOpenAlex(e); }
     }
     try {
-        const citing = await getJson(`${OA}/works?filter=cites:${seed.openAlexId}&per-page=${perPage}&sort=cited_by_count:desc&select=${SELECT}`, fetchImpl);
+        const citing = await getJson(`${OA}/works?filter=cites:${seed.openAlexId}&per-page=${perPage}&sort=cited_by_count:desc&select=${SELECT}${polite(mailto)}`, fetchImpl);
         out.forward.push(...(citing.results || []).map((w) => rowFromOpenAlex(w, { direction: 'forward' })).filter(Boolean));
         out.sources.openalex.forward = (citing.results || []).length;
         // Each source keeps its own total, so a capped list can say "top 50 of 83" rather
@@ -182,7 +192,7 @@ export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50 } = {}
         try {
             const authorIds = seed.authors.slice(0, 3).map((a) => String(a).replace(`${OA}/authors/`, ''));
             const later = await getJson(
-                `${OA}/works?filter=author.id:${authorIds.join('|')},from_publication_date:${seed.year}-01-01&per-page=25&sort=publication_date:desc&select=${SELECT}`,
+                `${OA}/works?filter=author.id:${authorIds.join('|')},from_publication_date:${seed.year}-01-01&per-page=25&sort=publication_date:desc&select=${SELECT}${polite(mailto)}`,
                 fetchImpl,
             );
             out.later.push(...(later.results || [])

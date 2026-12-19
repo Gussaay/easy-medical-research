@@ -22,6 +22,7 @@ export default function Snowball() {
     const [seen, setSeen] = useState(() => new Set());
 
     const library = getStore('library', []) || [];
+    const mailto = getStore('account', {})?.email || '';
     const inLibrary = useMemo(() => markInLibrary([], library), [library]);
 
     const run = async (raw, fromSeen = seen) => {
@@ -29,8 +30,8 @@ export default function Snowball() {
         if (!clean) { setError(L('Paste a DOI, for example 10.1542/pir.2020-001883.', 'ألصق معرفًا رقميًا (DOI)، مثل 10.1542/pir.2020-001883.')); return; }
         setBusy(true); setError('');
         try {
-            const s = await snowballSeed(clean);
-            const h = await snowballHop(s);
+            const s = await snowballSeed(clean, { mailto });
+            const h = await snowballHop(s, { mailto });
             const nextSeen = new Set(fromSeen);
             for (const row of [...h.backward, ...h.forward, ...h.later]) nextSeen.add(row.doi || row.openAlexId || row.pmid || row.title);
             setSeen(nextSeen);
