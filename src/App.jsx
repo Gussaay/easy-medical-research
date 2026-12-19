@@ -35,6 +35,7 @@ const Evidence = lazy(() => import('./pages/Evidence.jsx'));
 const Read = lazy(() => import('./pages/Read.jsx'));
 const Pipeline = lazy(() => import('./pages/Pipeline.jsx'));
 const Limits = lazy(() => import('./pages/Limits.jsx'));
+const Snowball = lazy(() => import('./pages/Snowball.jsx'));
 const Learn = lazy(() => import('./pages/Learn.jsx'));
 const Gallery = lazy(() => import('./pages/Gallery.jsx'));
 const Council = lazy(() => import('./pages/Council.jsx'));
@@ -241,6 +242,7 @@ export default function App() {
         <Route path="/read" element={<Read />} />
         <Route path="/pipeline" element={<Pipeline />} />
         <Route path="/limits" element={<Limits />} />
+        <Route path="/snowball" element={<Snowball />} />
         <Route path="/learn" element={<Learn />} />
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/council" element={<Council />} />
