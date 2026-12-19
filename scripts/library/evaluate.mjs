@@ -96,6 +96,10 @@ const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
 const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
 // TESTSET picks another question file (the owner's thesis check); RESULT names the output.
+// Which collections the eval reads. A v2 corpus lives in its own collections until
+// it is promoted, so the eval names them rather than assuming the app's.
+const COLL = process.env.COLLECTION || 'passages';
+const PCOLL = process.env.PAPERS_COLLECTION || 'papers';
 const TESTSET = process.env.TESTSET || 'agent/testset/child-core-v1.json';
 const setRaw = readFileSync(TESTSET, 'utf8');
 const set = JSON.parse(setRaw);
@@ -122,7 +126,7 @@ const explained = { questions: 0, readsTotal: 0, readsMax: 0 };
 async function vectorSearch(vector, k, explain) {
   const body = {
     structuredQuery: {
-      from: [{ collectionId: 'passages' }],
+      from: [{ collectionId: COLL }],
       findNearest: { vectorField: { fieldPath: 'embedding' }, queryVector: fsValue({ vector }), distanceMeasure: 'DOT_PRODUCT', limit: k, distanceResultField: 'similarity' },
     },
     ...(explain ? { explainOptions: { analyze: true } } : {}),
@@ -143,7 +147,7 @@ async function vectorSearch(vector, k, explain) {
 
 async function getPassages(ids) {
   const m = new Map();
-  const names = ids.map((id) => `projects/${process.env.FIREBASE_PROJECT || 'easy-medical-research'}/databases/(default)/documents/passages/${docId(id)}`);
+  const names = ids.map((id) => `projects/${process.env.FIREBASE_PROJECT || 'easy-medical-research'}/databases/(default)/documents/${COLL}/${docId(id)}`);
   const r = await call('POST', '/documents:batchGet', { documents: names, mask: { fieldPaths: ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate'] } });
   for (const row of Array.isArray(r.j) ? r.j : []) {
     if (!row.found) continue;
@@ -155,7 +159,7 @@ async function getPassages(ids) {
 
 // Wait for the vector index Firestore builds after loading (up to 40 minutes).
 {
-  const IX = `https://firestore.googleapis.com/v1/projects/${process.env.FIREBASE_PROJECT || 'easy-medical-research'}/databases/(default)/collectionGroups/passages/indexes`;
+  const IX = `https://firestore.googleapis.com/v1/projects/${process.env.FIREBASE_PROJECT || 'easy-medical-research'}/databases/(default)/collectionGroups/${COLL}/indexes`;
   for (let t = 0; t < 80; t += 1) {
     const r = await call('GET', IX);
     const vec = (r.j.indexes || []).filter((x) => x.fields?.some((f) => f.vectorConfig));
