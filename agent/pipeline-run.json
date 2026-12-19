@@ -1,26 +1,17 @@
 {
-  "note": "Run 60: the measurement batch on the paced five-key embed, taking run 58's five harvest parts instead of harvesting again, because run 58's embed step lost its ledger lines and its own cap was still not reached after 112 minutes. Same papers and passages as run 58, so the passages-a-minute and the smoke hit rate are comparable with it. The cap is 2,500 because the set is close to 2,000 and a stop below the set would leave the smoke reading a half-embedded library. If run 59 finishes with usable parts, swap its run id and number in for run 58's. No load: the live passages collection is not written.",
-  "run": 60,
+  "note": "Run 61: the retrieval smoke only, on run 60's library-60 artifact. Run 60 embedded all 1,239 passages but its smoke was skipped because the embed finished in a continuation job, so the first real known-answer hit rate is still unmeasured. This run takes the completed library and asks the questions: no merge, no embed, no load, and no embedding quota spent.",
+  "run": 61,
   "steps": [
-    "merge",
-    "embed",
     "smoke"
   ],
-  "freeOnly": true,
-  "partsFrom": {
-    "id": 50355241299,
-    "number": 58
+  "fromRun": {
+    "id": 50449410825,
+    "artifact": "library-60"
   },
+  "freeOnly": true,
   "seeds": 3,
   "repeat": 1,
   "budget": {
-    "merge": {
-      "maxPapers": 60
-    },
-    "embed": {
-      "maxPassages": 2500,
-      "maxSpendUsd": 0
-    },
     "smoke": {
       "maxQuestions": 20
     }
