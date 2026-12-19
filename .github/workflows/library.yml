@@ -75,6 +75,13 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: node scripts/library/probe-embed.mjs
+      - name: Which of the five keys can still answer (status and quota names only)
+        # Google counts these limits per project, not per key, so five keys in one
+        # project buy one key's day (ai.google.dev/gemini-api/docs/rate-limits).
+        # One request per key shows which of them are separate.
+        env:
+          GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
+        run: node scripts/library/probe-keys.mjs
 
   harvest:
     needs: plan
