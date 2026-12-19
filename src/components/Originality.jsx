@@ -252,12 +252,12 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
         )}
       {(c.status || []).length > 0 && (() => {
         const unread = c.status.filter((x) => x.state !== 'full' && x.state !== 'abstract');
-        // The exact figure and this line are the same sentence from coverage.js, so they cannot
-        // disagree, and read and not read are separate so no group can be taken for the other.
-        const words = coverageWords(c);
+        // The coverage sentence lives in the exact figure above, once. This summary describes only
+        // the list under it, so the same line is not printed twice in one panel (tester, 1.0.175).
+        const n = unread.length;
         return (
           <details className="rounded-xl border border-line p-2.5 text-[13px] leading-5">
-            <summary className="cursor-pointer font-semibold" data-testid="coverage-breakdown">{L(words.en, words.ar)}</summary>
+            <summary className="cursor-pointer font-semibold" data-testid="coverage-breakdown">{L(`Each reference not read: ${n} ${plural(n, 'reference', 'references')}`, `كل مرجع لم يُقرأ: ${n} مرجعًا`)}</summary>
             {unread.length > 0 && (
               <ul className="mt-2 space-y-0.5">
                 {unread.map((x) => <li key={x.number}>{L(`Reference ${x.number}: ${STATE_WORDS[x.state]?.[0] || x.state}`, `المرجع ${x.number}: ${STATE_WORDS[x.state]?.[1] || x.state}`)}</li>)}

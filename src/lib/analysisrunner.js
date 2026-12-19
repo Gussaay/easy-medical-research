@@ -13,6 +13,7 @@ import { updateProject } from './projects.js';
 import { analysisCounts, checkedCount, checksFromJob } from './enhance.js';
 import { reviewCoverage } from './reviewcoverage.js';
 import { LimitError, spend } from './limits.js';
+import { originalityState } from './originalitystate.js';
 import { checkOriginality, markOriginalityStopped, originalityKey, originalityRunning, savedOriginality, useOriginalityFailure, useOriginalityStep } from './originalityrunner.js';
 
 const projectOf = (id) => (getStore('projects', []) || []).find((p) => p.id === id) || null;
@@ -88,7 +89,7 @@ export function useAnalysis(project) {
   const refsTotal = ms?.analysis?.references?.length || 0;
   const jobDone = job && (!job.paperAt || job.paperAt === ms?.at) ? (job.state === 'done' ? refsTotal : Math.min(job.done || 0, refsTotal)) : 0;
   const refsDone = Math.max(checkedCount(ms?.checks), jobDone);
-  const originality = savedOriginality(project) ? 'done' : origStep ? 'running' : origFailure ? 'stopped' : 'waiting';
+  const originality = originalityState({ saved: Boolean(savedOriginality(project)), running: Boolean(origStep), failure: Boolean(origFailure) });
   const units = entry?.review?.units || [];
   const counts = analysisCounts({ refsTotal, refsDone, units, hasKey: hasKey(), originality });
   // What the card may claim: every part read and every reference checked, not merely a counter at 100%.

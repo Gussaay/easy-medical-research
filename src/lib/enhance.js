@@ -27,7 +27,8 @@ export function analysisCounts({ refsTotal = 0, refsDone = 0, units = [], hasKey
     { id: 'sections', done: read.filter((u) => unitFinished(u)).length, total: read.length },
     // A stopped check counts as finished, as a section the AI gave up on does, so the analysis can
     // reach 100%; the card says it stopped and offers Try again (review 1.0.55).
-    { id: 'originality', done: originality === 'done' || originality === 'stopped' ? 1 : 0, total: 1, stopped: originality === 'stopped' },
+    // Running counts too, so the route does not step backwards while a check it already had runs again.
+    { id: 'originality', done: originality === 'waiting' ? 0 : 1, total: 1, stopped: originality === 'stopped' },
   ].filter((p) => p.total > 0);
   const total = parts.reduce((n, p) => n + p.total, 0);
   const done = parts.reduce((n, p) => n + p.done, 0);
