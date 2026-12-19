@@ -54,7 +54,7 @@ export default function Snowball() {
         return (
             <li className="card">
                 <p className="font-semibold leading-snug" dir="auto">{row.title || L('Untitled record', 'سجل بلا عنوان')}</p>
-                <p className="muted mt-1 text-xs">
+                <p className="muted mt-1 text-xs" dir="auto">
                     {[row.year, row.journal].filter(Boolean).join(' · ')}
                     {row.citedBy !== null && <> · {L(`${row.citedBy} citations`, `${row.citedBy} استشهادًا`)} ({row.source})</>}
                 </p>
@@ -93,7 +93,7 @@ export default function Snowball() {
                     <section className="card">
                         <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{L('Starting paper', 'الورقة التي بدأنا منها')}</p>
                         <h2 className="mt-1 font-extrabold leading-snug" dir="auto">{seed.title}</h2>
-                        <p className="muted mt-1 text-sm">
+                        <p className="muted mt-1 text-sm" dir="auto">
                             {seed.year || '—'} · {L('OpenAlex says', 'يقول OpenAlex')} {seed.citedBy ?? '—'}
                             {hop.sources.europepmc?.citedBy ? ` · ${L('Europe PMC says', 'يقول Europe PMC')} ${hop.sources.europepmc.citedBy}` : ` · ${L('Europe PMC has no record for this DOI', 'لا سجل لـ Europe PMC لهذا المعرف')}`}
                         </p>
@@ -101,21 +101,21 @@ export default function Snowball() {
 
                     <section className="card">
                         <h2 className="font-extrabold">{DIRECTIONS.backward.ar}</h2>
-                        <p className="muted mt-1 text-[13px] leading-relaxed">{BACKWARD_BIAS.ar}</p>
+                        <p className="muted mt-1 text-[13px] leading-relaxed" dir="auto">{BACKWARD_BIAS.ar}</p>
                         <ul className="mt-3 space-y-2">{hop.backward.slice(0, 50).map((row, i) => <Row key={`b${i}`} row={row} />)}</ul>
                     </section>
 
                     <section className="card">
                         <h2 className="font-extrabold">{DIRECTIONS.forward.ar}</h2>
                         {hop.forward.length === 0 && (
-                            <p className="mt-1 text-[13px] font-semibold leading-relaxed text-amber-800">
+                            <p className="mt-1 text-[13px] font-semibold leading-relaxed text-amber-800" dir="auto">
                                 {hop.forwardVerdict?.reason === 'recent'
                                     ? L('No paper cites this one yet because it is recent, not because it is unimportant.', 'لا يستشهد بها أحد بعد لأنها حديثة، لا لأنها غير مهمة.')
                                     : L('Neither source returned a paper that cites this one.', 'لم يُرجع أي من المصدرين ورقة تستشهد بها.')}
                             </p>
                         )}
                         {hop.forward.length > 0 && hop.forwardVerdict?.thin && (
-                            <p className="muted mt-1 text-[13px]">{L('Only a few papers cite this one yet; a recent paper has not had time to be cited.', 'قليل من الأوراق تستشهد بها بعد؛ الورقة الحديثة لم يأتِ وقتها لتُستشهد.')}</p>
+                            <p className="muted mt-1 text-[13px]" dir="auto">{L('Only a few papers cite this one yet; a recent paper has not had time to be cited.', 'قليل من الأوراق تستشهد بها بعد؛ الورقة الحديثة لم يأتِ وقتها لتُستشهد.')}</p>
                         )}
                         <ul className="mt-3 space-y-2">{hop.forward.slice(0, 50).map((row, i) => <Row key={`f${i}`} row={row} />)}</ul>
                     </section>
@@ -123,20 +123,20 @@ export default function Snowball() {
                     {(hop.later.length > 0 && (hop.forwardVerdict?.thin || hop.forward.length === 0)) && (
                         <section className="card">
                             <h2 className="font-extrabold">{DIRECTIONS.later.ar}</h2>
-                            <p className="muted mt-1 text-[13px]">{L('The same authors, later: the honest substitute when a paper is too recent to have been cited.', 'المؤلفون أنفسهم لاحقًا: البديل الصادق حين تكون الورقة أحدث من أن تُستشهد.')}</p>
+                            <p className="muted mt-1 text-[13px]" dir="auto">{L('The same authors, later: the honest substitute when a paper is too recent to have been cited.', 'المؤلفون أنفسهم لاحقًا: البديل الصادق حين تكون الورقة أحدث من أن تُستشهد.')}</p>
                             <ul className="mt-3 space-y-2">{hop.later.slice(0, 25).map((row, i) => <Row key={`l${i}`} row={row} />)}</ul>
                         </section>
                     )}
 
                     {(hop.sources.openalex?.ok === false || hop.sources.europepmc?.ok === false) && (
-                        <p role="status" className="card text-[13px] font-semibold leading-relaxed text-amber-800">
+                        <p role="status" className="card text-[13px] font-semibold leading-relaxed text-amber-800" dir="auto">
                             {[
                                 hop.sources.openalex?.ok === false ? L(`OpenAlex did not answer just now (${hop.sources.openalex.why}), so these lists may be shorter than they should be.`, `لم يُجب OpenAlex الآن (${hop.sources.openalex.why})، فقد تكون هذه القوائم أقصر مما ينبغي.`) : '',
                                 hop.sources.europepmc?.ok === false ? L(`Europe PMC did not answer just now (${hop.sources.europepmc.why}), so the second opinion is missing from these lists.`, `لم يُجب Europe PMC الآن (${hop.sources.europepmc.why})، فالرأي الثاني غائب عن هذه القوائم.`) : '',
                             ].filter(Boolean).join(' ')}
                         </p>
                     )}
-                    <p className="card muted text-[12px] leading-relaxed">
+                    <p className="card muted text-[12px] leading-relaxed" dir="auto">
                         {L('Counts come from OpenAlex and Europe PMC separately and are never averaged: the two disagree, and each number stays with the source that gave it.', 'الأرقام تأتي من OpenAlex و Europe PMC كل على حدة ولا تُجمع: المصدران يختلفان، ويبقى كل رقم مع مصدره.')}
                         {' '}{L('Nothing on this page uses an AI model.', 'لا شيء في هذه الصفحة يستخدم نموذج ذكاء اصطناعي.')}
                     </p>
