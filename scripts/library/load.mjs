@@ -16,6 +16,13 @@ import { checkStop, Stopped } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
 
 const OUT = process.env.OUT || 'out/library';
+// The collections this load writes. A v2 corpus goes into its own collections so
+// nothing the app serves changes until the app is pointed at them: `passages` and
+// `papers` are what the released app reads, and a load into them is a live change
+// (docs/STATE.md). COLLECTION=passages-v2 PAPERS_COLLECTION=papers-v2 is the
+// versioned load; the defaults keep the old behaviour for a deliberate promotion.
+const COLL = process.env.COLLECTION || 'passages';
+const PCOLL = process.env.PAPERS_COLLECTION || 'papers';
 const BUDGET = budgetFromEnv('load');
 const MAX = Number(BUDGET.maxWrites);
 const DIMS = 768;
@@ -32,7 +39,7 @@ if (ids.length < rows.length && !process.env.ALLOW_PARTIAL) {
 
 // 1. Vector indexes: the plain one, and the two the prefilter needs.
 //    A filtered vector search needs the filtered field as a prefix of the index.
-const IX = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/passages/indexes`;
+const IX = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/${COLL}/indexes`;
 const VECTOR = { fieldPath: 'embedding', vectorConfig: { dimension: DIMS, flat: {} } };
 // A filtered vector search needs the filtered field as a prefix of the index.
 //  topic+embedding             the cost prefilter, usable on a corpus that has no servable field yet
@@ -59,10 +66,10 @@ console.log(`starting at write ${from}`);
 // ONLY_PAPERS=a,b: write just these papers and their passages (papers added to a loaded library)
 const ONLY = process.env.ONLY_PAPERS ? new Set(process.env.ONLY_PAPERS.split(',').filter(Boolean)) : null;
 const writes = [
-  ...papers.filter((p) => !ONLY || ONLY.has(p.id)).map((p) => ({ path: `papers/${p.id}`, data: { ...p, library: LIBRARY } })),
+  ...papers.filter((p) => !ONLY || ONLY.has(p.id)).map((p) => ({ path: `${PCOLL}/${p.id}`, data: { ...p, library: LIBRARY } })),
   ...rows.filter((r) => at.has(r.id) && (!ONLY || ONLY.has(r.paperId))).map((r) => {
     const i = at.get(r.id);
-    return { path: `passages/${docId(r.id)}`, data: { pid: r.id, paperId: r.paperId, library: LIBRARY, topic: r.topic, section: r.section, sectionType: r.sectionType, text: r.text, words: r.words, licence: r.licence, servable: r.servable !== false, translate: r.translate, embedding: vecs.subarray(i * DIMS, (i + 1) * DIMS) } };
+    return { path: `${COLL}/${docId(r.id)}`, data: { pid: r.id, paperId: r.paperId, library: LIBRARY, topic: r.topic, section: r.section, sectionType: r.sectionType, text: r.text, words: r.words, licence: r.licence, servable: r.servable !== false, translate: r.translate, embedding: vecs.subarray(i * DIMS, (i + 1) * DIMS) } };
   }),
 ];
 let n = ONLY ? 0 : from;
@@ -86,7 +93,7 @@ if (atCap && !stopReason) stopReason = `cap reached: maxWrites ${MAX}`;
 const loaded = ONLY ? from + n : n;
 const total = ONLY ? from + writes.length : writes.length;
 const complete = loaded >= total;
-await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, topics: TOPICS, papers: papers.length, passages: rows.length, embedded: ids.length, loaded, total, complete, stopReason, at: new Date() } }]);
+await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, collection: COLL, papersCollection: PCOLL, topics: TOPICS, papers: papers.length, passages: rows.length, embedded: ids.length, loaded, total, complete, stopReason, at: new Date() } }]);
 recordBatch({ phase: 'load', model: 'firestore', units: 0, unit: 'writes', cap: MAX, capUnit: 'writes', stopReason: stopReason || (complete ? 'complete' : 'paused'), library: LIBRARY });
 console.log(JSON.stringify({ loaded: n, total: writes.length, complete, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);
