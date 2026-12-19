@@ -10,6 +10,7 @@ import { call, commit, docId, PROJECT } from './gcp.mjs';
 import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
 import { licenceMode, servableFor } from '../../agent-functions/core/licence.js';
 import { budgetFromEnv } from './v2/budget.mjs';
+import { checkStop, Stopped } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
 
 const OUT = process.env.OUT || 'out/library';
@@ -26,6 +27,32 @@ const reg = JSON.parse(readFileSync(process.env.REGISTER || 'agent/guidelines/re
 export function isNationalPolicy(e) {
   return e.kind === 'policy' && /\b(ministry|fmoh|moh|national|government|sudan)\b/i.test(`${e.owner || ''} ${e.document || ''}`)
     && !/^\s*(who|unicef|unfpa|unaids|gavi|msf|world health organi[sz]ation)\b/i.test(e.owner || '');
+}
+
+/**
+ * Write in batches under a cap, re-reading the switch before each batch.
+ *
+ * maxCalls was required by the budget gate and then never read, so a register run
+ * carried a budget nobody enforced. The cap is the outer limit here: the last batch
+ * is trimmed to it, so a run stops at exactly maxCalls writes, not at the batch
+ * boundary past it. A cap reached or a switch is a normal stop: what was written
+ * stays written and the reason travels with the run.
+ */
+export async function writeCapped(items, { max, batch = 200, write, before = () => {} }) {
+  let written = 0;
+  let stopReason = '';
+  for (let i = 0; i < items.length && written < max; i += batch) {
+    try { before(); } catch (e) {
+      if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
+      throw e;
+    }
+    const chunk = items.slice(i, Math.min(i + batch, i + (max - written)));
+    const ok = await write(chunk);
+    if (!ok) { stopReason = 'write failed'; break; }
+    written += chunk.length;
+  }
+  if (!stopReason && items.length > written) stopReason = `cap reached: maxCalls ${max}`;
+  return { written, stopReason };
 }
 
 /** One approved entry -> { paper, passage }. Exported for the tests. */
@@ -91,10 +118,17 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
       { path: `papers/${r.paper.id}`, data: { ...r.paper, library: 'register' } },
       { path: `passages/${docId(r.passage.id)}`, data: { pid: r.passage.id, paperId: r.paper.id, library: 'register', topic: r.passage.topic || 'register', section: r.passage.section, sectionType: r.passage.sectionType, text: r.passage.text, words: r.passage.words, licence: r.passage.licence, servable: r.passage.servable !== false, translate: true, embedding: Float32Array.from(vecs[i]) } },
     ]);
-    for (let i = 0; i < writes.length; i += 200) {
-      const res = await commit(writes.slice(i, i + 200));
-      if (!res.ok) { console.log(`register write failed: ${res.status}`); process.exitCode = 1; break; }
-    }
+    const MAX = Number(BUDGET.maxCalls);
+    const { written, stopReason } = await writeCapped(writes, {
+      max: MAX,
+      before: () => checkStop(),
+      write: async (chunk) => {
+        const res = await commit(chunk);
+        if (!res.ok) console.log(`register write failed: ${res.status}`);
+        if (!res.ok) process.exitCode = 1;
+        return res.ok;
+      },
+    });
     const now = new Set(recs.map((r) => r.paper.id));
     let removed = 0;
     for (const id of before.filter((x) => !now.has(x))) {
@@ -103,8 +137,8 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
         if (res.ok) removed += 0.5;
       }
     }
-    console.log(JSON.stringify({ register: reg.version, approved: recs.length, drafts: (reg.entries || []).length - recs.length, written: writes.length, removed: Math.round(removed), licenceMode: MODE }));
-    recordBatch({ phase: 'register', model: 'firestore', units: writes.length, unit: 'writes', cap: Number(BUDGET.maxCalls), capUnit: 'writes', stopReason: '', library: LIBRARY });
+    console.log(JSON.stringify({ register: reg.version, approved: recs.length, drafts: (reg.entries || []).length - recs.length, written, of: writes.length, removed: Math.round(removed), stopReason: stopReason || null, licenceMode: MODE }));
+    recordBatch({ phase: 'register', model: 'firestore', units: written, unit: 'writes', cap: MAX, capUnit: 'writes', stopReason: stopReason || 'complete', library: LIBRARY });
   } else {
     console.log(JSON.stringify({ register: reg.version, approved: recs.length, firestore: 'not written (no service account)' }));
   }
