@@ -2,3 +2,4 @@
 {"ts":"2026-12-19T15:07:38.667Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
 {"ts":"2026-12-19T15:11:05.893Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
 {"ts":"2026-12-19T15:15:28.191Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
+{"ts":"2026-12-19T15:17:35.132Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
