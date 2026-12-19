@@ -17,3 +17,4 @@
 {"ts":"2026-12-19T18:30:06.721Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
 {"ts":"2026-12-19T18:40:01.442Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
 {"ts":"2026-12-19T18:47:36.037Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
+{"ts":"2026-12-19T18:54:11.013Z","library":"child-core-v2","phase":"harvest","model":"europepmc","units":25,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":300,"capUnit":"jobMinutes","stopReason":""}
