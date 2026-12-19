@@ -221,6 +221,20 @@ jobs:
           rm -f "$RUNNER_TEMP/sa.json"
           [ "$ok" = 1 ] || exit 1
 
+      # A guaranteed rollup on every release, in addition to the half-hourly
+      # schedule: GitHub's cron is best effort and can be late, and the admin
+      # usage page should be right after a deploy rather than eventually.
+      - name: Roll the AI usage up once
+        if: env.HAS_FIREBASE == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APP_VERSION: ${{ env.VERSION }}
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          (cd functions && node rollup.mjs)
+          rm -f "$RUNNER_TEMP/sa.json"
+
       - name: Check rewriting and critical appraisal from an account with no key
         if: env.HAS_FIREBASE == 'true'
         env:
