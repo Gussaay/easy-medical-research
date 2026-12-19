@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-      APP_VERSION: ${{ github.ref_name }}
+      APP_VERSION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

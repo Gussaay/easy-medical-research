@@ -228,7 +228,9 @@ jobs:
         if: env.HAS_FIREBASE == 'true'
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          APP_VERSION: ${{ env.VERSION }}
+          # the release row is keyed by the commit, so a release can always be
+          # named later without guessing which version was live
+          APP_VERSION: ${{ github.sha }}
         run: |
           printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
