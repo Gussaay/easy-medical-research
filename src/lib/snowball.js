@@ -156,19 +156,30 @@ export async function snowballSeed(doi, { fetchImpl = fetch } = {}) {
 export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50 } = {}) {
     const out = { backward: [], forward: [], later: [], sources: {} };
 
-    // OpenAlex: the primary source, already wired for the reference checks.
-    try {
-        const ids = seed.referencedWorks.slice(0, perPage);
-        if (ids.length) {
+    // OpenAlex: the primary source, already wired for the reference checks. Each direction
+    // is asked on its own, so one rate limit cannot take the other two down with it.
+    out.sources.openalex = { ok: true, backward: 0, forward: 0, later: 0 };
+    const failOpenAlex = (e) => {
+        out.sources.openalex = { ...out.sources.openalex, ok: false, why: String(e.message || e), status: Number(e.status) || 0 };
+    };
+    const ids = seed.referencedWorks.slice(0, perPage);
+    if (ids.length) {
+        try {
             const data = await getJson(`${OA}/works?filter=openalex:${ids.join('|')}&per-page=${perPage}&select=${SELECT}`, fetchImpl);
             out.backward.push(...(data.results || []).map((w) => rowFromOpenAlex(w, { direction: 'backward' })).filter(Boolean));
-        }
+            out.sources.openalex.backward = out.backward.length;
+        } catch (e) { failOpenAlex(e); }
+    }
+    try {
         const citing = await getJson(`${OA}/works?filter=cites:${seed.openAlexId}&per-page=${perPage}&sort=cited_by_count:desc&select=${SELECT}`, fetchImpl);
         out.forward.push(...(citing.results || []).map((w) => rowFromOpenAlex(w, { direction: 'forward' })).filter(Boolean));
+        out.sources.openalex.forward = (citing.results || []).length;
         // Each source keeps its own total, so a capped list can say "top 50 of 83" rather
         // than looking like the whole of what cites this paper.
         out.totals = { ...(out.totals || {}), openalexForward: Number(citing.meta?.count) || out.forward.length };
-        if (seed.authors?.length && seed.year) {
+    } catch (e) { failOpenAlex(e); }
+    if (seed.authors?.length && seed.year) {
+        try {
             const authorIds = seed.authors.slice(0, 3).map((a) => String(a).replace(`${OA}/authors/`, ''));
             const later = await getJson(
                 `${OA}/works?filter=author.id:${authorIds.join('|')},from_publication_date:${seed.year}-01-01&per-page=25&sort=publication_date:desc&select=${SELECT}`,
@@ -178,10 +189,8 @@ export async function snowballHop(seed, { fetchImpl = fetch, perPage = 50 } = {}
                 .filter((w) => String(w.id || '').replace(`${OA}/works/`, '') !== seed.openAlexId)
                 .map((w) => rowFromOpenAlex(w, { direction: 'later' }))
                 .filter(Boolean));
-        }
-        out.sources.openalex = { ok: true, backward: out.backward.length, forward: out.forward.length };
-    } catch (e) {
-        out.sources.openalex = { ok: false, why: String(e.message || e), status: Number(e.status) || 0 };
+            out.sources.openalex.later = out.later.length;
+        } catch (e) { failOpenAlex(e); }
     }
 
     // Europe PMC: the second opinion, by PMID, with its own counts and its own lists.
