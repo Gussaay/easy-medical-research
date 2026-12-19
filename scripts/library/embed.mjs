@@ -121,15 +121,32 @@ async function worker(k, key) {
     const estTokens = Math.round(batchRows.reduce((n, r) => n + (Number(r.words) || 0), 0) * 1.33);
     if (quota) {
       for (;;) {
+        // The pacer can wait a minute at a time, so it re-reads the stop conditions
+        // itself. A stop, or a cap reached while it waits, has to end the wait where
+        // it is: discovering it once the window has drained is the same bug as a cap
+        // that only one loop honours.
+        try { checkStop(); } catch (e) {
+          if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
+          throw e;
+        }
+        const cappedWhileWaiting = capReached();
+        if (cappedWhileWaiting) { stopReason = `cap reached: ${cappedWhileWaiting}`; break; }
         const now = Date.now();
         while (window.length && now - window[0].t > 60000) window.shift();
         const used = window.reduce((n, w) => n + w.tokens, 0);
         if (used + estTokens <= quota || !window.length) break;
         await sleep(Math.max(1000, 60000 - (now - window[0].t) + 500));
       }
+      if (stopReason) break;
     }
     let res = null;
     for (let attempt = 0; Date.now() < DEADLINE; ) {
+      // The backoff sleeps here can be 15 s to 15 min, so this loop re-reads the
+      // switch too rather than discovering a stop after the retries run out.
+      try { checkStop(); } catch (e) {
+        if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
+        throw e;
+      }
       const body = { requests: batchRows.map((r) => ({ model: `models/${MODEL}`, content: { parts: [{ text: r.text }] }, taskType: 'RETRIEVAL_DOCUMENT', title: papers.get(r.paperId)?.title?.slice(0, 300) || undefined, outputDimensionality: DIMS })) };
       const r = await fetch(`${EMBED_URL}/${MODEL}:batchEmbedContents`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
       started.requests += 1;
