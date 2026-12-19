@@ -252,7 +252,7 @@ function ReadFeedback({ L }) {
             </div>
             <p className="text-sm font-semibold">
               <CheckCircle2 size={16} className="me-1 inline text-green-700" />
-              {L(`${sum.ok} of ${sum.total} signed off, ${sum.fix} need work`, `${sum.ok} من ${sum.total} معتمدة، و${sum.fix} تحتاج عملًا`)}
+              {L(`${sum.ok} of ${sum.total} signed off, ${sum.fix} ${sum.fix === 1 ? 'needs' : 'need'} work`, `${sum.ok} من ${sum.total} معتمدة، و${sum.fix} ${sum.fix === 1 ? 'تحتاج' : 'تحتاج'} عملًا`)}
             </p>
             <ul className="space-y-1 text-sm">
               {fb.checks.filter((c) => c.state === 'fix').map((c) => {

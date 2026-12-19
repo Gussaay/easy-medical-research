@@ -111,3 +111,29 @@ test('a new reading clears the previous reading’s verdict', () => {
   assert.match(runner, /if \(old && \(old\.error \|\| old\.movedTo\)\)/, 'the beside branch clears the old verdict');
   assert.match(runner, /\{ \.\.\.r, error: '', movedTo: null \}/, 'the error and the moved-to line both go');
 });
+
+test('trying the new reading again never wipes what it could not continue', () => {
+  const runner = source('reviewrunner.js');
+  // The replacement is started only when an AI can answer, and the partial reading is kept first.
+  assert.match(runner, /export function restartReading/, 'there is a restart that protects the partial reading');
+  assert.match(runner, /if \(!hasKey\(\)\) return \{ started: false, reason: noAiWords\(\) \};/, 'with no AI it changes nothing and says why');
+  assert.match(runner, /setStore\(`readingKept:\$\{projectId\}`/, 'the partial reading is kept aside before the new one starts');
+  assert.match(runner, /restorePartialReading\(projectId\)/, 'and comes back when the new one read nothing');
+  const panel = source('../components/FullReview.jsx');
+  assert.doesNotMatch(panel, /onRetry=\{\(\) => \{ discardReading/, 'the retry no longer discards first');
+  assert.match(panel, /const out = restartReading\(project.id\);/, 'the panel calls the protected restart');
+});
+
+test('a skipped suggestion can be brought back without hunting for its row', () => {
+  const panel = source('../components/FullReview.jsx');
+  assert.match(panel, /data-testid="skipped-here"/, 'the section says how many were skipped here');
+  assert.match(panel, /data-testid="bring-back-all"/, 'and brings them back in one press');
+});
+
+test('a reading that switched model says where it switched and what the key said', () => {
+  const runner = source('reviewrunner.js');
+  assert.match(runner, /part: unit\.title \|\| '',/, 'the switch records the part');
+  assert.match(runner, /reason: String\(reason \|\| ''\)\.slice\(0, 160\),/, 'and the reason the key gave');
+  const panel = source('../components/FullReview.jsx');
+  assert.match(panel, /midSentence\(review\.movedTo\.to\)/, 'the sentence does not capitalise mid-sentence');
+});

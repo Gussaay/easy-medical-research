@@ -22,7 +22,7 @@ const needsCheck = (item) => item?.flag === 'numbers' || item?.flag === 'name'
   || (item?.kind === 'replace' && (changesName(item.find, item.replace) || needsOwnCheck(item.find, item.replace)))
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 import { withDataFacts } from '../lib/projectdata.js';
-import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, pauseReview, readingState, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
+import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -334,11 +334,17 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         )}
         {review?.movedTo && (
           <p className="px-1 text-[12px] leading-5" data-testid="review-moved">
-            {L(`${review.movedTo.from} refused, so ${review.movedTo.to} is reading the rest.`, `${review.movedTo.from} رفض، و${review.movedTo.to} يقرأ الباقي.`)}
+            {L(`${review.movedTo.from} stopped answering${review.movedTo.part ? ` at ${review.movedTo.part}` : ''}, so ${midSentence(review.movedTo.to)} is reading the rest.${review.movedTo.reason ? ` It said: ${review.movedTo.reason}` : ''} This reading now has more than one model in it.`,
+              `${review.movedTo.from} توقف عن الإجابة${review.movedTo.part ? ` عند ${review.movedTo.part}` : ''}، و${review.movedTo.to} يقرأ الباقي.${review.movedTo.reason ? ` وقال: ${review.movedTo.reason}` : ''} هذه القراءة فيها الآن أكثر من نموذج واحد.`)}
           </p>
         )}
         <ReadingBeside project={project} reading={reading} L={L}
-          onRetry={() => { discardReading(project.id); startReview(project.id, { fresh: true, name: project.manuscript?.name || '' }); }} />
+          onRetry={() => {
+            // A replacement starts first; the partial reading is kept aside and comes back if
+            // nothing is read. A press with no AI changes nothing and says why.
+            const out = restartReading(project.id);
+            if (!out.started) setError(out.reason);
+          }} />
         <EarlierReview project={project} before={entry?.reviewBefore || null} review={review} L={L} />
         <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
           {tally.total === 0
@@ -502,6 +508,13 @@ function SectionCard({ node, depth }) {
               </div>
             ))}
             {mine.length > 0 && !(clean && node.children?.length) && <ul className="space-y-2">{mine.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>}
+            {mine.some((r) => r.item.status === 'skipped') && (
+              <p className="muted flex flex-wrap items-center gap-2 text-[12px]" data-testid="skipped-here">
+                {L(`${mine.filter((r) => r.item.status === 'skipped').length} skipped here.`, `تخطيت ${mine.filter((r) => r.item.status === 'skipped').length} هنا.`)}
+                <button type="button" onClick={() => mine.filter((r) => r.item.status === 'skipped').forEach((r) => markItem(project.id, r.unit.key, r.item.id, { status: 'open' }))}
+                  className="btn-ghost min-h-[34px] px-2 text-[12px]" data-testid="bring-back-all">{L('Bring them back', 'أعدها')}</button>
+              </p>
+            )}
             {mine.length > 0 && clean && node.children?.length > 0 && (
               // Grouped under the paper's own subsections (2.1, 2.2 …), in their order.
               [{ key: '', title: '' }, ...node.children].map((sub) => {

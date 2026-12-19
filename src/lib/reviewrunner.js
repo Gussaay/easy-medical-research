@@ -65,6 +65,25 @@ export function interruptionWords(name = 'The AI') {
   return `${name} was not asked again: the answer in flight was cut off (the page was reloaded, the tab closed, or the connection dropped). Nothing failed at the AI itself. Carry on and this part is asked again.`;
 }
 
+/**
+ * A name in the middle of a sentence: the app's own AI is "The app's free AI" on its own
+ * line and "the app's free AI" inside a sentence. Joining two strings without this put
+ * "Gemini (your key) refused, so The app's free AI is reading the rest" on the screen
+ * (tester, 19 Dec 2026). Proper names keep their capital: only a leading article moves.
+ */
+export function midSentence(name = '') {
+  const text = String(name || '').trim();
+  return text.replace(/^(The|A|An)\b/, (w) => w.toLowerCase());
+}
+
+/** Why no AI can be asked, in words the panel can show. */
+export function noAiWords() {
+  const standing = appAiStanding();
+  if (standing === 'off') return 'No AI is switched on: the app’s own AI is off in this build, and no key is saved. Switch one on in Settings.';
+  if (standing === 'signed-out') return 'No AI is available: sign in to use the app’s own AI, or add your own Gemini or Groq key in Settings.';
+  return 'No AI is available: add your own Gemini or Groq key in Settings, or switch on the app’s own AI.';
+}
+
 const TRIES = 8;
 // The longest a running review waits for an AI that is not there yet.
 const PATIENCE_MS = 10 * 60 * 1000;
@@ -253,6 +272,44 @@ export function keepReading(projectId) {
   setReview(projectId, () => ({ ...reading, status: 'done', doneAt: Date.now(), adoptedAt: Date.now(), replaced: { at: old?.at || null, items: itemsIn(old) } }));
   setReading(projectId, () => null);
   return getReview(projectId);
+}
+
+/**
+ * "Try the new reading again": start a replacement for a stopped reading without throwing
+ * away what it already read. The partial reading is kept aside first, the new one starts in
+ * its place, and if the new one reads nothing the partial one comes back and the panel says
+ * why. Pressing it with no AI at all now changes nothing and says so, instead of taking a
+ * reading of 5 parts down to 0 (tester, 19 Dec 2026).
+ */
+export function restartReading(projectId) {
+  const old = getReading(projectId);
+  if (!old) return { started: false, reason: 'There is no new reading here to try again.' };
+  if (!hasKey()) return { started: false, reason: noAiWords() };
+  const doc = ensureDoc(projectId, '');
+  if (!doc) return { started: false, reason: 'There is no paper here to read.' };
+  const st = readingState(old);
+  setStore(`readingKept:${projectId}`, {
+    reading: old, done: st.done, parts: st.parts, items: st.items, at: Date.now(),
+  });
+  setReading(projectId, () => ({
+    ...freshReview(doc, { fresh: true, previous: null }),
+    beside: old.beside || null,
+    retryOf: { at: old.at || null, done: st.done, parts: st.parts, items: st.items },
+  }));
+  run(projectId, 'reading');
+  return { started: true };
+}
+
+/** Put the partial reading back when its replacement read nothing. */
+function restorePartialReading(projectId) {
+  const kept = getStore(`readingKept:${projectId}`, null);
+  if (!kept?.reading) return;
+  const now = getReading(projectId);
+  if (!now || now.status === 'running') return;
+  if (readingState(now).done > 0) { setStore(`readingKept:${projectId}`, null); return; }
+  setReading(projectId, () => kept.reading);
+  setStore(`readingKept:${projectId}`, null);
+  setLive(projectId, { unit: '', wait: null, note: `Nothing was read, so nothing was lost: your earlier reading of ${kept.done} of ${kept.parts} parts is back. ${now.error || ''}`.trim() });
 }
 
 /** He kept his own review: the new reading is dropped and his review is untouched. */
@@ -465,7 +522,16 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
             // in front of Google's endpoint (Malaz test, 19 Dec 2026).
             readBy: { provider: next.provider, model: next.model },
             repinned: { from: plan.provider, to: next.provider, at: Date.now() },
-            movedTo: { from: AI_NAMES[plan.provider] || plan.provider, to: AI_NAMES[next.provider] || next.provider, at: Date.now() },
+            // A reading that changes model partway is no longer a one-model reading, so the
+            // switch says where it happened and what the key said, at the moment it happens
+            // (parent review, 19 Dec 2026).
+            movedTo: {
+              from: AI_NAMES[plan.provider] || plan.provider,
+              to: AI_NAMES[next.provider] || next.provider,
+              at: Date.now(),
+              part: unit.title || '',
+              reason: String(reason || '').slice(0, 160),
+            },
           } : r), where);
           patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
           return 'next';
@@ -533,7 +599,9 @@ async function run(projectId, where = 'review') {
     for (;;) {
       const review = read(projectId, where);
       if (!review || review.status !== 'running') break;
-      if (!hasKey()) { write(projectId, (r) => ({ ...r, status: 'needs-key' }), where); break; }
+      // A stop must name its cause: "it read 5 of 10 parts before it stopped" with nothing
+      // after it tells the person nothing (tester, 19 Dec 2026).
+      if (!hasKey()) { const why = noAiWords(); write(projectId, (r) => ({ ...r, status: 'needs-key', error: why }), where); break; }
       let unit = review.units.find((u) => u.state === 'waiting' || u.state === 'working');
       if (!unit) {
         // Parts that failed while the AI stayed busy get another round after a pause.
@@ -551,6 +619,7 @@ async function run(projectId, where = 'review') {
     }
   } finally {
     running.delete(lane);
+    if (where === 'reading') restorePartialReading(projectId);
     setLive(projectId, null);
   }
 }

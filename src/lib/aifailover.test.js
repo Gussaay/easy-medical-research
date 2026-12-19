@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { geminiModelsFor } from './ai.js';
 import { isInterruption } from './fullreview.js';
-import { interruptionWords, mismatchWords, stopWords } from './reviewrunner.js';
+import { interruptionWords, midSentence, mismatchWords, noAiWords, stopWords } from './reviewrunner.js';
 
 test('the pinned model is asked first and the rest of the line-up after it', () => {
   const line = geminiModelsFor({ model: 'gemini-3.5-flash-lite' });
@@ -75,4 +75,19 @@ test('a cut-off answer is our interruption, not the provider refusing', () => {
   const words = interruptionWords('Gemini (your key)');
   assert.doesNotMatch(words, /refus/i, 'a cut-off answer never says anyone refused');
   assert.match(words, /cut off/);
+});
+
+test('a name mid-sentence keeps its own capitals and loses only a leading article', () => {
+  // "Gemini (your key) refused, so The app's free AI is reading the rest" (tester, 19 Dec 2026).
+  assert.equal(midSentence("The app's free AI"), "the app's free AI");
+  assert.equal(midSentence('Gemini (your key)'), 'Gemini (your key)');
+  assert.equal(midSentence('Claude'), 'Claude');
+  assert.equal(midSentence('A new reading'), 'a new reading');
+  assert.equal(midSentence(''), '');
+});
+
+test('a stop with no AI says what to do about it', () => {
+  // The reading stopped at 5 of 10 with no reason on screen; every stop names its cause now.
+  assert.match(noAiWords(), /Settings/);
+  assert.doesNotMatch(noAiWords(), /refus/i);
 });
