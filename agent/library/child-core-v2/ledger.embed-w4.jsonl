@@ -3,3 +3,4 @@
 {"ts":"2026-12-19T08:55:36.443Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":30,"unit":"passages","inputTokens":7127,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":""}
 {"ts":"2026-12-19T08:55:43.519Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":30,"unit":"passages","inputTokens":6460,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":""}
 {"ts":"2026-12-19T08:56:42.665Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":90,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":"failed: fetch failed"}
+{"ts":"2026-12-19T08:59:16.610Z","library":"child-core-v2","phase":"embed","model":"gemini-embedding-001","units":100,"unit":"passages","inputTokens":25896,"costUsd":0,"totalUsd":0.071436,"cap":2500,"capUnit":"passages","stopReason":""}
