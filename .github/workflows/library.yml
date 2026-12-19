@@ -209,9 +209,10 @@ jobs:
         if: contains(needs.plan.outputs.steps, 'smoke') && steps.embed.outputs.complete != 'false'
         env:
           OUT: out/library
-          # the free tier's daily cap counts requests, so a bigger batch buys more
-          # passages per day: 1,239 passages is 13 requests at 100, and 42 at 30.
-          # The embed halves the batch itself when the per-minute token quota refuses it.
+          # if the free tier's daily cap counts requests, and run 60 tests whether it
+          # does, a bigger batch buys more passages per day: 1,239 passages is 13
+          # requests at 100 and 42 at 30. The embed halves the batch itself when the
+          # per-minute token quota refuses it.
           EMBED_BATCH: '100'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'

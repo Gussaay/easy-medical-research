@@ -7,7 +7,7 @@ and passes a test that fakes the outside world, and has never met the real servi
 This file describes the tree it is committed in, and it is updated in the same commit
 as the work it describes.
 
-Last updated: 19 Dec 2026, 02:25 EET.
+Last updated: 19 Dec 2026, 02:30 EET.
 
 ## Built, and verified
 
@@ -25,7 +25,7 @@ Last updated: 19 Dec 2026, 02:25 EET.
 
 | Area | What it does | What has actually been run |
 |---|---|---|
-| Multi-key embed workers | One worker per key: own slice of passages, own vector file, own ledger file, stitched back into one vector file in passage order, each pacing itself to the quota its key names. Batch is 100 by default (19 Dec), because the free tier's daily cap counts requests: 1,239 passages is 13 requests at 100 and 42 at 30. The run summary reports `requests` and `passagesPerRequest` | `embed.mjs`; fake endpoint only: three workers, batch 100 accepted, 14 of 14 passages in 3 requests, resume with 0 requests, the reshard guard, an invalid key isolated while the others finished, and a per-day 429 stopping that worker in 0 seconds with "daily quota exhausted". **Never run against Gemini** |
+| Multi-key embed workers | One worker per key: own slice of passages, own vector file, own ledger file, stitched back into one vector file in passage order, each pacing itself to the quota its key names. Batch is 100 by default (19 Dec) on the hypothesis, not yet measured, that the free tier's daily cap counts requests: 1,239 passages is 13 requests at 100 and 42 at 30. The run summary reports `requests` and `passagesPerRequest` | `embed.mjs`; fake endpoint only: three workers, batch 100 accepted, 14 of 14 passages in 3 requests, resume with 0 requests, the reshard guard, an invalid key isolated while the others finished, and a per-day 429 stopping that worker in 0 seconds with "daily quota exhausted". **Never run against Gemini** |
 | Token count from the API | Reads `usageMetadata.promptTokenCount` and reports measured and estimated tokens separately | `embed.mjs`; fake endpoint only. No real `usageMetadata` has been seen yet |
 | Daily-quota pause | A per-day 429 checkpoints and stops instead of waiting out the deadline | `embed.mjs`; fake 429 with a per-day quota stopped at 30 of 48 with the reason. **No real per-day 429 seen** |
 | Chain | A run that stops writes the next run file and pushes it, waits for the quota reset when it is within its window, and is bounded at 60 attempts | `scripts/library/chain.mjs` and the `chain` job; stubbed API and a real zip: the run file was written with `fromRun` and attempt 1. **Never run in Actions** |
@@ -57,7 +57,7 @@ Last updated: 19 Dec 2026, 02:25 EET.
 | Date | Decision | Why |
 |---|---|---|
 | 19 Dec 2026 | The paper library stays on `gemini-embedding-001`. Embedding it locally with `bge-base-en-v1.5` was considered and dropped | On the MTEB leaderboard's RTEB Healthcare v1 the local model scores 43.60 (#76 of 245) against 66.55 (#12 of 245), and it is English-only while the app takes Arabic questions (`synonyms.js`, `fit.js`). The books are a separate index in project `easy-medical-library` with `bge-base`, searched by the book editor; nothing searches both, so one model across both is not a requirement |
-| 19 Dec 2026 | The embed batch is 100, and the per-project daily cap is what gets measured | The daily cap counts requests, so a bigger batch buys more passages a day; the embed halves the batch itself when the per-minute token quota refuses it |
+| 19 Dec 2026 | The embed batch is 100, and the per-project daily cap is what gets measured | On the hypothesis that the daily cap counts requests, which **run 60 tests and nothing has yet established**: 1,239 passages is 13 requests at 100 and 42 at 30. Batch 100 is right either way, because it costs nothing if the cap counts passages and cuts the request count 3.3 times if it counts requests. The embed halves the batch itself when the per-minute token quota refuses it |
 
 ## Corpus
 
