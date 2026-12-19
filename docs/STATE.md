@@ -7,7 +7,7 @@ and passes a test that fakes the outside world, and has never met the real servi
 This file describes the tree it is committed in, and it is updated in the same commit
 as the work it describes.
 
-Last updated: 19 Dec 2026, 02:15 EET.
+Last updated: 19 Dec 2026, 02:20 EET.
 
 ## Built, and verified
 
@@ -29,6 +29,7 @@ Last updated: 19 Dec 2026, 02:15 EET.
 | Token count from the API | Reads `usageMetadata.promptTokenCount` and reports measured and estimated tokens separately | `embed.mjs`; fake endpoint only. No real `usageMetadata` has been seen yet |
 | Daily-quota pause | A per-day 429 checkpoints and stops instead of waiting out the deadline | `embed.mjs`; fake 429 with a per-day quota stopped at 30 of 48 with the reason. **No real per-day 429 seen** |
 | Chain | A run that stops writes the next run file and pushes it, waits for the quota reset when it is within its window, and is bounded at 60 attempts | `scripts/library/chain.mjs` and the `chain` job; stubbed API and a real zip: the run file was written with `fromRun` and attempt 1. **Never run in Actions** |
+| Five-key probe | One request per free key, printing the status and the quota names only, and a verdict on whether the keys are in separate projects | `scripts/library/probe-keys.mjs`, wired into the plan job; local check 19 Dec against a stub Google: 2 keys answered, 3 refused per-day, verdict line printed. **Never run in Actions** |
 | Retrieval smoke | Known-answer questions built from each paper's title and abstract, plus five off-topic questions that must stay under the 0.74 floor, all on the artifact with no Firestore write | `scripts/library/smoke.mjs`; synthetic corpus and fake embedder: 3 of 3 known-answer hits, 0 off-topic above the floor. **Never produced a real hit rate.** On run 58 it ran against a paused embed and exited 1 in 0 seconds, so the smoke step now skips when the embed did not complete |
 
 ## Blocked, and on whom
@@ -37,6 +38,7 @@ Last updated: 19 Dec 2026, 02:15 EET.
 |---|---|---|
 | Run 58's measured numbers: passages, embedding rate, smoke hit rate | nobody yet: they exist only in run 58's `report.json` | Run 58 was never cancelled. Both cancel calls came back 403 because the token cannot reach the cancel endpoint, so it is still embedding. Its ledger lines do not land: the `commitLedger` in that run has no rebase and is best effort, so a rejected push is silent. Its five `part-58-*` artifacts are uploaded and public until 25 Dec, and only its end-of-run artifact will carry the numbers |
 | A paid Gemini key being reachable in a queued run | whoever starts the next run | 8f684ab4, the base of queued run 59, still names six paid secrets in the workflow: the plan job's probe and every embed step fall back to them when the run file says `freeOnly` false. Only `freeOnly: true` in `agent/pipeline-run.json` keeps them unreached. The reference itself is removed only in `cc699fa` |
+| Whether the 1,000-a-day quota counts requests or passages | run 60 | Google applies the limit per project, per model, per day, and the free tier's value is 1,000 (429 from run 58; `ai.google.dev/gemini-api/docs/rate-limits`: limits are per project, not per key, and reset at midnight Pacific). If it counts requests, 28,800 passages is 288 requests at a batch of 100 and fits one project's day; if it counts passages, it is 29 project-days. Run 60's 1,239 passages settles it, because it is above 1,000 |
 | Loading a new corpus into Firestore | Dr Qusay | `load.mjs` writes into the same `passages` and `papers` collections the app reads, so a load is a live change. The build skill asks for a versioned collection instead |
 | The 3 x 400 run | run 58's rate | the budget for it should be sized from the measured rate, not from an estimate |
 | Voyage embedding | main | held pending a decision; nothing is built |
@@ -46,7 +48,7 @@ Last updated: 19 Dec 2026, 02:15 EET.
 
 | Run | What it does | Where it is |
 |---|---|---|
-| 58 (id 50355241299) | five harvest shards at 10 papers, merge, embed on one free key under a 2,000-passage cap, smoke; no load | harvest and merge succeeded; the embed step has run since 18:16Z and is still going. Its ledger lines are lost to the push race, so its numbers exist only in its end-of-run `report.json` |
+| 58 (id 50355241299) | five harvest shards at 10 papers, merge, embed on one free key under a 2,000-passage cap, smoke; no load | harvest and merge succeeded, and the merged batch is **1,239 passages** for the 50 papers, so 24.8 a paper. Its embed embedded **0 of 1,239** in 335 minutes: Google answered 429 with `EmbedContentRequestsPerDayPerProjectPerModel-FreeTier`, value 1,000, because the day's quota was spent before the step began, and that tree has no per-day check, so the step retried the wall until its deadline. Its smoke then exited 1 in 0 seconds on the empty library, and its ledger lines are lost to the push race. Its `library-58` artifact exists (807 KB, id 17278571019) but cannot be downloaded without a token. Its chain is now running `embed2` and will keep retrying until the quota resets at midnight Pacific, which is 10:00 Cairo, and it holds the `library-v2` concurrency group while it does, so run 59 cannot start until the chain ends |
 | 59 (queued at c47190c2) | the same 50-paper batch on the paced five-key embed, with its own harvest, embed and smoke; no load | pushed by the auto-fix agent on top of the merge `db59c89`. It waits in the `library-v2` concurrency group and starts by itself when run 58 ends, and it cannot be cancelled. Its tree already carries the ledger rebase and the per-job ledger files, so its ledger lines should land |
 | 60 (prepared, unpushed) | merge from run 58's five parts, embed on the five free keys with the ledger fixes, smoke; no load | `agent/pipeline-run.json` on local ref `libv2-run60`. It is deliberately not in the bundle, because pushing a run file is what starts a run |
 
