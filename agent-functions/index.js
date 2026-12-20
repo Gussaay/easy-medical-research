@@ -51,7 +51,16 @@ const db = getFirestore();
  * remembered field name and never returns an empty list: an empty list would read as
  * "the library has nothing on this", which is a different and false answer.
  */
-const EMBEDDERS = { 'gemini-embedding-001': (key, text) => embedQuery(key, text) };
+// A model this build can embed a question with. Gemma is loaded lazily and only when
+// the library's pointer names it: importing onnxruntime and a 309 MB model at module
+// load would slow every call and break the deploy that does not carry them.
+const EMBEDDERS = {
+  'gemini-embedding-001': (key, text) => embedQuery(key, text),
+  'embeddinggemma-300m': async (_key, text) => {
+    const m = await import('./core/queryembed.js');
+    return m.embedQueryGemma(text);
+  },
+};
 
 async function libraryPointer(libraryId) {
   const id = String(libraryId || AGENT_DEFAULTS.corpusVersion);
@@ -70,6 +79,14 @@ async function libraryPointer(libraryId) {
     throw new HttpsError('failed-precondition', 'library-pointer-unsupported', {
       reason: 'library-pointer-unsupported',
       detail: `libraries/${id} names model ${model}, and this build embeds questions with ${Object.keys(EMBEDDERS).join(', ')}`,
+    });
+  }
+  // The Gemma model is a directory of ONNX weights, not a package: a deployment that
+  // names the model but carries no weights must say so, not fail at the first question.
+  if (model === 'embeddinggemma-300m' && !existsSync(process.env.EMBED_MODEL_DIR || '/tmp/embeddinggemma-300m/model.onnx')) {
+    throw new HttpsError('failed-precondition', 'library-model-missing', {
+      reason: 'library-model-missing',
+      detail: `libraries/${id} names model ${model}, and ${process.env.EMBED_MODEL_DIR || '/tmp/embeddinggemma-300m'} holds no model.onnx`,
     });
   }
   return { id, field, model };
