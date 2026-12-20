@@ -1198,3 +1198,4 @@
 >>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:10:05.254Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:10:36.215Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
+{"ts":"2026-12-20T20:11:06.190Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
