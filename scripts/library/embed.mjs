@@ -202,9 +202,15 @@ async function worker(k, key) {
     console.log(`worker ${k} failed: ${stopReason}`);
   }
   checkpoint();
+  // The closing line of a worker is a summary, not another batch. It used to carry
+  // the worker's passage count in `units`, which is the same number the per-batch
+  // lines above already hold, so anyone summing the file got exactly double: run 62
+  // on 19 Dec wrote 3,600 passages and the ledger read 7,200. Units are 0 here and
+  // the totals live in the note, where no total can pick them up.
   recordBatch({
-    phase: 'embed', model: MODEL, units: started.passages, unit: 'passages', inputTokens: 0, costUsd: 0,
+    phase: 'embed', model: MODEL, units: 0, unit: 'passages', inputTokens: 0, costUsd: 0,
     cap: Number(BUDGET.maxPassages), capUnit: 'passages', stopReason: stopReason || (at >= mine.length ? 'complete' : 'paused'),
+    note: `worker ${k} summary: ${started.passages} passages in ${started.requests} requests, ${at} of ${mine.length} in its slice`,
     library: LIBRARY,
   }, { file: ledgerFile(k) });
   const minutes = Math.round((Date.now() - started.at) / 6000) / 10;
