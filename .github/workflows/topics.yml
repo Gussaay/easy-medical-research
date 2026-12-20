@@ -16,4 +16,4 @@ jobs:
       - name: Count the topics each collection holds
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/library/topic-counts.mjs
+        run: node scripts/library/topic-counts.mjs && node scripts/library/set-difference.mjs
