@@ -176,6 +176,15 @@ const patchUnit = (projectId, key, change, where = 'review') => write(projectId,
   ...r, units: r.units.map((u) => (u.key === key ? { ...u, ...(typeof change === 'function' ? change(u) : change) } : u)),
 } : r), where);
 
+/**
+ * The model to carry into a re-read: one that actually answered, never a provider's name.
+ * Records written before the shared provider reported its model hold the literal "shared",
+ * and carrying that forward would both ask the pool for a model that does not exist and
+ * stop the first answer from recording the real one, because the runner only writes readBy
+ * when it is empty.
+ */
+export const carriedReadBy = (readBy) => (readBy && readBy.model && readBy.model !== readBy.provider ? readBy : null);
+
 /** A fresh plan of the review, from the document as it reads now. */
 function freshReview(doc, { fresh = false, previous = null } = {}) {
   // Reading again must not cost him the review he already has. The parts keep their
@@ -201,7 +210,7 @@ function freshReview(doc, { fresh = false, previous = null } = {}) {
   // document again" is the same review read again, and losing the model here would make the
   // second reading a different model's reading of the same paper — the variance this fix
   // exists to remove. reviewPin and preferredModelFor ignore it if the provider changed.
-  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), readBy: (previous && previous.readBy) || null, fresh: Boolean(fresh) };
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), readBy: carriedReadBy(previous && previous.readBy), fresh: Boolean(fresh) };
 }
 
 /** The AI this review is pinned to; saved with the review the first time it is needed. */

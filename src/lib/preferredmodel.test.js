@@ -42,5 +42,13 @@ test('a re-read keeps the model the first reading used', async () => {
   // "Read the whole document again" builds a fresh review; the model travels with it, or the
   // second reading is a different model's reading of the same paper.
   const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('./reviewrunner.js', import.meta.url), 'utf8'));
-  assert.match(src, /readBy: \(previous && previous\.readBy\) \|\| null/);
+  assert.match(src, /readBy: carriedReadBy\(previous && previous\.readBy\)/);
+});
+
+test('a legacy readBy naming the provider is not carried into a re-read', async () => {
+  const { carriedReadBy } = await import('./reviewrunner.js').catch(() => ({}));
+  // reviewrunner imports React and the store, so the rule is checked where it lives.
+  const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('./reviewrunner.js', import.meta.url), 'utf8'));
+  assert.match(src, /readBy: carriedReadBy\(previous && previous\.readBy\)/, 'a re-read carries the model through carriedReadBy');
+  assert.match(src, /readBy\.model !== readBy\.provider \? readBy : null/, 'the provider name is not a model');
 });
