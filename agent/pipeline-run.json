@@ -1,6 +1,6 @@
 {
-  "note": "Run 62 stopped at 3600 of 26781 passages (daily quota exhausted; the next job carries on after the reset). This run carries on from its artifact; attempt 1 of 60.",
-  "run": 63,
+  "note": "Run 63 stopped at 3600 of 26781 passages (daily quota exhausted; the next job carries on after the reset). This run carries on from its artifact; attempt 2 of 60.",
+  "run": 64,
   "steps": [
     "embed",
     "smoke"
@@ -26,14 +26,13 @@
     }
   },
   "fromRun": {
-    "id": 50501618109,
-    "artifact": "library-62"
+    "id": 50566711651,
+    "artifact": "library-63"
   },
   "resume": {
-    "of": 62,
-    "attempt": 1,
+    "of": 63,
+    "attempt": 2,
     "embedded": 3600,
-    "at": "2026-12-20T01:17:55.666Z"
+    "at": "2026-12-20T07:01:34.363Z"
   }
 }
-
