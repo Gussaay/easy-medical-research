@@ -21,12 +21,20 @@ DTYPE = os.environ.get("DTYPE", "bfloat16")
 
 
 def fetch_artifact():
-    req = urllib.request.Request(
-        f"https://api.github.com/repos/{REPO}/actions/artifacts/{ARTIFACT}/zip",
-        headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json"},
-    )
-    with urllib.request.urlopen(req, timeout=300) as r:
-        blob = r.read()
+    # The API answers with a redirect to signed blob storage, and that target
+    # rejects the Authorization header sent to the API: urllib follows the redirect
+    # and re-sends it, which is a 401 (run 2). The workflow downloads the zip with
+    # curl, which drops the header across hosts, and points us at the file.
+    path = os.environ.get("ZIP_PATH")
+    if path:
+        blob = open(path, "rb").read()
+    else:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{REPO}/actions/artifacts/{ARTIFACT}/zip",
+            headers={"Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=300) as r:
+            blob = r.read()
     z = zipfile.ZipFile(io.BytesIO(blob))
     name = [n for n in z.namelist() if n.endswith("passages.jsonl.gz")][0]
     return [json.loads(l) for l in gzip.decompress(z.read(name)).decode().splitlines() if l.strip()]
