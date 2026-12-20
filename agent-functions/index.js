@@ -25,13 +25,50 @@ import { searchWithFallback, emptyReason } from './core/searchfallback.js';
 import { cacheKey, cacheFresh } from './core/cache.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
-import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
+import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION, AGENT_DEFAULTS } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
 import { hasHealthSubject } from './core/scope.js';
 import { oauth, rpc, mcpRefusal, mcpAllowance, protectedResource, authServer, WWW_AUTHENTICATE, PAPER_PASSAGES } from './core/mcp.js';
 
 initializeApp();
 const db = getFirestore();
+
+/**
+ * Which field holds this library's vectors, and which model made them.
+ *
+ * Both are read from `libraries/{id}` on every search, never assumed (owner,
+ * 2026-12-20): a library can be re-embedded and flipped to a new field without a
+ * code change, and a pointer read fresh cannot outlive a flip. One small document
+ * read per search is the price of never searching the wrong field.
+ *
+ * A pointer that is absent, half-written, or names a model this build cannot embed
+ * with stops the search with an error the page shows. It never falls back to a
+ * remembered field name and never returns an empty list: an empty list would read as
+ * "the library has nothing on this", which is a different and false answer.
+ */
+const EMBEDDERS = { 'gemini-embedding-001': (key, text) => embedQuery(key, text) };
+
+async function libraryPointer(libraryId) {
+  const id = String(libraryId || AGENT_DEFAULTS.corpusVersion);
+  const snap = await db.doc(`libraries/${id}`).get();
+  const d = snap.exists ? snap.data() || {} : null;
+  const field = String(d?.embedField || '').trim();
+  const model = String(d?.embedModel || '').trim();
+  if (!d || !field || !model) {
+    throw new HttpsError('failed-precondition', 'library-pointer-missing', {
+      reason: 'library-pointer-missing',
+      detail: !d ? `libraries/${id} does not exist`
+        : `libraries/${id} names ${field ? `field ${field}` : 'no vector field'} and ${model ? `model ${model}` : 'no embedding model'}`,
+    });
+  }
+  if (!EMBEDDERS[model]) {
+    throw new HttpsError('failed-precondition', 'library-pointer-unsupported', {
+      reason: 'library-pointer-unsupported',
+      detail: `libraries/${id} names model ${model}, and this build embeds questions with ${Object.keys(EMBEDDERS).join(', ')}`,
+    });
+  }
+  return { id, field, model };
+}
 
 const FREE_GEMINI = defineSecret('AGENT_GEMINI_FREE_KEY');
 const PAID_GEMINI = defineSecret('AGENT_GEMINI_PAID_KEY');
@@ -85,9 +122,10 @@ let lastSearch = { searched: null, topic: null, returned: null };
 /** How the last vector search went: filtered, unfiltered after a refusal, unfiltered after an empty result, or nothing anywhere. */
 export const lastVectorSearch = () => ({ ...lastSearch });
 
-async function vectorSearch(vector, k, topic = null) {
+async function vectorSearch(vector, k, topic = null, pointer = null) {
   const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
-  const near = { vectorField: 'embedding', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
+  const field = pointer?.field || 'embedding';
+  const near = { vectorField: field, queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
   const mapDocs = (snap) => snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: x.servable !== false, similarity: x.similarity }; })
     .filter((x) => x.servable !== false);
   const everything = async () => mapDocs(await db.collection('passages').findNearest(near).get());
@@ -110,16 +148,17 @@ async function vectorSearch(vector, k, topic = null) {
 
 // With the question's vector, each passage also gets its closeness to the question,
 // so the floor applies to passages found by keyword too (owner, 2026-12-15, after run 40).
-async function getPassages(ids, vector = null) {
+async function getPassages(ids, vector = null, pointer = null) {
   if (!ids.length) return new Map();
-  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? ['embedding'] : [])];
+  const field = pointer?.field || 'embedding';
+  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? [field] : [])];
   const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: mask });
   const m = new Map();
   for (const s of snaps) {
     if (!s.exists) continue;
     const x = s.data();
     if (x.servable === false) continue; // the open-licence switch, applied on read as well as in the index
-    const sim = vector ? closeness(vector, x.embedding) : null;
+    const sim = vector ? closeness(vector, x[field]) : null;
     m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, ...(typeof sim === 'number' ? { similarity: sim } : {}) });
   }
   return m;
@@ -162,18 +201,19 @@ async function logCounts(uid, fields) {
 
 // Tier 0 ----------------------------------------------------------------------
 /** The library search itself, shared by agentSearch and the MCP server (same pipeline, unchanged). */
-async function runSearch(question) {
+async function runSearch(question, libraryId) {
   const lib = library();
-  const v = await embedQuery(FREE_GEMINI.value(), question);
+  const pointer = await libraryPointer(libraryId);
+  const v = await EMBEDDERS[pointer.model](FREE_GEMINI.value(), question);
   const pre = prefilter(question);
-  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k, pre.topic) }, { rerank: false });
+  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages: (ids) => getPassages(ids, v, pointer), vectorSearch: (_, k) => vectorSearch(v, k, pre.topic, pointer) }, { rerank: false });
   // Register entries (programme summaries) are not shown until Ghassan has
   // audited them and the owner has approved them for people to read (2026-12-15).
   const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
   // Only passages close to the question, about the same condition and age group (owner, 2026-12-15).
   const { shown, hidden } = fitFilter(question, open, lib.papers, FLOOR_START);
   return {
-    library: lib.version, floor: FLOOR_START, hidden,
+    library: lib.version, vectorField: pointer.field, embedModel: pointer.model, floor: FLOOR_START, hidden,
     searched: lastSearch.searched, emptyReason: shown.length ? null : emptyReason(lastSearch.searched),
     bestSim: Math.max(0, ...shown.map((p) => (typeof p.similarity === 'number' ? p.similarity : 0))),
     passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
@@ -187,7 +227,7 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
   const cfg = await config();
   const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
   if (!d.ok) throw refusal(d);
-  const result = await runSearch(question);
+  const result = await runSearch(question, cfg.corpusVersion);
   await logCounts(me.uid, { searches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
   return result;
 });
@@ -221,7 +261,8 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
 
   const geminiKey = tier === 2 ? PAID_GEMINI.value() : FREE_GEMINI.value();
   const order = tier === 2 ? [[gemini, geminiKey], [groq, GROQ.value()]] : [[gemini, geminiKey], [groq, GROQ.value()]];
-  const v = await embedQuery(geminiKey, question);
+  const pointer = await libraryPointer(cfg.corpusVersion);
+  const v = await EMBEDDERS[pointer.model](geminiKey, question);
   const pre = prefilter(question);
   // Every model call is recorded (owner, 2026-12-14): purpose, provider, model,
   // version that answered, temperature, and fingerprints of prompt and reply.
@@ -231,8 +272,8 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   const deps = {
     index: lib.index,
     papers: lib.papers,
-    getPassages: (ids) => getPassages(ids, v),
-    vectorSearch: (_, k) => vectorSearch(v, k, pre.topic),
+    getPassages: (ids) => getPassages(ids, v, pointer),
+    vectorSearch: (_, k) => vectorSearch(v, k, pre.topic, pointer),
     // The same rules as the library search (owner, 2026-12-15 and 2026-12-16): no register entry
     // until Ghassan's audit and the owner's approval, and only passages close to the question,
     // about the same condition and age group.
@@ -320,7 +361,14 @@ async function mcpSearch(uid, question) {
   const [all, mine] = await Promise.all([db.doc(`agentUsage/${day}`).get(), db.doc(`agentUsage/${day}/people/${uid}`).get()]);
   const a = mcpAllowance({ mine: mine.data()?.mcpSearches || 0, all: all.data()?.mcpSearches || 0 }, cfg);
   if (!a.ok) return { refused: a.reason };
-  const result = await runSearch(question);
+  let result;
+  try {
+    result = await runSearch(question, cfg.corpusVersion);
+  } catch (e) {
+    // the pointer is missing or names a model this build cannot embed with: say so,
+    // rather than answering from a field the question was not embedded for
+    return { refused: e?.details?.reason || 'search-failed', detail: String(e?.details?.detail || e?.message || '').slice(0, 300) };
+  }
   // counted with the app's searches, and on their own as MCP searches
   await logCounts(uid, { searches: 1, mcpSearches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
   return result;
