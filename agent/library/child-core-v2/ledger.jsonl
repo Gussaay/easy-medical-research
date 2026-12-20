@@ -493,3 +493,4 @@
 {"ts":"2026-12-20T13:32:06.365Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
 {"ts":"2026-12-20T13:32:11.149Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
 {"ts":"2026-12-20T13:32:15.987Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
+{"ts":"2026-12-20T13:32:20.826Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"papers","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
