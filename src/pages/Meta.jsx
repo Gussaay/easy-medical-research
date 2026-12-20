@@ -1,4 +1,5 @@
 import { useDraft } from '../lib/toolwork.js';
+import { certaintyOf } from '../lib/grade.js';
 import { useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
@@ -644,7 +645,7 @@ export default function Meta() {
             <select className="input" value={robTool} onChange={(e) => setRobTool(e.target.value)}>
               {Object.keys(ROB_TOOLS).map((tool) => <option key={tool} value={tool}>{tool}</option>)}
             </select>
-            <button className="btn-soft w-full" onClick={() => setRob([...rob, { id: uid(), study: '', tool: robTool, domains: ROB_TOOLS[robTool].map(() => 'Some concerns') }])}>
+            <button className="btn-soft w-full" onClick={() => setRob([...rob, { id: uid(), study: '', tool: robTool, domains: ROB_TOOLS[robTool].map(() => '') }])}>
               <Plus size={17} /> Add study assessment
             </button>
             {rob.filter((r) => r.tool === robTool).map((assessment) => (
@@ -686,18 +687,20 @@ export default function Meta() {
                   </thead>
                   <tbody>
                     {rob.filter((r) => r.tool === robTool).map((assessment) => {
-                      const overall = assessment.domains.includes('High') ? 'High'
-                        : assessment.domains.includes('Some concerns') ? 'Some concerns' : 'Low';
+                      // An assessment with any domain unjudged is not rated: calling it Low is a judgement nobody made.
+                      const overall = assessment.domains.some((d) => !d) ? 'Not rated'
+                        : assessment.domains.includes('High') ? 'High'
+                          : assessment.domains.includes('Some concerns') ? 'Some concerns' : 'Low';
                       return (
                         <tr key={assessment.id} className="border-t border-slate-100">
-                          <td className="py-1.5 font-semibold">{assessment.study || 'Study'}</td>
+                          <td className="py-1.5 font-semibold">{assessment.study || <span className="muted">Unnamed study</span>}</td>
                           {assessment.domains.map((d, i) => (
                             <td key={i} className="text-center">
-                              <span className="inline-block h-4 w-4 rounded-full" style={{ background: JCOLOR[d] }} title={d} />
+                              <span className="inline-block h-4 w-4 rounded-full" style={{ background: JCOLOR[d] || 'var(--line)' }} title={d || 'not rated'} />
                             </td>
                           ))}
                           <td className="text-center">
-                            <span className="inline-block h-4 w-4 rounded-full" style={{ background: JCOLOR[overall] }} title={overall} />
+                            <span className="inline-block h-4 w-4 rounded-full" style={{ background: JCOLOR[overall] || 'var(--line)' }} title={overall} />
                           </td>
                         </tr>
                       );
@@ -727,11 +730,10 @@ export default function Meta() {
                   ))}
                 </div>
                 <p className="mt-2 text-sm font-bold">
-                  Certainty: {(() => {
-                    const downgrades = [row.rob, row.inconsistency, row.indirectness, row.imprecision]
-                      .filter((v) => /serious/i.test(v) && !/not serious/i.test(v)).length;
-                    const start = /rct|random/i.test(row.design) ? 4 : 2;
-                    return ['Very low', 'Low', 'Moderate', 'High'][Math.max(0, Math.min(3, start - downgrades - 1))];
+                  {(() => {
+                    const c = certaintyOf(row);
+                    // A blank row claims nothing: "High" on an empty line reads as a judgement nobody made.
+                    return c ? `Certainty: ${c}` : <span className="muted">Certainty: not rated yet</span>;
                   })()}
                 </p>
               </div>
@@ -742,7 +744,26 @@ export default function Meta() {
             <button
               className="btn-soft w-full"
               onClick={() => downloadDocx(
-                `# GRADE Summary of Findings\n\n${grade.map((g) => `## ${g.outcome}\n- Studies: ${g.studies} (${g.design})\n- Risk of bias: ${g.rob}; Inconsistency: ${g.inconsistency}; Indirectness: ${g.indirectness}; Imprecision: ${g.imprecision}\n- Effect: ${g.effect}`).join('\n\n')}`,
+                [
+                  '# Risk of bias and GRADE',
+                  '',
+                  '## Risk of bias',
+                  '',
+                  '| Study | Tool | ' + ROB_TOOLS[robTool].map((d, i) => `D${i + 1}`).join(' | ') + ' | Overall |',
+                  '| --- | --- | ' + ROB_TOOLS[robTool].map(() => '---').join(' | ') + ' | --- |',
+                  ...rob.filter((r) => r.tool === robTool).map((r) => {
+                    const overall = r.domains.some((d) => !d) ? 'Not rated'
+                      : r.domains.includes('High') ? 'High' : r.domains.includes('Some concerns') ? 'Some concerns' : 'Low';
+                    return `| ${r.study || 'Unnamed study'} | ${robTool} | ${r.domains.map((d) => d || 'not rated').join(' | ')} | ${overall} |`;
+                  }),
+                  '',
+                  '## GRADE summary of findings',
+                  '',
+                  ...grade.filter((g) => String(g.outcome || '').trim()).map((g) => {
+                    const c = certaintyOf(g);
+                    return `### ${g.outcome}\n- Studies: ${g.studies} (${g.design})\n- Risk of bias: ${g.rob}; Inconsistency: ${g.inconsistency}; Indirectness: ${g.indirectness}; Imprecision: ${g.imprecision}\n- Effect: ${g.effect}\n- Certainty: ${c || 'not rated yet'}`;
+                  }),
+                ].join('\n'),
                 'grade-summary', 'GRADE Summary of Findings',
               )}
             >

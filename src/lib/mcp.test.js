@@ -209,7 +209,7 @@ test('tools: list, search and paper, read-only, register entries hidden', async 
   assert.equal((await rpc({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } }, tools)).result.protocolVersion, '2025-06-18');
   assert.equal(await rpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, tools), null);
   const list = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, tools);
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['search_library', 'get_paper']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['search_library', 'get_paper', 'embed_check']);
   assert.ok(TOOLS.every((t) => t.annotations.readOnlyHint === true && t.annotations.destructiveHint === false));
   const s = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'zinc for diarrhoea in children' } } }, tools);
   assert.equal(s.result.isError, undefined);
