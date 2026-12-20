@@ -982,3 +982,4 @@
 >>>>>>> 5414518 (ledger: embedgemma 64 passages)
 {"ts":"2026-12-20T18:40:58.978Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18944 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:41:24.667Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19008 of 26781 at 2.26/s, 4 threads"}
+{"ts":"2026-12-20T18:41:55.356Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19072 of 26781 at 2.26/s, 4 threads"}
