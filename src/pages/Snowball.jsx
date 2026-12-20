@@ -56,7 +56,10 @@ export default function Snowball() {
                 <p className="font-semibold leading-snug" dir="auto">{row.title || L('Untitled record', 'سجل بلا عنوان')}</p>
                 <p className="muted mt-1 text-xs" dir="auto">
                     {[row.year, row.journal].filter(Boolean).join(' · ')}
-                    {row.citedBy !== null && <> · {L(`${row.citedBy} citations`, `${row.citedBy} استشهادًا`)} ({row.source})</>}
+                    {/* The count and its source are one unit: without isolation the number
+                        takes the line's Arabic direction and lands on the wrong side of
+                        the words it belongs to. <bdi> lets the unit keep its own order. */}
+                    {row.citedBy !== null && <> · <bdi>{L(`${row.citedBy} citations`, `${row.citedBy} استشهادًا`)} ({row.source})</bdi></>}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                     {!there && (
@@ -94,12 +97,12 @@ export default function Snowball() {
                         <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{L('Starting paper', 'الورقة التي بدأنا منها')}</p>
                         <h2 className="mt-1 font-extrabold leading-snug" dir="auto">{seed.title}</h2>
                         <p className="muted mt-1 text-sm" dir="auto">
-                            {seed.year || '—'} · {L('OpenAlex says', 'يقول OpenAlex')} {seed.citedBy ?? '—'}
+                            {seed.year || '—'} · <bdi>{L('OpenAlex says', 'يقول OpenAlex')} {seed.citedBy ?? '—'}</bdi>
                             {hop.sources.europepmc?.ok === false
-                                ? ` · ${L(`Europe PMC did not answer just now (${hop.sources.europepmc.status || hop.sources.europepmc.why})`, `لم يُجب Europe PMC الآن (${hop.sources.europepmc.status || hop.sources.europepmc.why})`)}`
+                                ? <> · <bdi>{L(`Europe PMC did not answer just now (${hop.sources.europepmc.status || hop.sources.europepmc.why})`, `لم يُجب Europe PMC الآن (${hop.sources.europepmc.status || hop.sources.europepmc.why})`)}</bdi></>
                                 : hop.sources.europepmc?.pmid
-                                    ? ` · ${L('Europe PMC says', 'يقول Europe PMC')} ${hop.sources.europepmc.citedBy ?? 0}`
-                                    : ` · ${L('Europe PMC has no record for this DOI', 'لا سجل لـ Europe PMC لهذا المعرف')}`}
+                                    ? <> · <bdi>{L('Europe PMC says', 'يقول Europe PMC')} {hop.sources.europepmc.citedBy ?? 0}</bdi></>
+                                    : <> · <bdi>{L('Europe PMC has no record for this DOI', 'لا سجل لـ Europe PMC لهذا المعرف')}</bdi></>}
                         </p>
                     </section>
 
