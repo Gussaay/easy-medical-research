@@ -1,0 +1,22 @@
+# Prove the deployed function can load the model it ships, and print the question vector
+# so it can be compared with the reference the same code produces on a runner.
+name: Embed check
+on:
+  push:
+    paths: [agent/embedcheck-run.json]
+concurrency:
+  group: library-embedcheck
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Call the deployed function
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          UID: ${{ vars.STAFF_UID }}
+        run: node scripts/library/call-embedcheck.mjs
