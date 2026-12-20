@@ -1,0 +1,40 @@
+# Name the field and model on a library document, on its own, without waiting for a
+# library run to finish. Push agent/pointer-run.json to fire it.
+#
+#   {"library":"child-core-v1","field":"embedding","model":"gemini-embedding-001"}
+#
+# The script fills a pointer that is absent and refuses to change one that is set, so
+# this can add a pointer but cannot flip a library. A flip is the gemma workflow's job.
+name: Library pointer
+on:
+  push:
+    paths: [agent/pointer-run.json]
+concurrency:
+  group: library-pointer
+  cancel-in-progress: false
+jobs:
+  pointer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Read the request
+        id: req
+        run: |
+          node -e '
+            const fs = require("fs");
+            const d = JSON.parse(fs.readFileSync("agent/pointer-run.json", "utf8"));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "library=" + (d.library || "child-core-v1") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "field=" + (d.field || "embedding") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "model=" + (d.model || "gemini-embedding-001") + "\n");
+          '
+      - name: Name the field and model
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIBRARY_ID: ${{ steps.req.outputs.library }}
+          EMBED_FIELD: ${{ steps.req.outputs.field }}
+          EMBED_MODEL: ${{ steps.req.outputs.model }}
+        run: node scripts/library/set-pointer.mjs
