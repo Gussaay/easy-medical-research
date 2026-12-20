@@ -1,8 +1,8 @@
 {
-  "note": "Redeployed 2026-12-20 to put two fixes live: the library search reads the vector field and embedding model from libraries/child-core-v1 (embedField embedding, embedModel gemini-embedding-001) instead of the field name hard-coded in the code, and the logger the search's fallback path has always used is imported, so a refused or empty prefiltered search falls back and says which happened instead of failing with a bare INTERNAL. Same library-34, same search rules, same tiers: freeOn stays true as it already is, paidOn stays off.",
+  "note": "Redeployed 2026-12-20 with the union library: the 362 papers (8,742 passages) that existed only in v2 are now in papers and passages, so the bundle carries 3,650 papers and 84,827 passages. The search reads its vector field and embedding model from libraries/child-core-v1 and the logger its fallback path uses is imported. freeOn stays true as it already is; paidOn stays off. The 8,742 new passages have no vector yet: the union embed is running, and the pointer does not move until its count equals the corpus.",
   "fromRun": {
-    "id": 49386973012,
-    "artifact": "library-34"
+    "id": 50673631401,
+    "artifact": "library-union"
   },
   "freeOn": true
 }
