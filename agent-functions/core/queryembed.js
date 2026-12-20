@@ -15,6 +15,7 @@
 // Cost, measured on one core: 1.4 s to load the model, ~230 ms for a question after
 // that. The model is 309 MB of weights; EMBED_MODEL_DIR must hold model.onnx,
 // model.onnx_data, tokenizer.json, tokenizer_config.json and special_tokens_map.json.
+import { existsSync } from 'node:fs';
 import { AutoTokenizer, env } from '@huggingface/transformers';
 import * as ort from 'onnxruntime-node';
 
@@ -34,7 +35,11 @@ async function load() {
   env.localModelPath = DIR.replace(/[^/]+$/, '');
   const name = DIR.split('/').filter(Boolean).pop();
   tok = await AutoTokenizer.from_pretrained(name, { local_files_only: true });
-  session = await ort.InferenceSession.create(`${DIR}/model.onnx`, {
+  // The corpus vectors were made by the quantized export (scripts/library/embed-gemma.mjs,
+  // GEMMA_VARIANT=quantized). The fp32 export is 1.2 GB and gives different vectors, so
+  // the file name is not a detail: model_quantized.onnx when it is there.
+  const file = process.env.EMBED_MODEL_ONNX || (existsSync(`${DIR}/model_quantized.onnx`) ? 'model_quantized.onnx' : 'model.onnx');
+  session = await ort.InferenceSession.create(`${DIR}/${file}`, {
     executionProviders: ['cpu'],
     intraOpNumThreads: Number(process.env.EMBED_THREADS || 1),
   });
