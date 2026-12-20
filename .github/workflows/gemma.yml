@@ -145,6 +145,20 @@ jobs:
             out/library/gemma.f32
             out/library/passages.jsonl.gz
           retention-days: 14
+      - name: Load what this run embedded
+        # Each checkpoint is loaded as it is produced, before the next embed run starts
+        # (owner, 2026-12-20): writing embeddingGemma is additive and idempotent by
+        # document id, so a partial load is a valid state and the count is what tells the
+        # difference. A failure at four in the morning then costs one batch, not the night.
+        # alreadyDone() skips every document that already carries the field, so a re-run
+        # of a load that landed changes nothing and writes nothing.
+        if: always() && steps.act.outputs.gemma == 'embed'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIBRARY_ID: ${{ steps.act.outputs.library }}
+          COLLECTION: ${{ steps.act.outputs.coll }}
+          BUDGET: '{"budget":{"embed":{"maxPassages":90000,"maxSpendUsd":0},"loadbatch":{"maxWrites":90000}}}'
+        run: node scripts/library/load-gemma.mjs
       - name: Write embeddingGemma and count it before and after
         if: steps.act.outputs.gemma == 'load'
         env:
