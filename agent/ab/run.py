@@ -206,6 +206,8 @@ def main():
     path = args.corpus
     if not path:
         cands = sorted(glob.glob(os.path.join(args.artifact, "**", "passages.jsonl*"), recursive=True))
+        if not cands:
+            cands = sorted(glob.glob(os.path.join(args.artifact, "**", "*.jsonl*"), recursive=True))
         print("files in the artifact:", flush=True)
         for f in sorted(glob.glob(os.path.join(args.artifact, "**", "*"), recursive=True))[:80]:
             if os.path.isfile(f):
@@ -218,6 +220,9 @@ def main():
     opener = gzip.open if path.endswith(".gz") else open
     rows = [json.loads(l) for l in opener(path, "rt")]
     print(f"{len(rows)} passages", flush=True)
+    if not rows:
+        print("the corpus file is empty", flush=True)
+        return 1
     print("row keys:", sorted(rows[0].keys()), flush=True)
 
     def pick(row, names, default=None):
