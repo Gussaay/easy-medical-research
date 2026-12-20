@@ -19,7 +19,7 @@ on:
         required: true
         default: none
         type: choice
-        options: [none, count, embed, load, flip]
+        options: [none, count, embed, load, flip, pointer]
       fromRun:
         description: 'run number holding the library or the gemma checkpoint (embed: the library-<n> artifact; load and flip: the library-gemma-<n> one)'
         required: false
@@ -71,7 +71,7 @@ jobs:
               const fs = require("fs");
               let d = {};
               try { d = JSON.parse(fs.readFileSync("agent/gemma-run.json", "utf8")); } catch { d = {}; }
-              const action = ["count", "embed", "load", "flip"].includes(d.action) ? d.action : "none";
+              const action = ["count", "embed", "load", "flip", "pointer"].includes(d.action) ? d.action : "none";
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "gemma=" + action + "\n");
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "from=" + (d.fromRun || "") + "\n");
               // The artifact is named after the run NUMBER; download-artifact wants the run ID.
@@ -101,6 +101,13 @@ jobs:
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/count-v2.mjs
+      - name: Name the field and model on the library document
+        # Fills a pointer that is absent and refuses to change one that is set, so the
+        # search has something honest to read and nothing here can flip a library.
+        if: steps.act.outputs.gemma == 'pointer'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/set-pointer.mjs
       - name: Take the library from an earlier run
         if: steps.act.outputs.gemma == 'embed'
         uses: actions/download-artifact@v4
