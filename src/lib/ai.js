@@ -195,7 +195,9 @@ async function askGemini(prompt, key, preferred) {
       if (!text.trim()) { lastError = new Error('Gemini returned an empty answer. Try again.'); continue; }
       lastModel = model;
       lastProvider = 'gemini';
-      return { text: text.trim(), provider: 'gemini', model };
+      // What Google says actually answered, when it says. Recorded, never inferred:
+      // an empty string means the provider did not name a version this time.
+      return { text: text.trim(), provider: 'gemini', model, modelVersion: String(data?.modelVersion || '') };
     } catch (e) {
       if (e instanceof KeyError) throw e;
       lastError = e;
@@ -235,7 +237,8 @@ async function askGroq(prompt, key, preferred) {
       if (!text.trim()) { lastError = new Error('Groq returned an empty answer. Try again.'); continue; }
       lastModel = model;
       lastProvider = 'groq';
-      return { text: text.trim(), provider: 'groq', model };
+      // Groq's own fingerprint of the backend that answered, when it sends one.
+      return { text: text.trim(), provider: 'groq', model, systemFingerprint: String(data?.system_fingerprint || '') };
     } catch (e) {
       if (e instanceof KeyError || /too long/.test(e.message)) throw e;
       lastError = e;

@@ -560,8 +560,12 @@ function SectionCard({ node, depth }) {
                   const run = parts.find((u) => u.run)?.run;
                   const round = Math.max(0, ...parts.map((u) => u.round || 0));
                   const who = run ? (run.model || AI_NAMES[run.provider] || run.provider || '') : '';
+                  // Beside the model we asked for: the version the provider said answered, and
+                  // its fingerprint of the backend, each only when the provider returned one.
+                  const said = run ? [run.modelVersion && run.modelVersion !== run.model ? run.modelVersion : '', run.systemFingerprint].filter(Boolean) : [];
+                  const saidText = said.length ? ` (${said.join(' · ')})` : '';
                   const when = run?.at ? dayLabel(run.at) : '';
-                  const by = who && when ? L(`Read by ${who} on ${when}.`, `قرأه ${who} في ${when}.`) : (who ? L(`Read by ${who}.`, `قرأه ${who}.`) : '');
+                  const by = who && when ? L(`Read by ${who}${saidText} on ${when}.`, `قرأه ${who}${saidText} في ${when}.`) : (who ? L(`Read by ${who}${saidText}.`, `قرأه ${who}${saidText}.`) : '');
                   const roundEn = round ? ` Reading ${round + 1}, asked for with Read it again.` : '';
                   const roundAr = round ? ` القراءة رقم ${round + 1}، طُلبت بـ«اقرأه مجددًا».` : '';
                   const rotated = run?.rotated

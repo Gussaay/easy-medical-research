@@ -504,6 +504,9 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       if (!fixedModel) write(projectId, (r) => (r && !r.readBy ? { ...r, readBy: { provider: answer.provider, model: answer.model, serverPicked: serverPinned } } : r), where);
       const run = {
         provider: answer.provider, model: answer.model, pinned: plan.provider, pinnedModel: plan.model,
+        // Kept only when the provider returned them, so the panel can show what answered
+        // beside the name we asked for, and an empty string is the honest absence.
+        modelVersion: answer.modelVersion || '', systemFingerprint: answer.systemFingerprint || '',
         temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
         at: Date.now(), paper, replay: false, rotated: Boolean(answer.rotated),
       };
