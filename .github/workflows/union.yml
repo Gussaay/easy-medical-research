@@ -1,0 +1,62 @@
+# Bring the papers v1 never had into the collection the app searches: the 362 papers
+# and 8,742 passages that exist only in v2, plus the union bundle the app will carry.
+# Dry run unless the request file says WRITE.
+name: Library union
+on:
+  push:
+    paths: [agent/union-run.json]
+concurrency:
+  group: library-union
+  cancel-in-progress: false
+jobs:
+  union:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Read the request
+        id: req
+        run: |
+          node -e '
+            const fs = require("fs");
+            const d = JSON.parse(fs.readFileSync("agent/union-run.json", "utf8"));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "write=" + (d.write ? "1" : "0") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "v1run=" + (d.v1?.run || "49386973012") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "v1art=" + (d.v1?.artifact || "library-34") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "v2run=" + (d.v2?.run || "50638162085") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "v2art=" + (d.v2?.artifact || "library-66") + "\n");
+          '
+      - name: The library the app reads today
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.req.outputs.v1run }}
+          name: ${{ steps.req.outputs.v1art }}
+          path: out/v1
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: The library with the papers v1 never had
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.req.outputs.v2run }}
+          name: ${{ steps.req.outputs.v2art }}
+          path: out/v2
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Merge the two, and say what it would be
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          V1_DIR: out/v1
+          V2_DIR: out/v2
+          OUT: out/library
+          WRITE: ${{ steps.req.outputs.write }}
+        run: node scripts/library/union-merge.mjs
+      - name: Keep the union bundle
+        if: steps.req.outputs.write == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-union
+          path: |
+            out/library/papers.json
+            out/library/passages.jsonl.gz
+            out/library/bm25.json.gz
+          retention-days: 14
