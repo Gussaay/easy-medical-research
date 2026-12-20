@@ -27,12 +27,14 @@ jobs:
       - name: Embed the question
         env:
           EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
+          QUESTION: zinc for acute diarrhoea in children under five
         run: |
           node -e '
             const q = process.env.QUESTION || "What weight-for-age Z-score defines severe acute malnutrition in children under five?";
+            console.log("QREFQ " + JSON.stringify({ text: q }));
             import("./agent-functions/core/queryembed.js").then(async (m) => {
               const t0 = Date.now();
               const v = await m.embedQueryGemma(q);
-              console.log("QREF " + JSON.stringify({ model: m.EMBED_MODEL, dims: v.length, ms: Date.now() - t0, vector: Array.from(v) }));
+              console.log("QREF " + JSON.stringify({ text: q, model: m.EMBED_MODEL, dims: v.length, ms: Date.now() - t0, vector: Array.from(v) }));
             });
           '
