@@ -19,7 +19,7 @@ out-of-scope question the best similarity anywhere in the corpus, then a floor s
 number to read is the band between the highest out-of-scope best and the lowest target,
 and how many targets the shipped 0.74 would have hidden.
 """
-import argparse, gzip, json, sys
+import argparse, gzip, json, os, sys
 import numpy as np
 
 sys.path.insert(0, "/tmp/ab")
@@ -31,11 +31,18 @@ FLOORS = [0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.74]
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--passages", required=True)
-    ap.add_argument("--vectors", required=True)
+    ap.add_argument("--passages", default="")
+    ap.add_argument("--vectors", default="")
+    ap.add_argument("--tops", default="", help="floor-tops.json: fit from ids and scores instead of from the corpus")
+    ap.add_argument("--top", type=int, default=10)
     ap.add_argument("--questions", default="agent/ab/papers-floor-questions.json")
     ap.add_argument("--out", default="agent/ab/out/papers-floor.json")
     args = ap.parse_args()
+
+    if args.tops:
+        return fit_from_tops(args)
+    if not (args.passages and args.vectors):
+        sys.exit("give --passages and --vectors, or --tops")
 
     rows = []
     opener = gzip.open if args.passages.endswith(".gz") else open
@@ -94,6 +101,75 @@ def main():
     import os
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     json.dump(result, open(args.out, "w"), indent=1)
+
+
+def fit_from_tops(args):
+    """Fit from the tops file: the target's score is in the hits, so no vectors are needed.
+
+    A target that is not in the top ten has a rank worse than ten, and its own score is
+    unknown from this file - which is exactly the case where the floor cannot rescue it, so
+    it is reported as a miss rather than estimated.
+    """
+    spec = json.load(open(args.questions))
+    clean = set(spec.get("out_of_scope_clean") or spec.get("out_of_scope_excluded_clean") or [])
+    if not clean:
+        sys.exit("the question file has no out_of_scope_clean list: refusing to guess which questions are outside the library")
+    tops = json.load(open(args.tops))
+    by_id = {q["id"]: q for q in tops.get("questions", [])}
+
+    def hits_of(qid):
+        return [h for h in (by_id.get(qid, {}).get("hits") or []) if isinstance(h.get("score"), (int, float))]
+
+    per, missing_targets, absent = [], [], []
+    for q in spec["in_scope"]:
+        if not q.get("target"):
+            missing_targets.append(q["id"])
+            continue
+        hs = hits_of(q["id"])
+        rank, score = None, None
+        for i, h in enumerate(hs, start=1):
+            if h.get("id") == q["target"] or h.get("pid") == q["target"]:
+                rank, score = i, float(h["score"])
+                break
+        if score is None:
+            absent.append(q["id"])
+        per.append({"id": q["id"], "target": q["target"], "score": score, "rank": rank})
+    if missing_targets:
+        sys.exit(f"{len(missing_targets)} in-scope questions have no target passage yet ({', '.join(missing_targets[:6])}): "
+                 "choose the answering passage for each by reading the corpus, put its id in `target`, and run again")
+
+    off = []
+    for q in spec["out_of_scope"]:
+        hs = hits_of(q["id"])
+        if hs:
+            off.append({"id": q["id"], "best": max(h["score"] for h in hs), "clean": q["id"] in clean})
+
+    scored = [p for p in per if p["score"] is not None]
+    if not scored or not off:
+        sys.exit("nothing to fit: no target was found in its own top ten, or no out-of-scope score came back")
+    clean_off = [o for o in off if o["clean"]]
+    in_min = min(scored, key=lambda p: p["score"])
+    out_max_clean = max(clean_off, key=lambda o: o["best"])
+    out_max_all = max(off, key=lambda o: o["best"])
+    band = in_min["score"] - out_max_clean["best"]
+    floor = None if band <= 0 else round(out_max_clean["best"] + (0.02 if band < 0.03 else 0.25 * band), 3)
+
+    result = {
+        "labelled": True, "method": "targets chosen by reading the corpus; floor = out_max(clean) + a quarter of the band",
+        "targets_found": len(scored), "targets_absent_from_top": absent,
+        "in_min": in_min, "out_max_clean": out_max_clean, "out_max_all": out_max_all,
+        "inflation": round(out_max_all["best"] - out_max_clean["best"], 3),
+        "band": round(band, 3), "floor": floor,
+        "shipped_074_would_hide": {"count": sum(1 for p in scored if p["score"] < 0.74), "of": len(scored)},
+        "per_question": per, "out_of_scope": off,
+    }
+    print(json.dumps({k: v for k, v in result.items() if k not in ("per_question", "out_of_scope")}, indent=1))
+    for p in sorted(per, key=lambda x: (x["score"] is None, x["score"] or 0)):
+        print(f"{p['id']}: target score {p['score'] if p['score'] is not None else 'not in top ' + str(args.top)} rank {p['rank']}")
+    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    json.dump(result, open(args.out, "w"), indent=1)
+    if floor is None:
+        print("\nNO FLOOR: the band is empty. Do not flip on this.")
 
 
 if __name__ == "__main__":
