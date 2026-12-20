@@ -201,7 +201,7 @@ function freshReview(doc, { fresh = false, previous = null } = {}) {
   // document again" is the same review read again, and losing the model here would make the
   // second reading a different model's reading of the same paper — the variance this fix
   // exists to remove. reviewPin and preferredModelFor ignore it if the provider changed.
-  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), fresh: Boolean(fresh), readBy: (previous && previous.readBy) || null };
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), readBy: (previous && previous.readBy) || null, fresh: Boolean(fresh) };
 }
 
 /** The AI this review is pinned to; saved with the review the first time it is needed. */
