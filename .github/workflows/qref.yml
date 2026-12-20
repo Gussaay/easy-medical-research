@@ -1,0 +1,38 @@
+# The question vector from the same code the function runs, on a runner, so the vector
+# the deployed function returns can be compared with it. Cosine 1.0 means the deployment
+# loads the same model the corpus was written with; anything else means it does not.
+name: Question vector reference
+on:
+  push:
+    paths: [agent/qref-run.json]
+concurrency:
+  group: library-qref
+  cancel-in-progress: false
+jobs:
+  ref:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Install the runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Fetch the weights
+        env:
+          MODEL_DIR: /tmp/embeddinggemma-300m
+        run: node scripts/library/fetch-model.mjs
+      - name: Embed the question
+        env:
+          EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
+        run: |
+          node -e '
+            const q = process.env.QUESTION || "What weight-for-age Z-score defines severe acute malnutrition in children under five?";
+            import("./agent-functions/core/queryembed.js").then(async (m) => {
+              const t0 = Date.now();
+              const v = await m.embedQueryGemma(q);
+              console.log("QREF " + JSON.stringify({ model: m.EMBED_MODEL, dims: v.length, ms: Date.now() - t0, vector: Array.from(v) }));
+            });
+          '
