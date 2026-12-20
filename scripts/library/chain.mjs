@@ -99,6 +99,8 @@ const runFile = run();
 // the work, so a smoke that only lived in the build job would never see a complete
 // library (run 60, 19 Dec: complete after embed2, and no smoke ran at all).
 const say = (kv) => { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${kv}\n`); };
+// A run file may sit at the limit on purpose: the load-only run 65 sets attempt 60
+// so a load cannot spawn an embed. "at the limit" therefore means "stop", not "stuck".
 const attempt = Number(runFile.resume?.attempt || 0);
 const { progress: p, artifact, why } = await progress();
 if (!p) { log(`no chain: ${why}.`); return; }
@@ -123,16 +125,40 @@ const next = {
   partsFrom: undefined,
   resume: { of: Number(RUN_NUMBER), attempt: attempt + 1, embedded: p.embedded, at: new Date().toISOString() },
 };
-writeFileSync(RUN_FILE, `${JSON.stringify(next, null, 2)}\n`);
-log(`run file written for run ${next.run}: steps ${next.steps.join(', ')}, from ${artifact}, attempt ${attempt + 1}.`);
+const nextText = `${JSON.stringify(next, null, 2)}\n`;
+writeFileSync(RUN_FILE, nextText);
+log(`run file prepared for run ${next.run}: steps ${next.steps.join(', ')}, from ${artifact}, attempt ${attempt + 1}.`);
 if (String(process.env.CHAIN_PUSH || '') !== '1') { log('CHAIN_PUSH is not 1: not pushed.'); return; }
+
+// The push is the thing that starts the next run, so it has to be the last word.
+// Run 64's chain (20 Dec) wrote its run file, committed, and was rejected because
+// library-v2 had moved while the job slept through a quota wait; the attempt it had
+// already written described a push that never landed. So: take the branch as it is
+// now, write our file on top of it, and only then commit and push - retrying on a
+// fresh base rather than failing on a stale one. A push that still fails leaves the
+// branch's own file untouched and exits non-zero, so no attempt is ever counted
+// that did not land.
 const git = (...a) => execFileSync('git', a, { stdio: 'pipe' }).toString().trim();
-try {
-  git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'commit', '-am', `Chain: run ${next.run} from ${p.embedded}/${p.of}`);
-  git('push', 'origin', `HEAD:${BRANCH}`);
-  log('pushed: the next run starts from the push.');
-} catch (e) {
-  log(`push failed: ${String(e?.stderr || e?.message || e).slice(0, 300)}`);
+const MAX_PUSH_TRIES = Number(process.env.CHAIN_PUSH_TRIES || 3);
+let pushed = false;
+for (let i = 1; i <= MAX_PUSH_TRIES && !pushed; i += 1) {
+  try {
+    git('fetch', 'origin', BRANCH);
+    git('reset', '--hard', `origin/${BRANCH}`);
+    writeFileSync(RUN_FILE, nextText);
+    git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'commit', '-am', `Chain: run ${next.run} from ${p.embedded}/${p.of}`);
+    git('push', 'origin', `HEAD:${BRANCH}`);
+    pushed = true;
+    log(`pushed on try ${i}: the next run starts from the push.`);
+  } catch (e) {
+    log(`push try ${i} failed: ${String(e?.stderr || e?.message || e).slice(0, 300)}`);
+  }
+}
+if (!pushed) {
+  // Leave the branch's own run file alone: restore it so nothing here claims an
+  // attempt that never reached the branch, and fail loudly for a human.
+  try { git('fetch', 'origin', BRANCH); git('reset', '--hard', `origin/${BRANCH}`); } catch { /* nothing left to restore */ }
+  log('the next run file could not be pushed: the chain stops here and needs a person.');
   process.exitCode = 1;
 }
 }

@@ -87,7 +87,7 @@ jobs:
 
   harvest:
     needs: plan
-    if: contains(needs.plan.outputs.steps, 'harvest')
+    if: contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -144,13 +144,13 @@ jobs:
         with:
           node-version: 22
       - name: Take the topic parts
-        if: contains(needs.plan.outputs.steps, 'harvest')
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
         uses: actions/download-artifact@v4
         with:
           pattern: part-${{ github.run_number }}-*
           path: out/parts
       - name: Take the topic parts of an earlier run
-        if: needs.plan.outputs.partsRun != '' && !contains(needs.plan.outputs.steps, 'harvest')
+        if: needs.plan.outputs.partsRun != '' && !contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
         uses: actions/download-artifact@v4
         with:
           run-id: ${{ needs.plan.outputs.partsRun }}
@@ -158,7 +158,7 @@ jobs:
           path: out/parts
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Join the parts into one library (keyword index too)
-        if: contains(needs.plan.outputs.steps, 'harvest') || needs.plan.outputs.partsRun != ''
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',harvest,') || needs.plan.outputs.partsRun != ''
         env:
           PARTS: out/parts
           OUT: out/library
@@ -172,7 +172,7 @@ jobs:
         # is not a dead run: the next step rebuilds the workspace from the
         # collection, which is the record of what the library holds.
         continue-on-error: true
-        if: needs.plan.outputs.fromRun != '' && needs.plan.outputs.partsRun == '' && !contains(needs.plan.outputs.steps, 'harvest')
+        if: needs.plan.outputs.fromRun != '' && needs.plan.outputs.partsRun == '' && !contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
         uses: actions/download-artifact@v4
         with:
           run-id: ${{ needs.plan.outputs.fromRun }}
@@ -180,7 +180,7 @@ jobs:
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Add the papers named one by one (same licence and full-text rules)
-        if: contains(needs.plan.outputs.steps, 'add')
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',add,')
         env:
           ADD_FILE: agent/library-additions.json
           HARVEST_PHASE: add
@@ -192,7 +192,7 @@ jobs:
           ADDED=out/add OUT=out/library node scripts/library/add.mjs
       - name: Rebuild the workspace from the collection when there is no artifact
         # Resume from live state, not from a file that may have died with a run.
-        if: contains(needs.plan.outputs.steps, 'embed')
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -207,7 +207,7 @@ jobs:
           fi
       - name: Embed passages
         id: embed
-        if: contains(needs.plan.outputs.steps, 'embed')
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',embed,')
         env:
           OUT: out/library
           # the owner's paid key when it is set (added 2026-12-13), else the free keys;
@@ -228,7 +228,7 @@ jobs:
         # (owner, 20 Dec 2026). Runs after every embed step, including one that
         # stopped on quota, and writes only what the collection does not already
         # hold, so a repeated batch writes nothing twice.
-        if: always() && (contains(needs.plan.outputs.steps, 'embed') || contains(needs.plan.outputs.steps, 'loadbatch'))
+        if: always() && (contains(format(',{0},', needs.plan.outputs.steps), ',embed,') || contains(format(',{0},', needs.plan.outputs.steps), ',loadbatch,'))
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -284,7 +284,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -327,7 +327,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -370,7 +370,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -413,7 +413,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -456,7 +456,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -499,7 +499,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -542,7 +542,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -585,7 +585,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -628,7 +628,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -671,7 +671,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -714,7 +714,7 @@ jobs:
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
-        if: always() && contains(needs.build.outputs.steps, 'embed')
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -780,7 +780,7 @@ jobs:
     needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
     if: >-
       always() && needs.build.result == 'success'
-      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'floor') || contains(needs.build.outputs.steps, 'index') || contains(needs.build.outputs.steps, 'authors') || contains(needs.build.outputs.steps, 'status') || contains(needs.build.outputs.steps, 'journals') || contains(needs.build.outputs.steps, 'backfill') || contains(needs.build.outputs.steps, 'probe'))
+      && (contains(format(',{0},', needs.build.outputs.steps), ',load,') || contains(format(',{0},', needs.build.outputs.steps), ',evaluate,') || contains(format(',{0},', needs.build.outputs.steps), ',compare,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,') || contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',floor,') || contains(format(',{0},', needs.build.outputs.steps), ',index,') || contains(format(',{0},', needs.build.outputs.steps), ',authors,') || contains(format(',{0},', needs.build.outputs.steps), ',status,') || contains(format(',{0},', needs.build.outputs.steps), ',journals,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,') || contains(format(',{0},', needs.build.outputs.steps), ',probe,'))
       && (needs.build.outputs.complete == 'true'
           || needs.embed2.outputs.complete == 'true'
           || needs.embed3.outputs.complete == 'true'
@@ -805,7 +805,7 @@ jobs:
           name: library-${{ github.run_number }}
           path: out/library
       - name: Load into Firestore
-        if: contains(needs.build.outputs.steps, 'load')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',load,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -813,12 +813,12 @@ jobs:
           LEDGER_COMMIT: '1'
         run: |
           # after an 'add' run, write only the added papers to the loaded library
-          if ${{ contains(needs.build.outputs.steps, 'add') }}; then export ONLY_PAPERS="$(cat out/library/added-ids.txt 2>/dev/null || true)"; [ -n "$ONLY_PAPERS" ] || { echo "nothing added"; exit 0; }; fi
+          if ${{ contains(format(',{0},', needs.build.outputs.steps), ',add,') }}; then export ONLY_PAPERS="$(cat out/library/added-ids.txt 2>/dev/null || true)"; [ -n "$ONLY_PAPERS" ] || { echo "nothing added"; exit 0; }; fi
           node scripts/library/load.mjs
       - name: Judge calibration (frozen set, two providers, agreement reported)
         # v2: every gate number is reported beside the judges' agreement; below the
         # mark the number is "uncalibrated" and cannot pass (gate.mjs).
-        if: contains(needs.build.outputs.steps, 'calibrate') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'thesis') || contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',calibrate,') || contains(format(',{0},', needs.build.outputs.steps), ',evaluate,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,') || contains(format(',{0},', needs.build.outputs.steps), ',thesis,') || contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         env:
           OUT: out/library
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
@@ -828,7 +828,7 @@ jobs:
         run: node scripts/library/calibrate.mjs
 
       - name: Source type and date for every paper (honesty plan)
-        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',classify,') || contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         env:
           OUT: out/library
           LIBRARY_LICENCE_MODE: 'all'
@@ -836,7 +836,7 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/classify.mjs
       - name: Guideline register into the library (approved entries only)
-        if: contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         env:
           OUT: out/library
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
@@ -847,31 +847,31 @@ jobs:
         run: node scripts/library/register.mjs
       - uses: actions/upload-artifact@v4
         # the library with its source types, for the go-live deploy
-        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',classify,') || contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
       - name: Authors for every paper (Europe PMC, free)
-        if: contains(needs.build.outputs.steps, 'authors') || contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',authors,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/authors.mjs
       - name: Status of every paper (retraction, expression of concern, preprint)
-        if: contains(needs.build.outputs.steps, 'status') || contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',status,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/status-pass.mjs
       - name: Journal fields (ISSN, SJR quartile and type from the source)
-        if: contains(needs.build.outputs.steps, 'journals') || contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',journals,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/journals.mjs
       - name: Backfill the frozen schema (one PATCH per record, nothing else touched)
-        if: contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -880,7 +880,7 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/backfill.mjs
       - name: Probe one question (what stalls the prefiltered floor)
-        if: contains(needs.build.outputs.steps, 'probe')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',probe,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -889,7 +889,7 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/probe-floor.mjs
       - name: Vector indexes for the prefilter (built from stored values, nothing re-embedded)
-        if: contains(needs.build.outputs.steps, 'index')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',index,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -898,7 +898,7 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/index.mjs
       - name: Search floor, Arabic and English, in and out of scope (counts only)
-        if: contains(needs.build.outputs.steps, 'floor')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',floor,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
@@ -916,13 +916,13 @@ jobs:
           node scripts/library/probe-floor.mjs || true
           node scripts/library/floor.mjs
       - uses: actions/upload-artifact@v4
-        if: contains(needs.build.outputs.steps, 'floor')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',floor,')
         with: { name: 'floor-${{ github.run_number }}', path: 'out/library/floor*', retention-days: 30 }
       - name: Install Claude Code (last in line for the honesty sets)
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         run: npm install -g --silent @anthropic-ai/claude-code
       - name: Which model each name points to (names and versions only)
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         continue-on-error: true
         env:
           KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
@@ -932,7 +932,7 @@ jobs:
             curl -s -H "x-goog-api-key: $(printf %s "$KEY" | tr -d ' \n\r')" "https://generativelanguage.googleapis.com/v1beta/models/$m" | jq -c --arg m "$m" '{asked: $m, name, version, displayName}' || echo "$m: no answer"
           done
       - name: Honesty sets A to F, one run on one library
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -968,14 +968,14 @@ jobs:
             done
           done
       - name: Launch gate (all marks from this run)
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         continue-on-error: true
         env:
           OUT: out/library
           CALIBRATION: out/library/judge-calibration.report.json
         run: node scripts/library/gate.mjs
       - name: Run the test questions against the pass marks
-        if: contains(needs.build.outputs.steps, 'evaluate')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',evaluate,')
         env:
           OUT: out/library
           EVALUATE_PHASE: evaluate
@@ -984,14 +984,14 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Second reader (Claude, the owner's own token)
-        if: contains(needs.build.outputs.steps, 'evaluate')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',evaluate,')
         continue-on-error: true
         env:
           OUT: out/library
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: node scripts/library/second-reader.mjs
       - name: Owner's research check (thesis topics)
-        if: contains(needs.build.outputs.steps, 'thesis')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',thesis,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -1003,10 +1003,10 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Install Claude Code for the comparison
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         run: npm install -g --silent @anthropic-ai/claude-code
       - name: Model comparison, gemini answers (same sample of test questions)
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -1020,7 +1020,7 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Model comparison, groq answers (same sample of test questions)
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -1034,7 +1034,7 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Model comparison, claude answers (same sample of test questions)
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         continue-on-error: true
         env:
           OUT: out/library
