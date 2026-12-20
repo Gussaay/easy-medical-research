@@ -1,0 +1,147 @@
+name: Gemma embed
+
+# The EmbeddingGemma steps, on their own workflow so they never share a concurrency
+# group with the pipeline: the embed reads a corpus artifact and writes its own and
+# never touches Firestore, so it must not wait behind a pipeline run. Load and flip
+# stay serialised with the embed and with nothing else.
+#
+# Started two ways: the Actions button (workflow_dispatch, one step per dispatch),
+# or a commit to agent/gemma-run.json carrying {"action":"embed|load|flip|count",
+# "fromRun":N}. The first step resolves which, so the steps below ask one value.
+on:
+  push:
+    branches: [library-v2]
+    paths: [agent/gemma-run.json]
+  workflow_dispatch:
+    inputs:
+      gemma:
+        description: 'EmbeddingGemma step'
+        required: true
+        default: none
+        type: choice
+        options: [none, count, embed, load, flip]
+      fromRun:
+        description: 'run number holding the library or the gemma checkpoint (embed: the library-<n> artifact; load and flip: the library-gemma-<n> one)'
+        required: false
+        default: ''
+
+concurrency:
+  group: library-gemma
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  gemma:
+    # Its own group, deliberately: the embed reads a corpus artifact and writes its own,
+    # never touching Firestore, so it must not wait behind a pipeline run. Load and flip
+    # share this group with it, so those two stay serialised with each other.
+    concurrency:
+      group: library-gemma
+      cancel-in-progress: false
+    # EmbeddingGemma, by hand. One step per dispatch: embed writes the vectors into a
+    # new field, load writes them to Firestore and reports the count, flip moves the
+    # pointer. The flip refuses unless the count of documents carrying embeddingGemma
+    # equals the corpus, so it cannot switch on a partial write even if a human asks
+    # it to.
+    # Started by the Actions button, or by a commit to agent/gemma-run.json. The first
+    # step decides which, so every later step asks the resolved value, not the inputs.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.gemma != 'none')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      LIBRARY_ID: child-core-v2
+      LEDGER_COMMIT: '1'
+      GEMMA_THREADS: '4'
+      OUT: out/library
+      COLLECTION: passages-v2
+      # The scripts re-check these themselves; a hand-started job still has to say
+      # what it is allowed to do, and embedding costs nothing but wall time.
+      BUDGET: '{"budget":{"embed":{"maxPassages":30000,"maxSpendUsd":0},"loadbatch":{"maxWrites":30000}}}'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the action
+        id: act
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            node -e '
+              const fs = require("fs");
+              let d = {};
+              try { d = JSON.parse(fs.readFileSync("agent/gemma-run.json", "utf8")); } catch { d = {}; }
+              const action = ["count", "embed", "load", "flip"].includes(d.action) ? d.action : "none";
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "gemma=" + action + "\n");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "from=" + (d.fromRun || "") + "\n");
+            '
+          else
+            echo "gemma=${{ inputs.gemma }}" >> "$GITHUB_OUTPUT"
+            echo "from=${{ inputs.fromRun }}" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.act.outputs.gemma != 'none'
+        with:
+          node-version: 22
+      - name: Install the embedding runtime
+        if: steps.act.outputs.gemma != 'none'
+        # transformers.js ships its own onnxruntime build and a nested copy of the
+        # package shadows the pinned one, which fails at load with a .so version
+        # mismatch. Both are pinned to the pair the vectors were verified against.
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Count what Firestore holds, before anything is written
+        # The artifact is a cache and the collection is the record: this is the number
+        # the ledger has been calling null since 14:35, asked directly.
+        if: steps.act.outputs.gemma == 'count'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/count-v2.mjs
+      - name: Take the library from an earlier run
+        if: steps.act.outputs.gemma == 'embed'
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.act.outputs.from }}
+          name: library-${{ steps.act.outputs.from }}
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Take the gemma checkpoint from the embed run
+        if: steps.act.outputs.gemma == 'load' || steps.act.outputs.gemma == 'flip'
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.act.outputs.from }}
+          name: library-gemma-${{ steps.act.outputs.from }}
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Embed the passages with EmbeddingGemma (CPU, no key, no quota)
+        if: steps.act.outputs.gemma == 'embed'
+        run: node scripts/library/embed-gemma.mjs
+      - name: Keep the checkpoint
+        if: always() && steps.act.outputs.gemma == 'embed'
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-gemma-${{ github.run_number }}
+          path: |
+            out/library/gemma.ids.json
+            out/library/gemma.f32
+            out/library/passages.jsonl.gz
+          retention-days: 14
+      - name: Write embeddingGemma and count it before and after
+        if: steps.act.outputs.gemma == 'load'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/load-gemma.mjs
+      - name: Flip the pointer (refuses unless the count matches the corpus)
+        if: steps.act.outputs.gemma == 'flip'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/load-gemma.mjs --flip
+      - name: Commit the ledger
+        if: always()
+        continue-on-error: true
+        run: |
+          git config user.name library-pipeline
+          git config user.email library@localhost
+          git add agent/library 2>/dev/null || true
+          git commit -m "ledger: gemma ${{ steps.act.outputs.gemma }} run ${{ github.run_number }}" || echo "nothing to commit"
+          git push origin HEAD:library-v2 || echo "ledger push failed"
