@@ -43,6 +43,7 @@ jobs:
       partsRun: ${{ steps.run.outputs.partsRun }}
       partsNumber: ${{ steps.run.outputs.partsNumber }}
       freeOnly: ${{ steps.run.outputs.freeOnly }}
+      keys: ${{ steps.run.outputs.keys }}
       budget: ${{ steps.run.outputs.budget }}
       seeds: ${{ steps.run.outputs.seeds }}
       repeat: ${{ steps.run.outputs.repeat }}
@@ -58,25 +59,35 @@ jobs:
         run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js src/lib/honesty.test.js
       - name: Which Gemini keys are set (names only, never values)
         env:
-          A: ${{ secrets.LIBRARY_GEMINI_PAID_KEY }}
-          B: ${{ secrets.GEMINI_PAID_KEY }}
-          C: ${{ secrets.AGENT_GEMINI_PAID_KEY }}
-          D: ${{ secrets.PAID_GEMINI_KEY }}
-          E: ${{ secrets.GEMINI_API_KEY_PAID }}
-          F: ${{ secrets.LIBRARY_GEMINI_KEY }}
-          G: ${{ secrets.DRGUSSAAYGEMINKEY }}
+          K1: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
+          K2: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_2 }}
+          K3: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_3 }}
+          K4: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_4 }}
+          K5: ${{ secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: |
-          for n in G:DRGUSSAAYGEMINKEY A:LIBRARY_GEMINI_PAID_KEY B:GEMINI_PAID_KEY C:AGENT_GEMINI_PAID_KEY D:PAID_GEMINI_KEY E:GEMINI_API_KEY_PAID F:LIBRARY_GEMINI_KEY H:LIBRARY_GEMINI_FREE_KEY I:LIBRARY_GEMINI_FREE_KEYS; do
+          # the five free keys are the only Gemini keys this pipeline may use
+          # (owner, 18 Dec 2026); this prints which of them exist, never a value
+          for n in K1:LIBRARY_GEMINI_FREE_KEY K2:LIBRARY_GEMINI_FREE_KEY_2 K3:LIBRARY_GEMINI_FREE_KEY_3 K4:LIBRARY_GEMINI_FREE_KEY_4 K5:LIBRARY_GEMINI_FREE_KEY_5; do
             v="${n%%:*}"; if [ -n "${!v}" ]; then echo "set: ${n#*:}"; else echo "not set: ${n#*:}"; fi
           done
-      - name: Try one embedding with the key (status and quota names only)
+      - name: Try one embedding with the key this run will use (status and quota names only)
+        # the probe must use the key the run will use: a freeOnly run that probes the
+        # paid key either spends or fails on a key it never needed
         env:
-          GEMINI_API_KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: node scripts/library/probe-embed.mjs
+      - name: Which of the five keys can still answer (status and quota names only)
+        # Google counts these limits per project, not per key, so five keys in one
+        # project buy one key's day (ai.google.dev/gemini-api/docs/rate-limits).
+        # One request per key shows which of them are separate.
+        env:
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
+        run: node scripts/library/probe-keys.mjs
 
   harvest:
     needs: plan
-    if: contains(needs.plan.outputs.steps, 'harvest')
+    if: contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -104,6 +115,9 @@ jobs:
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
+          # five harvest jobs commit at once: each writes its own ledger file, so no
+          # line is lost to a push race (run 58 lost one of two)
+          LEDGER_SHARD: ${{ matrix.name }}
         run: node scripts/library/harvest.mjs
       - uses: actions/upload-artifact@v4
         with:
@@ -130,13 +144,13 @@ jobs:
         with:
           node-version: 22
       - name: Take the topic parts
-        if: contains(needs.plan.outputs.steps, 'harvest')
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
         uses: actions/download-artifact@v4
         with:
           pattern: part-${{ github.run_number }}-*
           path: out/parts
       - name: Take the topic parts of an earlier run
-        if: needs.plan.outputs.partsRun != '' && !contains(needs.plan.outputs.steps, 'harvest')
+        if: needs.plan.outputs.partsRun != '' && !contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
         uses: actions/download-artifact@v4
         with:
           run-id: ${{ needs.plan.outputs.partsRun }}
@@ -144,7 +158,7 @@ jobs:
           path: out/parts
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Join the parts into one library (keyword index too)
-        if: contains(needs.plan.outputs.steps, 'harvest') || needs.plan.outputs.partsRun != ''
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',harvest,') || needs.plan.outputs.partsRun != ''
         env:
           PARTS: out/parts
           OUT: out/library
@@ -154,7 +168,11 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/merge.mjs
       - name: Take the library from an earlier run
-        if: needs.plan.outputs.fromRun != '' && needs.plan.outputs.partsRun == '' && !contains(needs.plan.outputs.steps, 'harvest')
+        # An artifact expires; the library in Firestore does not. A failed download
+        # is not a dead run: the next step rebuilds the workspace from the
+        # collection, which is the record of what the library holds.
+        continue-on-error: true
+        if: needs.plan.outputs.fromRun != '' && needs.plan.outputs.partsRun == '' && !contains(format(',{0},', needs.plan.outputs.steps), ',harvest,')
         uses: actions/download-artifact@v4
         with:
           run-id: ${{ needs.plan.outputs.fromRun }}
@@ -162,7 +180,7 @@ jobs:
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Add the papers named one by one (same licence and full-text rules)
-        if: contains(needs.plan.outputs.steps, 'add')
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',add,')
         env:
           ADD_FILE: agent/library-additions.json
           HARVEST_PHASE: add
@@ -172,23 +190,62 @@ jobs:
         run: |
           OUT=out/add node scripts/library/harvest.mjs
           ADDED=out/add OUT=out/library node scripts/library/add.mjs
-      - name: Embed passages
-        id: embed
-        if: contains(needs.plan.outputs.steps, 'embed')
+      - name: Rebuild the workspace from the collection when there is no artifact
+        # Resume from live state, not from a file that may have died with a run.
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',embed,')
         env:
           OUT: out/library
-          # the owner's paid key when it is set (added 2026-12-13), else the free key;
-          # "freeOnly" in the run file (owner's choice 2026-12-14) uses the free key only
-          GEMINI_API_KEY: ${{ needs.plan.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY) }}
-          EMBED_PAID: ${{ needs.plan.outputs.freeOnly == 'true' && '0' || '1' }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_ID: child-core-v2
+        run: |
+          if [ -f out/library/papers.json ]; then
+            echo "the artifact is here: no rebuild"
+          else
+            node scripts/library/embed-from-live.mjs
+          fi
+      - name: Embed passages
+        id: embed
+        if: contains(format(',{0},', needs.plan.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          # the owner's paid key when it is set (added 2026-12-13), else the free keys;
+          # "freeOnly" in the run file (owner's choice 2026-12-14) uses the free keys only.
+          # Each key becomes its own worker with its own slice, vector file and ledger
+          # file (owner, 18 Dec 2026). Keys in one project share one quota: they must
+          # be in different projects to add up.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
+          # the embed steps draw only on the five free keys (owner, 18 Dec 2026),
+          # so nothing here is ever priced as a paid call
+          EMBED_PAID: '0'
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: EMBED_MINUTES=$(( 335 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        # The library reaches Firestore batch by batch, not at the end of the run
+        # (owner, 20 Dec 2026). Runs after every embed step, including one that
+        # stopped on quota, and writes only what the collection does not already
+        # hold, so a repeated batch writes nothing twice.
+        if: always() && (contains(format(',{0},', needs.plan.outputs.steps), ',embed,') || contains(format(',{0},', needs.plan.outputs.steps), ',loadbatch,'))
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - name: Report
         if: always()
         run: |
           if [ -f out/library/report.json ]; then
             jq '{papers, byTopic, passages, duplicatesAcrossParts, parts: [.parts[]? | {part, papers}], quarantine: {rate: .quarantine.rate}, licencesKept, abstractOnly, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          if [ -f out/library/smoke.json ]; then
+            jq '{knownAnswer: (.knownAnswer | {asked, hitAt5, rate}), offTopic: (.offTopic | {asked, aboveFloor})}' out/library/smoke.json >> "$GITHUB_STEP_SUMMARY" || true
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -213,8 +270,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -234,8 +313,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -255,8 +356,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -276,8 +399,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -297,8 +442,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -318,8 +485,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -339,8 +528,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -360,8 +571,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -381,8 +614,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -402,8 +657,30 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -423,17 +700,87 @@ jobs:
         with: { name: 'library-${{ github.run_number }}', path: out/library }
       - name: Embed passages (more time)
         id: embed
-        env: { OUT: out/library, EMBED_MINUTES: '335', EMBED_PAID: '1', LIBRARY_ID: child-core-v2, LEDGER_COMMIT: '1', GEMINI_API_KEY: '${{ secrets.LIBRARY_GEMINI_PAID_KEY || secrets.GEMINI_PAID_KEY || secrets.AGENT_GEMINI_PAID_KEY || secrets.PAID_GEMINI_KEY || secrets.GEMINI_API_KEY_PAID || secrets.LIBRARY_GEMINI_KEY }}' }
+        env:
+          OUT: out/library
+          EMBED_MINUTES: '335'
+          # freeOnly means free only: a continuation job must never fall back to the
+          # paid key (owner's rule, 14 Dec 2026). It picks the same key as the first
+          # embed step, and the batch the key's quota allows.
+          EMBED_PAID: '0'
+          EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
+          GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(format(',{0},', needs.build.outputs.steps), ',embed,')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
+
+  # The next run, asked for by this one. A free-key build cannot finish inside one
+  # run: the day's quota ends, a job hits its limit, or the run is cut off. The last
+  # job reads the artifact's progress.json and, when the corpus is not complete,
+  # writes the run file and pushes it to library-v2, which is what starts a run. No
+  # scheduler and no default-branch file, and the attempt count in the run file
+  # bounds how long the chain can go on.
+  chain:
+    needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
+    if: always() && !cancelled() && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: library-v2
+          fetch-depth: 0
+      - name: Ask for the next run when the corpus is not finished
+        id: chain
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHAIN_PUSH: '1'
+        run: node scripts/library/chain.mjs
+      # The smoke lives here, not in the build job, because the build job's embed is
+      # often paused and a continuation job finishes the corpus: a smoke that only
+      # lived in the build job never saw a complete library (run 60, 19 Dec: complete
+      # after embed2, and no smoke ran at all). This job is the one that knows the
+      # corpus is finished, so it is the one that tests it.
+      - name: Take the completed library
+        if: steps.chain.outputs.complete == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.run_id }}
+          name: ${{ steps.chain.outputs.artifact }}
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Retrieval smoke on the completed library (artifact only, nothing live)
+        if: steps.chain.outputs.complete == 'true'
+        env:
+          OUT: out/library
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+          BUDGET: ${{ steps.chain.outputs.budget }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
+        run: node scripts/library/smoke.mjs
 
   load:
     needs: [build, embed2, embed3, embed4, embed5, embed6, embed7, embed8, embed9, embed10, embed11, embed12]
     if: >-
       always() && needs.build.result == 'success'
-      && (contains(needs.build.outputs.steps, 'load') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'compare') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'floor') || contains(needs.build.outputs.steps, 'index') || contains(needs.build.outputs.steps, 'authors') || contains(needs.build.outputs.steps, 'status') || contains(needs.build.outputs.steps, 'journals') || contains(needs.build.outputs.steps, 'backfill') || contains(needs.build.outputs.steps, 'probe'))
+      && (contains(format(',{0},', needs.build.outputs.steps), ',load,') || contains(format(',{0},', needs.build.outputs.steps), ',evaluate,') || contains(format(',{0},', needs.build.outputs.steps), ',compare,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,') || contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',floor,') || contains(format(',{0},', needs.build.outputs.steps), ',index,') || contains(format(',{0},', needs.build.outputs.steps), ',authors,') || contains(format(',{0},', needs.build.outputs.steps), ',status,') || contains(format(',{0},', needs.build.outputs.steps), ',journals,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,') || contains(format(',{0},', needs.build.outputs.steps), ',probe,'))
       && (needs.build.outputs.complete == 'true'
           || needs.embed2.outputs.complete == 'true'
           || needs.embed3.outputs.complete == 'true'
@@ -458,7 +805,7 @@ jobs:
           name: library-${{ github.run_number }}
           path: out/library
       - name: Load into Firestore
-        if: contains(needs.build.outputs.steps, 'load')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',load,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -466,22 +813,22 @@ jobs:
           LEDGER_COMMIT: '1'
         run: |
           # after an 'add' run, write only the added papers to the loaded library
-          if ${{ contains(needs.build.outputs.steps, 'add') }}; then export ONLY_PAPERS="$(cat out/library/added-ids.txt 2>/dev/null || true)"; [ -n "$ONLY_PAPERS" ] || { echo "nothing added"; exit 0; }; fi
+          if ${{ contains(format(',{0},', needs.build.outputs.steps), ',add,') }}; then export ONLY_PAPERS="$(cat out/library/added-ids.txt 2>/dev/null || true)"; [ -n "$ONLY_PAPERS" ] || { echo "nothing added"; exit 0; }; fi
           node scripts/library/load.mjs
       - name: Judge calibration (frozen set, two providers, agreement reported)
         # v2: every gate number is reported beside the judges' agreement; below the
         # mark the number is "uncalibrated" and cannot pass (gate.mjs).
-        if: contains(needs.build.outputs.steps, 'calibrate') || contains(needs.build.outputs.steps, 'evaluate') || contains(needs.build.outputs.steps, 'honesty') || contains(needs.build.outputs.steps, 'thesis') || contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',calibrate,') || contains(format(',{0},', needs.build.outputs.steps), ',evaluate,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,') || contains(format(',{0},', needs.build.outputs.steps), ',thesis,') || contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/calibrate.mjs
 
       - name: Source type and date for every paper (honesty plan)
-        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',classify,') || contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         env:
           OUT: out/library
           LIBRARY_LICENCE_MODE: 'all'
@@ -489,10 +836,10 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/classify.mjs
       - name: Guideline register into the library (approved entries only)
-        if: contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         env:
           OUT: out/library
-          GEMINI_API_KEY: ${{ needs.build.outputs.freeOnly == 'true' && secrets.LIBRARY_GEMINI_FREE_KEY || (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY) }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v2
@@ -500,31 +847,31 @@ jobs:
         run: node scripts/library/register.mjs
       - uses: actions/upload-artifact@v4
         # the library with its source types, for the go-live deploy
-        if: contains(needs.build.outputs.steps, 'classify') || contains(needs.build.outputs.steps, 'register') || contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',classify,') || contains(format(',{0},', needs.build.outputs.steps), ',register,') || contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
       - name: Authors for every paper (Europe PMC, free)
-        if: contains(needs.build.outputs.steps, 'authors') || contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',authors,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/authors.mjs
       - name: Status of every paper (retraction, expression of concern, preprint)
-        if: contains(needs.build.outputs.steps, 'status') || contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',status,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/status-pass.mjs
       - name: Journal fields (ISSN, SJR quartile and type from the source)
-        if: contains(needs.build.outputs.steps, 'journals') || contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',journals,') || contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/journals.mjs
       - name: Backfill the frozen schema (one PATCH per record, nothing else touched)
-        if: contains(needs.build.outputs.steps, 'backfill')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',backfill,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -533,16 +880,16 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/backfill.mjs
       - name: Probe one question (what stalls the prefiltered floor)
-        if: contains(needs.build.outputs.steps, 'probe')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',probe,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: node scripts/library/probe-floor.mjs
       - name: Vector indexes for the prefilter (built from stored values, nothing re-embedded)
-        if: contains(needs.build.outputs.steps, 'index')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',index,')
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -551,19 +898,17 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/index.mjs
       - name: Search floor, Arabic and English, in and out of scope (counts only)
-        if: contains(needs.build.outputs.steps, 'floor')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',floor,')
         env:
           OUT: out/library
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
           PREFILTER: '1'
-          # the key the app's search uses for the question embedding, and a pool
-          # of extras when they are set: the floor tries each in turn on a 429
+          # the question embedding: the five free keys are a pool, tried in turn on a
+          # 429. No paid key is passed, so a pool that is refused fails loudly instead
+          # of spending (owner, 18 Dec 2026)
           GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
-          GEMINI_API_KEYS: ${{ secrets.LIBRARY_GEMINI_FREE_KEYS }}
-          # main, 18 Dec 2026: when the free key is refused the floor may embed the
-          # 368 questions with the paid key, inside the $1 ceiling already approved
-          GEMINI_PAID_KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           # the probe first: it answers whether a filtered vector search or Query
@@ -571,23 +916,23 @@ jobs:
           node scripts/library/probe-floor.mjs || true
           node scripts/library/floor.mjs
       - uses: actions/upload-artifact@v4
-        if: contains(needs.build.outputs.steps, 'floor')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',floor,')
         with: { name: 'floor-${{ github.run_number }}', path: 'out/library/floor*', retention-days: 30 }
       - name: Install Claude Code (last in line for the honesty sets)
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         run: npm install -g --silent @anthropic-ai/claude-code
       - name: Which model each name points to (names and versions only)
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         continue-on-error: true
         env:
-          KEY: ${{ secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY || secrets.LIBRARY_GEMINI_FREE_KEY }}
+          KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
         run: |
           # the old moving alias, the pinned name and the embedding model
           for m in gemini-flash-lite-latest gemini-3.5-flash-lite gemini-embedding-001; do
             curl -s -H "x-goog-api-key: $(printf %s "$KEY" | tr -d ' \n\r')" "https://generativelanguage.googleapis.com/v1beta/models/$m" | jq -c --arg m "$m" '{asked: $m, name, version, displayName}' || echo "$m: no answer"
           done
       - name: Honesty sets A to F, one run on one library
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -596,9 +941,7 @@ jobs:
           # switches to them when Gemini is busy (it waits). Gate condition 9
           # checks every call.
           ANSWER_MODEL: gemini
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_KEY }}
-          # the owner's new paid key (added 2026-12-14 as DRGUSSAAYGEMINKEY), else the older one
-          GEMINI_PAID_KEY: ${{ needs.build.outputs.freeOnly != 'true' && (secrets.DRGUSSAAYGEMINKEY || secrets.LIBRARY_GEMINI_KEY) || '' }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -625,45 +968,45 @@ jobs:
             done
           done
       - name: Launch gate (all marks from this run)
-        if: contains(needs.build.outputs.steps, 'honesty')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',honesty,')
         continue-on-error: true
         env:
           OUT: out/library
           CALIBRATION: out/library/judge-calibration.report.json
         run: node scripts/library/gate.mjs
       - name: Run the test questions against the pass marks
-        if: contains(needs.build.outputs.steps, 'evaluate')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',evaluate,')
         env:
           OUT: out/library
           EVALUATE_PHASE: evaluate
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Second reader (Claude, the owner's own token)
-        if: contains(needs.build.outputs.steps, 'evaluate')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',evaluate,')
         continue-on-error: true
         env:
           OUT: out/library
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: node scripts/library/second-reader.mjs
       - name: Owner's research check (thesis topics)
-        if: contains(needs.build.outputs.steps, 'thesis')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',thesis,')
         continue-on-error: true
         env:
           OUT: out/library
           EVALUATE_PHASE: thesis
           TESTSET: agent/testset/thesis-ftt.json
           RESULT: thesis-ftt
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Install Claude Code for the comparison
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         run: npm install -g --silent @anthropic-ai/claude-code
       - name: Model comparison, gemini answers (same sample of test questions)
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -671,13 +1014,13 @@ jobs:
           ANSWER_MODEL: gemini
           SAMPLE: '24'
           RESULT: compare-gemini
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Model comparison, groq answers (same sample of test questions)
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -685,13 +1028,13 @@ jobs:
           ANSWER_MODEL: groq
           SAMPLE: '24'
           RESULT: compare-groq
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/evaluate.mjs
       - name: Model comparison, claude answers (same sample of test questions)
-        if: contains(needs.build.outputs.steps, 'compare')
+        if: contains(format(',{0},', needs.build.outputs.steps), ',compare,')
         continue-on-error: true
         env:
           OUT: out/library
@@ -699,7 +1042,7 @@ jobs:
           ANSWER_MODEL: claude
           SAMPLE: '24'
           RESULT: compare-claude
-          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LIBRARY_GEMINI_FREE_KEY || secrets.LIBRARY_GEMINI_FREE_KEY_2 || secrets.LIBRARY_GEMINI_FREE_KEY_3 || secrets.LIBRARY_GEMINI_FREE_KEY_4 || secrets.LIBRARY_GEMINI_FREE_KEY_5 }}
           GROQ_API_KEY: ${{ secrets.LIBRARY_GROQ_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

@@ -1,0 +1,85 @@
+name: ab-4b
+
+# What Qwen3-Embedding-4B actually costs on a free runner: memory, whether the dtype
+# it was asked for is the dtype it got, and chunks a second. The text is the research
+# library's own published abstracts, pulled from its artifact, held in the job's
+# memory and never written anywhere. No passage text is printed.
+
+on:
+  push:
+    paths:
+      - '.github/workflows/ab-4b.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: ab-4b
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install
+        run: |
+          python -m pip install --quiet --upgrade pip
+          pip install --quiet "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet "transformers==4.51.3" "numpy==2.2.6"
+
+      - name: Free disk and report the runner
+        run: |
+          df -h / | tail -1
+          nproc
+          free -g | head -2
+
+      - name: Take the artifact (curl drops the auth header across hosts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p ab
+          code=$(curl -sS -L -o ab/lib64.zip -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17356153000/zip")
+          echo "http $code, $(stat -c %s ab/lib64.zip) bytes"
+          [ "$code" = "200" ] || { head -c 300 ab/lib64.zip; exit 1; }
+
+      - name: Measure
+        env:
+          ZIP_PATH: ab/lib64.zip
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: '17356153000'
+          N_CHUNKS: '200'
+          DTYPE: bfloat16
+        run: python agent/ab/measure-4b.py
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f ab-4b.json ]; then cat ab-4b.json >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # The job log needs a token to read; a branch does not. Whatever the run
+      # produced, including a traceback, is pushed here so it can be read back.
+      - name: Publish the numbers (or the failure) to a branch
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p agent/ab/out
+          cp -f ab-4b.json agent/ab/out/ 2>/dev/null || echo '{"error":"no ab-4b.json"}' > agent/ab/out/ab-4b.json
+          git config user.name "ab-4b"
+          git config user.email "ab-4b@users.noreply.github.com"
+          git checkout -B ab-4b-result
+          git add -f agent/ab/out
+          git commit -m "ab-4b: result from run ${{ github.run_id }}" || echo "nothing to commit"
+          git push -f origin HEAD:ab-4b-result

@@ -17,8 +17,13 @@ export const PHASES = {
   merge: ['maxPapers'],
   embed: ['maxPassages', 'maxSpendUsd'],
   load: ['maxWrites'],
+  // loadbatch writes what is already embedded, batch by batch; it can run on its own
+  // with no embed step, which is how a library already built in an artifact reaches
+  // Firestore without spending a request.
+  loadbatch: ['maxWrites'],
   backfill: ['maxWrites'],
   probe: ['maxQuestions'],
+  smoke: ['maxQuestions'],
   evaluate: ['maxJudgeCalls'],
   calibrate: ['maxJudgeCalls'],
   floor: ['maxQuestions'],
@@ -58,16 +63,45 @@ export function requireBudget(run, phase) {
   return r.budget;
 }
 
-/** Every step the run file lists must have a budget; the plan job refuses otherwise. */
+/**
+ * A step that always runs another phase. `harvest` is followed by `merge` in the
+ * build job, so a run that harvests without a merge budget would pass the plan
+ * check and then stop in the build job with the parts already downloaded.
+ */
+export const IMPLIED = { harvest: ['merge'] };
+
+/**
+ * Which job runs each phase. The workflow matches step names exactly (a comma
+ * wrapped list), but that only tells the reader which job *should* run a step: if
+ * a step name is misspelt or renamed, no job matches it and the run quietly does
+ * less than it says. Run 65 lost its load that way - the file listed `loadbatch`,
+ * the load job's condition was a substring test that also matched it, and the step
+ * died at the last moment for a budget that was never written for that name.
+ * plan.mjs refuses a step that is not in this map, so a rename fails before the
+ * build spends anything.
+ */
+export const JOBS = {
+  harvest: 'build', merge: 'build', embed: 'build and embed2-12', loadbatch: 'build',
+  smoke: 'build', load: 'load', floor: 'load', evaluate: 'load', compare: 'load',
+  honesty: 'load', register: 'load', classify: 'load', index: 'load', authors: 'load',
+  status: 'load', backfill: 'load', probe: 'load', calibrate: 'load',
+};
+
+/** Every step the run file lists, and every phase those steps imply, must have a budget. */
 export function validateRun(run) {
   const steps = Array.isArray(run?.steps) ? run.steps : [];
   if (!steps.length) return { ok: false, steps, problems: ['the run file lists no steps'] };
+  const implied = [...new Set(steps.flatMap((s) => IMPLIED[s] || []))].filter((s) => !steps.includes(s));
   const problems = [];
   for (const s of steps) {
     const r = budgetFor(run, s);
     if (!r.ok) problems.push(r.problem);
   }
-  return { ok: problems.length === 0, steps, problems };
+  for (const s of implied) {
+    const r = budgetFor(run, s);
+    if (!r.ok) problems.push(`${r.problem} (implied by a listed step)`);
+  }
+  return { ok: problems.length === 0, steps, implied, problems };
 }
 
 /** Has a cap been reached? Reaching a cap is a normal stop, not a failure. */

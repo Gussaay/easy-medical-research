@@ -46,6 +46,29 @@ mkdirSync(OUT, { recursive: true });
 const UA = 'EasyResearchAssistant-library-build/2.0 (+https://easy-medical-research.web.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Two stop conditions reach the catalogue phase: the kill switch and the
+// job-minutes deadline. Both are honoured here, at the top of every catalogue
+// page, and not only in the paper loop. The search loops can sit for most of an
+// hour on a slow or throttled source (run 59, 19 Dec: two shards spent 49 and 55
+// minutes in the catalogue, and three others ran 62 minutes past a 40-minute
+// budget there), and a condition that one loop honours lets a job that should
+// stop carry on searching. Either stop keeps what the job has, records why, and
+// lets the run finish as a normal stop.
+let stoppedInCatalogue = '';
+let stoppedInCatalogueBy = '';
+function stopNow() {
+  try { checkStop(); } catch (e) {
+    if (e instanceof Stopped) { stoppedInCatalogue = e.reason; stoppedInCatalogueBy = 'kill switch'; return true; }
+    throw e;
+  }
+  if (Date.now() >= HDEADLINE) {
+    stoppedInCatalogue = `job minutes reached in the catalogue (cap ${Number.isFinite(MINUTES) ? `${MINUTES} min` : 'none'})`;
+    stoppedInCatalogueBy = 'deadline';
+    return true;
+  }
+  return false;
+}
+
 async function get(url, as = 'json', tries = 5) {
   for (let i = 0; i < tries; i += 1) {
     try {
@@ -105,6 +128,7 @@ async function fromOpenAlex(q, max) {
   let cursor = '*';
   let got = 0;
   while (cursor && got < max) {
+    if (stopNow()) break;
     const j = await get(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&filter=${FILTER}&select=${SELECT}&per_page=200&cursor=${encodeURIComponent(cursor)}&api_key=${process.env.OPENALEX_KEY}`);
     if (!j?.results?.length) break;
     for (const w of j.results) {
@@ -122,6 +146,7 @@ async function fromEuropePmc(q, max) {
   let cursor = '*';
   let got = 0;
   while (cursor && got < max) {
+    if (stopNow()) break;
     const query = `(${q}) AND ${EPMC_FILTER}`;
     const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&resultType=core&format=json&pageSize=${Math.min(500, max)}&cursorMark=${encodeURIComponent(cursor)}`);
     const rows = j?.resultList?.result || [];
@@ -153,6 +178,7 @@ for (const [q, max] of ADD ? [] : QUERIES.filter(([, , t]) => !TOPIC_ONLY || t =
   }
   if (!useOpenAlex) got = await fromEuropePmc(q, max);
   report.queries.push({ q, rows: got });
+  if (stoppedInCatalogue) { console.log(`stopping the catalogue: ${stoppedInCatalogueBy} - ${stoppedInCatalogue}`); break; }
   console.log(`catalogue "${q}": ${got}`);
 }
 let candidates = [...byKey.values()];
@@ -212,7 +238,8 @@ let quarantined = 0;
 let tried = 0;
 let batchPapers = 0;
 let batchPassages = 0;
-let stopped = null;
+let stopped = stoppedInCatalogue || null;
+let stoppedByKind = stoppedInCatalogueBy;
 
 async function take(c) {
   const m = meta.get(c.pmcid);
@@ -285,7 +312,7 @@ let next = 0;
 async function worker() {
   while (papers.length < LIMIT && next < candidates.length && Date.now() < HDEADLINE && !stopped) {
     try { checkStop(); } catch (e) {
-      if (e instanceof Stopped) { stopped = e.reason; break; }
+      if (e instanceof Stopped) { stopped = e.reason; stoppedByKind = 'kill switch'; break; }
       throw e;
     }
     const c = candidates[next++];
@@ -304,9 +331,9 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: POOL }, worker));
-if (stopped) { count('stopped by the kill switch'); console.log(`kill switch: ${stopped}; keeping ${papers.length} papers`); }
+if (stopped) { count(stoppedByKind === 'deadline' ? 'stopped at the job-minutes cap' : 'stopped by the kill switch'); console.log(`${stoppedByKind}: ${stopped}; keeping ${papers.length} papers`); }
 if (next < candidates.length && papers.length < LIMIT) { report.counts['left untried at the time limit'] = candidates.length - next; console.log(`time limit: ${candidates.length - next} candidates left untried`); }
-if (batchPapers) batchDone(stopped ? 'kill switch' : 'end of job');
+if (batchPapers) batchDone(stopped ? (stoppedByKind || 'kill switch') : 'end of job');
 passagesOut.end();
 await finished(passagesFile);
 

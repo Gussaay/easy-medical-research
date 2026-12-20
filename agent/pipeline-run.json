@@ -1,18 +1,12 @@
 {
-  "note": "Run 57: the probe against the index Firestore named (servable, topic, embedding), created in run 56. Read-only, three embeddings, four queries; it prints the index list with states and Firestore's own rejection body. This decides whether the filtered query answers now that the index exists.",
-  "run": 57,
-  "steps": [
-    "probe"
-  ],
-  "limit": 0,
+  "note": "Load only, second attempt. Run 65 wrote the corpus and the vectors to Firestore batch by batch, but its closing read-back asked documents:runQuery for a count, which returns 400, so the ledger recorded null passages and the run looked like it had written nothing. This run re-runs the same idempotent batch loader - it writes only what the collection does not already hold - and counts with runAggregationQuery, so the ledger carries the real numbers. No embed step, no harvest, no chain.",
+  "run": 66,
+  "steps": ["loadbatch"],
   "freeOnly": true,
-  "fromRun": {
-    "id": 50264601500,
-    "artifact": "library-56"
-  },
+  "fromRun": { "id": 50603266873, "artifact": "library-65" },
+  "resume": { "attempt": 0, "embedded": 8550, "at": "2026-12-20T16:15:00Z" },
   "budget": {
-    "probe": {
-      "maxQuestions": 1
-    }
+    "loadbatch": { "maxWrites": 80000 }
   }
 }
+

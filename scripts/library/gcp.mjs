@@ -3,10 +3,17 @@
 import { createSign } from 'node:crypto';
 
 export const PROJECT = process.env.FIREBASE_PROJECT || 'easy-medical-research';
-const DB = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)`;
+// A local Firestore stub for tests, and only for tests: setting
+// FIRESTORE_EMULATOR_HOST points every call at it and skips the service-account
+// token. Nothing else changes, so the code under test is the code that runs.
+const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST || '';
+const DB = EMULATOR
+  ? `http://${EMULATOR}/v1/projects/${PROJECT}/databases/(default)`
+  : `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)`;
 
 let cached = null;
 export async function token() {
+  if (EMULATOR) return 'emulator';
   if (cached && cached.exp > Date.now() + 60000) return cached.t;
   const sa = JSON.parse(process.env.FIREBASE_SA || '{}');
   if (!sa.private_key) throw new Error('FIREBASE_SA is not set.');

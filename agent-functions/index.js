@@ -259,6 +259,31 @@ async function runSearch(question, libraryId) {
   };
 }
 
+/**
+ * Does the deployed function actually carry a model it can load?
+ *
+ * Staff only. It loads the Gemma weights that ship with the function and embeds one
+ * question, and returns the vector, the load time and which files it found. The pointer
+ * does not move for this: it proves the runtime before the flip, so a broken deployment
+ * is a 500 in a log rather than a silent minute in someone's app (owner, 2026-12-20).
+ */
+export const agentEmbedCheck = onCall(OPTS, async (req) => {
+  const me = await who(req);
+  if (!me.signedIn) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
+  if (!me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
+  const text = String(req.data?.text || 'What weight-for-age Z-score defines severe acute malnutrition in children under five?');
+  const dir = process.env.EMBED_MODEL_DIR || '';
+  const files = ['model_quantized.onnx', 'model_quantized.onnx_data', 'model.onnx', 'tokenizer.json'].map((f) => [f, existsSync(`${dir}/${f}`)]);
+  const t0 = Date.now();
+  try {
+    const m = await import('./core/queryembed.js');
+    const vector = await m.embedQueryGemma(text);
+    return { ok: true, model: m.EMBED_MODEL, dims: vector.length, ms: Date.now() - t0, dir, files, vector: Array.from(vector) };
+  } catch (e) {
+    return { ok: false, ms: Date.now() - t0, dir, files, error: String(e?.message || e).slice(0, 400) };
+  }
+});
+
 export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (req) => {
   const question = String(req.data?.question || '').trim();
   const me = await who(req);

@@ -1,0 +1,99 @@
+name: ab-models
+
+# The four-model comparison. One job, one runner, no personal credential: the
+# artifact is fetched with the run's own GITHUB_TOKEN, the models come from the
+# Hugging Face ONNX exports, and everything is measured rather than inferred.
+
+on:
+  push:
+    # A change to this file no longer re-runs the job: the filter that used to name
+    # it made every edit to the trigger start the ninety-minute comparison. The 4B
+    # measurement lives under agent/ab/ too, so its own two paths are excluded here
+    # rather than moved — moving them would break the 4B trigger instead.
+    paths:
+      - 'agent/ab/run.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: ab-models
+  cancel-in-progress: true
+
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # The artifact id is the one the API lists for run 50599866817 ("library-64",
+      # 66.8 MB, not expired): artifact ids and run ids are different id spaces.
+      # This is a plain authenticated API call rather than the download-artifact
+      # action, so a failure prints the HTTP status instead of an action error.
+      - name: Download the library-64 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p ab
+          code=$(curl -sS -L -o ab/lib64.zip -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17356153000/zip")
+          echo "http $code, $(stat -c %s ab/lib64.zip) bytes"
+          if [ "$code" != "200" ]; then echo "download failed:"; head -c 400 ab/lib64.zip; exit 1; fi
+          file ab/lib64.zip
+          mkdir -p ab/artifact
+          unzip -o -q ab/lib64.zip -d ab/artifact
+          find ab/artifact -type f | head -20
+
+      - name: Show what arrived before anything can fail on it
+        run: |
+          echo "files under ab/artifact:"
+          find ab/artifact -maxdepth 4 -type f -printf '%10s %p\n' | sort -rn | head -40
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install
+        run: pip install --quiet "onnxruntime==1.23.2" "tokenizers==0.23.3" "numpy==2.2.6"
+
+      - name: Run the comparison
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p ab/out
+          find ab/artifact -type f -printf '%10s %p\n' | sort -rn > ab/out/artifact-listing.txt || true
+          python agent/ab/run.py --artifact ab/artifact --out ab/out --limit 8000 2>&1 | tee ab/out/run.log
+
+      - name: Table
+        if: always()
+        run: |
+          if [ -f ab/out/table.md ]; then cat ab/out/table.md >> "$GITHUB_STEP_SUMMARY"; else echo "no table was produced" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # The result has to be readable by the agent that asked for it, and the
+      # run's own logs are not: they need a token. A small results branch is the
+      # channel that works in both directions, and it keeps the job log from being
+      # the only place a failure explains itself.
+      - name: Publish the result to a branch that can be read back
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p agent/ab/out
+          cp -f ab/out/* agent/ab/out/ 2>/dev/null || true
+          git config user.name "ab-models"
+          git config user.email "ab-models@users.noreply.github.com"
+          git checkout -B ab-results
+          git add -f agent/ab/out
+          git commit -m "ab-models: result from run ${{ github.run_id }}" || echo "nothing to commit"
+          git push -f origin HEAD:ab-results
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ab-result
+          path: ab/out
