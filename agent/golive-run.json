@@ -1,5 +1,5 @@
 {
-  "note": "Redeployed 2026-12-20 with the union library (3,650 papers, 84,827 passages), the Gemma runtime declared in package.json so Cloud Build installs it, the 330.9 MB quantized weights inside the deployment, 2 GiB, and agentEmbedCheck: a staff-only call that loads the model and returns the vector, so the runtime is proved before the pointer moves. The pointer still names gemini-embedding-001. freeOn stays true; paidOn off.",
+  "note": "Redeployed 2026-12-20 with an embed_check MCP tool (staff only): it loads the shipped Gemma weights, embeds one question and returns the vector, the model, the load time and which files it found, so the deployment is proved through the same service-account path the app's MCP server already uses. Union library 3,650 papers / 84,827 passages, 2 GiB, pointer still on gemini-embedding-001.",
   "fromRun": {
     "id": 50673631401,
     "artifact": "library-union"
