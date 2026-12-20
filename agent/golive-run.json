@@ -1,5 +1,5 @@
 {
-  "note": "Redeployed 2026-12-20 with the union library: the 362 papers (8,742 passages) that existed only in v2 are now in papers and passages, so the bundle carries 3,650 papers and 84,827 passages. The search reads its vector field and embedding model from libraries/child-core-v1 and the logger its fallback path uses is imported. freeOn stays true as it already is; paidOn stays off. The 8,742 new passages have no vector yet: the union embed is running, and the pointer does not move until its count equals the corpus.",
+  "note": "Redeployed 2026-12-20 with the union library (3,650 papers, 84,827 passages) and the Gemma query embedder shipped inside the function: the pinned runtime pair and the quantized weights the corpus was embedded with, at 2 GiB. The pointer still names gemini-embedding-001, so nothing changes for a search until the union embed's count equals the corpus and the pointer moves. freeOn stays true; paidOn off.",
   "fromRun": {
     "id": 50673631401,
     "artifact": "library-union"
