@@ -49,11 +49,15 @@ export function warm() {
 /** One question -> its 768-dimension, normalised query vector. */
 export async function embedQueryGemma(text) {
   await warm();
-  const enc = await tok(Q_PREFIX + String(text || ''), { padding: false, truncation: true, max_length: MAXLEN });
-  const ids = enc.input_ids;
-  const dims = [1, ids.dims[1]];
-  const inputIds = new ort.Tensor('int64', BigInt64Array.from(ids.data, (x) => BigInt(x)), dims);
-  const mask = new ort.Tensor('int64', BigInt64Array.from(enc.attention_mask.data, (x) => BigInt(x)), dims);
+  // Truncate here rather than in the tokenizer: transformers.js drops the closing
+  // <eos> when it truncates, the writer keeps it, and a question that long would
+  // otherwise reach the model as a slightly different input than the corpus did.
+  const enc = await tok(Q_PREFIX + String(text || ''), { padding: false, truncation: false });
+  let ids = Array.from(enc.input_ids.data, (x) => Number(x));
+  if (ids.length > MAXLEN) ids = [...ids.slice(0, MAXLEN - 1), ids[ids.length - 1]];
+  const dims = [1, ids.length];
+  const inputIds = new ort.Tensor('int64', BigInt64Array.from(ids, (x) => BigInt(x)), dims);
+  const mask = new ort.Tensor('int64', BigInt64Array.from(ids, () => 1n), dims);
   const out = await session.run({ input_ids: inputIds, attention_mask: mask });
   // EmbeddingGemma pools inside the graph and hands back `sentence_embedding`; it is
   // the second output, and it is not normalised.
