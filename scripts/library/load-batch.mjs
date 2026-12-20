@@ -158,12 +158,21 @@ vectorWrites = await writeAll(vectorDocs, 'vectors');
 //    the single-field one Firestore keeps by default, and the numbers go into the
 //    ledger line so they survive the job.
 async function countWhere(collection, field, value) {
-  const structuredQuery = { from: [{ collectionId: collection }], count: {} };
+  // A count is an aggregation, not a query: the REST call is
+  // documents:runAggregationQuery with a structuredAggregationQuery wrapper, and
+  // the answer arrives as result.aggregateFields.count.integerValue. Asking
+  // documents:runQuery for a count returns 400, which is why run 65's read-back
+  // reported null passages while the writes themselves had gone through.
+  const structuredQuery = { from: [{ collectionId: collection }] };
   if (field) structuredQuery.where = { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: fsValue(value) } };
-  const r = await call('POST', '/documents:runQuery', { structuredQuery });
-  if (!r.ok) return null;
-  const row = (Array.isArray(r.j) ? r.j : []).find((x) => x.count !== undefined || x.document === undefined);
-  return Number(row?.count ?? row?.document?.fields?.count?.integerValue ?? NaN) || null;
+  const r = await call('POST', '/documents:runAggregationQuery', {
+    structuredAggregationQuery: { structuredQuery, aggregations: [{ count: {} }] },
+  });
+  if (!r.ok) { log(`count on ${collection}${field ? ` where ${field}=${value}` : ''} failed: ${r.status} ${r.msg || ''}`.trim()); return null; }
+  const row = (Array.isArray(r.j) ? r.j : [])[0] || {};
+  const c = row?.result?.aggregateFields?.count || {};
+  const n = Number(c.integerValue ?? c.doubleValue ?? NaN);
+  return Number.isFinite(n) ? n : null;
 }
 const held = {
   passages: await countWhere(COLL),
