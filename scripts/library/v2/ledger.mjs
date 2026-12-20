@@ -9,7 +9,7 @@
 // The commit is best effort: a job without push permission still writes the
 // line locally and says so. It never throws, because losing the ledger must not
 // lose the work.
-import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -69,37 +69,62 @@ export function appendLedger(line, { file } = {}) {
 }
 
 /**
- * Commit the ledger. Called after every batch when LEDGER_COMMIT=1 (the
- * workflow sets it and gives the job contents: write). Best effort: returns
- * { committed, reason } and never throws.
+ * The lines of a ledger file, without anything that is not a line.
+ *
+ * Conflict markers are the reason this exists. A rebase that conflicts leaves them in
+ * the file, the next append writes underneath them, and the commit that follows makes
+ * them permanent - which is exactly what happened to the child-core-v2 ledger on 20 Dec
+ * (21 markers, and every JSONL reader in the pipeline throwing on them). Nothing here
+ * may ever write a marker back.
+ */
+const MARKER = /^(<<<<<<<|=======$|>>>>>>>)/;
+export const ledgerLines = (text = '') => String(text).split('\n').filter(Boolean).filter((l) => !MARKER.test(l));
+
+/**
+ * Commit the ledger. Called after every batch when LEDGER_COMMIT=1 (the workflow sets
+ * it and gives the job contents: write).
+ *
+ * The ledger is an append-only log, so it is merged as one: fetch the branch, read the
+ * remote copy, and write the union - remote lines first, then any local line the remote
+ * does not have. No rebase, because a rebase of two appends to the same file conflicts
+ * by construction, and a conflict is what leaves markers behind. If the push loses a
+ * race, the next attempt re-reads and re-unions, so nothing is lost and nothing is
+ * duplicated.
+ *
+ * Returns { committed, reason } and never throws: losing the ledger must not lose the
+ * work. A refusal to commit is reported in the reason, loudly enough to be seen in a log.
  */
 export function commitLedger(message, { file, env = process.env, cwd = process.cwd() } = {}) {
   const path = file || LEDGER_FILE();
   if (String(env.LEDGER_COMMIT || '') !== '1') return { committed: false, reason: 'LEDGER_COMMIT is not 1' };
   if (!existsSync(path)) return { committed: false, reason: 'no ledger file yet' };
-  const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim();
-  // Every job checks out the commit that started the run, and the first job to
-  // commit moves the branch on. Without a rebase before the push, every later job's
-  // push is rejected and its line is lost (run 58: the merge and embed lines).
-  // Each job writes its own file, so a rebase cannot conflict.
+  const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString();
   const branch = String(env.LIBRARY_BRANCH || 'library-v2');
   let last = '';
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      if (attempt === 0) {
-        git('add', path);
-        git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'commit', '-m', `ledger: ${message}`.slice(0, 120), '--', path);
-      } else {
+      let remote = '';
+      try {
         git('fetch', '-q', 'origin', branch);
-        git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'rebase', 'FETCH_HEAD');
-      }
+        remote = git('show', `FETCH_HEAD:${path}`);
+      } catch { remote = ''; } // the file may not exist on the branch yet
+      const have = new Set(ledgerLines(remote));
+      const mine = ledgerLines(readFileSync(path, 'utf8'));
+      const union = [...have, ...mine.filter((l) => !have.has(l))];
+      writeFileSync(path, `${union.join('\n')}\n`);
+      // The branch has to be linear or the push is refused forever: our own earlier
+      // commits are discarded and the union is committed on top of the remote tip.
+      // Nothing is lost, because everything we had is in the file we just wrote.
+      if (remote) git('reset', '--soft', 'FETCH_HEAD');
+      git('add', path);
+      git('-c', 'user.name=library-pipeline', '-c', 'user.email=library@localhost', 'commit', '-m', `ledger: ${message}`.slice(0, 120), '--', path);
       git('push', 'origin', `HEAD:${branch}`);
       return { committed: true, reason: '' };
     } catch (e) {
       last = String(e?.stdout || '') + String(e?.stderr || '') + String(e?.message || '');
       if (/nothing to commit|no changes added/i.test(last)) return { committed: false, reason: 'nothing to commit' };
+      // a rejected push is a race with another job: fetch again and re-union
       if (!/rejected|non-fast-forward|fetch first|failed to push/i.test(last)) return { committed: false, reason: last.slice(0, 200) || 'git failed' };
-      try { git('rebase', '--abort'); } catch { /* nothing to abort */ }
     }
   }
   return { committed: false, reason: last.slice(0, 200) || 'git failed' };
