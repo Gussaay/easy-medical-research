@@ -674,7 +674,6 @@
 {"ts":"2026-12-20T14:10:14.837Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":150,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
 {"ts":"2026-12-20T14:10:17.022Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":0,"unit":"writes","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":"complete","note":"read back from passages-v2: null passages, null of them with a vector; papers-v2: null papers"}
 {"ts":"2026-12-20T14:35:28.349Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":0,"unit":"writes","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":"complete","note":"read back from passages-v2: null passages, null of them with a vector; papers-v2: null papers"}
-<<<<<<< HEAD
 {"ts":"2026-12-20T16:19:12.388Z","library":"child-core-v2","phase":"count","model":"firestore","units":0,"unit":"writes","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":1,"capUnit":"count","stopReason":"complete","note":"passages-v2: 26781 passages (paged), 8550 with a vector (paged), 0 with embeddinggemma-300m (paged); papers-v2: 1067 papers (paged)"}
 {"ts":"2026-12-20T16:21:58.313Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"64 of 26781 at 2.19/s, 4 threads"}
 {"ts":"2026-12-20T16:22:24.945Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"128 of 26781 at 2.29/s, 4 threads"}
@@ -907,15 +906,8 @@
 {"ts":"2026-12-20T18:08:39.276Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14656 of 26781 at 2.28/s, 4 threads"}
 {"ts":"2026-12-20T18:09:10.838Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14720 of 26781 at 2.28/s, 4 threads"}
 {"ts":"2026-12-20T18:09:37.333Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14784 of 26781 at 2.28/s, 4 threads"}
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
 {"ts": "2026-12-20T18:10:02.060Z", "library": "child-core-v2", "phase": "count", "model": "firestore", "units": 0, "unit": "writes", "inputTokens": 0, "costUsd": 0, "totalUsd": 0.071436, "cap": 1, "capUnit": "count", "stopReason": "complete", "note": "old papers: 3288 (paged); old passages: 76085 (paged), 0 with a vector counted on embedded:true because the old documents carry the vector in field embedding, not that flag || passages-v2: 26781 passages (paged), 8550 with a vector (paged), 0 with embeddinggemma-300m (paged); papers-v2: 1067 papers (paged)"}
-=======
 {"ts":"2026-12-20T18:10:05.212Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14848 of 26781 at 2.28/s, 4 threads"}
->>>>>>> 5414518 (ledger: embedgemma 64 passages)
 {"ts":"2026-12-20T18:10:33.251Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14912 of 26781 at 2.28/s, 4 threads"}
 {"ts":"2026-12-20T18:11:02.598Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14976 of 26781 at 2.28/s, 4 threads"}
 {"ts":"2026-12-20T18:11:33.424Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"15040 of 26781 at 2.28/s, 4 threads"}
@@ -971,18 +963,14 @@
 {"ts":"2026-12-20T18:35:36.906Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18240 of 26781 at 2.27/s, 4 threads"}
 {"ts":"2026-12-20T18:36:05.370Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18304 of 26781 at 2.27/s, 4 threads"}
 {"ts":"2026-12-20T18:36:33.900Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18368 of 26781 at 2.27/s, 4 threads"}
-=======
 {"ts":"2026-12-20T18:10:05.212Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14848 of 26781 at 2.28/s, 4 threads"}
->>>>>>> 5414518 (ledger: embedgemma 64 passages)
 {"ts":"2026-12-20T18:37:33.588Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18496 of 26781 at 2.27/s, 4 threads"}
 {"ts":"2026-12-20T18:38:03.162Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18560 of 26781 at 2.27/s, 4 threads"}
 {"ts":"2026-12-20T18:38:32.250Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18624 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:39:02.905Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18688 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:39:30.183Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18752 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:40:01.443Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18816 of 26781 at 2.26/s, 4 threads"}
-=======
 {"ts":"2026-12-20T18:10:05.212Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14848 of 26781 at 2.28/s, 4 threads"}
->>>>>>> 5414518 (ledger: embedgemma 64 passages)
 {"ts":"2026-12-20T18:40:58.978Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18944 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:41:24.667Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19008 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:41:55.356Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19072 of 26781 at 2.26/s, 4 threads"}
@@ -995,9 +983,7 @@
 {"ts":"2026-12-20T18:45:22.053Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19520 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:45:49.818Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19584 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:46:18.807Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19648 of 26781 at 2.26/s, 4 threads"}
-=======
 {"ts":"2026-12-20T18:10:05.212Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14848 of 26781 at 2.28/s, 4 threads"}
->>>>>>> 5414518 (ledger: embedgemma 64 passages)
 {"ts":"2026-12-20T18:47:14.561Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19776 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:47:43.290Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19840 of 26781 at 2.26/s, 4 threads"}
 {"ts":"2026-12-20T18:48:09.764Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"19904 of 26781 at 2.26/s, 4 threads"}
@@ -1100,9 +1086,7 @@
 {"ts":"2026-12-20T19:35:03.479Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26112 of 26781 at 2.25/s, 4 threads"}
 {"ts":"2026-12-20T19:35:32.055Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26176 of 26781 at 2.25/s, 4 threads"}
 {"ts":"2026-12-20T19:36:01.095Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26240 of 26781 at 2.25/s, 4 threads"}
-=======
 {"ts":"2026-12-20T18:10:05.212Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14848 of 26781 at 2.28/s, 4 threads"}
->>>>>>> 5414518 (ledger: embedgemma 64 passages)
 {"ts":"2026-12-20T19:36:56.605Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26368 of 26781 at 2.25/s, 4 threads"}
 {"ts":"2026-12-20T19:37:25.860Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26432 of 26781 at 2.25/s, 4 threads"}
 {"ts":"2026-12-20T19:37:52.770Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26496 of 26781 at 2.25/s, 4 threads"}
@@ -1112,39 +1096,14 @@
 {"ts":"2026-12-20T19:39:46.564Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26752 of 26781 at 2.25/s, 4 threads"}
 {"ts":"2026-12-20T19:40:01.656Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":29,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"26781 of 26781 at 2.25/s, 4 threads"}
 {"ts":"2026-12-20T19:40:03.432Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":0,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"complete","note":"26781 of 26781 passages embedded with embeddinggemma-300m (quantized) at maxlen 256, title prefix when a paper has one"}
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
 {"ts":"2026-12-20T19:42:06.952Z","library":"child-core-v2","phase":"count","model":"firestore","units":0,"unit":"writes","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":1,"capUnit":"count","stopReason":"complete","note":"passages-v2: 26781 passages (paged), 8550 with a vector (paged), 0 with embeddinggemma-300m (paged); papers-v2: 1067 papers (paged)"}
->>>>>>> 97c67c6 (ledger: count 0 writes (complete))
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T19:45:26.020Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:45:57.085Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T19:46:58.917Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:47:29.884Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T19:48:32.465Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:49:03.289Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:49:34.078Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
@@ -1153,55 +1112,39 @@
 {"ts":"2026-12-20T19:51:07.172Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:51:39.158Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:52:09.824Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T19:53:12.172Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:53:43.372Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:54:14.066Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:54:46.103Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:55:16.575Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:55:47.554Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T19:56:49.366Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:57:20.312Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:57:51.813Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T19:58:22.395Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T19:59:53.481Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:00:23.801Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:00:54.816Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:01:25.725Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:02:26.695Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:03:27.350Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:03:58.477Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:04:29.467Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:04:59.478Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:06:01.198Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:07:01.911Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:07:32.816Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:08:02.794Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:08:33.894Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:09:04.681Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:10:05.254Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:10:36.215Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:11:06.190Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
@@ -1214,22 +1157,16 @@
 {"ts":"2026-12-20T20:14:41.048Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:15:11.958Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:15:42.076Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:16:43.257Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:17:13.360Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:17:44.592Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:18:44.594Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:19:15.896Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:19:46.320Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:20:16.369Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:21:17.293Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:21:47.198Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:22:18.528Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
@@ -1244,13 +1181,9 @@
 {"ts":"2026-12-20T20:26:55.937Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:27:26.343Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:27:57.174Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:29:28.307Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:30:29.256Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:30:59.830Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:31:31.006Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
@@ -1260,9 +1193,7 @@
 {"ts":"2026-12-20T20:33:34.305Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:34:04.121Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:34:35.026Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
-=======
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
->>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T20:35:35.330Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:36:06.469Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:36:37.327Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
