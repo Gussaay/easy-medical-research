@@ -35,12 +35,9 @@ permissions:
 
 jobs:
   gemma:
-    # Its own group, deliberately: the embed reads a corpus artifact and writes its own,
-    # never touching Firestore, so it must not wait behind a pipeline run. Load and flip
-    # share this group with it, so those two stay serialised with each other.
-    concurrency:
-      group: library-gemma
-      cancel-in-progress: false
+    # No job-level concurrency here: the workflow already holds library-gemma, and a job
+    # asking for the group its own run is holding waits on itself. That is a deadlock
+    # GitHub resolves by failing the job instantly, with no runner and no steps.
     # EmbeddingGemma, by hand. One step per dispatch: embed writes the vectors into a
     # new field, load writes them to Firestore and reports the count, flip moves the
     # pointer. The flip refuses unless the count of documents carrying embeddingGemma
