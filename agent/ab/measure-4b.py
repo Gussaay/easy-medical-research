@@ -48,7 +48,12 @@ def main():
     dtype = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}[DTYPE]
     t0 = time.time()
     tok = AutoTokenizer.from_pretrained(MODEL, padding_side="left")
-    model = AutoModel.from_pretrained(MODEL, dtype=dtype, low_cpu_mem_usage=True)
+    # transformers renamed this argument: torch_dtype in 4.51 and earlier, dtype
+    # after. Passing the wrong one is a TypeError at load, which is what run 1 did.
+    try:
+        model = AutoModel.from_pretrained(MODEL, torch_dtype=dtype, low_cpu_mem_usage=True)
+    except TypeError:
+        model = AutoModel.from_pretrained(MODEL, dtype=dtype, low_cpu_mem_usage=True)
     model.eval()
     actual = str(next(model.parameters()).dtype)
     print(f"loaded {MODEL} in {time.time()-t0:.0f}s; asked {DTYPE}, weights are {actual}; "
@@ -90,4 +95,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import traceback
+    try:
+        main()
+    except Exception:
+        tb = traceback.format_exc()
+        print(tb, flush=True)
+        json.dump({"error": tb[-2000:]}, open("ab-4b.json", "w"), indent=2)
+        raise
