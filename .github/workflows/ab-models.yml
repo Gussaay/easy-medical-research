@@ -11,9 +11,7 @@ on:
     # measurement lives under agent/ab/ too, so its own two paths are excluded here
     # rather than moved — moving them would break the 4B trigger instead.
     paths:
-      - 'agent/ab/**'
-      - '!agent/ab/measure-4b.py'
-      - '!.github/workflows/ab-4b.yml'
+      - 'agent/ab/run.py'
   workflow_dispatch:
 
 permissions:
