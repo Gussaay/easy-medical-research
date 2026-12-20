@@ -1,5 +1,5 @@
 {
-  "note": "Redeployed 2026-12-20 with the embed_check MCP tool fixed: its gate now matches the rest of the app (staff or an MCP role) and the smoke prints the raw answer when the check fails, because the first attempt reported dims 0 in 0 ms, which means it parsed nothing. Union library 3,650 papers / 84,827 passages, 2 GiB, pointer still on gemini-embedding-001.",
+  "note": "Redeployed 2026-12-20 with the embed_check MCP tool fixed: its gate now matches the rest of the app (staff or an MCP role) and the smoke prints the raw answer when the check fails, because the first attempt reported dims 0 in 0 ms, which means it parsed nothing. Union library 3,650 papers / 84,827 passages, 2 GiB, pointer still on gemini-embedding-001. Attempt 2 of this fix: the first merge took a stale main.",
   "fromRun": {
     "id": 50673631401,
     "artifact": "library-union"
