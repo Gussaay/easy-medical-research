@@ -1,0 +1,36 @@
+# Same question, two field names: prove that searching by the library's own pointer
+# returns exactly what the hard-coded field returned. Push agent/pointer-check.json:
+#
+#   {"library":"child-core-v1","question":"..."}
+name: Pointer check
+on:
+  push:
+    paths: [agent/pointer-check.json]
+concurrency:
+  group: library-pointer-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Read the request
+        id: req
+        run: |
+          node -e '
+            const fs = require("fs");
+            const d = JSON.parse(fs.readFileSync("agent/pointer-check.json", "utf8"));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "library=" + (d.library || "child-core-v1") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "question=" + String(d.question || "").replace(/\n/g, " ") + "\n");
+          '
+      - name: Search by the pointer and by the old field
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FREE_GEMINI: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
+          LIBRARY_ID: ${{ steps.req.outputs.library }}
+          QUESTION: ${{ steps.req.outputs.question }}
+        run: node scripts/library/pointer-check.mjs
