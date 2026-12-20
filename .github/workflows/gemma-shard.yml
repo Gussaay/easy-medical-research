@@ -1,0 +1,77 @@
+# Four embed runs in parallel, each taking a disjoint quarter of the corpus by id hash,
+# each loading its own checkpoint when it finishes. One job per shard, one concurrency
+# group per shard, so no two runs ever work the same range and a shard still cannot run
+# twice at once.
+name: Gemma embed shards
+on:
+  push:
+    paths: [agent/gemma-shard-run.json]
+jobs:
+  shard:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    concurrency:
+      group: library-gemma-shard-${{ matrix.shard }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      LIBRARY_ID: child-core-v1
+      COLLECTION: passages
+      GEMMA_SHARDS: '4'
+      GEMMA_SHARD: ${{ matrix.shard }}
+      GEMMA_THREADS: '4'
+      OUT: out/library
+      LEDGER_COMMIT: '1'
+      BUDGET: '{"budget":{"embed":{"maxPassages":90000,"maxSpendUsd":0},"loadbatch":{"maxWrites":90000}}}'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Read the request
+        id: req
+        run: |
+          node -e '
+            const fs = require("fs");
+            const d = JSON.parse(fs.readFileSync("agent/gemma-shard-run.json", "utf8"));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "runid=" + (d.runId || "") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "artifact=" + (d.artifact || "library-union") + "\n");
+          '
+      - name: Take the corpus
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.req.outputs.runid }}
+          name: ${{ steps.req.outputs.artifact }}
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Embed this shard
+        run: node scripts/library/embed-gemma.mjs
+      - name: Keep this shard's checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemma-shard-${{ matrix.shard }}-run-${{ github.run_number }}
+          path: |
+            out/library/gemma.ids.json
+            out/library/gemma.f32
+          retention-days: 14
+      - name: Load what this shard embedded
+        if: always()
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/load-gemma.mjs
+      - name: Commit the ledger
+        if: always()
+        continue-on-error: true
+        run: |
+          git config user.name library-pipeline
+          git config user.email library@localhost
+          git add agent/library 2>/dev/null || true
+          git commit -m "ledger: shard ${{ matrix.shard }} run ${{ github.run_number }}" || echo "nothing to commit"
+          git push origin HEAD:library-v2 || echo "ledger push failed"

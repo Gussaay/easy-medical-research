@@ -37,6 +37,20 @@ const BUDGET = budgetFromEnv('embed');
 const MODEL = 'embeddinggemma-300m';
 export const DIMS = 768;
 const DIR = process.env.GEMMA_MODEL_DIR || '/tmp/embeddinggemma-300m';
+// Sharding (owner, 2026-12-20): four runs in parallel, each taking its share of the
+// corpus so the library is not half-embedded for ten hours. The split is by a stable
+// hash of the passage id, never by position in a list that two runs could read
+// differently: two shards can never claim the same id, and a resume recomputes the same
+// split because the id is the input.
+const SHARD = Number(process.env.GEMMA_SHARD || 0);
+const SHARDS = Math.max(1, Number(process.env.GEMMA_SHARDS || 1));
+const inShard = (id) => {
+  if (SHARDS <= 1) return true;
+  let h = 0;
+  const str = String(id);
+  for (let i = 0; i < str.length; i += 1) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return h % SHARDS === SHARD;
+};
 const THREADS = Math.max(1, Number(process.env.GEMMA_THREADS) || 1);
 const MAXLEN = Math.max(16, Number(process.env.GEMMA_MAXLEN) || 256);
 const BATCH = Math.max(1, Number(process.env.GEMMA_BATCH) || 64);
@@ -84,7 +98,8 @@ const CAP = Number(BUDGET.maxPassages) || 0;
 
 const idsPath = `${OUT}/gemma.ids.json`;
 const vecPath = `${OUT}/gemma.f32`;
-const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => inShard(r.id));
+if (SHARDS > 1) console.log(`shard ${SHARD} of ${SHARDS}: ${rows.length} passages by id hash`);
 // The titles live in papers.json, written by the merge. Without it every passage gets
 // the "title: none" prefix, which is what the guideline chunks get and is still valid.
 const titles = new Map();
