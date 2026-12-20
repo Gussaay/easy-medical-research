@@ -907,6 +907,7 @@
 {"ts":"2026-12-20T18:09:10.838Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14720 of 26781 at 2.28/s, 4 threads"}
 {"ts":"2026-12-20T18:09:37.333Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14784 of 26781 at 2.28/s, 4 threads"}
 <<<<<<< HEAD
+<<<<<<< HEAD
 {"ts": "2026-12-20T18:10:02.060Z", "library": "child-core-v2", "phase": "count", "model": "firestore", "units": 0, "unit": "writes", "inputTokens": 0, "costUsd": 0, "totalUsd": 0.071436, "cap": 1, "capUnit": "count", "stopReason": "complete", "note": "old papers: 3288 (paged); old passages: 76085 (paged), 0 with a vector counted on embedded:true because the old documents carry the vector in field embedding, not that flag || passages-v2: 26781 passages (paged), 8550 with a vector (paged), 0 with embeddinggemma-300m (paged); papers-v2: 1067 papers (paged)"}
 =======
 {"ts":"2026-12-20T18:10:05.212Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14848 of 26781 at 2.28/s, 4 threads"}
@@ -966,3 +967,7 @@
 {"ts":"2026-12-20T18:35:36.906Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18240 of 26781 at 2.27/s, 4 threads"}
 {"ts":"2026-12-20T18:36:05.370Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18304 of 26781 at 2.27/s, 4 threads"}
 {"ts":"2026-12-20T18:36:33.900Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18368 of 26781 at 2.27/s, 4 threads"}
+=======
+{"ts":"2026-12-20T18:10:05.212Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"14848 of 26781 at 2.28/s, 4 threads"}
+>>>>>>> 5414518 (ledger: embedgemma 64 passages)
+{"ts":"2026-12-20T18:37:33.588Z","library":"child-core-v2","phase":"embedgemma","model":"embeddinggemma-300m","units":64,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"passages","stopReason":"","note":"18496 of 26781 at 2.27/s, 4 threads"}
