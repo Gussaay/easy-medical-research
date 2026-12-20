@@ -1,0 +1,60 @@
+name: ab-models
+
+# The four-model comparison. One job, one runner, no personal credential: the
+# artifact is fetched with the run's own GITHUB_TOKEN, the models come from the
+# Hugging Face ONNX exports, and everything is measured rather than inferred.
+
+on:
+  push:
+    paths:
+      - '.github/workflows/ab-models.yml'
+      - 'agent/ab/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ab-models
+  cancel-in-progress: true
+
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the library-64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 17356153000
+          github-token: ${{ github.token }}
+          path: ab/artifact
+
+      - name: Show what arrived before anything can fail on it
+        run: |
+          echo "files under ab/artifact:"
+          find ab/artifact -maxdepth 4 -type f -printf '%10s %p\n' | sort -rn | head -40
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install
+        run: pip install --quiet onnxruntime tokenizers numpy
+
+      - name: Run the comparison
+        run: python agent/ab/run.py --artifact ab/artifact --out ab/out
+
+      - name: Table
+        if: always()
+        run: |
+          if [ -f ab/out/table.md ]; then cat ab/out/table.md >> "$GITHUB_STEP_SUMMARY"; else echo "no table was produced" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ab-result
+          path: ab/out
