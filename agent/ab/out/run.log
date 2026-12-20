@@ -1,0 +1,113 @@
+files in the artifact:
+    6851533 ab/artifact/bm25.json.gz
+    285 ab/artifact/capped-imnci.json
+    44338 ab/artifact/capped-nutrition-growth.json
+    521233 ab/artifact/capped-pneumonia-ari.json
+    82271232 ab/artifact/embeddings.f32
+    139460 ab/artifact/embeddings.ids.json
+    5160960 ab/artifact/embeddings.w0.f32
+    27410 ab/artifact/embeddings.w0.json
+    5253120 ab/artifact/embeddings.w1.f32
+    27915 ab/artifact/embeddings.w1.json
+    5253120 ab/artifact/embeddings.w2.f32
+    27923 ab/artifact/embeddings.w2.json
+    5253120 ab/artifact/embeddings.w3.f32
+    27938 ab/artifact/embeddings.w3.json
+    5345280 ab/artifact/embeddings.w4.f32
+    28408 ab/artifact/embeddings.w4.json
+    1154605 ab/artifact/papers.json
+    11101984 ab/artifact/passages.jsonl.gz
+    1484 ab/artifact/progress.json
+    13383 ab/artifact/report.json
+    37902 ab/artifact/retraction.json
+corpus: ab/artifact/passages.jsonl.gz
+26781 passages
+row keys: ['id', 'licence', 'paperId', 'section', 'sectionType', 'servable', 'text', 'topic', 'translate', 'words']
+sampled 8000 passages by id hash (deterministic)
+empty texts: 0
+38 scored pairs, 38 with an Arabic twin, 13 in-scope questions had no answer passage in this corpus
+
+== bge-base-en
+  downloading bge-base-en/model.onnx
+  downloading bge-base-en/tokenizer.json
+  downloading bge-base-en/config.json
+  bge-base-en: 16/8000 (93.6/s)
+  bge-base-en: 336/8000 (89.0/s)
+  bge-base-en: 656/8000 (72.1/s)
+  bge-base-en: 976/8000 (57.4/s)
+  bge-base-en: 1296/8000 (47.3/s)
+  bge-base-en: 1616/8000 (41.5/s)
+  bge-base-en: 1936/8000 (36.4/s)
+  bge-base-en: 2256/8000 (32.0/s)
+  bge-base-en: 2576/8000 (28.8/s)
+  bge-base-en: 2896/8000 (26.0/s)
+  bge-base-en: 3216/8000 (24.3/s)
+  bge-base-en: 3536/8000 (22.3/s)
+  bge-base-en: 3856/8000 (20.6/s)
+  bge-base-en: 4176/8000 (19.1/s)
+  bge-base-en: 4496/8000 (17.7/s)
+  bge-base-en: 4816/8000 (16.5/s)
+  bge-base-en: 5136/8000 (15.6/s)
+  bge-base-en: 5456/8000 (14.9/s)
+  bge-base-en: 5776/8000 (14.3/s)
+  bge-base-en: 6096/8000 (13.8/s)
+  bge-base-en: 6416/8000 (13.4/s)
+  bge-base-en: 6736/8000 (13.1/s)
+  bge-base-en: 7056/8000 (12.8/s)
+  bge-base-en: 7376/8000 (12.5/s)
+  bge-base-en: 7696/8000 (12.3/s)
+bge-base-en: 8000 passages in 663s (12.1/s)
+{"note": "English-only control (the model the guideline corpus uses today)", "seconds": 663.2, "passages_per_s": 12.1, "en_recall@5": 0.8158, "en_recall@10": 0.9211, "en_mrr": 0.6329, "en_n": 38, "ar_recall@5": 0.1316, "ar_recall@10": 0.2632, "ar_mrr": 0.1095, "ar_n": 38, "all_recall@5": 0.4737, "all_recall@10": 0.5921, "all_mrr": 0.3712, "parity_top5_any": 0.0263, "parity_top5_overlap": 0.0088}
+
+== qwen3-0.6b
+  downloading qwen3-0.6b/model.onnx
+  downloading qwen3-0.6b/tokenizer.json
+  downloading qwen3-0.6b/config.json
+  qwen3-0.6b: 16/8000 (15.1/s)
+  qwen3-0.6b: 336/8000 (16.7/s)
+  qwen3-0.6b: 656/8000 (12.9/s)
+  qwen3-0.6b: 976/8000 (10.4/s)
+  qwen3-0.6b: 1296/8000 (8.8/s)
+  qwen3-0.6b: 1616/8000 (7.6/s)
+  qwen3-0.6b: 1936/8000 (6.6/s)
+  qwen3-0.6b: 2256/8000 (5.8/s)
+  qwen3-0.6b: 2576/8000 (5.2/s)
+  qwen3-0.6b: 2896/8000 (4.7/s)
+  qwen3-0.6b: 3216/8000 (4.3/s)
+  qwen3-0.6b: 3536/8000 (4.0/s)
+  qwen3-0.6b: 3856/8000 (3.7/s)
+  qwen3-0.6b: 4176/8000 (3.4/s)
+  qwen3-0.6b: 4496/8000 (3.1/s)
+  qwen3-0.6b: 4816/8000 (2.9/s)
+  qwen3-0.6b: 5136/8000 (2.8/s)
+  qwen3-0.6b: 5456/8000 (2.7/s)
+  qwen3-0.6b: 5776/8000 (2.6/s)
+  qwen3-0.6b: 6096/8000 (2.5/s)
+  qwen3-0.6b: 6416/8000 (2.4/s)
+  qwen3-0.6b: 6736/8000 (2.3/s)
+  qwen3-0.6b: 7056/8000 (2.3/s)
+  qwen3-0.6b: 7376/8000 (2.2/s)
+  qwen3-0.6b: 7696/8000 (2.2/s)
+qwen3-0.6b: 8000 passages in 3703s (2.2/s)
+{"note": "Qwen3-Embedding-0.6B, multilingual, instruction-tuned", "seconds": 3703.4, "passages_per_s": 2.2, "en_recall@5": 0.3158, "en_recall@10": 0.3421, "en_mrr": 0.2426, "en_n": 38, "ar_recall@5": 0.2105, "ar_recall@10": 0.2895, "ar_mrr": 0.1435, "ar_n": 38, "all_recall@5": 0.2632, "all_recall@10": 0.3158, "all_mrr": 0.1931, "parity_top5_any": 0.0526, "parity_top5_overlap": 0.0118}
+
+== bge-m3
+  downloading bge-m3/model.onnx
+  downloading bge-m3/tokenizer.json
+  downloading bge-m3/config.json
+  bge-m3: 16/8000 (28.0/s)
+  bge-m3: 336/8000 (26.4/s)
+  bge-m3: 656/8000 (21.2/s)
+  bge-m3: 976/8000 (17.1/s)
+  bge-m3: 1296/8000 (14.2/s)
+  bge-m3: 1616/8000 (12.4/s)
+  bge-m3: 1936/8000 (10.9/s)
+  bge-m3: 2256/8000 (9.6/s)
+  bge-m3: 2576/8000 (8.7/s)
+  bge-m3: 2896/8000 (7.9/s)
+  bge-m3: 3216/8000 (7.4/s)
+  bge-m3: 3536/8000 (6.8/s)
+  bge-m3: 3856/8000 (6.3/s)
+  bge-m3: 4176/8000 (5.9/s)
+  bge-m3: 4496/8000 (5.4/s)
+  bge-m3: 4816/8000 (5.1/s)
