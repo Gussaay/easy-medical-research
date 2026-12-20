@@ -77,6 +77,7 @@ jobs:
               // The artifact is named after the run NUMBER; download-artifact wants the run ID.
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "runid=" + (d.runId || d.fromRun || "") + "\n");
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "library=" + (d.library || process.env.LIBRARY_ID || "") + "\n");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "coll=" + (d.collection || process.env.COLLECTION || "") + "\n");
             '
           else
             echo "gemma=${{ inputs.gemma }}" >> "$GITHUB_OUTPUT"
@@ -128,6 +129,11 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Embed the passages with EmbeddingGemma (CPU, no key, no quota)
         if: steps.act.outputs.gemma == 'embed'
+        env:
+          LIBRARY_ID: ${{ steps.act.outputs.library }}
+          # The union is 84,827 passages: the default 30,000 cap would stop a third of
+          # the way through and call it a budget stop.
+          BUDGET: '{"budget":{"embed":{"maxPassages":90000,"maxSpendUsd":0},"loadbatch":{"maxWrites":90000}}}'
         run: node scripts/library/embed-gemma.mjs
       - name: Keep the checkpoint
         if: always() && steps.act.outputs.gemma == 'embed'
@@ -143,11 +149,14 @@ jobs:
         if: steps.act.outputs.gemma == 'load'
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIBRARY_ID: ${{ steps.act.outputs.library }}
+          COLLECTION: ${{ steps.act.outputs.coll }}
         run: node scripts/library/load-gemma.mjs
       - name: Flip the pointer (refuses unless the count matches the corpus)
         if: steps.act.outputs.gemma == 'flip'
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIBRARY_ID: ${{ steps.act.outputs.library }}
         run: node scripts/library/load-gemma.mjs --flip
       - name: Commit the ledger
         if: always()
