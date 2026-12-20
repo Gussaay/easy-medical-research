@@ -95,7 +95,11 @@ export default function Snowball() {
                         <h2 className="mt-1 font-extrabold leading-snug" dir="auto">{seed.title}</h2>
                         <p className="muted mt-1 text-sm" dir="auto">
                             {seed.year || '—'} · {L('OpenAlex says', 'يقول OpenAlex')} {seed.citedBy ?? '—'}
-                            {hop.sources.europepmc?.citedBy ? ` · ${L('Europe PMC says', 'يقول Europe PMC')} ${hop.sources.europepmc.citedBy}` : ` · ${L('Europe PMC has no record for this DOI', 'لا سجل لـ Europe PMC لهذا المعرف')}`}
+                            {hop.sources.europepmc?.ok === false
+                                ? ` · ${L(`Europe PMC did not answer just now (${hop.sources.europepmc.status || hop.sources.europepmc.why})`, `لم يُجب Europe PMC الآن (${hop.sources.europepmc.status || hop.sources.europepmc.why})`)}`
+                                : hop.sources.europepmc?.pmid
+                                    ? ` · ${L('Europe PMC says', 'يقول Europe PMC')} ${hop.sources.europepmc.citedBy ?? 0}`
+                                    : ` · ${L('Europe PMC has no record for this DOI', 'لا سجل لـ Europe PMC لهذا المعرف')}`}
                         </p>
                     </section>
 
