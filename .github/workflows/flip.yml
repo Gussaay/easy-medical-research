@@ -1,0 +1,26 @@
+# Count the EmbeddingGemma vectors in the library and move the pointer, but only on an
+# exact count. The script refuses anything that is not the corpus size, so a near-miss
+# reports a number instead of flipping.
+name: Flip the library pointer
+on:
+  push:
+    paths: [agent/flip-run.json]
+concurrency:
+  group: library-flip
+  cancel-in-progress: false
+jobs:
+  flip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LIBRARY_ID: child-core-v1
+      COLLECTION: passages
+      EXPECTED: '84827'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Count, then flip only on an exact count
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/flip-gemma.mjs --flip
