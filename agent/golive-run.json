@@ -1,5 +1,5 @@
 {
-  "note": "Redeployed 2026-12-20 with the union library (3,650 papers, 84,827 passages) and the Gemma query embedder shipped inside the function: the pinned runtime pair and the quantized weights the corpus was embedded with, at 2 GiB. The pointer still names gemini-embedding-001, so a search behaves exactly as it did until the union embed's count equals the corpus and the pointer moves. freeOn stays true; paidOn off.",
+  "note": "Redeployed 2026-12-20 with the union library (3,650 papers, 84,827 passages), the Gemma runtime declared in package.json so Cloud Build installs it, the 330.9 MB quantized weights inside the deployment, 2 GiB, and agentEmbedCheck: a staff-only call that loads the model and returns the vector, so the runtime is proved before the pointer moves. The pointer still names gemini-embedding-001. freeOn stays true; paidOn off.",
   "fromRun": {
     "id": 50673631401,
     "artifact": "library-union"
