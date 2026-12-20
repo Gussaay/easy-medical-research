@@ -21,6 +21,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
@@ -37,6 +38,13 @@ import { oauth, rpc, mcpRefusal, mcpAllowance, protectedResource, authServer, WW
 
 initializeApp();
 const db = getFirestore();
+
+// The Gemma weights ship inside the deployment, next to this file, because a model
+// fetched on the first cold start makes the first question after an idle period take
+// a minute, and the person asking it reads that as a broken app (owner, 2026-12-20).
+if (!process.env.EMBED_MODEL_DIR) {
+  process.env.EMBED_MODEL_DIR = fileURLToPath(new URL('./model/', import.meta.url));
+}
 
 /**
  * Which field holds this library's vectors, and which model made them.
@@ -83,11 +91,16 @@ async function libraryPointer(libraryId) {
   }
   // The Gemma model is a directory of ONNX weights, not a package: a deployment that
   // names the model but carries no weights must say so, not fail at the first question.
-  if (model === 'embeddinggemma-300m' && !existsSync(process.env.EMBED_MODEL_DIR || '/tmp/embeddinggemma-300m/model.onnx')) {
-    throw new HttpsError('failed-precondition', 'library-model-missing', {
-      reason: 'library-model-missing',
-      detail: `libraries/${id} names model ${model}, and ${process.env.EMBED_MODEL_DIR || '/tmp/embeddinggemma-300m'} holds no model.onnx`,
-    });
+  if (model === 'embeddinggemma-300m') {
+    const dir = process.env.EMBED_MODEL_DIR;
+    const onnx = existsSync(`${dir}/model_quantized.onnx`) ? 'model_quantized.onnx' : (existsSync(`${dir}/model.onnx`) ? 'model.onnx' : '');
+    if (!onnx) {
+      throw new HttpsError('failed-precondition', 'library-model-missing', {
+        reason: 'library-model-missing',
+        detail: `libraries/${id} names model ${model}, and ${dir} holds no ONNX weights`,
+      });
+    }
+    process.env.EMBED_MODEL_ONNX = onnx;
   }
   return { id, field, model };
 }
@@ -97,7 +110,10 @@ const PAID_GEMINI = defineSecret('AGENT_GEMINI_PAID_KEY');
 const GROQ = defineSecret('AGENT_GROQ_KEY');
 const OPTS = {
   region: 'us-central1',
-  memory: '1GiB',
+  // 2 GiB, not 1 (owner, 2026-12-20): a Gemma question loads 309 MB of weights and
+  // onnxruntime beside the library bundle, and an out-of-memory at 3am is a worse
+  // failure than a larger instance.
+  memory: '2GiB',
   timeoutSeconds: 120,
   maxInstances: 5,
   enforceAppCheck: process.env.AGENT_APPCHECK === 'enforce',

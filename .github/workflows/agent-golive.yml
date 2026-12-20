@@ -42,6 +42,19 @@ jobs:
       - name: Install
         working-directory: agent-functions
         run: npm install --no-audit --no-fund
+      - name: Install the embedding runtime
+        # The pair the corpus vectors were verified against, and the nested copy removed:
+        # transformers.js ships its own onnxruntime and the shadowing build fails to load.
+        working-directory: agent-functions
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Put the weights in the deployment
+        # The model ships with the function so the first question after an idle period
+        # is not a minute of silence (owner, 2026-12-20). 309 MB, quantized export.
+        run: node scripts/library/fetch-model.mjs
+      - name: Say what the deployment weighs
+        run: du -sh agent-functions agent-functions/model agent-functions/node_modules | sort -h
       - name: Credentials
         env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
         run: |
