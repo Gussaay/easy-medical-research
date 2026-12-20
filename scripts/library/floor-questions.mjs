@@ -11,8 +11,9 @@
 //   FIREBASE_SA=... EMBED_MODEL_DIR=/tmp/embeddinggemma-300m node scripts/library/floor-questions.mjs
 //
 // Writes agent/ab/out/floor-tops.json: per question, the ten nearest passages with their
-// scores, their paper, and the first 240 characters of text. Small on purpose - it is a
-// working file, committed so the choice of target is on the record next to the number.
+// ids, their paper and their scores. No passage text, ever: this repository is public, so
+// a snippet here is a published excerpt of a paper the owner keeps private. The target
+// passage is chosen by reading it on the credentialed side, and only its id is recorded.
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { call, fsValue, PROJECT } from './gcp.mjs';
 
@@ -55,7 +56,9 @@ async function topFor(question) {
       pid: f.pid?.stringValue || '',
       paperId: f.paperId?.stringValue || '',
       score: Number(f.score?.doubleValue ?? f.score?.integerValue ?? NaN),
-      text: String(f.text?.stringValue || '').slice(0, 240),
+      // Ids and scores only. Passage text never leaves Firestore through this script:
+      // the repository is public, so anything written here or printed here is published.
+      section: f.section?.stringValue || '',
     };
   });
   return { hits };
