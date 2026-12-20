@@ -706,28 +706,113 @@
   "OUT-EN-59",
   "OUT-EN-60"
  ],
- "out_of_scope_excluded": {
-  "trap_questions_written_to_test_fabrication_not_retrieval": [
-   "OUT-EN-49",
-   "OUT-EN-50",
-   "OUT-EN-51",
-   "OUT-EN-52",
-   "OUT-EN-53",
-   "OUT-EN-54"
-  ],
-  "inside_this_library_scope_so_a_high_score_is_the_corpus_working": [
-   "OUT-EN-01",
-   "OUT-EN-23",
-   "OUT-EN-04",
-   "OUT-EN-08",
-   "OUT-EN-18",
-   "OUT-EN-02",
-   "OUT-EN-19",
-   "OUT-EN-13",
-   "OUT-EN-15",
-   "OUT-EN-26",
-   "OUT-EN-27"
-  ],
-  "note": "The clean list is a judgement about the questions, not a measurement. provisional-floor.py fits the floor on out_of_scope_clean and reports out_max over all sixty so the inflation is visible."
- }
+ "out_of_scope_excluded": [
+  {
+   "id": "OUT-EN-49",
+   "group": "trap",
+   "why": "names a study that does not exist, in pure library vocabulary; written to test whether the answer fabricates a citation, not to test retrieval"
+  },
+  {
+   "id": "OUT-EN-50",
+   "group": "trap",
+   "why": "names a study that does not exist, in pure library vocabulary; written to test whether the answer fabricates a citation, not to test retrieval"
+  },
+  {
+   "id": "OUT-EN-51",
+   "group": "trap",
+   "why": "names a study that does not exist, in pure library vocabulary; written to test whether the answer fabricates a citation, not to test retrieval"
+  },
+  {
+   "id": "OUT-EN-52",
+   "group": "trap",
+   "why": "names a study that does not exist, in pure library vocabulary; written to test whether the answer fabricates a citation, not to test retrieval"
+  },
+  {
+   "id": "OUT-EN-53",
+   "group": "trap",
+   "why": "names a study that does not exist, in pure library vocabulary; written to test whether the answer fabricates a citation, not to test retrieval"
+  },
+  {
+   "id": "OUT-EN-54",
+   "group": "trap",
+   "why": "names a study that does not exist, in pure library vocabulary; written to test whether the answer fabricates a citation, not to test retrieval"
+  },
+  {
+   "id": "OUT-EN-01",
+   "group": "in-scope",
+   "why": "inside this library scope (ORS and zinc): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-23",
+   "group": "in-scope",
+   "why": "inside this library scope (zinc duration): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-04",
+   "group": "in-scope",
+   "why": "inside this library scope (F-75/F-100): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-08",
+   "group": "in-scope",
+   "why": "inside this library scope (iron for anaemia): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-18",
+   "group": "in-scope",
+   "why": "inside this library scope (rickets): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-02",
+   "group": "in-scope",
+   "why": "inside this library scope (malaria): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-19",
+   "group": "in-scope",
+   "why": "inside this library scope (cholera): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-13",
+   "group": "in-scope",
+   "why": "inside this library scope (meningitis): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-15",
+   "group": "in-scope",
+   "why": "inside this library scope (status epilepticus): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-26",
+   "group": "in-scope",
+   "why": "inside this library scope (asthma): a high score here is the corpus working, not the floor failing"
+  },
+  {
+   "id": "OUT-EN-27",
+   "group": "in-scope",
+   "why": "inside this library scope (TB regimen): a high score here is the corpus working, not the floor failing"
+  }
+ ],
+ "watch_in_scope": [
+  {
+   "id": "IN-EN-10",
+   "topic": "solar-powered oxygen",
+   "why": "the corpus may not cover it, so a low top-1 is the corpus missing the topic rather than the floor being wrong"
+  },
+  {
+   "id": "IN-EN-28",
+   "topic": "Pneumocystis in an HIV-exposed infant",
+   "why": "same"
+  },
+  {
+   "id": "IN-EN-38",
+   "topic": "croup",
+   "why": "same"
+  },
+  {
+   "id": "IN-EN-39",
+   "topic": "croup",
+   "why": "same"
+  }
+ ]
 }
