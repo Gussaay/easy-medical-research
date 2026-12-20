@@ -1124,6 +1124,7 @@
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
 {"ts":"2026-12-20T19:42:06.952Z","library":"child-core-v2","phase":"count","model":"firestore","units":0,"unit":"writes","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":1,"capUnit":"count","stopReason":"complete","note":"passages-v2: 26781 passages (paged), 8550 with a vector (paged), 0 with embeddinggemma-300m (paged); papers-v2: 1067 papers (paged)"}
 >>>>>>> 97c67c6 (ledger: count 0 writes (complete))
@@ -1215,3 +1216,7 @@
 {"ts":"2026-12-20T20:16:43.257Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:17:13.360Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 {"ts":"2026-12-20T20:17:44.592Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
+=======
+{"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
+>>>>>>> 5596075 (ledger: loadgemma 200 vectors)
+{"ts":"2026-12-20T20:18:44.594Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
