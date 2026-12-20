@@ -154,3 +154,28 @@ jobs:
           path: out/library
           retention-days: 14
           overwrite: true
+
+  # The next parts run, asked for by this one. A day's quota does not embed a whole
+  # shard, so without this the staged path would need a person to push a run file
+  # every morning. It reads what the collection says the library holds and, when the
+  # corpus is not complete, waits for the reset and pushes the next run file.
+  chain:
+    needs: [plan, part]
+    if: always() && !cancelled() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: library-v2
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Ask for the next parts run when the corpus is not finished
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHAIN_PUSH: '1'
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/parts-chain.mjs
