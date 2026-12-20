@@ -32,8 +32,10 @@ let loading = null;
 async function load() {
   if (session) return;
   env.allowRemoteModels = false;
-  env.localModelPath = DIR.replace(/[^/]+$/, '');
-  const name = DIR.split('/').filter(Boolean).pop();
+  // DIR is the model directory itself; transformers.js wants its parent and its name.
+  const clean = String(DIR).replace(/\/+$/, '');
+  env.localModelPath = clean.replace(/\/[^/]+$/, '');
+  const name = clean.split('/').filter(Boolean).pop();
   tok = await AutoTokenizer.from_pretrained(name, { local_files_only: true });
   // The corpus vectors were made by the quantized export (scripts/library/embed-gemma.mjs,
   // GEMMA_VARIANT=quantized). The fp32 export is 1.2 GB and gives different vectors, so
