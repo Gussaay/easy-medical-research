@@ -22,16 +22,30 @@ concurrency:
 jobs:
   ab:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
+      # The artifact id is the one the API lists for run 50599866817 ("library-64",
+      # 66.8 MB, not expired): artifact ids and run ids are different id spaces.
+      # This is a plain authenticated API call rather than the download-artifact
+      # action, so a failure prints the HTTP status instead of an action error.
       - name: Download the library-64 artifact
-        uses: actions/download-artifact@v4
-        with:
-          run-id: 17356153000
-          github-token: ${{ github.token }}
-          path: ab/artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p ab
+          code=$(curl -sS -L -o ab/lib64.zip -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17356153000/zip")
+          echo "http $code, $(stat -c %s ab/lib64.zip) bytes"
+          if [ "$code" != "200" ]; then echo "download failed:"; head -c 400 ab/lib64.zip; exit 1; fi
+          file ab/lib64.zip
+          mkdir -p ab/artifact
+          unzip -o -q ab/lib64.zip -d ab/artifact
+          find ab/artifact -type f | head -20
 
       - name: Show what arrived before anything can fail on it
         run: |
@@ -46,7 +60,7 @@ jobs:
         run: pip install --quiet onnxruntime tokenizers numpy
 
       - name: Run the comparison
-        run: python agent/ab/run.py --artifact ab/artifact --out ab/out
+        run: python agent/ab/run.py --artifact ab/artifact --out ab/out --limit 8000
 
       - name: Table
         if: always()
