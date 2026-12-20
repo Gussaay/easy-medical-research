@@ -158,28 +158,57 @@ vectorWrites = await writeAll(vectorDocs, 'vectors');
 //    the single-field one Firestore keeps by default, and the numbers go into the
 //    ledger line so they survive the job.
 async function countWhere(collection, field, value) {
-  // A count is an aggregation, not a query: the REST call is
-  // documents:runAggregationQuery with a structuredAggregationQuery wrapper, and
-  // the answer arrives as result.aggregateFields.count.integerValue. Asking
-  // documents:runQuery for a count returns 400, which is why run 65's read-back
-  // reported null passages while the writes themselves had gone through.
-  const structuredQuery = { from: [{ collectionId: collection }] };
-  if (field) structuredQuery.where = { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: fsValue(value) } };
-  const r = await call('POST', '/documents:runAggregationQuery', {
-    structuredAggregationQuery: { structuredQuery, aggregations: [{ count: {} }] },
+  // A count has two ways to be wrong: the request, and the reading of the answer.
+  // The aggregation is documents:runAggregationQuery with a
+  // structuredAggregationQuery wrapper; `aggregateFields` comes back as an array of
+  // field objects on the REST API, and reading it as a plain object yields nothing.
+  // If the aggregation cannot answer, the fallback pages the collection selecting
+  // only __name__ and counts the rows: slower, but it depends on nothing but the
+  // plain query API that we know answers 200. Whichever path produced the number is
+  // recorded with it, and so is the raw status and body when neither works.
+  const base = { from: [{ collectionId: collection }] };
+  if (field) base.where = { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: fsValue(value) } };
+
+  const agg = await call('POST', '/documents:runAggregationQuery', {
+    structuredAggregationQuery: { structuredQuery: base, aggregations: [{ count: {} }] },
   });
-  if (!r.ok) { log(`count on ${collection}${field ? ` where ${field}=${value}` : ''} failed: ${r.status} ${r.msg || ''}`.trim()); return null; }
-  const row = (Array.isArray(r.j) ? r.j : [])[0] || {};
-  const c = row?.result?.aggregateFields?.count || {};
-  const n = Number(c.integerValue ?? c.doubleValue ?? NaN);
-  return Number.isFinite(n) ? n : null;
+  let aggWhy = '';
+  if (agg.ok) {
+    const row = (Array.isArray(agg.j) ? agg.j : [])[0] || {};
+    const af = row?.result?.aggregateFields;
+    const c = Array.isArray(af) ? (af[0]?.count ?? af[0]) : (af?.count ?? af);
+    const n = Number(c?.integerValue ?? c?.doubleValue ?? NaN);
+    if (Number.isFinite(n)) return { n, path: 'aggregation', status: agg.status };
+    aggWhy = `aggregation answered ${agg.status} but carried no count: ${JSON.stringify(agg.j).slice(0, 160)}`;
+  } else {
+    aggWhy = `aggregation answered ${agg.status}: ${JSON.stringify(agg.j).slice(0, 160)}`;
+  }
+  log(`count on ${collection}${field ? ` where ${field}=${value}` : ''}: ${aggWhy}; falling back to paged names.`);
+
+  let total = 0, offset = 0, pages = 0, lastStatus = 0;
+  const PAGE = 300;
+  for (;;) {
+    const r = await call('POST', '/documents:runQuery', {
+      structuredQuery: { ...base, select: { fields: [{ fieldPath: '__name__' }] }, limit: PAGE, offset },
+    });
+    lastStatus = r.status;
+    if (!r.ok) return { n: null, path: 'paged', status: r.status, why: aggWhy, msg: (r.msg || '').slice(0, 200) };
+    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
+    total += docs.length;
+    pages += 1;
+    if (docs.length < PAGE || pages >= 300) break;
+    offset += PAGE;
+  }
+  return { n: total, path: 'paged', status: lastStatus, pages, why: aggWhy };
 }
 const held = {
   passages: await countWhere(COLL),
   embedded: await countWhere(COLL, 'embedded', true),
   papers: await countWhere(PCOLL),
 };
-log(`Firestore holds ${held.passages} passages (${held.embedded} with a vector) and ${held.papers} papers in ${COLL} / ${PCOLL}.`);
+const num = (x) => (x && Number.isFinite(x.n) ? x.n : null);
+log(`Firestore holds ${num(held.passages)} passages (${num(held.embedded)} with a vector) and ${num(held.papers)} papers in ${COLL} / ${PCOLL}`
+  + ` [paths: ${held.passages.path}, ${held.embedded.path}, ${held.papers.path}]`);
 
 // 4. The library's own record.
 const complete = ids.length >= rows.length;
@@ -195,6 +224,8 @@ const stopReason = corpusWrites + vectorWrites >= MAX ? `cap reached: MAX_WRITES
 recordBatch({
   phase: 'loadbatch', model: 'firestore', units: 0, unit: 'writes', cap: MAX, capUnit: 'writes',
   stopReason: stopReason || 'complete', library: LIBRARY,
-  note: `read back from ${COLL}: ${held.passages} passages, ${held.embedded} of them with a vector; ${PCOLL}: ${held.papers} papers`,
+  note: `read back from ${COLL}: ${num(held.passages)} passages (${held.passages.path}${held.passages.pages ? `, ${held.passages.pages} pages` : ''}), `
+    + `${num(held.embedded)} of them with a vector (${held.embedded.path}); ${PCOLL}: ${num(held.papers)} papers (${held.papers.path})`
+    + (held.passages.n === null || held.papers.n === null ? ` | why: ${(held.passages.why || held.papers.why || '').slice(0, 220)}` : ''),
 });
 log(JSON.stringify({ papers: papers.size, passages: rows.length, embedded: ids.length, complete, corpusWrites, vectorWrites, held, stopReason: stopReason || 'complete' }));
