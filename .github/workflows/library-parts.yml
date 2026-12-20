@@ -1,0 +1,139 @@
+name: Research agent library (per shard)
+
+# The owner's rule (20 Dec 2026): harvest is staged. When a shard finishes, merge it,
+# embed it and upload it, then move to the next - do not wait for the day's whole
+# harvest before anything is usable.
+#
+# One job per shard, serialised by a job-level concurrency group so that exactly one
+# writer touches the corpus at a time (the workflow-level group also keeps this run
+# from overlapping the whole-corpus run). Each leg:
+#   1. takes its own part artifact from the harvest run,
+#   2. rebuilds the corpus from the collection when there is no workspace (the
+#      collection is the record of what the library holds),
+#   3. adds its shard under its allocation (the topic's cap divided across its
+#      shards, decided before the shard lands, so nothing is ever evicted),
+#   4. embeds the new passages, resuming from the collection,
+#   5. loads what it embedded into the versioned collections.
+# A leg that meets a spent daily quota stops with a checkpoint; the next day's run
+# carries on from the collection.
+#
+# It runs when agent/parts-run.json is pushed to library-v2.
+on:
+  push:
+    branches: [library-v2]
+    paths: [agent/parts-run.json]
+
+concurrency:
+  group: library-v2
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.run.outputs.matrix }}
+      partsRun: ${{ steps.run.outputs.partsRun }}
+      partsNumber: ${{ steps.run.outputs.partsNumber }}
+      budget: ${{ steps.run.outputs.budget }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Read the parts run file and refuse a shard with no allocation
+        id: run
+        run: node scripts/library/plan-parts.mjs agent/parts-run.json
+
+  part:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    # one writer: the legs run one after another, never two at once
+    concurrency:
+      group: library-v2-writer
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: part ${{ matrix.name }}
+    steps:
+      - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Take this shard's part
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ needs.plan.outputs.partsRun }}
+          pattern: part-${{ needs.plan.outputs.partsNumber }}-${{ matrix.name }}
+          path: out/parts
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Rebuild the corpus from the collection when there is no workspace
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_ID: child-core-v2
+        run: |
+          mkdir -p out/library
+          if [ -f out/library/papers.json ]; then
+            echo "a workspace came with the run: keeping it"
+          elif node scripts/library/embed-from-live.mjs; then
+            echo "rebuilt from the collection"
+          else
+            echo "the collection is empty: this is the first shard"
+          fi
+      - name: Add this shard under its allocation
+        env:
+          PART: out/parts/part-${{ needs.plan.outputs.partsNumber }}-${{ matrix.name }}
+          OUT: out/library
+          ALLOCATION: ${{ matrix.allocation }}
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: |
+          # download-artifact keeps the artifact name as the directory
+          [ -d "$PART" ] || PART="$(dirname "$(find out/parts -name papers.json | head -1)")"
+          echo "part: $PART"
+          node scripts/library/merge-add.mjs
+      - name: Embed the new passages, resuming from the collection
+        id: embed
+        env:
+          OUT: out/library
+          BUDGET: ${{ needs.plan.outputs.budget }}
+          GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
+          EMBED_PAID: '0'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: EMBED_MINUTES=$(( 330 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always()
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
+      - name: Report
+        if: always()
+        run: |
+          if [ -f out/library/report.json ]; then
+            jq '{papers, byTopic, passages, newPapers, cut, allocation, licences, estimatedTokens}' out/library/report.json >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          if [ -f out/library/progress.json ]; then
+            jq '{embedded, of, complete, stopReason}' out/library/progress.json >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-part-${{ github.run_number }}-${{ matrix.name }}
+          path: out/library
+          retention-days: 14
+          overwrite: true
