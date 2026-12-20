@@ -6,9 +6,14 @@ name: ab-models
 
 on:
   push:
+    # A change to this file no longer re-runs the job: the filter that used to name
+    # it made every edit to the trigger start the ninety-minute comparison. The 4B
+    # measurement lives under agent/ab/ too, so its own two paths are excluded here
+    # rather than moved — moving them would break the 4B trigger instead.
     paths:
-      - '.github/workflows/ab-models.yml'
       - 'agent/ab/**'
+      - '!agent/ab/measure-4b.py'
+      - '!.github/workflows/ab-4b.yml'
   workflow_dispatch:
 
 permissions:
