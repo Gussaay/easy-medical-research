@@ -65,6 +65,8 @@ jobs:
     steps:
       - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - name: Claim the writer lock, and stop loudly if another leg holds it
         # The job-level group already serialises the legs. This is the visible second
         # guarantee: if two legs ever overlap, the second one fails red instead of
@@ -73,8 +75,6 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           LIBRARY_ID: ${{ needs.plan.outputs.library }}
         run: node scripts/library/writer-lock.mjs acquire
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
       - name: Take this shard's part
         uses: actions/download-artifact@v4
         with:
