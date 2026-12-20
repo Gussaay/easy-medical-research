@@ -1,0 +1,41 @@
+name: Count the old collections
+
+# Reads only: no writes to Firestore, no embed, nothing changed. Its own concurrency
+# group so it runs beside the embed rather than behind it.
+on:
+  push:
+    branches: [library-v2]
+    paths: [agent/count-run.json]
+  workflow_dispatch:
+
+concurrency:
+  group: library-count
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Count
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/count-old.mjs
+      - name: Commit the ledger
+        if: always()
+        continue-on-error: true
+        run: |
+          git config user.name library-pipeline
+          git config user.email library@localhost
+          git add agent/library || true
+          git commit -m "ledger: count old and new collections (run ${{ github.run_number }})" || echo "nothing to commit"
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin library-v2 && git push origin HEAD:library-v2 && break || sleep 5
+          done
