@@ -267,11 +267,8 @@ async function runSearch(question, libraryId) {
  * does not move for this: it proves the runtime before the flip, so a broken deployment
  * is a 500 in a log rather than a silent minute in someone's app (owner, 2026-12-20).
  */
-export const agentEmbedCheck = onCall(OPTS, async (req) => {
-  const me = await who(req);
-  if (!me.signedIn) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
-  if (!me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
-  const text = String(req.data?.text || 'What weight-for-age Z-score defines severe acute malnutrition in children under five?');
+/** The check itself, shared by the staff callable and the MCP tool. */
+async function runEmbedCheck(text) {
   const dir = process.env.EMBED_MODEL_DIR || '';
   const files = ['model_quantized.onnx', 'model_quantized.onnx_data', 'model.onnx', 'tokenizer.json'].map((f) => [f, existsSync(`${dir}/${f}`)]);
   const t0 = Date.now();
@@ -282,6 +279,23 @@ export const agentEmbedCheck = onCall(OPTS, async (req) => {
   } catch (e) {
     return { ok: false, ms: Date.now() - t0, dir, files, error: String(e?.message || e).slice(0, 400) };
   }
+}
+
+/**
+ * The same check through the MCP door. The gate is the app's own: staff, or one of the
+ * MCP roles. It used to be the MCP role list alone, which refused a staff account that
+ * the search path would have allowed.
+ */
+async function mcpEmbedCheck(me, text) {
+  if (!(me?.staff || MCP_ROLES.includes(me?.role))) return { refused: 'not-allowed' };
+  return runEmbedCheck(text);
+}
+
+export const agentEmbedCheck = onCall(OPTS, async (req) => {
+  const me = await who(req);
+  if (!me.signedIn) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
+  if (!me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
+  return runEmbedCheck(String(req.data?.text || 'What weight-for-age Z-score defines severe acute malnutrition in children under five?'));
 });
 
 export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (req) => {
