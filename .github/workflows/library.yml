@@ -35,7 +35,7 @@ on:
         required: true
         default: none
         type: choice
-        options: [none, embed, load, flip]
+        options: [none, count, embed, load, flip]
       fromRun:
         description: 'run number holding the library or the gemma checkpoint (embed: the library-<n> artifact; load and flip: the library-gemma-<n> one)'
         required: false
@@ -1152,7 +1152,7 @@ jobs:
               const fs = require("fs");
               let d = {};
               try { d = JSON.parse(fs.readFileSync("agent/gemma-run.json", "utf8")); } catch { d = {}; }
-              const action = ["embed", "load", "flip"].includes(d.action) ? d.action : "none";
+              const action = ["count", "embed", "load", "flip"].includes(d.action) ? d.action : "none";
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "gemma=" + action + "\n");
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "from=" + (d.fromRun || "") + "\n");
             '
@@ -1172,6 +1172,13 @@ jobs:
         run: |
           npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
           rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Count what Firestore holds, before anything is written
+        # The artifact is a cache and the collection is the record: this is the number
+        # the ledger has been calling null since 14:35, asked directly.
+        if: steps.act.outputs.gemma == 'count'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/count-v2.mjs
       - name: Take the library from an earlier run
         if: steps.act.outputs.gemma == 'embed'
         uses: actions/download-artifact@v4
