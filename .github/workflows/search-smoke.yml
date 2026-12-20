@@ -1,0 +1,22 @@
+# One real search against the deployed function, printing the library, the vector field,
+# the embedding model and the passage count. This is what says a flip actually took.
+name: Search smoke
+on:
+  push:
+    paths: [agent/search-smoke-run.json]
+concurrency:
+  group: library-search-smoke
+  cancel-in-progress: false
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Search with the app's example question
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          QUESTION: zinc for acute diarrhoea in children under five
+        run: node scripts/library/call-search.mjs
