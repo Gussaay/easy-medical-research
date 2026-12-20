@@ -85,10 +85,10 @@ class ProviderError extends Error {
 
 // Both take the key itself, so the same code serves a pool key or the
 // built-in one. They return { text, model, tokens, limits? }.
-async function askGroq(prompt, key, start = Date.now()) {
+async function askGroq(prompt, key, start = Date.now(), prefer = '') {
   if (!key) throw new Error('No Groq key is set.');
   let last = null;
-  for (const model of GROQ_MODELS) {
+  for (const model of withPreferred(GROQ_MODELS, prefer)) {
     let res;
     try {
       res = await post('https://api.groq.com/openai/v1/chat/completions', {
@@ -116,10 +116,10 @@ async function askGroq(prompt, key, start = Date.now()) {
   throw last || new Error('Groq did not answer.');
 }
 
-async function askGemini(prompt, key, start = Date.now()) {
+async function askGemini(prompt, key, start = Date.now(), prefer = '') {
   if (!key) throw new Error('No Gemini key is set.');
   let last = null;
-  for (const model of GEMINI_MODELS) {
+  for (const model of withPreferred(GEMINI_MODELS, prefer)) {
     let res;
     try {
       res = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -147,7 +147,16 @@ async function askGemini(prompt, key, start = Date.now()) {
   throw last || new Error('Gemini did not answer.');
 }
 
-const ask = (provider, prompt, key, start) => (provider === 'groq' ? askGroq(prompt, key, start) : askGemini(prompt, key, start));
+// A model the caller asks for is tried first inside its own provider's line-up, and the
+// rest of the line-up stays exactly as it was: the pool's order is the availability
+// order, and a preference is not allowed to reorder it. A name this provider does not
+// serve is ignored rather than sent to an endpoint that cannot answer it.
+const withPreferred = (models, prefer = '') => {
+  const want = String(prefer || '').trim();
+  if (!want || !models.includes(want)) return models;
+  return [want, ...models.filter((m) => m !== want)];
+};
+const ask = (provider, prompt, key, start, prefer = '') => (provider === 'groq' ? askGroq(prompt, key, start, prefer) : askGemini(prompt, key, start, prefer));
 
 /** The caller's profile, checked: signed in, active, AI switched on for their role. */
 async function caller(request) {
@@ -387,7 +396,7 @@ const POOL_WAIT_MS = 25000;
  * is told what is actually wrong (no key, cooling until a time, refused, day
  * used up) instead of a single "busy" (owner's review, 18 Dec 2026).
  */
-async function askPool(prompt, cfg, uid, start = Date.now()) {
+async function askPool(prompt, cfg, uid, start = Date.now(), prefer = '') {
   const order = sharedOrder(prompt.length, cfg);
   let pool = await loadPool();
   // An owner-set daily limit is the one count that stops a key, so it is read fresh
@@ -401,7 +410,7 @@ async function askPool(prompt, cfg, uid, start = Date.now()) {
         if (timeLeft(start) < 5000) return { last, reason: { code: 'timeout', retryAt: 0, keys: [] } };
         const reserved = await reserveKeyUse(id);
         try {
-          const out = await ask(provider, prompt, key, start);
+          const out = await ask(provider, prompt, key, start, prefer);
           await noteKeyUse(id, uid, out, { reserved });
           return { out: { text: out.text, model: out.model }, provider };
         } catch (e) {
@@ -460,7 +469,11 @@ export const aiShared = onCall(
     const prompt = promptOf(request, cfg.maxPromptChars);
     const counted = await take(uid, isStaff(profile.role), cfg, isPaidPlan(profile));
     if (!counted.ok) throw new HttpsError('resource-exhausted', counted.reason, { quota: counted.quota });
-    const { out, provider, last, reason } = await askPool(prompt, cfg, uid);
+    // The model the app pinned for this reading, if it named one. It is a preference,
+    // never a constraint: a model that cannot serve the request falls back to the pool's
+    // own order, and the reply says which model actually answered.
+    const prefer = typeof request.data?.model === 'string' ? request.data.model : '';
+    const { out, provider, last, reason } = await askPool(prompt, cfg, uid, Date.now(), prefer);
     if (out) return { ...out, provider, quota: counted.quota };
     await giveBack(uid);
     if (last instanceof TooLong) throw new HttpsError('invalid-argument', 'too long');

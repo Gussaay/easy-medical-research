@@ -102,6 +102,23 @@ export function reviewPin(plan, readBy = null) {
   return { ...readBy, serverPicked };
 }
 
+/**
+ * The model a server-picked reading should ask for, when this review already has one.
+ *
+ * The shared provider's pool chooses a model per request, so two readings of the same
+ * part could be answered by different models and disagree by 40% on the same text
+ * (tester, 20 Dec 2026: Objectives 13 against 10 with 3 in common). Naming the model
+ * that read the rest of the review asks the pool for it first; the pool falls back to
+ * its own order when that model cannot serve the request, and the reply still says
+ * which model answered. A model from another provider is never sent.
+ */
+export function preferredModelFor(plan, readBy = null) {
+  if (!plan || !readBy || !readBy.model) return '';
+  if (readBy.provider !== plan.provider) return '';
+  if (!serverPickedModel(plan.provider, plan.model)) return '';
+  return String(readBy.model);
+}
+
 /** What decides which providers can be used now. */
 export function aiState(settings = settingsNow(), account = getStore('account', null)) {
   return {
@@ -348,10 +365,11 @@ function functionError(e, which) {
   return plainError(e);
 }
 
-async function askServer(which, prompt) {
+async function askServer(which, prompt, { model = '' } = {}) {
   const { callFunction } = await import('./cloud.js');
+  const body = which === 'paid' ? { prompt, paid: true } : model ? { prompt, model } : { prompt };
   try {
-    const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', which === 'paid' ? { prompt, paid: true } : { prompt }, which === 'shared' ? 150000 : 540000);
+    const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', body, which === 'shared' ? 150000 : 540000);
     if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString() });
     const model = String(res?.model || '');
     // The server says which provider answered: it may rotate inside one request.
@@ -535,7 +553,7 @@ export function nextPlan(plan, settings = settingsNow()) {
  * person is told to try later instead of getting a different model's numbers.
  * Returns { text, provider, model, pinned, pinnedModel, rotated }.
  */
-export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models, run = '', capability = 'reason' } = {}) {
+export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models, preferModel = '', run = '', capability = 'reason' } = {}) {
   if (!plan || !plan.provider || plan.provider === 'none') throw new Error(NO_AI);
   // A plan carries its provider and its model together. When the two disagree -
   // a model name left from the provider this review used before it re-pinned -
@@ -583,7 +601,7 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, model
     }
   } else {
     // The app's own AI and Claude answer from the server, which reports the model it used.
-    out = await askServer(plan.provider, prompt);
+    out = await askServer(plan.provider, prompt, { model: preferModel });
     if (!out?.text) throw new Error('The AI returned an empty answer. Try again later.');
   }
   // A pinned reading is logged like any other call, with the run it belongs to,

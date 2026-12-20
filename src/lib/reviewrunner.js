@@ -6,7 +6,7 @@
 // the next time the app opens. When the AI's limit is reached it waits and
 // tries again by itself, a little longer each time.
 import { useSyncExternalStore } from 'react';
-import { AI_NAMES, appAiStanding, askPinnedOnce, hasKey, pinnedPlan, providerOrder, reviewPin, serverPickedModel } from './ai.js';
+import { AI_NAMES, appAiStanding, askPinnedOnce, hasKey, pinnedPlan, preferredModelFor, providerOrder, reviewPin, serverPickedModel } from './ai.js';
 import { ensureDoc, getEntry, getReading, getReview, setReview, setReviewBefore, setReading } from './manudoc.js';
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
@@ -458,10 +458,15 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       // The model that read the rest is only a constraint on the provider that read
       // it: after a re-pin the old model name belongs to the AI the review left.
       const sameProvider = pinned && pinned.provider === plan.provider && !pinned.serverPicked;
+      // The provider whose pool chooses the model cannot be held to one by a model list,
+      // but it can be asked for the one that read the rest of this review: the same part
+      // read twice then differs only if that model could not answer. The pool still falls
+      // back to its own order, and the reading records which model actually answered.
+      const preferModel = preferredModelFor(plan, pinned);
       const answer = await askPinnedOnce(
         n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt,
         plan,
-        { ...(sameProvider ? { models: [fixedModel.model] } : {}), run: `${projectId}:${round}` },
+        { ...(sameProvider ? { models: [fixedModel.model] } : {}), ...(preferModel ? { preferModel } : {}), run: `${projectId}:${round}` },
       );
       // One review, one model. The route may choose which model at the start, so the first
       // reading fixes it for the rest of this review: a part answered by a different model
