@@ -43,7 +43,9 @@ const db = getFirestore();
 // fetched on the first cold start makes the first question after an idle period take
 // a minute, and the person asking it reads that as a broken app (owner, 2026-12-20).
 if (!process.env.EMBED_MODEL_DIR) {
-  process.env.EMBED_MODEL_DIR = fileURLToPath(new URL('./model/', import.meta.url));
+  // No trailing slash: transformers.js joins localModelPath and the model name, and a
+  // trailing slash made it ask for /workspace/model/model/tokenizer.json.
+  process.env.EMBED_MODEL_DIR = fileURLToPath(new URL('./model/', import.meta.url)).replace(/\/+$/, '');
 }
 
 /**
