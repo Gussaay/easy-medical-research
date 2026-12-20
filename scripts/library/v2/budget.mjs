@@ -70,6 +70,23 @@ export function requireBudget(run, phase) {
  */
 export const IMPLIED = { harvest: ['merge'] };
 
+/**
+ * Which job runs each phase. The workflow matches step names exactly (a comma
+ * wrapped list), but that only tells the reader which job *should* run a step: if
+ * a step name is misspelt or renamed, no job matches it and the run quietly does
+ * less than it says. Run 65 lost its load that way - the file listed `loadbatch`,
+ * the load job's condition was a substring test that also matched it, and the step
+ * died at the last moment for a budget that was never written for that name.
+ * plan.mjs refuses a step that is not in this map, so a rename fails before the
+ * build spends anything.
+ */
+export const JOBS = {
+  harvest: 'build', merge: 'build', embed: 'build and embed2-12', loadbatch: 'build',
+  smoke: 'build', load: 'load', floor: 'load', evaluate: 'load', compare: 'load',
+  honesty: 'load', register: 'load', classify: 'load', index: 'load', authors: 'load',
+  status: 'load', backfill: 'load', probe: 'load', calibrate: 'load',
+};
+
 /** Every step the run file lists, and every phase those steps imply, must have a budget. */
 export function validateRun(run) {
   const steps = Array.isArray(run?.steps) ? run.steps : [];
