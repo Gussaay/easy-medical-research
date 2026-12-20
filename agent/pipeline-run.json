@@ -1,39 +1,11 @@
 {
-  "note": "Run 63 stopped at 3600 of 26781 passages (daily quota exhausted; the next job carries on after the reset). This run carries on from its artifact; attempt 2 of 60.",
-  "run": 64,
-  "steps": [
-    "embed",
-    "smoke"
-  ],
-  "limit": 500,
+  "note": "Load only, from run 64's artifact: the corpus reaches Firestore today rather than tomorrow. Run 64 already holds 1,067 papers and 26,781 passages with 8,550 embedded, so this writes every paper and passage with embedded: false where there is no vector and the vectors for the 8,550 that have them, with the licence state on every document. No embed step, so it cannot spend a request that is already spent; no chain (resume.attempt at the limit), so it cannot spawn another run.",
+  "run": 65,
+  "steps": ["loadbatch"],
   "freeOnly": true,
-  "seeds": 3,
-  "repeat": 1,
+  "fromRun": { "id": 50599866817, "artifact": "library-64" },
+  "resume": { "attempt": 60, "embedded": 8550, "at": "2026-12-20T08:45:00Z" },
   "budget": {
-    "harvest": {
-      "shards": 5,
-      "jobMinutes": 300
-    },
-    "merge": {
-      "maxPapers": 1300
-    },
-    "embed": {
-      "maxPassages": 32000,
-      "maxSpendUsd": 0
-    },
-    "smoke": {
-      "maxQuestions": 20
-    }
-  },
-  "fromRun": {
-    "id": 50566711651,
-    "artifact": "library-63"
-  },
-  "resume": {
-    "of": 63,
-    "attempt": 2,
-    "embedded": 3600,
-    "at": "2026-12-20T07:01:34.363Z"
+    "loadbatch": { "maxWrites": 80000 }
   }
 }
-

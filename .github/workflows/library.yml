@@ -228,7 +228,7 @@ jobs:
         # (owner, 20 Dec 2026). Runs after every embed step, including one that
         # stopped on quota, and writes only what the collection does not already
         # hold, so a repeated batch writes nothing twice.
-        if: always() && contains(needs.plan.outputs.steps, 'embed')
+        if: always() && (contains(needs.plan.outputs.steps, 'embed') || contains(needs.plan.outputs.steps, 'loadbatch'))
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

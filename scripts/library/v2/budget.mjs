@@ -17,6 +17,10 @@ export const PHASES = {
   merge: ['maxPapers'],
   embed: ['maxPassages', 'maxSpendUsd'],
   load: ['maxWrites'],
+  // loadbatch writes what is already embedded, batch by batch; it can run on its own
+  // with no embed step, which is how a library already built in an artifact reaches
+  // Firestore without spending a request.
+  loadbatch: ['maxWrites'],
   backfill: ['maxWrites'],
   probe: ['maxQuestions'],
   smoke: ['maxQuestions'],
