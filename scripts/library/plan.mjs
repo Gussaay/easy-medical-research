@@ -26,9 +26,8 @@ const out = {
   steps: check.steps.join(','),
   limit: String(run.limit ?? 0),
   freeOnly: String(run.freeOnly ?? false),
-  // How many of the free keys this run may use. 1 is the quota experiment: one key
-  // alone, so what it writes before the first refusal is that key's own budget and
-  // not five keys sharing one. Absent means all five.
+  // How many of the free keys this run may use. Absent means all five, which is what
+  // every run does; a number here is for a deliberate single-key run.
   keys: String(run.keys ?? 5),
   fromRun: String(run.fromRun?.id ?? ''),
   fromArtifact: String(run.fromRun?.artifact ?? ''),

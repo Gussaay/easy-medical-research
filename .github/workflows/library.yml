@@ -81,8 +81,7 @@ jobs:
         # project buy one key's day (ai.google.dev/gemini-api/docs/rate-limits).
         # One request per key shows which of them are separate.
         env:
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/probe-keys.mjs
 
@@ -216,8 +215,7 @@ jobs:
           # Each key becomes its own worker with its own slice, vector file and ledger
           # file (owner, 18 Dec 2026). Keys in one project share one quota: they must
           # be in different projects to add up.
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
           # the embed steps draw only on the five free keys (owner, 18 Dec 2026),
           # so nothing here is ever priced as a paid call
@@ -282,8 +280,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -326,8 +323,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -370,8 +366,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -414,8 +409,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -458,8 +452,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -502,8 +495,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -546,8 +538,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -590,8 +581,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -634,8 +624,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -678,8 +667,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -722,8 +710,7 @@ jobs:
           EMBED_BATCH: ${{ needs.build.outputs.freeOnly == 'true' && '100' || '100' }}
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
-          # keys=1 in the run file is the quota experiment: one key alone, so what it
-          # writes before the first refusal is that key's budget, not a shared pool.
+          # keys=1 in the run file narrows the pool to the first key; absent means all five.
           GEMINI_API_KEYS: ${{ needs.plan.outputs.keys == '1' && secrets.LIBRARY_GEMINI_FREE_KEY || format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
