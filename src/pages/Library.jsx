@@ -186,6 +186,10 @@ export default function Library() {
   const projectName = activeProject === 'all' ? 'All folders'
     : activeProject === 'none' ? 'My saved papers' : activeProject === 'gone' ? 'From deleted projects' : (projects.find((p) => p.id === activeProject)?.name || 'Project');
   const folderCount = (id) => library.filter((x) => folderOf(x) === id).length;
+  // The folder's own size, and whether anything is narrowing the list, so the header can say
+  // "showing 25 of 70" instead of leaving the filter looking like a deletion.
+  const folderTotal = activeProject === 'all' ? library.length : folderCount(activeProject === 'none' ? null : activeProject);
+  const narrowed = Boolean(searchText.trim() || tagFilter || reviewOnly || semanticIds);
   // "All" counts each paper once; a paper saved in two folders is two copies (v1.0.59 report).
   const works = useMemo(() => uniqueWorks(library).length, [library]);
   const goneCount = folderCount('gone');
@@ -303,8 +307,13 @@ export default function Library() {
             <input type="checkbox" className="h-5 w-5 accent-[#1F4F82]" checked={allTicked} onChange={tickAll}
               aria-label="Tick all shown papers" disabled={!visible.length} />
             <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-600">
-              {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {activeProject === 'all' && !tagFilter && !searchText.trim() && works !== visible.length
-                ? `${works} papers, saved ${visible.length} times across folders` : visible.length}
+              {/* When a search or a filter is narrowing the folder, the line says how many of how
+                  many: "showing 25 of 70" (tester round 61, build 1.0.181). Without a filter the
+                  total is the whole story and the line stays as it was. */}
+              {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {narrowed
+                ? LIBL(`showing ${visible.length} of ${folderTotal}`, `يُعرض ${visible.length} من ${folderTotal}`)
+                : (activeProject === 'all' && !tagFilter && !searchText.trim() && works !== visible.length
+                  ? `${works} papers, saved ${visible.length} times across folders` : visible.length)}
             </p>
             {filtered && (
               <button className="text-[13px] font-semibold text-brand-800" onClick={() => setTagFilter('')}>Clear filter</button>
