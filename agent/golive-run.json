@@ -1,5 +1,5 @@
 {
-  "note": "Redeployed 2026-12-20 to fix the embed_check MCP tool: mcpEmbedCheck and runEmbedCheck were referenced but never defined, so every call threw and the handler answered server_error. The helpers now exist and the gate is the app's own (staff or an MCP role). Union library 3,650 papers / 84,827 passages, 2 GiB, pointer still on gemini-embedding-001.",
+  "note": "Redeployed 2026-12-20 with the onnxruntime shadowing fixed where the deployment is installed: a postinstall in agent-functions/package.json drops the nested copy transformers.js ships, which was shadowing the pinned 1.20.1 and failing to load with a version error. Also carries the embed_check helpers. Union library 3,650 papers / 84,827 passages, 2 GiB, pointer still on gemini-embedding-001.",
   "fromRun": {
     "id": 50673631401,
     "artifact": "library-union"
