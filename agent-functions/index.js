@@ -12,6 +12,11 @@
 // AGENT_APPCHECK=enforce, tier and consent decided here, daily allowance,
 // spending stop, answer cache for library questions, counts-only logs.
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
+// `logger` was used in this file but never imported, so every fallback log line
+// threw a ReferenceError inside the search and the whole call failed with INTERNAL.
+// That is why a search whose prefiltered vector step was refused or came back empty
+// returned a bare 500 instead of falling back and saying which of the two happened.
+import { logger } from 'firebase-functions/logger';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
