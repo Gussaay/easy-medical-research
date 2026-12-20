@@ -197,7 +197,11 @@ function freshReview(doc, { fresh = false, previous = null } = {}) {
   // read by the same model even if Settings change while it runs (developer review, 17 Dec 2026).
   // `fresh` is the person's instruction to read the document again rather than show the
   // reading the account already holds. It is kept with the review so a resumed run obeys it too.
-  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), fresh: Boolean(fresh) };
+  // The model that read the first reading stays the model for the next one: "Read the whole
+  // document again" is the same review read again, and losing the model here would make the
+  // second reading a different model's reading of the same paper — the variance this fix
+  // exists to remove. reviewPin and preferredModelFor ignore it if the provider changed.
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), fresh: Boolean(fresh), readBy: (previous && previous.readBy) || null };
 }
 
 /** The AI this review is pinned to; saved with the review the first time it is needed. */

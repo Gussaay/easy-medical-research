@@ -37,3 +37,10 @@ test('a review that re-pinned does not carry the old provider’s model across',
   const readBy = reviewPin({ provider: 'shared', model: 'shared' }, { provider: 'shared', model: 'gemini-3.5-flash', serverPicked: true });
   assert.equal(preferredModelFor(plan, readBy), '');
 });
+
+test('a re-read keeps the model the first reading used', async () => {
+  // "Read the whole document again" builds a fresh review; the model travels with it, or the
+  // second reading is a different model's reading of the same paper.
+  const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('./reviewrunner.js', import.meta.url), 'utf8'));
+  assert.match(src, /readBy: \(previous && previous\.readBy\) \|\| null/);
+});
