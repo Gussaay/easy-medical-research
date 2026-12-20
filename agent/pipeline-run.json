@@ -1,15 +1,38 @@
 {
-  "note": "Run 62: the day's harvest, redone. Run 59 found 6,443 candidates in five shards and produced zero papers because the paper loop read the job-minutes budget and the catalogue search spent it; the fix (19 Dec, 09:41) makes the catalogue honour the same deadline, and this run is the one that has to show candidates turning into papers. No limit per shard, so every paper that passes the rules is kept and merge applies the 400-a-topic cap by rank. Embed runs on the five free keys under a stated cap; the chain job carries the embed on to the next run and the next quota day. No load: the live passages collection is not written.",
-  "run": 62,
-  "steps": ["harvest", "embed", "smoke"],
+  "note": "Run 62 stopped at 3600 of 26781 passages (daily quota exhausted; the next job carries on after the reset). This run carries on from its artifact; attempt 1 of 60.",
+  "run": 63,
+  "steps": [
+    "embed",
+    "smoke"
+  ],
   "limit": 500,
   "freeOnly": true,
   "seeds": 3,
   "repeat": 1,
   "budget": {
-    "harvest": { "shards": 5, "jobMinutes": 300 },
-    "merge": { "maxPapers": 1300 },
-    "embed": { "maxPassages": 32000, "maxSpendUsd": 0 },
-    "smoke": { "maxQuestions": 20 }
+    "harvest": {
+      "shards": 5,
+      "jobMinutes": 300
+    },
+    "merge": {
+      "maxPapers": 1300
+    },
+    "embed": {
+      "maxPassages": 32000,
+      "maxSpendUsd": 0
+    },
+    "smoke": {
+      "maxQuestions": 20
+    }
+  },
+  "fromRun": {
+    "id": 50501618109,
+    "artifact": "library-62"
+  },
+  "resume": {
+    "of": 62,
+    "attempt": 1,
+    "embedded": 3600,
+    "at": "2026-12-20T01:17:55.666Z"
   }
 }
