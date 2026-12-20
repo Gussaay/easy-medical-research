@@ -518,3 +518,4 @@
 {"ts":"2026-12-20T13:34:11.983Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
 {"ts":"2026-12-20T13:34:15.812Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
 {"ts":"2026-12-20T13:34:19.627Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
+{"ts":"2026-12-20T13:34:23.302Z","library":"child-core-v2","phase":"loadbatch","model":"firestore","units":200,"unit":"passages","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":80000,"capUnit":"writes","stopReason":""}
