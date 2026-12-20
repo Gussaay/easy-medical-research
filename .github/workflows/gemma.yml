@@ -76,6 +76,7 @@ jobs:
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "from=" + (d.fromRun || "") + "\n");
               // The artifact is named after the run NUMBER; download-artifact wants the run ID.
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "runid=" + (d.runId || d.fromRun || "") + "\n");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "library=" + (d.library || process.env.LIBRARY_ID || "") + "\n");
             '
           else
             echo "gemma=${{ inputs.gemma }}" >> "$GITHUB_OUTPUT"
@@ -107,6 +108,7 @@ jobs:
         if: steps.act.outputs.gemma == 'pointer'
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIBRARY_ID: ${{ steps.act.outputs.library }}
         run: node scripts/library/set-pointer.mjs
       - name: Take the library from an earlier run
         if: steps.act.outputs.gemma == 'embed'
