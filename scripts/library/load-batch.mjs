@@ -26,7 +26,7 @@
 //   OUT=out/library FIREBASE_SA=... COLLECTION=passages-v2 node scripts/library/load-batch.mjs
 import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { call, commit, docId, PROJECT } from './gcp.mjs';
+import { call, commit, docId, fsValue, PROJECT } from './gcp.mjs';
 import { LIBRARY, TOPICS } from './topic.mjs';
 import { recordBatch } from './v2/ledger.mjs';
 
@@ -153,7 +153,26 @@ for (const i of embeddedRows) {
 }
 vectorWrites = await writeAll(vectorDocs, 'vectors');
 
-// 3. The library's own record.
+// 3. What Firestore actually holds, counted there rather than inferred from what we
+//    meant to write. A count aggregation needs no document reads and no index beyond
+//    the single-field one Firestore keeps by default, and the numbers go into the
+//    ledger line so they survive the job.
+async function countWhere(collection, field, value) {
+  const structuredQuery = { from: [{ collectionId: collection }], count: {} };
+  if (field) structuredQuery.where = { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: fsValue(value) } };
+  const r = await call('POST', '/documents:runQuery', { structuredQuery });
+  if (!r.ok) return null;
+  const row = (Array.isArray(r.j) ? r.j : []).find((x) => x.count !== undefined || x.document === undefined);
+  return Number(row?.count ?? row?.document?.fields?.count?.integerValue ?? NaN) || null;
+}
+const held = {
+  passages: await countWhere(COLL),
+  embedded: await countWhere(COLL, 'embedded', true),
+  papers: await countWhere(PCOLL),
+};
+log(`Firestore holds ${held.passages} passages (${held.embedded} with a vector) and ${held.papers} papers in ${COLL} / ${PCOLL}.`);
+
+// 4. The library's own record.
 const complete = ids.length >= rows.length;
 await commit([{
   path: `libraries/${LIBRARY}`,
@@ -164,5 +183,9 @@ await commit([{
   },
 }]);
 const stopReason = corpusWrites + vectorWrites >= MAX ? `cap reached: MAX_WRITES ${MAX}` : '';
-recordBatch({ phase: 'loadbatch', model: 'firestore', units: 0, unit: 'writes', cap: MAX, capUnit: 'writes', stopReason: stopReason || 'complete', library: LIBRARY });
-log(JSON.stringify({ papers: papers.size, passages: rows.length, embedded: ids.length, complete, corpusWrites, vectorWrites, stopReason: stopReason || 'complete' }));
+recordBatch({
+  phase: 'loadbatch', model: 'firestore', units: 0, unit: 'writes', cap: MAX, capUnit: 'writes',
+  stopReason: stopReason || 'complete', library: LIBRARY,
+  note: `read back from ${COLL}: ${held.passages} passages, ${held.embedded} of them with a vector; ${PCOLL}: ${held.papers} papers`,
+});
+log(JSON.stringify({ papers: papers.size, passages: rows.length, embedded: ids.length, complete, corpusWrites, vectorWrites, held, stopReason: stopReason || 'complete' }));
