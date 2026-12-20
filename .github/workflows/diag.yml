@@ -14,8 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Read the agent's recent errors
+      - name: Read config/agent and the library pointer
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          MINUTES: '40'
-        run: node scripts/library/diag-logs.mjs
+        run: node scripts/library/read-config.mjs
