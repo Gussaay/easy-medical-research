@@ -42,8 +42,22 @@ jobs:
           nproc
           free -g | head -2
 
+      - name: Take the artifact (curl drops the auth header across hosts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p ab
+          code=$(curl -sS -L -o ab/lib64.zip -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17356153000/zip")
+          echo "http $code, $(stat -c %s ab/lib64.zip) bytes"
+          [ "$code" = "200" ] || { head -c 300 ab/lib64.zip; exit 1; }
+
       - name: Measure
         env:
+          ZIP_PATH: ab/lib64.zip
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: '17356153000'
           N_CHUNKS: '200'
