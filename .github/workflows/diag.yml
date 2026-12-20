@@ -1,0 +1,21 @@
+name: Research agent logs
+on:
+  push:
+    paths: [agent/diag-run.json]
+concurrency:
+  group: library-diag
+  cancel-in-progress: false
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Read the agent's recent errors
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MINUTES: '40'
+        run: node scripts/library/diag-logs.mjs
