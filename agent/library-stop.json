@@ -1,0 +1,4 @@
+{
+  "reason": "quota experiment at the next reset: every chain is held so one key can be measured alone; remove this file and push the experiment run file at 08:05Z",
+  "at": "2026-12-20T08:40:00Z"
+}
