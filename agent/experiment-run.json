@@ -1,0 +1,12 @@
+{
+  "note": "The quota experiment. One key, alone, on a fresh daily budget: whatever it writes before the first refusal is that key's own budget, and that number decides whether the five keys share one project's quota or each has its own. About 1,000 passages means per key (the five keys are already five projects and nothing needs splitting); about 4,200 means a shared pool. To run it: delete agent/library-stop.json and copy this file to agent/pipeline-run.json in one commit, at about 08:05Z when the quota has just reset. No chain: resume.attempt is at the limit, so the run cannot spawn another.",
+  "run": 65,
+  "steps": ["embed"],
+  "keys": 1,
+  "freeOnly": true,
+  "fromRun": { "id": 50599866817, "artifact": "library-64" },
+  "resume": { "attempt": 60, "embedded": 8550, "at": "2026-12-20T08:40:00Z" },
+  "budget": {
+    "embed": { "maxPassages": 6000, "maxSpendUsd": 0 }
+  }
+}
