@@ -24,6 +24,10 @@ on:
         description: 'run number holding the library or the gemma checkpoint (embed: the library-<n> artifact; load and flip: the library-gemma-<n> one)'
         required: false
         default: ''
+      runId:
+        description: 'the run ID (not the number) whose artifact is downloaded; defaults to fromRun'
+        required: false
+        default: ''
 
 concurrency:
   group: library-gemma
@@ -70,10 +74,13 @@ jobs:
               const action = ["count", "embed", "load", "flip"].includes(d.action) ? d.action : "none";
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "gemma=" + action + "\n");
               fs.appendFileSync(process.env.GITHUB_OUTPUT, "from=" + (d.fromRun || "") + "\n");
+              // The artifact is named after the run NUMBER; download-artifact wants the run ID.
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "runid=" + (d.runId || d.fromRun || "") + "\n");
             '
           else
             echo "gemma=${{ inputs.gemma }}" >> "$GITHUB_OUTPUT"
             echo "from=${{ inputs.fromRun }}" >> "$GITHUB_OUTPUT"
+            echo "runid=${{ inputs.runId }}" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4
         if: steps.act.outputs.gemma != 'none'
@@ -98,7 +105,7 @@ jobs:
         if: steps.act.outputs.gemma == 'embed'
         uses: actions/download-artifact@v4
         with:
-          run-id: ${{ steps.act.outputs.from }}
+          run-id: ${{ steps.act.outputs.runid }}
           name: library-${{ steps.act.outputs.from }}
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -106,7 +113,7 @@ jobs:
         if: steps.act.outputs.gemma == 'load' || steps.act.outputs.gemma == 'flip'
         uses: actions/download-artifact@v4
         with:
-          run-id: ${{ steps.act.outputs.from }}
+          run-id: ${{ steps.act.outputs.runid }}
           name: library-gemma-${{ steps.act.outputs.from }}
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
