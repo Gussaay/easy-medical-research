@@ -1,12 +1,23 @@
 {
-  "note": "Load only, second attempt. Run 65 wrote the corpus and the vectors to Firestore batch by batch, but its closing read-back asked documents:runQuery for a count, which returns 400, so the ledger recorded null passages and the run looked like it had written nothing. This run re-runs the same idempotent batch loader - it writes only what the collection does not already hold - and counts with runAggregationQuery, so the ledger carries the real numbers. No embed step, no harvest, no chain.",
-  "run": 66,
-  "steps": ["loadbatch"],
+  "note": "Run 66 stopped at 8550 of 26781 passages (daily quota exhausted; the next job carries on after the reset). This run carries on from its artifact; attempt 1 of 60.",
+  "run": 67,
+  "steps": [
+    "loadbatch"
+  ],
   "freeOnly": true,
-  "fromRun": { "id": 50603266873, "artifact": "library-65" },
-  "resume": { "attempt": 0, "embedded": 8550, "at": "2026-12-20T16:15:00Z" },
+  "fromRun": {
+    "id": 50638162085,
+    "artifact": "library-66"
+  },
+  "resume": {
+    "of": 66,
+    "attempt": 1,
+    "embedded": 8550,
+    "at": "2026-12-20T19:36:07.091Z"
+  },
   "budget": {
-    "loadbatch": { "maxWrites": 80000 }
+    "loadbatch": {
+      "maxWrites": 80000
+    }
   }
 }
-
