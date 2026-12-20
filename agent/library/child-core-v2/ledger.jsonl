@@ -1126,3 +1126,4 @@
 {"ts":"2026-12-20T19:44:55.057Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
 >>>>>>> 5596075 (ledger: loadgemma 200 vectors)
 {"ts":"2026-12-20T19:46:58.917Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
+{"ts":"2026-12-20T19:47:29.884Z","library":"child-core-v2","phase":"loadgemma","model":"firestore","units":200,"unit":"vectors","inputTokens":0,"costUsd":0,"totalUsd":0.071436,"cap":30000,"capUnit":"writes","stopReason":"","note":"field embeddingGemma, model embeddinggemma-300m"}
