@@ -1,0 +1,17 @@
+{
+  "note": "One-shard proof of the staged path: pneumonia-1 alone, from run 62's part artifact, into its own library and collections so the real child-core-v2 corpus is untouched. The point of this run is the shape, not the numbers: one shard end to end, merged under its 134-paper allocation, embedded, and written to Firestore batch by batch.",
+  "run": 1,
+  "partsFrom": { "id": 50501618109, "number": 62 },
+  "steps": ["parts"],
+  "freeOnly": true,
+  "library": "child-core-parts-proof",
+  "collection": "passages-proof",
+  "papersCollection": "papers-proof",
+  "shards": [
+    { "name": "pneumonia-1", "topic": "pneumonia-ari", "allocation": 134 }
+  ],
+  "budget": {
+    "embed": { "maxPassages": 4200, "maxSpendUsd": 0 },
+    "load": { "maxWrites": 12000 }
+  }
+}

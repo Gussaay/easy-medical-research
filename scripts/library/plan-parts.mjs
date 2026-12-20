@@ -33,6 +33,11 @@ const out = {
   partsNumber: String(run.partsFrom.number),
   budget: JSON.stringify({ budget: run.budget }),
   freeOnly: String(run.freeOnly ?? true),
+  // Which library and which collections this run builds. A proof run can build its
+  // own library beside the real one rather than into it.
+  library: String(run.library || 'child-core-v2'),
+  collection: String(run.collection || 'passages-v2'),
+  papersCollection: String(run.papersCollection || 'papers-v2'),
 };
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${Object.entries(out).map(([k, v]) => `${k}=${v}`).join('\n')}\n`);
 console.log(`parts run ${run.run ?? '?'}: ${shards.length} shards, allocations ${shards.map((s) => `${s.name}:${s.allocation}`).join(', ')}; parts from run ${run.partsFrom.number}.`);

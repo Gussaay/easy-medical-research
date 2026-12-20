@@ -39,6 +39,9 @@ jobs:
       partsRun: ${{ steps.run.outputs.partsRun }}
       partsNumber: ${{ steps.run.outputs.partsNumber }}
       budget: ${{ steps.run.outputs.budget }}
+      library: ${{ steps.run.outputs.library }}
+      collection: ${{ steps.run.outputs.collection }}
+      papersCollection: ${{ steps.run.outputs.papersCollection }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,6 +65,14 @@ jobs:
     steps:
       - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+      - name: Claim the writer lock, and stop loudly if another leg holds it
+        # The job-level group already serialises the legs. This is the visible second
+        # guarantee: if two legs ever overlap, the second one fails red instead of
+        # writing, because two writers make a corrupted library, not a slow one.
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIBRARY_ID: ${{ needs.plan.outputs.library }}
+        run: node scripts/library/writer-lock.mjs acquire
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Take this shard's part
@@ -75,9 +86,9 @@ jobs:
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          COLLECTION: passages-v2
-          PAPERS_COLLECTION: papers-v2
-          LIBRARY_ID: child-core-v2
+          COLLECTION: ${{ needs.plan.outputs.collection }}
+          PAPERS_COLLECTION: ${{ needs.plan.outputs.papersCollection }}
+          LIBRARY_ID: ${{ needs.plan.outputs.library }}
         run: |
           mkdir -p out/library
           if [ -f out/library/papers.json ]; then
@@ -93,7 +104,7 @@ jobs:
           OUT: out/library
           ALLOCATION: ${{ matrix.allocation }}
           LIBRARY_LICENCE_MODE: 'all'
-          LIBRARY_ID: child-core-v2
+          LIBRARY_ID: ${{ needs.plan.outputs.library }}
           LEDGER_COMMIT: '1'
         run: |
           # download-artifact keeps the artifact name as the directory
@@ -107,7 +118,7 @@ jobs:
           BUDGET: ${{ needs.plan.outputs.budget }}
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
           EMBED_PAID: '0'
-          LIBRARY_ID: child-core-v2
+          LIBRARY_ID: ${{ needs.plan.outputs.library }}
           LEDGER_COMMIT: '1'
         run: EMBED_MINUTES=$(( 330 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
       - name: Load what is embedded, while it is being embedded
@@ -115,12 +126,18 @@ jobs:
         env:
           OUT: out/library
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          COLLECTION: passages-v2
-          PAPERS_COLLECTION: papers-v2
+          COLLECTION: ${{ needs.plan.outputs.collection }}
+          PAPERS_COLLECTION: ${{ needs.plan.outputs.papersCollection }}
           LIBRARY_LICENCE_MODE: 'all'
-          LIBRARY_ID: child-core-v2
+          LIBRARY_ID: ${{ needs.plan.outputs.library }}
           LEDGER_COMMIT: '1'
         run: node scripts/library/load-batch.mjs
+      - name: Release the writer lock
+        if: always()
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIBRARY_ID: ${{ needs.plan.outputs.library }}
+        run: node scripts/library/writer-lock.mjs release
       - name: Report
         if: always()
         run: |
