@@ -23,7 +23,9 @@
 //   GEMMA_MODEL_DIR=/tmp/embeddinggemma-300m   where the ONNX files are (fetched if absent)
 //   GEMMA_THREADS=4                            intra-op threads
 //   GEMMA_MAXLEN=256                           tokens per passage
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, createWriteStream, renameSync } from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { gunzipSync } from 'node:zlib';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop, Stopped } from './v2/stop.mjs';
@@ -39,35 +41,109 @@ const THREADS = Math.max(1, Number(process.env.GEMMA_THREADS) || 1);
 const MAXLEN = Math.max(16, Number(process.env.GEMMA_MAXLEN) || 256);
 const BATCH = Math.max(1, Number(process.env.GEMMA_BATCH) || 64);
 const HF = process.env.GEMMA_REPO || 'onnx-community/embeddinggemma-300m-ONNX';
+// The ONNX files live under onnx/ in that repo, the tokenizer files at the root. Asking
+// for model.onnx at the root returns 404, which is what a machine with no cache sees:
+// this only ever worked where the files were already downloaded.
+const ONNX_DIR = process.env.GEMMA_ONNX_DIR || 'onnx';
+// Which export to run, and it is not a free choice: every number this switch rests on
+// (the twenty questions, the floor, the forty-passage check) was measured on the
+// quantized export, 309 MB. The fp32 export is 1.2 GB and produces different vectors -
+// cosine 0.994 and 0.990 on two passages, close enough to look right and not the same
+// model. A run that silently swapped one for the other would move the whole index for a
+// reason nobody recorded, so the variant is named here and checked against the
+// checkpoint.
+const VARIANT = process.env.GEMMA_VARIANT || 'quantized';
+const VARIANTS = {
+  quantized: { onnx: 'model_quantized.onnx', data: 'model_quantized.onnx_data', minData: 200000000 },
+  fp16: { onnx: 'model_fp16.onnx', data: 'model_fp16.onnx_data', minData: 400000000 },
+  fp32: { onnx: 'model.onnx', data: 'model.onnx_data', minData: 1000000000 },
+};
+if (!VARIANTS[VARIANT]) throw new Error(`GEMMA_VARIANT ${VARIANT} is not one of ${Object.keys(VARIANTS).join(', ')}`);
+const V = VARIANTS[VARIANT];
+const FILES = [
+  { name: V.onnx, remote: `${ONNX_DIR}/${V.onnx}`, min: 1000 },
+  { name: V.data, remote: `${ONNX_DIR}/${V.data}`, min: V.minData },
+  { name: 'tokenizer.json', remote: 'tokenizer.json', min: 1000 },
+  { name: 'tokenizer_config.json', remote: 'tokenizer_config.json', min: 1000 },
+  { name: 'special_tokens_map.json', remote: 'special_tokens_map.json', min: 10 },
+];
 // EmbeddingGemma is trained with task prefixes. The document side is this one and
 // the query side is in agent-functions/core/queryembed.js; a corpus embedded with
 // one prefix and queried with the other is a different model in practice.
+//
+// The paper's title is part of the input when there is one, because the Gemini
+// embedder this replaces sent it too (embed.mjs passes `title` with
+// RETRIEVAL_DOCUMENT), and a title is the cheapest context a passage has. That is a
+// judgement, not a measurement: it makes the new vectors describe the same text the
+// old ones did. GEMMA_USE_TITLE=0 turns it off, and the checkpoint records which
+// mode wrote it, so a corpus cannot be half one and half the other.
+const USE_TITLE = String(process.env.GEMMA_USE_TITLE ?? '1') !== '0';
 const PREFIX = process.env.GEMMA_DOC_PREFIX || 'title: none | text: ';
+const titlePrefix = (title) => `title: ${String(title || '').replace(/\s+/g, ' ').trim().slice(0, 300) || 'none'} | text: `;
 const CAP = Number(BUDGET.maxPassages) || 0;
 
 const idsPath = `${OUT}/gemma.ids.json`;
 const vecPath = `${OUT}/gemma.f32`;
 const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const done = existsSync(idsPath) ? JSON.parse(readFileSync(idsPath, 'utf8')) : { ids: [], model: MODEL, dims: DIMS, maxlen: MAXLEN, prefix: PREFIX };
+// The titles live in papers.json, written by the merge. Without it every passage gets
+// the "title: none" prefix, which is what the guideline chunks get and is still valid.
+const titles = new Map();
+try {
+  for (const p of JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers || []) titles.set(p.id, p.title || '');
+} catch { /* no papers file: titles stay empty */ }
+const textOf = (r) => (USE_TITLE && titles.get(r.paperId) ? titlePrefix(titles.get(r.paperId)) : PREFIX) + r.text;
+const done = existsSync(idsPath) ? JSON.parse(readFileSync(idsPath, 'utf8')) : { ids: [], model: MODEL, dims: DIMS, maxlen: MAXLEN, prefix: PREFIX, useTitle: USE_TITLE, variant: VARIANT };
 if (done.model !== MODEL || done.dims !== DIMS) throw new Error(`${idsPath} holds ${done.model}/${done.dims}, this run is ${MODEL}/${DIMS}: that is a different index, not a resume`);
-if (done.maxlen !== MAXLEN || done.prefix !== PREFIX) throw new Error(`${idsPath} was written at maxlen ${done.maxlen} with prefix ${JSON.stringify(done.prefix)}: a resume must keep both or every vector in it means something else`);
+if (done.maxlen !== MAXLEN || done.prefix !== PREFIX || Boolean(done.useTitle) !== USE_TITLE || (done.variant || 'quantized') !== VARIANT) {
+  throw new Error(`${idsPath} was written at maxlen ${done.maxlen}, prefix ${JSON.stringify(done.prefix)}, useTitle ${Boolean(done.useTitle)}, variant ${done.variant || 'quantized'}: a resume must keep all four or every vector in it means something else`);
+}
 const have = new Set(done.ids);
 let vecs = existsSync(vecPath) ? new Float32Array(readFileSync(vecPath).buffer.slice(0)) : new Float32Array(0);
 
-/** Fetch the ONNX files once, so the script needs no network after the first run. */
+/**
+ * Fetch the ONNX files once, so the script needs no network after the first run.
+ *
+ * Loud on purpose: a missing file is a failed run, not something to discover later as a
+ * session that will not load. Every file is checked after the fetch by name and size, and
+ * the run exits non-zero listing what is missing.
+ */
+function missingFiles() {
+  return FILES.filter((f) => {
+    try {
+      const st = statSync(`${DIR}/${f.name}`);
+      return !(st.isFile() && st.size >= f.min);
+    } catch { return true; }
+  }).map((f) => `${f.name} (want ${f.remote})`);
+}
+
 async function ensureModel() {
-  const need = ['model.onnx', 'model.onnx_data', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'];
-  if (need.every((f) => existsSync(`${DIR}/${f}`))) return;
+  const missing = missingFiles();
+  if (!missing.length) return;
   mkdirSync(DIR, { recursive: true });
-  for (const f of need) {
-    if (existsSync(`${DIR}/${f}`)) continue;
-    const url = `https://huggingface.co/${HF}/resolve/main/${f}`;
-    console.log(`fetching ${f} from ${HF}`);
-    const r = await fetch(url, { redirect: 'follow' });
-    if (!r.ok) throw new Error(`${f}: ${r.status} ${r.statusText}`);
-    const buf = Buffer.from(await r.arrayBuffer());
-    writeFileSync(`${DIR}/${f}`, buf);
-    console.log(`  ${f} ${buf.length} bytes`);
+  for (const f of FILES) {
+    if (!missingFiles().some((m) => m.startsWith(f.name))) continue;
+    const url = `https://huggingface.co/${HF}/resolve/main/${f.remote}`;
+    console.log(`fetching ${f.remote} from ${HF}`);
+    let r;
+    try {
+      r = await fetch(url, { redirect: 'follow' });
+    } catch (e) {
+      console.error(`model fetch failed for ${f.remote}: ${e.message}`);
+      continue;
+    }
+    if (!r.ok) { console.error(`model fetch failed for ${f.remote}: ${r.status} ${r.statusText} ${url}`); continue; }
+    // Streamed to disk: model.onnx_data is 309 MB, and holding it in memory twice is
+    // how this dies with exit 137 on a small runner instead of failing politely.
+    const tmp = `${DIR}/${f.name}.part`;
+    await pipeline(Readable.fromWeb(r.body), createWriteStream(tmp));
+    renameSync(tmp, `${DIR}/${f.name}`);
+    console.log(`  ${f.name} ${statSync(`${DIR}/${f.name}`).size} bytes`);
+  }
+  const still = missingFiles();
+  if (still.length) {
+    console.error(`the model is incomplete in ${DIR}: missing or too small: ${still.join(', ')}`);
+    console.error(`set GEMMA_MODEL_DIR to a complete directory, or let the fetch reach https://huggingface.co/${HF}`);
+    process.exit(1);
   }
 }
 
@@ -77,7 +153,7 @@ const ort = await import('onnxruntime-node');
 env.allowRemoteModels = false;
 env.localModelPath = DIR.replace(/[^/]+$/, '');
 const tok = await AutoTokenizer.from_pretrained(DIR.split('/').filter(Boolean).pop(), { local_files_only: true });
-const session = await ort.InferenceSession.create(`${DIR}/model.onnx`, { executionProviders: ['cpu'], intraOpNumThreads: THREADS });
+const session = await ort.InferenceSession.create(`${DIR}/${V.onnx}`, { executionProviders: ['cpu'], intraOpNumThreads: THREADS });
 
 /**
  * Token ids for one passage, truncated the way the measured runs truncated.
@@ -90,7 +166,7 @@ const session = await ort.InferenceSession.create(`${DIR}/model.onnx`, { executi
  * sequence's own last id, which is <eos>.
  */
 async function idsOf(text) {
-  const enc = await tok(PREFIX + text, { padding: false, truncation: false });
+  const enc = await tok(text, { padding: false, truncation: false });
   let ids = Array.from(enc.input_ids.data, (x) => Number(x));
   if (ids.length > MAXLEN) ids = [...ids.slice(0, MAXLEN - 1), ids[ids.length - 1]];
   return ids;
@@ -122,7 +198,7 @@ try {
     checkStop();
     const chunk = todo.slice(i, Math.min(i + BATCH, limit));
     const fresh = new Float32Array(chunk.length * DIMS);
-    for (let j = 0; j < chunk.length; j += 1) fresh.set(await embedOne(chunk[j].text), j * DIMS);
+    for (let j = 0; j < chunk.length; j += 1) fresh.set(await embedOne(textOf(chunk[j])), j * DIMS);
     // grow the checkpoint: old vectors stay, new ones follow, ids in the same order
     const merged = new Float32Array(vecs.length + fresh.length);
     merged.set(vecs, 0); merged.set(fresh, vecs.length);
@@ -148,7 +224,7 @@ const complete = done.ids.length >= rows.length;
 recordBatch({
   phase: 'embedgemma', model: MODEL, units: 0, unit: 'passages', inputTokens: 0, costUsd: 0,
   cap: CAP, capUnit: 'passages', stopReason: complete ? 'complete' : (CAP && done.ids.length >= CAP ? 'cap reached' : 'stopped'), library: LIBRARY,
-  note: `${done.ids.length} of ${rows.length} passages embedded with ${MODEL} at maxlen ${MAXLEN}`,
+  note: `${done.ids.length} of ${rows.length} passages embedded with ${MODEL} (${VARIANT}) at maxlen ${MAXLEN}${USE_TITLE ? ', title prefix when a paper has one' : ''}`,
 });
 console.log(JSON.stringify({ embedded: done.ids.length, of: rows.length, complete, dims: DIMS, model: MODEL }));
 if (!complete) process.exitCode = 0;
