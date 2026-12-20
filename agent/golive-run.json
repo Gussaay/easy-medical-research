@@ -1,5 +1,5 @@
 {
-  "note": "Redeployed 2026-12-20 with the union library (3,650 papers, 84,827 passages) and the Gemma query embedder shipped inside the function: the pinned runtime pair and the quantized weights the corpus was embedded with, at 2 GiB. The pointer still names gemini-embedding-001, so nothing changes for a search until the union embed's count equals the corpus and the pointer moves. freeOn stays true; paidOn off.",
+  "note": "Redeployed 2026-12-20 with the union library (3,650 papers, 84,827 passages) and the Gemma query embedder shipped inside the function: the pinned runtime pair and the quantized weights the corpus was embedded with, at 2 GiB. The pointer still names gemini-embedding-001, so a search behaves exactly as it did until the union embed's count equals the corpus and the pointer moves. freeOn stays true; paidOn off.",
   "fromRun": {
     "id": 50673631401,
     "artifact": "library-union"
