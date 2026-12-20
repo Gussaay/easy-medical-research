@@ -167,3 +167,20 @@ jobs:
           git add agent/library 2>/dev/null || true
           git commit -m "ledger: gemma ${{ steps.act.outputs.gemma }} run ${{ github.run_number }}" || echo "nothing to commit"
           git push origin HEAD:library-v2 || echo "ledger push failed"
+      - name: Chain the next run if the corpus is not finished
+        # The library must not sit half-embedded until somebody wakes up: when the job
+        # stops at its own six-hour limit with passages still to do, this starts the next
+        # run from the checkpoint this one just uploaded. The guards live in the script.
+        if: always() && steps.act.outputs.gemma == 'embed'
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ID: ${{ github.run_id }}
+          LIBRARY: ${{ steps.act.outputs.library }}
+          COLL: ${{ steps.act.outputs.coll }}
+        run: |
+          node scripts/library/chain-next.mjs
+          git config user.name library-pipeline
+          git config user.email library@localhost
+          git add agent/gemma-run.json
+          git commit -m "gemma: chain the next embed run from run ${{ github.run_number }}" || echo "nothing to commit"
+          git push origin HEAD:library-v2 || echo "chain push failed"
