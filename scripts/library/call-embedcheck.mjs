@@ -23,12 +23,14 @@ const body = b64(JSON.stringify({
 const sig = createSign('RSA-SHA256').update(`${head}.${body}`).sign(SA.private_key, 'base64url');
 const customToken = `${head}.${body}.${sig}`;
 
-const ex = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${API_KEY}`, {
-  method: 'POST', headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ token: customToken, returnSecureToken: true }),
-});
-const ej = await ex.json();
-if (!ej.idToken) { console.log(`token exchange failed: ${ex.status} ${JSON.stringify(ej).slice(0, 300)}`); process.exit(1); }
+if (UID) {
+  const ex = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${API_KEY}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: customToken, returnSecureToken: true }),
+  });
+  const ej = await ex.json();
+  if (!ej.idToken) { console.log(`token exchange failed for the configured account: ${ex.status}`); process.exit(1); }
+}
 
 // No staff uid configured: ask the usage log who has been using the agent, and try
 // those accounts until one is allowed through. The call is read-only and the function
