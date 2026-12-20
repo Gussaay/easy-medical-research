@@ -1,0 +1,19 @@
+name: Library topics
+on:
+  push:
+    paths: [agent/topics-run.json]
+concurrency:
+  group: library-topics
+  cancel-in-progress: false
+jobs:
+  topics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Count the topics each collection holds
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/topic-counts.mjs
