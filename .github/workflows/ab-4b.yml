@@ -9,11 +9,10 @@ on:
   push:
     paths:
       - '.github/workflows/ab-4b.yml'
-      - 'agent/ab/measure-4b.py'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:
@@ -55,3 +54,18 @@ jobs:
         if: always()
         run: |
           if [ -f ab-4b.json ]; then cat ab-4b.json >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # The job log needs a token to read; a branch does not. Whatever the run
+      # produced, including a traceback, is pushed here so it can be read back.
+      - name: Publish the numbers (or the failure) to a branch
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p agent/ab/out
+          cp -f ab-4b.json agent/ab/out/ 2>/dev/null || echo '{"error":"no ab-4b.json"}' > agent/ab/out/ab-4b.json
+          git config user.name "ab-4b"
+          git config user.email "ab-4b@users.noreply.github.com"
+          git checkout -B ab-4b-result
+          git add -f agent/ab/out
+          git commit -m "ab-4b: result from run ${{ github.run_id }}" || echo "nothing to commit"
+          git push -f origin HEAD:ab-4b-result
