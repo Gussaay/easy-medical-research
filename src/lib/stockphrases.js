@@ -43,3 +43,26 @@ export function humanizeCheck(text) {
     why: `${found.length} stock ${found.length === 1 ? 'phrase' : 'phrases'} found (${found.slice(0, 3).map((f) => `"${f.phrase}"`).join(', ')}${found.length > 3 ? ', …' : ''}), so the rewrite is worth a model.`,
   };
 }
+
+/**
+ * Did the AI hand the text back unchanged?
+ *
+ * A rewrite that returns the source is the one outcome a person cannot see for
+ * themselves: the card looks like work was done and nothing changed. Exact after
+ * whitespace, or near-identical (same length within 2% and at least 90% of the
+ * words in the same places), counts as unchanged.
+ */
+export function sameText(a, b) {
+  const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const x = norm(a);
+  const y = norm(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const wx = x.split(' ');
+  const wy = y.split(' ');
+  const longest = Math.max(wx.length, wy.length);
+  if (Math.abs(wx.length - wy.length) / longest > 0.02) return false;
+  let same = 0;
+  for (let i = 0; i < Math.min(wx.length, wy.length); i += 1) if (wx[i] === wy[i]) same += 1;
+  return same / longest >= 0.9;
+}

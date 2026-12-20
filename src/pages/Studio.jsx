@@ -7,7 +7,7 @@ import { similarity, distinctivePhrases } from '../lib/originality.js';
 import { similarityReport, reportToText } from '../lib/similarityReport.js';
 import { downloadDocx } from '../lib/docx.js';
 import { appraiseText, editToStyle, humanize, paraphraseHelp, styleProfile } from '../lib/ai.js';
-import { humanizeCheck } from '../lib/stockphrases.js';
+import { humanizeCheck, sameText } from '../lib/stockphrases.js';
 import ParaphraseCoach from '../components/ParaphraseCoach.jsx';
 import { patchwriting, plainEnglish, styleMetrics } from '../lib/voice2.js';
 import { useStore } from '../lib/store.js';
@@ -45,14 +45,20 @@ function Voice() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  // What actually happened, said plainly: 'clean' (nothing to fix), 'same' (the AI
+  // handed the text back as it was) or 'rewritten'. The check's reason is kept
+  // separately, so a rewrite can never be labelled "left as it is" (tester round 62).
+  const [outcome, setOutcome] = useState('');
 
   const run = async () => {
-    setBusy(true); setError(''); setOut('');
+    setBusy(true); setError(''); setOut(''); setOutcome(''); setNote('');
     try {
       const check = humanizeCheck(text);
-      if (check.clean) { setOut(text); setNote(check.why); setBusy(false); return; }
-      setNote(check.why);
-      setOut(await humanize(text, tone));
+      setNote(check.why || '');
+      if (check.clean) { setOut(text); setOutcome('clean'); setBusy(false); return; }
+      const rewritten = await humanize(text, tone);
+      setOut(rewritten);
+      setOutcome(sameText(text, rewritten) ? 'same' : 'rewritten');
     }
     catch (e) { setError(e.message); }
     setBusy(false);
@@ -70,8 +76,12 @@ function Voice() {
   };
 
   const runStyled = async () => {
-    setProfileBusy('edit'); setError(''); setOut(''); setNote('');
-    try { setOut(await editToStyle(text, profile)); }
+    setProfileBusy('edit'); setError(''); setOut(''); setNote(''); setOutcome('');
+    try {
+      const edited = await editToStyle(text, profile);
+      setOut(edited);
+      setOutcome(sameText(text, edited) ? 'same' : 'rewritten');
+    }
     catch (e) { setError(e.message); }
     setProfileBusy('');
   };
@@ -172,8 +182,18 @@ function Voice() {
       </div>
       {out && (
         <section className="card animate-rise space-y-3">
-          <p className="eyebrow">{note ? 'Left as it is' : 'Rewritten — check every fact and citation before using'}</p>
-          {note && <p className="muted text-[12px]">{note}</p>}
+          <p className="eyebrow">
+            {outcome === 'clean' ? 'Left as it is — the check found nothing to rewrite'
+              : outcome === 'same' ? 'Unchanged — the AI sent your text back as it was'
+                : 'Rewritten — this is the new text, check every fact and citation before using'}
+          </p>
+          {outcome === 'same' && (
+            <p className="muted text-[12px]">
+              Nothing was rewritten. The text below is the text you gave, word for word, so copying it changes nothing.
+              {note ? ` The check still flags: ${note}` : ''}
+            </p>
+          )}
+          {note && outcome !== 'same' && <p className="muted text-[12px]">Why it needed this: {note}</p>}
           <AiText text={out} save />
           <CopyButton text={out} label="Copy rewritten text" className="btn-primary" />
         </section>
