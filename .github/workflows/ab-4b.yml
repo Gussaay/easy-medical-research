@@ -1,0 +1,57 @@
+name: ab-4b
+
+# What Qwen3-Embedding-4B actually costs on a free runner: memory, whether the dtype
+# it was asked for is the dtype it got, and chunks a second. The text is the research
+# library's own published abstracts, pulled from its artifact, held in the job's
+# memory and never written anywhere. No passage text is printed.
+
+on:
+  push:
+    paths:
+      - '.github/workflows/ab-4b.yml'
+      - 'agent/ab/measure-4b.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ab-4b
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install
+        run: |
+          python -m pip install --quiet --upgrade pip
+          pip install --quiet "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet "transformers==4.51.3" "numpy==2.2.6"
+
+      - name: Free disk and report the runner
+        run: |
+          df -h / | tail -1
+          nproc
+          free -g | head -2
+
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: '17356153000'
+          N_CHUNKS: '200'
+          DTYPE: bfloat16
+        run: python agent/ab/measure-4b.py
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f ab-4b.json ]; then cat ab-4b.json >> "$GITHUB_STEP_SUMMARY"; fi
