@@ -227,7 +227,16 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
   const cfg = await config();
   const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
   if (!d.ok) throw refusal(d);
-  const result = await runSearch(question, cfg.corpusVersion);
+  let result;
+  try {
+    result = await runSearch(question, cfg.corpusVersion);
+  } catch (e) {
+    // A refusal names itself. Anything else is a fault in the search, and the page
+    // gets its message rather than a bare INTERNAL (owner, 2026-12-20: fail loudly).
+    if (e instanceof HttpsError) throw e;
+    logger.error('library search failed', { reason: String(e?.message || e).slice(0, 200) });
+    throw new HttpsError('internal', 'search-failed', { reason: 'search-failed', detail: String(e?.message || e).slice(0, 300) });
+  }
   await logCounts(me.uid, { searches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
   return result;
 });
