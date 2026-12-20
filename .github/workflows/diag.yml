@@ -18,3 +18,8 @@ jobs:
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/library/read-config.mjs
+      - name: Probe the free embedding key
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FREE_GEMINI: ${{ secrets.LIBRARY_GEMINI_FREE_KEY }}
+        run: node scripts/library/probe-key.mjs
