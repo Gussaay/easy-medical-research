@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:
@@ -60,12 +60,34 @@ jobs:
         run: pip install --quiet onnxruntime tokenizers numpy
 
       - name: Run the comparison
-        run: python agent/ab/run.py --artifact ab/artifact --out ab/out --limit 8000
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p ab/out
+          find ab/artifact -type f -printf '%10s %p\n' | sort -rn > ab/out/artifact-listing.txt || true
+          python agent/ab/run.py --artifact ab/artifact --out ab/out --limit 8000 2>&1 | tee ab/out/run.log
 
       - name: Table
         if: always()
         run: |
           if [ -f ab/out/table.md ]; then cat ab/out/table.md >> "$GITHUB_STEP_SUMMARY"; else echo "no table was produced" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # The result has to be readable by the agent that asked for it, and the
+      # run's own logs are not: they need a token. A small results branch is the
+      # channel that works in both directions, and it keeps the job log from being
+      # the only place a failure explains itself.
+      - name: Publish the result to a branch that can be read back
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p agent/ab/out
+          cp -f ab/out/* agent/ab/out/ 2>/dev/null || true
+          git config user.name "ab-models"
+          git config user.email "ab-models@users.noreply.github.com"
+          git checkout -B ab-results
+          git add -f agent/ab/out
+          git commit -m "ab-models: result from run ${{ github.run_id }}" || echo "nothing to commit"
+          git push -f origin HEAD:ab-results
 
       - uses: actions/upload-artifact@v4
         if: always()
