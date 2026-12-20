@@ -48,9 +48,39 @@ async function countWhere(collection, field, value) {
   return { n: total, path: 'paged', status: lastStatus, pages };
 }
 
+
+/**
+ * How many documents carry a vector in a named field.
+ *
+ * A vector field cannot be asked about with an equality filter, and the old passages
+ * keep theirs in `embedding` rather than in the v2 `embedded` flag, so this asks the
+ * unary filter IS_NOT_NULL on that field: present and not null. Paged for the same
+ * reason as everything else here, because the aggregation has not answered all day.
+ */
+async function countHasField(collection, field) {
+  const base = {
+    from: [{ collectionId: collection }],
+    where: { unaryFilter: { field: { fieldPath: field }, op: 'IS_NOT_NULL' } },
+  };
+  let total = 0, offset = 0, pages = 0, lastStatus = 0;
+  for (;;) {
+    const r = await call('POST', '/documents:runQuery', {
+      structuredQuery: { ...base, select: { fields: [{ fieldPath: '__name__' }] }, limit: 300, offset },
+    });
+    lastStatus = r.status;
+    if (!r.ok) return { n: null, path: 'paged', status: r.status, msg: (r.msg || '').slice(0, 200) };
+    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
+    total += docs.length;
+    pages += 1;
+    if (docs.length < 300 || pages >= 400) break;
+    offset += 300;
+  }
+  return { n: total, path: 'paged', status: lastStatus, pages };
+}
+
 const oldPapers = await countWhere('papers');
 const oldPassages = await countWhere('passages');
-const oldVectors = await countWhere('passages', 'embedded', true);
+const oldVectors = await countHasField('passages', 'embedding');
 const v2 = {
   passages: await countWhere(COLL),
   oldVectors: await countWhere(COLL, 'embedded', true),
@@ -58,7 +88,7 @@ const v2 = {
   papers: await countWhere(PCOLL),
 };
 const num = (x) => (x && Number.isFinite(x.n) ? x.n : null);
-const line = `old papers: ${num(oldPapers)} (${oldPapers.path}); old passages: ${num(oldPassages)} (${oldPassages.path}), ${num(oldVectors)} with a vector (${oldVectors.path})`
+const line = `old papers: ${num(oldPapers)} (${oldPapers.path}); old passages: ${num(oldPassages)} (${oldPassages.path}), ${num(oldVectors)} carrying field embedding (${oldVectors.path})`
   + ` || ${COLL}: ${num(v2.passages)} passages (${v2.passages.path}), ${num(v2.oldVectors)} with a vector (${v2.oldVectors.path}), ${num(v2.gemmaVectors)} with ${GEMMA} (${v2.gemmaVectors.path}); ${PCOLL}: ${num(v2.papers)} papers (${v2.papers.path})`;
 console.log(line);
 recordBatch({ phase: 'count', model: 'firestore', units: 0, unit: 'writes', cap: 1, capUnit: 'count', stopReason: 'complete', library: LIBRARY, note: line });
