@@ -24,6 +24,8 @@ import { prefilter } from './core/prefilter.js';
 import { searchWithFallback, emptyReason } from './core/searchfallback.js';
 import { cacheKey, cacheFresh } from './core/cache.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
+import { resolveMode } from './core/librarymode.js';
+import { embedQueryGemma } from './core/queryembed.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
@@ -70,6 +72,25 @@ function library() {
   return LIB;
 }
 
+// Which collection, which vector field and which model the search may use, read from
+// the library document and cached for a minute. A missing document is not a reason to
+// stop serving: it resolves to the v1 corpus, which is what has always run.
+let MODE = null;
+let MODE_AT = 0;
+async function mode() {
+  if (MODE && Date.now() - MODE_AT < 60000) return MODE;
+  let fields = {};
+  try {
+    const snap = await db.doc(`libraries/${process.env.LIBRARY_ID || 'child-core-v1'}`).get();
+    if (snap.exists) fields = snap.data() || {};
+  } catch (e) {
+    console.warn('library pointer unreadable, using the v1 corpus', { error: String(e?.message || e).slice(0, 200) });
+  }
+  MODE = resolveMode(fields);
+  MODE_AT = Date.now();
+  return MODE;
+}
+
 const docId = (id) => id.replace(/[#/]/g, '_');
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -85,19 +106,20 @@ let lastSearch = { searched: null, topic: null, returned: null };
 /** How the last vector search went: filtered, unfiltered after a refusal, unfiltered after an empty result, or nothing anywhere. */
 export const lastVectorSearch = () => ({ ...lastSearch });
 
-async function vectorSearch(vector, k, topic = null) {
+async function vectorSearch(vector, k, topic = null, lm = null) {
   const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
-  const near = { vectorField: 'embedding', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
+  const coll = db.collection(lm ? lm.collection : 'passages');
+  const near = { vectorField: lm ? lm.embedField : 'embedding', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
   const mapDocs = (snap) => snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: x.servable !== false, similarity: x.similarity }; })
     .filter((x) => x.servable !== false);
-  const everything = async () => mapDocs(await db.collection('passages').findNearest(near).get());
+  const everything = async () => mapDocs(await coll.findNearest(near).get());
   // A refusal is loud; an empty result is quiet, and a passage that lacks the
   // filtered field is excluded without an error at all. Both fall back, and the
   // result says which one happened (core/searchfallback.js).
   const { docs, searched } = await searchWithFallback({
     topic,
     filtered: async () => {
-      let q = db.collection('passages').where('servable', '==', true);
+      let q = coll.where('servable', '==', true);
       if (topic) q = q.where('topic', '==', topic);
       return mapDocs(await q.findNearest(near).get());
     },
@@ -110,16 +132,17 @@ async function vectorSearch(vector, k, topic = null) {
 
 // With the question's vector, each passage also gets its closeness to the question,
 // so the floor applies to passages found by keyword too (owner, 2026-12-15, after run 40).
-async function getPassages(ids, vector = null) {
+async function getPassages(ids, vector = null, lm = null) {
   if (!ids.length) return new Map();
-  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? ['embedding'] : [])];
-  const snaps = await db.getAll(...ids.map((id) => db.collection('passages').doc(docId(id))), { fieldMask: mask });
+  const field = lm ? lm.embedField : 'embedding';
+  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? [field] : [])];
+  const snaps = await db.getAll(...ids.map((id) => db.collection(lm ? lm.collection : 'passages').doc(docId(id))), { fieldMask: mask });
   const m = new Map();
   for (const s of snaps) {
     if (!s.exists) continue;
     const x = s.data();
     if (x.servable === false) continue; // the open-licence switch, applied on read as well as in the index
-    const sim = vector ? closeness(vector, x.embedding) : null;
+    const sim = vector ? closeness(vector, x[field]) : null;
     m.set(x.pid, { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, ...(typeof sim === 'number' ? { similarity: sim } : {}) });
   }
   return m;
@@ -164,16 +187,28 @@ async function logCounts(uid, fields) {
 /** The library search itself, shared by agentSearch and the MCP server (same pipeline, unchanged). */
 async function runSearch(question) {
   const lib = library();
-  const v = await embedQuery(FREE_GEMINI.value(), question);
+  const lm = await mode();
+  // The question vector must come from the model that wrote the corpus vectors: both
+  // models are 768 dimensions, so a mismatch is accepted by Firestore and answered with
+  // confident nonsense. A model with no measured floor is not served at all - the
+  // keyword lane answers and the reply says why.
+  const v = lm.servable ? (lm.embedder === 'gemma' ? await embedQueryGemma(question) : await embedQuery(FREE_GEMINI.value(), question)) : null;
   const pre = prefilter(question);
-  const found = await retrieve(question, { index: lib.index, papers: lib.papers, getPassages: (ids) => getPassages(ids, v), vectorSearch: (_, k) => vectorSearch(v, k, pre.topic) }, { rerank: false });
+  const found = await retrieve(question, {
+    index: lib.index,
+    papers: lib.papers,
+    getPassages: (ids) => getPassages(ids, v, lm),
+    vectorSearch: v ? (_, k) => vectorSearch(v, k, pre.topic, lm) : async () => [],
+  }, { rerank: false });
   // Register entries (programme summaries) are not shown until Ghassan has
   // audited them and the owner has approved them for people to read (2026-12-15).
   const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
   // Only passages close to the question, about the same condition and age group (owner, 2026-12-15).
-  const { shown, hidden } = fitFilter(question, open, lib.papers, FLOOR_START);
+  const { shown, hidden } = fitFilter(question, open, lib.papers, lm.servable ? lm.floor : FLOOR_START);
   return {
-    library: lib.version, floor: FLOOR_START, hidden,
+    library: lib.version, floor: lm.servable ? lm.floor : FLOOR_START,
+    embedModel: lm.embedModel, embedField: lm.embedField, collection: lm.collection,
+    ...(lm.servable ? {} : { vectorMode: 'keyword-only', why: lm.why }), hidden,
     searched: lastSearch.searched, emptyReason: shown.length ? null : emptyReason(lastSearch.searched),
     bestSim: Math.max(0, ...shown.map((p) => (typeof p.similarity === 'number' ? p.similarity : 0))),
     passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
@@ -221,7 +256,8 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
 
   const geminiKey = tier === 2 ? PAID_GEMINI.value() : FREE_GEMINI.value();
   const order = tier === 2 ? [[gemini, geminiKey], [groq, GROQ.value()]] : [[gemini, geminiKey], [groq, GROQ.value()]];
-  const v = await embedQuery(geminiKey, question);
+  const lm = await mode();
+  const v = lm.servable ? (lm.embedder === 'gemma' ? await embedQueryGemma(question) : await embedQuery(geminiKey, question)) : null;
   const pre = prefilter(question);
   // Every model call is recorded (owner, 2026-12-14): purpose, provider, model,
   // version that answered, temperature, and fingerprints of prompt and reply.
@@ -231,12 +267,12 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   const deps = {
     index: lib.index,
     papers: lib.papers,
-    getPassages: (ids) => getPassages(ids, v),
-    vectorSearch: (_, k) => vectorSearch(v, k, pre.topic),
+    getPassages: (ids) => getPassages(ids, v, lm),
+    vectorSearch: v ? (_, k) => vectorSearch(v, k, pre.topic, lm) : async () => [],
     // The same rules as the library search (owner, 2026-12-15 and 2026-12-16): no register entry
     // until Ghassan's audit and the owner's approval, and only passages close to the question,
     // about the same condition and age group.
-    keepOnly: (cands) => fitFilter(question, cands.filter((p) => !lib.papers[p.paperId]?.register), lib.papers, FLOOR_START).shown,
+    keepOnly: (cands) => fitFilter(question, cands.filter((p) => !lib.papers[p.paperId]?.register), lib.papers, lm.servable ? lm.floor : FLOOR_START).shown,
     llm: async (prompt, purpose) => {
       const r = await ask(order, prompt, { json: true });
       modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null, prompt: fp(prompt), reply: fp(r.text) });
