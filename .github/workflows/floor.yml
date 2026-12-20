@@ -1,0 +1,32 @@
+# Measure where the Gemma similarities actually sit, for one in-scope question and one
+# out-of-scope question, against every vector in the collection.
+name: Measure the Gemma floor
+on:
+  push:
+    paths: [agent/floor-run.json]
+concurrency:
+  group: library-floor
+  cancel-in-progress: false
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COLLECTION: passages-v2
+      EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Fetch the weights
+        env:
+          MODEL_DIR: /tmp/embeddinggemma-300m
+        run: node scripts/library/fetch-model.mjs
+      - name: Measure
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/floor-measure.mjs
