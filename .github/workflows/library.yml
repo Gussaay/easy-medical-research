@@ -45,7 +45,11 @@ on:
 # made a 14-minute measurement take the better part of an hour, and nothing here
 # needs two: a second run waits for the first to finish.
 concurrency:
-  group: library-v2
+  # A job-level group cannot lift the workflow's own group: the whole run queues
+  # before any job starts. So the group is chosen here — a commit to the gemma run
+  # file goes to library-gemma, everything else stays in library-v2 — and a gemma
+  # run no longer waits behind a pipeline run that is sitting there.
+  group: ${{ (github.event_name == 'push' && contains(toJSON(github.event.head_commit.modified), 'agent/gemma-run.json')) && 'library-gemma' || 'library-v2' }}
   cancel-in-progress: false
 
 permissions:
