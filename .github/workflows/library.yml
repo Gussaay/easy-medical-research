@@ -166,6 +166,10 @@ jobs:
           LEDGER_COMMIT: '1'
         run: node scripts/library/merge.mjs
       - name: Take the library from an earlier run
+        # An artifact expires; the library in Firestore does not. A failed download
+        # is not a dead run: the next step rebuilds the workspace from the
+        # collection, which is the record of what the library holds.
+        continue-on-error: true
         if: needs.plan.outputs.fromRun != '' && needs.plan.outputs.partsRun == '' && !contains(needs.plan.outputs.steps, 'harvest')
         uses: actions/download-artifact@v4
         with:
@@ -184,6 +188,21 @@ jobs:
         run: |
           OUT=out/add node scripts/library/harvest.mjs
           ADDED=out/add OUT=out/library node scripts/library/add.mjs
+      - name: Rebuild the workspace from the collection when there is no artifact
+        # Resume from live state, not from a file that may have died with a run.
+        if: contains(needs.plan.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_ID: child-core-v2
+        run: |
+          if [ -f out/library/papers.json ]; then
+            echo "the artifact is here: no rebuild"
+          else
+            node scripts/library/embed-from-live.mjs
+          fi
       - name: Embed passages
         id: embed
         if: contains(needs.plan.outputs.steps, 'embed')
@@ -201,6 +220,21 @@ jobs:
           LIBRARY_ID: child-core-v2
           LEDGER_COMMIT: '1'
         run: EMBED_MINUTES=$(( 335 - ($(date +%s) - START) / 60 )) node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        # The library reaches Firestore batch by batch, not at the end of the run
+        # (owner, 20 Dec 2026). Runs after every embed step, including one that
+        # stopped on quota, and writes only what the collection does not already
+        # hold, so a repeated batch writes nothing twice.
+        if: always() && contains(needs.plan.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - name: Report
         if: always()
         run: |
@@ -245,6 +279,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -276,6 +321,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -307,6 +363,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -338,6 +405,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -369,6 +447,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -400,6 +489,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -431,6 +531,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -462,6 +573,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -493,6 +615,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -524,6 +657,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
@@ -555,6 +699,17 @@ jobs:
           LEDGER_COMMIT: '1'
           GEMINI_API_KEYS: ${{ format('{0},{1},{2},{3},{4}', secrets.LIBRARY_GEMINI_FREE_KEY, secrets.LIBRARY_GEMINI_FREE_KEY_2, secrets.LIBRARY_GEMINI_FREE_KEY_3, secrets.LIBRARY_GEMINI_FREE_KEY_4, secrets.LIBRARY_GEMINI_FREE_KEY_5) }}
         run: node scripts/library/embed.mjs
+      - name: Load what is embedded, while it is being embedded
+        if: always() && contains(needs.build.outputs.steps, 'embed')
+        env:
+          OUT: out/library
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages-v2
+          PAPERS_COLLECTION: papers-v2
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v2
+          LEDGER_COMMIT: '1'
+        run: node scripts/library/load-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'library-${{ github.run_number }}', path: out/library, retention-days: 30, overwrite: true }
