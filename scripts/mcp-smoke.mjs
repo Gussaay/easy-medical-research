@@ -118,6 +118,7 @@ try {
   const ec = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'embed_check', arguments: { text: QUESTION } } }));
   const ecj = (() => { try { return JSON.parse(ec.result?.content?.[0]?.text || '{}'); } catch { return {}; } })();
   check('the question embedder loads', ecj.ok === true && ecj.dims === 768, `${ecj.model || ''} dims ${ecj.dims || 0} in ${ecj.ms || 0} ms${ecj.error ? `: ${ecj.error}` : ''}`);
+  if (ecj.ok !== true) console.log(`EMBEDCHECK-RAW ${String(ec?.result?.content?.[0]?.text || JSON.stringify(ec?.result || ec?.error || {})).slice(0, 400)}`);
   if (Array.isArray(ecj.vector)) console.log(`QEMBED ${JSON.stringify({ text: QUESTION, dims: ecj.vector.length, vector: ecj.vector })}`);
   const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
   const papers = s.result?.structuredContent?.papers || [];
