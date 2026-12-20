@@ -112,7 +112,13 @@ try {
   check('initialized notification', note.status === 202, String(note.status));
   const list = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' }));
   const names = (list.result?.tools || []).map((t) => t.name).join(',');
-  check('two read-only tools', names === 'search_library,get_paper', names);
+  check('the read-only tools', names === 'search_library,get_paper,embed_check', names);
+  // Does the deployment carry a model it can load, and is it the model that wrote the
+  // corpus? This prints the vector so the answer is a cosine, not an opinion.
+  const ec = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'embed_check', arguments: { text: QUESTION } } }));
+  const ecj = (() => { try { return JSON.parse(ec.result?.content?.[0]?.text || '{}'); } catch { return {}; } })();
+  check('the question embedder loads', ecj.ok === true && ecj.dims === 768, `${ecj.model || ''} dims ${ecj.dims || 0} in ${ecj.ms || 0} ms${ecj.error ? `: ${ecj.error}` : ''}`);
+  if (Array.isArray(ecj.vector)) console.log(`QEMBED ${JSON.stringify({ text: QUESTION, dims: ecj.vector.length, vector: ecj.vector })}`);
   const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
   const papers = s.result?.structuredContent?.papers || [];
   check('library search answers', Boolean(s.result) && !s.result.isError, `${papers.length} papers, ${papers.reduce((n, p) => n + p.passages.length, 0)} passages`);

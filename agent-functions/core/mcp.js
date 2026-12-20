@@ -240,6 +240,13 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { paperId: { type: 'string', description: 'The paper id from search_library, e.g. PMC1234567.', maxLength: 120 } }, required: ['paperId'], additionalProperties: false },
     annotations: { title: 'Get one library paper', ...READ_ONLY },
   },
+  {
+    name: 'embed_check',
+    title: 'Check the question embedder',
+    description: 'Loads the embedding model the library ships and embeds one question, returning the model name, the vector length, how long the load and embed took, and the vector itself. Staff only. It answers nothing and searches nothing: it exists so a deployment can be proved before the library is pointed at it.',
+    inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'The text to embed, usually one question.', maxLength: 500 } }, required: ['text'], additionalProperties: false },
+    annotations: { title: 'Check the question embedder', ...READ_ONLY },
+  },
 ];
 
 const KIND = { GUIDELINE: 'guideline', POLICY: 'official policy', SYSTEMATIC_REVIEW: 'systematic review', PRIMARY_STUDY: 'original study', OTHER: 'other paper' };
@@ -340,6 +347,13 @@ export async function rpc(msg, tools) {
         if (!paperId) return fail(-32602, 'paperId is required');
         const r = await tools.paper(paperId);
         return ok(r.refused ? toolError(r.refused) : paperResult(r.paper, r.passages));
+      }
+      if (params.name === 'embed_check') {
+        const text = String(args.text || '').trim();
+        if (!text) return fail(-32602, 'text is required');
+        const r = await tools.embedCheck(text);
+        if (r.refused) return ok(toolError(r.refused));
+        return ok({ content: [{ type: 'text', text: JSON.stringify({ ok: r.ok, model: r.model, dims: r.dims, ms: r.ms, dir: r.dir, files: r.files, error: r.error, vector: r.vector }) }] });
       }
       return fail(-32602, `Unknown tool: ${params.name}`);
     }
