@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { budgetFor, requireBudget, validateRun, withinCap, budgetFromEnv, BudgetMissing } from '../../scripts/library/v2/budget.mjs';
 import { stopRequested, checkStop, Stopped } from '../../scripts/library/v2/stop.mjs';
-import { ledgerLine, appendLedger, ledgerTotal, recordBatch } from '../../scripts/library/v2/ledger.mjs';
+import { ledgerLine, appendLedger, ledgerTotal, recordBatch, LEDGER_FILE } from '../../scripts/library/v2/ledger.mjs';
 import { evidenceType, rankInputs, rankPapers, applyCap, capsFor, DEFAULT_CAP } from '../../scripts/library/v2/rank.mjs';
 import { applyStatuses, retractionOf, statusQuery, readStatusResponse } from '../../scripts/library/v2/status.mjs';
 import { judgeAgreement, calibrationState, calibrationNote, setHash, CALIBRATION_MIN, SUPPORTS, DOES_NOT } from '../../scripts/library/v2/calibration.mjs';
@@ -25,7 +25,9 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'v2-'));
 
 // ---- budget -------------------------------------------------------------------
 test('v2 budget: no block, no run; a phase missing its keys refuses', () => {
-  const run = { steps: ['harvest', 'embed'], budget: { harvest: { shards: 5, jobMinutes: 1650 }, embed: { maxPassages: 30000, maxSpendUsd: 0 } } };
+  // 'harvest' implies 'merge', and an implied phase needs its own budget entry: the
+  // run below carries merge.maxPapers for that reason.
+  const run = { steps: ['harvest', 'embed'], budget: { harvest: { shards: 5, jobMinutes: 1650 }, embed: { maxPassages: 30000, maxSpendUsd: 0 }, merge: { maxPapers: 1300 } } };
   assert.equal(validateRun(run).ok, true);
   assert.equal(budgetFor(run, 'embed').budget.maxPassages, 30000);
 
@@ -75,10 +77,20 @@ test('v2 kill switch: the file is read fresh every time', () => {
 
 // ---- ledger -------------------------------------------------------------------
 test('v2 ledger: one line per batch, with the running total and the cap', () => {
+  // The ledger's default path is relative to the working directory, so this test runs
+  // inside its own temp directory: otherwise it reads the repository's real ledger and
+  // asserts a running total that belongs to the pipeline, not to the test.
   const dir = tmp();
-  const file = join(dir, 'ledger.jsonl');
-  const first = appendLedger(ledgerLine({ phase: 'embed', model: 'gemini-embedding-001', units: 100, unit: 'passages', inputTokens: 15000, costUsd: 0.002, cap: 30000, capUnit: 'passages', library: 'child-core-v2' }), { file });
-  const second = appendLedger(ledgerLine({ phase: 'embed', units: 50, unit: 'passages', costUsd: 0.001, cap: 30000, capUnit: 'passages', library: 'child-core-v2', stopReason: 'cap reached' }), { file });
+  const cwd = process.cwd();
+  process.chdir(dir);
+  try {
+  // The running total is every ledger file of the library, by design (a shard's total is
+  // the library's, not its own), so this test uses a library of its own and writes
+  // through the default path inside the temp directory.
+  const lib = `test-${process.pid}-${Date.now()}`;
+  const file = LEDGER_FILE(lib);
+  const first = appendLedger(ledgerLine({ phase: 'embed', model: 'gemini-embedding-001', units: 100, unit: 'passages', inputTokens: 15000, costUsd: 0.002, cap: 30000, capUnit: 'passages', library: lib }));
+  const second = appendLedger(ledgerLine({ phase: 'embed', units: 50, unit: 'passages', costUsd: 0.001, cap: 30000, capUnit: 'passages', library: lib, stopReason: 'cap reached' }));
   assert.equal(first.totalUsd, 0.002);
   assert.equal(second.totalUsd, 0.003);
   assert.equal(second.stopReason, 'cap reached');
@@ -89,8 +101,9 @@ test('v2 ledger: one line per batch, with the running total and the cap', () => 
   assert.ok(lines[0].ts);
   assert.deepEqual(ledgerTotal(file).units, { embed: 150 });
   // no LEDGER_COMMIT: the line is written and nothing is committed
-  const r = recordBatch({ phase: 'load', units: 200, unit: 'writes', library: 'child-core-v2' }, { file, env: {} });
+  const r = recordBatch({ phase: 'load', units: 200, unit: 'writes', library: lib }, { file, env: {} });
   assert.equal(r.commit.committed, false);
+  } finally { process.chdir(cwd); }
 });
 
 // ---- ranking and caps ---------------------------------------------------------

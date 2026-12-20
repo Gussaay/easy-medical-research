@@ -11,5 +11,8 @@
     "firebase-functions": "^7.4.0",
     "@huggingface/transformers": "3.0.2",
     "onnxruntime-node": "1.20.1"
+  },
+  "scripts": {
+    "postinstall": "rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node || true"
   }
 }
