@@ -34,7 +34,7 @@ import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION, AGENT_DEFAULTS } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
 import { hasHealthSubject } from './core/scope.js';
-import { oauth, rpc, mcpRefusal, mcpAllowance, protectedResource, authServer, WWW_AUTHENTICATE, PAPER_PASSAGES } from './core/mcp.js';
+import { oauth, rpc, mcpRefusal, mcpAllowance, protectedResource, authServer, WWW_AUTHENTICATE, PAPER_PASSAGES, MCP_ROLES } from './core/mcp.js';
 
 initializeApp();
 const db = getFirestore();
@@ -498,7 +498,7 @@ export const agentMcp = onRequest({ ...HTTP_OPTS, invoker: 'public', secrets: [F
       if (req.method !== 'POST') { res.status(405).set('Allow', 'POST, OPTIONS').json({ error: 'Use POST with JSON-RPC. This server does not open event streams.' }); return; }
       const who = await auth.bearer(req.get('authorization'));
       if (!who) { res.status(401).set('WWW-Authenticate', WWW_AUTHENTICATE).json({ error: 'invalid_token', error_description: 'Sign in to Easy Research from your AI program.' }); return; }
-      const tools = { search: (q) => mcpSearch(who.uid, q), paper: (id) => mcpPaper(who.uid, id) };
+      const tools = { search: (q) => mcpSearch(who.uid, q), paper: (id) => mcpPaper(who.uid, id), embedCheck: async (t) => mcpEmbedCheck(await whoUid(who.uid), t) };
       const batch = Array.isArray(body);
       const msgs = (batch ? body : [body]).slice(0, 10);
       const out = (await Promise.all(msgs.map((m) => rpc(m, tools)))).filter(Boolean);
