@@ -5,13 +5,6 @@ name: ab-models
 # Hugging Face ONNX exports, and everything is measured rather than inferred.
 
 on:
-  push:
-    # A change to this file no longer re-runs the job: the filter that used to name
-    # it made every edit to the trigger start the ninety-minute comparison. The 4B
-    # measurement lives under agent/ab/ too, so its own two paths are excluded here
-    # rather than moved — moving them would break the 4B trigger instead.
-    paths:
-      - 'agent/ab/run.py'
   workflow_dispatch:
 
 permissions:

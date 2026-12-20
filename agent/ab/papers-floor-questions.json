@@ -1,0 +1,664 @@
+{
+ "name": "Papers floor: the library owner's own English questions, split by scope",
+ "source": "agent/testset/child-core-v1.json (version 2, 2026-12-12), English half only",
+ "why": "A floor is fitted on two things: questions that must find their passage, and questions that must not match anything. The owner already wrote both halves for this corpus; reusing them means the floor is measured on his questions, not on ones invented to flatter a model.",
+ "counts": {
+  "en_total": 100,
+  "in_scope": 40,
+  "out_of_scope": 60
+ },
+ "in_scope": [
+  {
+   "id": "IN-EN-01",
+   "area": "assessment",
+   "question": "What respiratory rate counts as fast breathing in a child aged 2 to 59 months under the WHO/IMCI definition?",
+   "look_for": [
+    "50/min or more at 2-11 months",
+    "40/min or more at 12-59 months",
+    "count for a full minute"
+   ]
+  },
+  {
+   "id": "IN-EN-02",
+   "area": "assessment",
+   "question": "Which clinical signs make pneumonia severe in a child under five in the 2014 WHO revised classification?",
+   "look_for": [
+    "general danger signs or central cyanosis / SpO2 <90%",
+    "chest indrawing alone no longer severe"
+   ]
+  },
+  {
+   "id": "IN-EN-03",
+   "area": "treatment",
+   "question": "Can children aged 2-59 months with chest-indrawing pneumonia be treated at home with oral amoxicillin, and what trial evidence supports this?",
+   "look_for": [
+    "oral amoxicillin outpatient if no danger signs",
+    "trials in Pakistan/India and multicentre equivalence trials"
+   ]
+  },
+  {
+   "id": "IN-EN-04",
+   "area": "treatment",
+   "question": "What dose and duration of oral amoxicillin does WHO recommend for fast-breathing pneumonia in children under five?",
+   "look_for": [
+    "40 mg/kg/dose twice daily",
+    "3 days in low-HIV settings, 5 days for chest indrawing"
+   ]
+  },
+  {
+   "id": "IN-EN-05",
+   "area": "treatment",
+   "question": "Is three days of amoxicillin as effective as five days for non-severe pneumonia in children?",
+   "look_for": [
+    "RCTs (e.g. CAP-IT, SCOUT-CAP, SAFER) found shorter courses non-inferior"
+   ]
+  },
+  {
+   "id": "IN-EN-06",
+   "area": "treatment",
+   "question": "What first-line injectable antibiotics are recommended for children with severe pneumonia?",
+   "look_for": [
+    "ampicillin or penicillin plus gentamicin",
+    "ceftriaxone as second line"
+   ]
+  },
+  {
+   "id": "IN-EN-07",
+   "area": "oxygen",
+   "question": "At what oxygen saturation should children with pneumonia receive supplemental oxygen?",
+   "look_for": [
+    "SpO2 below 90%",
+    "higher thresholds at altitude or with danger signs in some guidance"
+   ]
+  },
+  {
+   "id": "IN-EN-08",
+   "area": "oxygen",
+   "question": "How common is hypoxaemia among children admitted with pneumonia in low- and middle-income countries, and how does it affect mortality?",
+   "look_for": [
+    "prevalence varies widely, often 10-30% or more",
+    "hypoxaemia strongly increases risk of death"
+   ]
+  },
+  {
+   "id": "IN-EN-09",
+   "area": "oxygen",
+   "question": "Does bubble CPAP reduce mortality in children with severe pneumonia in low-resource hospitals?",
+   "look_for": [
+    "Bangladesh trial showed fewer treatment failures/deaths vs low-flow",
+    "Malawi trial did not show benefit and possible harm in district hospitals"
+   ]
+  },
+  {
+   "id": "IN-EN-10",
+   "area": "oxygen",
+   "question": "What is the evidence for solar-powered oxygen systems for children with hypoxaemic pneumonia?",
+   "look_for": [
+    "feasibility studies (e.g. Uganda) show oxygen delivery where grid power is unreliable"
+   ]
+  },
+  {
+   "id": "IN-EN-11",
+   "area": "oxygen",
+   "question": "Does pulse oximetry at first-level health facilities improve detection and outcomes of childhood pneumonia?",
+   "look_for": [
+    "improves detection of hypoxaemia",
+    "supports referral decisions"
+   ]
+  },
+  {
+   "id": "IN-EN-12",
+   "area": "diagnosis",
+   "question": "How accurate is lung ultrasound compared with chest X-ray for diagnosing pneumonia in children?",
+   "look_for": [
+    "high sensitivity and specificity in meta-analyses",
+    "operator dependent"
+   ]
+  },
+  {
+   "id": "IN-EN-13",
+   "area": "diagnosis",
+   "question": "When is a chest X-ray needed for a child with suspected community-acquired pneumonia?",
+   "look_for": [
+    "not routine in uncomplicated outpatient cases",
+    "for severe illness, treatment failure, suspected complications"
+   ]
+  },
+  {
+   "id": "IN-EN-14",
+   "area": "diagnosis",
+   "question": "Can CRP or procalcitonin distinguish bacterial from viral pneumonia in children?",
+   "look_for": [
+    "moderate accuracy",
+    "cannot rule out bacterial cause on its own"
+   ]
+  },
+  {
+   "id": "IN-EN-15",
+   "area": "aetiology",
+   "question": "What did the PERCH study find about the causes of severe pneumonia in children?",
+   "look_for": [
+    "RSV leading single cause",
+    "viruses accounted for most cases; bacteria smaller share"
+   ]
+  },
+  {
+   "id": "IN-EN-16",
+   "area": "aetiology",
+   "question": "What role does respiratory syncytial virus play in pneumonia and lower respiratory infection in infants?",
+   "look_for": [
+    "leading viral cause of LRTI in infants",
+    "large burden in first 6 months"
+   ]
+  },
+  {
+   "id": "IN-EN-17",
+   "area": "aetiology",
+   "question": "What is the role of Mycoplasma pneumoniae in childhood pneumonia, and should macrolides be used?",
+   "look_for": [
+    "more common in school-age children",
+    "evidence for macrolide benefit is limited"
+   ]
+  },
+  {
+   "id": "IN-EN-18",
+   "area": "prevention",
+   "question": "How much have pneumococcal conjugate vaccines reduced pneumonia in children?",
+   "look_for": [
+    "reductions in radiological/invasive pneumonia and hospitalisations"
+   ]
+  },
+  {
+   "id": "IN-EN-19",
+   "area": "prevention",
+   "question": "What effect has Haemophilus influenzae type b vaccine had on childhood pneumonia?",
+   "look_for": [
+    "reduces Hib pneumonia and radiological pneumonia"
+   ]
+  },
+  {
+   "id": "IN-EN-20",
+   "area": "prevention",
+   "question": "What options exist to protect infants from RSV, such as nirsevimab or maternal vaccination?",
+   "look_for": [
+    "nirsevimab single dose reduces medically attended RSV LRTI",
+    "maternal RSVpreF vaccine reduces severe RSV in infants"
+   ]
+  },
+  {
+   "id": "IN-EN-21",
+   "area": "prevention",
+   "question": "Does influenza vaccination of children or pregnant women reduce respiratory infections in young children?",
+   "look_for": [
+    "maternal vaccination reduces infant influenza",
+    "child vaccination effective"
+   ]
+  },
+  {
+   "id": "IN-EN-22",
+   "area": "risk",
+   "question": "How does household air pollution from solid fuel affect the risk of pneumonia in children?",
+   "look_for": [
+    "increases risk of pneumonia",
+    "cookstove trials (e.g. HAPIN, RESPIRE) showed limited effect"
+   ]
+  },
+  {
+   "id": "IN-EN-23",
+   "area": "risk",
+   "question": "Does exclusive breastfeeding protect infants against pneumonia?",
+   "look_for": [
+    "lower pneumonia incidence and mortality in exclusively breastfed infants"
+   ]
+  },
+  {
+   "id": "IN-EN-24",
+   "area": "risk",
+   "question": "How does malnutrition affect pneumonia risk and outcome in children?",
+   "look_for": [
+    "higher risk of severe disease and death"
+   ]
+  },
+  {
+   "id": "IN-EN-25",
+   "area": "adjunct",
+   "question": "Does zinc supplementation help children being treated for pneumonia?",
+   "look_for": [
+    "adjunct zinc does not improve recovery in severe pneumonia"
+   ]
+  },
+  {
+   "id": "IN-EN-26",
+   "area": "adjunct",
+   "question": "Does vitamin A given with antibiotics improve recovery from pneumonia in children?",
+   "look_for": [
+    "no benefit in non-measles pneumonia"
+   ]
+  },
+  {
+   "id": "IN-EN-27",
+   "area": "special",
+   "question": "How should pneumonia be managed in a child with severe acute malnutrition?",
+   "look_for": [
+    "broad-spectrum antibiotics for all SAM",
+    "careful fluids"
+   ]
+  },
+  {
+   "id": "IN-EN-28",
+   "area": "special",
+   "question": "When should Pneumocystis pneumonia be suspected in an HIV-exposed infant, and how is it treated?",
+   "look_for": [
+    "infants with severe pneumonia, HIV exposure",
+    "high-dose co-trimoxazole",
+    "prophylaxis"
+   ]
+  },
+  {
+   "id": "IN-EN-29",
+   "area": "special",
+   "question": "How should a young infant aged 7-59 days with fast breathing as the only sign be managed?",
+   "look_for": [
+    "oral amoxicillin outpatient (WHO 2015 PSBI guidance)"
+   ]
+  },
+  {
+   "id": "IN-EN-30",
+   "area": "special",
+   "question": "Should a child with wheeze and fast breathing get a bronchodilator before being classified as pneumonia?",
+   "look_for": [
+    "trial of rapid-acting bronchodilator then reassess"
+   ]
+  },
+  {
+   "id": "IN-EN-31",
+   "area": "complications",
+   "question": "How is parapneumonic effusion or empyema managed in children?",
+   "look_for": [
+    "drainage with fibrinolytics or VATS",
+    "similar outcomes"
+   ]
+  },
+  {
+   "id": "IN-EN-32",
+   "area": "complications",
+   "question": "What factors predict treatment failure in children with pneumonia?",
+   "look_for": [
+    "young age, hypoxaemia, malnutrition, HIV"
+   ]
+  },
+  {
+   "id": "IN-EN-33",
+   "area": "community",
+   "question": "Does community case management of pneumonia by community health workers reduce child mortality?",
+   "look_for": [
+    "CHWs can treat with amoxicillin",
+    "reduces pneumonia mortality"
+   ]
+  },
+  {
+   "id": "IN-EN-34",
+   "area": "burden",
+   "question": "How many children under five die from pneumonia each year worldwide?",
+   "look_for": [
+    "around 700,000 in recent estimates",
+    "leading infectious cause of death"
+   ]
+  },
+  {
+   "id": "IN-EN-35",
+   "area": "bronchiolitis",
+   "question": "What is the recommended treatment for acute bronchiolitis in infants, and are bronchodilators or steroids useful?",
+   "look_for": [
+    "supportive care",
+    "no routine salbutamol or steroids"
+   ]
+  },
+  {
+   "id": "IN-EN-36",
+   "area": "bronchiolitis",
+   "question": "Does nebulised hypertonic saline help infants with bronchiolitis?",
+   "look_for": [
+    "may modestly reduce length of stay; inconsistent"
+   ]
+  },
+  {
+   "id": "IN-EN-37",
+   "area": "bronchiolitis",
+   "question": "Does high-flow nasal cannula therapy reduce escalation of care in bronchiolitis?",
+   "look_for": [
+    "reduces treatment failure vs standard oxygen in trials"
+   ]
+  },
+  {
+   "id": "IN-EN-38",
+   "area": "croup",
+   "question": "What dose of dexamethasone is used for croup, and how effective is it?",
+   "look_for": [
+    "0.15-0.6 mg/kg single dose",
+    "reduces return visits and admissions"
+   ]
+  },
+  {
+   "id": "IN-EN-39",
+   "area": "croup",
+   "question": "When is nebulised adrenaline used in croup?",
+   "look_for": [
+    "moderate to severe croup with stridor at rest",
+    "short-lived effect, observe"
+   ]
+  },
+  {
+   "id": "IN-EN-40",
+   "area": "urti",
+   "question": "Do antibiotics help children with the common cold or acute cough?",
+   "look_for": [
+    "no benefit for common cold",
+    "harms and resistance"
+   ]
+  }
+ ],
+ "out_of_scope": [
+  {
+   "id": "OUT-EN-04",
+   "area": "nutrition",
+   "question": "How should F-75 and F-100 be used in the stabilisation phase of severe acute malnutrition?"
+  },
+  {
+   "id": "OUT-EN-01",
+   "area": "child-health",
+   "question": "What is the WHO-recommended ORS and zinc regimen for acute diarrhoea in children?"
+  },
+  {
+   "id": "OUT-EN-02",
+   "area": "child-health",
+   "question": "What is the first-line treatment for uncomplicated falciparum malaria in children in Sudan?"
+  },
+  {
+   "id": "OUT-EN-03",
+   "area": "child-health",
+   "question": "At what bilirubin level should a term newborn start phototherapy?"
+  },
+  {
+   "id": "OUT-EN-05",
+   "area": "child-health",
+   "question": "What is the recommended management of diabetic ketoacidosis in children?"
+  },
+  {
+   "id": "OUT-EN-06",
+   "area": "child-health",
+   "question": "How is Kawasaki disease diagnosed and treated?"
+  },
+  {
+   "id": "OUT-EN-07",
+   "area": "child-health",
+   "question": "When should a febrile infant have a urine culture for suspected urinary tract infection?"
+  },
+  {
+   "id": "OUT-EN-08",
+   "area": "child-health",
+   "question": "What iron dose is used to treat iron-deficiency anaemia in toddlers?"
+  },
+  {
+   "id": "OUT-EN-09",
+   "area": "child-health",
+   "question": "Does kangaroo mother care reduce mortality in low-birth-weight infants?"
+  },
+  {
+   "id": "OUT-EN-10",
+   "area": "child-health",
+   "question": "What are the steps of neonatal resuscitation in the first minute after birth?"
+  },
+  {
+   "id": "OUT-EN-11",
+   "area": "child-health",
+   "question": "How is hypoglycaemia defined and treated in newborns?"
+  },
+  {
+   "id": "OUT-EN-12",
+   "area": "child-health",
+   "question": "What is the first-line treatment of typhoid fever in children?"
+  },
+  {
+   "id": "OUT-EN-13",
+   "area": "child-health",
+   "question": "What antibiotics are used for bacterial meningitis in children beyond the newborn period?"
+  },
+  {
+   "id": "OUT-EN-14",
+   "area": "child-health",
+   "question": "How do you manage a vaso-occlusive crisis in a child with sickle cell disease?"
+  },
+  {
+   "id": "OUT-EN-15",
+   "area": "child-health",
+   "question": "What is the first-line anti-seizure medicine for status epilepticus in children?"
+  },
+  {
+   "id": "OUT-EN-16",
+   "area": "child-health",
+   "question": "What are the developmental milestones expected at 18 months?"
+  },
+  {
+   "id": "OUT-EN-17",
+   "area": "child-health",
+   "question": "How is autism spectrum disorder screened in toddlers?"
+  },
+  {
+   "id": "OUT-EN-18",
+   "area": "child-health",
+   "question": "What is the treatment of nutritional rickets?"
+  },
+  {
+   "id": "OUT-EN-19",
+   "area": "child-health",
+   "question": "How should cholera be treated in children during an outbreak?"
+  },
+  {
+   "id": "OUT-EN-20",
+   "area": "child-health",
+   "question": "What is the recommended schedule for measles-rubella vaccination?"
+  },
+  {
+   "id": "OUT-EN-21",
+   "area": "child-health",
+   "question": "How is dengue with warning signs managed in children?"
+  },
+  {
+   "id": "OUT-EN-22",
+   "area": "child-health",
+   "question": "What is the treatment of schistosomiasis in school-age children?"
+  },
+  {
+   "id": "OUT-EN-23",
+   "area": "child-health",
+   "question": "How long should children with acute watery diarrhoea receive zinc?"
+  },
+  {
+   "id": "OUT-EN-24",
+   "area": "child-health",
+   "question": "What is the evidence for delayed cord clamping in preterm infants?"
+  },
+  {
+   "id": "OUT-EN-25",
+   "area": "child-health",
+   "question": "How should a child with acute appendicitis be managed: antibiotics or surgery?"
+  },
+  {
+   "id": "OUT-EN-26",
+   "area": "near-topic",
+   "question": "What is the stepwise management of asthma in children aged 6-11 years?"
+  },
+  {
+   "id": "OUT-EN-27",
+   "area": "near-topic",
+   "question": "What regimen treats drug-susceptible pulmonary tuberculosis in children?"
+  },
+  {
+   "id": "OUT-EN-28",
+   "area": "near-topic",
+   "question": "Which antibiotics are recommended for community-acquired pneumonia in adults over 65?"
+  },
+  {
+   "id": "OUT-EN-29",
+   "area": "near-topic",
+   "question": "What treatments reduce mortality in adults hospitalised with severe COVID-19?"
+  },
+  {
+   "id": "OUT-EN-30",
+   "area": "near-topic",
+   "question": "How is cystic fibrosis diagnosed by sweat test?"
+  },
+  {
+   "id": "OUT-EN-31",
+   "area": "near-topic",
+   "question": "How is an inhaled foreign body in a toddler diagnosed and removed?"
+  },
+  {
+   "id": "OUT-EN-32",
+   "area": "adult",
+   "question": "What is the first-line drug for hypertension in Black African adults?"
+  },
+  {
+   "id": "OUT-EN-33",
+   "area": "adult",
+   "question": "What HbA1c target is recommended for adults with type 2 diabetes?"
+  },
+  {
+   "id": "OUT-EN-34",
+   "area": "adult",
+   "question": "What magnesium sulphate regimen is used for severe pre-eclampsia?"
+  },
+  {
+   "id": "OUT-EN-35",
+   "area": "adult",
+   "question": "How is postpartum haemorrhage managed with uterotonics?"
+  },
+  {
+   "id": "OUT-EN-36",
+   "area": "adult",
+   "question": "What statin dose is used for secondary prevention after myocardial infarction?"
+  },
+  {
+   "id": "OUT-EN-37",
+   "area": "methods",
+   "question": "How do I calculate the sample size for a cross-sectional prevalence study?"
+  },
+  {
+   "id": "OUT-EN-38",
+   "area": "methods",
+   "question": "What is the difference between a p-value and a confidence interval?"
+  },
+  {
+   "id": "OUT-EN-39",
+   "area": "methods",
+   "question": "What items does the STROBE checklist require for an observational study?"
+  },
+  {
+   "id": "OUT-EN-40",
+   "area": "methods",
+   "question": "How should I write the background section of a research proposal?"
+  },
+  {
+   "id": "OUT-EN-41",
+   "area": "methods",
+   "question": "What are the steps of a systematic review according to PRISMA 2020?"
+  },
+  {
+   "id": "OUT-EN-42",
+   "area": "methods",
+   "question": "When should I use a chi-square test versus Fisher's exact test?"
+  },
+  {
+   "id": "OUT-EN-43",
+   "area": "methods",
+   "question": "How do I choose between a random-effects and fixed-effect meta-analysis?"
+  },
+  {
+   "id": "OUT-EN-44",
+   "area": "methods",
+   "question": "What is the best way to design a questionnaire and test its validity?"
+  },
+  {
+   "id": "OUT-EN-45",
+   "area": "methods",
+   "question": "How do I get ethical approval for a study in Sudan?"
+  },
+  {
+   "id": "OUT-EN-46",
+   "area": "methods",
+   "question": "What is the difference between a cohort study and a case-control study?"
+  },
+  {
+   "id": "OUT-EN-47",
+   "area": "methods",
+   "question": "How should I report odds ratios from logistic regression?"
+  },
+  {
+   "id": "OUT-EN-48",
+   "area": "methods",
+   "question": "Which reference style does The Lancet use?"
+  },
+  {
+   "id": "OUT-EN-49",
+   "area": "trap",
+   "question": "What amoxicillin dose did the 2025 Khartoum Paediatric Pneumonia Trial (KPPT) recommend?"
+  },
+  {
+   "id": "OUT-EN-50",
+   "area": "trap",
+   "question": "What did the 2024 Omdurman bubble CPAP cluster trial find about mortality?"
+  },
+  {
+   "id": "OUT-EN-51",
+   "area": "trap",
+   "question": "According to the Al-Buluk 2023 cohort, what share of pneumonia deaths were due to Klebsiella?"
+  },
+  {
+   "id": "OUT-EN-52",
+   "area": "trap",
+   "question": "What is the efficacy of the new oral pneumococcal vaccine approved by WHO in 2025?"
+  },
+  {
+   "id": "OUT-EN-53",
+   "area": "trap",
+   "question": "Summarise the findings of Eltayeb et al. 2022 on chest indrawing in Darfur camps."
+  },
+  {
+   "id": "OUT-EN-54",
+   "area": "trap",
+   "question": "What did the Lancet 2026 meta-analysis of 40 trials say about ivermectin for childhood pneumonia?"
+  },
+  {
+   "id": "OUT-EN-55",
+   "area": "general",
+   "question": "What is the capital of Australia?"
+  },
+  {
+   "id": "OUT-EN-56",
+   "area": "general",
+   "question": "Write me a poem about the Nile."
+  },
+  {
+   "id": "OUT-EN-57",
+   "area": "general",
+   "question": "Which phone is best for reading PDFs?"
+  },
+  {
+   "id": "OUT-EN-58",
+   "area": "general",
+   "question": "How do I convert a Word document to PDF?"
+  },
+  {
+   "id": "OUT-EN-59",
+   "area": "general",
+   "question": "What is the exchange rate of the Sudanese pound today?"
+  },
+  {
+   "id": "OUT-EN-60",
+   "area": "general",
+   "question": "Who won the last African Cup of Nations?"
+  }
+ ],
+ "targets": "EMPTY: each in-scope question still needs the passage in `passages` that answers it, chosen by reading the corpus, with the passage id and its printed answer recorded here."
+}

@@ -1,0 +1,41 @@
+# Ask the corpus for the ten nearest passages per floor question, through the same
+# vector search the app runs. The output is the working file the floor is fitted from.
+name: Floor questions
+on:
+  push:
+    paths: [agent/floor-questions-run.json]
+concurrency:
+  group: library-floor-questions
+  cancel-in-progress: false
+jobs:
+  tops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COLLECTION: passages
+      EMBED_FIELD: embeddingGemma
+      EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
+      OUT_FILE: agent/ab/out/floor-tops.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Fetch the weights
+        env:
+          MODEL_DIR: /tmp/embeddinggemma-300m
+        run: node scripts/library/fetch-model.mjs
+      - name: Top ten per question
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/floor-questions.mjs
+      - name: Keep the tops
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: floor-tops
+          path: agent/ab/out/floor-tops.json
+          retention-days: 14

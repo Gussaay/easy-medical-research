@@ -6,9 +6,6 @@ name: ab-4b
 # memory and never written anywhere. No passage text is printed.
 
 on:
-  push:
-    paths:
-      - '.github/workflows/ab-4b.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,75 @@
+// Ask the corpus itself what it returns for the floor questions, so the floor can be
+// fitted from the app's own ranking instead of from a re-implementation of it.
+//
+// The papers floor has never been fitted: 0.74 came from the guideline corpus and a
+// different model. Fitting it needs two halves - questions that must find their passage
+// and questions that must not match anything - and the in-scope half needs the passage
+// that answers each one. Choosing those passages means reading the corpus, and the corpus
+// lives in Firestore, so this prints the top ten for every question and lets the choice be
+// made from what a reader can see.
+//
+//   FIREBASE_SA=... EMBED_MODEL_DIR=/tmp/embeddinggemma-300m node scripts/library/floor-questions.mjs
+//
+// Writes agent/ab/out/floor-tops.json: per question, the ten nearest passages with their
+// scores, their paper, and the first 240 characters of text. Small on purpose - it is a
+// working file, committed so the choice of target is on the record next to the number.
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { call, fsValue, PROJECT } from './gcp.mjs';
+
+const COLL = process.env.COLLECTION || 'passages';
+const FIELD = process.env.EMBED_FIELD || 'embeddingGemma';
+const TOP = Number(process.env.TOP || 10);
+const OUT = process.env.OUT_FILE || 'agent/ab/out/floor-tops.json';
+const QFILE = process.env.QFILE || 'agent/ab/papers-floor-questions.json';
+
+const { embedQueryGemma } = await import(new URL('../../agent-functions/core/queryembed.js', import.meta.url).href);
+
+const spec = JSON.parse(readFileSync(QFILE, 'utf8'));
+const questions = [
+  ...spec.in_scope.map((q) => ({ ...q, scope: 'in' })),
+  ...spec.out_of_scope.map((q) => ({ ...q, scope: 'out' })),
+];
+
+/** One question -> the ten nearest passages, through the same vector search the app runs. */
+async function topFor(question) {
+  const v = Float32Array.from(await embedQueryGemma(question));
+  const body = {
+    structuredQuery: {
+      from: [{ collectionId: COLL }],
+      limit: TOP,
+      findNearest: {
+        vectorField: { fieldPath: FIELD },
+        queryVector: fsValue({ vector: Array.from(v) }),
+        distanceMeasure: 'DOT_PRODUCT',
+        distanceResultField: 'score',
+        limit: TOP,
+      },
+    },
+  };
+  const r = await call('POST', '/documents:runQuery', body);
+  if (!r.ok) return { error: `${r.status} ${String(r.msg || '').slice(0, 160)}`, hits: [] };
+  const hits = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document).map((x) => {
+    const f = x.document.fields || {};
+    return {
+      id: x.document.name.split('/').pop(),
+      pid: f.pid?.stringValue || '',
+      paperId: f.paperId?.stringValue || '',
+      score: Number(f.score?.doubleValue ?? f.score?.integerValue ?? NaN),
+      text: String(f.text?.stringValue || '').slice(0, 240),
+    };
+  });
+  return { hits };
+}
+
+const out = { collection: COLL, field: FIELD, project: PROJECT, at: new Date().toISOString(), questions: [] };
+let failed = 0;
+for (const q of questions) {
+  const { hits, error } = await topFor(q.question);
+  if (error) failed += 1;
+  out.questions.push({ id: q.id, scope: q.scope, area: q.area, question: q.question, error: error || '', hits });
+  console.log(`${q.id} ${q.scope} top ${hits.length ? hits[0].score.toFixed(3) : 'none'}${error ? ` ERROR ${error}` : ''}`);
+}
+out.failed = failed;
+mkdirSync(OUT.replace(/\/[^/]+$/, ''), { recursive: true });
+writeFileSync(OUT, JSON.stringify(out, null, 1));
+console.log(JSON.stringify({ asked: questions.length, failed, out: OUT }));
