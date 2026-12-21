@@ -14,7 +14,7 @@
 // keyword lane and says so, which is a worse answer than a good vector search and a
 // better one than a confident wrong one.
 
-/** Models whose floor has been measured on the papers corpus, and the embedder each needs. */
+/** Models whose floor has been measured on the English papers question set, and the embedder each needs. */
 export const KNOWN = {
   'gemini-embedding-001': { dims: 768, floor: 0.74, embedder: 'gemini' },
   // 0.60 is a NOISE GATE, not a measured relevance boundary. It is the highest
@@ -23,6 +23,11 @@ export const KNOWN = {
   // (sweep run 50741151635). The margin is thin: the highest off-corpus score was 0.590,
   // so 0.60 sits 0.01 above it. Relevance is the condition and age checks' job, not this
   // number's. Re-derive it when the corpus grows; do not inherit it.
+  // ENGLISH ONLY: all 100 questions in that set were English, so 0.60 is the floor for
+  // English questions and nothing else. No Arabic question entered the number, and
+  // Gemma's Arabic similarities are unmeasured, so they may sit tighter or looser than
+  // its English ones. An Arabic question is not served by this floor by default: sweep
+  // an Arabic set the same way and give it its own threshold.
   'embeddinggemma-300m': { dims: 768, floor: 0.60, embedder: 'gemma' },
 };
 
