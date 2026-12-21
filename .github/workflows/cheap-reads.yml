@@ -1,0 +1,24 @@
+# Two read-only checks (see scripts/library/cheap-reads.mjs). Runs only on the Claude
+# working branch, only when its run file changes. Writes nothing.
+name: Cheap reads
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/cheap-reads-run.json]
+permissions:
+  contents: read
+concurrency:
+  group: cheap-reads
+  cancel-in-progress: false
+jobs:
+  reads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Count v2 Gemma vectors and list indexes
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/cheap-reads.mjs

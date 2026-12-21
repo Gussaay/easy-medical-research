@@ -29,6 +29,7 @@ import { gunzipSync } from 'node:zlib';
 import { call, commit, docId, fsValue, verifyKept, guardLine, PROJECT } from './gcp.mjs';
 import { LIBRARY, TOPICS } from './topic.mjs';
 import { recordBatch } from './v2/ledger.mjs';
+import { countAggregate, walk } from './walk.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const LICENCE_MODE = process.env.LIBRARY_LICENCE_MODE || 'all';
@@ -167,48 +168,27 @@ vectorWrites = await writeAll(vectorDocs, 'vectors');
 //    the single-field one Firestore keeps by default, and the numbers go into the
 //    ledger line so they survive the job.
 async function countWhere(collection, field, value) {
-  // A count has two ways to be wrong: the request, and the reading of the answer.
-  // The aggregation is documents:runAggregationQuery with a
-  // structuredAggregationQuery wrapper; `aggregateFields` comes back as an array of
-  // field objects on the REST API, and reading it as a plain object yields nothing.
-  // If the aggregation cannot answer, the fallback pages the collection selecting
-  // only __name__ and counts the rows: slower, but it depends on nothing but the
-  // plain query API that we know answers 200. Whichever path produced the number is
-  // recorded with it, and so is the raw status and body when neither works.
-  const base = { from: [{ collectionId: collection }] };
-  if (field) base.where = { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: fsValue(value) } };
-
-  const agg = await call('POST', '/documents:runAggregationQuery', {
-    structuredAggregationQuery: { structuredQuery: base, aggregations: [{ count: {} }] },
+  // The aggregation count only (about one read per 1,000 documents), through walk.mjs.
+  // The old fallback paged with `offset`, which bills every skipped document: that is the
+  // pattern behind the 21 Dec read bill. A fallback walk now has to be asked for
+  // (COUNT_WALK=1) and goes by page token; otherwise a failed count is reported as null
+  // with the reason, and nothing more is read.
+  const where = field ? { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: fsValue(value) } } : null;
+  const agg = await countAggregate(collection, where);
+  if (agg.n !== null) return agg;
+  log(`count on ${collection}${field ? ` where ${field}=${value}` : ''}: ${agg.why}`);
+  if (process.env.COUNT_WALK !== '1') return { n: null, path: 'none', status: agg.status, why: agg.why };
+  let total = 0;
+  const want = fsValue(value);
+  const { pages } = await walk(collection, {
+    onPage: (page) => {
+      for (const d of page) {
+        if (!field) { total += 1; continue; }
+        if (JSON.stringify((d.fields || {})[field] ?? null) === JSON.stringify(want)) total += 1;
+      }
+    },
   });
-  let aggWhy = '';
-  if (agg.ok) {
-    const row = (Array.isArray(agg.j) ? agg.j : [])[0] || {};
-    const af = row?.result?.aggregateFields;
-    const c = Array.isArray(af) ? (af[0]?.count ?? af[0]) : (af?.count ?? af);
-    const n = Number(c?.integerValue ?? c?.doubleValue ?? NaN);
-    if (Number.isFinite(n)) return { n, path: 'aggregation', status: agg.status };
-    aggWhy = `aggregation answered ${agg.status} but carried no count: ${JSON.stringify(agg.j).slice(0, 160)}`;
-  } else {
-    aggWhy = `aggregation answered ${agg.status}: ${JSON.stringify(agg.j).slice(0, 160)}`;
-  }
-  log(`count on ${collection}${field ? ` where ${field}=${value}` : ''}: ${aggWhy}; falling back to paged names.`);
-
-  let total = 0, offset = 0, pages = 0, lastStatus = 0;
-  const PAGE = 300;
-  for (;;) {
-    const r = await call('POST', '/documents:runQuery', {
-      structuredQuery: { ...base, select: { fields: [{ fieldPath: '__name__' }] }, limit: PAGE, offset },
-    });
-    lastStatus = r.status;
-    if (!r.ok) return { n: null, path: 'paged', status: r.status, why: aggWhy, msg: (r.msg || '').slice(0, 200) };
-    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-    total += docs.length;
-    pages += 1;
-    if (docs.length < PAGE || pages >= 300) break;
-    offset += PAGE;
-  }
-  return { n: total, path: 'paged', status: lastStatus, pages, why: aggWhy };
+  return { n: total, path: 'walk', pages, why: agg.why };
 }
 const held = {
   passages: await countWhere(COLL),
