@@ -1,0 +1,16 @@
+name: Servable check
+on:
+  push:
+    paths: [agent/servable-run.json]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTIONS: passages,passages-v2
+        run: node scripts/library/servable-check.mjs
