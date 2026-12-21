@@ -29,6 +29,7 @@ import { gunzipSync } from 'node:zlib';
 import { call, commit, docId, fsValue, PROJECT } from './gcp.mjs';
 import { LIBRARY, TOPICS } from './topic.mjs';
 import { recordBatch } from './v2/ledger.mjs';
+import { verifyKept, guardLine } from './v2/writelock.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const LICENCE_MODE = process.env.LIBRARY_LICENCE_MODE || 'all';
@@ -75,12 +76,21 @@ async function existing(paths, mask = ['library']) {
 
 async function writeAll(docs, unit) {
   let written = 0;
+  let guarded = false;
   for (let i = 0; i < docs.length; i += BATCH) {
     if (written >= MAX) { log(`stop at MAX_WRITES ${MAX}`); break; }
     const chunk = docs.slice(i, i + BATCH);
     const r = await commit(chunk, { mask: 'all' });
     if (!r.ok) { log(`commit failed at ${i}: ${r.status} ${r.msg}`); process.exitCode = 1; break; }
     written += chunk.length;
+    // One document read back after the first batch: the check that would have caught the
+    // maskless write on 21 Dec, when every run was green and the text was gone.
+    if (!guarded) {
+      const g = await verifyKept(chunk[0].path, ['pid', 'paperId', 'text', 'servable'], call);
+      console.log(guardLine(g));
+      if (!g.ok) { console.log('stopping: the write lost fields, so the rest of the corpus would too'); process.exitCode = 1; break; }
+      guarded = true;
+    }
     recordBatch({ phase: 'loadbatch', model: 'firestore', units: chunk.length, unit, cap: MAX, capUnit: 'writes', stopReason: '', library: LIBRARY });
     if (written % 2000 < BATCH) log(`wrote ${written}/${docs.length} ${unit}`);
   }

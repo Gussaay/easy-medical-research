@@ -21,6 +21,7 @@ import { call, commit, docId, fsValue, PROJECT } from './gcp.mjs';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
+import { verifyKept, guardLine } from './v2/writelock.mjs';
 
 const OUT = process.env.OUT || 'out/library';
 const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
@@ -88,6 +89,7 @@ if (!FLIP) {
   const paths = ids.map((id) => `${COLL}/${docId(id)}`);
   const done = await alreadyDone(paths);
   let written = 0;
+  let guarded = false;
   for (let i = 0; i < ids.length; i += BATCH) {
     checkStop();
     const chunk = [];
@@ -108,6 +110,14 @@ if (!FLIP) {
     const r = await commit(chunk, { mask: ['embedModel', 'embedDims', 'embeddedGemma', 'embeddedGemmaAt', 'embeddingGemma'] });
     if (!r.ok) { console.log(`commit failed at ${i}: ${r.status} ${r.msg}`); process.exitCode = 1; break; }
     written += chunk.length;
+    // Read one document back before trusting the write path. A write without an updateMask
+    // replaces the whole document, and Firestore answers 200 while the text disappears.
+    if (!guarded) {
+      const g = await verifyKept(chunk[0].path, ['pid', 'paperId', 'text', 'servable'], call);
+      console.log(guardLine(g));
+      if (!g.ok) { console.log('stopping: the write lost fields, so the rest of the corpus would too'); process.exitCode = 1; break; }
+      guarded = true;
+    }
     recordBatch({ phase: 'loadgemma', model: 'firestore', units: chunk.length, unit: 'vectors', cap: MAX, capUnit: 'writes', stopReason: '', library: LIBRARY, note: `field embeddingGemma, model ${MODEL}` });
     if (written % 2000 < BATCH) console.log(`wrote ${written} vectors`);
   }

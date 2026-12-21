@@ -1,48 +1,64 @@
 # Put the passage text back: the bundle rows and the vector fields already in Firestore,
-# written together with an explicit field mask. LIMIT keeps the first pass small.
+# written together with an explicit field mask. Four shards by row offset, disjoint, so a
+# pass over 84,827 rows finishes inside the job timeout.
 name: Restore passages
 on:
   push:
     paths: [agent/restore-run.json]
-concurrency:
-  group: library-restore
-  cancel-in-progress: false
 jobs:
   restore:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    concurrency:
+      group: library-restore-${{ matrix.shard }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
       LIBRARY_ID: child-core-v1
       COLLECTION: passages
       BUNDLE: out/library
-      BATCH: '100'
+      BATCH: '200'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - name: Read the request
+      - name: Work out this shard's rows
         id: req
         run: |
-          echo "limit=$(jq -r '.limit // 0' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
-          echo "offset=$(jq -r '.offset // 0' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
           echo "fromRun=$(jq -r '.fromRun.id // 50673631401' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
           echo "artifact=$(jq -r '.fromRun.artifact // "library-union"' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+          echo "rows=$(jq -r '.rows // 84827' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+          echo "shards=$(jq -r '.shards // 4' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           run-id: ${{ steps.req.outputs.fromRun }}
           name: ${{ steps.req.outputs.artifact }}
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Restore, and verify the first document it wrote
+      - name: Restore this shard, and read the first document back
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          LIMIT: ${{ steps.req.outputs.limit }}
-          OFFSET: ${{ steps.req.outputs.offset }}
-        run: node scripts/library/restore-passages.mjs
-      - name: Sample across the range
+          ROWS: ${{ steps.req.outputs.rows }}
+          SHARDS: ${{ steps.req.outputs.shards }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          PER=$(( (ROWS + SHARDS - 1) / SHARDS ))
+          export OFFSET=$(( SHARD * PER ))
+          export LIMIT=$PER
+          echo "shard $SHARD rows $OFFSET..$(( OFFSET + LIMIT ))"
+          node scripts/library/restore-passages.mjs
+      - name: Sample this shard
         if: always()
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          LIMIT: ${{ steps.req.outputs.limit }}
-          OFFSET: ${{ steps.req.outputs.offset }}
-        run: node scripts/library/restore-passages.mjs --verify
+          ROWS: ${{ steps.req.outputs.rows }}
+          SHARDS: ${{ steps.req.outputs.shards }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          PER=$(( (ROWS + SHARDS - 1) / SHARDS ))
+          export OFFSET=$(( SHARD * PER ))
+          export LIMIT=$PER
+          node scripts/library/restore-passages.mjs --verify
