@@ -32,7 +32,7 @@ import { cacheKey, cacheFresh } from './core/cache.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { resolveMode, floorFor, isArabic } from './core/librarymode.js';
 import { embedQueryGemma } from './core/queryembed.js';
-import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
+import { gemini, groq, ask, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION, AGENT_DEFAULTS } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
 import { hasHealthSubject } from './core/scope.js';
@@ -140,7 +140,7 @@ export const lastVectorSearch = () => ({ ...lastSearch });
 async function vectorSearch(vector, k, topic = null, lm = null) {
   const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
   const coll = db.collection(lm ? lm.collection : 'passages');
-  const near = { vectorField: lm ? lm.embedField : 'embedding', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
+  const near = { vectorField: lm ? lm.embedField : 'embeddingGemma', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
   const mapDocs = (snap) => snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: x.servable !== false, similarity: x.similarity }; })
     .filter((x) => x.servable !== false);
   const everything = async () => mapDocs(await coll.findNearest(near).get());
@@ -165,7 +165,7 @@ async function vectorSearch(vector, k, topic = null, lm = null) {
 // so the floor applies to passages found by keyword too (owner, 2026-12-15, after run 40).
 async function getPassages(ids, vector = null, lm = null) {
   if (!ids.length) return new Map();
-  const field = lm ? lm.embedField : 'embedding';
+  const field = lm ? lm.embedField : 'embeddingGemma';
   const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? [field] : [])];
   const snaps = await db.getAll(...ids.map((id) => db.collection(lm ? lm.collection : 'passages').doc(docId(id))), { fieldMask: mask });
   const m = new Map();
@@ -232,7 +232,7 @@ async function runSearch(question, libraryId) {
   let why = lm.why;
   if (lm.servable) {
     try {
-      v = lm.embedder === 'gemma' ? await embedQueryGemma(question) : await embedQuery(FREE_GEMINI.value(), question);
+      v = await embedQueryGemma(question); // local only: the search never calls an API for a vector
     } catch (e) {
       why = `question embedder unavailable (${String(e?.message || e).slice(0, 120)})`;
       logger.warn('question embedder unavailable, serving the keyword lane', { reason: why });
@@ -303,7 +303,7 @@ export const agentEmbedCheck = onCall(OPTS, async (req) => {
   return runEmbedCheck(String(req.data?.text || 'What weight-for-age Z-score defines severe acute malnutrition in children under five?'));
 });
 
-export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (req) => {
+export const agentSearch = onCall({ ...OPTS }, async (req) => {
   const question = String(req.data?.question || '').trim();
   const me = await who(req);
   const cfg = await config();
@@ -356,7 +356,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   let v = null;
   if (lm.servable) {
     try {
-      v = lm.embedder === 'gemma' ? await embedQueryGemma(question) : await embedQuery(geminiKey, question);
+      v = await embedQueryGemma(question); // local only
     } catch (e) {
       logger.warn('question embedder unavailable on the agent path, serving the keyword lane', { reason: String(e?.message || e).slice(0, 120) });
     }
@@ -502,7 +502,7 @@ const CORS = {
 
 // Outside AI programs cannot pass App Check, so this function has its own sign-in gate (OAuth).
 const { enforceAppCheck: _appCheck, ...HTTP_OPTS } = OPTS;
-export const agentMcp = onRequest({ ...HTTP_OPTS, invoker: 'public', secrets: [FREE_GEMINI] }, async (req, res) => {
+export const agentMcp = onRequest({ ...HTTP_OPTS, invoker: 'public' }, async (req, res) => {
   for (const [k, v] of Object.entries(CORS)) res.set(k, v);
   res.set('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
