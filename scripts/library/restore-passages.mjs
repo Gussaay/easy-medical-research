@@ -49,6 +49,12 @@ function vectorOf(f) {
 }
 
 const slice = rows.slice(OFFSET, LIMIT ? OFFSET + LIMIT : undefined);
+if (!slice.length) {
+  // A shard whose offset lands past the end has nothing to do. Saying so is the whole job:
+  // the verify step used to fall over on an empty range and mark a clean run failed.
+  console.log(`RESTORE ${JSON.stringify({ collection: COLL, library: LIBRARY, rows: 0, written: 0, withVector: 0, missingDoc: 0, offset: OFFSET, note: 'nothing in this range' })}`);
+  process.exit(0);
+}
 let written = 0, withVector = 0, missingDoc = 0, verified = false;
 for (let i = 0; i < slice.length; i += BATCH) {
   const chunkRows = slice.slice(i, i + BATCH);
