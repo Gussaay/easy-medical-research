@@ -1,0 +1,24 @@
+# Create the vector index a findNearest on embeddingGemma needs, and say what exists.
+name: Vector index
+on:
+  push:
+    paths: [agent/vector-index-run.json]
+concurrency:
+  group: library-vector-index
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COLLECTIONS: passages
+      VECTOR_FIELDS: embeddingGemma
+      DIMS: '768'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: List and create
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/vector-index.mjs
