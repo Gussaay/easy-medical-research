@@ -21,9 +21,9 @@ for (const coll of COLLECTIONS) {
   const indexes = list.j.indexes || [];
   console.log(`INDEXLIST ${coll} ${JSON.stringify(indexes.map((i) => ({ name: i.name, state: i.state, fields: describe(i) })))}`);
   for (const field of FIELDS) {
-    const has = indexes.some((i) => (i.fields || []).some((f) => f.fieldPath === field && f.vectorConfig));
-    if (has) { console.log(`VECTORINDEX ${coll}.${field} present`); continue; }
-    if (LIST_ONLY) { console.log(`VECTORINDEX ${coll}.${field} MISSING`); continue; }
+    const key = (fields) => fields.map((f) => (f.vectorConfig ? `${f.fieldPath}:vector` : f.fieldPath)).sort().join('+');
+    const have = new Set(indexes.filter((i) => (i.fields || []).some((f) => f.fieldPath === field && f.vectorConfig)).map((i) => key(i.fields || [])));
+    if (LIST_ONLY) { console.log(`VECTORINDEX ${coll}.${field} present shapes: ${[...have].join(' | ') || 'none'}`); continue; }
     // Mirror every index that searches `embedding`, with the field swapped. A plain
     // vector index answers an unfiltered findNearest; the app's search filters on
     // `servable` and sometimes `topic`, and those need the composite forms too, so the
@@ -38,6 +38,7 @@ for (const coll of COLLECTIONS) {
     if (!shapes.some((f) => f.length === 1)) shapes.unshift([{ fieldPath: field, vectorConfig: { dimension: DIMS, flat: {} } }]);
     for (const fields of shapes) {
       const label = fields.map((f) => f.vectorConfig ? `${f.fieldPath}:vector` : f.fieldPath).join('+');
+      if (have.has(key(fields))) { console.log(`VECTORINDEX ${coll}.${label} present`); continue; }
       const r = await call('POST', `${BASE}/${coll}/indexes`, { queryScope: 'COLLECTION', fields });
       if (!r.ok) { console.log(`CREATE FAILED ${coll}.${label}: ${r.status} ${r.msg} ${JSON.stringify(r.j || {}).slice(0, 300)}`); continue; }
       console.log(`VECTORINDEX ${coll}.${label} creating: ${String(r.j?.name || '').split('/').pop()}`);
