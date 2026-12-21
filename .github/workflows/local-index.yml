@@ -42,6 +42,7 @@ jobs:
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           DEST: out/localindex
+          WITH_TEXT: ${{ hashFiles('agent/local-index-run.json') != '' && '1' || '0' }}
         run: |
           ls -la out/shards/* | head -30
           node --max-old-space-size=6000 scripts/library/build-local-index.mjs

@@ -142,6 +142,20 @@ export const lastVectorSearch = () => ({ ...lastSearch });
 // question vector, each gets its similarity from the in-memory index (no vector read).
 async function readPassages(ids, lm, sims = null) {
   if (!ids.length) return [];
+  // An index built with the text (4 GB functions) answers without any read.
+  const idx = localIndex();
+  if (idx && idx.manifest.text !== false && servesMode(idx, lm)) {
+    const out = [];
+    ids.forEach((id, n) => {
+      const i = idx.byId.get(id);
+      if (i === undefined) return;
+      const r = idx.rows[i];
+      if (r.servable === false || !r.text) return;
+      const sim = sims ? sims[n] : undefined;
+      out.push({ id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: true, ...(typeof sim === 'number' ? { similarity: sim } : {}) });
+    });
+    return out;
+  }
   const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable'];
   const snaps = await db.getAll(...ids.map((id) => db.collection(lm.collection).doc(docId(id))), { fieldMask: mask });
   const out = [];
