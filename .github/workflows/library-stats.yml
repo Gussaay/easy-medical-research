@@ -1,0 +1,51 @@
+# Admin > Library: rebuild the library status document from the deployed bundle.
+# Dry run by default (0 Firestore reads, 0 writes). With "write": true in
+# agent/library-stats-run.json: 1 read (libraries/{id}) and 1 write (libraryStats/{id}).
+name: Library stats
+on:
+  push:
+    branches: [claude/project-thread-we78pb]
+    paths: [agent/library-stats-run.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: library-stats
+  cancel-in-progress: false
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: The library code (topic and evidence rules, Firestore access)
+        uses: actions/checkout@v4
+        with: { ref: research-agent, path: ra }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Which bundle and index
+        id: run
+        run: |
+          f=agent/library-stats-run.json
+          echo "bundle=$(jq -r '.bundleRun' $f)" >> "$GITHUB_OUTPUT"
+          echo "bundleName=$(jq -r '.bundleName // "library-union"' $f)" >> "$GITHUB_OUTPUT"
+          echo "index=$(jq -r '.indexRun' $f)" >> "$GITHUB_OUTPUT"
+          echo "write=$(jq -r '.write // false' $f)" >> "$GITHUB_OUTPUT"
+      - name: The deployed library bundle
+        uses: actions/download-artifact@v4
+        with: { run-id: '${{ steps.run.outputs.bundle }}', name: '${{ steps.run.outputs.bundleName }}', path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: The local index (for its manifest)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { run-id: '${{ steps.run.outputs.index }}', name: local-index, path: out/localindex, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Count
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          RA: ra
+          BUNDLE_RUN: ${{ steps.run.outputs.bundle }}
+          INDEX_RUN: ${{ steps.run.outputs.index }}
+          WRITE: ${{ steps.run.outputs.write == 'true' && '1' || '0' }}
+        run: node scripts/library-stats.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: library-stats, path: library-stats.json, retention-days: 90 }
