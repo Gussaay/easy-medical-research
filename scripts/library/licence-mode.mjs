@@ -75,7 +75,7 @@ if (!APPLY) { console.log('Dry run: nothing written. Add --apply to write the fl
 let n = 0;
 for (let i = 0; i < changing.length && n < MAX; i += 200) {
   const chunk = changing.slice(i, Math.min(i + 200, MAX - n)).map((r) => ({ path: r.path, data: { servable: r.next }, updateMask: ['servable'] }));
-  const res = await commit(chunk);
+  const res = await commit(chunk, { mask: 'all' });
   if (!res.ok) { console.log(`write failed at ${n}: ${res.status} ${res.msg}`); process.exit(1); }
   n += chunk.length;
 }

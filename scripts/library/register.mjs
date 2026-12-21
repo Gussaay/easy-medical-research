@@ -123,7 +123,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
       max: MAX,
       before: () => checkStop(),
       write: async (chunk) => {
-        const res = await commit(chunk);
+        const res = await commit(chunk, { mask: 'all' });
         if (!res.ok) console.log(`register write failed: ${res.status}`);
         if (!res.ok) process.exitCode = 1;
         return res.ok;

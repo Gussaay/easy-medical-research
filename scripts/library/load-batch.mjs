@@ -78,7 +78,7 @@ async function writeAll(docs, unit) {
   for (let i = 0; i < docs.length; i += BATCH) {
     if (written >= MAX) { log(`stop at MAX_WRITES ${MAX}`); break; }
     const chunk = docs.slice(i, i + BATCH);
-    const r = await commit(chunk);
+    const r = await commit(chunk, { mask: 'all' });
     if (!r.ok) { log(`commit failed at ${i}: ${r.status} ${r.msg}`); process.exitCode = 1; break; }
     written += chunk.length;
     recordBatch({ phase: 'loadbatch', model: 'firestore', units: chunk.length, unit, cap: MAX, capUnit: 'writes', stopReason: '', library: LIBRARY });
@@ -219,7 +219,7 @@ await commit([{
     papers: papers.size, passages: rows.length, embedded: ids.length, complete,
     corpusWritten: true, workers: workers || 0, licenceMode: LICENCE_MODE, at: new Date(),
   },
-}]);
+}], { mask: 'all' });
 const stopReason = corpusWrites + vectorWrites >= MAX ? `cap reached: MAX_WRITES ${MAX}` : '';
 recordBatch({
   phase: 'loadbatch', model: 'firestore', units: 0, unit: 'writes', cap: MAX, capUnit: 'writes',

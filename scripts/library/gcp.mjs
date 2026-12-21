@@ -85,8 +85,22 @@ export function fromFs(val) {
 }
 
 /** Up to 500 set-writes in one commit. docs: [{ path: 'passages/x', data: {...} }] */
-export async function commit(docs) {
-  const writes = docs.map((d) => ({ update: { name: `projects/${PROJECT}/databases/(default)/documents/${d.path}`, fields: Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, fsValue(v)])) } }));
+// A Firestore `update` with no updateMask REPLACES the document: every field the write
+// does not name is dropped. That is how 84,827 passage documents lost their text, their
+// paperId and their section on 2026-12-21 - the vector loader wrote five fields and took
+// the other eight with it. So the mask is required, at the call site, with no default:
+//   { mask: ['embeddingGemma', 'embedModel'] }  add or change only those fields
+//   { mask: 'all' }                             replace the document, deliberately
+export async function commit(docs, opts = {}) {
+  const mask = opts.mask;
+  if (!mask) {
+    throw new Error('commit() needs opts.mask: a write with no updateMask replaces the whole document and silently drops every field it does not name. Pass { mask: [...] } to add fields, or { mask: \'all\' } to replace.');
+  }
+  const writes = docs.map((d) => {
+    const write = { update: { name: `projects/${PROJECT}/databases/(default)/documents/${d.path}`, fields: Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, fsValue(v)])) } };
+    if (mask !== 'all') write.updateMask = { fieldPaths: Array.from(mask) };
+    return write;
+  });
   return call('POST', '/documents:commit', { writes });
 }
 

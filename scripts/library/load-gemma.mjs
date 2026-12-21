@@ -105,7 +105,7 @@ if (!FLIP) {
     }
     if (!chunk.length) continue;
     if (written >= MAX) { console.log(`stop at maxWrites ${MAX}`); break; }
-    const r = await commit(chunk);
+    const r = await commit(chunk, { mask: ['embedModel', 'embedDims', 'embeddedGemma', 'embeddedGemmaAt', 'embeddingGemma'] });
     if (!r.ok) { console.log(`commit failed at ${i}: ${r.status} ${r.msg}`); process.exitCode = 1; break; }
     written += chunk.length;
     recordBatch({ phase: 'loadgemma', model: 'firestore', units: chunk.length, unit: 'vectors', cap: MAX, capUnit: 'writes', stopReason: '', library: LIBRARY, note: `field embeddingGemma, model ${MODEL}` });
@@ -129,7 +129,7 @@ if (held.n === null || held.n < rows.length) {
 const r = await commit([{
   path: `libraries/${LIBRARY}`,
   data: { embedField: 'embeddingGemma', embedModel: MODEL, embedDims: DIMS, embedFlippedAt: new Date() },
-}]);
+}], { mask: 'all' });
 if (!r.ok) { console.log(`flip failed: ${r.status} ${r.msg}`); process.exit(1); }
 recordBatch({
   phase: 'flip', model: 'firestore', units: 1, unit: 'pointer', cap: 1, capUnit: 'pointer', stopReason: 'complete', library: LIBRARY,

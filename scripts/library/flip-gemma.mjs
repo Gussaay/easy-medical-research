@@ -51,7 +51,7 @@ if (held.n !== EXPECTED || total.n !== EXPECTED) {
 const r = await commit([{
   path: `libraries/${LIBRARY}`,
   data: { embedField: 'embeddingGemma', embedModel: MODEL, embedDims: DIMS, embedFlippedAt: new Date() },
-}]);
+}], { mask: 'all' });
 if (!r.ok) { console.log(`flip failed: ${r.status} ${r.msg}`); process.exit(1); }
 try {
   recordBatch({

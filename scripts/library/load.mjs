@@ -81,7 +81,7 @@ while (n < cap) {
     throw e;
   }
   const chunk = writes.slice(n, Math.min(n + BATCH, cap));
-  const r = await commit(chunk);
+  const r = await commit(chunk, { mask: 'all' });
   if (!r.ok) { console.log(`commit failed at ${n}: ${r.status} ${r.msg}`); stopReason = 'commit failed'; break; }
   n += chunk.length;
   // one ledger line per batch, committed
@@ -93,7 +93,7 @@ if (atCap && !stopReason) stopReason = `cap reached: maxWrites ${MAX}`;
 const loaded = ONLY ? from + n : n;
 const total = ONLY ? from + writes.length : writes.length;
 const complete = loaded >= total;
-await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, collection: COLL, papersCollection: PCOLL, topics: TOPICS, papers: papers.length, passages: rows.length, embedded: ids.length, loaded, total, complete, stopReason, at: new Date() } }]);
+await commit([{ path: `libraries/${LIBRARY}`, data: { library: LIBRARY, collection: COLL, papersCollection: PCOLL, topics: TOPICS, papers: papers.length, passages: rows.length, embedded: ids.length, loaded, total, complete, stopReason, at: new Date() } }], { mask: 'all' });
 recordBatch({ phase: 'load', model: 'firestore', units: 0, unit: 'writes', cap: MAX, capUnit: 'writes', stopReason: stopReason || (complete ? 'complete' : 'paused'), library: LIBRARY });
 console.log(JSON.stringify({ loaded: n, total: writes.length, complete, stopReason: stopReason || (complete ? 'complete' : 'paused') }));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);

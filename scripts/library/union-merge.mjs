@@ -96,7 +96,7 @@ for (const [label, writes] of [['papers', paperWrites], ['passages', rowWrites]]
   let n = 0;
   for (let i = 0; i < writes.length; i += BATCH) {
     const chunk = writes.slice(i, i + BATCH);
-    const r = await commit(chunk);
+    const r = await commit(chunk, { mask: 'all' });
     if (!r.ok) { console.log(`${label}: commit failed at ${i}: ${r.status} ${r.msg}`); process.exit(1); }
     n += chunk.length;
     if (n % 2000 < BATCH) console.log(`${label}: ${n}/${writes.length}`);
