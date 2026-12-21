@@ -28,16 +28,28 @@ jobs:
           echo "fromRun=$(jq -r '.fromRun.id' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
           echo "artifact=$(jq -r '.fromRun.artifact' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
           echo "freeOn=$(jq -r '.freeOn // false' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+          echo "localRun=$(jq -r '.localIndex.id // empty' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           run-id: ${{ steps.run.outputs.fromRun }}
           name: ${{ steps.run.outputs.artifact }}
           path: out/library
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      # The in-memory Gemma index (scripts/library/build-local-index.mjs): with it the
+      # search reads no Firestore vectors or passages (owner, 21 Dec 2026).
+      - name: The in-memory index
+        if: steps.run.outputs.localRun != ''
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.run.outputs.localRun }}
+          name: local-index
+          path: out/localindex
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Library data into the functions
         run: |
           mkdir -p agent-functions/data
           cp out/library/papers.json out/library/bm25.json.gz agent-functions/data/
+          if [ -d out/localindex ]; then cp out/localindex/* agent-functions/data/; fi
           ls -la agent-functions/data | awk '{print $5, $9}'
       - name: Install
         working-directory: agent-functions
