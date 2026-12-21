@@ -16,7 +16,10 @@
 
 /** Models whose floor has been measured on the English papers question set, and the embedder each needs. */
 export const KNOWN = {
-  'gemini-embedding-001': { dims: 768, floor: 0.74, embedder: 'gemini' },
+  // gemini-embedding-001 (floor 0.74) is retired, 21 Dec 2026 (owner): the search runs on
+  // local Gemma only, needs no API key, and the old `embedding` field is being removed
+  // from passages. A pointer that still names Gemini resolves to "no measured floor" and
+  // the keyword lane answers, rather than searching a field that is being deleted.
   // Two floors for one model, because one number cannot serve two languages honestly.
   //
   // floor 0.60: the English noise gate, measured 2026-12-21 on the owner's own 100
@@ -47,8 +50,12 @@ export const KNOWN = {
   'embeddinggemma-300m': { dims: 768, floor: 0.60, floorAr: 0.55, embedder: 'gemma' },
 };
 
-/** What a library with no pointer at all means: the v1 corpus, as it has always run. */
-export const DEFAULT_MODE = { collection: 'passages', embedField: 'embedding', embedModel: 'gemini-embedding-001' };
+/**
+ * What a library with no pointer at all means: the merged library on local Gemma
+ * (owner, 21 Dec 2026). It used to be the Gemini field, which is being removed, so no
+ * path may fall back to it.
+ */
+export const DEFAULT_MODE = { collection: 'passages', embedField: 'embeddingGemma', embedModel: 'embeddinggemma-300m' };
 
 const clean = (v) => String(v ?? '').trim();
 

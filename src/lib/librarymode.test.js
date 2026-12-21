@@ -2,14 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveMode, DEFAULT_MODE, KNOWN, floorFor, isArabic } from '../../agent-functions/core/librarymode.js';
 
-test('a library document with no pointer means the v1 corpus on Gemini', () => {
+test('a library document with no pointer means the merged library on local Gemma', () => {
   const m = resolveMode({});
-  assert.equal(m.collection, DEFAULT_MODE.collection);
-  assert.equal(m.embedField, DEFAULT_MODE.embedField);
-  assert.equal(m.embedModel, DEFAULT_MODE.embedModel);
-  assert.equal(m.floor, 0.74);
-  assert.equal(m.embedder, 'gemini');
+  assert.equal(m.collection, 'passages');
+  assert.equal(m.embedField, 'embeddingGemma');
+  assert.equal(m.embedModel, 'embeddinggemma-300m');
+  assert.equal(m.floor, 0.60);
+  assert.equal(m.embedder, 'gemma');
   assert.equal(m.servable, true);
+});
+
+test('no path falls back to the retired Gemini field', () => {
+  assert.notEqual(DEFAULT_MODE.embedField, 'embedding');
+  assert.equal(KNOWN['gemini-embedding-001'], undefined);
+  const g = resolveMode({ embedField: 'embedding', embedModel: 'gemini-embedding-001' });
+  assert.equal(g.servable, false);
+  for (const k of Object.values(KNOWN)) assert.equal(k.embedder, 'gemma');
 });
 
 test('a pointer at Gemma is served with its own floor, once that floor exists', () => {
@@ -40,8 +48,8 @@ test('every known model carries a floor and an embedder', () => {
 test('blank fields fall back rather than resolving to an empty collection', () => {
   const m = resolveMode({ collection: '   ', embedField: '', embedModel: null });
   assert.equal(m.collection, 'passages');
-  assert.equal(m.embedField, 'embedding');
-  assert.equal(m.embedModel, 'gemini-embedding-001');
+  assert.equal(m.embedField, 'embeddingGemma');
+  assert.equal(m.embedModel, 'embeddinggemma-300m');
 });
 
 // One model, two floors: the number fitted on English questions must not be applied to a
@@ -70,11 +78,10 @@ test('script detection reads the script, not the keyboard', () => {
   assert.equal(isArabic(''), false);
 });
 
-test('a model with only one floor uses it for every question', () => {
+test('a retired model has no floor for either language', () => {
   const gemini = resolveMode({ embedModel: 'gemini-embedding-001' });
-  assert.equal(gemini.floorAr, null);
-  assert.equal(floorFor(gemini, 'ما جرعة الأموكسيسيلين؟'), 0.74);
-  assert.equal(floorFor(gemini, 'What is the dose of amoxicillin?'), 0.74);
+  assert.equal(floorFor(gemini, 'ما جرعة الأموكسيسيلين؟'), null);
+  assert.equal(floorFor(gemini, 'What is the dose of amoxicillin?'), null);
 });
 
 test('a model with no measured floor has no floor for either language', () => {

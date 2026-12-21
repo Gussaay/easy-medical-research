@@ -1,0 +1,61 @@
+# Remove the retired Gemini vector field from passages, one daily batch at a time,
+# and prove the search still answers after each batch (scripts/library/drop-gemini.mjs).
+# Runs only from the Claude working branch, only when its run file changes.
+name: Drop Gemini field
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/drop-gemini-run.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: drop-gemini
+  cancel-in-progress: false
+jobs:
+  drop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Read the run file
+        id: run
+        run: |
+          echo "mode=$(jq -r '.mode' agent/drop-gemini-run.json)" >> "$GITHUB_OUTPUT"
+          echo "start=$(jq -r '.start // 0' agent/drop-gemini-run.json)" >> "$GITHUB_OUTPUT"
+          echo "cap=$(jq -r '.cap // 15000' agent/drop-gemini-run.json)" >> "$GITHUB_OUTPUT"
+      - name: Snapshot both library documents
+        env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}', MODE: snapshot }
+        run: node scripts/library/drop-gemini.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: library-docs-snapshot
+          path: out/snapshot
+          retention-days: 90
+      - name: The passage ids (the deployed library bundle)
+        if: steps.run.outputs.mode == 'drop'
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 50673631401
+          name: library-union
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Drop one batch
+        if: steps.run.outputs.mode == 'drop'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MODE: drop
+          START: ${{ steps.run.outputs.start }}
+          CAP: ${{ steps.run.outputs.cap }}
+        run: node scripts/library/drop-gemini.mjs
+      - name: Install the functions' dependencies
+        if: steps.run.outputs.mode == 'drop'
+        run: cd agent-functions && npm install --omit=dev --no-audit --no-fund
+      - name: One real search after the batch
+        if: steps.run.outputs.mode == 'drop'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MCP_BASE: https://us-central1-easy-medical-research.cloudfunctions.net/agentMcp
+        run: node scripts/mcp-smoke.mjs
