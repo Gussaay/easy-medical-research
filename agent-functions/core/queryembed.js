@@ -76,5 +76,10 @@ export async function embedQueryGemma(text) {
   let s = 0;
   for (const x of v) s += x * x;
   const n = Math.sqrt(s) || 1;
-  return Float32Array.from(v, (x) => x / n);
+  // A plain array of numbers, not a Float32Array: Firestore's vector field takes an
+  // array, and a typed array fails to serialise ("ArrayValue.values: array expected"),
+  // which surfaced as a 500 from the search and a 502 at the MCP door. Every caller
+  // downstream - FieldValue.vector, the JSON reply, the similarity maths - wants the
+  // array, so the conversion belongs here and nowhere else.
+  return Array.from(v, (x) => x / n);
 }

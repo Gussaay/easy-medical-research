@@ -1,9 +1,1 @@
-{
-  "run": "20261221T065500Z",
-  "note": "Redeployed 2026-12-21 08:55Z: the KNOWN entry now records that 0.60 is the English-only floor and that Arabic is unmeasured. Comment only, no behaviour change; the pointer is unchanged.",
-  "fromRun": {
-    "id": 50673631401,
-    "artifact": "library-union"
-  },
-  "freeOn": true
-}
+{"run": "20261221T072800Z", "note": "The Gemma question vector is a plain array now. The flip put the search on the local embedder, which returned a Float32Array; Firestore refused to serialise it, so every search answered 500 (502 at the MCP door) with nothing to show. No behaviour change beyond that conversion.", "fromRun": {"id": 50673631401, "artifact": "library-union"}, "freeOn": true}
