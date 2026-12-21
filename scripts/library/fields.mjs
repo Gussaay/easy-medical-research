@@ -1,19 +1,48 @@
-// What fields do the passage documents actually carry? The app groups results by
-// `paperId`, so a document without one is dropped before it can be shown.
+// What do the passage documents actually look like? A search result is grouped by
+// `paperId` and needs `text`, so a document without them can never be shown. This prints
+// the fields of the first few documents, whether a '#'-id document and its '_' twin both
+// exist, and how many documents the collection holds.
 //
 //   FIREBASE_SA=... node scripts/library/fields.mjs
-import { call, PROJECT } from './gcp.mjs';
+import { call, fsValue, PROJECT } from './gcp.mjs';
 
 const COLL = process.env.COLLECTION || 'passages';
-const r = await call('POST', '/documents:runQuery', {
-  structuredQuery: { from: [{ collectionId: COLL }], select: { fields: [{ fieldPath: '__name__' }] }, limit: 3 },
-});
-if (!r.ok) { console.log(`query failed: ${r.status} ${r.msg} ${JSON.stringify(r.j || {}).slice(0, 200)}`); process.exit(1); }
-const names = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document).map((x) => x.document.name);
-const got = await call('POST', '/documents:batchGet', { documents: names });
-if (!got.ok) { console.log(`batchGet failed: ${got.status} ${got.msg}`); process.exit(1); }
-for (const row of Array.isArray(got.j) ? got.j : []) {
-  const f = row.found?.fields || {};
-  console.log(`FIELDS ${JSON.stringify({ doc: row.found?.name?.split('/').pop(), fields: Object.keys(f).sort(), paperId: f.paperId?.stringValue ?? null, pid: f.pid?.stringValue ?? null, hasText: Boolean(f.text?.stringValue), textChars: (f.text?.stringValue || '').length })}`);
+const show = (name, f) => `FIELDS ${JSON.stringify({ doc: name, fields: Object.keys(f || {}).sort(), paperId: f?.paperId?.stringValue ?? null, pid: f?.pid?.stringValue ?? null, textChars: (f?.text?.stringValue || '').length })}`;
+
+// 1. A known pair: the bundle id uses '#', the vector writer used '_'.
+const pair = ['PMC10017086#1', 'PMC10017086_1'].map((id) => `projects/${PROJECT}/databases/(default)/documents/${COLL}/${id}`);
+const got = await call('POST', '/documents:batchGet', { documents: pair });
+if (got.ok) for (const row of Array.isArray(got.j) ? got.j : []) {
+  const name = row.found?.name?.split('/documents/')[1] || (row.missing ? `(missing) ${String(row.missing).split('/documents/')[1]}` : '?');
+  console.log(show(name, row.found?.fields || {}));
 }
-console.log(`collection ${COLL} project ${PROJECT}`);
+
+// 2. How many documents in total.
+async function count() {
+  const agg = await call('POST', '/documents:runAggregationQuery', { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: COLL }] }, aggregations: [{ count: {} }] } });
+  if (agg.ok) {
+    const af = ((Array.isArray(agg.j) ? agg.j : [])[0] || {})?.result?.aggregateFields;
+    const c = Array.isArray(af) ? (af[0]?.count ?? af[0]) : (af?.count ?? af);
+    const n = Number(c?.integerValue ?? c?.doubleValue ?? NaN);
+    if (Number.isFinite(n)) return { n, path: 'aggregation' };
+  }
+  let total = 0, offset = 0;
+  for (;;) {
+    const r = await call('POST', '/documents:runQuery', { structuredQuery: { from: [{ collectionId: COLL }], select: { fields: [{ fieldPath: '__name__' }] }, limit: 300, offset } });
+    if (!r.ok) return { n: null, path: 'paged', why: `${r.status} ${r.msg}` };
+    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
+    total += docs.length;
+    if (docs.length < 300) break;
+    offset += 300;
+  }
+  return { n: total, path: 'paged' };
+}
+const total = await count();
+const withModel = await call('POST', '/documents:runAggregationQuery', { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: COLL }], where: { fieldFilter: { field: { fieldPath: 'embedModel' }, op: 'EQUAL', value: fsValue('embeddinggemma-300m') } } }, aggregations: [{ count: {} }] } });
+let modelN = null;
+if (withModel.ok) {
+  const af = ((Array.isArray(withModel.j) ? withModel.j : [])[0] || {})?.result?.aggregateFields;
+  const c = Array.isArray(af) ? (af[0]?.count ?? af[0]) : (af?.count ?? af);
+  modelN = Number(c?.integerValue ?? c?.doubleValue ?? NaN);
+}
+console.log(`COUNT ${JSON.stringify({ collection: COLL, documents: total.n, path: total.path, carryingGemmaModel: Number.isFinite(modelN) ? modelN : null })}`);
