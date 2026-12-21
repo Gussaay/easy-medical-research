@@ -28,16 +28,19 @@ console.log(`bundle: ${rows.length} passages`);
 
 // Every vector the checkpoints hold, by passage id.
 const vec = new Map();
-const dirs = existsSync(SHARDS) ? readdirSync(SHARDS).map((d) => join(SHARDS, d)) : [];
+// The four shards that were loaded into Firestore first; a later partial checkpoint only fills gaps.
+const dirs = existsSync(SHARDS) ? readdirSync(SHARDS).sort((a, b) => (a[0] === 's' ? 0 : 1) - (b[0] === 's' ? 0 : 1) || a.localeCompare(b)).map((d) => join(SHARDS, d)) : [];
 for (const d of dirs) {
   if (!existsSync(join(d, 'gemma.ids.json'))) continue;
   const meta = JSON.parse(readFileSync(join(d, 'gemma.ids.json'), 'utf8'));
   if ((meta.model || MODEL) !== MODEL || (meta.dims || DIMS) !== DIMS) throw new Error(`${d}: model ${meta.model} dims ${meta.dims}`);
   const buf = readFileSync(join(d, 'gemma.f32'));
   const f = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
-  if (f.length < meta.ids.length * DIMS) throw new Error(`${d}: ${meta.ids.length} ids but ${f.length / DIMS} vectors`);
-  meta.ids.forEach((id, i) => { if (!vec.has(id)) vec.set(id, f.subarray(i * DIMS, (i + 1) * DIMS)); });
-  console.log(`checkpoint ${d}: ${meta.ids.length} vectors (maxlen ${meta.maxlen}, useTitle ${meta.useTitle}, variant ${meta.variant || 'quantized'})`);
+  // A cancelled run can leave more ids than complete vectors: only whole rows count.
+  const whole = Math.min(meta.ids.length, Math.floor(f.length / DIMS));
+  let added = 0;
+  for (let i = 0; i < whole; i += 1) { const id = meta.ids[i]; if (!vec.has(id)) { vec.set(id, f.subarray(i * DIMS, (i + 1) * DIMS)); added += 1; } }
+  console.log(`checkpoint ${d}: ${whole} whole vectors of ${meta.ids.length} ids, ${added} new (maxlen ${meta.maxlen}, useTitle ${meta.useTitle}, variant ${meta.variant || 'quantized'})`);
 }
 const missing = rows.filter((r) => !vec.has(r.id)).map((r) => r.id);
 console.log(`COVERAGE ${JSON.stringify({ passages: rows.length, withVector: rows.length - missing.length, missing: missing.length })}`);
