@@ -37,7 +37,8 @@ async function topFor(question) {
   const body = {
     structuredQuery: {
       from: [{ collectionId: COLL }],
-      limit: TOP,
+      // No query limit beside findNearest: Firestore rejects the pair with
+      // "A query limit cannot be used with FindNearest". The limit lives inside it.
       findNearest: {
         vectorField: { fieldPath: FIELD },
         queryVector: fsValue({ vector: Array.from(v) }),
