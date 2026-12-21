@@ -90,6 +90,25 @@ async function topFor(question) {
       title: TITLES.get(f.paperId?.stringValue || '') || '',
     };
   });
+  // A short excerpt of each hit, so the answering passage can be chosen by reading it.
+  // The owner authorised passage text for this corpus on 2026-12-21 ("the papers are
+  // published anyway"); the books and guidelines corpora are different material and their
+  // text never goes into a public artifact.
+  const EXCERPT = Number(process.env.EXCERPT || 200);
+  if (EXCERPT > 0 && hits.length) {
+    const names = hits.map((h) => `projects/${PROJECT}/databases/(default)/documents/${COLL}/${h.id}`);
+    const got = await call('POST', '/documents:batchGet', { documents: names, mask: { fieldPaths: ['text'] } });
+    if (got.ok) {
+      const byName = new Map();
+      for (const row of Array.isArray(got.j) ? got.j : []) {
+        if (row.found) byName.set(row.found.name.split('/documents/')[1], row.found.fields?.text?.stringValue || '');
+      }
+      for (const h of hits) {
+        const t = byName.get(`${COLL}/${h.id}`) || '';
+        h.excerpt = t.replace(/\s+/g, ' ').slice(0, EXCERPT);
+      }
+    }
+  }
   return { hits, skipped };
 }
 

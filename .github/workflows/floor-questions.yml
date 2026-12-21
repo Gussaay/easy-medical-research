@@ -17,6 +17,7 @@ jobs:
       BUNDLE: out/library
       EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
       OUT_FILE: agent/ab/out/floor-tops.json
+      EXCERPT: '200'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
