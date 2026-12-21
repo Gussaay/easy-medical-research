@@ -14,7 +14,7 @@
 // ids, their paper and their scores. No passage text, ever: this repository is public, so
 // a snippet here is a published excerpt of a paper the owner keeps private. The target
 // passage is chosen by reading it on the credentialed side, and only its id is recorded.
-import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { call, fsValue, PROJECT } from './gcp.mjs';
 
 const COLL = process.env.COLLECTION || 'passages';
@@ -33,6 +33,17 @@ const QFILE = process.env.QFILE || 'agent/ab/papers-floor-questions.json';
 const { embedQueryGemma } = await import(new URL('../../agent-functions/core/queryembed.js', import.meta.url).href);
 
 const spec = JSON.parse(readFileSync(QFILE, 'utf8'));
+
+// The paper's title is published metadata, and it is what lets the answering paper be
+// chosen without reading a passage. No text is carried: ids, paper ids, scores, sections
+// and titles only. The bundle's papers.json is the source, so nothing extra is fetched.
+const TITLES = new Map();
+const PAPERS_FILE = process.env.PAPERS_FILE || `${process.env.BUNDLE || 'out/library'}/papers.json`;
+try {
+  const bundle = JSON.parse(readFileSync(PAPERS_FILE, 'utf8'));
+  for (const p of bundle.papers || []) TITLES.set(p.id, String(p.title || '').slice(0, 200));
+  console.log(`titles: ${TITLES.size} papers from ${PAPERS_FILE}`);
+} catch { console.log(`titles: no papers.json at ${PAPERS_FILE}, hits will carry none`); }
 const questions = [
   ...spec.in_scope.map((q) => ({ ...q, scope: 'in' })),
   ...spec.out_of_scope.map((q) => ({ ...q, scope: 'out' })),
@@ -76,6 +87,7 @@ async function topFor(question) {
       // Ids and scores only. Passage text never leaves Firestore through this script:
       // the repository is public, so anything written here or printed here is published.
       section: f.section?.stringValue || '',
+      title: TITLES.get(f.paperId?.stringValue || '') || '',
     };
   });
   return { hits, skipped };

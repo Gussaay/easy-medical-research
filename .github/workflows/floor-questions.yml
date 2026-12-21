@@ -14,12 +14,20 @@ jobs:
     env:
       COLLECTION: passages
       EMBED_FIELD: embeddingGemma
+      BUNDLE: out/library
       EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
       OUT_FILE: agent/ab/out/floor-tops.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
+      - name: Take the library bundle, for the paper titles
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ vars.LIBRARY_RUN || 50673631401 }}
+          name: library-union
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Install the embedding runtime
         run: |
           npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
