@@ -1,0 +1,19 @@
+# The search now answers 502 from Hosting, so read the function's own error entries
+# instead of guessing at the cause.
+name: Function logs
+on:
+  push:
+    paths: [agent/fnlogs-run.json]
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Recent error entries
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MINUTES: '40'
+        run: node scripts/library/diag-logs.mjs
