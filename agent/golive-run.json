@@ -1,5 +1,5 @@
 {
-  "note": "Redeployed 2026-12-20 with the model path normalised: transformers.js was asked for /workspace/model/model/tokenizer.json because the directory carried a trailing slash. Also carries the postinstall that drops the nested onnxruntime. Union library 3,650 papers / 84,827 passages, 2 GiB, pointer still on gemini-embedding-001.",
+  "note": "Redeployed 2026-12-21: the read path now resolves the library document into collection, vector field, model and floor, and a question embedder that cannot be reached serves the keyword lane and says so instead of failing the search. Union library 3,650 papers / 84,827 passages, 2 GiB, pointer still on gemini-embedding-001.",
   "fromRun": {
     "id": 50673631401,
     "artifact": "library-union"
