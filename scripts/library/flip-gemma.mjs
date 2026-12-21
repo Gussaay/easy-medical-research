@@ -70,10 +70,15 @@ if (t.carryingModel !== EXPECTED || t.total !== EXPECTED) {
   console.log(`refusing to flip: ${t.carryingModel} of ${t.total} passages in ${COLL} carry ${MODEL}; expected ${EXPECTED} of ${EXPECTED}`);
   process.exit(1);
 }
+// The mask names the four fields this write sets, and nothing else. A whole-document
+// write here would delete every field the library document already carries - the counts,
+// the topics, the load record - and Firestore would answer 200 while it did it. That is
+// exactly what happened on 21 Dec: the flip replaced the document with these four fields
+// and the other twelve went.
 const r = await commit([{
   path: `libraries/${LIBRARY}`,
   data: { embedField: 'embeddingGemma', embedModel: MODEL, embedDims: DIMS, embedFlippedAt: new Date() },
-}], { mask: 'all' });
+}], { mask: ['embedField', 'embedModel', 'embedDims', 'embedFlippedAt'] });
 if (!r.ok) { console.log(`flip failed: ${r.status} ${r.msg}`); process.exit(1); }
 try {
   recordBatch({
