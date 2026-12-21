@@ -143,7 +143,7 @@ function Bars({ title, rows, wide = false }) {
       {!rows.length ? <p className="muted text-[13px]">—</p> : (
         <ul className="space-y-1.5">
           {rows.map((r) => (
-            <li key={r.key} className={`grid items-center gap-2 text-[13px] ${wide ? 'grid-cols-[minmax(8rem,16rem)_1fr_auto]' : 'grid-cols-[minmax(6rem,10rem)_1fr_auto]'}`}>
+            <li key={r.key} className={`grid items-center gap-2 text-[13px] ${wide ? 'grid-cols-[minmax(6rem,9rem)_1fr_auto] sm:grid-cols-[minmax(8rem,16rem)_1fr_auto]' : 'grid-cols-[minmax(6rem,10rem)_1fr_auto]'}`}>
               <span className="truncate" title={r.label}>{r.label}</span>
               <span className="h-2.5 rounded-full bg-surface-wash"><span className="block h-2.5 rounded-full bg-brand-600" style={{ width: `${(r.value / max) * 100}%` }} /></span>
               <span className="tabular whitespace-nowrap text-end font-semibold">{r.value.toLocaleString('en-US')}{r.extra ? <span className="muted font-normal"> · {r.extra}</span> : null}</span>
