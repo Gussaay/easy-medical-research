@@ -9,8 +9,9 @@ import { call, fsValue, PROJECT } from './gcp.mjs';
 const COLL = process.env.COLLECTION || 'passages';
 const show = (name, f) => `FIELDS ${JSON.stringify({ doc: name, fields: Object.keys(f || {}).sort(), paperId: f?.paperId?.stringValue ?? null, pid: f?.pid?.stringValue ?? null, textChars: (f?.text?.stringValue || '').length })}`;
 
-// 1. A known pair: the bundle id uses '#', the vector writer used '_'.
-const pair = ['PMC10017086#1', 'PMC10017086_1'].map((id) => `projects/${PROJECT}/databases/(default)/documents/${COLL}/${id}`);
+// 1. Named documents, or a known pair: the bundle id uses '#', the vector writer used '_'.
+const named = (process.env.DOCS || '').split(',').map((x) => x.trim()).filter(Boolean);
+const pair = (named.length ? named : ['PMC10017086#1', 'PMC10017086_1']).map((id) => `projects/${PROJECT}/databases/(default)/documents/${COLL}/${id}`);
 const got = await call('POST', '/documents:batchGet', { documents: pair });
 if (got.ok) for (const row of Array.isArray(got.j) ? got.j : []) {
   const name = row.found?.name?.split('/documents/')[1] || (row.missing ? `(missing) ${String(row.missing).split('/documents/')[1]}` : '?');

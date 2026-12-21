@@ -14,4 +14,5 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           COLLECTION: passages
           SKIP_COUNT: '1'
+          DOCS: 'PMC10932755_16,PMC13158158_8,PMC12531234_6,PMC9899156_12,PMC13780433_19'
         run: node scripts/library/fields.mjs
