@@ -1,0 +1,18 @@
+# Read the Firestore operation counts from Cloud Monitoring. Metrics only: no Firestore reads.
+name: Usage reads
+on:
+  push:
+    paths: [agent/usage-run.json]
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Operation counts
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          HOURS: '48'
+        run: node scripts/library/usage-reads.mjs
