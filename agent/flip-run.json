@@ -1,1 +1,1 @@
-{"run": "20261221T065215Z", "note": "one pass, three counters: count and flip only on 84827"}
+{"run": "20261221T065745Z", "note": "one pass, three counters, offset paging (startAt cursor refused with 400); numbers printed before the decision"}

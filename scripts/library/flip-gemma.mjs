@@ -20,27 +20,27 @@ const EXPECTED = Number(process.env.EXPECTED || 84827);
 const PAGE = Number(process.env.PAGE || 300);
 const FLIP = process.argv.includes('--flip');
 
-// One pass over the collection, three counters. Pages by document name rather than by
-// offset, because an offset makes the server walk the skipped rows again on every page.
+// One pass over the collection, three counters. Offset paging, because it is the paging
+// shape this endpoint accepts: a startAt cursor on a referenceValue is refused with a 400.
 async function tally(collection) {
   let total = 0;
   let carryingModel = 0;
   let embeddedGemmaFlag = 0;
   let pages = 0;
-  let after = null;
-  for (;;) {
+  for (let offset = 0; ; offset += PAGE) {
     const q = {
       from: [{ collectionId: collection }],
       select: { fields: [{ fieldPath: '__name__' }, { fieldPath: 'embedModel' }, { fieldPath: 'embeddedGemma' }] },
       limit: PAGE,
+      offset,
     };
-    if (after) q.startAt = { values: [{ referenceValue: after }], before: true };
-    const r = await call('POST', '/documents:runQuery', { structuredQuery: q });
+    let r = await call('POST', '/documents:runQuery', { structuredQuery: q });
+    for (let attempt = 1; !r.ok && attempt <= 2; attempt += 1) {
+      await new Promise((res) => setTimeout(res, 400 * attempt));
+      r = await call('POST', '/documents:runQuery', { structuredQuery: q });
+    }
     if (!r.ok) return { error: `${r.status} ${r.msg}`, total, carryingModel, embeddedGemmaFlag, pages };
-    let rows = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-    if (!rows.length) break;
-    // Belt and braces: if the server ignored `before`, the boundary document repeats.
-    if (after && rows[0].document.name === after) rows = rows.slice(1);
+    const rows = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
     if (!rows.length) break;
     pages += 1;
     for (const { document: d } of rows) {
@@ -49,8 +49,8 @@ async function tally(collection) {
       if (f.embedModel?.stringValue === MODEL) carryingModel += 1;
       if (f.embeddedGemma?.booleanValue === true) embeddedGemmaFlag += 1;
     }
+    if (pages % 50 === 0) console.log(`PAGE ${JSON.stringify({ pages, offset, total, carryingModel })}`);
     if (rows.length < PAGE) break;
-    after = rows[rows.length - 1].document.name;
   }
   return { total, carryingModel, embeddedGemmaFlag, pages };
 }
