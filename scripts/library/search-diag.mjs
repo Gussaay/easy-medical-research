@@ -38,7 +38,15 @@ try {
   const r = await fetch(CALLABLE('agentSearch'), { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${idt}` }, body: JSON.stringify({ data: { question: QUESTION } }) });
   const text = await r.text();
   console.log(`SEARCHCALL status=${r.status} ms=${Date.now() - t0} type=${nobrace(r.headers.get('content-type') || '')} bytes=${text.length}`);
-  console.log(`SEARCHBODY ${nobrace(text.slice(0, 1500))}`);
+  console.log(`SEARCHBODY ${nobrace(text.slice(0, 300))}`);
+  let j = {};
+  try { j = JSON.parse(text); } catch { j = {}; }
+  const res = j.result || {};
+  console.log(`SEARCHLANE ${nobrace(JSON.stringify({ floor: res.floor ?? null, embedModel: res.embedModel ?? null, embedField: res.embedField ?? null, collection: res.collection ?? null, vectorMode: res.vectorMode ?? null, why: res.why ?? null, bestSim: res.bestSim ?? null, hidden: res.hidden ?? null, passages: (res.passages || []).length, papers: Object.keys(res.papers || {}).length }))}`);
+  const top = (res.passages || []).slice(0, 8).map((x) => ({ pid: x.id ?? x.pid, paperId: x.paperId, sim: x.similarity, section: String(x.section || '').slice(0, 40) }));
+  console.log(`SEARCHSCORES ${nobrace(JSON.stringify(top))}`);
+  const titles = Object.values(res.papers || {}).slice(0, 3).map((pp) => String(pp.title || '').slice(0, 120));
+  console.log(`SEARCHTITLES ${nobrace(JSON.stringify(titles))}`);
 } catch (e) {
   console.log(`SEARCHCALL threw ${nobrace(String(e?.message || e).slice(0, 400))}`);
 } finally {
