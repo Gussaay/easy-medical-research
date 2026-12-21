@@ -112,7 +112,7 @@ try {
   check('initialized notification', note.status === 202, String(note.status));
   const list = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' }));
   const names = (list.result?.tools || []).map((t) => t.name).join(',');
-  check('two read-only tools', names === 'search_library,get_paper', names);
+  check('the read-only tools', names === 'search_library,get_paper,embed_check', names);
   const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
   const papers = s.result?.structuredContent?.papers || [];
   check('library search answers', Boolean(s.result) && !s.result.isError, `${papers.length} papers, ${papers.reduce((n, p) => n + p.passages.length, 0)} passages`);
