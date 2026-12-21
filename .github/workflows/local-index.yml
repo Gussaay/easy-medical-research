@@ -1,0 +1,54 @@
+# Build the in-memory Gemma index for the agent functions (scripts/library/build-local-index.mjs).
+# No embedding, no search calls; about 95 Firestore reads to prove the bundle matches.
+name: Local index build
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/local-index-run.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: local-index
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The deployed library bundle
+        uses: actions/download-artifact@v4
+        with: { run-id: 50673631401, name: library-union, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Gemma shard 0
+        uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-0-run-1, path: out/shards/s0, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Gemma shard 1
+        uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-1-run-1, path: out/shards/s1, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Gemma shard 2
+        uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-2-run-1, path: out/shards/s2, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Gemma shard 3
+        uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-3-run-1, path: out/shards/s3, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Later Gemma checkpoint (library-gemma-7)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { run-id: 50673932061, name: library-gemma-7, path: out/shards/g7, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Build and check
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DEST: out/localindex
+        run: |
+          ls -la out/shards/* | head -30
+          node --max-old-space-size=6000 scripts/library/build-local-index.mjs
+          ls -la out/localindex
+      - name: Keep the index
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-index
+          path: out/localindex
+          retention-days: 90

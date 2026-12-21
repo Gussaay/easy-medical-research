@@ -32,6 +32,7 @@ import { cacheKey, cacheFresh } from './core/cache.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { resolveMode, floorFor, isArabic } from './core/librarymode.js';
 import { embedQueryGemma } from './core/queryembed.js';
+import { localIndex, servesMode, topK, similarityOf } from './core/localindex.js';
 import { gemini, groq, ask, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION, AGENT_DEFAULTS } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
@@ -137,8 +138,20 @@ let lastSearch = { searched: null, topic: null, returned: null };
 /** How the last vector search went: filtered, unfiltered after a refusal, unfiltered after an empty result, or nothing anywhere. */
 export const lastVectorSearch = () => ({ ...lastSearch });
 
+const rowOut = (r, similarity) => ({ id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: r.servable !== false, similarity });
+
 async function vectorSearch(vector, k, topic = null, lm = null) {
   const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
+  // In memory when the deployment carries the index for this library: no Firestore read.
+  const idx = localIndex();
+  if (servesMode(idx, lm)) {
+    const q = Float32Array.from(vector);
+    const run = (withTopic) => topK(q, idx.vecs, idx.scale, limit, (i) => idx.rows[i].servable !== false && (!withTopic || idx.rows[i].topic === topic))
+      .map(({ i, similarity }) => rowOut(idx.rows[i], similarity));
+    const { docs, searched } = await searchWithFallback({ topic, filtered: async () => (topic ? run(true) : run(false)), unfiltered: async () => run(false) });
+    lastSearch = { searched, topic: topic || null, returned: docs.length, where: 'memory' };
+    return docs;
+  }
   const coll = db.collection(lm ? lm.collection : 'passages');
   const near = { vectorField: lm ? lm.embedField : 'embeddingGemma', queryVector: FieldValue.vector(vector), limit, distanceMeasure: 'DOT_PRODUCT', distanceResultField: 'similarity' };
   const mapDocs = (snap) => snap.docs.map((d) => { const x = d.data(); return { id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: x.servable !== false, similarity: x.similarity }; })
@@ -157,7 +170,7 @@ async function vectorSearch(vector, k, topic = null, lm = null) {
     unfiltered: everything,
     log: (why, e) => logger.warn(why === 'refused' ? 'prefiltered vector search refused, searching every passage' : 'prefiltered vector search returned nothing, searching every passage', { topic, error: e ? String(e?.message || e).slice(0, 200) : undefined }),
   });
-  lastSearch = { searched, topic: topic || null, returned: docs.length };
+  lastSearch = { searched, topic: topic || null, returned: docs.length, where: 'firestore' };
   return docs;
 }
 
@@ -165,6 +178,20 @@ async function vectorSearch(vector, k, topic = null, lm = null) {
 // so the floor applies to passages found by keyword too (owner, 2026-12-15, after run 40).
 async function getPassages(ids, vector = null, lm = null) {
   if (!ids.length) return new Map();
+  const idx = localIndex();
+  if (servesMode(idx, lm)) {
+    const q = vector ? Float32Array.from(vector) : null;
+    const m = new Map();
+    for (const id of ids) {
+      const i = idx.byId.get(id);
+      if (i === undefined) continue;
+      const r = idx.rows[i];
+      if (r.servable === false) continue;
+      m.set(r.id, rowOut(r, q ? similarityOf(idx, q, i) : undefined));
+      if (!q) delete m.get(r.id).similarity;
+    }
+    return m;
+  }
   const field = lm ? lm.embedField : 'embeddingGemma';
   const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? [field] : [])];
   const snaps = await db.getAll(...ids.map((id) => db.collection(lm ? lm.collection : 'passages').doc(docId(id))), { fieldMask: mask });
@@ -257,7 +284,7 @@ async function runSearch(question, libraryId) {
     library: lib.version, floor, floorLang: lm.servable && isArabic(question) && lm.floorAr != null ? 'ar' : 'en',
     embedModel: lm.embedModel, embedField: lm.embedField, collection: lm.collection,
     ...(v ? {} : { vectorMode: 'keyword-only', why }), hidden,
-    searched: lastSearch.searched, emptyReason: shown.length ? null : emptyReason(lastSearch.searched),
+    searched: lastSearch.searched, searchedIn: lastSearch.where || null, emptyReason: shown.length ? null : emptyReason(lastSearch.searched),
     bestSim: Math.max(0, ...shown.map((p) => (typeof p.similarity === 'number' ? p.similarity : 0))),
     passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
     missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])),
