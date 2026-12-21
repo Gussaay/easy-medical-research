@@ -1,0 +1,105 @@
+{
+ "provisional": true,
+ "method": "out_max over the clean out-of-scope set; floor = out_max + a quarter of the band, or out_max + 0.02 when the band is narrower than 0.03; no floor when the band is empty",
+ "counts": {
+  "in_scope": 40,
+  "out_of_scope_all": 60,
+  "out_of_scope_clean": 43
+ },
+ "in_min": {
+  "id": "IN-EN-40",
+  "score": 0.608
+ },
+ "out_max_all": {
+  "id": "OUT-EN-23",
+  "score": 0.777
+ },
+ "out_max_clean": {
+  "id": "OUT-EN-07",
+  "score": 0.739
+ },
+ "inflation": 0.038,
+ "band": -0.131,
+ "floor": null,
+ "shipped_074_would_hide": {
+  "count": 18,
+  "of": 40,
+  "percent": 45.0
+ },
+ "lowest_in_scope": [
+  {
+   "id": "IN-EN-40",
+   "score": 0.608
+  },
+  {
+   "id": "IN-EN-23",
+   "score": 0.674
+  },
+  {
+   "id": "IN-EN-19",
+   "score": 0.674
+  },
+  {
+   "id": "IN-EN-07",
+   "score": 0.677
+  },
+  {
+   "id": "IN-EN-10",
+   "score": 0.691
+  },
+  {
+   "id": "IN-EN-18",
+   "score": 0.693
+  },
+  {
+   "id": "IN-EN-21",
+   "score": 0.694
+  },
+  {
+   "id": "IN-EN-26",
+   "score": 0.695
+  }
+ ],
+ "highest_out_of_scope": [
+  {
+   "id": "OUT-EN-23",
+   "score": 0.777,
+   "clean": false
+  },
+  {
+   "id": "OUT-EN-07",
+   "score": 0.739,
+   "clean": true
+  },
+  {
+   "id": "OUT-EN-01",
+   "score": 0.735,
+   "clean": false
+  },
+  {
+   "id": "OUT-EN-13",
+   "score": 0.711,
+   "clean": false
+  },
+  {
+   "id": "OUT-EN-24",
+   "score": 0.709,
+   "clean": true
+  },
+  {
+   "id": "OUT-EN-27",
+   "score": 0.704,
+   "clean": false
+  },
+  {
+   "id": "OUT-EN-49",
+   "score": 0.675,
+   "clean": false
+  },
+  {
+   "id": "OUT-EN-08",
+   "score": 0.671,
+   "clean": false
+  }
+ ]
+}
