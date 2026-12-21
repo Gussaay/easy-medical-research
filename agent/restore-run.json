@@ -1,1 +1,1 @@
-{"run":"20261221T015247Z","rows":84827,"shards":4,"note":"full restore, four shards"}
+{"run":"20261221T040657Z","library":"child-core-v2","collection":"passages-v2","rows":26781,"shards":2,"fromRun":{"id":50638162085,"artifact":"library-66"},"note":"restore passages-v2 from library-66, licenceMode from its papers.json"}
