@@ -1,1 +1,9 @@
-{"run": "20261221T065415Z", "note": "deploy the English-only floor comment; no behaviour change"}
+{
+  "run": "20261221T065500Z",
+  "note": "Redeployed 2026-12-21 08:55Z: the KNOWN entry now records that 0.60 is the English-only floor and that Arabic is unmeasured. Comment only, no behaviour change; the pointer is unchanged.",
+  "fromRun": {
+    "id": 50673631401,
+    "artifact": "library-union"
+  },
+  "freeOn": true
+}
