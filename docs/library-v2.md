@@ -65,6 +65,29 @@ Every paper and passage carries `licence` and `servable`.
   public domain, CC BY, CC BY-SA and CC BY-ND are servable; CC BY-ND stays
   abstract-only and is never translated.
 
+### `servable` is a cache, never a source
+
+`servable` is not data of its own. It is the stored result of one pure function,
+`servableFor(licence, mode)` in `agent-functions/core/licence.js`, computed from the
+paper's `licence` and the build's `LIBRARY_LICENCE_MODE` when the passage is written.
+
+**Never edit `servable` by hand, and never treat a stored `true` as the record of a
+licence decision.** The record is `licence`. Two consequences follow from that, and
+both have bitten:
+
+- **If `licence` is lost, `servable` becomes unrecomputable.** A document with a
+  `servable` and no `licence` cannot be audited or re-decided; the only remaining
+  move is to rebuild it from the bundle. `licence` is the field to protect.
+- **`licenceMode` is not a display flag.** It records which rule produced the
+  verdict. A document that carries a `servable` without a `licenceMode` cannot be
+  audited either, because nobody can say whether the `true` meant "cleared for
+  public release" or "personal phase, nothing decided yet". Every writer and every
+  restore must keep both fields together.
+
+In mode `all` every code is servable, so a restored corpus of `true` values is
+correct rather than permissive. That is exactly why the mode has to travel with the
+flag: the same `true` means something different under `open`.
+
 The switch on a loaded corpus is one command, no rebuild:
 
 ```
@@ -109,7 +132,8 @@ vector is never resent.
 | field | source |
 |---|---|
 | id, paperId, text, words, section, sectionType, topic, licence, translate | already stored |
-| servable | licence + licence mode |
+| licenceMode | the mode the build ran under; written with every verdict, restored with it |
+| servable | licence + licence mode - a stored cache of `servableFor()`, never edited directly; see [Licence and servable](#licence-and-servable) |
 | topics (array) | the paper's queries through the query-to-topic map, the IMNCI title rule, else its stored topic |
 | year, sourceClass, effectiveDate, register | the paper record |
 | evidenceType | paper publication types + title (rank.mjs) |

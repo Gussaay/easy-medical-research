@@ -21,12 +21,23 @@ const LIMIT = Number(process.env.LIMIT || 0);
 const OFFSET = Number(process.env.OFFSET || 0);
 const VERIFY = process.argv.includes('--verify');
 const VECTOR_FIELDS = ['embeddingGemma', 'embedModel', 'embedDims', 'embeddedGemma', 'embeddedGemmaAt'];
-const WRITE_FIELDS = ['pid', 'paperId', 'library', 'topic', 'section', 'sectionType', 'text', 'words', 'licence', 'servable', 'translate', ...VECTOR_FIELDS];
+const WRITE_FIELDS = ['pid', 'paperId', 'library', 'topic', 'section', 'sectionType', 'text', 'words', 'licence', 'servable', 'translate', 'licenceMode', ...VECTOR_FIELDS];
 
 const path = `${BUNDLE}/passages.jsonl.gz`;
 if (!existsSync(path)) { console.log(`no bundle at ${path}`); process.exit(1); }
 const rows = gunzipSync(readFileSync(path)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 console.log(`bundle ${path}: ${rows.length} rows`);
+
+// `servable` is a cached verdict of servableFor(licence, mode), so the mode has to travel
+// with it or the verdict cannot be audited later. The bundle's papers.json records it when
+// the build wrote it (child-core-v2 did, child-core-v1 did not); a bundle that never
+// carried it gets no field, rather than a mode we invented.
+let LICENCE_MODE = null;
+try {
+  const meta = JSON.parse(readFileSync(`${BUNDLE}/papers.json`, 'utf8'));
+  LICENCE_MODE = meta.licenceMode || null;
+  console.log(`bundle licenceMode: ${LICENCE_MODE || '(not recorded)'}`);
+} catch { console.log('bundle licenceMode: no papers.json to read'); }
 
 const num = (v) => (v?.doubleValue !== undefined ? Number(v.doubleValue) : v?.integerValue !== undefined ? Number(v.integerValue) : null);
 function vectorOf(f) {
@@ -62,6 +73,7 @@ for (let i = 0; i < slice.length; i += BATCH) {
       text: r.text, words: r.words, licence: r.licence || '',
       servable: r.servable !== false, translate: r.translate,
     };
+    if (LICENCE_MODE) data.licenceMode = LICENCE_MODE;
     if (vec) {
       data.embeddingGemma = vec;
       data.embedModel = f.embedModel?.stringValue || 'embeddinggemma-300m';
