@@ -37,7 +37,7 @@ async function count() {
   }
   return { n: total, path: 'paged' };
 }
-const total = await count();
+const total = process.env.SKIP_COUNT ? { n: null, path: 'skipped' } : await count();
 const withModel = await call('POST', '/documents:runAggregationQuery', { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: COLL }], where: { fieldFilter: { field: { fieldPath: 'embedModel' }, op: 'EQUAL', value: fsValue('embeddinggemma-300m') } } }, aggregations: [{ count: {} }] } });
 let modelN = null;
 if (withModel.ok) {
