@@ -1,0 +1,31 @@
+# Which gate does the work: the floor, or the condition and age checks.
+name: Gate measure
+on:
+  push:
+    paths: [agent/gate-run.json]
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COLLECTION: passages
+      EMBED_FIELD: embeddingGemma
+      EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
+      POOL: '30'
+      FLOORS: '0.74,0.45'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Fetch the weights
+        env:
+          MODEL_DIR: /tmp/embeddinggemma-300m
+        run: node scripts/library/fetch-model.mjs
+      - name: Measure both gates
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/gate-measure.mjs
