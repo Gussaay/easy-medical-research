@@ -1,0 +1,48 @@
+# Put the passage text back: the bundle rows and the vector fields already in Firestore,
+# written together with an explicit field mask. LIMIT keeps the first pass small.
+name: Restore passages
+on:
+  push:
+    paths: [agent/restore-run.json]
+concurrency:
+  group: library-restore
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      LIBRARY_ID: child-core-v1
+      COLLECTION: passages
+      BUNDLE: out/library
+      BATCH: '100'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Read the request
+        id: req
+        run: |
+          echo "limit=$(jq -r '.limit // 0' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+          echo "offset=$(jq -r '.offset // 0' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+          echo "fromRun=$(jq -r '.fromRun.id // 50673631401' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+          echo "artifact=$(jq -r '.fromRun.artifact // "library-union"' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.req.outputs.fromRun }}
+          name: ${{ steps.req.outputs.artifact }}
+          path: out/library
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore, and verify the first document it wrote
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIMIT: ${{ steps.req.outputs.limit }}
+          OFFSET: ${{ steps.req.outputs.offset }}
+        run: node scripts/library/restore-passages.mjs
+      - name: Sample across the range
+        if: always()
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIMIT: ${{ steps.req.outputs.limit }}
+          OFFSET: ${{ steps.req.outputs.offset }}
+        run: node scripts/library/restore-passages.mjs --verify
