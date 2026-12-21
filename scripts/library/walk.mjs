@@ -21,10 +21,15 @@ export async function countAggregate(collection, field = null, value = undefined
     structuredAggregationQuery: { structuredQuery: base, aggregations: [{ count: {} }] },
   });
   if (!r.ok) return { n: null, why: `aggregation ${r.status}: ${String(r.msg || '').slice(0, 160)}` };
-  const af = ((Array.isArray(r.j) ? r.j : [])[0] || {})?.result?.aggregateFields;
+  // runAggregationQuery answers with one entry per stream and only some carry a result:
+  // the first element is usually a readTime with no aggregateFields, so taking [0] finds
+  // no count and reports null. Find the entry that actually carries the result.
+  const rows = Array.isArray(r.j) ? r.j : [];
+  const hit = rows.find((x) => x && x.result) || {};
+  const af = hit.result?.aggregateFields;
   const c = Array.isArray(af) ? (af[0]?.count ?? af[0]) : (af?.count ?? af);
   const n = Number(c?.integerValue ?? c?.doubleValue ?? NaN);
-  if (!Number.isFinite(n)) return { n: null, why: `aggregation answered ${r.status} without a count` };
+  if (!Number.isFinite(n)) return { n: null, why: `aggregation answered ${r.status} without a count: ${JSON.stringify(r.j).slice(0, 200)}` };
   return { n, path: 'aggregation' };
 }
 
