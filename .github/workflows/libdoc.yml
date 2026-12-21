@@ -1,0 +1,18 @@
+# Put back the fields the pointer flip deleted from libraries/child-core-v1, with a mask
+# that names only those fields, and read the document back to prove it.
+name: Restore library document
+on:
+  push:
+    paths: [agent/libdoc-run.json]
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Restore and read back
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/restore-libdoc.mjs
