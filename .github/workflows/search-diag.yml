@@ -1,0 +1,19 @@
+# Ask the search function directly, so a fault names itself instead of arriving as a 502.
+name: Search diag
+on:
+  push:
+    paths: [agent/search-diag-run.json]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install the functions' dependencies
+        run: cd agent-functions && npm install --omit=dev --no-audit --no-fund
+      - name: The search function, called directly
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/search-diag.mjs
