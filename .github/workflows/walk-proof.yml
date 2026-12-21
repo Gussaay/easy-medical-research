@@ -1,0 +1,39 @@
+# Prove the new walk by the bill: the QUERY reads in five-minute buckets before it, the
+# walk itself, then the buckets after it. If the metric does not move, the fix is not done.
+name: Walk proof
+on:
+  push:
+    paths: [agent/walk-proof-run.json]
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Reads before
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          HOURS: '1'
+          ALIGN_SECONDS: '300'
+        run: node scripts/library/usage-reads.mjs
+      - name: One walk of the new kind
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLLECTION: passages
+        run: node scripts/library/walk-check.mjs
+      - name: Wait for the metric to land
+        run: sleep 120
+      - name: Reads after
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          HOURS: '1'
+          ALIGN_SECONDS: '300'
+        run: node scripts/library/usage-reads.mjs
+      - name: Month to date
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          HOURS: '480'
+          ALIGN_SECONDS: '86400'
+        run: node scripts/library/usage-reads.mjs

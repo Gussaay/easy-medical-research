@@ -5,6 +5,7 @@
 //
 //   FIREBASE_SA=... EMBED_MODEL_DIR=/tmp/embeddinggemma-300m node scripts/library/floor-measure.mjs
 import { call, PROJECT } from './gcp.mjs';
+import { walk } from './walk.mjs';
 
 const COLL = process.env.COLLECTION || 'passages-v2';
 const DIMS = 768;
@@ -26,49 +27,42 @@ for (const q of QUESTIONS) {
 
 const stats = qs.map((q) => ({ label: q.label, n: 0, max: -2, min: 2, sum: 0, counts: Object.fromEntries(THRESHOLDS.map((t) => [t, 0])), top: [] }));
 
-let offset = 0, docs = 0;
-for (;;) {
-  const r = await call('POST', '/documents:runQuery', {
-    structuredQuery: {
-      from: [{ collectionId: COLL }],
-      select: { fields: [{ fieldPath: 'paperId' }, { fieldPath: 'embeddingGemma' }] },
-      limit: 300, offset,
-    },
-  });
-  if (!r.ok) { console.log(`query failed at offset ${offset}: ${r.status} ${r.msg}`); process.exit(1); }
-  const rows = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-  for (const row of rows) {
-    const f = row.document.fields || {};
-    const vals = f.embeddingGemma?.mapValue?.fields?.value?.arrayValue?.values;
-    if (!vals || vals.length !== DIMS) continue;
-    const docId = row.document.name.split('/').pop();
-    const paperId = f.paperId?.stringValue || '';
-    let n2 = 0;
-    const arr = new Float64Array(DIMS);
-    for (let i = 0; i < DIMS; i += 1) { const x = vals[i].doubleValue ?? vals[i].integerValue ?? 0; arr[i] = x; n2 += x * x; }
-    const norm = Math.sqrt(n2);
-    if (!norm) continue;
-    docs += 1;
-    for (let k = 0; k < qs.length; k += 1) {
-      const q = qs[k], s = stats[k];
-      let dot = 0;
-      for (let i = 0; i < DIMS; i += 1) dot += q.v[i] * arr[i];
-      const sim = dot / (q.norm * norm);
-      s.n += 1; s.sum += sim;
-      if (sim > s.max) s.max = sim;
-      if (sim < s.min) s.min = sim;
-      for (const t of THRESHOLDS) if (sim >= t) s.counts[t] += 1;
-      if (s.top.length < 5 || sim > s.top[s.top.length - 1].sim) {
-        s.top.push({ sim: +sim.toFixed(6), docId, paperId });
-        s.top.sort((a, b) => b.sim - a.sim);
-        if (s.top.length > 5) s.top.pop();
+let docs = 0;
+// A token walk, never an offset: an offset bills every document it skips, which is how
+// one full walk of 84,827 passages came to cost 12 million reads (walk.mjs).
+await walk(COLL, {
+  onPage: (rows) => {
+    for (const row of rows) {
+      const f = row.fields || {};
+      const vals = f.embeddingGemma?.mapValue?.fields?.value?.arrayValue?.values;
+      if (!vals || vals.length !== DIMS) continue;
+      const docId = row.name.split('/').pop();
+      const paperId = f.paperId?.stringValue || '';
+      let n2 = 0;
+      const arr = new Float64Array(DIMS);
+      for (let i = 0; i < DIMS; i += 1) { const x = vals[i].doubleValue ?? vals[i].integerValue ?? 0; arr[i] = x; n2 += x * x; }
+      const norm = Math.sqrt(n2);
+      if (!norm) continue;
+      docs += 1;
+      for (let k = 0; k < qs.length; k += 1) {
+        const q = qs[k], s = stats[k];
+        let dot = 0;
+        for (let i = 0; i < DIMS; i += 1) dot += q.v[i] * arr[i];
+        const sim = dot / (q.norm * norm);
+        s.n += 1; s.sum += sim;
+        if (sim > s.max) s.max = sim;
+        if (sim < s.min) s.min = sim;
+        for (const t of THRESHOLDS) if (sim >= t) s.counts[t] += 1;
+        if (s.top.length < 5 || sim > s.top[s.top.length - 1].sim) {
+          s.top.push({ sim: +sim.toFixed(6), docId, paperId });
+          s.top.sort((a, b) => b.sim - a.sim);
+          if (s.top.length > 5) s.top.pop();
+        }
       }
     }
-  }
-  if (rows.length < 300) break;
-  offset += 300;
-  if (offset % 3000 === 0) console.log(`scanned ${docs} vectors`);
-}
+    if (docs % 3000 === 0) console.log(`scanned ${docs} vectors`);
+  },
+});
 
 console.log(`scanned ${docs} vectors in ${COLL}`);
 for (const s of stats) {

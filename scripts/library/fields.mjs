@@ -5,6 +5,7 @@
 //
 //   FIREBASE_SA=... node scripts/library/fields.mjs
 import { call, fsValue, PROJECT } from './gcp.mjs';
+import { walk } from './walk.mjs';
 
 const COLL = process.env.COLLECTION || 'passages';
 const show = (name, f) => `FIELDS ${JSON.stringify({ doc: name, fields: Object.keys(f || {}).sort(), paperId: f?.paperId?.stringValue ?? null, pid: f?.pid?.stringValue ?? null, textChars: (f?.text?.stringValue || '').length })}`;
@@ -27,16 +28,10 @@ async function count() {
     const n = Number(c?.integerValue ?? c?.doubleValue ?? NaN);
     if (Number.isFinite(n)) return { n, path: 'aggregation' };
   }
-  let total = 0, offset = 0;
-  for (;;) {
-    const r = await call('POST', '/documents:runQuery', { structuredQuery: { from: [{ collectionId: COLL }], select: { fields: [{ fieldPath: '__name__' }] }, limit: 300, offset } });
-    if (!r.ok) return { n: null, path: 'paged', why: `${r.status} ${r.msg}` };
-    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-    total += docs.length;
-    if (docs.length < 300) break;
-    offset += 300;
-  }
-  return { n: total, path: 'paged' };
+  // A token walk, never an offset: an offset bills every document it skips, which is
+  // how one full walk of 84,827 passages came to cost 12 million reads (walk.mjs).
+  const { docs: total, pages } = await walk(COLL);
+  return { n: total, path: 'walk', pages };
 }
 const total = process.env.SKIP_COUNT ? { n: null, path: 'skipped' } : await count();
 const withModel = await call('POST', '/documents:runAggregationQuery', { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: COLL }], where: { fieldFilter: { field: { fieldPath: 'embedModel' }, op: 'EQUAL', value: fsValue('embeddinggemma-300m') } } }, aggregations: [{ count: {} }] } });

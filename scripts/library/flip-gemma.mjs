@@ -10,6 +10,7 @@
 //   ... --flip   moves libraries/{library}.embedField to embeddingGemma when, and only when,
 //                the count of documents whose embedModel is embeddinggemma-300m equals EXPECTED.
 import { call, commit } from './gcp.mjs';
+import { walk } from './walk.mjs';
 import { recordBatch } from './v2/ledger.mjs';
 
 const LIBRARY = process.env.LIBRARY_ID || 'child-core-v1';
@@ -20,39 +21,31 @@ const EXPECTED = Number(process.env.EXPECTED || 84827);
 const PAGE = Number(process.env.PAGE || 300);
 const FLIP = process.argv.includes('--flip');
 
-// One pass over the collection, three counters. Offset paging, because it is the paging
-// shape this endpoint accepts: a startAt cursor on a referenceValue is refused with a 400.
+// One pass over the collection, three counters, by page token. An offset would bill every
+// document it skips: a single walk of 84,827 passages that way cost 12 million reads
+// (walk.mjs). This costs 84,827.
 async function tally(collection) {
   let total = 0;
   let carryingModel = 0;
   let embeddedGemmaFlag = 0;
   let pages = 0;
-  for (let offset = 0; ; offset += PAGE) {
-    const q = {
-      from: [{ collectionId: collection }],
-      select: { fields: [{ fieldPath: '__name__' }, { fieldPath: 'embedModel' }, { fieldPath: 'embeddedGemma' }] },
-      limit: PAGE,
-      offset,
-    };
-    let r = await call('POST', '/documents:runQuery', { structuredQuery: q });
-    for (let attempt = 1; !r.ok && attempt <= 2; attempt += 1) {
-      await new Promise((res) => setTimeout(res, 400 * attempt));
-      r = await call('POST', '/documents:runQuery', { structuredQuery: q });
-    }
-    if (!r.ok) return { error: `${r.status} ${r.msg}`, total, carryingModel, embeddedGemmaFlag, pages };
-    const rows = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-    if (!rows.length) break;
-    pages += 1;
-    for (const { document: d } of rows) {
-      total += 1;
-      const f = d.fields || {};
-      if (f.embedModel?.stringValue === MODEL) carryingModel += 1;
-      if (f.embeddedGemma?.booleanValue === true) embeddedGemmaFlag += 1;
-    }
-    if (pages % 50 === 0) console.log(`PAGE ${JSON.stringify({ pages, offset, total, carryingModel })}`);
-    if (rows.length < PAGE) break;
+  try {
+    const r = await walk(collection, {
+      onPage: (page) => {
+        pages += 1;
+        for (const d of page) {
+          total += 1;
+          const f = d.fields || {};
+          if (f.embedModel?.stringValue === MODEL) carryingModel += 1;
+          if (f.embeddedGemma?.booleanValue === true) embeddedGemmaFlag += 1;
+        }
+        if (pages % 50 === 0) console.log(`PAGE ${JSON.stringify({ pages, total, carryingModel })}`);
+      },
+    });
+    return { total: r.docs, carryingModel, embeddedGemmaFlag, pages };
+  } catch (e) {
+    return { error: String(e?.message || e).slice(0, 300), total, carryingModel, embeddedGemmaFlag, pages };
   }
-  return { total, carryingModel, embeddedGemmaFlag, pages };
 }
 
 const t = await tally(COLL);

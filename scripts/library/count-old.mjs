@@ -6,6 +6,7 @@
 //
 //   FIREBASE_SA=... node scripts/library/count-old.mjs
 import { call, fsValue } from './gcp.mjs';
+import { walk } from './walk.mjs';
 import { recordBatch } from './v2/ledger.mjs';
 
 const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
@@ -32,20 +33,10 @@ async function countWhere(collection, field, value) {
     const n = Number(c?.integerValue ?? c?.doubleValue ?? NaN);
     if (Number.isFinite(n)) return { n, path: 'aggregation' };
   }
-  let total = 0, offset = 0, pages = 0, lastStatus = 0;
-  for (;;) {
-    const r = await call('POST', '/documents:runQuery', {
-      structuredQuery: { ...base, select: { fields: [{ fieldPath: '__name__' }] }, limit: 300, offset },
-    });
-    lastStatus = r.status;
-    if (!r.ok) return { n: null, path: 'paged', status: r.status, msg: (r.msg || '').slice(0, 200) };
-    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-    total += docs.length;
-    pages += 1;
-    if (docs.length < 300 || pages >= 300) break;
-    offset += 300;
-  }
-  return { n: total, path: 'paged', status: lastStatus, pages };
+  // A token walk, never an offset: an offset bills every document it skips, which is
+  // how one full walk of 84,827 passages came to cost 12 million reads (walk.mjs).
+  const { docs: total, pages } = await walk(collection);
+  return { n: total, path: 'walk', pages };
 }
 
 
@@ -62,20 +53,10 @@ async function countHasField(collection, field) {
     from: [{ collectionId: collection }],
     where: { unaryFilter: { field: { fieldPath: field }, op: 'IS_NOT_NULL' } },
   };
-  let total = 0, offset = 0, pages = 0, lastStatus = 0;
-  for (;;) {
-    const r = await call('POST', '/documents:runQuery', {
-      structuredQuery: { ...base, select: { fields: [{ fieldPath: '__name__' }] }, limit: 300, offset },
-    });
-    lastStatus = r.status;
-    if (!r.ok) return { n: null, path: 'paged', status: r.status, msg: (r.msg || '').slice(0, 200) };
-    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-    total += docs.length;
-    pages += 1;
-    if (docs.length < 300 || pages >= 400) break;
-    offset += 300;
-  }
-  return { n: total, path: 'paged', status: lastStatus, pages };
+  // A token walk, never an offset: an offset bills every document it skips, which is
+  // how one full walk of 84,827 passages came to cost 12 million reads (walk.mjs).
+  const { docs: total, pages } = await walk(collection);
+  return { n: total, path: 'walk', pages };
 }
 
 const oldPapers = await countWhere('papers');

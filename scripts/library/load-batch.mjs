@@ -27,6 +27,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { call, commit, docId, fsValue, PROJECT } from './gcp.mjs';
+import { walk } from './walk.mjs';
 import { LIBRARY, TOPICS } from './topic.mjs';
 import { recordBatch } from './v2/ledger.mjs';
 import { verifyKept, guardLine } from './v2/writelock.mjs';
@@ -195,21 +196,20 @@ async function countWhere(collection, field, value) {
   }
   log(`count on ${collection}${field ? ` where ${field}=${value}` : ''}: ${aggWhy}; falling back to paged names.`);
 
-  let total = 0, offset = 0, pages = 0, lastStatus = 0;
-  const PAGE = 300;
-  for (;;) {
-    const r = await call('POST', '/documents:runQuery', {
-      structuredQuery: { ...base, select: { fields: [{ fieldPath: '__name__' }] }, limit: PAGE, offset },
-    });
-    lastStatus = r.status;
-    if (!r.ok) return { n: null, path: 'paged', status: r.status, why: aggWhy, msg: (r.msg || '').slice(0, 200) };
-    const docs = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
-    total += docs.length;
-    pages += 1;
-    if (docs.length < PAGE || pages >= 300) break;
-    offset += PAGE;
-  }
-  return { n: total, path: 'paged', status: lastStatus, pages, why: aggWhy };
+  // A token walk, never an offset: an offset bills every document it skips, which is how
+  // one full walk of 84,827 passages came to cost 12 million reads (walk.mjs).
+  let total = 0;
+  const { pages } = await walk(collection, {
+    onPage: (page) => {
+      for (const d of page) {
+        if (!field) { total += 1; continue; }
+        const v = (d.fields || {})[field];
+        const got = v ? String(v.stringValue ?? v.booleanValue ?? v.integerValue ?? '') : '';
+        if (got === String(value)) total += 1;
+      }
+    },
+  });
+  return { n: total, path: 'walk', pages, why: aggWhy };
 }
 const held = {
   passages: await countWhere(COLL),

@@ -7,6 +7,7 @@ import { token } from './gcp.mjs';
 
 const PROJECT = 'easy-medical-research';
 const HOURS = Number(process.env.HOURS || 48);
+const ALIGN = Number(process.env.ALIGN_SECONDS || 3600);
 const METRICS = (process.env.METRICS || [
   'firestore.googleapis.com/document/read_count',
   'firestore.googleapis.com/document/read_ops_count',
@@ -23,7 +24,7 @@ for (const metric of METRICS) {
     filter,
     'interval.startTime': start.toISOString(),
     'interval.endTime': end.toISOString(),
-    'aggregation.alignmentPeriod': '3600s',
+    'aggregation.alignmentPeriod': `${ALIGN}s`,
     'aggregation.perSeriesAligner': 'ALIGN_SUM',
     'aggregation.crossSeriesReducer': 'REDUCE_SUM',
     'aggregation.groupByFields': 'metric.label.type',
