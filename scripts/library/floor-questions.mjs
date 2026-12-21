@@ -20,6 +20,13 @@ import { call, fsValue, PROJECT } from './gcp.mjs';
 const COLL = process.env.COLLECTION || 'passages';
 const FIELD = process.env.EMBED_FIELD || 'embeddingGemma';
 const TOP = Number(process.env.TOP || 10);
+// Register and overview entries can never be shown by the app (index.js refuses them),
+// so they must not hold slots in the pool the floor is fitted on. The query has no field
+// that names them, so they are fetched and then dropped by id prefix: ask for more than
+// ten and keep the first ten that survive.
+const FETCH = Number(process.env.FETCH || 50);
+const DROP = (process.env.DROP_PREFIX || 'REG-').split(',').map((x) => x.trim()).filter(Boolean);
+const dropped = (id) => DROP.some((p) => String(id).startsWith(p));
 const OUT = process.env.OUT_FILE || 'agent/ab/out/floor-tops.json';
 const QFILE = process.env.QFILE || 'agent/ab/papers-floor-questions.json';
 
@@ -44,13 +51,22 @@ async function topFor(question) {
         queryVector: fsValue({ vector: Array.from(v) }),
         distanceMeasure: 'DOT_PRODUCT',
         distanceResultField: 'score',
-        limit: TOP,
+        limit: FETCH,
       },
     },
   };
   const r = await call('POST', '/documents:runQuery', body);
   if (!r.ok) return { error: `${r.status} ${String(r.msg || '').slice(0, 120)} ${JSON.stringify(r.j || {}).slice(0, 240)}`, hits: [] };
-  const hits = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document).map((x) => {
+  const rows = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document);
+  const kept = [];
+  let skipped = 0;
+  for (const x of rows) {
+    const id = x.document.name.split('/').pop();
+    if (dropped(id)) { skipped += 1; continue; }
+    kept.push(x);
+    if (kept.length >= TOP) break;
+  }
+  const hits = kept.map((x) => {
     const f = x.document.fields || {};
     return {
       id: x.document.name.split('/').pop(),
@@ -62,16 +78,16 @@ async function topFor(question) {
       section: f.section?.stringValue || '',
     };
   });
-  return { hits };
+  return { hits, skipped };
 }
 
 const out = { collection: COLL, field: FIELD, project: PROJECT, at: new Date().toISOString(), questions: [] };
 let failed = 0;
 for (const q of questions) {
-  const { hits, error } = await topFor(q.question);
+  const { hits, error, skipped } = await topFor(q.question);
   if (error) failed += 1;
-  out.questions.push({ id: q.id, scope: q.scope, area: q.area, question: q.question, error: error || '', hits });
-  console.log(`${q.id} ${q.scope} top ${hits.length ? hits[0].score.toFixed(3) : 'none'}${error ? ` ERROR ${error}` : ''}`);
+  out.questions.push({ id: q.id, scope: q.scope, area: q.area, question: q.question, error: error || '', dropped: skipped || 0, hits });
+  console.log(`${q.id} ${q.scope} top ${hits.length ? hits[0].score.toFixed(3) : 'none'} dropped ${skipped || 0}${error ? ` ERROR ${error}` : ''}`);
 }
 out.failed = failed;
 mkdirSync(OUT.replace(/\/[^/]+$/, ''), { recursive: true });
