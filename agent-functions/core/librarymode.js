@@ -17,18 +17,34 @@
 /** Models whose floor has been measured on the English papers question set, and the embedder each needs. */
 export const KNOWN = {
   'gemini-embedding-001': { dims: 768, floor: 0.74, embedder: 'gemini' },
-  // 0.60 is a NOISE GATE, not a measured relevance boundary. It is the highest
-  // threshold at which, over all 100 questions of the owner's set on 2026-12-21, no
-  // in-scope question returned nothing and no off-corpus question returned anything
-  // (sweep run 50741151635). The margin is thin: the highest off-corpus score was 0.590,
-  // so 0.60 sits 0.01 above it. Relevance is the condition and age checks' job, not this
-  // number's. Re-derive it when the corpus grows; do not inherit it.
-  // ENGLISH ONLY: all 100 questions in that set were English, so 0.60 is the floor for
-  // English questions and nothing else. No Arabic question entered the number, and
-  // Gemma's Arabic similarities are unmeasured, so they may sit tighter or looser than
-  // its English ones. An Arabic question is not served by this floor by default: sweep
-  // an Arabic set the same way and give it its own threshold.
-  'embeddinggemma-300m': { dims: 768, floor: 0.60, embedder: 'gemma' },
+  // Two floors for one model, because one number cannot serve two languages honestly.
+  //
+  // floor 0.60: the English noise gate, measured 2026-12-21 on the owner's own 100
+  // English questions (sweep run 50741151635). The highest threshold at which no
+  // in-scope question returned nothing and no off-corpus question returned anything.
+  // Thin margin: the loudest off-corpus English question scored 0.590, so 0.60 sits
+  // 0.01 above it.
+  //
+  // floorAr 0.55: the Arabic noise gate, measured the same way on the owner's own 100
+  // Arabic questions (sweep run 50753905056, 2026-12-21): 40 in-scope, 23 off-corpus
+  // declared before measuring. At 0.60 five of those 40 real clinical questions returned
+  // nothing (best scores 0.559, 0.591, 0.594, 0.596, 0.599); at 0.55 all 40 return
+  // something and still none of the 23 off-corpus questions does. The loudest off-corpus
+  // Arabic question scored 0.522, so 0.55 sits 0.033 above it - a wider margin than the
+  // English one, which is why 0.55 is not a loosening.
+  //
+  // Neither number is a relevance judgement, and neither should be "fixed" to chase the
+  // adjacent-topic questions: 12 of the Arabic out-of-scope questions that are child
+  // health outside this library return passages at 0.55, the loudest being iron dosing
+  // for anaemia at 0.668. The library genuinely holds adjacent nutrition content, so
+  // those are the relevance and answer layers' problem, not the gate's. The fabricated-
+  // study traps are likewise excluded from both negative sets for the same reason: a
+  // floor cannot judge a question that sounds on-topic, and the honesty check owns them.
+  //
+  // Which floor applies is decided by the script of the question, not by a setting: an
+  // Arabic question is not served honestly by the English number. Re-derive both when
+  // the corpus grows; do not inherit either.
+  'embeddinggemma-300m': { dims: 768, floor: 0.60, floorAr: 0.55, embedder: 'gemma' },
 };
 
 /** What a library with no pointer at all means: the v1 corpus, as it has always run. */
@@ -50,8 +66,30 @@ export function resolveMode(fields = {}) {
     embedField,
     embedModel,
     floor: known ? known.floor : null,
+    floorAr: known && typeof known.floorAr === 'number' ? known.floorAr : null,
     embedder: known ? known.embedder : null,
     servable: Boolean(known),
     why: known ? '' : `no measured floor for ${embedModel}`,
   };
+}
+
+/**
+ * Arabic script in the question. Detection is the presence of an Arabic letter, which is
+ * unambiguous for this purpose: a question written in Arabic cannot be served by a floor
+ * measured on English questions, and a Latin question cannot be served by the Arabic one.
+ * Mixed questions follow the script they are written in, which is what the reader is
+ * reading.
+ */
+const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+export const isArabic = (text) => ARABIC_SCRIPT.test(String(text || ''));
+
+/**
+ * The floor this question is judged by: the Arabic one when the question is written in
+ * Arabic and the model has one, otherwise the model's own floor. Null when the model has
+ * no measured floor at all, which is the same condition as not being served.
+ */
+export function floorFor(mode, question) {
+  if (!mode || !mode.servable || typeof mode.floor !== 'number') return null;
+  return isArabic(question) && typeof mode.floorAr === 'number' ? mode.floorAr : mode.floor;
 }

@@ -30,7 +30,7 @@ import { prefilter } from './core/prefilter.js';
 import { searchWithFallback, emptyReason } from './core/searchfallback.js';
 import { cacheKey, cacheFresh } from './core/cache.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
-import { resolveMode } from './core/librarymode.js';
+import { resolveMode, floorFor, isArabic } from './core/librarymode.js';
 import { embedQueryGemma } from './core/queryembed.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION, AGENT_DEFAULTS } from './core/tiers.js';
@@ -249,9 +249,12 @@ async function runSearch(question, libraryId) {
   // audited them and the owner has approved them for people to read (2026-12-15).
   const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
   // Only passages close to the question, about the same condition and age group (owner, 2026-12-15).
-  const { shown, hidden } = fitFilter(question, open, lib.papers, lm.servable ? lm.floor : FLOOR_START);
+  // The floor is chosen by the script of the question: an Arabic question is not served
+  // honestly by the number fitted on English questions (see core/librarymode.js).
+  const floor = lm.servable ? floorFor(lm, question) : FLOOR_START;
+  const { shown, hidden } = fitFilter(question, open, lib.papers, floor);
   return {
-    library: lib.version, floor: lm.servable ? lm.floor : FLOOR_START,
+    library: lib.version, floor, floorLang: lm.servable && isArabic(question) && lm.floorAr != null ? 'ar' : 'en',
     embedModel: lm.embedModel, embedField: lm.embedField, collection: lm.collection,
     ...(v ? {} : { vectorMode: 'keyword-only', why }), hidden,
     searched: lastSearch.searched, emptyReason: shown.length ? null : emptyReason(lastSearch.searched),
@@ -372,7 +375,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     // The same rules as the library search (owner, 2026-12-15 and 2026-12-16): no register entry
     // until Ghassan's audit and the owner's approval, and only passages close to the question,
     // about the same condition and age group.
-    keepOnly: (cands) => fitFilter(question, cands.filter((p) => !lib.papers[p.paperId]?.register), lib.papers, lm.servable ? lm.floor : FLOOR_START).shown,
+    keepOnly: (cands) => fitFilter(question, cands.filter((p) => !lib.papers[p.paperId]?.register), lib.papers, lm.servable ? floorFor(lm, question) : FLOOR_START).shown,
     llm: async (prompt, purpose) => {
       const r = await ask(order, prompt, { json: true });
       modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null, prompt: fp(prompt), reply: fp(r.text) });

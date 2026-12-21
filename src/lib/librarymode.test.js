@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveMode, DEFAULT_MODE, KNOWN } from '../../agent-functions/core/librarymode.js';
+import { resolveMode, DEFAULT_MODE, KNOWN, floorFor, isArabic } from '../../agent-functions/core/librarymode.js';
 
 test('a library document with no pointer means the v1 corpus on Gemini', () => {
   const m = resolveMode({});
@@ -42,4 +42,43 @@ test('blank fields fall back rather than resolving to an empty collection', () =
   assert.equal(m.collection, 'passages');
   assert.equal(m.embedField, 'embedding');
   assert.equal(m.embedModel, 'gemini-embedding-001');
+});
+
+// One model, two floors: the number fitted on English questions must not be applied to a
+// question written in Arabic. 0.60 comes from the English sweep (run 50741151635) and
+// 0.55 from the Arabic one (run 50753905056), both 2026-12-21, both on the owner's own
+// questions. At 0.60 five of his forty Arabic clinical questions returned nothing.
+const GEMMA = resolveMode({ collection: 'passages', embedField: 'embeddingGemma', embedModel: 'embeddinggemma-300m' });
+
+test('an English question is judged by the English floor', () => {
+  assert.equal(floorFor(GEMMA, 'What respiratory rate counts as fast breathing in a child aged 2 to 59 months?'), 0.60);
+});
+
+test('an Arabic question is judged by the Arabic floor', () => {
+  assert.equal(floorFor(GEMMA, 'ما هو عبء الالتهاب الرئوي عند الأطفال في السودان؟'), 0.55);
+});
+
+test('the Arabic floor is not a loosening: it is higher than the loudest off-corpus Arabic question', () => {
+  // The loudest off-corpus Arabic question scored 0.522 (sweep 50753905056).
+  assert.ok(GEMMA.floorAr > 0.522);
+});
+
+test('script detection reads the script, not the keyboard', () => {
+  assert.equal(isArabic('ما جرعة الأموكسيسيلين عند الأطفال؟'), true);
+  assert.equal(isArabic('What is the dose of amoxicillin?'), false);
+  assert.equal(isArabic('amoxicillin 40 mg/kg'), false);
+  assert.equal(isArabic(''), false);
+});
+
+test('a model with only one floor uses it for every question', () => {
+  const gemini = resolveMode({ embedModel: 'gemini-embedding-001' });
+  assert.equal(gemini.floorAr, null);
+  assert.equal(floorFor(gemini, 'ما جرعة الأموكسيسيلين؟'), 0.74);
+  assert.equal(floorFor(gemini, 'What is the dose of amoxicillin?'), 0.74);
+});
+
+test('a model with no measured floor has no floor for either language', () => {
+  const unknown = resolveMode({ embedModel: 'some-other-model' });
+  assert.equal(floorFor(unknown, 'ما جرعة الأموكسيسيلين؟'), null);
+  assert.equal(floorFor(unknown, 'What is the dose of amoxicillin?'), null);
 });
