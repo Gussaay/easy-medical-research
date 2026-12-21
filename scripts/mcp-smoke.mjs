@@ -123,6 +123,17 @@ try {
   const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
   const papers = s.result?.structuredContent?.papers || [];
   check('library search answers', Boolean(s.result) && !s.result.isError, `${papers.length} papers, ${papers.reduce((n, p) => n + p.passages.length, 0)} passages`);
+  // Why a search came back the way it did, without any passage text: the lane, the
+  // reason, the model and field it read, and what the floor hid. A search that answers
+  // zero passages can pass the check above, and this line is what tells the two apart.
+  const sc = s.result?.structuredContent || {};
+  console.log('SEARCHDEBUG ' + JSON.stringify({
+    vectorMode: sc.vectorMode ?? null, why: sc.why ?? null, emptyReason: sc.emptyReason ?? null,
+    searched: sc.searched ?? null, bestSim: sc.bestSim ?? null, hidden: sc.hidden ?? null,
+    floor: sc.floor ?? null, embedModel: sc.embedModel ?? null, embedField: sc.embedField ?? null,
+    collection: sc.collection ?? null, passages: (sc.passages || []).length,
+    papers: Object.keys(sc.papers || {}).length, missing: (sc.missing || []).length,
+  }));
   if (papers[0]) {
     const p = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_paper', arguments: { paperId: papers[0].paperId } } }));
     check('one paper opens', Boolean(p.result?.structuredContent?.paper?.title), `${p.result?.structuredContent?.paper?.passages?.length ?? 0} passages`);

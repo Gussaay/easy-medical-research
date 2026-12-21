@@ -23,7 +23,10 @@ export const EMBED_MODEL = 'embeddinggemma-300m';
 export const DIMS = 768;
 const Q_PREFIX = 'task: search result | query: ';
 const MAXLEN = 256;
-const DIR = process.env.EMBED_MODEL_DIR || '/tmp/embeddinggemma-300m';
+// Read at call time, not at import time: index.js sets EMBED_MODEL_DIR after its imports
+// have already run, so a constant captured here would keep the fallback path and look for
+// the tokenizer in /tmp while the weights sat next to the function.
+const dir = () => process.env.EMBED_MODEL_DIR || '/tmp/embeddinggemma-300m';
 
 let session = null;
 let tok = null;
@@ -33,6 +36,7 @@ async function load() {
   if (session) return;
   env.allowRemoteModels = false;
   // DIR is the model directory itself; transformers.js wants its parent and its name.
+  const DIR = dir();
   const clean = String(DIR).replace(/\/+$/, '');
   env.localModelPath = clean.replace(/\/[^/]+$/, '');
   const name = clean.split('/').filter(Boolean).pop();
