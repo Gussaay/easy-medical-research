@@ -14,8 +14,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - id: r
+        run: echo "idx=$(jq -r '.indexRun' agent/mem-check-run.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
-        with: { run-id: 50785060560, name: local-index, path: agent-functions/data, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+        with: { run-id: '${{ steps.r.outputs.idx }}', name: local-index, path: agent-functions/data, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: actions/download-artifact@v4
+        with: { run-id: 50673631401, name: library-union, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - run: cp out/library/papers.json out/library/bm25.json.gz agent-functions/data/
       - working-directory: agent-functions
         run: |
           npm install --no-audit --no-fund

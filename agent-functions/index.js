@@ -138,17 +138,35 @@ let lastSearch = { searched: null, topic: null, returned: null };
 /** How the last vector search went: filtered, unfiltered after a refusal, unfiltered after an empty result, or nothing anywhere. */
 export const lastVectorSearch = () => ({ ...lastSearch });
 
-const rowOut = (r, similarity) => ({ id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: r.servable !== false, similarity });
+// The passages behind a list of ids, read from Firestore without their vectors; with a
+// question vector, each gets its similarity from the in-memory index (no vector read).
+async function readPassages(ids, lm, sims = null) {
+  if (!ids.length) return [];
+  const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable'];
+  const snaps = await db.getAll(...ids.map((id) => db.collection(lm.collection).doc(docId(id))), { fieldMask: mask });
+  const out = [];
+  snaps.forEach((s, n) => {
+    if (!s.exists) return;
+    const x = s.data();
+    if (x.servable === false) return;
+    const sim = sims ? sims[n] : undefined;
+    out.push({ id: x.pid, paperId: x.paperId, section: x.section, sectionType: x.sectionType, text: x.text, translate: x.translate !== false, servable: true, ...(typeof sim === 'number' ? { similarity: sim } : {}) });
+  });
+  return out;
+}
 
 async function vectorSearch(vector, k, topic = null, lm = null) {
   const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
-  // In memory when the deployment carries the index for this library: no Firestore read.
+  // In memory when the deployment carries the index for this library: no index reads,
+  // only the returned passages' text (one read each).
   const idx = localIndex();
   if (servesMode(idx, lm)) {
     const q = Float32Array.from(vector);
-    const run = (withTopic) => topK(q, idx.vecs, idx.scale, limit, (i) => idx.rows[i].servable !== false && (!withTopic || idx.rows[i].topic === topic))
-      .map(({ i, similarity }) => rowOut(idx.rows[i], similarity));
-    const { docs, searched } = await searchWithFallback({ topic, filtered: async () => (topic ? run(true) : run(false)), unfiltered: async () => run(false) });
+    const run = async (withTopic) => {
+      const top = topK(q, idx.vecs, idx.scale, limit, (i) => idx.rows[i].servable !== false && (!withTopic || idx.rows[i].topic === topic));
+      return readPassages(top.map(({ i }) => idx.rows[i].id), lm, top.map((t) => t.similarity));
+    };
+    const { docs, searched } = await searchWithFallback({ topic, filtered: () => run(Boolean(topic)), unfiltered: () => run(false) });
     lastSearch = { searched, topic: topic || null, returned: docs.length, where: 'memory' };
     return docs;
   }
@@ -181,16 +199,8 @@ async function getPassages(ids, vector = null, lm = null) {
   const idx = localIndex();
   if (servesMode(idx, lm)) {
     const q = vector ? Float32Array.from(vector) : null;
-    const m = new Map();
-    for (const id of ids) {
-      const i = idx.byId.get(id);
-      if (i === undefined) continue;
-      const r = idx.rows[i];
-      if (r.servable === false) continue;
-      m.set(r.id, rowOut(r, q ? similarityOf(idx, q, i) : undefined));
-      if (!q) delete m.get(r.id).similarity;
-    }
-    return m;
+    const sims = q ? ids.map((id) => { const i = idx.byId.get(id); return i === undefined ? undefined : similarityOf(idx, q, i); }) : null;
+    return new Map((await readPassages(ids, lm, sims)).map((p) => [p.id, p]));
   }
   const field = lm ? lm.embedField : 'embeddingGemma';
   const mask = ['pid', 'paperId', 'section', 'sectionType', 'text', 'translate', 'servable', ...(vector ? [field] : [])];

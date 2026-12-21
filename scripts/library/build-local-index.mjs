@@ -111,8 +111,11 @@ if (process.env.FIREBASE_SA) {
 mkdirSync(DEST, { recursive: true });
 writeFileSync(`${DEST}/localvec.i8`, Buffer.from(q.buffer));
 writeFileSync(`${DEST}/localvec.scale.f32`, Buffer.from(scale.buffer));
-const slim = rows.map((r) => JSON.stringify({ id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: r.servable !== false, topic: r.topic || null }));
+// No text in memory (owner, 21 Dec: the 2 GB function cannot hold the model, the vectors
+// and the text): the row carries only what the vector step filters on. The text of the
+// passages a search returns is read from Firestore, about 30 to 45 reads a question.
+const slim = rows.map((r) => JSON.stringify({ id: r.id, servable: r.servable !== false, topic: r.topic || null }));
 writeFileSync(`${DEST}/localvec.rows.jsonl.gz`, gzipSync(slim.join('\n')));
-const manifest = { model: MODEL, dims: DIMS, count: N, collection: 'passages', field: 'embeddingGemma', quant: 'int8-row-scale', built: new Date().toISOString(), servableFalse: rows.filter((r) => r.servable === false).length };
+const manifest = { model: MODEL, dims: DIMS, count: N, collection: 'passages', field: 'embeddingGemma', quant: 'int8-row-scale', text: false, built: new Date().toISOString(), servableFalse: rows.filter((r) => r.servable === false).length };
 writeFileSync(`${DEST}/localvec.json`, JSON.stringify(manifest));
 console.log(`BUILT ${JSON.stringify(manifest)}`);

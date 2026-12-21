@@ -1,1 +1,1 @@
-{"run":2,"why":"retry: partial checkpoint tolerated"}
+{"run":2,"why":"rebuild without passage text in memory (2 GB function, owner 21 Dec)"}
