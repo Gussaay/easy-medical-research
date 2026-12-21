@@ -1,0 +1,17 @@
+# Repair libraries/child-core-v2 after my restore script wrote v1-shaped values onto it.
+name: Repair v2 library document
+on:
+  push:
+    paths: [agent/libdoc2-run.json]
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Repair and read back
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/restore-libdoc2.mjs
