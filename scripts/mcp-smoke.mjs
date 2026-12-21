@@ -113,9 +113,32 @@ try {
   const list = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' }));
   const names = (list.result?.tools || []).map((t) => t.name).join(',');
   check('the read-only tools', names === 'search_library,get_paper,embed_check', names);
+  // Does the deployment carry a model it can load, and is it the model that wrote the
+  // corpus? This prints the vector so the answer is a cosine, not an opinion.
+  const ec = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'embed_check', arguments: { text: QUESTION } } }));
+  const ecj = (() => { try { return JSON.parse(ec.result?.content?.[0]?.text || '{}'); } catch { return {}; } })();
+  check('the question embedder loads', ecj.ok === true && ecj.dims === 768, `${ecj.model || ''} dims ${ecj.dims || 0} in ${ecj.ms || 0} ms${ecj.error ? `: ${ecj.error}` : ''}`);
+  if (ecj.ok !== true) console.log(`EMBEDCHECK-RAW ${String(ec?.result?.content?.[0]?.text || JSON.stringify(ec?.result || ec?.error || {})).slice(0, 600)}`);
   const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
   const papers = s.result?.structuredContent?.papers || [];
   check('library search answers', Boolean(s.result) && !s.result.isError, `${papers.length} papers, ${papers.reduce((n, p) => n + p.passages.length, 0)} passages`);
+  // A failure says nothing by itself: print what the tool actually returned, then the
+  // lane, the reason, the model and field it read, and what the floor hid.
+  if (s.result?.isError || !s.result) {
+    console.log(`SEARCH-RAW ${String(s.result?.content?.[0]?.text || JSON.stringify(s.result || s.error || s)).slice(0, 900)}`);
+  }
+  const sc = s.result?.structuredContent || {};
+  console.log('SEARCHDEBUG ' + JSON.stringify({
+    vectorMode: sc.vectorMode ?? null, why: sc.why ?? null, emptyReason: sc.emptyReason ?? null,
+    searched: sc.searched ?? null, bestSim: sc.bestSim ?? null, hidden: sc.hidden ?? null,
+    floor: sc.floor ?? null, embedModel: sc.embedModel ?? null, embedField: sc.embedField ?? null,
+    collection: sc.collection ?? null, passages: (sc.passages || []).length,
+    papers: Object.keys(sc.papers || {}).length, missing: (sc.missing || []).length,
+  }));
+  if (papers.length) {
+    const top = papers.slice(0, 3).map((p) => ({ title: String(p.title || '').slice(0, 90), paperId: p.paperId, passages: p.passages.length, best: Math.max(...p.passages.map((x) => Number(x.similarity ?? 0))) }));
+    console.log('SEARCHTOP ' + JSON.stringify(top));
+  }
   if (papers[0]) {
     const p = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_paper', arguments: { paperId: papers[0].paperId } } }));
     check('one paper opens', Boolean(p.result?.structuredContent?.paper?.title), `${p.result?.structuredContent?.paper?.passages?.length ?? 0} passages`);
