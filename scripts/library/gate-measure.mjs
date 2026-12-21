@@ -15,7 +15,7 @@ const FLOORS = (process.env.FLOORS || '0.74,0.45').split(',').map(Number);
 const { embedQueryGemma } = await import(new URL('../../agent-functions/core/queryembed.js', import.meta.url).href);
 
 const CUSTOM = process.env.QUESTIONS ? JSON.parse(process.env.QUESTIONS) : null;
-const QUESTIONS = CUSTOM || [
+const QUESTIONS = (CUSTOM ? CUSTOM.map((q) => [q.id, q.question]) : null) || [
   ['IN-EN-01', 'What respiratory rate counts as fast breathing in a child aged 2 to 59 months under the WHO/IMCI definition?'],
   ['IN-EN-40', 'How is severe acute malnutrition managed in a child with no medical complications?'],
   ['IN-EN-10', 'What are the steps of neonatal resuscitation in the first minute after birth?'],
