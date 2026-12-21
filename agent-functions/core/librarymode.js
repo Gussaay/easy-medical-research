@@ -47,7 +47,7 @@ export const KNOWN = {
   // Which floor applies is decided by the script of the question, not by a setting: an
   // Arabic question is not served honestly by the English number. Re-derive both when
   // the corpus grows; do not inherit either.
-  'embeddinggemma-300m': { dims: 768, floor: 0.60, floorAr: 0.55, embedder: 'gemma' },
+  'embeddinggemma-300m': { dims: 768, floor: 0.60, floorAr: 0.55, embedder: 'gemma', field: 'embeddingGemma' },
 };
 
 /**
@@ -67,7 +67,11 @@ export function resolveMode(fields = {}) {
   const collection = clean(fields.collection) || DEFAULT_MODE.collection;
   const embedField = clean(fields.embedField) || DEFAULT_MODE.embedField;
   const embedModel = clean(fields.embedModel) || DEFAULT_MODE.embedModel;
-  const known = KNOWN[embedModel] || null;
+  // The field must be the one this model writes: a pointer that names the retired
+  // Gemini field (with or without a model) would have a Gemma question searched against
+  // Gemini vectors, which Firestore accepts and answers with confident nonsense.
+  const model = KNOWN[embedModel] || null;
+  const known = model && (!model.field || model.field === embedField) ? model : null;
   return {
     collection,
     embedField,
@@ -76,7 +80,7 @@ export function resolveMode(fields = {}) {
     floorAr: known && typeof known.floorAr === 'number' ? known.floorAr : null,
     embedder: known ? known.embedder : null,
     servable: Boolean(known),
-    why: known ? '' : `no measured floor for ${embedModel}`,
+    why: known ? '' : model ? `field ${embedField} does not hold ${embedModel} vectors` : `no measured floor for ${embedModel}`,
   };
 }
 

@@ -20,6 +20,13 @@ test('no path falls back to the retired Gemini field', () => {
   for (const k of Object.values(KNOWN)) assert.equal(k.embedder, 'gemma');
 });
 
+test('a pointer naming the Gemini field is refused even without a model', () => {
+  const m = resolveMode({ embedField: 'embedding' });
+  assert.equal(m.servable, false);
+  assert.match(m.why, /does not hold/);
+  assert.equal(resolveMode({ embedField: 'embedding', embedModel: 'embeddinggemma-300m' }).servable, false);
+});
+
 test('a pointer at Gemma is served with its own floor, once that floor exists', () => {
   // 0.60 is the noise gate derived from the 100-question sweep on 2026-12-21, not the
   // 0.74 that belongs to gemini-embedding-001. A model whose floor has not been derived

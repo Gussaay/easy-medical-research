@@ -1,1 +1,1 @@
-{"mode":"snapshot","why":"copy libraries/child-core-v1 and v2 before any write (owner step 2, 21 Dec)"}
+{"mode":"drop","start":0,"cap":15000,"batch":1,"why":"owner step 3, 21 Dec: remove the retired Gemini field, batch 1 of 6"}
