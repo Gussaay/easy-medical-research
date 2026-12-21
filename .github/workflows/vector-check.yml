@@ -1,0 +1,22 @@
+# Print the library document and ask the vector index for rows, so an empty search after
+# the flip has a named cause instead of a guess.
+name: Vector check
+on:
+  push:
+    paths: [agent/vector-check-run.json]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIBRARY_ID: child-core-v1
+      COLLECTION: passages
+      FIELD: embeddingGemma
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Library document and the vector index
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/vector-check.mjs
