@@ -9,7 +9,7 @@
 //   OUT=out/library BUDGET=... FIREBASE_SA=... node scripts/library/load.mjs
 import { readFileSync, appendFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { call, commit, docId, PROJECT } from './gcp.mjs';
+import { call, commit, docId, verifyKept, guardLine, PROJECT } from './gcp.mjs';
 import { LIBRARY, TOPICS } from './topic.mjs';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop, Stopped } from './v2/stop.mjs';
@@ -75,6 +75,7 @@ const writes = [
 let n = ONLY ? 0 : from;
 const cap = ONLY ? writes.length : Math.min(writes.length, from + MAX);
 let stopReason = '';
+let guarded = false;
 while (n < cap) {
   try { checkStop(); } catch (e) {
     if (e instanceof Stopped) { stopReason = `kill switch: ${e.reason}`; break; }
@@ -84,6 +85,14 @@ while (n < cap) {
   const r = await commit(chunk);
   if (!r.ok) { console.log(`commit failed at ${n}: ${r.status} ${r.msg}`); stopReason = 'commit failed'; break; }
   n += chunk.length;
+  // One document read back after the first batch: the corpus fields this write did not
+  // name have to still be there. Damage becomes one batch instead of a collection.
+  if (!guarded) {
+    const g = await verifyKept(chunk[0].path, ['pid', 'paperId', 'text']);
+    console.log(guardLine(g));
+    if (!g.ok) { stopReason = 'write lost fields'; process.exitCode = 1; break; }
+    guarded = true;
+  }
   // one ledger line per batch, committed
   recordBatch({ phase: 'load', model: 'firestore', units: chunk.length, unit: 'writes', cap: MAX, capUnit: 'writes', stopReason: '', library: LIBRARY });
   if (n % 2000 < BATCH) console.log(`loaded ${n}/${writes.length}`);

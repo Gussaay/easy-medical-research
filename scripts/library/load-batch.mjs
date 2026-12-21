@@ -26,7 +26,7 @@
 //   OUT=out/library FIREBASE_SA=... COLLECTION=passages-v2 node scripts/library/load-batch.mjs
 import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { call, commit, docId, fsValue, PROJECT } from './gcp.mjs';
+import { call, commit, docId, fsValue, verifyKept, guardLine, PROJECT } from './gcp.mjs';
 import { LIBRARY, TOPICS } from './topic.mjs';
 import { recordBatch } from './v2/ledger.mjs';
 
@@ -75,12 +75,21 @@ async function existing(paths, mask = ['library']) {
 
 async function writeAll(docs, unit) {
   let written = 0;
+  let guarded = false;
   for (let i = 0; i < docs.length; i += BATCH) {
     if (written >= MAX) { log(`stop at MAX_WRITES ${MAX}`); break; }
     const chunk = docs.slice(i, i + BATCH);
     const r = await commit(chunk);
     if (!r.ok) { log(`commit failed at ${i}: ${r.status} ${r.msg}`); process.exitCode = 1; break; }
     written += chunk.length;
+    // One document read back after the first batch: the corpus fields this write did not
+    // name have to still be there. Damage becomes one batch instead of a collection.
+    if (!guarded) {
+      const g = await verifyKept(chunk[0].path, ['pid', 'paperId', 'text']);
+      log(guardLine(g));
+      if (!g.ok) { process.exitCode = 1; break; }
+      guarded = true;
+    }
     recordBatch({ phase: 'loadbatch', model: 'firestore', units: chunk.length, unit, cap: MAX, capUnit: 'writes', stopReason: '', library: LIBRARY });
     if (written % 2000 < BATCH) log(`wrote ${written}/${docs.length} ${unit}`);
   }

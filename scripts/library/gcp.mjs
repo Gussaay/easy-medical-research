@@ -84,10 +84,49 @@ export function fromFs(val) {
   return null;
 }
 
-/** Up to 500 set-writes in one commit. docs: [{ path: 'passages/x', data: {...} }] */
-export async function commit(docs) {
-  const writes = docs.map((d) => ({ update: { name: `projects/${PROJECT}/databases/(default)/documents/${d.path}`, fields: Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, fsValue(v)])) } }));
+/**
+ * Up to 500 set-writes in one commit. docs: [{ path: 'passages/x', data: {...} }]
+ *
+ * A Firestore `update` with no updateMask REPLACES the document: every field the write
+ * does not name is deleted, and the call still answers 200. That is how `passages` lost
+ * its text on 21 Dec - a vector load named five fields and Firestore deleted the other
+ * eight, on all 84,827 documents, with every run green.
+ *
+ * So the mask is always sent. By default it is the fields this write names, which can
+ * only add or change them. A deliberate whole-document write passes { mask: 'all' } and
+ * says so at the call site.
+ */
+export async function commit(docs, opts = {}) {
+  const mask = opts.mask;
+  const writes = docs.map((d) => {
+    const write = { update: { name: `projects/${PROJECT}/databases/(default)/documents/${d.path}`, fields: Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, fsValue(v)])) } };
+    if (mask !== 'all') write.updateMask = { fieldPaths: mask ? Array.from(mask) : Object.keys(d.data) };
+    return write;
+  });
   return call('POST', '/documents:commit', { writes });
+}
+
+/**
+ * Read one written document back and name the fields it should still hold but does not.
+ * A commit answers 200 whether it replaced the document or added to it, so a read after
+ * the write is the only evidence that the write kept what it did not name.
+ *
+ * The fields to check are the ones the write did NOT name: checking only the written
+ * fields passes in exactly the failure this exists to catch.
+ */
+export async function verifyKept(path, mustKeep, callFn = call) {
+  const r = await callFn('GET', `/documents/${path}`);
+  if (!r.ok) return { ok: false, path, read: false, missing: [], fields: [], why: `read failed: ${r.status} ${r.msg}` };
+  const fields = Object.keys(r.j.fields || {}).sort();
+  const missing = mustKeep.filter((f) => !fields.includes(f));
+  return { ok: missing.length === 0, path, read: true, missing, fields, why: '' };
+}
+
+/** One line for the job log. A check that could not run is not a pass. */
+export function guardLine(g) {
+  if (!g.read) return `WRITE CHECK: could not read ${g.path} back (${g.why}). Stopping: a check that cannot run is not a pass.`;
+  if (g.ok) return `WRITE CHECK ok: ${g.path} still holds ${g.fields.length} fields after the write.`;
+  return `WRITE CHECK FAILED: ${g.path} lost ${g.missing.join(', ')}. The write replaced the document instead of adding to it. Stopping the run.`;
 }
 
 export const docId = (passageId) => passageId.replace(/[#/]/g, '_');
