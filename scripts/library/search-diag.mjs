@@ -42,7 +42,7 @@ try {
   let j = {};
   try { j = JSON.parse(text); } catch { j = {}; }
   const res = j.result || {};
-  console.log(`SEARCHLANE ${nobrace(JSON.stringify({ floor: res.floor ?? null, embedModel: res.embedModel ?? null, embedField: res.embedField ?? null, collection: res.collection ?? null, vectorMode: res.vectorMode ?? null, why: res.why ?? null, bestSim: res.bestSim ?? null, hidden: res.hidden ?? null, passages: (res.passages || []).length, papers: Object.keys(res.papers || {}).length }))}`);
+  console.log(`SEARCHLANE ${nobrace(JSON.stringify({ floor: res.floor ?? null, floorLang: res.floorLang ?? null, embedModel: res.embedModel ?? null, embedField: res.embedField ?? null, collection: res.collection ?? null, vectorMode: res.vectorMode ?? null, why: res.why ?? null, bestSim: res.bestSim ?? null, hidden: res.hidden ?? null, passages: (res.passages || []).length, papers: Object.keys(res.papers || {}).length }))}`);
   const top = (res.passages || []).slice(0, 8).map((x) => ({ pid: x.id ?? x.pid, paperId: x.paperId, sim: x.similarity, section: String(x.section || '').slice(0, 40) }));
   console.log(`SEARCHSCORES ${nobrace(JSON.stringify(top))}`);
   const titles = Object.values(res.papers || {}).slice(0, 3).map((pp) => String(pp.title || '').slice(0, 120));

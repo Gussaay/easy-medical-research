@@ -1,0 +1,26 @@
+# The same deployed search, asked once in English and once in Arabic, so each language's
+# floor is proved by a live query rather than by a measurement from stored vectors.
+name: Search diag both languages
+on:
+  push:
+    paths: [agent/search-diag-both-run.json]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install the functions' dependencies
+        run: cd agent-functions && npm install --omit=dev --no-audit --no-fund
+      - name: English question
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          QUESTION: zinc for acute diarrhoea in children under five
+        run: node scripts/library/search-diag.mjs
+      - name: Arabic question (IN-AR-32, silenced by the English floor)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          QUESTION: ما هو عبء الالتهاب الرئوي عند الأطفال في السودان؟
+        run: node scripts/library/search-diag.mjs
