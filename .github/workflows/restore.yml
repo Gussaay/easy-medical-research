@@ -17,8 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      LIBRARY_ID: child-core-v1
-      COLLECTION: passages
       BUNDLE: out/library
       BATCH: '200'
     steps:
@@ -32,6 +30,8 @@ jobs:
           echo "artifact=$(jq -r '.fromRun.artifact // "library-union"' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
           echo "rows=$(jq -r '.rows // 84827' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
           echo "shards=$(jq -r '.shards // 4' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+          echo "library=$(jq -r '.library // "child-core-v1"' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
+          echo "collection=$(jq -r '.collection // "passages"' agent/restore-run.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           run-id: ${{ steps.req.outputs.fromRun }}
@@ -40,6 +40,8 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Restore this shard, and read the first document back
         env:
+          LIBRARY_ID: ${{ steps.req.outputs.library }}
+          COLLECTION: ${{ steps.req.outputs.collection }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ROWS: ${{ steps.req.outputs.rows }}
           SHARDS: ${{ steps.req.outputs.shards }}
@@ -53,6 +55,8 @@ jobs:
       - name: Sample this shard
         if: always()
         env:
+          LIBRARY_ID: ${{ steps.req.outputs.library }}
+          COLLECTION: ${{ steps.req.outputs.collection }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ROWS: ${{ steps.req.outputs.rows }}
           SHARDS: ${{ steps.req.outputs.shards }}
