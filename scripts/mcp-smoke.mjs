@@ -120,7 +120,11 @@ const nobrace = (v) => String(v).replace(/\{/g, '<').replace(/\}/g, '>');
   const ecj = (() => { try { return JSON.parse(ec.result?.content?.[0]?.text || '{}'); } catch { return {}; } })();
   check('the question embedder loads', ecj.ok === true && ecj.dims === 768, `${ecj.model || ''} dims ${ecj.dims || 0} in ${ecj.ms || 0} ms${ecj.error ? `: ${ecj.error}` : ''}`);
   if (ecj.ok !== true) console.log(`EMBEDCHECK-RAW ${nobrace(String(ec?.result?.content?.[0]?.text || JSON.stringify(ec?.result || ec?.error || {})).slice(0, 600))}`);
-  const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
+  const sres = await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } });
+  const stext = await sres.text();
+  console.log(`SEARCHHTTP status=${sres.status} type=${nobrace(sres.headers.get('content-type') || '')} bytes=${stext.length} head=${nobrace(stext.slice(0, 300))}`);
+  let s = {};
+  try { s = JSON.parse(stext); } catch { s = {}; }
   const papers = s.result?.structuredContent?.papers || [];
   check('library search answers', Boolean(s.result) && !s.result.isError, `${papers.length} papers, ${papers.reduce((n, p) => n + p.passages.length, 0)} passages`);
   // A failure says nothing by itself: print what the tool actually returned, then the

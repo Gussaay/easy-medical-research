@@ -1,1 +1,1 @@
-{"run": "20261221T072100Z", "note": "print the search error without braces so the log cannot mask it"}
+{"run": "20261221T072300Z", "note": "print the HTTP status and body head of the search call"}
