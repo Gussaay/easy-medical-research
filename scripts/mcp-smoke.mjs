@@ -141,8 +141,12 @@ const nobrace = (v) => String(v).replace(/\{/g, '<').replace(/\}/g, '>');
     papers: Object.keys(sc.papers || {}).length, missing: (sc.missing || []).length,
   })));
   if (papers.length) {
-    const top = papers.slice(0, 3).map((p) => ({ title: String(p.title || '').slice(0, 90), paperId: p.paperId, passages: p.passages.length, best: Math.max(...p.passages.map((x) => Number(x.similarity ?? 0))) }));
+    const sims = (p) => p.passages.map((x) => (typeof x.similarity === 'number' ? x.similarity : x.similarity ?? null));
+    const top = papers.slice(0, 3).map((p) => ({ title: String(p.title || '').slice(0, 110), paperId: p.paperId, passages: p.passages.length, sims: sims(p).slice(0, 6) }));
     console.log('SEARCHTOP ' + nobrace(JSON.stringify(top)));
+    const first = papers[0]?.passages?.[0] || {};
+    console.log('PASSAGEKEYS ' + nobrace(JSON.stringify(Object.keys(first))));
+    console.log('PASSAGESIMS ' + nobrace(JSON.stringify(papers.flatMap((p) => p.passages).map((x) => x.similarity ?? x.score ?? null))));
   }
   if (papers[0]) {
     const p = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_paper', arguments: { paperId: papers[0].paperId } } }));
