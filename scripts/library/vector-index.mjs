@@ -24,9 +24,23 @@ for (const coll of COLLECTIONS) {
     const has = indexes.some((i) => (i.fields || []).some((f) => f.fieldPath === field && f.vectorConfig));
     if (has) { console.log(`VECTORINDEX ${coll}.${field} present`); continue; }
     if (LIST_ONLY) { console.log(`VECTORINDEX ${coll}.${field} MISSING`); continue; }
-    const body = { queryScope: 'COLLECTION', fields: [{ fieldPath: field, vectorConfig: { dimension: DIMS, flat: {} } }] };
-    const r = await call('POST', `${BASE}/${coll}/indexes`, body);
-    if (!r.ok) { console.log(`CREATE FAILED ${coll}.${field}: ${r.status} ${r.msg} ${JSON.stringify(r.j || {}).slice(0, 300)}`); continue; }
-    console.log(`VECTORINDEX ${coll}.${field} creating: ${JSON.stringify({ name: r.j?.name, done: r.j?.done })}`);
+    // Mirror every index that searches `embedding`, with the field swapped. A plain
+    // vector index answers an unfiltered findNearest; the app's search filters on
+    // `servable` and sometimes `topic`, and those need the composite forms too, so the
+    // exact field list of the working indexes is copied rather than guessed.
+    const shapes = [];
+    for (const idx of indexes) {
+      const fields = idx.fields || [];
+      const vec = fields.find((f) => f.vectorConfig);
+      if (!vec || vec.fieldPath === field) continue;
+      shapes.push(fields.map((f) => (f.vectorConfig ? { fieldPath: field, vectorConfig: { dimension: DIMS, flat: {} } } : f)));
+    }
+    if (!shapes.some((f) => f.length === 1)) shapes.unshift([{ fieldPath: field, vectorConfig: { dimension: DIMS, flat: {} } }]);
+    for (const fields of shapes) {
+      const label = fields.map((f) => f.vectorConfig ? `${f.fieldPath}:vector` : f.fieldPath).join('+');
+      const r = await call('POST', `${BASE}/${coll}/indexes`, { queryScope: 'COLLECTION', fields });
+      if (!r.ok) { console.log(`CREATE FAILED ${coll}.${label}: ${r.status} ${r.msg} ${JSON.stringify(r.j || {}).slice(0, 300)}`); continue; }
+      console.log(`VECTORINDEX ${coll}.${label} creating: ${String(r.j?.name || '').split('/').pop()}`);
+    }
   }
 }
