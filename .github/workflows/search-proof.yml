@@ -1,0 +1,25 @@
+# One real search through the app's own MCP server, from outside, with the throwaway
+# account the deploy smoke uses. Prints the papers and passages it returned and the
+# SEARCHDEBUG line, so a restored corpus is proved by an answer rather than by a count.
+name: Search proof
+on:
+  push:
+    paths: [agent/search-proof-run.json]
+concurrency:
+  group: library-search-proof
+  cancel-in-progress: false
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install the functions' dependencies
+        run: cd agent-functions && npm install --omit=dev --no-audit --no-fund
+      - name: Search from outside
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MCP_BASE: https://easy-medical-research.web.app
+        run: node scripts/mcp-smoke.mjs
