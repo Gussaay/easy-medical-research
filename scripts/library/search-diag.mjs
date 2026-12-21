@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 
 const here = (p) => new URL(p, import.meta.url);
-const pkg = ['../agent-functions/package.json', '../functions/package.json'].find((p) => existsSync(here(p.replace('package.json', 'node_modules/firebase-admin'))));
+const pkg = ['../../agent-functions/package.json', '../../functions/package.json'].find((p) => existsSync(here(p.replace('package.json', 'node_modules/firebase-admin'))));
 if (!pkg) { console.log('firebase-admin is not installed next to the functions, skipping.'); process.exit(0); }
 const require = createRequire(here(pkg));
 const { initializeApp, cert } = require('firebase-admin/app');
