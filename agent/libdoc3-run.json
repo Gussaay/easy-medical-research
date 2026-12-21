@@ -1,0 +1,1 @@
+{"run": "20261221T074200Z", "note": "drop the two null fields on v2, restore the v1 document, read both back"}

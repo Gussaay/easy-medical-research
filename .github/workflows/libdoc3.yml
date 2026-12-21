@@ -1,0 +1,17 @@
+# Two corrections with a read-back of both library documents.
+name: Fix library documents
+on:
+  push:
+    paths: [agent/libdoc3-run.json]
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Correct both documents and read them back
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/library/fix-libdocs.mjs
