@@ -1,8 +1,1 @@
-{
-  "note": "Redeployed 2026-12-21 08:25Z: embeddinggemma-300m enters KNOWN at floor 0.60, and the MCP search result names its lane, model, field and floor. The pointer is still on gemini-embedding-001; this deploy lands the floor entry so the flip that follows has code to read it.",
-  "fromRun": {
-    "id": 50673631401,
-    "artifact": "library-union"
-  },
-  "freeOn": true
-}
+{"run": "20261221T065415Z", "note": "deploy the English-only floor comment; no behaviour change"}
