@@ -4,7 +4,7 @@ import { summarizeLibrary, yearBands, mismatches } from './libraryStats.js';
 
 const papers = [
   { id: 'P1', title: 'A randomised trial', year: 2019, journal: 'Lancet', licence: 'cc-by', sourceClass: 'PRIMARY_STUDY', topic: 'pneumonia-ari', pubTypes: ['Randomized Controlled Trial'] },
-  { id: 'P2', title: 'Growth review', year: 2021, journal: 'Lancet', licence: 'cc-by-nc', sourceClass: 'SYSTEMATIC_REVIEW', topic: 'nutrition-growth', abstractOnly: true, servable: false },
+  { id: 'P2', title: 'Growth review', year: 2021, journal: 'LANCET ', licence: 'cc-by-nc', sourceClass: 'SYSTEMATIC_REVIEW', topic: 'nutrition-growth', abstractOnly: true, servable: false },
   { id: 'G1', title: 'WHO pocket book', year: 2013, register: true, owner: 'WHO', licence: 'cc-by-nc-sa', sourceClass: 'GUIDELINE', topic: 'imnci' },
 ];
 const passages = [

@@ -27,7 +27,7 @@ export function summarizeLibrary({ library, papers = [], passages = [], helpers 
   const sourceClass = new Map(); const evidence = new Map(); const years = new Map();
   const licence = new Map(); const journals = new Map(); const sections = new Map();
   const kind = new Map();
-  const topicByPaper = new Map();
+  const topicByPaper = new Map(); const journalName = new Map();
   let servablePapers = 0; let abstractOnly = 0; let retracted = 0; let fullText = 0;
 
   for (const p of papers) {
@@ -40,7 +40,13 @@ export function summarizeLibrary({ library, papers = [], passages = [], helpers 
     bump(years, y || 'unknown');
     bump(licence, p.licence || 'unknown');
     bump(kind, p.register ? 'register' : 'journal');
-    if (!p.register && p.journal) bump(journals, String(p.journal).trim());
+    if (!p.register && p.journal) {
+      // "PLOS One" and "PLoS ONE" are one journal: count by a folded name, show the first spelling
+      const name = String(p.journal).replace(/\s+/g, ' ').trim();
+      const key = name.toLowerCase();
+      if (!journalName.has(key)) journalName.set(key, name);
+      bump(journals, journalName.get(key));
+    }
     if (p.servable !== false) servablePapers += 1;
     if (p.abstractOnly) abstractOnly += 1; else fullText += 1;
     if (p.retracted) retracted += 1;
