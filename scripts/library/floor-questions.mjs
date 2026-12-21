@@ -48,7 +48,7 @@ async function topFor(question) {
     },
   };
   const r = await call('POST', '/documents:runQuery', body);
-  if (!r.ok) return { error: `${r.status} ${String(r.msg || '').slice(0, 160)}`, hits: [] };
+  if (!r.ok) return { error: `${r.status} ${String(r.msg || '').slice(0, 120)} ${JSON.stringify(r.j || {}).slice(0, 240)}`, hits: [] };
   const hits = (Array.isArray(r.j) ? r.j : []).filter((x) => x.document).map((x) => {
     const f = x.document.fields || {};
     return {
