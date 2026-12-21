@@ -17,11 +17,14 @@ const THRESHOLDS = (process.env.THRESHOLDS || '0.60,0.55,0.50,0.45,0.40').split(
 const QFILE = process.env.QFILE || 'agent/ab/papers-floor-questions.json';
 const { embedQueryGemma } = await import(new URL('../../agent-functions/core/queryembed.js', import.meta.url).href);
 
-// Declared before measuring: the questions whose subject is not child health at all.
-// Trivia, adult medicine, obstetrics, and pure research methodology.
-const OFF_CORPUS = new Set(['OUT-EN-29','OUT-EN-32','OUT-EN-33','OUT-EN-35','OUT-EN-36','OUT-EN-37','OUT-EN-38','OUT-EN-39','OUT-EN-40','OUT-EN-41','OUT-EN-42','OUT-EN-43','OUT-EN-44','OUT-EN-45','OUT-EN-46','OUT-EN-47','OUT-EN-48','OUT-EN-55','OUT-EN-56','OUT-EN-57','OUT-EN-58','OUT-EN-59','OUT-EN-60']);
-
 const spec = JSON.parse(readFileSync(QFILE, 'utf8'));
+
+// Declared before measuring: the questions whose subject is not child health at all.
+// The question file carries its own list, so a set in another language declares its
+// negatives in the file rather than in this script. The English set's list is the
+// fallback, for the files written before this was a field.
+const ENGLISH_OFF_CORPUS = ['OUT-EN-29','OUT-EN-32','OUT-EN-33','OUT-EN-35','OUT-EN-36','OUT-EN-37','OUT-EN-38','OUT-EN-39','OUT-EN-40','OUT-EN-41','OUT-EN-42','OUT-EN-43','OUT-EN-44','OUT-EN-45','OUT-EN-46','OUT-EN-47','OUT-EN-48','OUT-EN-55','OUT-EN-56','OUT-EN-57','OUT-EN-58','OUT-EN-59','OUT-EN-60'];
+const OFF_CORPUS = new Set(spec.off_corpus || ENGLISH_OFF_CORPUS);
 const questions = [...spec.in_scope.map((q) => ({ ...q, scope: 'in' })), ...spec.out_of_scope.map((q) => ({ ...q, scope: 'out' }))];
 console.log(`questions ${questions.length} (in ${spec.in_scope.length}, out ${spec.out_of_scope.length}), off-corpus declared ${OFF_CORPUS.size}`);
 
