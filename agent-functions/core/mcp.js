@@ -279,7 +279,14 @@ export function searchResult(found = {}) {
     }
     groups[at.get(p.paperId)].passages.push({ section: p.section || '', text: String(p.text).trim() });
   }
-  const structured = { library: found.library || '', note: DATA_NOTE, papers: groups };
+  // What the search actually used, so a caller can see the lane and the threshold
+  // rather than infer them from the results. No text is added here.
+  const structured = {
+    library: found.library || '', note: DATA_NOTE, papers: groups,
+    embedModel: found.embedModel || null, embedField: found.embedField || null,
+    collection: found.collection || null, floor: found.floor ?? null,
+    vectorMode: found.vectorMode || 'vector', why: found.why || null,
+  };
   const lines = groups.length
     ? [`Child health library ${found.library || ''}: ${groups.length} paper${groups.length === 1 ? '' : 's'} with passages close to the question. ${DATA_NOTE}`, '']
     : ['The child health library has no passage close enough to this question. Nothing was hidden for any other reason than fit (closeness, condition and age group).'];

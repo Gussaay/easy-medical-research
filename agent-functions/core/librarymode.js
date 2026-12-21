@@ -17,8 +17,13 @@
 /** Models whose floor has been measured on the papers corpus, and the embedder each needs. */
 export const KNOWN = {
   'gemini-embedding-001': { dims: 768, floor: 0.74, embedder: 'gemini' },
-  // 'embeddinggemma-300m': deliberately absent until its floor is fitted on the papers
-  // corpus. Adding it here without a measurement is how a silent failure ships.
+  // 0.60 is a NOISE GATE, not a measured relevance boundary. It is the highest
+  // threshold at which, over all 100 questions of the owner's set on 2026-12-21, no
+  // in-scope question returned nothing and no off-corpus question returned anything
+  // (sweep run 50741151635). The margin is thin: the highest off-corpus score was 0.590,
+  // so 0.60 sits 0.01 above it. Relevance is the condition and age checks' job, not this
+  // number's. Re-derive it when the corpus grows; do not inherit it.
+  'embeddinggemma-300m': { dims: 768, floor: 0.60, embedder: 'gemma' },
 };
 
 /** What a library with no pointer at all means: the v1 corpus, as it has always run. */

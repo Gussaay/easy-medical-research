@@ -12,11 +12,15 @@ test('a library document with no pointer means the v1 corpus on Gemini', () => {
   assert.equal(m.servable, true);
 });
 
-test('a pointer at Gemma is not served while its floor is unmeasured', () => {
+test('a pointer at Gemma is served with its own floor, once that floor exists', () => {
+  // 0.60 is the noise gate derived from the 100-question sweep on 2026-12-21, not the
+  // 0.74 that belongs to gemini-embedding-001. A model whose floor has not been derived
+  // is still refused - see the unknown-model test below.
   const m = resolveMode({ collection: 'passages', embedField: 'embeddingGemma', embedModel: 'embeddinggemma-300m' });
-  assert.equal(m.servable, false);
-  assert.equal(m.floor, null);
-  assert.match(m.why, /no measured floor for embeddinggemma-300m/);
+  assert.equal(m.servable, true);
+  assert.equal(m.floor, 0.60);
+  assert.equal(m.embedder, 'gemma');
+  assert.equal(m.embedField, 'embeddingGemma');
 });
 
 test('an unknown model is refused rather than given a default floor', () => {
