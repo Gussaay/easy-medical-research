@@ -77,6 +77,10 @@ const OPTS = {
   maxInstances: 5,
   enforceAppCheck: process.env.AGENT_APPCHECK === 'enforce',
 };
+// 4 GiB for the functions that search (owner, 21 Dec 2026): the Gemma model and the
+// library already take about 2 GB, and the in-memory index with its text adds about 0.5 GB
+// (measured: 2.48 GB peak over 200 searches). The other functions keep 2 GiB.
+const SEARCH_OPTS = { ...OPTS, memory: '4GiB' };
 
 // Library files bundled at deploy time (built by scripts/library/harvest.mjs).
 let LIB = null;
@@ -347,14 +351,14 @@ async function mcpEmbedCheck(me, text) {
   return runEmbedCheck(text);
 }
 
-export const agentEmbedCheck = onCall(OPTS, async (req) => {
+export const agentEmbedCheck = onCall(SEARCH_OPTS, async (req) => {
   const me = await who(req);
   if (!me.signedIn) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
   if (!me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
   return runEmbedCheck(String(req.data?.text || 'What weight-for-age Z-score defines severe acute malnutrition in children under five?'));
 });
 
-export const agentSearch = onCall({ ...OPTS }, async (req) => {
+export const agentSearch = onCall({ ...SEARCH_OPTS }, async (req) => {
   const question = String(req.data?.question || '').trim();
   const me = await who(req);
   const cfg = await config();
@@ -375,7 +379,7 @@ export const agentSearch = onCall({ ...OPTS }, async (req) => {
 });
 
 // Tier 1 and 2 ----------------------------------------------------------------
-export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GROQ] }, async (req) => {
+export const agentAsk = onCall({ ...SEARCH_OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GROQ] }, async (req) => {
   const question = String(req.data?.question || '').trim();
   const tier = Number(req.data?.tier);
   const task = String(req.data?.task || 'library-question');
@@ -552,7 +556,7 @@ const CORS = {
 };
 
 // Outside AI programs cannot pass App Check, so this function has its own sign-in gate (OAuth).
-const { enforceAppCheck: _appCheck, ...HTTP_OPTS } = OPTS;
+const { enforceAppCheck: _appCheck, ...HTTP_OPTS } = SEARCH_OPTS;
 export const agentMcp = onRequest({ ...HTTP_OPTS, invoker: 'public' }, async (req, res) => {
   for (const [k, v] of Object.entries(CORS)) res.set(k, v);
   res.set('Cache-Control', 'no-store');

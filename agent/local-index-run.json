@@ -1,1 +1,1 @@
-{"run":2,"why":"rebuild without passage text in memory (2 GB function, owner 21 Dec)"}
+{"run":3,"why":"rebuild with text and the two-way guard (owner, 21 Dec: index must match Firestore or the build fails)"}
