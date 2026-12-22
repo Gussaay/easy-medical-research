@@ -1,0 +1,21 @@
+# The live library search on one thesis's questions (scripts/library/thesis-check.mjs).
+# Claude branch only. About 30 searches from memory: a few Firestore reads each.
+name: Thesis search check
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/thesis-check-run.json]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - working-directory: agent-functions
+        run: npm install --no-audit --no-fund
+      - env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: node scripts/library/thesis-check.mjs
