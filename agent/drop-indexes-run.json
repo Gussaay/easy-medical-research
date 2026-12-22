@@ -1,1 +1,1 @@
-{"run":1,"why":"owner step 4: the retired embedding field is gone from passages (count 0, 22 Dec), so its 2 indexes there go","indexes":[{"group":"passages","id":"CICAgOjXh4EJ"},{"group":"passages","id":"CICAgOjXh4EK"}]}
+{"run":2,"why":"owner 22 Dec 20:32Z: remove the 4 embedding indexes on passages-v2 too","indexes":[{"group":"passages-v2","id":"CICAgJiUpoMJ"},{"group":"passages-v2","id":"CICAgJim14AK"},{"group":"passages-v2","id":"CICAgJiUpoMK"},{"group":"passages-v2","id":"CICAgOi3kJAK"}]}
