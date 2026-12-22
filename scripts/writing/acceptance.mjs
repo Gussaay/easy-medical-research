@@ -1,5 +1,5 @@
 // Acceptance test for writing help (owner's spec, 21 Dec 2026).
-//   node scripts/writing/acceptance.mjs thesis.docx [review-suggestions.json]
+//   node scripts/writing/acceptance.mjs thesis.docx|thesis.pdf [review-suggestions.json]
 // Runs the three layers on the thesis text and prints the count per layer.
 // Layer b runs only when LOCAL_MODEL_URL is set (an OpenAI-compatible endpoint,
 // such as the Cloud Run L4 service in local-model/). Layer c runs only when
@@ -7,21 +7,43 @@
 // With a review-suggestions file (a JSON list of the full review's suggestions),
 // it also splits those suggestions by layer.
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { unzipSync, strFromU8 } from 'fflate';
 import { readParagraphs } from '../../src/lib/thesisRead.js';
 import { runLayers, layerOfSuggestion } from '../../src/lib/writingLayers.js';
 
 const [docxPath, reviewPath] = process.argv.slice(2);
 if (!docxPath) { console.error('usage: acceptance.mjs thesis.docx [review-suggestions.json]'); process.exit(2); }
-const xml = strFromU8(unzipSync(readFileSync(docxPath))['word/document.xml']);
 let section = '';
 const paragraphs = [];
-for (const p of readParagraphs(xml)) {
-  if (p.kind !== 'p' || !p.text) continue;
-  const heading = /^heading|^title/i.test(p.pStyle || '') || p.outlineLvl !== null;
-  if (heading) { section = p.text.replace(/^[\d.\s]+/, '').replace(/^chapter\s+\w+\s*[:.-]?\s*/i, '').trim(); continue; }
-  if (/[؀-ۿ]/.test(p.text)) continue; // the Arabic abstract stays out of English tools
-  paragraphs.push({ section, text: p.text });
+const HEAD = /^(chapter\s*\(?\d\)?\s*|\d(\.\d)*\.?\s+)?(introduction|problem statement|justifications?|background.*|previous related studies|objectives?|material(s)? and methods|methods?|methodology|results?|discussion.*|recommendations?|conclusions?|limitations?|abstract|acknowledge?ment|literature review.*|objectives and methodology)\s*:?$/i;
+if (/\.pdf$/i.test(docxPath)) {
+  // A PDF: text by pdftotext (poppler), paragraphs by blank lines, the contents pages skipped,
+  // and everything from the reference list on left out.
+  const pages = execFileSync('pdftotext', [docxPath, '-'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\f');
+  let stop = false;
+  for (const pg of pages.slice(3)) {
+    for (const block of pg.split(/\n\s*\n/)) {
+      const b = block.split('\n').map((x) => x.trim()).filter(Boolean).join(' ');
+      if (!b || stop) continue;
+      if (/^\d+\s*\|\s*P\s*a\s*g\s*e$|^\d+\.?$/.test(b)) continue;
+      if (/^(references|annex(es)?)\b/i.test(b)) { stop = true; continue; }
+      const h = b.split(/\s+/).length < 12 && b.match(HEAD);
+      if (h) { section = h[3]; continue; }
+      if (/[\u0600-\u06FF]/.test(b) || b.split(/\s+/).length < 6) continue;
+      if ((b.match(/\d/g) || []).length > b.length * 0.25) continue; // table rows
+      paragraphs.push({ section, text: b });
+    }
+  }
+} else {
+  const xml = strFromU8(unzipSync(readFileSync(docxPath))['word/document.xml']);
+  for (const p of readParagraphs(xml)) {
+    if (p.kind !== 'p' || !p.text) continue;
+    const heading = /^heading|^title/i.test(p.pStyle || '') || p.outlineLvl !== null;
+    if (heading) { section = p.text.replace(/^[\d.\s]+/, '').replace(/^chapter\s+\w+\s*[:.-]?\s*/i, '').trim(); continue; }
+    if (/[\u0600-\u06FF]/.test(p.text)) continue; // the Arabic abstract stays out of English tools
+    paragraphs.push({ section, text: p.text });
+  }
 }
 
 const local = process.env.LOCAL_MODEL_URL ? async (prompt) => {

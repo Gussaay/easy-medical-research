@@ -123,9 +123,15 @@ export function needsAfterA(sentence, section = '') {
   if (s.split(/\s+/).length > LONG_WORDS) style.push('length');
   // Results and Methods describe what was done: past tense
   if (methodsOrResults && /\b(is|are) (\w+ed)\b/i.test(s)) style.push('tense');
-  const design = DESIGN.filter(([, re]) => re.test(s)).map(([k]) => k);
+  // A design judgement is about the writer's own study: their Methods, Results, Discussion,
+  // Conclusions or Abstract. A sentence that cites others reports their work, and a table or
+  // figure caption is not a claim, so neither goes to the strong model.
+  const ownStudy = !section || /abstract|objective|method|result|discussion|conclusion|recommendation|limitation/i.test(section);
+  const citesOthers = /\[\d+(?:[,\s–-]+\d+)*\]|\([A-Z][^()]{0,60}?\d{4}[a-z]?\)/.test(s);
+  const caption = /^\s*(table|figure|fig\.)\s*\(?\d+/i.test(s);
+  const design = ownStudy && !citesOthers && !caption ? DESIGN.filter(([, re]) => re.test(s)).map(([k]) => k) : [];
   // "significant" with no number beside it is a content question; with p or CI it is fine
-  const bareInference = design.includes('inference') && !/\b(p\s*[=<>]|95% CI|OR\s*=|r\s*=)/i.test(s);
+  const bareInference = design.includes('inference') && !/\b(p\s*[=<>]|p[- ]?values?\s*(?:of|was|is|=|<|>)?\s*0?\.\d|95% CI|OR\s*=|r\s*=)/i.test(s);
   const judge = design.filter((k) => k !== 'inference');
   if (bareInference) judge.push('inference');
   return { style: [...new Set(style)], design: judge };
