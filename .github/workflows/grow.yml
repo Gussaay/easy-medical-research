@@ -50,7 +50,7 @@ jobs:
           HARVEST_MINUTES: '120'
           LIBRARY_LICENCE_MODE: 'all'
           LIBRARY_ID: child-core-v1
-          BUDGET: '{"shards":1,"jobMinutes":120}'
+          BUDGET: '{"budget":{"harvest":{"shards":1,"jobMinutes":120}}}'
         run: node scripts/library/harvest.mjs
       - name: Add only what the library lacks
         env:
@@ -64,7 +64,7 @@ jobs:
           LIBRARY_ID: child-core-v1
           GEMMA_THREADS: '4'
           GEMMA_MODEL_DIR: /tmp/embeddinggemma-300m
-          BUDGET: '{"maxPassages":40000,"maxSpendUsd":0}'
+          BUDGET: '{"budget":{"embed":{"maxPassages":40000,"maxSpendUsd":0}}}'
         run: node scripts/library/embed-gemma.mjs 2>&1 | grep -v -i deprecat | tail -15
       - name: Trial indexes, before and after
         env: { OFFLINE: '1', CI: 'true' }
