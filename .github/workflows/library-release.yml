@@ -1,0 +1,43 @@
+# Keep the live library's files where they do not expire: a GitHub release holding the
+# bundle and every Gemma vector (scripts/library/vector-store.mjs). No Firestore calls.
+name: Library release
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/library-release-run.json]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { run-id: 50673631401, name: library-union, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-0-run-1, path: out/shards/s0, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-1-run-1, path: out/shards/s1, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-2-run-1, path: out/shards/s2, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: actions/download-artifact@v4
+        with: { run-id: 50676636571, name: gemma-shard-3-run-1, path: out/shards/s3, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { run-id: 50673932061, name: library-gemma-7, path: out/shards/g7, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - run: node scripts/library/vector-store.mjs
+      - name: Publish the release
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          TAG=$(jq -r '.tag' agent/library-release-run.json)
+          ls -la out/library out/store
+          gzip -k out/store/gemma.f32
+          cp out/store/gemma.ids.json out/store/gemma.ids.json
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Library $TAG" \
+            --notes "child-core-v1 as live on 22 Dec 2026: 3,650 papers, 84,827 passages, embeddinggemma-300m vectors in bundle order. Bundle from run 50673631401." \
+            out/library/papers.json out/library/passages.jsonl.gz out/library/bm25.json.gz out/store/gemma.ids.json out/store/gemma.f32.gz
+          gh release view "$TAG" --json assets --jq '.assets[] | [.name, .size] | @tsv'
