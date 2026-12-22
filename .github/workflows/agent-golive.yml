@@ -103,3 +103,9 @@ jobs:
           FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
           MCP_BASE: https://us-central1-easy-medical-research.cloudfunctions.net/agentMcp
         run: node scripts/mcp-smoke.mjs
+      # The 23 English and 23 Arabic off-corpus questions must still return nothing
+      # from the in-memory search (owner, 21 Dec 2026).
+      - name: Off-corpus questions return nothing
+        if: steps.run.outputs.localRun != ''
+        env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: node scripts/library/offcorpus-check.mjs
