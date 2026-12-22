@@ -1,0 +1,18 @@
+# Read the functions' recent warnings and errors from Cloud Logging (no Firestore reads).
+name: Function logs
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/fn-logs-run.json]
+permissions:
+  contents: read
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}', MINUTES: '25' }
+        run: node scripts/library/diag-logs.mjs

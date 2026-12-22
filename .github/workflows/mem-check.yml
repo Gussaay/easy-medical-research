@@ -1,0 +1,31 @@
+name: Memory check
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/mem-check-run.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: r
+        run: echo "idx=$(jq -r '.indexRun' agent/mem-check-run.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with: { run-id: '${{ steps.r.outputs.idx }}', name: local-index, path: agent-functions/data, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: actions/download-artifact@v4
+        with: { run-id: 50673631401, name: library-union, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - run: cp out/library/papers.json out/library/bm25.json.gz agent-functions/data/
+      - working-directory: agent-functions
+        run: |
+          npm install --no-audit --no-fund
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - run: node scripts/library/fetch-model.mjs
+      - env: { EMBED_MODEL_DIR: "${{ github.workspace }}/agent-functions/model", N: "1000" }
+        run: /usr/bin/time -v node --expose-gc scripts/library/mem-check.mjs 2>&1 | grep -v -i deprecat | tail -40

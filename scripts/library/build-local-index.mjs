@@ -83,36 +83,28 @@ for (let t = 0; t < T; t += 1) {
 }
 console.log(`SELFCHECK ${JSON.stringify({ queries: T, topK: K, recallAtK: +(overlap / (T * K)).toFixed(4), maxSimilarityError: +maxErr.toFixed(5) })}`);
 
-// Against Firestore, when a credential is given: 10 documents (10 reads) must hold the
-// same vector and servable flag, and the count of non-servable passages (about 85 reads
-// by aggregation) must equal the bundle's. Anything else stops the build.
-if (process.env.FIREBASE_SA) {
-  const { call, PROJECT } = await import('./gcp.mjs');
-  const { countAggregate } = await import('./walk.mjs');
-  const ROOT = `projects/${PROJECT}/databases/(default)/documents`;
-  const pick = Array.from({ length: 10 }, (_, t) => rows[Math.floor(((t + 1) * 104729) % N)]);
-  const g = await call('POST', '/documents:batchGet', { documents: pick.map((r) => `${ROOT}/passages/${String(r.id).replace(/[#/]/g, '_')}`), mask: { fieldPaths: ['pid', 'servable', 'embeddingGemma'] } });
-  let worst = 1; let servableDiff = 0; let found = 0;
-  for (const x of (Array.isArray(g.j) ? g.j : [])) {
-    const f = x.found?.fields; if (!f) continue; found += 1;
-    const r = pick.find((p) => p.id === f.pid?.stringValue); if (!r) continue;
-    const arr = (f.embeddingGemma?.mapValue?.fields?.value?.arrayValue?.values || []).map((v) => Number(v.doubleValue ?? v.integerValue ?? 0));
-    const v = vec.get(r.id); let s = 0; for (let j = 0; j < DIMS; j += 1) s += (arr[j] || 0) * v[j];
-    worst = Math.min(worst, s);
-    if ((f.servable?.booleanValue !== false) !== (r.servable !== false)) servableDiff += 1;
-  }
-  const nonServable = await countAggregate('passages', { fieldFilter: { field: { fieldPath: 'servable' }, op: 'EQUAL', value: { booleanValue: false } } });
-  const bundleFalse = rows.filter((r) => r.servable === false).length;
-  const ok = found === 10 && worst > 0.9999 && servableDiff === 0 && nonServable.n === bundleFalse;
-  console.log(`FIRESTORE ${JSON.stringify({ sampled: found, worstCosine: +worst.toFixed(6), servableDiff, nonServableInFirestore: nonServable.n, nonServableInBundle: bundleFalse, ok })}`);
-  if (!ok) { console.log('stopping: the bundle does not match what Firestore serves'); process.exit(1); }
-}
-
 mkdirSync(DEST, { recursive: true });
 writeFileSync(`${DEST}/localvec.i8`, Buffer.from(q.buffer));
 writeFileSync(`${DEST}/localvec.scale.f32`, Buffer.from(scale.buffer));
-const slim = rows.map((r) => JSON.stringify({ id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: r.servable !== false, topic: r.topic || null }));
+// Text by default (owner, 21 Dec, 4 GB functions); WITH_TEXT=0 for a 2 GB function: the passage text ships too and a search
+// reads nothing. Without it the rows carry only what the vector step filters on, and the
+// returned passages' text is read from Firestore (2 GB functions).
+const WITH_TEXT = process.env.WITH_TEXT !== '0';
+const slim = rows.map((r) => JSON.stringify(WITH_TEXT
+  ? { id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: r.servable !== false, topic: r.topic || null }
+  : { id: r.id, servable: r.servable !== false, topic: r.topic || null }));
 writeFileSync(`${DEST}/localvec.rows.jsonl.gz`, gzipSync(slim.join('\n')));
-const manifest = { model: MODEL, dims: DIMS, count: N, collection: 'passages', field: 'embeddingGemma', quant: 'int8-row-scale', built: new Date().toISOString(), servableFalse: rows.filter((r) => r.servable === false).length };
+const manifest = { model: MODEL, dims: DIMS, count: N, collection: 'passages', field: 'embeddingGemma', quant: 'int8-row-scale', text: WITH_TEXT, built: new Date().toISOString(), servableFalse: rows.filter((r) => r.servable === false).length };
 writeFileSync(`${DEST}/localvec.json`, JSON.stringify(manifest));
 console.log(`BUILT ${JSON.stringify(manifest)}`);
+
+// The guard (owner, 21 Dec): the index must be the library Firestore serves, both ways,
+// or the build fails and nothing is uploaded. See index-guard.mjs for what it checks.
+if (process.env.FIREBASE_SA) {
+  const { guard, loadIndex } = await import('./index-guard.mjs');
+  const g = await guard(loadIndex(DEST));
+  if (!g.ok) { console.log('GUARD FAILED: the index does not match Firestore, not uploading it'); process.exit(1); }
+  console.log('GUARD PASSED');
+} else if (process.env.CI) {
+  console.log('GUARD FAILED: no Firestore credential, so the index cannot be proved'); process.exit(1);
+}

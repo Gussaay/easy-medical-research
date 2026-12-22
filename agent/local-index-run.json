@@ -1,1 +1,1 @@
-{"run":2,"why":"retry: partial checkpoint tolerated"}
+{"run":3,"why":"rebuild with text and the two-way guard (owner, 21 Dec: index must match Firestore or the build fails)"}

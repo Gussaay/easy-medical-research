@@ -1,5 +1,5 @@
 # Build the in-memory Gemma index for the agent functions (scripts/library/build-local-index.mjs).
-# No embedding, no search calls; about 95 Firestore reads to prove the bundle matches.
+# No embedding, no search calls; about 3,900 Firestore reads for the guard (index-guard.mjs).
 name: Local index build
 on:
   push:

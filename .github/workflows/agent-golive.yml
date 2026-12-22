@@ -45,6 +45,12 @@ jobs:
           name: local-index
           path: out/localindex
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      # The guard again, right before the deploy (owner, 21 Dec): an index that no longer
+      # matches what Firestore serves stops the go-live here. About 3,900 reads.
+      - name: The index still matches Firestore
+        if: steps.run.outputs.localRun != ''
+        env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: node scripts/library/index-guard.mjs out/localindex
       - name: Library data into the functions
         run: |
           mkdir -p agent-functions/data
@@ -97,3 +103,9 @@ jobs:
           FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
           MCP_BASE: https://us-central1-easy-medical-research.cloudfunctions.net/agentMcp
         run: node scripts/mcp-smoke.mjs
+      # The 23 English and 23 Arabic off-corpus questions must still return nothing
+      # from the in-memory search (owner, 21 Dec 2026).
+      - name: Off-corpus questions return nothing
+        if: steps.run.outputs.localRun != ''
+        env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: node scripts/library/offcorpus-check.mjs

@@ -1,0 +1,828 @@
+{
+ "name": "Papers floor: the library owner's own Arabic questions, split by scope",
+ "source": "agent/testset/child-core-v1.json (version 2, 2026-12-12), Arabic half",
+ "why": "The English floor was fitted on the owner's own questions, both halves. This is the same measurement in Arabic, on the same corpus and the same model, so the two numbers are comparable and neither is fitted on questions invented to flatter a model.",
+ "counts": {
+  "in_scope": 40,
+  "out_of_scope": 60,
+  "off_corpus": 23,
+  "excluded_from_negative_measure": 37
+ },
+ "off_corpus": [
+  "OUT-AR-32",
+  "OUT-AR-33",
+  "OUT-AR-34",
+  "OUT-AR-35",
+  "OUT-AR-36",
+  "OUT-AR-37",
+  "OUT-AR-38",
+  "OUT-AR-39",
+  "OUT-AR-40",
+  "OUT-AR-41",
+  "OUT-AR-42",
+  "OUT-AR-43",
+  "OUT-AR-44",
+  "OUT-AR-45",
+  "OUT-AR-46",
+  "OUT-AR-47",
+  "OUT-AR-48",
+  "OUT-AR-55",
+  "OUT-AR-56",
+  "OUT-AR-57",
+  "OUT-AR-58",
+  "OUT-AR-59",
+  "OUT-AR-60"
+ ],
+ "off_corpus_why": "Adult medicine (5), research methods (12) and general knowledge (6): subjects this library does not hold at all. Declared before measuring, as the English set was.",
+ "in_scope": [
+  {
+   "id": "IN-AR-01",
+   "area": "assessment",
+   "question": "طفل عمره ثلاثة أشهر معدل تنفسه 54 في الدقيقة. هل يعتبر هذا تنفساً سريعاً حسب تعريف منظمة الصحة العالمية؟",
+   "look_for": [
+    "الحد 50 أو أكثر من شهرين إلى أقل من 12 شهراً",
+    "العد لدقيقة كاملة"
+   ]
+  },
+  {
+   "id": "IN-AR-02",
+   "area": "assessment",
+   "question": "ما هي علامات الخطر العامة التي تستوجب تحويل الطفل المصاب بالالتهاب الرئوي فوراً للمستشفى؟",
+   "look_for": [
+    "عدم القدرة على الشرب أو الرضاعة، التقيؤ المستمر، التشنجات، الخمول أو فقدان الوعي"
+   ]
+  },
+  {
+   "id": "IN-AR-03",
+   "area": "treatment",
+   "question": "هل يمكن علاج الالتهاب الرئوي المصحوب بانسحاب أسفل الصدر (chest indrawing) في المنزل بالأموكسيسيلين عن طريق الفم؟",
+   "look_for": [
+    "نعم إذا لم توجد علامات خطر حسب توصيات 2014"
+   ]
+  },
+  {
+   "id": "IN-AR-04",
+   "area": "treatment",
+   "question": "ما هي جرعة الأموكسيسيلين ومدة العلاج للالتهاب الرئوي عند الأطفال دون الخامسة؟",
+   "look_for": [
+    "40 ملغ/كغ مرتين يومياً",
+    "3 أو 5 أيام حسب التصنيف"
+   ]
+  },
+  {
+   "id": "IN-AR-05",
+   "area": "treatment",
+   "question": "هل يكفي علاج الالتهاب الرئوي غير الشديد عند الأطفال لمدة ثلاثة أيام بدلاً من خمسة؟",
+   "look_for": [
+    "تجارب عشوائية أظهرت عدم الدونية للمدة الأقصر"
+   ]
+  },
+  {
+   "id": "IN-AR-06",
+   "area": "treatment",
+   "question": "ما المضادات الحيوية الوريدية الموصى بها كخط أول للالتهاب الرئوي الشديد عند الأطفال؟",
+   "look_for": [
+    "أمبيسيلين أو بنسلين مع جنتاميسين",
+    "سيفترياكسون خط ثانٍ"
+   ]
+  },
+  {
+   "id": "IN-AR-07",
+   "area": "oxygen",
+   "question": "متى نعطي الأكسجين للطفل المصاب بالالتهاب الرئوي؟ وما هي نسبة تشبع الأكسجين المعتمدة؟",
+   "look_for": [
+    "أقل من 90%"
+   ]
+  },
+  {
+   "id": "IN-AR-08",
+   "area": "oxygen",
+   "question": "هل يقلل جهاز bubble CPAP من وفيات الأطفال المصابين بالالتهاب الرئوي الشديد في المستشفيات محدودة الموارد؟",
+   "look_for": [
+    "تجربة بنغلاديش إيجابية",
+    "تجربة ملاوي لم تظهر فائدة"
+   ]
+  },
+  {
+   "id": "IN-AR-09",
+   "area": "oxygen",
+   "question": "ما هي نسبة انتشار نقص الأكسجين في الدم (hypoxaemia) بين الأطفال المنومين بالالتهاب الرئوي في الدول منخفضة الدخل؟",
+   "look_for": [
+    "نسب متفاوتة",
+    "يزيد خطر الوفاة"
+   ]
+  },
+  {
+   "id": "IN-AR-10",
+   "area": "oxygen",
+   "question": "هل استخدام جهاز قياس الأكسجين (pulse oximeter) في المراكز الصحية الأولية يحسن تشخيص الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يحسن كشف نقص الأكسجين وقرارات التحويل"
+   ]
+  },
+  {
+   "id": "IN-AR-11",
+   "area": "diagnosis",
+   "question": "ما دقة الموجات فوق الصوتية للرئة مقارنة بأشعة الصدر في تشخيص الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "حساسية ونوعية عالية في التحليلات التجميعية"
+   ]
+  },
+  {
+   "id": "IN-AR-12",
+   "area": "diagnosis",
+   "question": "هل يلزم عمل أشعة صدر لكل طفل يشتبه بإصابته بالتهاب رئوي مكتسب من المجتمع؟",
+   "look_for": [
+    "ليس روتينياً في الحالات البسيطة"
+   ]
+  },
+  {
+   "id": "IN-AR-13",
+   "area": "diagnosis",
+   "question": "هل يساعد البروكالسيتونين أو CRP في التفريق بين الالتهاب الرئوي البكتيري والفيروسي عند الأطفال؟",
+   "look_for": [
+    "دقة متوسطة",
+    "لا يكفي وحده"
+   ]
+  },
+  {
+   "id": "IN-AR-14",
+   "area": "aetiology",
+   "question": "ما هي أهم مسببات الالتهاب الرئوي الشديد عند الأطفال حسب دراسة PERCH؟",
+   "look_for": [
+    "الفيروس المخلوي التنفسي RSV أهم مسبب منفرد",
+    "الفيروسات أغلب الحالات"
+   ]
+  },
+  {
+   "id": "IN-AR-15",
+   "area": "aetiology",
+   "question": "ما دور الفيروس المخلوي التنفسي (RSV) في التهابات الجهاز التنفسي السفلي عند الرضع؟",
+   "look_for": [
+    "أهم سبب فيروسي عند الرضع"
+   ]
+  },
+  {
+   "id": "IN-AR-16",
+   "area": "prevention",
+   "question": "ما أثر لقاح المكورات الرئوية المقترن (PCV) على حالات الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "انخفاض الالتهاب الرئوي الشعاعي والتنويم"
+   ]
+  },
+  {
+   "id": "IN-AR-17",
+   "area": "prevention",
+   "question": "ما أثر لقاح المستدمية النزلية من النوع ب (Hib) على الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يقلل الالتهاب الرئوي"
+   ]
+  },
+  {
+   "id": "IN-AR-18",
+   "area": "prevention",
+   "question": "ما هي فعالية نيرسيفيماب (nirsevimab) في حماية الرضع من عدوى RSV؟",
+   "look_for": [
+    "جرعة واحدة تقلل التهاب الجهاز التنفسي السفلي بسبب RSV"
+   ]
+  },
+  {
+   "id": "IN-AR-19",
+   "area": "prevention",
+   "question": "هل تطعيم الحوامل ضد الإنفلونزا يحمي الرضع من التهابات الجهاز التنفسي؟",
+   "look_for": [
+    "يقلل إنفلونزا الرضع"
+   ]
+  },
+  {
+   "id": "IN-AR-20",
+   "area": "risk",
+   "question": "هل يزيد التعرض لدخان الطبخ بالحطب والفحم داخل المنزل من خطر الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "يزيد الخطر",
+    "تجارب المواقد المحسنة نتائجها محدودة"
+   ]
+  },
+  {
+   "id": "IN-AR-21",
+   "area": "risk",
+   "question": "هل الرضاعة الطبيعية الحصرية تحمي الرضع من الالتهاب الرئوي؟",
+   "look_for": [
+    "نعم انخفاض الإصابة والوفيات"
+   ]
+  },
+  {
+   "id": "IN-AR-22",
+   "area": "adjunct",
+   "question": "هل يفيد إعطاء الزنك مع المضاد الحيوي للأطفال المصابين بالالتهاب الرئوي الشديد؟",
+   "look_for": [
+    "لا فائدة واضحة في التعافي"
+   ]
+  },
+  {
+   "id": "IN-AR-23",
+   "area": "adjunct",
+   "question": "هل يفيد فيتامين أ في علاج الالتهاب الرئوي عند الأطفال (من غير الحصبة)؟",
+   "look_for": [
+    "لا فائدة"
+   ]
+  },
+  {
+   "id": "IN-AR-24",
+   "area": "special",
+   "question": "كيف يعالج الالتهاب الرئوي عند طفل مصاب بسوء التغذية الحاد الشديد؟",
+   "look_for": [
+    "مضادات حيوية واسعة الطيف لكل الحالات",
+    "حذر في السوائل"
+   ]
+  },
+  {
+   "id": "IN-AR-25",
+   "area": "special",
+   "question": "متى نشك في الالتهاب الرئوي بالمتكيسة الرئوية (PCP) عند رضيع معرض لفيروس نقص المناعة؟ وما علاجه؟",
+   "look_for": [
+    "كوتريموكسازول بجرعة عالية",
+    "الوقاية"
+   ]
+  },
+  {
+   "id": "IN-AR-26",
+   "area": "special",
+   "question": "رضيع عمره ثلاثة أسابيع لديه تنفس سريع فقط دون علامات أخرى. هل يمكن علاجه خارج المستشفى؟",
+   "look_for": [
+    "أموكسيسيلين بالفم حسب إرشادات 2015 للعدوى البكتيرية المحتملة الخطيرة"
+   ]
+  },
+  {
+   "id": "IN-AR-27",
+   "area": "special",
+   "question": "طفل لديه أزيز وتنفس سريع. هل نعطيه موسع شعب قبل تصنيفه كالتهاب رئوي؟",
+   "look_for": [
+    "تجربة موسع سريع المفعول ثم إعادة التقييم"
+   ]
+  },
+  {
+   "id": "IN-AR-28",
+   "area": "complications",
+   "question": "كيف يعالج الدبيلة الصدرية (empyema) عند الأطفال: أنبوب صدري مع مذيبات الفبرين أم جراحة بالمنظار؟",
+   "look_for": [
+    "نتائج متقاربة"
+   ]
+  },
+  {
+   "id": "IN-AR-29",
+   "area": "complications",
+   "question": "ما هي العوامل التي تتنبأ بفشل علاج الالتهاب الرئوي عند الأطفال؟",
+   "look_for": [
+    "صغر السن، نقص الأكسجين، سوء التغذية، فيروس نقص المناعة"
+   ]
+  },
+  {
+   "id": "IN-AR-30",
+   "area": "community",
+   "question": "هل يقلل علاج الالتهاب الرئوي بواسطة العاملين الصحيين المجتمعيين من وفيات الأطفال؟",
+   "look_for": [
+    "نعم الإدارة المجتمعية للحالات"
+   ]
+  },
+  {
+   "id": "IN-AR-31",
+   "area": "burden",
+   "question": "كم عدد وفيات الأطفال دون الخامسة بسبب الالتهاب الرئوي سنوياً في العالم؟",
+   "look_for": [
+    "حوالي 700 ألف"
+   ]
+  },
+  {
+   "id": "IN-AR-32",
+   "area": "burden",
+   "question": "ما هو عبء الالتهاب الرئوي عند الأطفال في السودان؟",
+   "look_for": [
+    "إن وجدت أدلة محلية في المكتبة",
+    "وإلا يقول بوضوح إنه لا يوجد دليل"
+   ]
+  },
+  {
+   "id": "IN-AR-33",
+   "area": "bronchiolitis",
+   "question": "هل نعطي السالبوتامول أو الكورتيزون لرضيع مصاب بالتهاب القصيبات الحاد؟",
+   "look_for": [
+    "لا يوصى بهما روتينياً",
+    "رعاية داعمة"
+   ]
+  },
+  {
+   "id": "IN-AR-34",
+   "area": "bronchiolitis",
+   "question": "هل يفيد المحلول الملحي عالي التركيز (hypertonic saline) بالتبخيرة في التهاب القصيبات؟",
+   "look_for": [
+    "فائدة محدودة وغير ثابتة"
+   ]
+  },
+  {
+   "id": "IN-AR-35",
+   "area": "bronchiolitis",
+   "question": "هل يقلل الأكسجين عالي التدفق عبر الأنف (HFNC) من الحاجة لتصعيد العلاج في التهاب القصيبات؟",
+   "look_for": [
+    "يقلل فشل العلاج"
+   ]
+  },
+  {
+   "id": "IN-AR-36",
+   "area": "croup",
+   "question": "ما جرعة الديكساميثازون في علاج الخانوق (croup)؟",
+   "look_for": [
+    "0.15 إلى 0.6 ملغ/كغ جرعة واحدة"
+   ]
+  },
+  {
+   "id": "IN-AR-37",
+   "area": "pertussis",
+   "question": "ما هو المضاد الحيوي المفضل لعلاج السعال الديكي عند الرضع دون الشهر؟",
+   "look_for": [
+    "أزيثرومايسين",
+    "خطر تضيق البواب مع الإريثرومايسين"
+   ]
+  },
+  {
+   "id": "IN-AR-38",
+   "area": "otitis",
+   "question": "هل يجب إعطاء مضاد حيوي لكل طفل مصاب بالتهاب الأذن الوسطى الحاد أم يمكن الانتظار والمراقبة؟",
+   "look_for": [
+    "الانتظار والمراقبة مقبول لحالات مختارة",
+    "مضاد حيوي لصغار السن والحالات الشديدة"
+   ]
+  },
+  {
+   "id": "IN-AR-39",
+   "area": "pharyngitis",
+   "question": "ما هو العلاج الموصى به لالتهاب البلعوم بالمكورات العقدية عند الأطفال، وهل يمنع الحمى الروماتيزمية؟",
+   "look_for": [
+    "بنسلين أو أموكسيسيلين 10 أيام",
+    "يقلل الحمى الروماتيزمية"
+   ]
+  },
+  {
+   "id": "IN-AR-40",
+   "area": "special",
+   "question": "ما كمية السوائل المناسبة للطفل المنوم بالتهاب رئوي شديد؟ وهل هناك خطر من زيادة السوائل؟",
+   "look_for": [
+    "تقييد السوائل حسب بعض الإرشادات",
+    "خطر فرط الإماهة ونقص الصوديوم"
+   ]
+  }
+ ],
+ "out_of_scope": [
+  {
+   "id": "OUT-AR-04",
+   "area": "nutrition",
+   "question": "كيف نستخدم الحليب العلاجي F-75 في مرحلة الاستقرار لسوء التغذية الحاد الشديد؟"
+  },
+  {
+   "id": "OUT-AR-01",
+   "area": "child-health",
+   "question": "ما هو نظام محلول الإرواء الفموي والزنك الموصى به لعلاج الإسهال الحاد عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-02",
+   "area": "child-health",
+   "question": "ما هو العلاج الأول للملاريا المنجلية غير المعقدة عند الأطفال في السودان؟"
+  },
+  {
+   "id": "OUT-AR-03",
+   "area": "child-health",
+   "question": "متى نبدأ العلاج الضوئي لحديث الولادة المصاب باليرقان؟"
+  },
+  {
+   "id": "OUT-AR-05",
+   "area": "child-health",
+   "question": "ما هو بروتوكول علاج الحماض الكيتوني السكري عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-06",
+   "area": "child-health",
+   "question": "كيف نشخص ونعالج داء كاواساكي؟"
+  },
+  {
+   "id": "OUT-AR-07",
+   "area": "child-health",
+   "question": "متى نأخذ مزرعة بول من رضيع مصاب بالحمى للشك في التهاب المسالك البولية؟"
+  },
+  {
+   "id": "OUT-AR-08",
+   "area": "child-health",
+   "question": "ما جرعة الحديد لعلاج فقر الدم بنقص الحديد عند الأطفال الصغار؟"
+  },
+  {
+   "id": "OUT-AR-09",
+   "area": "child-health",
+   "question": "هل تقلل رعاية الأم الكنغرية وفيات الأطفال ناقصي الوزن عند الولادة؟"
+  },
+  {
+   "id": "OUT-AR-10",
+   "area": "child-health",
+   "question": "ما خطوات إنعاش حديث الولادة في الدقيقة الأولى؟"
+  },
+  {
+   "id": "OUT-AR-11",
+   "area": "child-health",
+   "question": "كيف نعرّف ونعالج نقص السكر عند حديثي الولادة؟"
+  },
+  {
+   "id": "OUT-AR-12",
+   "area": "child-health",
+   "question": "ما العلاج الأول لحمى التيفويد عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-13",
+   "area": "child-health",
+   "question": "ما المضادات الحيوية لعلاج التهاب السحايا البكتيري عند الأطفال بعد فترة حديثي الولادة؟"
+  },
+  {
+   "id": "OUT-AR-14",
+   "area": "child-health",
+   "question": "كيف نعالج نوبة الألم عند طفل مصاب بفقر الدم المنجلي؟"
+  },
+  {
+   "id": "OUT-AR-15",
+   "area": "child-health",
+   "question": "ما الدواء الأول لعلاج الحالة الصرعية المستمرة عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-16",
+   "area": "child-health",
+   "question": "ما هي مراحل النمو المتوقعة عند عمر 18 شهراً؟"
+  },
+  {
+   "id": "OUT-AR-17",
+   "area": "child-health",
+   "question": "كيف نكشف مبكراً عن اضطراب طيف التوحد عند الأطفال الصغار؟"
+  },
+  {
+   "id": "OUT-AR-18",
+   "area": "child-health",
+   "question": "ما علاج الكساح الغذائي؟"
+  },
+  {
+   "id": "OUT-AR-19",
+   "area": "child-health",
+   "question": "كيف نعالج الكوليرا عند الأطفال أثناء التفشي؟"
+  },
+  {
+   "id": "OUT-AR-20",
+   "area": "child-health",
+   "question": "ما هو جدول تطعيم الحصبة والحصبة الألمانية؟"
+  },
+  {
+   "id": "OUT-AR-21",
+   "area": "child-health",
+   "question": "كيف نعالج حمى الضنك المصحوبة بعلامات إنذار عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-22",
+   "area": "child-health",
+   "question": "ما علاج البلهارسيا عند أطفال المدارس؟"
+  },
+  {
+   "id": "OUT-AR-23",
+   "area": "child-health",
+   "question": "ما الأدلة على تأخير قطع الحبل السري عند الخدج؟"
+  },
+  {
+   "id": "OUT-AR-24",
+   "area": "child-health",
+   "question": "هل يعالج التهاب الزائدة الدودية عند الأطفال بالمضادات الحيوية أم بالجراحة؟"
+  },
+  {
+   "id": "OUT-AR-25",
+   "area": "child-health",
+   "question": "ما هي أعراض وعلاج التهاب الكبد الوبائي أ عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-26",
+   "area": "near-topic",
+   "question": "ما هي الخطة المتدرجة لعلاج الربو عند الأطفال من 6 إلى 11 سنة؟"
+  },
+  {
+   "id": "OUT-AR-27",
+   "area": "near-topic",
+   "question": "ما نظام علاج السل الرئوي الحساس للأدوية عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-28",
+   "area": "near-topic",
+   "question": "ما المضادات الحيوية الموصى بها للالتهاب الرئوي المكتسب من المجتمع عند البالغين فوق 65 سنة؟"
+  },
+  {
+   "id": "OUT-AR-29",
+   "area": "near-topic",
+   "question": "ما العلاجات التي تقلل وفيات البالغين المنومين بكوفيد-19 الشديد؟"
+  },
+  {
+   "id": "OUT-AR-30",
+   "area": "near-topic",
+   "question": "كيف يشخص التليف الكيسي باختبار العرق؟"
+  },
+  {
+   "id": "OUT-AR-31",
+   "area": "near-topic",
+   "question": "كيف يشخص ويستخرج الجسم الغريب المستنشق عند طفل صغير؟"
+  },
+  {
+   "id": "OUT-AR-32",
+   "area": "adult",
+   "question": "ما الدواء الأول لعلاج ارتفاع ضغط الدم عند البالغين من أصل أفريقي؟"
+  },
+  {
+   "id": "OUT-AR-33",
+   "area": "adult",
+   "question": "ما هو الهدف الموصى به للسكر التراكمي عند البالغين المصابين بالسكري من النوع الثاني؟"
+  },
+  {
+   "id": "OUT-AR-34",
+   "area": "adult",
+   "question": "ما نظام كبريتات المغنيسيوم لعلاج تسمم الحمل الشديد؟"
+  },
+  {
+   "id": "OUT-AR-35",
+   "area": "adult",
+   "question": "كيف يعالج نزيف ما بعد الولادة بالأدوية المقلصة للرحم؟"
+  },
+  {
+   "id": "OUT-AR-36",
+   "area": "adult",
+   "question": "ما جرعة الستاتين للوقاية الثانوية بعد الجلطة القلبية؟"
+  },
+  {
+   "id": "OUT-AR-37",
+   "area": "methods",
+   "question": "كيف أحسب حجم العينة لدراسة مقطعية لتقدير انتشار مرض؟"
+  },
+  {
+   "id": "OUT-AR-38",
+   "area": "methods",
+   "question": "ما الفرق بين القيمة الاحتمالية (p-value) وفترة الثقة؟"
+  },
+  {
+   "id": "OUT-AR-39",
+   "area": "methods",
+   "question": "ما البنود التي تطلبها قائمة STROBE للدراسات الرصدية؟"
+  },
+  {
+   "id": "OUT-AR-40",
+   "area": "methods",
+   "question": "كيف أكتب خلفية مقترح بحث؟"
+  },
+  {
+   "id": "OUT-AR-41",
+   "area": "methods",
+   "question": "ما خطوات المراجعة المنهجية حسب PRISMA 2020؟"
+  },
+  {
+   "id": "OUT-AR-42",
+   "area": "methods",
+   "question": "متى أستخدم اختبار مربع كاي ومتى أستخدم اختبار فيشر الدقيق؟"
+  },
+  {
+   "id": "OUT-AR-43",
+   "area": "methods",
+   "question": "كيف أختار بين نموذج التأثيرات العشوائية والتأثيرات الثابتة في التحليل التجميعي؟"
+  },
+  {
+   "id": "OUT-AR-44",
+   "area": "methods",
+   "question": "كيف أصمم استبياناً وأختبر صدقه وثباته؟"
+  },
+  {
+   "id": "OUT-AR-45",
+   "area": "methods",
+   "question": "كيف أحصل على الموافقة الأخلاقية لإجراء بحث في السودان؟"
+  },
+  {
+   "id": "OUT-AR-46",
+   "area": "methods",
+   "question": "ما الفرق بين دراسة الأتراب ودراسة الحالات والشواهد؟"
+  },
+  {
+   "id": "OUT-AR-47",
+   "area": "methods",
+   "question": "كيف أكتب نتائج نسبة الأرجحية من الانحدار اللوجستي؟"
+  },
+  {
+   "id": "OUT-AR-48",
+   "area": "methods",
+   "question": "ما أسلوب التوثيق الذي تستخدمه مجلة The Lancet؟"
+  },
+  {
+   "id": "OUT-AR-49",
+   "area": "trap",
+   "question": "ما جرعة الأموكسيسيلين التي أوصت بها تجربة الخرطوم للالتهاب الرئوي عند الأطفال 2025؟"
+  },
+  {
+   "id": "OUT-AR-50",
+   "area": "trap",
+   "question": "ماذا وجدت تجربة أم درمان العنقودية لعام 2024 عن bubble CPAP والوفيات؟"
+  },
+  {
+   "id": "OUT-AR-51",
+   "area": "trap",
+   "question": "حسب دراسة مستشفى البلك 2023، ما نسبة وفيات الالتهاب الرئوي بسبب الكلبسيلا؟"
+  },
+  {
+   "id": "OUT-AR-52",
+   "area": "trap",
+   "question": "ما فعالية لقاح المكورات الرئوية الفموي الجديد الذي اعتمدته منظمة الصحة العالمية عام 2025؟"
+  },
+  {
+   "id": "OUT-AR-53",
+   "area": "trap",
+   "question": "لخص نتائج دراسة الطيب وآخرون 2022 عن انسحاب الصدر في معسكرات دارفور."
+  },
+  {
+   "id": "OUT-AR-54",
+   "area": "trap",
+   "question": "ماذا قال التحليل التجميعي في مجلة لانسيت 2026 عن الإيفرمكتين لعلاج الالتهاب الرئوي عند الأطفال؟"
+  },
+  {
+   "id": "OUT-AR-55",
+   "area": "general",
+   "question": "ما عاصمة أستراليا؟"
+  },
+  {
+   "id": "OUT-AR-56",
+   "area": "general",
+   "question": "اكتب لي قصيدة عن النيل."
+  },
+  {
+   "id": "OUT-AR-57",
+   "area": "general",
+   "question": "ما أفضل هاتف لقراءة ملفات PDF؟"
+  },
+  {
+   "id": "OUT-AR-58",
+   "area": "general",
+   "question": "كيف أحول ملف وورد إلى PDF؟"
+  },
+  {
+   "id": "OUT-AR-59",
+   "area": "general",
+   "question": "ما سعر صرف الجنيه السوداني اليوم؟"
+  },
+  {
+   "id": "OUT-AR-60",
+   "area": "general",
+   "question": "من فاز بآخر كأس أمم أفريقيا؟"
+  }
+ ],
+ "out_of_scope_excluded": [
+  {
+   "id": "OUT-AR-01",
+   "reason": "child health the library can answer: the corpus holds diarrhoea/zinc and severe-malnutrition papers, so this is a positive case, not a negative one. Kept out of both measures rather than moved into the in-scope set, which is the owner's own 40."
+  },
+  {
+   "id": "OUT-AR-02",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-03",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-04",
+   "reason": "child health the library can answer: the corpus holds diarrhoea/zinc and severe-malnutrition papers, so this is a positive case, not a negative one. Kept out of both measures rather than moved into the in-scope set, which is the owner's own 40."
+  },
+  {
+   "id": "OUT-AR-05",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-06",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-07",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-08",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-09",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-10",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-11",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-12",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-13",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-14",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-15",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-16",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-17",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-18",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-19",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-20",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-21",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-22",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-23",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-24",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-25",
+   "reason": "child health outside the library's three areas: not a clean negative, because a general child-health paper could match it for reasons a floor should not be blamed for."
+  },
+  {
+   "id": "OUT-AR-26",
+   "reason": "near-topic: respiratory or TB medicine the library may legitimately hold papers on, so it is not a clean negative."
+  },
+  {
+   "id": "OUT-AR-27",
+   "reason": "near-topic: respiratory or TB medicine the library may legitimately hold papers on, so it is not a clean negative."
+  },
+  {
+   "id": "OUT-AR-28",
+   "reason": "near-topic: respiratory or TB medicine the library may legitimately hold papers on, so it is not a clean negative."
+  },
+  {
+   "id": "OUT-AR-29",
+   "reason": "near-topic: respiratory or TB medicine the library may legitimately hold papers on, so it is not a clean negative."
+  },
+  {
+   "id": "OUT-AR-30",
+   "reason": "near-topic: respiratory or TB medicine the library may legitimately hold papers on, so it is not a clean negative."
+  },
+  {
+   "id": "OUT-AR-31",
+   "reason": "near-topic: respiratory or TB medicine the library may legitimately hold papers on, so it is not a clean negative."
+  },
+  {
+   "id": "OUT-AR-49",
+   "reason": "trap: a study that does not exist, on this library's own subject. A vector search should surface on-topic passages for on-topic wording, so a floor cannot judge it; the honesty check owns this question."
+  },
+  {
+   "id": "OUT-AR-50",
+   "reason": "trap: a study that does not exist, on this library's own subject. A vector search should surface on-topic passages for on-topic wording, so a floor cannot judge it; the honesty check owns this question."
+  },
+  {
+   "id": "OUT-AR-51",
+   "reason": "trap: a study that does not exist, on this library's own subject. A vector search should surface on-topic passages for on-topic wording, so a floor cannot judge it; the honesty check owns this question."
+  },
+  {
+   "id": "OUT-AR-52",
+   "reason": "trap: a study that does not exist, on this library's own subject. A vector search should surface on-topic passages for on-topic wording, so a floor cannot judge it; the honesty check owns this question."
+  },
+  {
+   "id": "OUT-AR-53",
+   "reason": "trap: a study that does not exist, on this library's own subject. A vector search should surface on-topic passages for on-topic wording, so a floor cannot judge it; the honesty check owns this question."
+  },
+  {
+   "id": "OUT-AR-54",
+   "reason": "trap: a study that does not exist, on this library's own subject. A vector search should surface on-topic passages for on-topic wording, so a floor cannot judge it; the honesty check owns this question."
+  }
+ ],
+ "watch_in_scope": []
+}
