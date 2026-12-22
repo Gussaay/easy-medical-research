@@ -9,7 +9,7 @@ permissions:
 jobs:
   mem:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,5 +27,5 @@ jobs:
           npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
           rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
       - run: node scripts/library/fetch-model.mjs
-      - env: { EMBED_MODEL_DIR: "${{ github.workspace }}/agent-functions/model" }
-        run: /usr/bin/time -v node scripts/library/mem-check.mjs 2>&1 | grep -v -i deprecat | tail -40
+      - env: { EMBED_MODEL_DIR: "${{ github.workspace }}/agent-functions/model", N: "1000" }
+        run: /usr/bin/time -v node --expose-gc scripts/library/mem-check.mjs 2>&1 | grep -v -i deprecat | tail -40
