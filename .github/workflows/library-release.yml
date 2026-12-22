@@ -36,7 +36,6 @@ jobs:
           TAG=$(jq -r '.tag' agent/library-release-run.json)
           ls -la out/library out/store
           gzip -k out/store/gemma.f32
-          cp out/store/gemma.ids.json out/store/gemma.ids.json
           gh release create "$TAG" --target "$GITHUB_SHA" --title "Library $TAG" \
             --notes "child-core-v1 as live on 22 Dec 2026: 3,650 papers, 84,827 passages, embeddinggemma-300m vectors in bundle order. Bundle from run 50673631401." \
             out/library/papers.json out/library/passages.jsonl.gz out/library/bm25.json.gz out/store/gemma.ids.json out/store/gemma.f32.gz
