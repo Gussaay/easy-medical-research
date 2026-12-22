@@ -27,6 +27,7 @@ jobs:
           echo "release=$(jq -r '.release' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
           echo "topic=$(jq -r '.topic' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
           echo "papers=$(jq -r '.papers' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
+          echo "fromGrow=$(jq -r '.fromGrow // empty' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
       - name: The live library, from its release
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
@@ -43,7 +44,13 @@ jobs:
           npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
           rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
           (cd agent-functions && npm install --no-audit --no-fund && npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2 && rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node)
+      # Resume a batch that was already harvested and merged (its artifact holds the corpus).
+      - name: The batch so far
+        if: steps.req.outputs.fromGrow != ''
+        uses: actions/download-artifact@v4
+        with: { run-id: '${{ steps.req.outputs.fromGrow }}', name: grow-batch, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
       - name: Harvest the topic
+        if: steps.req.outputs.fromGrow == ''
         env:
           OUT: out/part
           TOPIC_ONLY: ${{ steps.req.outputs.topic }}
@@ -53,6 +60,7 @@ jobs:
           BUDGET: '{"budget":{"harvest":{"shards":1,"jobMinutes":120}}}'
         run: node scripts/library/harvest.mjs
       - name: Add only what the library lacks
+        if: steps.req.outputs.fromGrow == ''
         env:
           PART: out/part
           OUT: out/library
@@ -64,8 +72,10 @@ jobs:
           LIBRARY_ID: child-core-v1
           GEMMA_THREADS: '4'
           GEMMA_MODEL_DIR: /tmp/embeddinggemma-300m
-          BUDGET: '{"budget":{"embed":{"maxPassages":40000,"maxSpendUsd":0}}}'
-        run: node scripts/library/embed-gemma.mjs 2>&1 | grep -v -i deprecat | tail -15
+          BUDGET: '{"budget":{"embed":{"maxPassages":300000,"maxSpendUsd":0}}}'
+        run: |
+          set -o pipefail
+          node scripts/library/embed-gemma.mjs 2>&1 | grep -v -i deprecat | tail -15
       - name: Trial indexes, before and after
         env: { OFFLINE: '1', CI: 'true' }
         run: |

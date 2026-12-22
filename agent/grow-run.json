@@ -1,1 +1,1 @@
-{"run":2,"batch":1,"release":"library-child-core-v1-20261222","topic":"ftt-care","papers":500,"why":"owner 22 Dec 23:05 Cairo: grow the library the same way; batch 1 fills the FTT thesis gaps. No Firestore until his yes."}
+{"run":3,"batch":1,"release":"library-child-core-v1-20261222","topic":"ftt-care","papers":500,"fromGrow":51171449333,"why":"resume batch 1 from its harvested corpus: embed the 12,729 new passages (run 2 stopped at the embed cap)"}
