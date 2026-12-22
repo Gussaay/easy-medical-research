@@ -1,0 +1,47 @@
+{
+ "name": "Seven more questions taken from the objectives of the FTT thesis (22 Dec 2026)",
+ "questions": [
+  {
+   "id": "MZ-EN-01",
+   "lang": "en",
+   "scope": "in",
+   "question": "How common is failure to thrive among infants under six months living in orphanages or institutional care?"
+  },
+  {
+   "id": "MZ-EN-02",
+   "lang": "en",
+   "scope": "in",
+   "question": "What volume of formula milk in ml per kg per day does a young infant need to gain weight?"
+  },
+  {
+   "id": "MZ-EN-03",
+   "lang": "en",
+   "scope": "in",
+   "question": "Is weight-for-age z-score below -2 a valid way to diagnose failure to thrive in infants under six months?"
+  },
+  {
+   "id": "MZ-EN-04",
+   "lang": "en",
+   "scope": "in",
+   "question": "Are congenital anomalies a risk factor for failure to thrive in young infants?"
+  },
+  {
+   "id": "MZ-EN-05",
+   "lang": "en",
+   "scope": "in",
+   "question": "Does the caregiver-to-infant ratio in orphanages affect infant growth?"
+  },
+  {
+   "id": "MZ-AR-01",
+   "lang": "ar",
+   "scope": "in",
+   "question": "ما مدى انتشار فشل النمو بين الرضع في دور الأيتام؟"
+  },
+  {
+   "id": "MZ-AR-02",
+   "lang": "ar",
+   "scope": "in",
+   "question": "ما كمية الحليب الصناعي اللازمة للرضيع لكل كيلوغرام في اليوم؟"
+  }
+ ]
+}

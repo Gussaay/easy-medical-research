@@ -8,9 +8,11 @@
 // to capped-<topic>.json, so raising a cap later needs no re-harvest.
 export const LIBRARY = 'child-core-v2';
 export const TOPIC = 'pneumonia-ari';
-export const TOPICS = ['pneumonia-ari', 'nutrition-growth', 'imnci'];
+// ftt-care: growth batch 1 (owner, 22 Dec 2026), the gaps a local thesis on failure to
+// thrive in infants found: definitions, work-up, catch-up feeding, institutional care.
+export const TOPICS = ['pneumonia-ari', 'nutrition-growth', 'imnci', 'ftt-care'];
 export const DEFAULT_CAP = 400;
-export const TOPIC_CAPS = { 'pneumonia-ari': DEFAULT_CAP, 'nutrition-growth': DEFAULT_CAP, imnci: DEFAULT_CAP };
+export const TOPIC_CAPS = { 'pneumonia-ari': DEFAULT_CAP, 'nutrition-growth': DEFAULT_CAP, imnci: DEFAULT_CAP, 'ftt-care': 500 };
 
 export const QUERIES = [
   ['pneumonia children under five', 900, 'pneumonia-ari'],
@@ -75,6 +77,24 @@ export const QUERIES = [
   ['clinical mentorship health workers child health', 300, 'imnci'],
   ['supportive supervision IMCI', 200, 'imnci'],
   ['mentorship newborn care health facilities', 200, 'imnci'],
+  // Growth batch 1 (22 Dec 2026): failure to thrive and infants in institutional care
+  ['failure to thrive definition growth chart', 300, 'ftt-care'],
+  ['weight faltering infants centiles', 200, 'ftt-care'],
+  ['faltering growth infants guideline', 150, 'ftt-care'],
+  ['failure to thrive evaluation laboratory investigations', 200, 'ftt-care'],
+  ['failure to thrive organic non-organic causes', 200, 'ftt-care'],
+  ['catch-up growth energy requirements infants', 200, 'ftt-care'],
+  ['infant formula volume weight gain', 200, 'ftt-care'],
+  ['malnutrition infants under six months', 300, 'ftt-care'],
+  ['WHO growth standards z-score infants', 200, 'ftt-care'],
+  ['orphanage infants growth', 200, 'ftt-care'],
+  ['institutional care children growth development', 300, 'ftt-care'],
+  ['institutionalized children caregiver ratio', 100, 'ftt-care'],
+  ['psychosocial deprivation growth children', 150, 'ftt-care'],
+  ['child neglect failure to thrive', 150, 'ftt-care'],
+  ['early growth faltering cognitive outcomes', 200, 'ftt-care'],
+  ['underweight infants mortality cohort', 200, 'ftt-care'],
+  ['failure to thrive Africa OR Sudan OR Egypt', 150, 'ftt-care'],
 ];
 
 /** A title that names IMCI/IMNCI, iCCM or mentorship puts the paper under IMNCI,
@@ -88,6 +108,7 @@ export const ON_TOPIC_PNEUMONIA = /pneumon|respirator|bronchiolit|croup|laryngot
 export const CHILD = /child|infant|paediatr|pediatr|neonat|newborn|under[- ]?five|toddler|school|adolesc|boys|girls|baby|babies|kids/i;
 
 export const ON_TOPIC_BY = {
+  'ftt-care': /thrive|falter|growth|weight gain|underweight|orphan|institution|catch-up|neglect|depriv|z-score|anthropometr|centile|percentile|wasting|stunt|malnutrition|undernutrition|formula|feeding|caregiver/i,
   'pneumonia-ari': ON_TOPIC_PNEUMONIA,
   'nutrition-growth': /malnutrition|undernutrition|wasting|stunt|underweight|kwashiorkor|marasmus|thrive|growth|rutf|therapeutic food|supplementary food|feeding|muac|mid-upper arm|anthropometr|micronutrient|zinc|vitamin a|anaemia|anemia|nutrition/i,
   imnci: /imci|imnci|integrated management|iccm|community case management|community health worker|danger sign|sick (young )?infant|serious bacterial infection|psbi|case management|diarrh|malaria|fever|mentor|supportive supervision/i,
