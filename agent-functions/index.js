@@ -25,10 +25,13 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
-import { retrieve, answer, labelled, LIMITS } from './core/agent.js';
+import { answer, labelled, LIMITS } from './core/agent.js';
 import { prefilter } from './core/prefilter.js';
 import { searchWithFallback, emptyReason } from './core/searchfallback.js';
 import { cacheKey, cacheFresh } from './core/cache.js';
+import { searchPassages } from './core/librarypass.js';
+import { lru } from './core/lru.js';
+import { tracer, searchCounts } from './core/trace.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { resolveMode, floorFor, isArabic } from './core/librarymode.js';
 import { embedQueryGemma } from './core/queryembed.js';
@@ -138,9 +141,9 @@ const today = () => new Date().toISOString().slice(0, 10);
  * composite index, say), the search runs unfiltered rather than returning
  * nothing, and the passages are still filtered by `servable` after the read.
  */
-let lastSearch = { searched: null, topic: null, returned: null };
-/** How the last vector search went: filtered, unfiltered after a refusal, unfiltered after an empty result, or nothing anywhere. */
-export const lastVectorSearch = () => ({ ...lastSearch });
+// How one vector search went (filtered, unfiltered after a refusal or an empty result,
+// nothing anywhere) is written into the caller's own `info`: an instance answers several
+// people at once, and a shared variable reported one person's search to another.
 
 // The passages behind a list of ids, read from Firestore without their vectors; with a
 // question vector, each gets its similarity from the in-memory index (no vector read).
@@ -173,7 +176,7 @@ async function readPassages(ids, lm, sims = null) {
   return out;
 }
 
-async function vectorSearch(vector, k, topic = null, lm = null) {
+async function vectorSearch(vector, k, topic = null, lm = null, info = {}) {
   const limit = Math.min(Number(k) || LIMITS.pool, LIMITS.pool);
   // In memory when the deployment carries the index for this library: no index reads,
   // only the returned passages' text (one read each).
@@ -185,7 +188,7 @@ async function vectorSearch(vector, k, topic = null, lm = null) {
       return readPassages(top.map(({ i }) => idx.rows[i].id), lm, top.map((t) => t.similarity));
     };
     const { docs, searched } = await searchWithFallback({ topic, filtered: () => run(Boolean(topic)), unfiltered: () => run(false) });
-    lastSearch = { searched, topic: topic || null, returned: docs.length, where: 'memory' };
+    Object.assign(info, { searched, topic: topic || null, returned: docs.length, where: 'memory' });
     return docs;
   }
   const coll = db.collection(lm ? lm.collection : 'passages');
@@ -206,7 +209,7 @@ async function vectorSearch(vector, k, topic = null, lm = null) {
     unfiltered: everything,
     log: (why, e) => logger.warn(why === 'refused' ? 'prefiltered vector search refused, searching every passage' : 'prefiltered vector search returned nothing, searching every passage', { topic, error: e ? String(e?.message || e).slice(0, 200) : undefined }),
   });
-  lastSearch = { searched, topic: topic || null, returned: docs.length, where: 'firestore' };
+  Object.assign(info, { searched, topic: topic || null, returned: docs.length, where: 'firestore' });
   return docs;
 }
 
@@ -259,64 +262,87 @@ async function config() {
 
 const refusal = (r) => new HttpsError(r.code, r.reason, { reason: r.reason, detail: r.detail || '' });
 
-/** Counts only: no question text, no answer text. */
-async function logCounts(uid, fields) {
+/** Counts only: no question text, no answer text. `dayOnly` goes on the day's total, not on the person's record. */
+async function logCounts(uid, fields, dayOnly = {}) {
   const day = today();
-  const inc = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, FieldValue.increment(v)]));
+  const incs = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, FieldValue.increment(v)]));
+  const inc = incs(fields);
   await Promise.all([
-    db.doc(`agentUsage/${day}`).set({ day, ...inc }, { merge: true }),
+    db.doc(`agentUsage/${day}`).set({ day, ...inc, ...incs(dayOnly) }, { merge: true }),
     db.doc(`agentUsage/${day}/people/${uid}`).set({ day, ...inc }, { merge: true }),
   ]);
 }
 
 // Tier 0 ----------------------------------------------------------------------
-/** The library search itself, shared by agentSearch and the MCP server (same pipeline, unchanged). */
-async function runSearch(question, libraryId) {
+// Kept in this instance's memory only (core/lru.js): question vectors, and whole results.
+const VECTORS = lru({ max: 500 });
+const RESULTS = lru({ max: 200 });
+let warmed = false;
+
+/** The question's vector from local Gemma; the same question asked again is not embedded twice. */
+async function questionVector(question) {
+  const key = String(question).normalize('NFC').trim();
+  const have = VECTORS.get(key);
+  if (have) return have;
+  const v = await embedQueryGemma(question);
+  VECTORS.set(key, v);
+  return v;
+}
+
+/** The library search itself, shared by agentSearch and the MCP server (same pipeline, unchanged). -> { result, counts } */
+async function runSearch(question) {
+  const tr = tracer();
+  const cold = !warmed;
   const lib = library();
   const lm = await mode();
+  const floor = lm.servable ? floorFor(lm, question) : FLOOR_START;
+  // Everything that can change the result is in the key, so a new library, a new index
+  // or a moved floor is never answered from the old one's results.
+  const key = [lib.version, localIndex()?.manifest?.built || '', lm.collection, lm.embedField, lm.embedModel, floor, String(question).normalize('NFC').trim()].join('|');
+  const have = RESULTS.get(key);
+  if (have) return { result: have, counts: searchCounts(tr, { cached: true, shown: have.passages.length }) };
   // The question vector must come from the model that wrote the corpus vectors: both
   // models are 768 dimensions, so a mismatch is accepted by Firestore and answered with
   // confident nonsense. A model with no measured floor is not served at all - the
   // keyword lane answers and the reply says why.
   // A question embedder that cannot be reached is not a reason to fail the search: the
-  // keyword lane answers, and the reply says why. A quota error (429), a missing key and
-  // an unavailable model all land here. The pointer is not changed and no threshold is
-  // borrowed from another model - the answer is a worse search that works, labelled,
-  // rather than a confident empty page or a bare error.
+  // keyword lane answers, and the reply says why. The pointer is not changed and no
+  // threshold is borrowed from another model - the answer is a worse search that works,
+  // labelled, rather than a confident empty page or a bare error.
   let v = null;
   let why = lm.why;
   if (lm.servable) {
     try {
-      v = await embedQueryGemma(question); // local only: the search never calls an API for a vector
+      v = await tr.step('embed', () => questionVector(question)); // local only: the search never calls an API for a vector
     } catch (e) {
       why = `question embedder unavailable (${String(e?.message || e).slice(0, 120)})`;
       logger.warn('question embedder unavailable, serving the keyword lane', { reason: why });
     }
   }
   const pre = prefilter(question);
-  const found = await retrieve(question, {
-    index: lib.index,
-    papers: lib.papers,
-    getPassages: (ids) => getPassages(ids, v, lm),
-    vectorSearch: v ? (_, k) => vectorSearch(v, k, pre.topic, lm) : async () => [],
-  }, { rerank: false });
-  // Register entries (programme summaries) are not shown until Ghassan has
-  // audited them and the owner has approved them for people to read (2026-12-15).
-  const open = found.passages.filter((p) => !lib.papers[p.paperId]?.register);
+  const info = {};
   // Only passages close to the question, about the same condition and age group (owner, 2026-12-15).
   // The floor is chosen by the script of the question: an Arabic question is not served
   // honestly by the number fitted on English questions (see core/librarymode.js).
-  const floor = lm.servable ? floorFor(lm, question) : FLOOR_START;
-  const { shown, hidden } = fitFilter(question, open, lib.papers, floor);
-  return {
+  const { shown, hidden, found } = await tr.step('retrieve', () => searchPassages(question, {
+    index: lib.index,
+    papers: lib.papers,
+    getPassages: (ids) => getPassages(ids, v, lm),
+    vectorSearch: v ? (_, k) => vectorSearch(v, k, pre.topic, lm, info) : async () => [],
+  }, { floor }));
+  warmed = true;
+  const result = {
     library: lib.version, floor, floorLang: lm.servable && isArabic(question) && lm.floorAr != null ? 'ar' : 'en',
     embedModel: lm.embedModel, embedField: lm.embedField, collection: lm.collection,
     ...(v ? {} : { vectorMode: 'keyword-only', why }), hidden,
-    searched: lastSearch.searched, searchedIn: lastSearch.where || null, emptyReason: shown.length ? null : emptyReason(lastSearch.searched),
+    searched: info.searched || null, searchedIn: info.where || null, emptyReason: shown.length ? null : emptyReason(info.searched),
     bestSim: Math.max(0, ...shown.map((p) => (typeof p.similarity === 'number' ? p.similarity : 0))),
     passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
     missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])),
   };
+  // A search without its vector is a fault that passes; it is not kept.
+  if (v) RESULTS.set(key, result);
+  return { result, counts: searchCounts(tr, { keywordOnly: !v, shown: shown.length, cold }) };
 }
 
 /**
@@ -365,8 +391,9 @@ export const agentSearch = onCall({ ...SEARCH_OPTS }, async (req) => {
   const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
   if (!d.ok) throw refusal(d);
   let result;
+  let counts;
   try {
-    result = await runSearch(question, cfg.corpusVersion);
+    ({ result, counts } = await runSearch(question));
   } catch (e) {
     // A refusal names itself. Anything else is a fault in the search, and the page
     // gets its message rather than a bare INTERNAL (owner, 2026-12-20: fail loudly).
@@ -374,7 +401,7 @@ export const agentSearch = onCall({ ...SEARCH_OPTS }, async (req) => {
     logger.error('library search failed', { reason: String(e?.message || e).slice(0, 200) });
     throw new HttpsError('internal', 'search-failed', { reason: 'search-failed', detail: String(e?.message || e).slice(0, 300) });
   }
-  await logCounts(me.uid, { searches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
+  await logCounts(me.uid, { searches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) }, counts);
   return result;
 });
 
@@ -411,7 +438,7 @@ export const agentAsk = onCall({ ...SEARCH_OPTS, secrets: [FREE_GEMINI, PAID_GEM
   let v = null;
   if (lm.servable) {
     try {
-      v = await embedQueryGemma(question); // local only
+      v = await questionVector(question); // local only
     } catch (e) {
       logger.warn('question embedder unavailable on the agent path, serving the keyword lane', { reason: String(e?.message || e).slice(0, 120) });
     }
@@ -515,15 +542,16 @@ async function mcpSearch(uid, question) {
   const a = mcpAllowance({ mine: mine.data()?.mcpSearches || 0, all: all.data()?.mcpSearches || 0 }, cfg);
   if (!a.ok) return { refused: a.reason };
   let result;
+  let counts;
   try {
-    result = await runSearch(question, cfg.corpusVersion);
+    ({ result, counts } = await runSearch(question));
   } catch (e) {
     // the pointer is missing or names a model this build cannot embed with: say so,
     // rather than answering from a field the question was not embedded for
     return { refused: e?.details?.reason || 'search-failed', detail: String(e?.details?.detail || e?.message || '').slice(0, 300) };
   }
   // counted with the app's searches, and on their own as MCP searches
-  await logCounts(uid, { searches: 1, mcpSearches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
+  await logCounts(uid, { searches: 1, mcpSearches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) }, counts);
   return result;
 }
 

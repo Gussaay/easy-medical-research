@@ -47,7 +47,7 @@ test('register summaries are not shown until audited and approved', () => {
   const r = groupBySource({ bestSim: 0.8, passages: [{ id: 'r1', paperId: 'REG-x', text: 'summary' }, { id: 'q1', paperId: 'Q', text: 'study' }], papers: { 'REG-x': { register: true }, Q: { title: 'Q' } } });
   assert.deepEqual(r.sources.map((s) => s.paperId), ['Q']);
   const fn = readFileSync(new URL('../../agent-functions/index.js', import.meta.url), 'utf8');
-  assert.match(fn, /filter\(\(p\) => !lib\.papers\[p\.paperId\]\?\.register\)/);
+  assert.match(fn, /searchPassages\(question,/); // the shared path drops them (retrievalquality.test.js)
 });
 
 test('a question the library does not match well gets no results, not the nearest passages', () => {
