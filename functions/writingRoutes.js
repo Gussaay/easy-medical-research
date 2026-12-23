@@ -28,7 +28,9 @@ export const WRITING_TASKS = [
   { id: 'languageRepair', tier: 'small', capability: 'summarize', private: true, en: 'Language repair', checks: ['numbers'], why: 'Grammar and flow only; no number may change.' },
   // Writing help, layer (c) (Dr Qusay, 21 Dec 2026): only the few sentences the rules and the
   // small model could not settle, for a judgement about the study (design, causal language,
-  // reporting guideline). Layer (b) of the same help is languageRepair above.
+  // reporting guideline). Layer (b) of the same help is languageRepair above. In the app this
+  // task runs on the person's own key for every user, managers included (owner, 23 Dec 2026;
+  // src/lib/writingCall.js); this route is for scripts and evaluations.
   { id: 'designJudgement', tier: 'capable', capability: 'write', private: true, en: 'Design and content judgement (few sentences)', checks: ['numbers'], why: 'Only the sentences the rules and the small model could not settle.' },
 ];
 

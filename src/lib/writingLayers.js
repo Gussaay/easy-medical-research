@@ -6,11 +6,12 @@
 //      sentences (a) did not settle. The writing pipeline's languageRepair task.
 //   c. A capable model: only sentences (a) and (b) could not settle, the design
 //      and content judgements ("this reads as a cross-sectional study; follow
-//      STROBE"). The pipeline's designJudgement task.
-// Both go through call(taskId, prompt), the server's aiWrite gateway in the app
-// (functions/gateway.js), which uses the account's own free or paid keys (owner,
-// 23 Dec 2026: paid-only for thesis text is off for now, to be decided later; a
-// self-hosted model in local-model/ is also kept for later).
+//      STROBE"). It runs on the person's OWN key, for every user, managers
+//      included (owner, 23 Dec 2026). See writingCall.js.
+// Both go through call(taskId, prompt) (writingCall.js in the app): (b) through the
+// server's aiWrite gateway with the account's free or paid keys, (c) on the
+// person's own key (owner, 23 Dec 2026; paid-only for thesis text is off for now,
+// to be decided later; a self-hosted model in local-model/ is kept for later).
 //
 // This module is writing help only. Library Q&A is a different module with a
 // different rule (no passage, no sentence: agent-functions/core/checks.js
@@ -214,9 +215,13 @@ export async function runLayers(paragraphs, deps = {}) {
   }
   // c: only what (a) and (b) could not settle
   const forC = rows.filter((r) => r.open === 'c');
+  let waitingWhy = '';
   if (forC.length && deps.call) {
     const chunk = forC.map((r, k) => ({ ...r, n: k + 1 }));
-    const reply = readJson(await deps.call('designJudgement', strongPrompt(chunk, deps.paper)));
+    let reply = null;
+    // Layer (c) runs on the person's own key (writingCall.js). Without one, these sentences
+    // wait and the screen says why; layers (a) and (b) are kept.
+    try { reply = readJson(await deps.call('designJudgement', strongPrompt(chunk, deps.paper))); } catch (e) { waitingWhy = e?.reason || 'failed'; }
     for (const item of reply?.items || []) {
       const r = forC[Number(item.n) - 1];
       if (!r || !item.judgement) continue;
@@ -225,7 +230,7 @@ export async function runLayers(paragraphs, deps = {}) {
       r.open = null;
     }
   }
-  return { sentences: rows, counts: countLayers(rows) };
+  return { sentences: rows, counts: countLayers(rows), waitingWhy };
 }
 
 /** Counts per layer: suggestions made, and sentences still waiting for a layer that is not set up. */

@@ -51,3 +51,20 @@ test('existing review suggestions are split by layer', () => {
   assert.equal(layerOfSuggestion({ why: 'Use passive voice consistently' }), 'b');
   assert.equal(layerOfSuggestion({ why: 'This reads as a cross-sectional study; follow STROBE' }), 'c');
 });
+
+test('layer (c) runs on the person\'s own key for everyone; without one it waits and says why', async () => {
+  const { makeWritingCall } = await import('./writingCall.js');
+  const used = [];
+  const aiWrite = async (task) => { used.push(`app:${task}`); return JSON.stringify({ items: [] }); };
+  const askOwn = async (prompt, provider) => { used.push(`own:${provider}`); return JSON.stringify({ items: [{ n: 1, judgement: 'Causal wording in a cross-sectional study.' }] }); };
+  const text = [{ section: 'Results', text: 'Poverty caused malnutrition.' }];
+  const withKey = await runLayers(text, { call: makeWritingCall({ aiWrite, askOwn, ownOrder: () => ['gemini'] }) });
+  assert.equal(withKey.counts.suggestions.c, 1);
+  assert.deepEqual(used, ['own:gemini']);
+  const noKey = await runLayers(text, { call: makeWritingCall({ aiWrite, askOwn, ownOrder: () => [] }) });
+  assert.equal(noKey.counts.waiting.c, 1);
+  assert.equal(noKey.waitingWhy, 'own-key-needed');
+  // layer (b) still goes through the app's gateway
+  await runLayers([{ text: 'It should be noted that data were collected.' }], { call: makeWritingCall({ aiWrite, askOwn, ownOrder: () => [] }) });
+  assert.ok(used.includes('app:languageRepair'));
+});
