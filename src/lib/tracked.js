@@ -57,7 +57,10 @@ export function toParagraphs(text, { lines = false } = {}) {
 }
 
 export function newDoc(text, opts = {}) {
-  return { v: 1, paras: toParagraphs(text, opts).map((o) => ({ id: uid(), o })), at: Date.now() };
+  const paras = toParagraphs(text, opts).map((o) => ({ id: uid(), o }));
+  // src: the paragraphs in the order the Word file gave them, so an edit can be written back
+  // into the author's own file (layoutdoc.js). It outlives accepting, rejecting and undoing.
+  return { v: 1, paras, at: Date.now(), ...(opts.lines ? { src: paras.map((p) => p.id) } : {}) };
 }
 
 const current = (p) => (p.t === undefined ? p.o : p.t);

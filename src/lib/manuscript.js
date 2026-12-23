@@ -9,6 +9,7 @@ import { claimsToCite, readinessScan } from './readiness.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
 import { makeRow } from './tables.js';
+import { decodeEntities } from './writeback/xml.ts';
 import { docText, newDoc } from './tracked.js';
 import { methodChecks } from './methodcheck.js';
 
@@ -74,7 +75,6 @@ export async function docxText(bytes) {
  * each one becomes a line [[figure:N]] where it stood.
  */
 export function docxXmlToText(xml, refs = null) {
-  const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
   // Walk the body in order. Paragraphs outside tables become lines; a table
   // row becomes one line, "| cell | cell |", so the table is not broken up.
   const out = [];
@@ -95,7 +95,7 @@ export function docxXmlToText(xml, refs = null) {
       out.push(figureMarker(refs.length));
       continue;
     }
-    if (text !== undefined) { para += decode(text); continue; }
+    if (text !== undefined) { para += decodeEntities(text); continue; }
     if (whole.startsWith('<w:tab')) { para += '\t'; continue; }
     if (whole.startsWith('<w:br')) { para += depth ? ' ' : '\n'; continue; }
     if (self) continue;

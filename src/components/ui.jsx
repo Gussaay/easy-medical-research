@@ -402,11 +402,11 @@ export function Sheet({ open, onClose, title, info, children, size, footer }) {
     node.addEventListener('pointerup', up);
     return () => { node.removeEventListener('cancel', onCancel); node.removeEventListener('pointerdown', down); node.removeEventListener('pointerup', up); };
   }, []);
-  const full = size === 'full';
+  const full = size === 'full' || size === 'wide';
   return (
     <dialog ref={ref} tabIndex={-1} aria-label={typeof title === 'string' ? title : undefined}
       className={`sheet text-[color:inherit] m-auto hidden flex-col overflow-hidden border-0 bg-paper p-0 shadow-2xl open:flex backdrop:bg-slate-900/50 ${full
-        ? 'h-[100dvh] max-h-[100dvh] w-screen max-w-[100vw] sm:h-[94dvh] sm:max-h-[94dvh] sm:w-[min(1100px,96vw)] sm:rounded-[24px]'
+        ? `h-[100dvh] max-h-[100dvh] w-screen max-w-[100vw] sm:h-[94dvh] sm:max-h-[94dvh] ${size === 'wide' ? 'sm:w-[min(1560px,98vw)]' : 'sm:w-[min(1100px,96vw)]'} sm:rounded-[24px]`
         : 'max-h-[86dvh] w-[calc(100vw-1.5rem)] max-w-2xl rounded-[24px]'}`}>
       <header className="flex min-h-[56px] shrink-0 items-center gap-2 border-b border-line px-4">
         <h2 className="flex min-w-0 flex-1 items-center gap-1 text-[17px] font-semibold">
