@@ -1,0 +1,18 @@
+# Step 4 of the retired-field removal (scripts/library/drop-indexes.mjs). Claude branch only.
+name: Drop old vector indexes
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/drop-indexes-run.json]
+permissions:
+  contents: read
+jobs:
+  drop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: node scripts/library/drop-indexes.mjs

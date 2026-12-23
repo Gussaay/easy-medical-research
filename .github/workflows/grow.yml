@@ -1,0 +1,107 @@
+# Grow the live library by one batch, up to the point where Firestore would be touched
+# (owner, 22 Dec 2026). Harvest one topic, add only papers the library lacks, embed the
+# new passages with local Gemma, then compare search before and after on a trial index.
+# No Firestore calls, no keys. Loading is a separate step that waits for Dr Qusay's yes.
+name: Library growth batch
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/grow-run.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: library-grow
+  cancel-in-progress: false
+jobs:
+  grow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Read the request
+        id: req
+        run: |
+          echo "release=$(jq -r '.release' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
+          echo "topic=$(jq -r '.topic' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
+          echo "papers=$(jq -r '.papers' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
+          echo "fromGrow=$(jq -r '.fromGrow // empty' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
+      - name: The live library, from its release
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          mkdir -p out/release out/store
+          gh release download "${{ steps.req.outputs.release }}" -D out/release -p 'papers.json' -p 'passages.jsonl.gz' -p 'bm25.json.gz'
+          gh release download "${{ steps.req.outputs.release }}" -D out/store -p 'gemma.ids.json' -p 'gemma.f32.gz'
+          gunzip out/store/gemma.f32.gz
+          # the checkpoint settings the live vectors were made with (embed-gemma.mjs checks them on resume)
+          jq '. + {prefix: (.prefix // "title: none | text: "), maxlen: (.maxlen // 256), useTitle: (if .useTitle == null then true else .useTitle end), variant: (.variant // "quantized")} | del(.done)' out/store/gemma.ids.json > out/store/ids.tmp && mv out/store/ids.tmp out/store/gemma.ids.json
+          jq -c '{model, dims, maxlen, prefix, useTitle, variant, n: (.ids|length)}' out/store/gemma.ids.json
+          mkdir -p out/library && cp out/release/* out/library/ && cp out/store/* out/library/
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+          (cd agent-functions && npm install --no-audit --no-fund && npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2 && rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node)
+      # Resume a batch that was already harvested and merged (its artifact holds the corpus).
+      - name: The batch so far
+        if: steps.req.outputs.fromGrow != ''
+        uses: actions/download-artifact@v4
+        with: { run-id: '${{ steps.req.outputs.fromGrow }}', name: grow-batch, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Harvest the topic
+        if: steps.req.outputs.fromGrow == ''
+        env:
+          OUT: out/part
+          TOPIC_ONLY: ${{ steps.req.outputs.topic }}
+          HARVEST_MINUTES: '120'
+          LIBRARY_LICENCE_MODE: 'all'
+          LIBRARY_ID: child-core-v1
+          BUDGET: '{"budget":{"harvest":{"shards":1,"jobMinutes":120}}}'
+        run: node scripts/library/harvest.mjs
+      - name: Add only what the library lacks
+        if: steps.req.outputs.fromGrow == ''
+        env:
+          PART: out/part
+          OUT: out/library
+          ALLOCATION: ${{ steps.req.outputs.papers }}
+        run: node scripts/library/merge-add.mjs && cat out/library/report.json | jq -c '{partPapers, duplicates, newPapers, cut, papers, newPassages, passages, licences}'
+      - name: Embed the new passages (local Gemma, resumes from the live vectors)
+        env:
+          OUT: out/library
+          LIBRARY_ID: child-core-v1
+          GEMMA_THREADS: '4'
+          GEMMA_MODEL_DIR: /tmp/embeddinggemma-300m
+          BUDGET: '{"budget":{"embed":{"maxPassages":300000,"maxSpendUsd":0}}}'
+        run: |
+          set -o pipefail
+          node scripts/library/embed-gemma.mjs 2>&1 | grep -v -i deprecat | tail -15
+      - name: Trial indexes, before and after
+        env: { OFFLINE: '1', CI: 'true' }
+        run: |
+          mkdir -p out/sh-before out/sh-after
+          ln -s "$PWD/out/store" out/sh-before/s0
+          ln -s "$PWD/out/library" out/sh-after/s0
+          OUT=out/release SHARDS_DIR=out/sh-before DEST=out/idx-before node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|BUILT|OFFLINE"
+          OUT=out/library SHARDS_DIR=out/sh-after DEST=out/idx-after node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|BUILT|OFFLINE|SELFCHECK"
+      - name: Search before and after (no Firestore)
+        env:
+          BEFORE: out/idx-before
+          AFTER: out/idx-after
+          PAPERS: out/library/papers.json
+          EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
+        run: node scripts/library/offline-check.mjs 2>&1 | grep -v -i deprecat
+      - name: Keep the batch
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grow-batch
+          path: |
+            out/library/papers.json
+            out/library/passages.jsonl.gz
+            out/library/bm25.json.gz
+            out/library/gemma.ids.json
+            out/library/gemma.f32
+            out/library/report.json
+            out/library/capped-*.json
+          retention-days: 30
