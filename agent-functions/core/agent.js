@@ -68,6 +68,19 @@ export async function retrieve(question, deps, opts = {}) {
   const inTop = new Set(top.map((c) => c.id));
   const add = list.filter((c) => glane.includes(c.id) && !inTop.has(c.id));
   if (add.length) top = [...top.slice(0, Math.max(0, k - add.length)), ...add];
+  // A local cross-encoder, when the caller passes one (core/rerank.js): it reads the
+  // question and each passage together and sets their order. No API, no key. If it
+  // fails, the fused order stands.
+  let reranked = false;
+  if (deps.scorer && top.length > 1) {
+    try {
+      const scores = await deps.scorer(question, top);
+      if (scores?.length === top.length && scores.every(Number.isFinite)) {
+        top = top.map((c, i) => ({ c: { ...c, rerank: scores[i] }, i })).sort((a, b) => b.c.rerank - a.c.rerank || a.i - b.i).map((x) => x.c);
+        reranked = true;
+      }
+    } catch { /* keep the fused order */ }
+  }
   const usage = [];
   let facts = { entity: '', claimType: '' };
   if (rerank && deps.llm && top.length > keep) {
@@ -87,7 +100,7 @@ export async function retrieve(question, deps, opts = {}) {
   const kept = keepOneFitting(question, top, facts, keep, deps.papers || {}, deps.allowList);
   top = kept.list;
   const bestSim = vec.length ? Math.max(...vec.map((v) => v.similarity ?? 0)) : 0;
-  return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id), guidelineLane: glane.length, keptPlace: kept.fired, keptPlaceNeed: kept.need } };
+  return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { reranked, vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id), guidelineLane: glane.length, keptPlace: kept.fired, keptPlaceNeed: kept.need } };
 }
 
 /**
