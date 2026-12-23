@@ -91,7 +91,7 @@ export function readiness(doc, { across = 0 } = {}) {
   const paras = doc.paras.map(cur);
   const text = paras.join('\n');
   const changes = doc.paras.filter((p) => p.t !== undefined && p.t !== p.o).length;
-  const holes = (text.match(/\[(?:number|name|ADD|STATE|citation needed|insert|cite)[^\]]{0,60}\]/gi) || []).length;
+  const holes = (text.match(/\[(?:number|name(?: of [^\]]{1,40})?|ADD:[^\]]{0,80}|STATE:[^\]]{0,80}|citation needed|insert [^\]]{1,40}|cite)\]/gi) || []).length;
   const out = [
     { key: 'changes', n: changes, en: `${changes} tracked ${changes === 1 ? 'change waits' : 'changes wait'} for your accept or reject`, ar: `${changes} تعديلات متتبَّعة تنتظر قبولك أو رفضك` },
     { key: 'holes', n: holes, en: `${holes} ${holes === 1 ? 'gap is' : 'gaps are'} still to fill, such as [citation needed]`, ar: `${holes} فراغات ما زالت تنتظر الملء مثل [citation needed]` },

@@ -67,23 +67,43 @@ const SECTION_ORDER = ['abstract', 'introduction', 'literature', 'methods', 'res
  * Checks across the parts, by code: [{ kind, where, text, detail }].
  * parts: [{ name, kind, text }] in document order. opts: { tables, references }.
  */
-export function crossPartChecks(parts = [], { tables = '', references = 0 } = {}) {
+export function crossPartChecks(input = [], { tables = '', references = 0 } = {}) {
   const issues = [];
+  // The reference list is not part of the text: author initials (Smith DA) are not abbreviations.
+  let listed = false;
+  const parts = input.map((p) => {
+    if (listed) return { ...p, text: '' };
+    const lines = String(p.text || '').split('\n');
+    const at = lines.findIndex((l) => /^\s*(\d+(\.\d+)*\.?\s*)?(references?|bibliography|المراجع)\s*:?\s*$/i.test(l));
+    if (at === -1) return p;
+    listed = true;
+    return { ...p, text: lines.slice(0, at).join('\n') };
+  });
   const all = parts.map((p) => p.text).join('\n');
   const brief = briefOf(all);
   // Abbreviations: defined twice, used before their definition, used but never defined.
   const defs = definedAbbreviations(all);
   const seen = new Map();
+  const times = new Map();
   for (const d of defs) {
-    if (seen.has(d.abbr)) issues.push({ kind: 'abbreviation', where: whereOf(parts, d.at), text: `${d.abbr} is defined again; define it once, at first use.`, ar: `عُرّف ${d.abbr} مرة أخرى؛ عرّفه مرة واحدة عند أول استخدام.`, detail: d.abbr });
-    else seen.set(d.abbr, d);
+    times.set(d.abbr, (times.get(d.abbr) || 0) + 1);
+    if (!seen.has(d.abbr)) seen.set(d.abbr, d);
+  }
+  for (const [a, n] of times) {
+    if (n > 1) issues.push({ kind: 'abbreviation', where: whereOf(parts, seen.get(a).at), text: `${a} is defined ${n} times; define it once, at first use.`, ar: `عُرّف ${a} ${n} مرات؛ عرّفه مرة واحدة عند أول استخدام.`, detail: a });
+  }
+  // Words in capitals on a heading or title line are not abbreviations.
+  const shouty = new Set();
+  for (const line of all.split('\n')) {
+    const letters = line.replace(/[^A-Za-z]/g, '');
+    if (letters.length >= 4 && (line.match(/[A-Z]/g) || []).length / letters.length > 0.6) for (const w of line.match(/\b[A-Z]{2,}\b/g) || []) shouty.add(w);
   }
   const uses = new Map();
   const re = /\b([A-Z][A-Z0-9]{1,6})s?\b/g;
   let m;
   while ((m = re.exec(all))) {
     const a = m[1];
-    if (KNOWN.has(a) || /^\d/.test(a)) continue;
+    if (KNOWN.has(a) || /^\d/.test(a) || (shouty.has(a) && !seen.has(a) && !/\(([A-Z]{2,})\)/.test(a))) continue;
     if (!uses.has(a)) uses.set(a, { first: m.index, n: 0 });
     uses.get(a).n += 1;
   }

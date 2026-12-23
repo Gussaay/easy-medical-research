@@ -119,3 +119,12 @@ test('the readiness list shows only what still needs him', () => {
   assert.deepEqual(r.map((x) => [x.key, x.n]), [['changes', 1], ['holes', 2], ['across', 2]]);
   assert.equal(readiness({ paras: [{ id: 'a', o: 'clean' }] }).length, 0);
 });
+
+test('a repeated definition is one finding, and the reference list and capital headings are left out', () => {
+  const parts = [
+    { name: 'Introduction', kind: 'introduction', text: 'ABSTRACT AND METHODS\nWeight for age (WFA) was low. Weight for age (WFA) again.' },
+    { name: 'Results', kind: 'results', text: 'WFA was measured.\nReferences\n1. Smith DA, Jones DA. A paper. 2020.' },
+  ];
+  const issues = crossPartChecks(parts);
+  assert.deepEqual(issues.map((i) => i.text), ['WFA is defined 2 times; define it once, at first use.']);
+});
