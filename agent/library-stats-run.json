@@ -1,1 +1,1 @@
-{"run":2,"bundleRun":50673631401,"indexRun":50785060560,"write":false,"why":"dry run 2: journal names folded"}
+{"run":3,"bundleRun":50673631401,"indexRun":50785060560,"write":true,"why":"write the stats doc after PR 21 merge (Dr Qusay, 23 Dec)"}
