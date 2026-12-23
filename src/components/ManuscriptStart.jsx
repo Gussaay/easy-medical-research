@@ -41,7 +41,7 @@ import { isTableRow } from '../lib/tables.js';
 import { originalityVerdict } from '../lib/originalityverdict.js';
 import { plural } from '../lib/coverage.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
-import { saveUserFile } from '../lib/filehome.js';
+import { keepHere, keepOriginal } from '../lib/originalfile.js';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -113,8 +113,7 @@ export function ManuscriptUpload({ project, L, onOpen }) {
     // the paper being read, and it does not get saved somewhere else instead: it
     // says the copy was not saved, and why.
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const saved = await saveUserFile({ name: file.name, mime: file.type || 'application/octet-stream', bytes });
+      const saved = await keepOriginal(project.id, file);
       setCopy(saved.home === 'device'
         ? L('A copy of the file is kept on this device only.', 'نسخة من الملف محفوظة على هذا الجهاز فقط.')
         : L('A copy of the file is saved where your files live.', 'نسخة من الملف محفوظة حيث تحفظ ملفاتك.'));
@@ -123,7 +122,7 @@ export function ManuscriptUpload({ project, L, onOpen }) {
   };
   const onPaste = async () => {
     setBusy(true); setError('');
-    try { await take(L('Pasted text', 'نص ملصوق'), pasted); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+    try { await take(L('Pasted text', 'نص ملصوق'), pasted); await keepHere(project.id, '', null); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
 
   return (
@@ -655,6 +654,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(clean, { name: file.name }), checks: null, ai: '' } });
       ensureDoc(project.id, file.name);
       if (hasKey()) startReview(project.id, { fresh: true, name: file.name });
+      // The new file's own pages replace the old ones. A copy that cannot be saved to the account is still here.
+      await keepOriginal(project.id, file).catch(() => {});
       setVersion({ busy: false, error: '', done: L(`${file.name} is your paper now. The review starts again on it.`, `${file.name} هو ورقتك الآن، وتبدأ المراجعة عليه من جديد.`) });
       setSheet('');
     } catch (err) { setVersion({ busy: false, error: uploadError(err, L), done: '' }); }

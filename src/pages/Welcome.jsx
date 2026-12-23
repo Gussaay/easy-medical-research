@@ -10,6 +10,7 @@ import { EMPTY_GUIDE, createProject, deleteProject, updateProject } from '../lib
 import { readManuscript, suggestedStart } from '../lib/manuscript.js';
 import { pathwayById, routeFor } from '../lib/pathways.js';
 import { firstFix, paperScore } from '../lib/nudge.js';
+import { keepOriginal } from '../lib/originalfile.js';
 import { takeManuscript } from '../components/ManuscriptStart.jsx';
 
 const TONE = {
@@ -56,7 +57,7 @@ export default function Welcome() {
   const setLang = (lang) => setStore('settings', { ...getStore('settings', {}), lang });
   const finish = () => setStore('settings', { ...getStore('settings', {}), onboarded: true });
 
-  const read = async (name, getText) => {
+  const read = async (name, getText, file = null) => {
     setBusy(true); setError('');
     let project = null;
     try {
@@ -65,6 +66,8 @@ export default function Welcome() {
       const title = String(name || '').replace(/\.(pdf|docx|txt|md)$/i, '').trim();
       project = createProject(title || L('My paper', 'ورقتي'), 'enhance');
       const analysis = takeManuscript(project, name, text, L, typeof got === 'string' ? {} : got.figures);
+      // The file itself is kept, so the editor and the download can hold its own layout.
+      if (file) keepOriginal(project.id, file).catch(() => {});
       const named = analysis.facts?.title;
       if (named && named.length > 8) {
         setStore('projects', getStore('projects', []).map((p) => (p.id === project.id ? { ...p, name: named.slice(0, 120) } : p)));
@@ -89,7 +92,7 @@ export default function Welcome() {
     navigate(`/project/${p.id}?stage=${stage}`, { replace: true });
   };
 
-  const onFile = (file) => { if (file) read(file.name, () => readManuscript(file)); };
+  const onFile = (file) => { if (file) read(file.name, () => readManuscript(file), file); };
   const score = result ? paperScore(result.analysis) : null;
   const fix = result ? firstFix(result.analysis.gaps || []) : null;
   const a = result?.analysis;

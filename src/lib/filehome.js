@@ -185,6 +185,13 @@ async function saveInAccount({ home, name, mime, data }) {
   return { home, name, size: data.length, path };
 }
 
+/** One of the person's own files read back from their account, by the name it was saved under. */
+export async function readAccountFile(name) {
+  const uid = await currentUserId();
+  const [{ getBytes, getStorage, ref }, { firebaseApp }] = await Promise.all([import('firebase/storage'), import('./firebase.js')]);
+  return new Uint8Array(await getBytes(ref(getStorage(firebaseApp()), `users/${uid}/files/${safeName(name)}`), 60 * 1024 * 1024));
+}
+
 async function saveInDrive({ home, name, mime, data }) {
   if (!saveToDrive) {
     throw new FileHomeError('Your file did not go to your Drive: Drive is not connected. Nothing was saved, and it was not uploaded anywhere else.', { home });

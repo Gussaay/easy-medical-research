@@ -3,6 +3,8 @@
 import { getStore } from './store.js';
 import { chartSvg, figuresKey, showable } from './figures.js';
 import { docBlob } from './manudoc.js';
+import { layoutParts } from './layoutdoc.js';
+import { getOriginal } from './originalfile.js';
 
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/gif': 'gif' };
 
@@ -36,8 +38,8 @@ const fromDataUrl = (src) => {
 };
 
 /** { [n]: { bytes, ext, w, h } } for every figure that can be drawn. */
-export async function figureFiles(projectId) {
-  const figs = getStore(figuresKey(projectId), {}) || {};
+export async function figureFiles(projectId, { edited = false } = {}) {
+  const figs = Object.fromEntries(Object.entries(getStore(figuresKey(projectId), {}) || {}).filter(([, f]) => !edited || f.edited));
   const out = {};
   for (const [n, f] of Object.entries(figs)) {
     try {
@@ -55,7 +57,27 @@ export async function figureFiles(projectId) {
   return out;
 }
 
-/** The Word file of the document, with its figures in place. */
+const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/**
+ * The author's own Word file with the edits written into it: the cover page,
+ * fonts, tables and page setup stay as uploaded. null when the project has no
+ * Word file, or the file and the paper are not the same document.
+ */
+export async function layoutFile(projectId, doc, { clean = false } = {}) {
+  const name = (getStore('projects', []) || []).find((p) => p.id === projectId)?.manuscript?.name;
+  const bytes = await getOriginal(projectId, name);
+  if (!bytes) return null;
+  const { unzipSync, zipSync } = await import('fflate');
+  const parts = layoutParts(unzipSync(bytes), doc, { mode: clean ? 'clean' : 'tracked', pictures: await figureFiles(projectId, { edited: true }) });
+  return parts && new Blob([zipSync(parts, { level: 6 })], { type: WORD });
+}
+
+/** The Word file of the document: in the author's own layout when the uploaded file is there, else made afresh. */
 export async function docFile(projectId, doc, opts = {}) {
+  try {
+    const own = await layoutFile(projectId, doc, opts);
+    if (own) return own;
+  } catch (e) { console.warn('The uploaded layout could not be used, so a plain Word file was made.', e); }
   return docBlob(doc, { ...opts, figures: await figureFiles(projectId) });
 }

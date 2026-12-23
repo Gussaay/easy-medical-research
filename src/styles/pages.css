@@ -1,0 +1,23 @@
+/* The uploaded Word file's own pages in the editor (components/LayoutPages.jsx).
+   Tailwind's resets are undone inside a page, so the file's own look shows. */
+.era-pages { color: #000; text-align: start; }
+.era-pages > section.erapage { margin: 0 auto 18px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .22); }
+.era-pages [data-frame] { position: absolute; pointer-events: none; }
+.era-pages .erapage { hyphens: manual; }
+.era-pages img { display: inline; max-width: none; height: auto; vertical-align: baseline; }
+.era-pages :is(b, strong) { font-weight: bold; }
+.era-pages :is(sup, sub) { font-size: 65%; line-height: 0; position: static; }
+.era-pages sup { vertical-align: super; }
+.era-pages sub { vertical-align: sub; }
+.era-pages ol { list-style: decimal; padding-inline-start: 2em; }
+.era-pages [data-id] { cursor: text; }
+.era-pages [data-id]:hover { background: rgb(241 245 249 / .8); }
+.era-pages [contenteditable='true'] { outline: 2px solid #0ea5e9; outline-offset: 3px; border-radius: 1px; background: #fff !important; }
+.era-pages td[contenteditable='true'] { outline-offset: -2px; }
+.era-pages [data-era='gone'] { display: none !important; }
+.era-pages [data-era='cut'] { text-decoration: line-through; opacity: .6; }
+.era-pages ins { text-decoration: underline; color: #b91c1c; }
+.era-pages del { text-decoration: line-through; color: #b91c1c; }
+.era-pages :is(ins, del)[data-by='app'] { color: #0f766e; }
+.era-pages p[data-change], .era-pages tr[data-change] { box-shadow: -10px 0 0 -8px #b91c1c; }
+[data-view='original'] .era-pages [data-id] { cursor: default; }
