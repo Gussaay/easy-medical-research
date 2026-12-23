@@ -349,8 +349,8 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         <EarlierReview project={project} before={entry?.reviewBefore || null} review={review} L={L} />
         <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
           {tally.total === 0
-            ? L('No suggestion is waiting below.', 'لا اقتراح ينتظر في الأسفل.')
-            : L(`${tally.total} ${tally.total === 1 ? 'suggestion waits' : 'suggestions wait'} below.`, `${tally.total} اقتراحات تنتظرك في الأسفل.`)}
+            ? L('No suggestion is waiting in the chapters.', 'لا اقتراح ينتظر في الفصول.')
+            : L('The language and content suggestions of the check above, in the order of your document.', 'اقتراحات اللغة والمحتوى من الفحص أعلاه، بترتيب مستندك.')}
         </p>
         <div className="space-y-2">
           {shownTree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}

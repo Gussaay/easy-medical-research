@@ -27,6 +27,8 @@ import { saveToDevice } from '../lib/saveFile.js';
 import { hasKey } from '../lib/ai.js';
 import { startReview } from '../lib/reviewrunner.js';
 import { isFigure } from '../lib/figures.js';
+import { countWords } from '../lib/checkcount.js';
+import { useOneCheck } from '../lib/useOneCheck.js';
 import WritingWorkspace from '../components/WritingWorkspace.jsx';
 
 // The project's document, chapter by chapter: one page for the whole text, the outline beside
@@ -180,6 +182,8 @@ function ThesisPage({ project, projects }) {
   const noFigures = figureCount ? chapters.map((c) => ({ ...c, body: String(c.body || '').split('\n').filter((l) => !isFigure(l.trim())).join('\n') })) : chapters;
   const waiting = fromDoc ? changeCount(doc) : 0;
   const words = useMemo(() => [abstract, ...chapters.map((c) => c.body || '')].join(' ').split(/\s+/).filter(Boolean).length, [abstract, chapters]);
+  // The same count as the check itself, kept up to date while the text is edited here.
+  const check = useOneCheck(fromDoc ? project : null);
   const [checkError, setCheckError] = useState('');
   const checkIt = () => {
     try {
@@ -267,7 +271,7 @@ function ThesisPage({ project, projects }) {
         {fromDoc && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px] leading-5 text-slate-600" data-one-document="true">
             <span className="min-w-0 flex-1">{project.manuscript.inApp ? 'This is the project’s one document. The checks read this same text.' : <>This is the document you uploaded, <b dir="auto">{project.manuscript.name}</b>.</>}{waiting ? ` ${waiting} tracked ${waiting === 1 ? 'change waits' : 'changes wait'} for you.` : ' Your edits are tracked.'}{read.hidden.length ? ' Its cover and contents pages are kept as they are.' : ''}</span>
-            <Link to={`/project/${project.id}?stage=write`} className="inline-flex min-h-[44px] items-center font-semibold text-brand-800 underline">Checks and fixes</Link>
+            <Link to={`/project/${project.id}?stage=write&open=readiness`} data-check-count={check?.open} className="inline-flex min-h-[44px] items-center font-semibold text-brand-800 underline">Check my document{check ? `: ${countWords(check).en}` : ''}</Link>
           </div>
         )}
 
@@ -310,7 +314,7 @@ function ThesisPage({ project, projects }) {
           </div>
         </Fold>
 
-        <Fold title="Checks and help" summary={`${citationHealth(chapters, references, library).fix} to fix · ${citationHealth(chapters, references, library).look} to look at`}>
+        <Fold title="Citations and writing help" summary="citations, chapter by chapter, and writing help">
           <RefsReport chapters={chapters} references={references} />
           <CitationHealthPanel chapters={chapters} references={references} setReferences={setReferences} library={library} />
           {chapters.map((chapter) => (

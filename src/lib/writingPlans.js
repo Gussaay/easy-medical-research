@@ -27,7 +27,7 @@ export const SIX_DAY = [
     ['Write the ethics and consent section.', 'اكتب قسم الأخلاقيات والموافقة.'],
     ['Fill in the timeline and the budget.', 'املأ الجدول الزمني والميزانية.'],
   ] },
-  { day: 6, en: 'Check and send to your supervisor', ar: 'الفحص والإرسال للمشرف', to: '/submit-check', tasks: [
+  { day: 6, en: 'Check and send to your supervisor', ar: 'الفحص والإرسال للمشرف', to: '/check', tasks: [
     ['Check every reference against the index.', 'افحص كل مرجع مقابل الفهرس.'],
     ['Run the examiner panel on the draft and answer its questions.', 'شغّل لجنة المناقشة على المسودة وأجب عن أسئلتها.'],
     ['Export to Word and send to your supervisor.', 'صدّر إلى Word وأرسله لمشرفك.'],
@@ -78,7 +78,7 @@ export const SPRINT = [
   { id: 'draft', minutes: 240, en: 'Draft section by section from the library', ar: 'الكتابة قسمًا قسمًا من المكتبة', to: '/library' },
   { id: 'critique', minutes: 60, en: 'Examiner questions and reference check', ar: 'أسئلة الممتحن وفحص المراجع', to: '/verify', gate: 'references' },
   { id: 'similarity', minutes: 30, en: 'Similarity self-check', ar: 'الفحص الذاتي للتشابه', to: '/studio?tab=originality', gate: 'originality' },
-  { id: 'export', minutes: 30, en: 'Export to Word', ar: 'التصدير إلى Word', to: '/submit-check' },
+  { id: 'export', minutes: 30, en: 'Export to Word', ar: 'التصدير إلى Word', to: '/check' },
 ];
 
 /**

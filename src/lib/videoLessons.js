@@ -18,7 +18,7 @@ export const SR_SERIES = {
       steps: [['Pick the tool that fits the design (RoB 2 for trials, for example).', 'اختر الأداة المناسبة للتصميم (مثل RoB 2 للتجارب).'], ['Judge each domain with the passage that supports it.', 'قيّم كل مجال مع الفقرة التي تدعمه.']] },
     { id: 'forest', en: 'Pool the results in a forest plot', ar: 'تجميع النتائج في مخطط الغابة', to: '/meta', src: '', minutes: 0,
       steps: [['Extract the same effect measure from each study.', 'استخرج مقياس الأثر نفسه من كل دراسة.'], ['Pool them, read the heterogeneity, and say what the pooled result means.', 'اجمعها، واقرأ عدم التجانس، وبيّن معنى النتيجة المجمعة.']] },
-    { id: 'publish', en: 'Report and publish (PRISMA 2020)', ar: 'الكتابة والنشر (PRISMA 2020)', to: '/submit-check', src: '', minutes: 0,
+    { id: 'publish', en: 'Report and publish (PRISMA 2020)', ar: 'الكتابة والنشر (PRISMA 2020)', to: '/check', src: '', minutes: 0,
       steps: [['Report each PRISMA item and fill the flow diagram.', 'اذكر كل بند من PRISMA واملأ مخطط التدفق.'], ['Check the target journal\u2019s rules before you submit.', 'راجع قواعد المجلة المستهدفة قبل الإرسال.']] },
   ],
   sources: ['Cochrane Handbook for Systematic Reviews of Interventions', 'PRISMA 2020 statement', 'PROSPERO register'],

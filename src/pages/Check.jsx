@@ -1,0 +1,147 @@
+import { useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Loader2, ShieldCheck } from 'lucide-react';
+import { ErrorNote, Page, Sheet } from '../components/ui.jsx';
+import DocumentCheck from '../components/DocumentCheck.jsx';
+import DeepChecks from '../components/DeepChecks.jsx';
+import GapFix from '../components/GapFix.jsx';
+import SubmitPapers from '../components/SubmitPapers.jsx';
+import { AiStatement } from '../components/AiStatement.jsx';
+import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
+import { useArabic } from '../lib/lang.js';
+import { getStore, useStore } from '../lib/store.js';
+import { useTextCheck } from '../lib/useOneCheck.js';
+import { applyFix, docText, newDoc } from '../lib/tracked.js';
+import { verifyReference } from '../lib/verifier.js';
+import { checkRetractionsAndAccess } from '../lib/sources.js';
+import { extractDois } from '../lib/readiness.js';
+import { thesisKey, thesisWords } from '../lib/thesisStore.js';
+
+/** Check my document: the project's own paper, or any text pasted here, with the same list and the same count. */
+export default function Check() {
+  const arabic = useArabic();
+  const L = (en, ar) => (arabic ? ar : en);
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [projects] = useStore('projects', []);
+  const withPaper = (projects || []).filter((p) => p?.manuscript?.analysis);
+  const want = params.get('project') || getStore('activeProject', null);
+  const project = params.get('text') ? null : withPaper.find((p) => p.id === want) || (withPaper.length && !(projects || []).some((p) => p.id === want) ? withPaper[0] : null);
+  const pick = (id) => setParams(id ? { project: id } : { text: '1' });
+  return (
+    <div className="mod-writing"><Page title={L('Check my document', 'افحص مستندي')} subtitle={L('References, writing, results, methods and originality, as one list with one count', 'المراجع والكتابة والنتائج والمنهجية والأصالة في قائمة واحدة وعدد واحد')}>
+      {withPaper.length > 0 && (
+        <label className="block text-[14px] font-semibold">{L('What to check', 'ماذا أفحص')}
+          <select className="input mt-1" value={project?.id || ''} onChange={(e) => pick(e.target.value)}>
+            {withPaper.map((p) => <option key={p.id} value={p.id}>{p.name || L('Untitled project', 'مشروع بلا اسم')}</option>)}
+            <option value="">{L('Another text', 'نص آخر')}</option>
+          </select>
+        </label>
+      )}
+      {project
+        ? <ManuscriptReview key={`${project.id}:${project.manuscript.at}`} project={project} L={L} arabic={arabic} onOpen={(to) => navigate(to)} page="check" send={params.get('open') === 'send'} />
+        : <TextCheck L={L} active={want} open={params.get('open')} onOpen={(to) => navigate(to)} />}
+    </Page></div>
+  );
+}
+
+/** The chapters written in the app for a project with no paper yet, or in no project, as one text. */
+function chaptersText(projectId) {
+  const of = projectId && thesisWords(projectId) ? projectId : '';
+  if (!thesisWords(of)) return '';
+  const chapters = getStore(thesisKey('thesisChapters', of), []);
+  const refs = getStore(thesisKey('thesisReferences', of), '');
+  const abstract = getStore(thesisKey('thesisAbstract', of), '');
+  return [abstract && `Abstract\n${abstract}`, ...(Array.isArray(chapters) ? chapters : []).filter((c) => c && typeof c === 'object').map((c) => `${c.title || ''}\n${c.body || ''}`), refs && `References\n${refs}`].filter(Boolean).join('\n\n');
+}
+
+function TextCheck({ L, active, open, onOpen }) {
+  const [text, setText] = useState('');
+  const [history, setHistory] = useState([]);
+  const [checks, setChecks] = useState(null);
+  const [retracted, setRetracted] = useState([]);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [left, setLeft] = useState({});
+  const [layers, saveLayers] = useState(null);
+  const [gap, setGap] = useState(null);
+  const [statement, setStatement] = useState(false);
+  const [trust] = useStore('trust', {});
+  const own = useMemo(() => chaptersText(active), [active]);
+  const doc = useMemo(() => (text.trim() ? newDoc(text) : null), [text]);
+  const more = useMemo(() => ({ checks, left, layers, papers: retracted, aiUses: trust?.all?.aiUses ?? null, refsRunning: Boolean(busy) }), [checks, left, layers, retracted, trust, busy]);
+  const check = useTextCheck(text, more);
+  const refs = check?.analysis.references || [];
+
+  const change = (next) => { setHistory((h) => [...h.slice(-29), text]); setText(next); };
+  const typed = (next) => { setText(next); setChecks(null); setRetracted([]); clear(); };
+  const clear = () => { saveLayers(null); setLeft({}); setHistory([]); };
+  const apply = (list) => {
+    let d = doc;
+    let ok = 0;
+    let failed = 0;
+    let last = null;
+    for (const c of list) { try { const out = applyFix(d, c); d = out.doc; last = out; ok += 1; } catch { failed += 1; } }
+    if (!ok) throw new Error(L('Your text here has changed, so this no longer fits.', 'تغيّر نصك هنا، فلم يعد هذا يناسبه.'));
+    change(docText(d));
+    return { ok, failed, placed: list.map((_, k) => k), steps: [], where: last.where };
+  };
+  const checkRefs = async () => {
+    setError('');
+    const out = [];
+    try {
+      for (let i = 0; i < refs.length; i += 1) {
+        setBusy(`${i + 1} / ${refs.length}`);
+        out.push(await verifyReference(refs[i]));
+        setChecks([...out]);
+      }
+      const dois = extractDois(check.refText || text);
+      if (dois.length) {
+        const found = await checkRetractionsAndAccess(dois.map((doi) => ({ doi })));
+        setRetracted(dois.filter((d) => found.get(d)?.retracted).map((doi) => ({ doi, title: refs.find((r) => String(r.raw).toLowerCase().includes(doi.toLowerCase()))?.raw || doi, retracted: true })));
+      }
+    } catch (e) { setError(e.message || String(e)); }
+    setBusy('');
+  };
+  const actionFor = (f) => {
+    if (f.gap) return { en: 'Fix it', ar: 'أصلحه', run: () => setGap(f.gap) };
+    if (f.kind === 'ai-statement') return { en: 'Write it', ar: 'اكتبه', run: () => setStatement(true) };
+    return null;
+  };
+  const verify = refs.length > 0 && (
+    <div className="space-y-2">
+      <button type="button" disabled={Boolean(busy)} onClick={checkRefs} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]">
+        {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
+        {busy ? L(`Checking ${busy}`, `أفحص ${busy}`) : L(`Check all ${refs.length} references`, `افحص كل المراجع (${refs.length})`)}
+      </button>
+      <ErrorNote error={error} />
+    </div>
+  );
+  return (
+    <>
+      <section className="card space-y-3">
+        <label className="block text-[14px] font-semibold">{L('Your text, with its reference list', 'نصك مع قائمة مراجعه')}
+          <textarea className="input mt-1 min-h-[180px]" dir="auto" value={text} onChange={(e) => typed(e.target.value)}
+            placeholder={L('Paste the paper or chapter. Put the word References on its own line above the list.', 'الصق الورقة أو الفصل. ضع كلمة References في سطر وحدها فوق القائمة.')} />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {own && text !== own && <button type="button" className="btn-soft min-h-[44px] px-4 text-[14px]" onClick={() => typed(own)}>{L('Use the chapters I wrote here', 'استخدم الفصول التي كتبتها هنا')}</button>}
+          {text.trim() && <span className="muted text-[13px]">{L(`${text.trim().split(/\s+/).length.toLocaleString()} words`, `${text.trim().split(/\s+/).length.toLocaleString()} كلمة`)}</span>}
+        </div>
+      </section>
+      {text.trim().split(/\s+/).length >= 30 && (
+        <DocumentCheck check={check} L={L} doc={doc} put={(f, words) => apply([{ ...f.fix, text: words ?? f.fix.text }])} putAll={(list) => apply(list.map((f) => f.fix))}
+          leave={(f, on) => setLeft((x) => { const n = { ...x }; if (on) n[f.id] = Date.now(); else delete n[f.id]; return n; })}
+          undo={history.length ? () => { setText(history[history.length - 1]); setHistory((h) => h.slice(0, -1)); } : null}
+          action={actionFor} layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify,
+            originality: <button type="button" onClick={() => onOpen('/studio?tab=originality')} className="btn-soft min-h-[44px] px-4 text-[14px]">{L('Open the originality check', 'افتح فحص الأصالة')}</button> }} />
+      )}
+      {text.trim() && <DeepChecks text={text} guideline={check?.analysis.design?.guideline} L={L} />}
+      <SubmitPapers body={check?.body || ''} refText={check?.refText || ''} scope="paste" L={L} startOpen={open === 'send'} />
+      <Sheet open={Boolean(gap)} onClose={() => setGap(null)} title={gap ? L(gap.en, gap.ar) : ''}>
+        {gap && check && <GapFix gap={gap} analysis={check.analysis} text={text} L={L} project={null} onApply={(c) => apply([c]).where} onApplyMany={apply} onOpen={(to) => { setGap(null); onOpen(to); }} />}
+      </Sheet>
+      <Sheet open={statement} onClose={() => setStatement(false)} title={L('AI-use statement', 'بيان استخدام الذكاء الاصطناعي')}>{statement && <AiStatement L={L} />}</Sheet>
+    </>
+  );
+}

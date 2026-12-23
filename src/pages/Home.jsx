@@ -9,11 +9,13 @@ import { useStore } from '../lib/store.js';
 import { migratePathwayProgress } from '../lib/projects.js';
 import { STALL_DAYS, daysOn } from '../lib/nudge.js';
 import { greeting, nextTask, projectPct, standing } from '../lib/homefacts.js';
+import { savedCount } from '../lib/checkcount.js';
 
 /** One other project: where it stands, and one tap to it. */
 function OtherProject({ x, L }) {
   const { step } = standing(x);
-  const task = nextTask(x);
+  const [counts] = useStore('checkCounts', {});
+  const task = nextTask(x, savedCount(counts, x));
   return (
     <li>
       <Link to={`/project/${x.id}`} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-surface-wash">
@@ -38,6 +40,7 @@ export default function Home() {
   const [projects] = useStore('projects', []);
   const [account] = useStore('account', null);
   const [stepSeen] = useStore('stepSeen', {});
+  const [counts] = useStore('checkCounts', {});
   const [progress] = useStore('projectProgress', {});
   const arabic = settings.lang === 'ar';
   const L = (en, ar) => (arabic ? ar : en);
@@ -55,9 +58,9 @@ export default function Home() {
   // The same count as the projects page: started, and not finished.
   const underway = sorted.filter((x) => standing(x).step);
   // A finished project never hides one that still has something to do.
-  const now = sorted.find((x) => !nextTask(x).done) || sorted[0] || null;
+  const now = sorted.find((x) => !nextTask(x, savedCount(counts, x)).done) || sorted[0] || null;
   const others = sorted.filter((x) => x !== now);
-  const task = now ? nextTask(now) : null;
+  const task = now ? nextTask(now, savedCount(counts, now)) : null;
   const pct = now ? projectPct(now, progress) : 0;
   const waited = now && standing(now).step ? daysOn((stepSeen || {})[now.id], standing(now).step.id, Date.now()) : 0;
   const hello = greeting(new Date().getHours(), account?.name || '');

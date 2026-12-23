@@ -5,10 +5,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Home from '../src/pages/Home.jsx';
 import Projects from '../src/pages/Projects.jsx';
 import Supervisor from '../src/pages/Supervisor.jsx';
-import SubmitCheck from '../src/pages/SubmitCheck.jsx';
+import Check from '../src/pages/Check.jsx';
 import Project from '../src/pages/Project.jsx';
 import Library from '../src/pages/Library.jsx';
-import Trust from '../src/pages/Trust.jsx';
 import Council from '../src/pages/Council.jsx';
 import Thesis from '../src/pages/Thesis.jsx';
 import Portfolio from '../src/pages/Portfolio.jsx';
@@ -18,11 +17,11 @@ import NewProject from '../src/pages/NewProject.jsx';
 import Literature from '../src/pages/Literature.jsx';
 import Ask from '../src/pages/Ask.jsx';
 
-const pages = { '/': Home, '/projects': Projects, '/supervisor': Supervisor, '/submit-check': SubmitCheck, '/library': Library, '/trust': Trust, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask };
+const pages = { '/': Home, '/projects': Projects, '/supervisor': Supervisor, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask };
 
 export function renderAll(projectId) {
   const out = [];
-  const entries = [...Object.keys(pages).map((p) => [p, p]), ['/project/:id', `/project/${projectId}`], ...['question', 'data', 'write', 'research'].map((x) => ['/project/:id', `/project/${projectId}?stage=${x}`]), ['/submit-check?project', `/submit-check?project=${projectId}`]];
+  const entries = [...Object.keys(pages).map((p) => [p, p]), ['/project/:id', `/project/${projectId}`], ...['question', 'data', 'write', 'research'].map((x) => ['/project/:id', `/project/${projectId}?stage=${x}`]), ['/check?project', `/check?project=${projectId}`]];
   for (const [path, url] of entries) {
     const El = path === '/project/:id' ? Project : pages[path.split('?')[0]];
     try {

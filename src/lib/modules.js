@@ -51,6 +51,7 @@ export const PLACES = [
     id: 'write', stage: 'write', tone: 'writing', icon: PenLine, title: 'Write', ar: 'الكتابة',
     tools: [
       f('/thesis', GraduationCap, 'My document', 'مستندي', 'Your thesis or paper, every chapter on one page, in a university or journal format', 'رسالتك أو ورقتك، كل الفصول في صفحة واحدة، بتنسيق الجامعة أو المجلة'),
+      f('/check', ListChecks, 'Check my document', 'افحص مستندي', 'References, writing, results, methods and originality, one list and one count', 'المراجع والكتابة والنتائج والمنهجية والأصالة، قائمة واحدة وعدد واحد'),
       f('/case-report', FileText, 'Case report', 'تقرير حالة', 'A guided CARE draft', 'مسودة موجهة وفق CARE'),
       f('/studio?tab=voice', Wand2, 'Human voice', 'الصياغة الطبيعية', 'Improve a paragraph in natural academic English', 'حسّن فقرة بإنجليزية أكاديمية طبيعية'),
       f('/verify', ShieldCheck, 'Verify references', 'التحقق من المراجع', 'Every reference in a list checked against the index', 'فحص كل مرجع في القائمة في قواعد البيانات'),
@@ -68,9 +69,7 @@ export const PLACES = [
     tools: [
       f('/publishing?tab=journals', Compass, 'Journal finder', 'اختيار المجلة', 'Fit, fees, waivers and speed', 'الملاءمة والرسوم والإعفاءات والسرعة'),
       f('/journal-fit', Target, 'Where to publish', 'أين تنشر', 'Your paper against each journal’s own rules', 'ورقتك مقابل قواعد كل مجلة'),
-      f('/publishing?tab=manuscript', BookOpenCheck, 'Manuscript ready', 'تجهيز المخطوطة', 'Check your manuscript is ready to submit', 'تأكد أن مخطوطتك جاهزة للإرسال'),
-      f('/submit-check', ListChecks, 'Before you submit', 'قبل الإرسال', 'References, citations and Scopus in one report', 'المراجع والاستشهادات وScopus في تقرير واحد'),
-      f('/trust', BadgeCheck, 'Trust report', 'تقرير الموثوقية', 'What was checked, and the AI-use statement', 'ما الذي فُحص وبيان استخدام الذكاء الاصطناعي'),
+      f('/publishing?tab=manuscript', FileText, 'Submission pack', 'حزمة الإرسال', 'Cover letter, highlights, blind copy and author guidelines', 'خطاب التقديم والنقاط البارزة والنسخة المجهّلة وقواعد المجلة'),
       f('/figures?tab=abstract', Palette, 'Graphical abstract', 'الملخص المصور', 'Your study as one journal-ready picture', 'دراستك في صورة واحدة جاهزة للمجلة'),
       f('/publishing?tab=tracker', Timer, 'Submission tracker', 'متابعة الإرسال', 'Where each paper stands', 'أين وصلت كل ورقة'),
       f('/portfolio', Award, 'ORCID & portfolio', 'ملفك البحثي', 'Your research CV from your record', 'سيرتك البحثية من سجلك العام'),

@@ -31,11 +31,11 @@ const PAPER = {
 
 const MANUSCRIPT = {
   id: 'manuscript', stage: 'write', en: 'Prepare the manuscript', ar: 'جهّز المخطوطة',
-  say: 'Paste the manuscript to check it is ready, then prepare the cover letter.',
-  sayAr: 'الصق المخطوطة للتأكد من جاهزيتها، ثم جهّز خطاب التقديم.',
+  say: 'Check the manuscript is ready, then prepare the cover letter.',
+  sayAr: 'تأكد من جاهزية المخطوطة، ثم جهّز خطاب التقديم.',
   tips: ['Keep within the word limit of the journal.', 'A conference abstract can come from the same page.'],
   tipsAr: ['التزم بحد الكلمات في المجلة.', 'يمكنك إعداد ملخص مؤتمر من الصفحة نفسها.'],
-  tools: [tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة'), tool('/figures?tab=abstract', 'Graphical abstract', 'الملخص المصور'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/trust', 'Trust report', 'تقرير الموثوقية')],
+  tools: [tool('/check', 'Check my document', 'افحص مستندي'), tool('/publishing?tab=manuscript', 'Submission pack', 'حزمة الإرسال'), tool('/figures?tab=abstract', 'Graphical abstract', 'الملخص المصور'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة')],
 };
 
 // With the paper's data attached, publishing first reruns the analysis from the data.
@@ -310,7 +310,7 @@ export const stagesOf = (route) => STAGES.filter((x) => route.some((s) => s.stag
 export const BEGINNINGS = [
   { id: 'idea', pathway: 'develop', start: 'topic', en: 'An idea or a question', ar: 'فكرة أو سؤال', say: 'Shape it, plan it, collect the data', sayAr: 'صغها وخطط لها واجمع البيانات' },
   { id: 'data', pathway: 'enhance', start: 'data', en: 'Data I collected', ar: 'بيانات جمعتها', say: 'Clean it, analyse it, then write', sayAr: 'نظّفها وحللها ثم اكتب' },
-  { id: 'draft', pathway: 'enhance', start: null, en: 'A draft or a thesis', ar: 'مسودة أو رسالة', say: 'Upload it and improve it chapter by chapter', sayAr: 'ارفعها وحسّنها فصلًا فصلًا' },
+  { id: 'draft', pathway: 'enhance', start: null, en: 'A draft or a thesis', ar: 'مسودة أو رسالة', say: 'Upload it, check it and improve it', sayAr: 'ارفعها وحسّنها فصلًا فصلًا' },
   { id: 'finished', pathway: 'publish', start: null, en: 'A finished paper to publish', ar: 'ورقة مكتملة للنشر', say: 'Choose the journal and prepare the submission', sayAr: 'اختر المجلة وجهّز التقديم' },
 ];
 export const beginningById = (id) => BEGINNINGS.find((b) => b.id === id);

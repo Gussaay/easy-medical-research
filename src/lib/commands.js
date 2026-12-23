@@ -9,7 +9,7 @@ export const COMMANDS = [
   { id: 'extract-data', say: 'Extract data from your included studies', to: () => '/meta?tab=extract' },
   { id: 'screen', say: 'Screen titles and abstracts', to: () => '/screening' },
   { id: 'cite', say: 'Build citations and cite inside your text', to: () => '/citation' },
-  { id: 'check', say: 'Run the checks before you submit', to: () => '/submit-check' },
+  { id: 'check', say: 'Check my document', to: () => '/check' },
   { id: 'thesis', say: 'Open my document', to: () => '/thesis' },
   { id: 'aims', say: 'Build a specific aims page', to: () => '/specific-aims' },
   { id: 'respond', say: 'Answer reviewer or examiner comments point by point', to: () => '/response-builder' },

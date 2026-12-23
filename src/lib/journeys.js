@@ -47,7 +47,7 @@ export const REVIEW_STEPS = [
     id: 'write', en: 'Write it up with the PRISMA flow', ar: 'اكتب المراجعة مع مخطط PRISMA',
     say: 'Write the review following PRISMA 2020, with the flow diagram, and check every reference before anyone reads it.',
     sayAr: 'اكتب المراجعة وفق PRISMA 2020 مع مخطط التدفق، وافحص كل مرجع قبل أن يقرأها أحد.',
-    tools: [tool('/meta?tab=prisma', 'PRISMA flow', 'مخطط PRISMA'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/submit-check', 'Before you submit', 'قبل الإرسال')],
+    tools: [tool('/meta?tab=prisma', 'PRISMA flow', 'مخطط PRISMA'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/check', 'Check my document', 'افحص مستندي')],
   },
 ];
 
@@ -135,7 +135,7 @@ export const THESIS_STEPS = [
     id: 'submit', en: 'Run the checks before you submit', ar: 'أجرِ الفحوص قبل التسليم',
     say: 'One report from the checks the app can run, then download the formatted thesis.',
     sayAr: 'تقرير واحد من الفحوص التي يجريها التطبيق، ثم نزّل الرسالة منسقة.',
-    tools: [tool('/submit-check', 'Before you submit', 'قبل الإرسال')],
+    tools: [tool('/check', 'Check my document', 'افحص مستندي')],
   },
 ];
 

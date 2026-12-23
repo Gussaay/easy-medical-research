@@ -470,7 +470,7 @@ const T = {
   voice: tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'),
   originality: tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'),
   checklists: tool('/learn?tab=checklists', 'Checklists', 'قوائم التحقق'),
-  manuscript: tool('/publishing?tab=manuscript', 'Manuscript ready', 'تجهيز المخطوطة'),
+  manuscript: tool('/publishing?tab=manuscript', 'Submission pack', 'حزمة الإرسال'),
   journals: tool('/publishing?tab=journals', 'Journal finder', 'اختيار المجلة'),
   proposal: tool('/proposal', 'Proposal builder', 'بناء المقترح'),
   analysis: tool('/analysis', 'Statistical analysis', 'التحليل الإحصائي'),

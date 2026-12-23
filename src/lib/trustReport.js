@@ -182,7 +182,7 @@ export function transparencyPack({ title = '', report, totals = null, decisions 
   out.push('', `${report?.checked || 0} of ${report?.total || 0} checks run.`, '');
 
   out.push('## 2. AI-use statement', '');
-  out.push(report?.disclosure || 'Not written yet. Tick what AI helped with on the Trust report page.', '');
+  out.push(report?.disclosure || 'Not written yet. Tick what AI helped with in Check my document.', '');
 
   out.push('## 3. Who wrote the words', '');
   const you = totals?.you?.added || 0;

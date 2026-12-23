@@ -49,8 +49,7 @@ const Figures = lazy(() => import('./pages/Figures.jsx'));
 const Supervisor = lazy(() => import('./pages/Supervisor.jsx'));
 const ArabicWriting = lazy(() => import('./pages/ArabicWriting.jsx'));
 const Plans = lazy(() => import('./pages/Plans.jsx'));
-const Trust = lazy(() => import('./pages/Trust.jsx'));
-const SubmitCheck = lazy(() => import('./pages/SubmitCheck.jsx'));
+const Check = lazy(() => import('./pages/Check.jsx'));
 const Tools = lazy(() => import('./pages/Tools.jsx'));
 const Ask = lazy(() => import('./pages/Ask.jsx'));
 const SignIn = lazy(() => import('./pages/SignIn.jsx'));
@@ -118,6 +117,13 @@ function PublishingRedirect() {
 function PathRedirect() {
   const { id } = useParams();
   return <Navigate to={`/project/new?path=${id}`} replace />;
+}
+
+// "Before you submit" and the Trust report are lines of Check my document now.
+function CheckRedirect({ open = '' }) {
+  const q = new URLSearchParams(useLocation().search);
+  if (open) q.set('open', open);
+  return <Navigate to={`/check${q.toString() ? `?${q}` : ''}`} replace />;
 }
 
 // The module pages (/module/writing) gave way to the project's stages and the Tools tab.
@@ -258,8 +264,10 @@ export default function App() {
         <Route path="/supervisor" element={<Supervisor />} />
         <Route path="/arabic-writing" element={<ArabicWriting />} />
         <Route path="/plans" element={<Plans />} />
-        <Route path="/trust" element={<Trust />} />
-        <Route path="/submit-check" element={<SubmitCheck />} />
+        <Route path="/check" element={<Check />} />
+        {/* One check of a document (step 3 of the simpler flow): the older reports open it. */}
+        <Route path="/trust" element={<CheckRedirect open="send" />} />
+        <Route path="/submit-check" element={<CheckRedirect />} />
         <Route path="/specific-aims" element={<SpecificAims />} />
         <Route path="/response-builder" element={<ResponseBuilder />} />
         <Route path="/comment-round" element={<CommentRound />} />

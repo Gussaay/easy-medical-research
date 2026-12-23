@@ -1,6 +1,7 @@
 // What Home and the projects list say about a project, worked out from what is saved:
 // where it stands, the exact next task with the page that opens it, and the figures.
 import { doneIn, pathwayById, positionIn, routeFor, stageById } from './pathways.js';
+import { countWords } from './checkcount.js';
 import { uniqueWorks } from './recordQuality.js';
 
 // Extra copies, not "saved twice": a paper kept in three projects is two extra copies.
@@ -32,9 +33,10 @@ export function projectPct(x, progress = {}) {
 
 /**
  * The next thing to do in a project, and the page that opens on it in one tap.
- * { to, stageEn, en, button, done } with the Arabic beside each.
+ * { to, stageEn, en, button, done } with the Arabic beside each. count is the project's saved
+ * count from Check my document (useOneCheck.js), when it has been checked.
  */
-export function nextTask(x) {
+export function nextTask(x, count = null) {
   const { p, route, step } = standing(x);
   const to = `/project/${x.id}`;
   const none = { stageEn: '', stageAr: '', done: false };
@@ -48,7 +50,11 @@ export function nextTask(x) {
   const st = stageById(step.stage);
   const place = { to: `${to}?stage=${st.id}`, stageEn: `Stage ${st.n}, ${st.en}`, stageAr: `المرحلة ${st.n}، ${st.ar}`, done: false };
   // An uploaded paper is improved on one page, chapter by chapter, not one check at a time.
-  if (step.improve && x.manuscript?.analysis) return { ...place, en: 'Improve it chapter by chapter', ar: 'حسّنه فصلًا فصلًا', button: 'Open my document', buttonAr: 'افتح مستندي' };
+  if (step.improve && x.manuscript?.analysis && count?.open) {
+    const w = countWords(count);
+    return { ...place, to: `${place.to}&open=readiness`, en: w.en, ar: w.ar, button: 'Fix the next one', buttonAr: 'أصلح التالي' };
+  }
+  if (step.improve && x.manuscript?.analysis) return { ...place, en: 'Check my document', ar: 'افحص مستندي', button: 'Open my document', buttonAr: 'افتح مستندي' };
   return { ...place, en: step.en, ar: step.ar, button: 'Carry on', buttonAr: 'تابع' };
 }
 
