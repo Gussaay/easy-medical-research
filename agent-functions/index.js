@@ -32,6 +32,7 @@ import { cacheKey, cacheFresh } from './core/cache.js';
 import { searchPassages } from './core/librarypass.js';
 import { lru } from './core/lru.js';
 import { tracer, searchCounts } from './core/trace.js';
+import { anchorAnswer } from './core/checks.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { resolveMode, floorFor, isArabic } from './core/librarymode.js';
 import { embedQueryGemma } from './core/queryembed.js';
@@ -469,9 +470,9 @@ export const agentAsk = onCall({ ...SEARCH_OPTS, secrets: [FREE_GEMINI, PAID_GEM
     library: lib.version,
     language: out.language,
     noEvidence: out.noEvidence || !out.sentences.length,
-    sentences: out.sentences,
+    // every shown sentence carries its passage; the rest are counted as unsupported
+    ...anchorAnswer(out, out.passages || [], lib.papers),
     references: out.references,
-    gaps: out.gaps || '',
     dropped: out.dropped.length,
     // fixed refusal text when the honesty rules leave nothing to show (honesty.js)
     refusal: out.refusal || null,

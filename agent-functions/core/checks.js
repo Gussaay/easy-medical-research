@@ -122,3 +122,47 @@ export function checkAnswer(parsed, passages, papers, { claimCheck } = {}) {
   const noEvidence = Boolean(parsed?.no_evidence) || kept.length === 0;
   return { noEvidence, sentences: noEvidence ? [] : kept, references: noEvidence ? [] : refs, dropped, gaps: String(parsed?.gaps || '').trim() };
 }
+
+// Why a sentence was not shown, in words a reader understands (owner, 21 Dec 2026).
+const UNSUPPORTED_WHY = {
+  'no citation': 'it names no passage',
+  'cites a passage it was not given': 'it names a passage the library did not give',
+  'quote not found in the cited passage': 'its quote is not in the passage it names',
+  honesty: 'its passage cannot carry this kind of claim',
+  gaps: 'the model wrote it without a passage',
+};
+
+/**
+ * The answer layer's last step (owner's rule, 21 Dec 2026): every sentence shown
+ * is linked to one retrieved passage, and every sentence that could not be linked
+ * is counted and listed as unsupported, never shown as evidence. The model's free
+ * "gaps" note has no passage behind it, so it is counted as unsupported too.
+ * checked: checkAnswer()'s result; passages: the labelled passages it was given;
+ * papers: library metadata. Returns the fields the screen reads.
+ */
+export function anchorAnswer(checked, passages, papers = {}) {
+  const byId = new Map(passages.map((p) => [p.id, p]));
+  const sentences = (checked.sentences || []).map((s) => {
+    const p = byId.get(s.quote?.passageId) || {};
+    const meta = papers[p.paperId] || {};
+    const pmc = String(meta.pmcid || p.paperId || '').match(/^PMC\d+$/i)?.[0] || '';
+    return {
+      ...s,
+      anchor: {
+        passageId: p.id || s.quote?.passageId || '',
+        paperId: p.paperId || '',
+        section: p.section || '',
+        text: String(p.text || ''),
+        // the paper's own page: PubMed Central when the paper is there, else its DOI or link
+        page: pmc ? `https://pmc.ncbi.nlm.nih.gov/articles/${pmc}/` : meta.doi ? `https://doi.org/${meta.doi}` : meta.url || '',
+      },
+    };
+  });
+  const unanchored = sentences.filter((s) => !s.anchor.text);
+  const shown = sentences.filter((s) => s.anchor.text);
+  const unsupported = [...(checked.dropped || []), ...unanchored.map((s) => ({ text: s.text, why: 'no citation' }))]
+    .map((d) => ({ text: d.text, why: UNSUPPORTED_WHY[d.why] || UNSUPPORTED_WHY.honesty }));
+  const gaps = String(checked.gaps || '').trim();
+  if (gaps) unsupported.push({ text: gaps, why: UNSUPPORTED_WHY.gaps });
+  return { sentences: shown, unsupported, unsupportedCount: unsupported.length, gaps: '' };
+}

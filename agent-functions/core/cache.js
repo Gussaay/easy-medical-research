@@ -13,7 +13,8 @@
 import { createHash } from 'node:crypto';
 import { cacheText } from './tiers.js';
 
-export const CACHE_VERSION = 'v2';
+// v3 (21 Dec 2026): answers carry each sentence's passage and the unsupported count.
+export const CACHE_VERSION = 'v3';
 export const CACHE_TTL_DAYS = 30;
 
 /** The Firestore document id of one cached answer. */
