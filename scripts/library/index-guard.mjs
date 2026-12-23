@@ -33,6 +33,16 @@ import { countAggregate } from './walk.mjs';
 const DIMS = 768;
 const eq = (field, value) => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value } });
 
+/** The durable vectors in `dir` (gemma.ids.json + gemma.f32 or gemma.f32.gz), or null. */
+export function loadVectorStore(dir) {
+  if (!dir) return null;
+  const ids = JSON.parse(readFileSync(join(dir, 'gemma.ids.json'), 'utf8')).ids;
+  const raw = existsSync(join(dir, 'gemma.f32')) ? readFileSync(join(dir, 'gemma.f32')) : gunzipSync(readFileSync(join(dir, 'gemma.f32.gz')));
+  const vec = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+  const whole = Math.min(ids.length, Math.floor(vec.length / DIMS)); // a checkpoint may hold fewer vectors than ids
+  return { pos: new Map(ids.slice(0, whole).map((id, i) => [id, i])), vec };
+}
+
 /** The index files in `dir`, as the function loads them. */
 export function loadIndex(dir) {
   const f = (n) => join(dir, n);
@@ -85,6 +95,12 @@ export async function guard(idx, { sample = Number(process.env.GUARD_SAMPLE || 1
   const pick = Array.from({ length: S }, (_, t) => Math.floor(((t + 0.5) * N) / S));
   const ROOT = `projects/${PROJECT}/databases/(default)/documents`;
   const fields = ['pid', 'servable', 'topic', 'embeddingGemma', ...(manifest.text ? ['text'] : [])];
+  // Where the true vectors come from. Firestore held them until 23 Dec; once they are
+  // removed there (owner, storage plan) the durable store is the private release
+  // (gemma.ids.json + gemma.f32, bundle order), passed as GUARD_VECTORS=<dir>. When both
+  // exist, both must agree with the index. With neither, the check fails.
+  const store = loadVectorStore(process.env.GUARD_VECTORS);
+  let fromStore = 0; let fromFirestore = 0;
   let found = 0; let worst = 1; const bad = [];
   for (let i = 0; i < pick.length; i += 50) {
     const part = pick.slice(i, i + 50);
@@ -96,20 +112,30 @@ export async function guard(idx, { sample = Number(process.env.GUARD_SAMPLE || 1
       if (k === undefined) continue;
       found += 1;
       const r = rows[k];
-      const arr = (f.embeddingGemma?.mapValue?.fields?.value?.arrayValue?.values || []).map((v) => Number(v.doubleValue ?? v.integerValue ?? 0));
-      let s = 0; let n2 = 0;
-      for (let j = 0; j < DIMS; j += 1) { const q = vecs[k * DIMS + j] * scale[k]; s += (arr[j] || 0) * q; n2 += q * q; }
-      const cos = s / (Math.sqrt(n2) || 1);
-      worst = Math.min(worst, cos);
       const why = [];
-      if (!(cos > 0.999)) why.push(`vector ${cos.toFixed(4)}`);
+      const truths = [];
+      const fsArr = (f.embeddingGemma?.mapValue?.fields?.value?.arrayValue?.values || []).map((v) => Number(v.doubleValue ?? v.integerValue ?? 0));
+      if (fsArr.length) { truths.push(['firestore', fsArr]); fromFirestore += 1; }
+      if (store) {
+        const at = store.pos.get(r.id);
+        if (at === undefined) why.push('not in the vector store');
+        else { truths.push(['store', store.vec.subarray(at * DIMS, (at + 1) * DIMS)]); fromStore += 1; }
+      }
+      if (!truths.length) why.push('no true vector (none in Firestore, no GUARD_VECTORS)');
+      for (const [where, arr] of truths) {
+        let s = 0; let n2 = 0; let a2 = 0;
+        for (let j = 0; j < DIMS; j += 1) { const q = vecs[k * DIMS + j] * scale[k]; s += (arr[j] || 0) * q; n2 += q * q; a2 += (arr[j] || 0) ** 2; }
+        const cos = s / ((Math.sqrt(n2) * Math.sqrt(a2)) || 1);
+        worst = Math.min(worst, cos);
+        if (!(cos > 0.999)) why.push(`vector (${where}) ${cos.toFixed(4)}`);
+      }
       if ((f.servable?.booleanValue !== false) !== (r.servable !== false)) why.push('servable');
       if ((f.topic?.stringValue || null) !== (r.topic || null)) why.push('topic');
       if (manifest.text && (f.text?.stringValue || '') !== (r.text || '')) why.push('text');
       if (why.length) bad.push({ id: r.id, why: why.join(', ') });
     }
   }
-  add({ name: 'content sample', ok: found === S && bad.length === 0, sampled: S, found, worstCosine: +worst.toFixed(5), differ: bad.length, first: bad.slice(0, 5) });
+  add({ name: 'content sample', ok: found === S && bad.length === 0, sampled: S, found, vectorsFrom: { store: fromStore, firestore: fromFirestore }, worstCosine: +worst.toFixed(5), differ: bad.length, first: bad.slice(0, 5) });
   return { ok: checks.every((c) => c.ok), checks };
 }
 

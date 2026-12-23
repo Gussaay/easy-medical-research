@@ -29,7 +29,20 @@ jobs:
           echo "artifact=$(jq -r '.fromRun.artifact' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
           echo "freeOn=$(jq -r '.freeOn // false' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
           echo "localRun=$(jq -r '.localIndex.id // empty' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
+          # Library data in the private repo easy-medical-library (owner, 23 Dec):
+          # {"private": {"tag": "research-library-run-<id>", "vectors": "<library release>"}}
+          echo "privTag=$(jq -r '.private.tag // empty' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+          echo "privVectors=$(jq -r '.private.vectors // empty' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+      - name: The bundle and index, from the private repo
+        if: steps.run.outputs.privTag != ''
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          scripts/library/private-store.sh get "${{ steps.run.outputs.privTag }}" library-grown out/library
+          scripts/library/private-store.sh get "${{ steps.run.outputs.privTag }}" local-index out/localindex
+          test -f out/localindex/localvec.json || { echo "no in-memory index: this go-live must not ship"; exit 1; }
+          if [ -n "${{ steps.run.outputs.privVectors }}" ]; then scripts/library/private-store.sh files "${{ steps.run.outputs.privVectors }}" out/vectors gemma.ids.json gemma.f32.gz; fi
+      - if: steps.run.outputs.privTag == ''
+        uses: actions/download-artifact@v4
         with:
           run-id: ${{ steps.run.outputs.fromRun }}
           name: ${{ steps.run.outputs.artifact }}
@@ -38,7 +51,7 @@ jobs:
       # The in-memory Gemma index (scripts/library/build-local-index.mjs): with it the
       # search reads no Firestore vectors or passages (owner, 21 Dec 2026).
       - name: The in-memory index
-        if: steps.run.outputs.localRun != ''
+        if: steps.run.outputs.localRun != '' && steps.run.outputs.privTag == ''
         uses: actions/download-artifact@v4
         with:
           run-id: ${{ steps.run.outputs.localRun }}
@@ -48,9 +61,11 @@ jobs:
       # The guard again, right before the deploy (owner, 21 Dec): an index that no longer
       # matches what Firestore serves stops the go-live here. About 3,900 reads.
       - name: The index still matches Firestore
-        if: steps.run.outputs.localRun != ''
+        if: steps.run.outputs.localRun != '' || steps.run.outputs.privTag != ''
         env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
-        run: node scripts/library/index-guard.mjs out/localindex
+        run: |
+          if [ -d out/vectors ]; then export GUARD_VECTORS=out/vectors; fi
+          node scripts/library/index-guard.mjs out/localindex
       - name: Library data into the functions
         run: |
           mkdir -p agent-functions/data
@@ -106,6 +121,6 @@ jobs:
       # The 23 English and 23 Arabic off-corpus questions must still return nothing
       # from the in-memory search (owner, 21 Dec 2026).
       - name: Off-corpus questions return nothing
-        if: steps.run.outputs.localRun != ''
+        if: steps.run.outputs.localRun != '' || steps.run.outputs.privTag != ''
         env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
         run: node scripts/library/offcorpus-check.mjs

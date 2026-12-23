@@ -26,11 +26,13 @@ jobs:
         id: req
         run: |
           for k in batch growRun release cap nextRelease; do echo "$k=$(jq -r ".$k // empty" agent/grow-load-run.json)" >> "$GITHUB_OUTPUT"; done
-      - uses: actions/download-artifact@v4
-        with: { run-id: '${{ steps.req.outputs.growRun }}', name: grow-batch, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      # Library data lives in the private repo easy-medical-library (owner, 23 Dec).
+      - name: The batch, from the private repo
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: scripts/library/private-store.sh get "research-library-run-${{ steps.req.outputs.growRun }}" grow-batch out/library
       - name: The live vector ids
-        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
-        run: gh release download "${{ steps.req.outputs.release }}" -D out/live -p gemma.ids.json
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: scripts/library/private-store.sh files "${{ steps.req.outputs.release }}" out/live gemma.ids.json
       - name: Write today's share
         id: load
         env:
@@ -51,28 +53,20 @@ jobs:
           OUT: out/library
           SHARDS_DIR: out/sh
           DEST: out/localindex
+          GUARD_VECTORS: out/library
         run: |
           mkdir -p out/sh && ln -s "$PWD/out/library" out/sh/s0
           node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|SELFCHECK|BUILT|GUARD"
-      - name: Keep the index
+      - name: Keep the index and the bundle (private repo, release research-library-run-<this run>)
         if: steps.load.outputs.finished == '1'
-        uses: actions/upload-artifact@v4
-        with: { name: local-index, path: out/localindex, retention-days: 90 }
-      - name: Keep the bundle for the deploy
-        if: steps.load.outputs.finished == '1'
-        uses: actions/upload-artifact@v4
-        with:
-          name: library-grown
-          path: |
-            out/library/papers.json
-            out/library/passages.jsonl.gz
-            out/library/bm25.json.gz
-          retention-days: 90
-      - name: Keep the grown library in a release
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" local-index out/localindex
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" library-grown out/library papers.json passages.jsonl.gz bm25.json.gz
+      - name: Keep the grown library in a private release
         if: steps.load.outputs.finished == '1' && steps.req.outputs.nextRelease != ''
-        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
         run: |
           gzip -k out/library/gemma.f32
-          gh release create "${{ steps.req.outputs.nextRelease }}" --target "$GITHUB_SHA" --title "Library ${{ steps.req.outputs.nextRelease }}" \
-            --notes "child-core-v1 after growth ${{ steps.req.outputs.batch }} (grow run ${{ steps.req.outputs.growRun }})." \
+          scripts/library/private-store.sh release "${{ steps.req.outputs.nextRelease }}" "child-core-v1 after growth ${{ steps.req.outputs.batch }} (grow run ${{ steps.req.outputs.growRun }}, load run ${{ github.run_id }})." \
             out/library/papers.json out/library/passages.jsonl.gz out/library/bm25.json.gz out/library/gemma.ids.json out/library/gemma.f32.gz

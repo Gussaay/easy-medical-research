@@ -1,1 +1,1 @@
-{"run":3,"why":"rebuild with text and the two-way guard (owner, 21 Dec: index must match Firestore or the build fails)"}
+{"run":4,"release":"research-library-child-core-v1-20261223-b1","why":"first build from the private repo; guard checks vectors against the release and Firestore (owner, 23 Dec)"}

@@ -1,0 +1,48 @@
+# Shrink Firestore storage under the free 1 GB (owner, 23 Dec 2026, option A, paid tier,
+# one day). scripts/library/storage-shrink.mjs; steps listed in agent/storage-run.json run
+# in order, each followed by a real search, and the run stops at the first failure.
+name: Storage shrink
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/storage-run.json]
+permissions:
+  contents: read
+concurrency:
+  group: storage-shrink
+  cancel-in-progress: false
+jobs:
+  shrink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The live library and its index, from the private repo
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          REL=$(jq -r '.release' agent/storage-run.json)
+          IDX=$(jq -r '.indexTag' agent/storage-run.json)
+          scripts/library/private-store.sh files "$REL" out/library passages.jsonl.gz gemma.ids.json gemma.f32.gz
+          scripts/library/private-store.sh get "$IDX" local-index out/localindex
+      - run: cd agent-functions && npm install --omit=dev --no-audit --no-fund
+      - name: Run the steps
+        env:
+          FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+          MCP_BASE: https://us-central1-easy-medical-research.cloudfunctions.net/agentMcp
+          IDS: out/library/passages.jsonl.gz
+          GUARD_VECTORS: out/library
+          FS_TIMEOUT_MS: '180000'
+        run: |
+          set -euo pipefail
+          for STEP in $(jq -r '.steps[]' agent/storage-run.json); do
+            echo "::group::step $STEP"
+            STEP=$STEP node scripts/library/storage-shrink.mjs
+            if [ "$STEP" != plan ] && [ "$STEP" != after ]; then node scripts/mcp-smoke.mjs | tail -5; fi
+            if [ "$STEP" = vectors ]; then
+              node scripts/library/index-guard.mjs out/localindex
+              node scripts/library/offcorpus-check.mjs | tail -5
+            fi
+            echo "::endgroup::"
+          done

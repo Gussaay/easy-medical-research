@@ -63,7 +63,9 @@ const docFor = (w) => {
       ...passageFields(p, r),
       pid: r.id, paperId: r.paperId, library: LIBRARY, seq, topic: r.topic || null, section: r.section || null, sectionType: r.sectionType || null,
       text: r.text, words: r.words || null, licence: r.licence || p.licence || null, servable: r.servable !== false, translate: r.translate !== false,
-      writtenAt: new Date(), embedded: true, embedModel: MODEL, embeddingGemma: vecs.subarray(k * DIMS, (k + 1) * DIMS), growthBatch: BATCH,
+      // The vector itself stays in the private library release, not in Firestore (owner,
+      // 23 Dec: storage under the free 1 GB). WITH_VECTORS=1 writes it as before.
+      writtenAt: new Date(), embedded: true, embedModel: MODEL, ...(process.env.WITH_VECTORS === '1' ? { embeddingGemma: vecs.subarray(k * DIMS, (k + 1) * DIMS) } : {}), growthBatch: BATCH,
     },
   };
 };

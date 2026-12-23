@@ -1,0 +1,73 @@
+# Copy library data into the private repo Gussaay/easy-medical-library (Dr Qusay, 23 Dec):
+# the code repo is public, so its releases and artifacts expose the library. Each public
+# release is re-published there under research-library-<tag>, every file checked by sha256,
+# and run artifacts listed in the run file are added as zip assets. No Firestore calls.
+name: Library to private repo
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/library-private-run.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PRIV: Gussaay/easy-medical-library
+    steps:
+      - uses: actions/checkout@v4
+      - name: The private repo is reachable with LIBRARY_DATA_TOKEN
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          test -n "$GH_TOKEN" || { echo "LIBRARY_DATA_TOKEN is not set"; exit 1; }
+          gh api repos/$PRIV --jq '"PRIVATE " + .full_name + " private=" + (.private|tostring) + " push=" + (.permissions.push|tostring)'
+          test "$(gh api repos/$PRIV --jq .private)" = true
+      - name: Copy the releases
+        env: { PUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', PRIV_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          set -euo pipefail
+          for TAG in $(jq -r '.releases[]' agent/library-private-run.json); do
+            NEW="research-library-${TAG#library-}"
+            rm -rf "rel/$TAG"; mkdir -p "rel/$TAG"
+            GH_TOKEN=$PUB_TOKEN gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "rel/$TAG"
+            NOTES=$(GH_TOKEN=$PUB_TOKEN gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body --jq .body)
+            (cd "rel/$TAG" && sha256sum * > SHA256SUMS)
+            if GH_TOKEN=$PRIV_TOKEN gh release view "$NEW" -R $PRIV >/dev/null 2>&1; then
+              GH_TOKEN=$PRIV_TOKEN gh release upload "$NEW" -R $PRIV --clobber rel/$TAG/*
+            else
+              GH_TOKEN=$PRIV_TOKEN gh release create "$NEW" -R $PRIV --title "Research library $TAG" --notes "Copied from $GITHUB_REPOSITORY release $TAG. $NOTES" rel/$TAG/*
+            fi
+            mkdir -p "chk/$TAG"
+            GH_TOKEN=$PRIV_TOKEN gh release download "$NEW" -R $PRIV -D "chk/$TAG"
+            (cd "chk/$TAG" && sha256sum -c SHA256SUMS)
+            echo "COPIED {\"from\":\"$TAG\",\"to\":\"$NEW\",\"files\":$(ls rel/$TAG | wc -l),\"bytes\":$(du -cb rel/$TAG/* | tail -1 | cut -f1)}"
+            rm -rf "rel/$TAG" "chk/$TAG"
+          done
+      - name: Copy the run artifacts
+        env: { PUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', PRIV_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          set -euo pipefail
+          N=$(jq '.artifacts | length' agent/library-private-run.json)
+          for i in $(seq 0 $((N-1))); do
+            RUN=$(jq -r ".artifacts[$i].run" agent/library-private-run.json)
+            NAME=$(jq -r ".artifacts[$i].name" agent/library-private-run.json)
+            TAG=$(jq -r ".artifacts[$i].tag" agent/library-private-run.json)
+            rm -rf art; mkdir art
+            GH_TOKEN=$PUB_TOKEN gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D art
+            (cd art && zip -qr "../$NAME-$RUN.zip" .)
+            sha256sum "$NAME-$RUN.zip" > "$NAME-$RUN.zip.sha256"
+            if ! GH_TOKEN=$PRIV_TOKEN gh release view "$TAG" -R $PRIV >/dev/null 2>&1; then
+              GH_TOKEN=$PRIV_TOKEN gh release create "$TAG" -R $PRIV --title "Research library $TAG" --notes "Run artifacts copied from $GITHUB_REPOSITORY."
+            fi
+            GH_TOKEN=$PRIV_TOKEN gh release upload "$TAG" -R $PRIV --clobber "$NAME-$RUN.zip" "$NAME-$RUN.zip.sha256"
+            rm -rf chk; mkdir chk
+            GH_TOKEN=$PRIV_TOKEN gh release download "$TAG" -R $PRIV -p "$NAME-$RUN.zip*" -D chk
+            (cd chk && sha256sum -c "$NAME-$RUN.zip.sha256")
+            echo "COPIED {\"artifact\":\"$NAME\",\"run\":$RUN,\"to\":\"$TAG\",\"bytes\":$(stat -c %s $NAME-$RUN.zip)}"
+            rm -rf art chk "$NAME-$RUN.zip"*
+          done
+      - name: What the private repo holds
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: gh release list -R $PRIV --limit 50

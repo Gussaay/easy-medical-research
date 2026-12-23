@@ -19,36 +19,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - name: The deployed library bundle
-        uses: actions/download-artifact@v4
-        with: { run-id: 50673631401, name: library-union, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: Gemma shard 0
-        uses: actions/download-artifact@v4
-        with: { run-id: 50676636571, name: gemma-shard-0-run-1, path: out/shards/s0, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: Gemma shard 1
-        uses: actions/download-artifact@v4
-        with: { run-id: 50676636571, name: gemma-shard-1-run-1, path: out/shards/s1, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: Gemma shard 2
-        uses: actions/download-artifact@v4
-        with: { run-id: 50676636571, name: gemma-shard-2-run-1, path: out/shards/s2, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: Gemma shard 3
-        uses: actions/download-artifact@v4
-        with: { run-id: 50676636571, name: gemma-shard-3-run-1, path: out/shards/s3, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: Later Gemma checkpoint (library-gemma-7)
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with: { run-id: 50673932061, name: library-gemma-7, path: out/shards/g7, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: Build and check
+      # Library data lives in the private repo easy-medical-library (owner, 23 Dec):
+      # agent/local-index-run.json names the library release to build from.
+      - name: The library release, from the private repo
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          REL=$(jq -r '.release' agent/local-index-run.json)
+          scripts/library/private-store.sh files "$REL" out/library papers.json passages.jsonl.gz bm25.json.gz gemma.ids.json gemma.f32.gz
+          gunzip -f out/library/gemma.f32.gz
+          mkdir -p out/sh && ln -s "$PWD/out/library" out/sh/s0
+      - name: Build and check (the guard must pass; vectors checked against the release)
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OUT: out/library
+          SHARDS_DIR: out/sh
           DEST: out/localindex
+          GUARD_VECTORS: out/library
         run: |
-          ls -la out/shards/* | head -30
-          node --max-old-space-size=6000 scripts/library/build-local-index.mjs
+          set -o pipefail
+          node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|SELFCHECK|BUILT|GUARD"
           ls -la out/localindex
-      - name: Keep the index
-        uses: actions/upload-artifact@v4
-        with:
-          name: local-index
-          path: out/localindex
-          retention-days: 90
+      - name: Keep the index and the bundle (private repo, release research-library-run-<this run>)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" local-index out/localindex
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" library-grown out/library papers.json passages.jsonl.gz bm25.json.gz

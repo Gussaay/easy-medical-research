@@ -10,9 +10,9 @@ export const LIBRARY = 'child-core-v2';
 export const TOPIC = 'pneumonia-ari';
 // ftt-care: growth batch 1 (owner, 22 Dec 2026), the gaps a local thesis on failure to
 // thrive in infants found: definitions, work-up, catch-up feeding, institutional care.
-export const TOPICS = ['pneumonia-ari', 'nutrition-growth', 'imnci', 'ftt-care'];
+export const TOPICS = ['pneumonia-ari', 'nutrition-growth', 'imnci', 'ftt-care', 'infant-feeding'];
 export const DEFAULT_CAP = 400;
-export const TOPIC_CAPS = { 'pneumonia-ari': DEFAULT_CAP, 'nutrition-growth': DEFAULT_CAP, imnci: DEFAULT_CAP, 'ftt-care': 500 };
+export const TOPIC_CAPS = { 'pneumonia-ari': DEFAULT_CAP, 'nutrition-growth': DEFAULT_CAP, imnci: DEFAULT_CAP, 'ftt-care': 500, 'infant-feeding': 500 };
 
 export const QUERIES = [
   ['pneumonia children under five', 900, 'pneumonia-ari'],
@@ -95,6 +95,21 @@ export const QUERIES = [
   ['early growth faltering cognitive outcomes', 200, 'ftt-care'],
   ['underweight infants mortality cohort', 200, 'ftt-care'],
   ['failure to thrive Africa OR Sudan OR Egypt', 150, 'ftt-care'],
+  // Growth batch 2 (23 Dec 2026): feeding infants under six months
+  ['exclusive breastfeeding infants under six months', 300, 'infant-feeding'],
+  ['breastfeeding problems lactation support', 200, 'infant-feeding'],
+  ['breast milk supply insufficient infant weight gain', 150, 'infant-feeding'],
+  ['infant formula feeding preparation safety', 200, 'infant-feeding'],
+  ['feeding difficulties infants', 200, 'infant-feeding'],
+  ['cup feeding OR spoon feeding infants', 100, 'infant-feeding'],
+  ['donor human milk infants', 150, 'infant-feeding'],
+  ['relactation OR wet nursing', 100, 'infant-feeding'],
+  ['breastfeeding counselling low-income countries', 200, 'infant-feeding'],
+  ['infant feeding HIV-exposed infants', 150, 'infant-feeding'],
+  ['infant feeding emergencies humanitarian', 150, 'infant-feeding'],
+  ['gastro-oesophageal reflux infants feeding', 150, 'infant-feeding'],
+  ['cow milk protein allergy infants', 150, 'infant-feeding'],
+  ['early initiation of breastfeeding newborn', 200, 'infant-feeding'],
 ];
 
 /** A title that names IMCI/IMNCI, iCCM or mentorship puts the paper under IMNCI,
@@ -108,6 +123,7 @@ export const ON_TOPIC_PNEUMONIA = /pneumon|respirator|bronchiolit|croup|laryngot
 export const CHILD = /child|infant|paediatr|pediatr|neonat|newborn|under[- ]?five|toddler|school|adolesc|boys|girls|baby|babies|kids/i;
 
 export const ON_TOPIC_BY = {
+  'infant-feeding': /breastfe|breast milk|human milk|lactat|formula|feeding|bottle|wet nurs|relactat|reflux|milk allerg|weight gain|infant nutrition/i,
   'ftt-care': /thrive|falter|growth|weight gain|underweight|orphan|institution|catch-up|neglect|depriv|z-score|anthropometr|centile|percentile|wasting|stunt|malnutrition|undernutrition|formula|feeding|caregiver/i,
   'pneumonia-ari': ON_TOPIC_PNEUMONIA,
   'nutrition-growth': /malnutrition|undernutrition|wasting|stunt|underweight|kwashiorkor|marasmus|thrive|growth|rutf|therapeutic food|supplementary food|feeding|muac|mid-upper arm|anthropometr|micronutrient|zinc|vitamin a|anaemia|anemia|nutrition/i,

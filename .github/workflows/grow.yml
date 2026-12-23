@@ -28,12 +28,13 @@ jobs:
           echo "topic=$(jq -r '.topic' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
           echo "papers=$(jq -r '.papers' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
           echo "fromGrow=$(jq -r '.fromGrow // empty' agent/grow-run.json)" >> "$GITHUB_OUTPUT"
-      - name: The live library, from its release
-        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      # Library data lives in the private repo easy-medical-library (owner, 23 Dec).
+      - name: The live library, from its private release
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
         run: |
           mkdir -p out/release out/store
-          gh release download "${{ steps.req.outputs.release }}" -D out/release -p 'papers.json' -p 'passages.jsonl.gz' -p 'bm25.json.gz'
-          gh release download "${{ steps.req.outputs.release }}" -D out/store -p 'gemma.ids.json' -p 'gemma.f32.gz'
+          scripts/library/private-store.sh files "${{ steps.req.outputs.release }}" out/release 'papers.json' 'passages.jsonl.gz' 'bm25.json.gz'
+          scripts/library/private-store.sh files "${{ steps.req.outputs.release }}" out/store 'gemma.ids.json' 'gemma.f32.gz'
           gunzip out/store/gemma.f32.gz
           # the checkpoint settings the live vectors were made with (embed-gemma.mjs checks them on resume)
           jq '. + {prefix: (.prefix // "title: none | text: "), maxlen: (.maxlen // 256), useTitle: (if .useTitle == null then true else .useTitle end), variant: (.variant // "quantized")} | del(.done)' out/store/gemma.ids.json > out/store/ids.tmp && mv out/store/ids.tmp out/store/gemma.ids.json
@@ -47,8 +48,8 @@ jobs:
       # Resume a batch that was already harvested and merged (its artifact holds the corpus).
       - name: The batch so far
         if: steps.req.outputs.fromGrow != ''
-        uses: actions/download-artifact@v4
-        with: { run-id: '${{ steps.req.outputs.fromGrow }}', name: grow-batch, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: scripts/library/private-store.sh get "research-library-run-${{ steps.req.outputs.fromGrow }}" grow-batch out/library
       - name: Harvest the topic
         if: steps.req.outputs.fromGrow == ''
         env:
@@ -91,17 +92,11 @@ jobs:
           PAPERS: out/library/papers.json
           EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
         run: node scripts/library/offline-check.mjs 2>&1 | grep -v -i deprecat
-      - name: Keep the batch
+      - name: Keep the batch (private repo, release research-library-run-<this run>)
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: grow-batch
-          path: |
-            out/library/papers.json
-            out/library/passages.jsonl.gz
-            out/library/bm25.json.gz
-            out/library/gemma.ids.json
-            out/library/gemma.f32
-            out/library/report.json
-            out/library/capped-*.json
-          retention-days: 30
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          mkdir -p out/keep
+          for f in papers.json passages.jsonl.gz bm25.json.gz gemma.ids.json gemma.f32 report.json; do [ -f out/library/$f ] && cp out/library/$f out/keep/; done
+          cp out/library/capped-*.json out/keep/ 2>/dev/null || true
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" grow-batch out/keep
