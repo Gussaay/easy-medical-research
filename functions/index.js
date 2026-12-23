@@ -519,12 +519,12 @@ export const aiClaude = onCall(
 
 // ---------- The writing pipeline ----------
 // aiWrite  one paper-writing task, routed by its tier (src/lib/writingTiers.js)
-//          through the writing gateway (gateway.js): private material (the
-//          researcher's results, data or manuscript) goes to paid keys only, a
-//          public task may try the app's free Gemini key once and then a paid
-//          one, and a 429 rests the key it came from. The paid keys stay for
-//          managers, as with aiShared's paid route and aiClaude; anyone else
-//          gets "waits" for a private task rather than a free key.
+//          through the writing gateway (gateway.js): a task may try the app's
+//          free Gemini key once and then a paid one, and a 429 rests the key it
+//          came from. The paid keys stay for managers, as with aiShared's paid
+//          route and aiClaude, so the account decides free or paid. The rule that
+//          kept private material on paid keys only is switched off for now
+//          (gateway.js PAID_ONLY_PRIVATE, Dr Qusay, 23 Dec 2026).
 // The gateway's state lives in this instance's memory: rests and reservations
 // hold for the instance, which is enough at this size.
 const writingBox = { state: {} };

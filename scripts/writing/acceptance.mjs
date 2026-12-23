@@ -1,8 +1,8 @@
 // Acceptance test for writing help (owner's spec, 21 Dec 2026).
 //   node scripts/writing/acceptance.mjs thesis.docx|thesis.pdf [review-suggestions.json]
 // Runs the three layers on the thesis text and prints the count per layer.
-// Layers b and c run only with a paid key (GEMINI_PAID_KEY, ANTHROPIC_API_KEY), through
-// the aiWrite gateway's rules: a free-tier key is never used for thesis text.
+// Layers b and c run through the aiWrite gateway's rules with the keys given:
+// GEMINI_API_KEY (free), GEMINI_PAID_KEY and ANTHROPIC_API_KEY (paid).
 // With a review-suggestions file (a JSON list of the full review's suggestions),
 // it also splits those suggestions by layer.
 import { readFileSync } from 'node:fs';
@@ -45,12 +45,12 @@ if (/\.pdf$/i.test(docxPath)) {
   }
 }
 
-// Layers b and c through the same gateway as the app's aiWrite (functions/gateway.js):
-// thesis text is private, so only paid keys are listed. GEMINI_PAID_KEY and/or
-// ANTHROPIC_API_KEY must be paid keys; with neither, only layer (a) runs.
+// Layers b and c through the same gateway as the app's aiWrite (functions/gateway.js),
+// with the keys this run is given; with none, only layer (a) runs.
 const { runThrough } = await import('../../functions/gateway.js');
 const { writingRoute, TIER_MODELS } = await import('../../functions/writingRoutes.js');
 const KEYS = [
+  ...(process.env.GEMINI_API_KEY ? [{ id: 'gemini-free', provider: 'gemini', cls: 'free' }] : []),
   ...(process.env.GEMINI_PAID_KEY ? [{ id: 'gemini-paid', provider: 'gemini', cls: 'paid' }] : []),
   ...(process.env.ANTHROPIC_API_KEY ? [{ id: 'claude', provider: 'claude', cls: 'paid' }] : []),
 ];
@@ -62,7 +62,7 @@ const ask = async (key, model, prompt) => {
     return { text: (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('') };
   }
   const gm = model.startsWith('gemini') ? model : TIER_MODELS.small.model;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_PAID_KEY }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key.cls === 'free' ? process.env.GEMINI_API_KEY : process.env.GEMINI_PAID_KEY }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error(`gemini ${r.status}`), { status: r.status });
   return { text: j.candidates?.[0]?.content?.parts?.[0]?.text || '' };

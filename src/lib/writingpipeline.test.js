@@ -14,9 +14,14 @@ const KEYS = [
   { id: 'claude', provider: 'claude', cls: 'paid' },
 ];
 
-test('private material goes to paid keys only', () => {
-  const line = keyLine({ provider: 'gemini', private: true }, KEYS);
+test('with the paid-only rule on, private material goes to paid keys only', () => {
+  const line = keyLine({ provider: 'gemini', private: true }, KEYS, { paidOnly: true });
   assert.deepEqual(line.map((k) => k.id), ['paid-g']);
+});
+
+test('for now the account decides: private material may use its free key, then paid (owner, 23 Dec 2026)', () => {
+  const line = keyLine({ provider: 'gemini', private: true }, KEYS);
+  assert.deepEqual(line.map((k) => k.id), ['free-a', 'paid-g']);
 });
 
 test('public material tries one free key, then paid, never a second free key', () => {
@@ -26,7 +31,8 @@ test('public material tries one free key, then paid, never a second free key', (
 
 test('a private task with no paid key waits instead of going free', () => {
   const freeOnly = KEYS.filter((k) => k.cls === 'free');
-  assert.equal(lineProblem({ provider: 'gemini', private: true }, freeOnly), 'no-paid-key-for-private');
+  assert.equal(lineProblem({ provider: 'gemini', private: true }, freeOnly, { paidOnly: true }), 'no-paid-key-for-private');
+  assert.equal(lineProblem({ provider: 'gemini', private: true }, freeOnly), '');
 });
 
 test('a key is reserved before the call and a 429 rests it', () => {
@@ -63,7 +69,7 @@ test('runThrough fails over from free to paid on a 429', async () => {
 
 test('runThrough refuses a private task with no paid key, and asks nothing', async () => {
   let asked = 0;
-  await assert.rejects(runThrough({ task: { provider: 'gemini', private: true }, keys: KEYS.filter((k) => k.cls === 'free'), call: async () => { asked += 1; return { text: '' }; } }), /private/);
+  await assert.rejects(runThrough({ task: { provider: 'gemini', private: true }, keys: KEYS.filter((k) => k.cls === 'free'), paidOnly: true, call: async () => { asked += 1; return { text: '' }; } }), /private/);
   assert.equal(asked, 0);
 });
 
@@ -118,11 +124,11 @@ test('the deterministic list names the new code tasks with their tests', () => {
   for (const id of ['results-sentences', 'source-ranking', 'citation-support']) assert.ok(DETERMINISTIC_TASKS.some((t) => t.id === id), id);
 });
 
-test('private writing tasks never go to the free key, and there is no free test route', async () => {
+test('with the paid-only rule on, private writing tasks never go to the free key; no free test route', async () => {
   const mod = await import('../../functions/writingRoutes.js');
   const { keyLine } = await import('../../functions/gateway.js');
   assert.equal(mod.freeTestRoute, undefined);
-  assert.equal(keyLine(mod.writingRoute('discussion'), [{ id: 'free', provider: 'gemini', cls: 'free' }]).length, 0);
+  assert.equal(keyLine(mod.writingRoute('discussion'), [{ id: 'free', provider: 'gemini', cls: 'free' }], { paidOnly: true }).length, 0);
 });
 
 test('the abstract is given only the results that carry a finding, with their adjusted result', async () => {

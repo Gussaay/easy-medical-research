@@ -8,9 +8,9 @@
 //      and content judgements ("this reads as a cross-sectional study; follow
 //      STROBE"). The pipeline's designJudgement task.
 // Both go through call(taskId, prompt), the server's aiWrite gateway in the app
-// (functions/gateway.js): thesis text is private, so it goes to paid keys only,
-// never to a free tier that may use inputs to improve a product (owner, 23 Dec
-// 2026: a paid Gemini key for now; a self-hosted model in local-model/ later).
+// (functions/gateway.js), which uses the account's own free or paid keys (owner,
+// 23 Dec 2026: paid-only for thesis text is off for now, to be decided later; a
+// self-hosted model in local-model/ is also kept for later).
 //
 // This module is writing help only. Library Q&A is a different module with a
 // different rule (no passage, no sentence: agent-functions/core/checks.js
@@ -170,8 +170,8 @@ const readJson = (t) => { try { return JSON.parse(String(t).replace(/^```(json)?
 /**
  * Run the three layers on a list of { text, section } paragraphs.
  * deps.call(taskId, prompt) -> reply text: 'languageRepair' for layer (b) and
- * 'designJudgement' for layer (c), through the aiWrite gateway (paid keys only for
- * private text). Without deps.call only layer (a) runs and the rest is counted as waiting.
+ * 'designJudgement' for layer (c), through the aiWrite gateway (the account's free
+ * or paid keys). Without deps.call only layer (a) runs and the rest is counted as waiting.
  * Returns every sentence with the layer that settled it, and the counts per layer.
  */
 export async function runLayers(paragraphs, deps = {}) {
@@ -212,7 +212,7 @@ export async function runLayers(paragraphs, deps = {}) {
       }
     }
   }
-  // c: only what (a) and (b) could not settle, and only on a paid key
+  // c: only what (a) and (b) could not settle
   const forC = rows.filter((r) => r.open === 'c');
   if (forC.length && deps.call) {
     const chunk = forC.map((r, k) => ({ ...r, n: k + 1 }));
