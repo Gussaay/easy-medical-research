@@ -202,7 +202,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
         {L(`${words.toLocaleString()} words without references · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة بدون المراجع · ${n} تعديلات`)}
       </p>
       <SyncNote className="w-full" />
-      <button type="button" onClick={() => download(false)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
+      <button type="button" onClick={() => download(false)} className="btn-primary inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
         <Download size={16} aria-hidden="true" /> {L('Word with tracked changes', 'Word مع التعديلات المتتبَّعة')}
       </button>
       <button type="button" onClick={() => download(true)} className="btn-soft min-h-[44px] px-3 text-[14px]">
