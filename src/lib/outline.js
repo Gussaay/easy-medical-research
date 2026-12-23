@@ -15,6 +15,9 @@ const MONTH = /^\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct
 
 const ABSTRACT_PART = /^(background|introduction|objectives?|aims?|methods?|materials and methods|patients and methods|results?|findings|conclusions?)\s*:?$/i;
 
+// An abstract written as one block with its parts inside it: "Background: … Methods: … Results: …".
+const inlineParts = (t) => new Set((t.match(/(?:^|[.\s])(background|objectives?|aims?|methods?|results?|findings|conclusions?)\s*:/gi) || []).map((x) => x.toLowerCase().replace(/[^a-z]/g, '').replace(/s$/, ''))).size >= 2;
+
 const KINDS = [
   ['contents', /^(table of contents|contents|list of (tables|figures|abbreviations|acronyms|annex)|abbreviations|acronyms|المحتويات)/i],
   ['front', /^(acknowledg|dedication|declaration|approval|certificate|الإهداء|الشكر)/i],
@@ -137,7 +140,7 @@ export function outline(doc) {
       if (!topNow.parts.has(part)) { topNow.parts.add(part); level = 2; }
     }
     if (!level) {
-      if (stack[0]?.kind === 'abstract' && (/^key\s?words?\s*[:：]/i.test(text) || (!stack[0].parts && text.split(/\s+/).length > 60))) stack[0].closed = true;
+      if (stack[0]?.kind === 'abstract' && (/^key\s?words?\s*[:：]/i.test(text) || (!stack[0].parts && (text.split(/\s+/).length > 60 || inlineParts(text))))) stack[0].closed = true;
       if (!node) { node = lone('start', '', 1); top.push(node); stack.length = 0; stack.push(node); }
       node.ids.push(p.id);
       return;

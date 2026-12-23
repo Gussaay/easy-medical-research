@@ -41,10 +41,12 @@ const FLAW = {
 export default function SubmitCheck() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
-  // The thesis of the project worked on last; the text in no project only when that one has none.
+  // The chapters written in the app for the project worked on last; the text in no project only when
+  // that one has none. A project with a paper has one document, the paper, so nothing is read twice.
   const [thesisOf] = useState(() => {
     const active = getStore('activeProject', null);
-    return active && thesisWords(active) ? active : '';
+    const paper = (getStore('projects', []) || []).some((p) => p.id === active && p.manuscript?.analysis);
+    return active && !paper && thesisWords(active) ? active : '';
   });
   const [savedChapters] = useStore(thesisKey('thesisChapters', thesisOf), []);
   const chapters = Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : [];
@@ -121,7 +123,7 @@ export default function SubmitCheck() {
       <section className="card space-y-3">
         <div className="flex flex-wrap gap-2">
           {withPaper.length > 0 && <button className={source === 'project' ? 'btn-primary' : 'btn-soft'} onClick={() => setSource('project')}>{L('My project', 'مشروعي')}</button>}
-          {hasThesis && <button className={source === 'thesis' ? 'btn-primary' : 'btn-soft'} onClick={() => setSource('thesis')}>{L('My thesis', 'رسالتي')}</button>}
+          {hasThesis && <button className={source === 'thesis' ? 'btn-primary' : 'btn-soft'} onClick={() => setSource('thesis')}>{L('My chapters', 'فصولي')}</button>}
           <button className={source === 'paste' ? 'btn-primary' : 'btn-soft'} onClick={() => setSource('paste')}>{L('Another text', 'نص آخر')}</button>
         </div>
         {source === 'project' && project && (
@@ -155,8 +157,8 @@ export default function SubmitCheck() {
         )}
         {source === 'thesis' && (
           <p className="muted text-sm">{L(
-            `Reading ${chapters.length} chapters and the reference list from the Thesis formatter, ${thesisOf ? `in “${(projects || []).find((p) => p.id === thesisOf)?.name || 'your project'}”` : 'the text that is in no project'}.`,
-            `أقرأ ${chapters.length} فصول وقائمة المراجع من صفحة تنسيق الرسالة${thesisOf ? ` في «${(projects || []).find((p) => p.id === thesisOf)?.name || 'مشروعك'}»` : '، من النص الذي لا يتبع أي مشروع'}.`)}</p>
+            `Reading ${chapters.length} chapters and the reference list from My document, ${thesisOf ? `in “${(projects || []).find((p) => p.id === thesisOf)?.name || 'your project'}”` : 'the text that is in no project'}.`,
+            `أقرأ ${chapters.length} فصول وقائمة المراجع من «مستندي»${thesisOf ? ` في «${(projects || []).find((p) => p.id === thesisOf)?.name || 'مشروعك'}»` : '، من النص الذي لا يتبع أي مشروع'}.`)}</p>
         )}
         <p className="text-2xl font-extrabold">{L(`${report.run} of ${report.total} checks run`, `${report.run} من ${report.total} فحوص أُجريت`)}</p>
         <p className="text-sm font-semibold">{L(`${report.fix} to fix, ${report.look} to look at`, `${report.fix} للإصلاح، و${report.look} للمراجعة`)}</p>
