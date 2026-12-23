@@ -8,8 +8,8 @@ import { referenceAbstracts, runWritingPipeline } from '../lib/writingRun.js';
 
 // The before-and-after test of the tiered writing pipeline (Dr Qusay, 22 Dec 2026).
 // Not linked from any menu: it runs the pipeline on one paper and its data file,
-// through the server's aiWrite, and shows each task with its checks. "Free AI"
-// asks aiWrite for the free test route (writingRoutes.js freeTestRoute).
+// through the server's aiWrite, and shows each task with its checks. Private
+// tasks go only to a paid key, as the gateway rules say (gateway.js).
 
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–');
 
@@ -34,7 +34,6 @@ export default function WritingTest() {
   const [paper, setPaper] = useState(null);
   const [data, setData] = useState(null);
   const [outcome, setOutcome] = useState('');
-  const [free, setFree] = useState(true);
   const [busy, setBusy] = useState('');
   const [steps, setSteps] = useState({});
   const [result, setResult] = useState(null);
@@ -66,14 +65,13 @@ export default function WritingTest() {
         abstracts,
         call: async (task, prompt) => {
           const t0 = Date.now();
-          const out = await callFunction('aiWrite', { task, prompt, freeTest: free }, 540000);
+          const out = await callFunction('aiWrite', { task, prompt }, 540000);
           meta.push({ task, model: out.model, key: out.key, ms: Date.now() - t0 });
           return out.text;
         },
         onStep: (id, e) => setSteps((s) => ({ ...s, [id]: e })),
       });
       T.calls = meta;
-      T.freeTest = free;
       setResult(T);
     } catch (e) {
       setError(String(e.message || e));
@@ -99,10 +97,6 @@ export default function WritingTest() {
             </select>
           </label>
         )}
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} />
-          Free AI for every task (test only)
-        </label>
         <button type="button" className="btn-primary" disabled={!paper || !data || !outcome || Boolean(busy)} onClick={run}>
           {busy ? <><Loader2 className="inline animate-spin" size={16} /> {busy}…</> : 'Run the pipeline'}
         </button>

@@ -118,16 +118,11 @@ test('the deterministic list names the new code tasks with their tests', () => {
   for (const id of ['results-sentences', 'source-ranking', 'citation-support']) assert.ok(DETERMINISTIC_TASKS.some((t) => t.id === id), id);
 });
 
-test('the free test route sends every task to the free key, and closes after its date', async () => {
-  const { freeTestRoute, writingRoute, FREE_TEST_UNTIL } = await import('../../functions/writingRoutes.js');
+test('private writing tasks never go to the free key, and there is no free test route', async () => {
+  const mod = await import('../../functions/writingRoutes.js');
   const { keyLine } = await import('../../functions/gateway.js');
-  const route = writingRoute('discussion');
-  const keys = [{ id: 'free', provider: 'gemini', cls: 'free' }];
-  assert.equal(keyLine(route, keys).length, 0);
-  const t = freeTestRoute(route, new Date('2026-12-23T00:00:00Z'));
-  assert.equal(keyLine(t, keys)[0].id, 'free');
-  const after = new Date(`${FREE_TEST_UNTIL}T00:00:00Z`); after.setUTCDate(after.getUTCDate() + 1);
-  assert.equal(freeTestRoute(route, after), null);
+  assert.equal(mod.freeTestRoute, undefined);
+  assert.equal(keyLine(mod.writingRoute('discussion'), [{ id: 'free', provider: 'gemini', cls: 'free' }]).length, 0);
 });
 
 test('the abstract is given only the results that carry a finding, with their adjusted result', async () => {

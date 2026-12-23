@@ -34,7 +34,7 @@ import {
   restAfter, skipReason, soonestRetry, tierFrom, topUsers,
 } from './keyPool.js';
 import { runThrough } from './gateway.js';
-import { freeTestRoute, writingRoute } from './writingRoutes.js';
+import { writingRoute } from './writingRoutes.js';
 
 initializeApp();
 const db = getFirestore();
@@ -555,15 +555,12 @@ export const aiWrite = onCall(
   { secrets: [GEMINI_API_KEY, GEMINI_PAID_API_KEY, ANTHROPIC_API_KEY], timeoutSeconds: 540, memory: '512MiB', maxInstances: 2, cors: true },
   async (request) => {
     const { uid, profile, cfg } = await caller(request);
-    const asked = writingRoute(String(request.data?.task || ''));
-    if (!asked) throw new HttpsError('invalid-argument', 'That writing task is done by the app, not by a model.');
-    // The before-and-after test asks for the free route (writingRoutes.js freeTestRoute).
-    const route = request.data?.freeTest ? freeTestRoute(asked) : asked;
-    if (!route) throw new HttpsError('failed-precondition', 'free-test-over');
+    const route = writingRoute(String(request.data?.task || ''));
+    if (!route) throw new HttpsError('invalid-argument', 'That writing task is done by the app, not by a model.');
     const prompt = promptOf(request, CLAUDE_MAX_PROMPT_CHARS);
     const manager = isManager(profile.role);
     const paidGemini = clean(GEMINI_PAID_API_KEY.value());
-    const keys = route.freeTest ? (cfg.sharedOn && clean(GEMINI_API_KEY.value()) ? [{ id: 'builtin-gemini', provider: 'gemini', cls: 'free' }] : []) : [
+    const keys = [
       ...(cfg.sharedOn && clean(GEMINI_API_KEY.value()) ? [{ id: 'builtin-gemini', provider: 'gemini', cls: 'free' }] : []),
       ...(manager && paidGemini && paidGemini !== 'not-set' ? [{ id: 'paid-gemini', provider: 'gemini', cls: 'paid' }] : []),
       ...(manager && clean(ANTHROPIC_API_KEY.value()) ? [{ id: 'claude', provider: 'claude', cls: 'paid' }] : []),
@@ -586,7 +583,7 @@ export const aiWrite = onCall(
           }
         },
       });
-      return { text: out.text, model: out.model || route.model || 'gemini (free ladder)', tier: route.tier, key: out.key.cls, freeTest: Boolean(route.freeTest) };
+      return { text: out.text, model: out.model || route.model || 'gemini (free ladder)', tier: route.tier, key: out.key.cls };
     } catch (e) {
       if (e?.code === 'no-paid-key-for-private') throw new HttpsError('failed-precondition', 'private-needs-paid');
       logger.warn('writing task failed', { task: route.task, tried: e?.tried || [], error: String(e?.message || e) });

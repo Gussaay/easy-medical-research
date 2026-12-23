@@ -35,17 +35,3 @@ export function writingRoute(id) {
   const m = TIER_MODELS[t.tier];
   return { task: t.id, tier: t.tier, provider: m.provider, model: m.model, capability: t.capability || 'write', private: Boolean(t.private) };
 }
-
-// The before-and-after test on Malaz's paper (Dr Qusay, 22 Dec 2026): he asked
-// for it to run on the app's free AI, as the before run did ("use the free one",
-// "Push and test"). For that test only, a request may ask for the free route:
-// every task, private ones included, goes to the free Gemini key with the free
-// model ladder. It stops working on its own after this date, and is taken out
-// of the code when the test is done.
-export const FREE_TEST_UNTIL = '2026-12-29';
-
-/** The free-test route for a task, or null once the test window has closed. */
-export function freeTestRoute(route, now = new Date()) {
-  if (!route || now.toISOString().slice(0, 10) > FREE_TEST_UNTIL) return null;
-  return { ...route, provider: 'gemini', model: '', private: false, freeTest: true };
-}
