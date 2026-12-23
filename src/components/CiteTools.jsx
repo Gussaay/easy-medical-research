@@ -4,7 +4,7 @@ import { Fold } from './ReadingParts.jsx';
 import { ErrorNote } from './ui.jsx';
 import { AiLockedNote, AiUseNote, useAiReady } from './AiLocked.jsx';
 import { useArabic } from '../lib/lang.js';
-import { useStore } from '../lib/store.js';
+import { useThesisPart } from '../lib/thesisStore.js';
 import { ask } from '../lib/ai.js';
 import { parseJsonReply } from '../lib/fixes.js';
 import { atQuery, insertCitation, matchPapers } from '../lib/citeInsert.js';
@@ -29,7 +29,7 @@ export function CiteTextarea({ chapter, onBody, references, setReferences, libra
   const [picker, setPicker] = useState(false);
   const [find, setFind] = useState('');
   const [last, setLast] = useState(null);
-  const [support, setSupport] = useStore('thesisCiteSupport', {});
+  const [support, setSupport] = useThesisPart('thesisCiteSupport', {});
   const body = String(chapter.body || '');
   const at = caret.start === caret.end ? atQuery(body, caret.start) : null;
   const selected = caret.end > caret.start ? body.slice(caret.start, caret.end) : '';
@@ -116,7 +116,7 @@ export function ChapterSources({ chapter, library = [] }) {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const ready = useAiReady();
-  const [picks, setPicks] = useStore('thesisChapterSources', {});
+  const [picks, setPicks] = useThesisPart('thesisChapterSources', {});
   const tag = (picks && picks[chapter.id]) || '';
   const tags = useMemo(() => libraryTags(library), [library]);
   const papers = papersFor(library, tag);

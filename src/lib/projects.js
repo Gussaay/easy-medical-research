@@ -6,6 +6,8 @@ import { clearStore, getStore, setStore, uid } from './store.js';
 import { pathwayById } from './pathways.js';
 import { storesAfterDelete } from './projectdelete.js';
 import { READING_PREFIX } from './shared.js';
+import { THESIS_PARTS } from './thesisStore.js';
+import { placeForPath } from './modules.js';
 
 export const EMPTY_GUIDE = { start: null, index: 0, log: [], help: [] };
 
@@ -65,10 +67,10 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
   for (const [key, value] of Object.entries(next)) setStore(key, value);
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
   // A value kept per project (<prefix><id>): the paper's text, the text inserted into it,
-  // its readings, its figures and charts, its saved drafts and its originality report.
+  // its readings, its figures and charts, its saved drafts, its originality report and its thesis.
   // A paper uploaded again is read fresh, not answered from the deleted project's reading
   // (developer review, 17 Dec 2026).
-  for (const prefix of ['manuscriptText:', 'inserted:', READING_PREFIX, 'figures:', 'drafts:', 'originality:']) {
+  for (const prefix of ['manuscriptText:', 'inserted:', READING_PREFIX, 'figures:', 'drafts:', 'originality:', ...THESIS_PARTS.map((part) => `${part}:`)]) {
     try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ }
   }
   // Where the project stood: its progress number, when its step was last seen, a snoozed nudge.
@@ -112,7 +114,7 @@ export function migratePathwayProgress() {
   setStore('pathwaysMigrated', true);
 }
 
-// When a tool page was opened from a project's guide, that project and its pathway.
+// When a tool page was opened from a project, that project and its pathway.
 export function projectForPath(pathname, search = '') {
   let from = '';
   try { from = sessionStorage.getItem('era:from') || ''; } catch { /* storage blocked */ }
@@ -120,8 +122,7 @@ export function projectForPath(pathname, search = '') {
   const project = getStore('projects', []).find((p) => p.id === from.slice(8));
   const path = project && pathwayById(project.pathway);
   if (!path) return undefined;
-  const full = pathname + search;
-  const lists = path.steps.some((s) => s.tools.some((t) => t.to === full || t.to.split('?')[0] === pathname))
-    || ['/library', '/literature', '/citation', '/studio', '/figures', '/supervisor', '/trust', '/arabic-writing'].includes(pathname);
-  return lists ? { project, path } : undefined;
+  // Every function opened from a project leads back to it; the app's settings do not belong to one.
+  const place = placeForPath(pathname, search);
+  return place && place.id !== 'settings' ? { project, path } : undefined;
 }

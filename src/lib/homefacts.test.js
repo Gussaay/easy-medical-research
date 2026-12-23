@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { greeting, homeFacts, homeKpis } from './homefacts.js';
+import { greeting, homeKpis, nextTask, projectPct } from './homefacts.js';
 
 test('the greeting follows the hour and uses the first name', () => {
   assert.equal(greeting(9, 'Qusay Eltayeb').en, 'Good morning, Qusay');
@@ -23,23 +23,27 @@ test('figures count projects under way, papers once each and steps done in start
   assert.equal(k.steps.subEn, 'in 1 started project');
 });
 
-test('highlights start with the next step of the latest project, and there is always one', () => {
-  const projects = [{ id: 'p1', name: 'Stunting', pathway: 'publish', updated: 2, guide: { start: 'paper', log: [] } }];
-  const f = homeFacts({ projects, library: [] });
-  assert.match(f[0].en, /^Next in Stunting: /);
-  assert.equal(homeFacts({}).length, 1);
+test('the next task names its stage and opens the page that holds it, in one tap', () => {
+  const started = { id: 'p1', pathway: 'develop', guide: { start: 'topic', log: [{ step: 'question', kind: 'done' }, { step: 'known', kind: 'skip' }] } };
+  const t = nextTask(started);
+  assert.equal(t.to, '/project/p1?stage=proposal');
+  assert.equal(t.stageEn, 'Stage 2, Proposal');
+  assert.equal(t.en, 'Write the proposal');
+  assert.equal(projectPct(started), Math.round((2 / 13) * 100));
 });
 
-test('papers saved this week count each paper once, never more than the library holds', () => {
-  const now = 1_000_000_000_000;
-  const library = [
-    { id: 'a', doi: '10.1/x', title: 'A', projectId: 'p1', savedAt: now - 1000 },
-    { id: 'b', doi: '10.1/x', title: 'A', projectId: 'p2', savedAt: now - 1000 },
-    { id: 'c', doi: '10.1/y', title: 'B', savedAt: now - 1000 },
-  ];
-  const lib = homeFacts({ projects: [], library, now }).find((x) => /papers in your library/.test(x.en));
-  assert.equal(lib.en, '2 papers in your library (1 extra copy), 2 saved this week');
-  assert.equal(homeKpis({ library }).papers.subEn, '1 extra copy · 1 in your projects');
+test('an uploaded paper opens as one document, and a project with nothing in it says what is missing', () => {
+  const paper = { id: 'p2', pathway: 'enhance', manuscript: { analysis: {} }, guide: { start: 'draft', log: [] } };
+  assert.equal(nextTask(paper).button, 'Open my document');
+  assert.equal(nextTask(paper).to, '/project/p2?stage=write');
+  assert.match(nextTask({ id: 'p3', pathway: 'enhance', guide: { start: null, log: [] } }).en, /^Upload/);
+  assert.match(nextTask({ id: 'p4', name: 'From the library' }).en, /what you have/);
+});
+
+test('a finished project is not offered as something to carry on with', async () => {
+  const { pathwayById, routeFor } = await import('./pathways.js');
+  const log = routeFor(pathwayById('publish'), 'ready').map((s) => ({ step: s.id, kind: 'done' }));
+  assert.equal(nextTask({ id: 'p5', pathway: 'publish', guide: { start: 'ready', log } }).done, true);
 });
 
 test('steps done count the steps in the log, even when an earlier step is still open', async () => {

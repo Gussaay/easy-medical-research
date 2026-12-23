@@ -1,13 +1,10 @@
-// The welcome on Home, as in the child health course monitor: a greeting by name and
-// one highlight at a time from the person's own work (tap for the next), and the
-// figures under it (16 Dec). Each figure names what it counts.
+// What Home and the projects list say about a project, worked out from what is saved:
+// where it stands, the exact next task with the page that opens it, and the figures.
 import { doneIn, pathwayById, positionIn, routeFor, stageById } from './pathways.js';
 import { uniqueWorks } from './recordQuality.js';
 
 // Extra copies, not "saved twice": a paper kept in three projects is two extra copies.
 const extraCopies = (n) => `${n} extra ${n === 1 ? 'copy' : 'copies'}`;
-
-const DAY = 24 * 3600 * 1000;
 
 /** Good morning / afternoon / evening, with the first name when there is one. */
 export function greeting(hour, name = '') {
@@ -17,36 +14,61 @@ export function greeting(hour, name = '') {
   return { en: first ? `${en}, ${first}` : en, ar: first ? `${ar} يا ${first}` : ar };
 }
 
-function standing(x) {
-  const p = pathwayById(x.pathway);
+/** Where a project stands on its route. */
+export function standing(x) {
+  const p = pathwayById(x?.pathway);
   const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
-  const at = positionIn(route, x.guide?.log);
-  return { p, route, at, done: doneIn(route, x.guide?.log), step: route[at] };
+  const at = positionIn(route, x?.guide?.log);
+  return { p, route, at, done: doneIn(route, x?.guide?.log), step: route[at] };
 }
 
-/** The three figures under the greeting. */
+/** The share done that the project's own page shows; before it is opened, the share of steps done. */
+export function projectPct(x, progress = {}) {
+  const { route, done } = standing(x);
+  if (!route.length) return 0;
+  const kept = (progress || {})[x.id];
+  return kept && kept.total === route.length ? kept.pct : Math.round((done / route.length) * 100);
+}
+
+/**
+ * The next thing to do in a project, and the page that opens on it in one tap.
+ * { to, stageEn, en, button, done } with the Arabic beside each.
+ */
+export function nextTask(x) {
+  const { p, route, step } = standing(x);
+  const to = `/project/${x.id}`;
+  const none = { stageEn: '', stageAr: '', done: false };
+  if (!p) return { ...none, to, en: 'Say what you have, to begin', ar: 'حدد ما لديك لتبدأ', button: 'Choose', buttonAr: 'اختر' };
+  if (!route.length) {
+    return ['enhance', 'publish'].includes(p.id) && !x.manuscript
+      ? { ...none, to, en: 'Upload your document to begin', ar: 'ارفع مستندك لتبدأ', button: 'Upload it', buttonAr: 'ارفعه' }
+      : { ...none, to, en: 'Not started yet', ar: 'لم يبدأ بعد', button: 'Begin', buttonAr: 'ابدأ' };
+  }
+  if (!step) return { ...none, to, en: 'All steps done', ar: 'اكتملت كل الخطوات', button: 'Open it', buttonAr: 'افتحه', done: true };
+  const st = stageById(step.stage);
+  const place = { to: `${to}?stage=${st.id}`, stageEn: `Stage ${st.n}, ${st.en}`, stageAr: `المرحلة ${st.n}، ${st.ar}`, done: false };
+  // An uploaded paper is improved on one page, chapter by chapter, not one check at a time.
+  if (step.improve && x.manuscript?.analysis) return { ...place, en: 'Improve it chapter by chapter', ar: 'حسّنه فصلًا فصلًا', button: 'Open my document', buttonAr: 'افتح مستندي' };
+  return { ...place, en: step.en, ar: step.ar, button: 'Carry on', buttonAr: 'تابع' };
+}
+
+/** The three figures at the top of the projects page. */
 export function homeKpis({ projects = [], library = [], progress = {} } = {}) {
-  const all = projects.map((x) => ({ x, ...standing(x) }));
-  const started = all.filter((s) => s.route.length);
+  const started = projects.map((x) => ({ x, ...standing(x) })).filter((s) => s.route.length);
   const underway = started.filter((s) => s.step).length;
   const works = uniqueWorks(library);
   const inProjects = uniqueWorks(library.filter((p) => p.projectId)).length;
   const stepsDone = started.reduce((n, s) => n + s.done, 0);
   const stepsAll = started.reduce((n, s) => n + s.route.length, 0);
-  // The route share each project page shows (chapter work counts before a step is finished),
-  // weighted by route length, so Home says the same as the project and the Projects list.
-  const routePct = stepsAll ? Math.round(started.reduce((n, s) => {
-    const kept = (progress || {})[s.x.id];
-    const pct = kept && kept.total === s.route.length ? kept.pct : Math.round((s.done / s.route.length) * 100);
-    return n + pct * s.route.length;
-  }, 0) / stepsAll) : 0;
+  // The share each project page shows (chapter work counts before a step is finished),
+  // weighted by route length, so every screen says the same.
+  const routePct = stepsAll ? Math.round(started.reduce((n, s) => n + projectPct(s.x, progress) * s.route.length, 0) / stepsAll) : 0;
   const stepShare = stepsAll ? Math.round((stepsDone / stepsAll) * 100) : 0;
   const withWork = routePct !== stepShare;
   return {
     projects: { n: projects.length, en: projects.length === 1 ? 'project' : 'projects', ar: 'مشاريعك',
       subEn: `${underway} under way`, subAr: `${underway} قيد العمل` },
     papers: { n: works.length, en: works.length === 1 ? 'paper in your library' : 'papers in your library', ar: 'ورقة في مكتبتك',
-      // Same words as the library's "All (82 papers · 138 copies)", so Home and the library never disagree (1.0.65 report).
       // One number on top, and the sub-line says what differs from it in words, not a second and
       // third count (testers on 1.0.68: "67 papers / 69 copies · 67 in your projects").
       subEn: [library.length > works.length ? extraCopies(library.length - works.length) : '', inProjects === works.length && works.length ? 'all in your projects' : `${inProjects} in your projects`].filter(Boolean).join(' · '),
@@ -56,32 +78,4 @@ export function homeKpis({ projects = [], library = [], progress = {} } = {}) {
       subAr: started.length ? `${withWork ? `${routePct}% من المسار مع عمل الفصول · ` : ''}في ${started.length} مشاريع بدأت` : 'لم يبدأ مشروع بعد',
       routePct },
   };
-}
-
-/** Highlights from the person's own work, the most useful first. */
-export function homeFacts({ projects = [], library = [], watches = [], now = Date.now() } = {}) {
-  const facts = [];
-  const sorted = [...projects].sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  const latest = sorted.find((x) => standing(x).step);
-  if (latest) {
-    const { step } = standing(latest);
-    const st = stageById(step.stage);
-    facts.push({ kind: 'next', to: `/project/${latest.id}`,
-      en: `Next in ${latest.name}: ${step.en}${st ? ` (stage ${st.n})` : ''}`,
-      ar: `التالي في ${latest.name}: ${step.ar}${st ? ` (المرحلة ${st.n})` : ''}` });
-  }
-  const week = uniqueWorks(library.filter((p) => (p.savedAt || 0) > now - 7 * DAY)).length;
-  const works = uniqueWorks(library).length;
-  const copies = works === library.length ? '' : ` (${extraCopies(library.length - works)})`;
-  const copiesAr = works === library.length ? '' : ` (${library.length - works} نسخة إضافية)`;
-  if (works) facts.push({ kind: 'library', to: '/library',
-    en: week ? `${works} papers in your library${copies}, ${week} saved this week` : `${works} papers in your library${copies}`,
-    ar: week ? `${works} ورقة في مكتبتك${copiesAr}، ${week} حُفظت هذا الأسبوع` : `${works} ورقة في مكتبتك${copiesAr}` });
-  if (watches.length) facts.push({ kind: 'watch', to: '/alerts',
-    en: `${watches.length} watched ${watches.length === 1 ? 'search brings' : 'searches bring'} you new papers`,
-    ar: `${watches.length} بحث متابع يأتيك بالجديد` });
-  const done = projects.filter((x) => { const s = standing(x); return s.route.length && !s.step; }).length;
-  if (done) facts.push({ kind: 'done', to: '/projects', en: `${done} ${done === 1 ? 'project has' : 'projects have'} every step done`, ar: `${done} مشروع اكتملت كل خطواته` });
-  if (!facts.length) facts.push({ kind: 'start', to: '/project/new', en: 'Start a project, or ask a clinical question below', ar: 'ابدأ مشروعًا، أو اسأل سؤالًا سريريًا' });
-  return facts;
 }

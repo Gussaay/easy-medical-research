@@ -15,6 +15,8 @@ import { FromPaper } from '../components/FromPaper.jsx';
 import { useArabic } from '../lib/lang.js';
 import { searchError } from '../lib/netError.js';
 import PreviousStudies from '../components/PreviousStudies.jsx';
+import FindTabs from '../components/FindTabs.jsx';
+import WatchedSearches from '../components/WatchedSearches.jsx';
 
 const SOURCES = [
   { id: 'pubmed', name: 'PubMed', note: ['Medicine, with full citation details', 'الطب، مع بيانات الاستشهاد كاملة'] },
@@ -145,7 +147,8 @@ export default function Literature() {
   );
 
   return (
-    <Page pick="paper" title={L('Literature', 'البحث في الأدبيات')} subtitle={L('Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.', 'أوراق حقيقية من PubMed وSemantic Scholar وOpenAlex وEurope PMC وDOAJ، لا تُختلق أبدًا. لا يوجد بحث كامل، لذلك تذكر كل نتيجة مصدرها.')}>
+    <Page pick="paper" title={L('Literature search', 'البحث في الأدبيات')} subtitle={L('Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.', 'أوراق حقيقية من PubMed وSemantic Scholar وOpenAlex وEurope PMC وDOAJ، لا تُختلق أبدًا. لا يوجد بحث كامل، لذلك تذكر كل نتيجة مصدرها.')}>
+      <FindTabs L={L} />
       <form onSubmit={run} className="card space-y-3">
         <div className="flex items-center gap-2">
           {SOURCES.map((s) => (
@@ -164,6 +167,7 @@ export default function Literature() {
           </button>
         </div>
       </form>
+      <WatchedSearches L={L} />
       <PreviousStudies />
 
       <ErrorNote error={error} />

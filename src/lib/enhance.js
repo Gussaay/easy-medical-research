@@ -74,8 +74,8 @@ export function enhanceProgress(counts, items = []) {
 /**
  * The five stages with how far each one is.
  * route and log come from the project's guide. research, when given, is the
- * enhance progress (0-100) and stands for the writing-the-research stage
- * until its steps are marked done.
+ * enhance progress (0-100) and stands for the improving steps of the writing
+ * stage until they are marked done.
  * [{ ...stage, steps, done, pct, state }] where state is
  * 'done', 'now', 'next' (on the route, not reached), or 'before' (the route starts after it).
  */
@@ -91,7 +91,12 @@ export function stageProgress(route = [], log = [], { research = null } = {}) {
     }
     const done = steps.filter((s) => seen.has(s.id)).length;
     let pct = Math.round((done / steps.length) * 100);
-    if (stage.id === 'research' && research != null && done < steps.length) pct = Math.max(pct, Math.min(99, research));
+    const improve = steps.filter((s) => s.improve);
+    const improved = improve.filter((s) => seen.has(s.id)).length;
+    if (research != null && improved < improve.length) {
+      const worth = Math.max(improved, (Math.min(99, research) / 100) * improve.length);
+      pct = Math.round(((done - improved + worth) / steps.length) * 100);
+    }
     const state = done === steps.length ? 'done' : stage.id === nowStage ? 'now' : 'next';
     return { ...stage, steps, done, pct: state === 'done' ? 100 : pct, state };
   });

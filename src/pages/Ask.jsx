@@ -12,6 +12,7 @@ import { designGrade, isYesNo, kindInfo, mergePapers, parseConsensus, pyramid, r
 import { citedFrom, citedText } from '../lib/metricSource.js';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
+import FindTabs from '../components/FindTabs.jsx';
 import LibraryAsk from '../components/LibraryAsk.jsx';
 import { NoSuitableResults, SearchOnlyBanner, SearchOnlyCard, SearchOnlyFooter } from '../components/SearchOnly.jsx';
 import { SEARCH_ONLY } from '../lib/librarysearch.js';
@@ -78,17 +79,6 @@ export default function Ask({ start } = {}) {
   const savedIds = useMemo(() => new Set(library.map((p) => p.id)), [library]);
 
   useEffect(() => { setMode(modeFrom(params.get('mode') || start)); }, [params, start]);
-  useEffect(() => {
-    const pending = sessionStorage.getItem('era:clinical-question');
-    if (pending) { sessionStorage.removeItem('era:clinical-question'); setQuestion(pending); setMode('clinical'); run(pending, 'clinical'); }
-    // The voice card on Home could not hear the question: say so and offer typing.
-    if (sessionStorage.getItem('era:voice-failed')) {
-      sessionStorage.removeItem('era:voice-failed');
-      setNote(L('I couldn’t hear you. Type your question instead.', 'لم أسمعك. اكتب سؤالك بدلًا من ذلك.'));
-      setTimeout(() => document.getElementById('ask-question')?.focus(), 50);
-    }
-  }, []);
-
   const listen = () => {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) { setError(L('Voice input is not available in this browser. Type your question.', 'الإدخال الصوتي غير متاح في هذا المتصفح. اكتب سؤالك.')); return; }
@@ -182,6 +172,7 @@ export default function Ask({ start } = {}) {
   const weighted = result?.meter ? weightedMeter({ findings: result.findings, read: result.read || [] }) : null;
   return (
     <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
+      <FindTabs L={L} />
       {!SEARCH_ONLY && !hasKey() && <NeedKeyNote />}
       <div className="flex gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
         {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Child health library', 'مكتبة صحة الطفل')]].map(([id, Icon, label]) => (

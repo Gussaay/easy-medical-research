@@ -1,18 +1,22 @@
 import { Link } from 'react-router-dom';
-import { CheckCircle2, FolderKanban, Plus, X } from 'lucide-react';
+import { BookMarked, CheckCircle2, FolderKanban, ListChecks, Plus, X } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import { setStore, useStore } from '../lib/store.js';
 import ProjectList from '../components/ProjectList.jsx';
 import StudyBlock from '../components/StudyBlock.jsx';
+import { homeKpis } from '../lib/homefacts.js';
 
-// Projects have a page of their own, opened from the icon at the top of Home.
+// Every project, with the figures that used to sit on Home. Opened from Home.
 export default function Projects() {
   const [settings] = useStore('settings', {});
   const [projects] = useStore('projects', []);
   // A project deleted a moment ago, so the page says it is gone instead of just dropping the row.
   const [gone] = useStore('projectGone', null);
   const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
+  const [library] = useStore('library', []);
+  const [progress] = useStore('projectProgress', {});
   const n = projects.length;
+  const kpis = homeKpis({ projects, library, progress });
   return (
     <Page title={L('Your projects', 'مشاريعك')} back="/">
       <div className="space-y-4 px-4 pt-4">
@@ -26,6 +30,18 @@ export default function Projects() {
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-800/40">
               <X size={16} aria-hidden="true" />
             </button>
+          </div>
+        )}
+        {n > 0 && (
+          <div className="hero st-stats rounded-[20px] p-3" aria-label={L('Your work in figures', 'عملك بالأرقام')}>
+            {[[kpis.projects, FolderKanban], [kpis.papers, BookMarked], [kpis.steps, ListChecks]].map(([k, Icon]) => (
+              <div key={k.en}>
+                <Icon size={16} className="st-stat-icon" aria-hidden="true" />
+                <b className="tabular">{k.n}</b>
+                <span>{L(k.en, k.ar)}</span>
+                <small>{L(k.subEn, k.subAr)}</small>
+              </div>
+            ))}
           </div>
         )}
         <StudyBlock id="projects-page" n={n || null} icon={n ? null : FolderKanban} title={n ? L(`${n === 1 ? 'project' : 'projects'}, the most recent first`, 'مشروع، الأحدث أولًا') : L('Start your first project', 'ابدأ مشروعك الأول')}

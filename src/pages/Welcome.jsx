@@ -83,7 +83,7 @@ export default function Welcome() {
   /** Enhance: the project stays on the enhance pathway. Publish: it moves to the publish pathway, keeping the paper. */
   const go = (choice) => {
     const p = result.project;
-    let stage = 'research';
+    let stage = 'write';
     if (choice === 'publish') {
       const start = suggestedStart('publish', result.analysis, false);
       updateProject(p.id, { pathway: 'publish', guide: { ...EMPTY_GUIDE, start } });
@@ -158,7 +158,7 @@ export default function Welcome() {
               <ErrorNote error={error} />
             </div>
             <div className="flex flex-col items-center gap-1">
-              <button type="button" onClick={() => { finish(); navigate('/project/new?path=develop', { replace: true }); }} className="btn-ghost min-h-[44px] px-3 text-[15px] font-semibold">
+              <button type="button" onClick={() => { finish(); navigate('/project/new?have=idea', { replace: true }); }} className="btn-ghost min-h-[44px] px-3 text-[15px] font-semibold">
                 <Lightbulb size={17} aria-hidden="true" /> {L('No paper yet? Start from an idea', 'ليس لديك ورقة بعد؟ ابدأ من فكرة')}
               </button>
               <button type="button" onClick={() => { finish(); navigate('/', { replace: true }); }} className="muted min-h-[40px] px-3 text-[13px] underline">

@@ -6,7 +6,7 @@ export const SR_SERIES = {
   en: 'Systematic review in 7 steps',
   ar: 'المراجعة المنهجية في 7 خطوات',
   lessons: [
-    { id: 'pico', en: 'Frame the question with PICO', ar: 'صياغة السؤال بطريقة PICO', to: '/wizard', src: '', minutes: 0,
+    { id: 'pico', en: 'Frame the question with PICO', ar: 'صياغة السؤال بطريقة PICO', to: '/studio?tab=analysis', src: '', minutes: 0,
       steps: [['Name the population, the intervention or exposure, the comparison and the outcome.', 'حدد المجتمع والتدخل أو التعرض والمقارنة والنتيجة.'], ['Write the question as one sentence that holds all four.', 'اكتب السؤال في جملة واحدة تجمع الأربعة.']] },
     { id: 'protocol', en: 'Register the protocol (PROSPERO)', ar: 'تسجيل البروتوكول (PROSPERO)', to: '/proposal', src: '', minutes: 0,
       steps: [['Write the methods before you search: sources, criteria, outcomes, analysis.', 'اكتب المنهجية قبل البحث: المصادر والمعايير والنتائج والتحليل.'], ['Register it and keep the registration number for the paper.', 'سجّله واحتفظ برقم التسجيل للورقة.']] },

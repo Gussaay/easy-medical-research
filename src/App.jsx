@@ -8,9 +8,10 @@ import Logo from './components/Logo.jsx';
 import PageError from './components/PageError.jsx';
 import AiNotice from './components/AiNotice.jsx';
 import { watchNumerals } from './lib/numerals.js';
-import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
-import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, PenLine, ScanSearch } from 'lucide-react';
+import { oldModuleTo } from './lib/modules.js';
+import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
@@ -28,7 +29,7 @@ const Meta = lazy(() => import('./pages/Meta.jsx'));
 const CaseReport = lazy(() => import('./pages/CaseReport.jsx'));
 const PdfChat = lazy(() => import('./pages/PdfChat.jsx'));
 const Thesis = lazy(() => import('./pages/Thesis.jsx'));
-const Wizard = lazy(() => import('./pages/Wizard.jsx'));
+const SampleSizePage = lazy(() => import('./pages/SampleSizePage.jsx'));
 const ChildHealth = lazy(() => import('./pages/ChildHealth.jsx'));
 const Verify = lazy(() => import('./pages/Verify.jsx'));
 const WritingTest = lazy(() => import('./pages/WritingTest.jsx'));
@@ -41,7 +42,6 @@ const Learn = lazy(() => import('./pages/Learn.jsx'));
 const Gallery = lazy(() => import('./pages/Gallery.jsx'));
 const Council = lazy(() => import('./pages/Council.jsx'));
 const Portfolio = lazy(() => import('./pages/Portfolio.jsx'));
-const Module = lazy(() => import('./pages/Module.jsx'));
 const Projects = lazy(() => import('./pages/Projects.jsx'));
 const Project = lazy(() => import('./pages/Project.jsx'));
 const NewProject = lazy(() => import('./pages/NewProject.jsx'));
@@ -97,12 +97,12 @@ function AuthGate({ children }) {
   return <SignIn />;
 }
 
+// Four tabs (23 Dec 2026). Writing happens inside a project, so it has no tab of its own.
+// `also` names the other pages that belong to a tab, so the bar always shows where you are.
 const ITEMS = [
-  // Projects have their own page, opened from the icon at the top of Home (16 Dec).
-  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', end: true },
-  { to: '/literature', icon: ScanSearch, label: 'Search', ar: 'بحث' },
-  { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة' },
-  { to: '/studio', icon: PenLine, label: 'Write', ar: 'كتابة' },
+  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', also: /^\/(project|projects)(\/|$)/ },
+  { to: '/literature', icon: ScanSearch, label: 'Find', ar: 'بحث', also: /^\/(ask|clinical|snowball|alerts)$/ },
+  { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة', also: /^\/(read|pdf|podcast)$/ },
   { to: '/tools', icon: LayoutGrid, label: 'Tools', ar: 'الأدوات' },
 ];
 
@@ -120,6 +120,12 @@ function PathRedirect() {
   return <Navigate to={`/project/new?path=${id}`} replace />;
 }
 
+// The module pages (/module/writing) gave way to the project's stages and the Tools tab.
+function ModuleRedirect() {
+  const { id } = useParams();
+  return <Navigate to={oldModuleTo(id)} replace />;
+}
+
 function BottomNav() {
   const [settings] = useStore('settings', {});
   const arabic = settings.lang === 'ar';
@@ -130,28 +136,25 @@ function BottomNav() {
   // Nile and Nubia bottom bar: full width, a soft pill behind the current section.
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" aria-label="Main">
-      <div className="mx-auto grid max-w-2xl grid-cols-5 gap-1 px-2 pb-1.5 pt-1.5">
-        {ITEMS.map(({ to, icon: Icon, label, ar, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) =>
-              `flex min-h-tap flex-col items-center justify-center gap-0.5 rounded-[14px] text-[12px] leading-[18px] transition-colors duration-quick ease-standard ${
-                isActive ? 'font-semibold text-brand-800' : 'text-slate-500 hover:text-brand-800'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <span className={`grid place-items-center rounded-full px-4 py-0.5 transition-colors duration-quick ease-standard ${isActive ? 'bg-brand-100' : ''}`}>
-                  <Icon size={22} strokeWidth={isActive ? 2.2 : 1.8} />
-                </span>
-                <span className="max-w-full truncate">{arabic ? ar : label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+      <div className="mx-auto grid max-w-2xl grid-cols-4 gap-1 px-2 pb-1.5 pt-1.5">
+        {ITEMS.map(({ to, icon: Icon, label, ar, also }) => {
+          const here = pathname === to || Boolean(also?.test(pathname));
+          return (
+            <Link
+              key={to}
+              to={to}
+              aria-current={here ? 'page' : undefined}
+              className={`flex min-h-tap flex-col items-center justify-center gap-0.5 rounded-[14px] text-[12px] leading-[18px] transition-colors duration-quick ease-standard ${
+                here ? 'font-semibold text-brand-800' : 'text-slate-500 hover:text-brand-800'
+              }`}
+            >
+              <span className={`grid place-items-center rounded-full px-4 py-0.5 transition-colors duration-quick ease-standard ${here ? 'bg-brand-100' : ''}`}>
+                <Icon size={22} strokeWidth={here ? 2.2 : 1.8} />
+              </span>
+              <span className="max-w-full truncate">{arabic ? ar : label}</span>
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );
@@ -236,7 +239,9 @@ export default function App() {
         <Route path="/case-report" element={<CaseReport />} />
         <Route path="/pdf" element={<PdfChat />} />
         <Route path="/thesis" element={<Thesis />} />
-        <Route path="/wizard" element={<Wizard />} />
+        {/* "Start my research" is the one question on Home now. */}
+        <Route path="/wizard" element={<Navigate to="/project/new" replace />} />
+        <Route path="/sample-size" element={<SampleSizePage />} />
         <Route path="/child-health" element={<ChildHealth />} />
         <Route path="/verify" element={<Verify />} />
         <Route path="/writing-test" element={<WritingTest />} />
@@ -262,12 +267,12 @@ export default function App() {
         <Route path="/hub" element={<Hub />} />
         <Route path="/mcp-connect" element={<McpConnect />} />
         <Route path="/tools" element={<Tools />} />
-        <Route path="/module/:id" element={<Module />} />
+        <Route path="/module/:id" element={<ModuleRedirect />} />
         <Route path="/projects" element={<Projects />} />
         <Route path="/project/new" element={<NewProject />} />
         <Route path="/project/:id" element={<Project />} />
         <Route path="/path/:id" element={<PathRedirect />} />
-        <Route path="*" element={<Home />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </PageError>
       <DocButton />
