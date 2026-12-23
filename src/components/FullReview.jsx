@@ -22,7 +22,8 @@ const needsCheck = (item) => item?.flag === 'numbers' || item?.flag === 'name'
   || (item?.kind === 'replace' && (changesName(item.find, item.replace) || needsOwnCheck(item.find, item.replace)))
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 import { withDataFacts } from '../lib/projectdata.js';
-import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
+import { PRIORITIES } from '../lib/reviewPlan.js';
+import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, setReviewPriority, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -381,6 +382,15 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           </div>
         )}
         {!review && <UsageMeter id="fullReview" className="mt-3" />}
+        {review && status !== 'done' && (
+          <label className="mt-3 block text-[13px] font-semibold" data-testid="review-priority">
+            {L('What do you need first?', 'ماذا تحتاج أولًا؟')}
+            <select value={review.priority || 'standard'} onChange={(e) => setReviewPriority(project.id, e.target.value)} className="mt-1 block min-h-[40px] w-full rounded-[12px] border border-line bg-card px-2 text-[14px] font-normal">
+              {Object.entries(PRIORITIES).map(([id, p]) => <option key={id} value={id}>{L(p.en, p.ar)}</option>)}
+            </select>
+            <span className="muted mt-1 block text-[12px] font-normal leading-4">{L('The parts are read in this order. A part the AI does not read is tried again later, and the others carry on.', 'تُقرأ الأجزاء بهذا الترتيب. الجزء الذي لا يقرؤه الذكاء الاصطناعي يُعاد لاحقًا، وتستمر بقية الأجزاء.')}</span>
+          </label>
+        )}
         <div className="mt-3"><ReadingBeside project={project} reading={reading} L={L} /></div>
         <div className="mt-3 flex flex-wrap gap-2">
           {!review && hasKey() && (
