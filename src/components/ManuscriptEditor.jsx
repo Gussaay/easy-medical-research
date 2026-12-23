@@ -75,6 +75,8 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [replaceNote, setReplaceNote] = useState('');
   const [refPick, setRefPick] = useState(false);
   const box = useRef(null);
+  // Where he last put the cursor in the paragraph; until he clicks, a citation goes at the end.
+  const caret = useRef(null);
   const page = useRef(null);
   const refs = project.manuscript?.analysis?.references || [];
   const n = doc ? changeCount(doc) : 0;
@@ -157,7 +159,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     docFile(project.id, doc, { clean, title: name }).then((blob) => saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}.docx`));
   };
 
-  const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setCellDraft(rowCells(p.t ?? p.o)); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
+  const startEdit = (p) => { if (view === 'original') return; caret.current = null; setRefPick(false); setEditing(p.id); setDraft(p.t ?? p.o); setCellDraft(rowCells(p.t ?? p.o)); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
   const finishEdit = (p, text = draft) => {
     if (text !== (p.t ?? p.o)) {
       // An AI rewording is marked as the app's change, so the record shows who wrote what.
@@ -409,7 +411,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                                     const num = r.number || i + 1;
                                     return (
                                       <li key={num}><button type="button" onMouseDown={(e) => e.preventDefault()} className="w-full rounded-[6px] px-2 py-1 text-start text-[12px] leading-4 hover:bg-slate-100"
-                                        onClick={() => { const el = box.current; const at = el ? el.selectionEnd : draft.length; const out = insertCitation(draft, at, num); setDraft(out.text); setRefPick(false); setTimeout(() => { el?.focus(); el?.setSelectionRange(out.at, out.at); }, 0); }}>
+                                        onClick={() => { const el = box.current; const at = caret.current ?? draft.length; const out = insertCitation(draft, at, num); setDraft(out.text); caret.current = out.at; setRefPick(false); setTimeout(() => { el?.focus(); el?.setSelectionRange(out.at, out.at); }, 0); }}>
                                         <b>[{num}]</b> {String(r.raw || r.title || '').slice(0, 110)}
                                       </button></li>
                                     );
@@ -419,7 +421,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                             </span>
                           )}
                         </div>
-                        <textarea ref={box} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto"
+                        <textarea ref={box} autoFocus value={draft} onChange={(e) => { setDraft(e.target.value); caret.current = e.target.selectionEnd; }} onSelect={(e) => { if (e.target.selectionEnd > 0 || caret.current !== null) caret.current = e.target.selectionEnd; }} onClick={(e) => { caret.current = e.target.selectionEnd; }} dir="auto"
                           rows={Math.min(14, Math.max(3, Math.ceil(draft.length / 80)))}
                           className="w-full rounded-[4px] border border-sky-500 bg-white p-2 text-[15px] leading-[1.6] text-[#1b1b1b] outline-none" style={{ fontFamily: 'inherit' }} />
                         {citationAlerts(draft, refs.length).map((a) => (
