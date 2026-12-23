@@ -17,7 +17,7 @@ const WRITE = {
   sayAr: 'اكتب الرسالة أو تقرير البحث. اجعل اللغة طبيعية، واستشهد أثناء الكتابة، وتأكد أن كل مرجع حقيقي.',
   tips: ['Write methods and results first, introduction last.', 'Run the reference check before anyone reads the draft.'],
   tipsAr: ['اكتب المنهجية والنتائج أولًا، والمقدمة أخيرًا.', 'افحص المراجع قبل أن يقرأ أحد المسودة.'],
-  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), ...(ENGLISH_ONLY ? [] : [tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية')]), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
+  tools: [tool('/thesis', 'My document', 'مستندي'), tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), ...(ENGLISH_ONLY ? [] : [tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية')])],
 };
 
 const PAPER = {
@@ -26,7 +26,7 @@ const PAPER = {
   sayAr: 'الآن حوّل البحث إلى ورقة لمجلة: أقصر، برسالة رئيسية واحدة، وبالشكل الذي تطلبه المجلة.',
   tips: ['Keep to the word limit; most papers are 3000 to 4000 words.', 'Follow the reporting guideline for your design, such as STROBE or CONSORT.', 'One clear figure often says more than two tables.'],
   tipsAr: ['التزم بحد الكلمات؛ معظم الأوراق من 3000 إلى 4000 كلمة.', 'اتبع دليل الإبلاغ الخاص بنوع دراستك، مثل STROBE أو CONSORT.', 'شكل واحد واضح يقول أحيانًا أكثر من جدولين.'],
-  tools: [tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), ...(ENGLISH_ONLY ? [] : [tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية')]), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع')],
+  tools: [tool('/thesis', 'My document', 'مستندي'), tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'), ...(ENGLISH_ONLY ? [] : [tool('/arabic-writing', 'Arabic writing assistant', 'مساعد الكتابة بالعربية')]), tool('/figures?tab=diagrams', 'Study diagrams', 'مخططات الدراسة'), tool('/citation', 'Citation studio', 'الاستشهاد والمراجع')],
 };
 
 const MANUSCRIPT = {
@@ -240,7 +240,7 @@ export const PATHWAYS = [
         sayAr: 'أخيرًا، افحص النص بحثًا عن تشابه كبير مع مصادرك قبل أن يفعل غيرك.',
         tips: ['Rewrite overlapping sentences in your own words and cite them.'],
         tipsAr: ['أعد كتابة الجمل المتشابهة بأسلوبك واستشهد بمصدرها.'],
-        tools: [tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'), tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
+        tools: [tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'), tool('/thesis', 'My document', 'مستندي')],
       },
       {
         id: 'clean', stage: 'data', en: 'Check and clean the data', ar: 'افحص البيانات ونظّفها',

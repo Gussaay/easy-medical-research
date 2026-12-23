@@ -50,7 +50,7 @@ export const PLACES = [
   {
     id: 'write', stage: 'write', tone: 'writing', icon: PenLine, title: 'Write', ar: 'الكتابة',
     tools: [
-      f('/thesis', GraduationCap, 'Thesis formatter', 'تنسيق الرسالة', 'Chapters out as a Word document', 'الفصول في ملف Word منسق'),
+      f('/thesis', GraduationCap, 'My document', 'مستندي', 'Your thesis or paper, every chapter on one page, in a university or journal format', 'رسالتك أو ورقتك، كل الفصول في صفحة واحدة، بتنسيق الجامعة أو المجلة'),
       f('/case-report', FileText, 'Case report', 'تقرير حالة', 'A guided CARE draft', 'مسودة موجهة وفق CARE'),
       f('/studio?tab=voice', Wand2, 'Human voice', 'الصياغة الطبيعية', 'Improve a paragraph in natural academic English', 'حسّن فقرة بإنجليزية أكاديمية طبيعية'),
       f('/verify', ShieldCheck, 'Verify references', 'التحقق من المراجع', 'Every reference in a list checked against the index', 'فحص كل مرجع في القائمة في قواعد البيانات'),

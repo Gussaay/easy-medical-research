@@ -1,16 +1,14 @@
-import { useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Download, FileText, FolderOpen } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ChevronLeft, Download, FileText, FolderOpen, ListChecks } from 'lucide-react';
 import ThesisFormat from '../components/ThesisFormat.jsx';
 import { downloadThesisDocx } from '../lib/thesisDocx.js';
 import { CopyButton } from '../components/ui.jsx';
 import { downloadDocx } from '../lib/docx.js';
 import { getStore, useStore } from '../lib/store.js';
-import { paperOf, useFill } from '../lib/paper.js';
 import { pickProject, usePick } from '../lib/pick.js';
 import { projectForPath } from '../lib/projects.js';
 import { ThesisScope, copyEarlierInto, declineEarlier, earlierThesis, offerEarlier, useThesisPart } from '../lib/thesisStore.js';
-import { FromPaper } from '../components/FromPaper.jsx';
 import Journey from '../components/Journey.jsx';
 import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
 import EditAssist from '../components/EditAssist.jsx';
@@ -21,10 +19,19 @@ import { citationHealth } from '../lib/citationHealth.js';
 import { framePieces, gateHints } from '../lib/integrityGates.js';
 import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
 import { appliedSummary } from '../lib/thesisDocx.js';
+import { MIN_TO_CHECK, addKept, chaptersToDocument, documentParts, dropKept, keptChapters, writeAbstract, writeChapters, writeReferences } from '../lib/onedoc.js';
+import { ensureDoc, getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
+import { changeCount, docText } from '../lib/tracked.js';
+import { docFile } from '../lib/figurefiles.js';
+import { saveToDevice } from '../lib/saveFile.js';
+import { hasKey } from '../lib/ai.js';
+import { startReview } from '../lib/reviewrunner.js';
+import { isFigure } from '../lib/figures.js';
 import WritingWorkspace from '../components/WritingWorkspace.jsx';
 
-// Writing the thesis: one page for the whole manuscript, the outline beside it,
-// and a chip on every citation that opens the sentence of the paper behind it.
+// The project's document, chapter by chapter: one page for the whole text, the outline beside
+// it, and a chip on every citation that opens the sentence of the paper behind it. When the
+// project has an uploaded paper, this page reads and edits that same paper (lib/onedoc.js).
 // The title page, the checks and the export sit under the page, folded away, so
 // the writing is what the screen is for.
 
@@ -74,14 +81,14 @@ export default function Thesis() {
   );
 }
 
-/** Which project this thesis belongs to, in plain sight, since each project has its own. */
+/** Which project this document belongs to, in plain sight, since each project has its own. */
 function WhoseThesis({ project, projects }) {
   const earlier = earlierThesis();
   if (!projects.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-brand-100 bg-brand-50 px-3 py-2 text-[13px]" data-thesis-of={project?.id || ''}>
       <FolderOpen size={16} className="shrink-0 text-brand-700" aria-hidden="true" />
-      <label htmlFor="thesis-of" className="shrink-0 font-semibold text-slate-700">Thesis of</label>
+      <label htmlFor="thesis-of" className="shrink-0 font-semibold text-slate-700">Document of</label>
       <select id="thesis-of" className="input min-h-[40px] min-w-0 flex-1 py-1 text-[13px]" value={project?.id || ''} onChange={(e) => pickProject(e.target.value)}>
         {projects.map((p) => <option key={p.id} value={p.id}>{p.name || 'Untitled project'}</option>)}
         {(earlier || !project) && <option value="">{earlier ? 'Earlier text, in no project' : 'No project'}</option>}
@@ -106,42 +113,89 @@ function EarlierThesis({ project }) {
   );
 }
 
+/**
+ * Chapters once written on this page for a project whose document is a paper. They are kept,
+ * can be added to the document, and are deleted only when the author says so.
+ */
+function KeptChapters({ project, doc }) {
+  const [gone, setGone] = useState(false);
+  const [sure, setSure] = useState(false);
+  const kept = useMemo(() => (gone ? null : keptChapters(project.id, doc)), [gone, project.id, doc]);
+  if (!kept) return null;
+  const more = kept.missing.length;
+  return (
+    <section className="rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100" role="note" data-kept-chapters={kept.missingWords}>
+      {more
+        ? <p><b>This project had two texts.</b> The uploaded file is now the document. You also wrote {kept.missingWords.toLocaleString()} words here that are not in it, in: {kept.missing.map((m) => m.title || 'Untitled chapter').join('; ')}.</p>
+        : <p>All the text you wrote here before is in the document. An older copy ({kept.words.toLocaleString()} words) is still kept.</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {more > 0 && <button type="button" className="btn-primary min-h-[44px] px-4 text-[14px]" onClick={() => saveDoc(project.id, addKept(getDoc(project.id, project.manuscript.name), kept.missing), { label: 'Added the chapters written in the app' })}>Add it to the document</button>}
+        <button type="button" className="btn-ghost min-h-[44px] px-3 text-[14px]" onClick={() => { if (!sure) { setSure(true); return; } dropKept(project.id); setGone(true); }}>
+          {sure ? 'Yes, delete it for good' : more ? 'Delete that text' : 'Delete the old copy'}
+        </button>
+        {sure && <button type="button" className="btn-ghost min-h-[44px] px-3 text-[14px]" onClick={() => setSure(false)}>Keep it</button>}
+      </div>
+    </section>
+  );
+}
+
 function ThesisPage({ project, projects }) {
   const navigate = useNavigate();
   const [savedMeta, setMeta] = useThesisPart('thesisMeta', META_DEFAULTS);
-  const [savedAbstract, setAbstract] = useThesisPart('thesisAbstract', '');
-  const [savedChapters, setChapters] = useThesisPart('thesisChapters', defaultChapters());
-  const [savedReferences, setReferences] = useThesisPart('thesisReferences', '');
+  const [savedAbstract, setOwnAbstract] = useThesisPart('thesisAbstract', '');
+  const [savedChapters, setOwnChapters] = useThesisPart('thesisChapters', defaultChapters());
+  const [savedReferences, setOwnReferences] = useThesisPart('thesisReferences', '');
+  // One document per project: with a paper in the project, that paper is what this page shows and edits.
+  const uploaded = Boolean(project?.manuscript?.analysis);
+  const doc = useDoc(uploaded ? project.id : '');
+  useEffect(() => { if (uploaded && !doc) ensureDoc(project.id, project.manuscript.name || ''); }, [uploaded, Boolean(doc)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fromDoc = uploaded && Boolean(doc);
+  const read = useMemo(() => (fromDoc ? documentParts(doc) : null), [fromDoc, doc]);
+  const edit = (write, label) => (value) => saveDoc(project.id, write(getDoc(project.id, project.manuscript.name), value), { label });
+  const setAbstract = fromDoc ? edit(writeAbstract, 'Abstract edited') : setOwnAbstract;
+  const setChapters = fromDoc ? edit(writeChapters, 'Chapter edited') : setOwnChapters;
+  const setReferences = fromDoc ? edit(writeReferences, 'Reference list edited') : setOwnReferences;
   // The university rules or uploaded template the person chose, or null for the app default.
   const [thesisFormat, setThesisFormat] = useThesisPart('thesisFormat', null);
   // A new device can receive an empty (null) value from the account; the page then starts
   // from the defaults instead of stopping with an error.
   const meta = savedMeta && typeof savedMeta === 'object' ? { ...META_DEFAULTS, ...savedMeta } : META_DEFAULTS;
-  const abstract = typeof savedAbstract === 'string' ? savedAbstract : '';
-  const chapters = Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : defaultChapters();
-  const references = typeof savedReferences === 'string' ? savedReferences : '';
+  const abstract = read ? read.abstract : typeof savedAbstract === 'string' ? savedAbstract : '';
+  const chapters = read ? read.chapters : Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : defaultChapters();
+  const references = read ? read.references : typeof savedReferences === 'string' ? savedReferences : '';
   // Where each chapter stands with a supervisor, and the passage kept with each citation.
   const [savedApprovals, setApprovals] = useThesisPart('thesisApprovals', {});
   const approvals = savedApprovals && typeof savedApprovals === 'object' && !Array.isArray(savedApprovals) ? savedApprovals : {};
   const [savedSupport, setSupport] = useThesisPart('thesisCiteSupport', {});
   const support = savedSupport && typeof savedSupport === 'object' && !Array.isArray(savedSupport) ? savedSupport : {};
-  // The paper of this same project fills the abstract and the references while they are empty.
-  const [docs] = useStore('manuscripts', []);
-  const paper = useMemo(() => paperOf(project), [project, docs]); // eslint-disable-line react-hooks/exhaustive-deps
-  useFill(paper, abstract, setAbstract, 'abstract');
-  useFill(paper, references, setReferences, 'references');
   const [preview, setPreview] = useState(false);
   const [savedLibrary] = useStore('library', []);
   const library = Array.isArray(savedLibrary) ? savedLibrary.filter((p) => p && typeof p === 'object') : [];
   const [chapterSources] = useThesisPart('thesisChapterSources', {});
   const [showGate, setShowGate] = useState(false);
 
+  // The title the paper itself has, until one is typed for the title page.
+  const title = meta.title || (fromDoc ? project.manuscript.analysis?.facts?.title || '' : '');
+  const figureCount = chapters.reduce((n, c) => n + String(c.body || '').split('\n').filter((l) => isFigure(l.trim())).length, 0);
+  const noFigures = figureCount ? chapters.map((c) => ({ ...c, body: String(c.body || '').split('\n').filter((l) => !isFigure(l.trim())).join('\n') })) : chapters;
+  const waiting = fromDoc ? changeCount(doc) : 0;
+  const words = useMemo(() => [abstract, ...chapters.map((c) => c.body || '')].join(' ').split(/\s+/).filter(Boolean).length, [abstract, chapters]);
+  const [checkError, setCheckError] = useState('');
+  const checkIt = () => {
+    try {
+      chaptersToDocument(project);
+      if (hasKey()) startReview(project.id, { fresh: true, name: project.manuscript?.name || '' });
+      navigate(`/project/${project.id}?stage=write`);
+    } catch (e) { setCheckError(e.message || String(e)); }
+  };
+
   const documentText = useMemo(() => {
+    if (fromDoc) return docText(doc);
     const parts = [
       `# ${meta.university || '[University]'}`,
       `## ${meta.faculty || '[Faculty]'}`,
       '',
-      `# ${meta.title || '[Thesis title]'}`,
+      `# ${title || '[Thesis title]'}`,
       '',
       `A thesis submitted in partial fulfilment of the requirements for the degree of ${meta.degree}`,
       '',
@@ -162,7 +216,7 @@ function ThesisPage({ project, projects }) {
     }
     parts.push('[pagebreak]', '# References', references || '[Reference list]');
     return parts.join('\n');
-  }, [meta, abstract, chapters, references]);
+  }, [meta, title, abstract, chapters, references, fromDoc, doc]);
   const fullText = useMemo(() => chapters.map((c) => `# ${c.title}\n${c.body || ''}`).join('\n\n'), [chapters]);
   const gate = useGate('export', project ? `thesis:${project.id}` : 'thesis', textPrint(`${fullText}\n${references}`));
   const hints = useMemo(() => gateHints({ health: citationHealth(chapters, references, library), fullText, ...framePieces(fullText) }), [chapters, references, library, fullText]);
@@ -178,8 +232,12 @@ function ThesisPage({ project, projects }) {
   const exportWord = () => {
     if (gate.open) { setShowGate(true); return; }
     // With rules chosen, the file carries them: page setup, styles, numbering, page numbers.
-    if (thesisFormat) {
-      downloadThesisDocx({ meta, abstract, chapters, references, format: thesisFormat, title: meta.title || 'Thesis' }, 'thesis');
+    // Without them, an uploaded Word file goes out in its own layout.
+    if (fromDoc && !thesisFormat) {
+      const name = String(project.manuscript.name || project.name || 'document').replace(/\.(pdf|docx|txt|md)$/i, '');
+      docFile(project.id, doc, { clean: true, title: name }).then((blob) => saveToDevice(blob, `${name} clean.docx`));
+    } else if (thesisFormat) {
+      downloadThesisDocx({ meta: title === meta.title ? meta : { ...meta, title }, abstract, chapters: noFigures, references, format: thesisFormat, title: title || 'Thesis' }, 'thesis');
     } else {
       downloadDocx(documentText, 'thesis', meta.title || 'Thesis');
     }
@@ -193,8 +251,8 @@ function ThesisPage({ project, projects }) {
             <ChevronLeft size={20} aria-hidden="true" />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[19px] font-semibold leading-[26px]">Thesis formatter</h1>
-            <p className="truncate text-[12px] leading-4 text-slate-500">{meta.title || project?.name || 'Your thesis'} · the whole manuscript on one page</p>
+            <h1 className="truncate text-[19px] font-semibold leading-[26px]">My document</h1>
+            <p className="truncate text-[12px] leading-4 text-slate-500">{title || project?.name || 'Your thesis or paper'} · every chapter on one page</p>
           </div>
           <button type="button" onClick={exportWord} className="btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
             <Download size={15} aria-hidden="true" /> Word
@@ -205,6 +263,13 @@ function ThesisPage({ project, projects }) {
       <main className="space-y-3 px-3 pt-3">
         <WhoseThesis project={project} projects={projects} />
         <EarlierThesis project={project} />
+        {fromDoc && <KeptChapters key={project.id} project={project} doc={doc} />}
+        {fromDoc && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px] leading-5 text-slate-600" data-one-document="true">
+            <span className="min-w-0 flex-1">{project.manuscript.inApp ? 'This is the project’s one document. The checks read this same text.' : <>This is the document you uploaded, <b dir="auto">{project.manuscript.name}</b>.</>}{waiting ? ` ${waiting} tracked ${waiting === 1 ? 'change waits' : 'changes wait'} for you.` : ' Your edits are tracked.'}{read.hidden.length ? ' Its cover and contents pages are kept as they are.' : ''}</span>
+            <Link to={`/project/${project.id}?stage=write`} className="inline-flex min-h-[44px] items-center font-semibold text-brand-800 underline">Checks and fixes</Link>
+          </div>
+        )}
 
         <WritingWorkspace
           abstract={abstract} setAbstract={setAbstract}
@@ -215,7 +280,18 @@ function ThesisPage({ project, projects }) {
           support={support} setSupport={setSupport}
         />
 
-        <Fold title="Thesis details and format" summary={thesisFormat ? (thesisFormat.kind === 'uploaded' ? `format from ${thesisFormat.en}` : `${thesisFormat.en} rules`) : 'A4, default format'}>
+        {project && !uploaded && words > 0 && (
+          <section className="card space-y-2" data-check-document="true">
+            <h2 className="flex items-center gap-2 text-[16px] font-bold"><ListChecks size={18} className="text-brand-800" aria-hidden="true" /> Check my document</h2>
+            <p className="text-[14px] leading-6">References, language, results and originality, chapter by chapter. You keep writing in this same document, and every fix is shown before it goes in.</p>
+            <button type="button" onClick={checkIt} disabled={words < MIN_TO_CHECK} className="btn-primary min-h-[48px] w-full disabled:opacity-50">
+              {words < MIN_TO_CHECK ? `Write ${MIN_TO_CHECK - words} more words to check it` : 'Check my document'}
+            </button>
+            {checkError && <p className="text-[13px] text-red-700" role="alert">{checkError}</p>}
+          </section>
+        )}
+
+        <Fold title="Title page and format" summary={thesisFormat ? (thesisFormat.kind === 'uploaded' ? `format from ${thesisFormat.en}` : `${thesisFormat.en} rules`) : fromDoc ? 'as in your file' : 'A4, default format'}>
           <ThesisFormat format={thesisFormat} setFormat={(f) => {
             setThesisFormat(f);
             // The university the rules came from fills the cover, unless the person already named one.
@@ -232,7 +308,6 @@ function ThesisPage({ project, projects }) {
             {field('Author', 'author')}
             {field('Supervisor', 'supervisor')}
           </div>
-          <FromPaper paper={paper} value={references} set={setReferences} pick="references" what="reference list" whatAr="قائمة المراجع" />
         </Fold>
 
         <Fold title="Checks and help" summary={`${citationHealth(chapters, references, library).fix} to fix · ${citationHealth(chapters, references, library).look} to look at`}>
@@ -255,7 +330,7 @@ function ThesisPage({ project, projects }) {
         <Fold title="Export" summary={gate.open ? `checklist ${gate.done} of ${gate.total}` : 'ready'}>
           {(showGate || !gate.open) && <IntegrityGate stage="export" gate={gate} hints={hints} />}
           <button type="button" onClick={exportWord} className="btn-primary w-full">
-            <Download size={18} aria-hidden="true" /> {gate.open ? `Confirm the integrity checklist first (${gate.done} of ${gate.total})` : 'Download thesis as Word (.docx)'}
+            <Download size={18} aria-hidden="true" /> {gate.open ? `Confirm the integrity checklist first (${gate.done} of ${gate.total})` : 'Download as Word (.docx)'}
           </button>
           {showGate && gate.open && <p className="muted text-[13px]">Confirm each line of the integrity checklist above, and the download opens.</p>}
           <div className="flex gap-2">
@@ -272,8 +347,9 @@ function ThesisPage({ project, projects }) {
           <p className="muted text-[13px] leading-relaxed">
             {thesisFormat
               ? `Formatting: ${thesisFormat.kind === 'uploaded' ? `the format read from ${thesisFormat.en}` : `${thesisFormat.en} rules`} — ${appliedSummary(thesisFormat).join('; ')}.`
-              : 'Formatting: A4, justified text, styled headings, contents page. Choose your university above to apply its own rules, or upload an accepted thesis to copy its format.'}
+              : fromDoc ? 'Formatting: as in the file you uploaded. Choose your university above to put its rules on the text instead.' : 'Formatting: A4, justified text, styled headings, contents page. Choose your university above to apply its own rules, or upload an accepted thesis to copy its format.'}
           </p>
+          {thesisFormat && figureCount > 0 && <p className="text-[13px] font-semibold text-amber-800">{figureCount} {figureCount === 1 ? 'figure is' : 'figures are'} not carried into this format yet. {figureCount === 1 ? 'It is' : 'They are'} in the download with your own layout.</p>}
         </Fold>
       </main>
     </div>

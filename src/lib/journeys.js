@@ -105,13 +105,13 @@ export const THESIS_STEPS = [
     id: 'front', en: 'Fill in the title page and abstract', ar: 'املأ صفحة العنوان والملخص',
     say: 'University, degree, title, your name and your supervisor, then the abstract once the results are in.',
     sayAr: 'الجامعة والدرجة والعنوان واسمك واسم المشرف، ثم الملخص بعد اكتمال النتائج.',
-    tools: [tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
+    tools: [tool('/thesis', 'My document', 'مستندي')],
   },
   {
     id: 'sections', en: 'Write each chapter with its prompts', ar: 'اكتب كل فصل مع أسئلته الموجهة',
     say: 'Each chapter has questions to answer. Answering them is writing, not checking: the checks come later.',
     sayAr: 'لكل فصل أسئلة تجيب عنها. الإجابة عنها كتابة وليست فحصًا: الفحوص تأتي لاحقًا.',
-    tools: [tool('/thesis', 'Thesis formatter', 'تنسيق الرسالة')],
+    tools: [tool('/thesis', 'My document', 'مستندي')],
   },
   {
     id: 'review', en: 'Write the literature review by theme', ar: 'اكتب مراجعة الأدبيات حسب المحاور',
