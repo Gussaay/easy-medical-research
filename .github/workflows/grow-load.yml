@@ -39,7 +39,9 @@ jobs:
           LIVE_IDS: out/live/gemma.ids.json
           BATCH: ${{ steps.req.outputs.batch }}
           CAP: ${{ steps.req.outputs.cap }}
+          FS_TIMEOUT_MS: '180000'
         run: |
+          set -o pipefail
           node scripts/library/load-grow.mjs | tee out/load.log
           grep -q '"finished":true' out/load.log && echo "finished=1" >> "$GITHUB_OUTPUT" || echo "finished=0" >> "$GITHUB_OUTPUT"
       - name: Build the grown index (the guard must pass)

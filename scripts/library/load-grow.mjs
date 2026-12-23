@@ -69,8 +69,8 @@ const docFor = (w) => {
 };
 
 let written = 0;
-for (let i = 0; i < slice.length; i += 400) {
-  const part = slice.slice(i, i + 400);
+for (let i = 0; i < slice.length; i += 100) {
+  const part = slice.slice(i, i + 100);
   const r = await commit(part.map(docFor));
   if (!r.ok) { console.log(`commit failed at ${next + i}: ${r.status} ${r.msg}`); break; }
   written += part.length;
