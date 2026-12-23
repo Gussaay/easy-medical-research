@@ -1,1 +1,1 @@
-{"run":3,"batch":1,"release":"library-child-core-v1-20261222","topic":"ftt-care","papers":500,"fromGrow":51171449333,"why":"resume batch 1 from its harvested corpus: embed the 12,729 new passages (run 2 stopped at the embed cap)"}
+{"run":4,"batch":2,"release":"library-child-core-v1-20261223-b1","topic":"infant-feeding","papers":500,"why":"daily growth cycle: batch 2, infant feeding under six months (topic queue item 2). No Firestore."}
