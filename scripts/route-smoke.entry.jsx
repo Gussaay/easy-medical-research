@@ -13,14 +13,18 @@ import Council from '../src/pages/Council.jsx';
 import Thesis from '../src/pages/Thesis.jsx';
 import Portfolio from '../src/pages/Portfolio.jsx';
 import Publishing from '../src/pages/Publishing.jsx';
+import Tools from '../src/pages/Tools.jsx';
+import NewProject from '../src/pages/NewProject.jsx';
+import Literature from '../src/pages/Literature.jsx';
+import Ask from '../src/pages/Ask.jsx';
 
-const pages = { '/': Home, '/projects': Projects, '/supervisor': Supervisor, '/submit-check': SubmitCheck, '/library': Library, '/trust': Trust, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio };
+const pages = { '/': Home, '/projects': Projects, '/supervisor': Supervisor, '/submit-check': SubmitCheck, '/library': Library, '/trust': Trust, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask };
 
 export function renderAll(projectId) {
   const out = [];
-  const entries = [...Object.keys(pages).map((p) => [p, p]), ['/project/:id', `/project/${projectId}`], ['/submit-check?project', `/submit-check?project=${projectId}`]];
+  const entries = [...Object.keys(pages).map((p) => [p, p]), ['/project/:id', `/project/${projectId}`], ...['question', 'data', 'write', 'research'].map((x) => ['/project/:id', `/project/${projectId}?stage=${x}`]), ['/submit-check?project', `/submit-check?project=${projectId}`]];
   for (const [path, url] of entries) {
-    const El = path.startsWith('/project') ? Project : pages[path.split('?')[0]];
+    const El = path === '/project/:id' ? Project : pages[path.split('?')[0]];
     try {
       renderToString(<MemoryRouter initialEntries={[url]}><Routes><Route path={path.split('?')[0]} element={<El />} /></Routes></MemoryRouter>);
       out.push([url, null]);

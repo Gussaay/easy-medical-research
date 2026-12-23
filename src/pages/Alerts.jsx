@@ -104,11 +104,11 @@ export default function Alerts() {
         {saved && <p role="status" className={`text-[13px] font-semibold ${saved.ok ? 'text-emerald-700' : 'text-red-700'}`}>{saved.text}</p>}
       </section>
 
-      {/* Searches watched from Search or a proposal: Home says they bring new papers and links here, so they are listed here too. */}
+      {/* Searches watched from Find or a proposal: they are listed here too. */}
       {watches.length > 0 && (
         <section className="card space-y-2">
           <p className="text-[15px] font-bold">Watched searches ({watches.length})</p>
-          <p className="muted text-[12px]">Saved from Search with Watch. Home checks them and tells you when new papers come.</p>
+          <p className="muted text-[12px]">Saved from Find with Watch. Find checks them once a day and shows the new papers.</p>
           <ul className="space-y-1.5">
             {watches.map((w) => (
               <li key={w.id} className="flex items-start gap-2 text-[13px]">

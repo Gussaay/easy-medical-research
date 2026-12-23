@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { BookOpenCheck, ListTree, MessageCircleQuestion } from 'lucide-react';
 import { Fold } from './ReadingParts.jsx';
-import { useStore } from '../lib/store.js';
+import { useThesisPart } from '../lib/thesisStore.js';
 import { catalogueCheck, chapterKind, refsPerPart, sectionPrompts, sourceLine, themeOutline } from '../lib/thesisWriting.js';
 
 // Open and scroll to a section when the link names it (/thesis#coach).
@@ -57,7 +57,7 @@ export function ChapterPrompts({ chapter }) {
 // sentence, and a theme outline from the themes the user gives each paragraph.
 export function LitCoach({ chapters }) {
   const [ref, open, setOpen] = useAnchoredOpen('coach');
-  const [themes, setThemes] = useStore('thesisThemes', {});
+  const [themes, setThemes] = useThesisPart('thesisThemes', {});
   const withText = chapters.filter((c) => String(c.body || '').trim());
   const guess = withText.find((c) => chapterKind(c.title) === 'literature') || withText[0];
   const [pick, setPick] = useState('');

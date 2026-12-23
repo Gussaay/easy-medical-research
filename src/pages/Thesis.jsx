@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Download, FileText } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ChevronLeft, Download, FileText, FolderOpen } from 'lucide-react';
 import ThesisFormat from '../components/ThesisFormat.jsx';
 import { downloadThesisDocx } from '../lib/thesisDocx.js';
 import { CopyButton } from '../components/ui.jsx';
 import { downloadDocx } from '../lib/docx.js';
-import { useStore } from '../lib/store.js';
-import { usePaper, useFill } from '../lib/paper.js';
+import { getStore, useStore } from '../lib/store.js';
+import { paperOf, useFill } from '../lib/paper.js';
+import { pickProject, usePick } from '../lib/pick.js';
+import { projectForPath } from '../lib/projects.js';
+import { ThesisScope, copyEarlierInto, declineEarlier, earlierThesis, offerEarlier, useThesisPart } from '../lib/thesisStore.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import Journey from '../components/Journey.jsx';
 import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
@@ -18,7 +21,6 @@ import { citationHealth } from '../lib/citationHealth.js';
 import { framePieces, gateHints } from '../lib/integrityGates.js';
 import { THESIS_STEPS, THESIS_TEMPLATES, applyThesisTemplate } from '../lib/journeys.js';
 import { appliedSummary } from '../lib/thesisDocx.js';
-import ProjectPick from '../components/ProjectPick.jsx';
 import WritingWorkspace from '../components/WritingWorkspace.jsx';
 
 // Writing the thesis: one page for the whole manuscript, the outline beside it,
@@ -51,14 +53,67 @@ function Fold({ title, summary, children, open = false }) {
   );
 }
 
+/**
+ * The thesis of one project. The project is the one picked here, else the one the page was
+ * opened from, else the one worked on last; with no project at all, the thesis stands alone.
+ * Everything under it is drawn afresh when the project changes, so nothing carries over.
+ */
 export default function Thesis() {
+  const { pathname, search } = useLocation();
+  const [projects] = useStore('projects', []);
+  const pick = usePick();
+  const has = (id) => (projects || []).some((p) => p && p.id === id);
+  const active = getStore('activeProject', null);
+  const id = pick === '' ? ''
+    : has(pick) ? pick
+      : projectForPath(pathname, search)?.project.id || (has(active) ? active : projects[0]?.id || '');
+  return (
+    <ThesisScope.Provider value={id}>
+      <ThesisPage key={id} project={(projects || []).find((p) => p && p.id === id) || null} projects={projects || []} />
+    </ThesisScope.Provider>
+  );
+}
+
+/** Which project this thesis belongs to, in plain sight, since each project has its own. */
+function WhoseThesis({ project, projects }) {
+  const earlier = earlierThesis();
+  if (!projects.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-brand-100 bg-brand-50 px-3 py-2 text-[13px]" data-thesis-of={project?.id || ''}>
+      <FolderOpen size={16} className="shrink-0 text-brand-700" aria-hidden="true" />
+      <label htmlFor="thesis-of" className="shrink-0 font-semibold text-slate-700">Thesis of</label>
+      <select id="thesis-of" className="input min-h-[40px] min-w-0 flex-1 py-1 text-[13px]" value={project?.id || ''} onChange={(e) => pickProject(e.target.value)}>
+        {projects.map((p) => <option key={p.id} value={p.id}>{p.name || 'Untitled project'}</option>)}
+        {(earlier || !project) && <option value="">{earlier ? 'Earlier text, in no project' : 'No project'}</option>}
+      </select>
+    </div>
+  );
+}
+
+/** The thesis written before each project had its own: offered once, copied, never deleted. */
+function EarlierThesis({ project }) {
+  useStore('thesisEarlier', {}); // drawn again once it is copied or declined
+  const earlier = offerEarlier(project?.id);
+  if (!earlier) return null;
+  return (
+    <section className="rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100" role="note" data-earlier-thesis="true">
+      <p><b>You have thesis text that belongs to no project{earlier.title ? `: “${earlier.title}”` : ''} ({earlier.words.toLocaleString()} words).</b> Each project now has its own thesis. Is this text part of “{project.name}”?</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className="btn-primary min-h-[44px] px-4 text-[14px]" onClick={() => copyEarlierInto(project.id)}>Yes, copy it here</button>
+        <button type="button" className="btn-ghost min-h-[44px] px-3 text-[14px]" onClick={() => declineEarlier(project.id)}>No, another study</button>
+      </div>
+    </section>
+  );
+}
+
+function ThesisPage({ project, projects }) {
   const navigate = useNavigate();
-  const [savedMeta, setMeta] = useStore('thesisMeta', META_DEFAULTS);
-  const [savedAbstract, setAbstract] = useStore('thesisAbstract', '');
-  const [savedChapters, setChapters] = useStore('thesisChapters', defaultChapters());
-  const [savedReferences, setReferences] = useStore('thesisReferences', '');
+  const [savedMeta, setMeta] = useThesisPart('thesisMeta', META_DEFAULTS);
+  const [savedAbstract, setAbstract] = useThesisPart('thesisAbstract', '');
+  const [savedChapters, setChapters] = useThesisPart('thesisChapters', defaultChapters());
+  const [savedReferences, setReferences] = useThesisPart('thesisReferences', '');
   // The university rules or uploaded template the person chose, or null for the app default.
-  const [thesisFormat, setThesisFormat] = useStore('thesisFormat', null);
+  const [thesisFormat, setThesisFormat] = useThesisPart('thesisFormat', null);
   // A new device can receive an empty (null) value from the account; the page then starts
   // from the defaults instead of stopping with an error.
   const meta = savedMeta && typeof savedMeta === 'object' ? { ...META_DEFAULTS, ...savedMeta } : META_DEFAULTS;
@@ -66,17 +121,19 @@ export default function Thesis() {
   const chapters = Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : defaultChapters();
   const references = typeof savedReferences === 'string' ? savedReferences : '';
   // Where each chapter stands with a supervisor, and the passage kept with each citation.
-  const [savedApprovals, setApprovals] = useStore('thesisApprovals', {});
+  const [savedApprovals, setApprovals] = useThesisPart('thesisApprovals', {});
   const approvals = savedApprovals && typeof savedApprovals === 'object' && !Array.isArray(savedApprovals) ? savedApprovals : {};
-  const [savedSupport, setSupport] = useStore('thesisCiteSupport', {});
+  const [savedSupport, setSupport] = useThesisPart('thesisCiteSupport', {});
   const support = savedSupport && typeof savedSupport === 'object' && !Array.isArray(savedSupport) ? savedSupport : {};
-  const paper = usePaper();
+  // The paper of this same project fills the abstract and the references while they are empty.
+  const [docs] = useStore('manuscripts', []);
+  const paper = useMemo(() => paperOf(project), [project, docs]); // eslint-disable-line react-hooks/exhaustive-deps
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, references, setReferences, 'references');
   const [preview, setPreview] = useState(false);
   const [savedLibrary] = useStore('library', []);
   const library = Array.isArray(savedLibrary) ? savedLibrary.filter((p) => p && typeof p === 'object') : [];
-  const [chapterSources] = useStore('thesisChapterSources', {});
+  const [chapterSources] = useThesisPart('thesisChapterSources', {});
   const [showGate, setShowGate] = useState(false);
 
   const documentText = useMemo(() => {
@@ -107,7 +164,7 @@ export default function Thesis() {
     return parts.join('\n');
   }, [meta, abstract, chapters, references]);
   const fullText = useMemo(() => chapters.map((c) => `# ${c.title}\n${c.body || ''}`).join('\n\n'), [chapters]);
-  const gate = useGate('export', 'thesis', textPrint(`${fullText}\n${references}`));
+  const gate = useGate('export', project ? `thesis:${project.id}` : 'thesis', textPrint(`${fullText}\n${references}`));
   const hints = useMemo(() => gateHints({ health: citationHealth(chapters, references, library), fullText, ...framePieces(fullText) }), [chapters, references, library, fullText]);
 
   const field = (label, key) => (
@@ -132,12 +189,12 @@ export default function Thesis() {
     <div className="mx-auto min-h-screen max-w-6xl pb-28">
       <header className="pt-safe sticky top-0 z-20 border-b border-line/70 bg-paper/95 backdrop-blur">
         <div className="flex min-h-[60px] items-center gap-2 px-3">
-          <button type="button" onClick={() => navigate('/')} aria-label="Back" className="-ms-1 flex h-11 w-11 items-center justify-center rounded-full text-brand-800 hover:bg-brand-100">
+          <button type="button" onClick={() => navigate(project ? `/project/${project.id}` : '/tools')} aria-label={project ? `Back to ${project.name}` : 'Back to Tools'} className="-ms-1 flex h-11 w-11 items-center justify-center rounded-full text-brand-800 hover:bg-brand-100">
             <ChevronLeft size={20} aria-hidden="true" />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[19px] font-semibold leading-[26px]">Write</h1>
-            <p className="truncate text-[12px] leading-4 text-slate-500">{meta.title || 'Your thesis'} · the whole manuscript on one page</p>
+            <h1 className="truncate text-[19px] font-semibold leading-[26px]">Thesis formatter</h1>
+            <p className="truncate text-[12px] leading-4 text-slate-500">{meta.title || project?.name || 'Your thesis'} · the whole manuscript on one page</p>
           </div>
           <button type="button" onClick={exportWord} className="btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
             <Download size={15} aria-hidden="true" /> Word
@@ -146,7 +203,8 @@ export default function Thesis() {
       </header>
 
       <main className="space-y-3 px-3 pt-3">
-        <ProjectPick kind="paper" />
+        <WhoseThesis project={project} projects={projects} />
+        <EarlierThesis project={project} />
 
         <WritingWorkspace
           abstract={abstract} setAbstract={setAbstract}
@@ -163,7 +221,7 @@ export default function Thesis() {
             // The university the rules came from fills the cover, unless the person already named one.
             if (f?.kind === 'university' && !meta.university) setMeta({ ...meta, university: f.en });
           }} />
-          <Journey id="thesis" title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
+          <Journey id={project ? `thesis:${project.id}` : 'thesis'} title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
             templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />
           <div className="grid grid-cols-2 gap-3">
             {field('University', 'university')}

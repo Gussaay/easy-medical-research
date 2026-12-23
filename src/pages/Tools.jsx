@@ -1,35 +1,49 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronRight, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
-import { MODULES } from '../lib/modules.js';
+import { PLACES, QUICK_JOBS, findTools, placeById, placeForPath } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 
-// Every tool in one place: the seven modules as tiles (as on the course monitor), and a filter
-// that finds any tool by name when you already know what you want.
+/** One function as a row: its one name, and what it does. */
+export function ToolRow({ tool, tone, sub, L, onOpen }) {
+  const Icon = tool.icon;
+  const inside = (
+    <>
+      <span className="mod-soft grid h-9 w-9 shrink-0 place-items-center rounded-[11px]"><Icon size={18} aria-hidden="true" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold leading-6">{L(tool.title, tool.ar)}</span>
+        <span className="muted block text-[12px] leading-4">{sub}</span>
+      </span>
+      <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+    </>
+  );
+  const look = `mod-${tone} flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash`;
+  return onOpen
+    ? <button type="button" onClick={() => onOpen(tool.to)} className={look}>{inside}</button>
+    : <Link to={tool.to} className={look}>{inside}</Link>;
+}
+
+const Rows = ({ children }) => <ul className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-card">{children}</ul>;
+
+// Quick jobs that need no project, and a search over every function. The rest of the work is
+// reached from the project's stages, so nothing here competes with them.
 export default function Tools() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
+  const [params] = useSearchParams();
+  const show = placeById(params.get('show'))?.id || '';
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(show);
+  const matches = useMemo(() => findTools(query, arabic), [query, arabic]);
+  const target = useRef(null);
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const seen = new Set();
-    const found = [];
-    for (const m of MODULES) {
-      for (const c of m.components) {
-        const text = `${c.title} ${c.tag} ${c.ar} ${c.tagAr}`.toLowerCase();
-        if (!text.includes(q) || seen.has(c.to)) continue;
-        seen.add(c.to);
-        found.push({ ...c, mod: m });
-      }
-    }
-    return found;
-  }, [query]);
+  // A function opened from here comes back here, not to the project visited before.
+  useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } }, []);
+  useEffect(() => { setOpen(show); if (show) target.current?.scrollIntoView?.({ block: 'start' }); }, [show]);
 
   return (
-    <Page title={L('All tools', 'كل الأدوات')} back={false}>
+    <Page title={L('Tools', 'الأدوات')} back={false}>
       <label className="relative block">
         <span className="sr-only">{L('Find a tool', 'ابحث عن أداة')}</span>
         <Search size={18} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -39,7 +53,7 @@ export default function Tools() {
           value={query}
           dir="auto"
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={L('Find a tool, e.g. sample size', 'ابحث عن أداة، مثل حجم العينة')}
+          placeholder={L('Find any tool, e.g. sample size', 'ابحث عن أي أداة، مثل حجم العينة')}
         />
         {query && (
           <button type="button" onClick={() => setQuery('')} aria-label={L('Clear', 'مسح')}
@@ -51,38 +65,47 @@ export default function Tools() {
 
       {query.trim() ? (
         matches.length ? (
-          <ul className="overflow-hidden rounded-[18px] border border-line bg-card">
-            {matches.map(({ to, icon: Icon, title, ar, mod }, i) => (
-              <li key={to} className={`mod-${mod.id} ${i ? 'border-t border-line' : ''}`}>
-                <Link to={to} className="flex min-h-[56px] items-center gap-3 px-3.5 py-2 hover:bg-surface-wash">
-                  <span className="mod-soft grid h-9 w-9 shrink-0 place-items-center rounded-[11px]"><Icon size={18} aria-hidden="true" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold leading-6">{L(title, ar)}</span>
-                    <span className="muted block truncate text-[12px] leading-4">{L(mod.title, mod.ar)}</span>
-                  </span>
-                  <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Rows>{matches.map((t) => <li key={t.to}><ToolRow tool={t} tone={t.place.tone} sub={`${L(t.place.title, t.place.ar)} · ${L(t.tag, t.tagAr)}`} L={L} /></li>)}</Rows>
         ) : (
           <p className="muted px-1 text-[14px]">{L('No tool matches that. Try another word.', 'لا توجد أداة بهذا الاسم. جرّب كلمة أخرى.')}</p>
         )
       ) : (
-        <div className="st-grid">
-          {MODULES.map((m) => {
-            const Icon = m.icon;
-            return (
-              <Link key={m.id} to={`/module/${m.id}`} className={`mod-${m.id} st-tile`}>
-                <span className="mod-soft st-tile-icon"><Icon size={28} strokeWidth={1.8} aria-hidden="true" /></span>
-                <span className="st-tile-name">{L(m.title, m.ar)}</span>
-                <span className="st-tile-count">{L(m.tag, m.tagAr)}</span>
-                <span className="mod-ink text-[12px] font-semibold tabular">{L(`${m.components.length} tools`, `${m.components.length} أدوات`)}</span>
-              </Link>
-            );
-          })}
-        </div>
+        <>
+          <section className="space-y-2" aria-labelledby="quick-jobs">
+            <div className="px-1">
+              <h2 id="quick-jobs" className="font-display text-[18px] font-semibold leading-6">{L('Quick jobs', 'مهام سريعة')}</h2>
+              <p className="muted text-[14px] leading-6">{L('No project needed', 'لا تحتاج إلى مشروع')}</p>
+            </div>
+            <Rows>{QUICK_JOBS.map((t) => <li key={t.to}><ToolRow tool={t} tone={placeForPath(...split(t.to)).tone} sub={L(t.job, t.jobAr)} L={L} /></li>)}</Rows>
+          </section>
+
+          <section className="space-y-2 pt-2" aria-labelledby="every-tool">
+            <div className="px-1">
+              <h2 id="every-tool" className="font-display text-[18px] font-semibold leading-6">{L('Every tool, by where it belongs', 'كل الأدوات، حسب مكانها')}</h2>
+              <p className="muted text-[14px] leading-6">{L('The same tools are inside each stage of your project', 'الأدوات نفسها داخل كل مرحلة من مشروعك')}</p>
+            </div>
+            <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-card">
+              {PLACES.map((p) => {
+                const Icon = p.icon;
+                const on = open === p.id;
+                return (
+                  <div key={p.id} ref={show === p.id ? target : undefined} className={`mod-${p.tone} scroll-mt-20`}>
+                    <button type="button" aria-expanded={on} onClick={() => setOpen(on ? '' : p.id)} className="flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash">
+                      <Icon size={20} className="mod-ink shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold">{L(p.title, p.ar)}</span>
+                      <span className="muted text-[13px] tabular">{p.tools.length}</span>
+                      <ChevronDown size={18} className={`shrink-0 text-slate-400 transition-transform ${on ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    </button>
+                    {on && <ul className="divide-y divide-line border-t border-line bg-surface-wash/40">{p.tools.map((t) => <li key={t.to}><ToolRow tool={t} tone={p.tone} sub={L(t.tag, t.tagAr)} L={L} /></li>)}</ul>}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
       )}
     </Page>
   );
 }
+
+const split = (to) => { const [path, search] = to.split('?'); return [path, search ? `?${search}` : '']; };

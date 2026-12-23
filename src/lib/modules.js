@@ -1,132 +1,175 @@
-// The seven research modules, in the order a study moves through them.
-// Each module opens to its own page of components (the tools inside it).
-// A tool may sit in more than one module when it serves both stages.
+// Every function of the app, once, under the one place it belongs to (23 Dec 2026: "the app
+// modules and functions are redundant, many function conflict and the flow is not clear").
+// The places are the project's five stages and the four tabs, so there is one map, not two.
+// A project's stage page offers its place's functions; the Tools tab finds any of them.
 import {
-  Activity, Award, BarChart3, BookCopy, BookOpen, BookOpenCheck, ClipboardList, Compass, FileSearch,
-  FileText, FileUp, Filter, GraduationCap, Image, Layers, Library, Lightbulb, ListChecks,
-  MessageCircleQuestion, Network, PenLine, Podcast, Quote, Ruler, ScanSearch, ScrollText, Send,
-  ShieldCheck, Sigma, Sparkles, Stethoscope, Timer, Users, Wand2, EyeOff, Scale, Palette, Shapes, Workflow,
-  Languages, UserCheck, BadgeCheck, Target, MessageSquareReply, MessageSquareText, Bell, Terminal,
+  Activity, Award, BadgeCheck, BarChart3, Bell, BookCopy, BookMarked, BookOpen, BookOpenCheck, Calculator, ClipboardList,
+  Compass, CreditCard, EyeOff, FileSearch, FileText, Filter, GraduationCap, Image, Languages, Layers, Lightbulb,
+  ListChecks, MessageCircleQuestion, MessageSquareReply, MessageSquareText, MonitorPlay, Network, Palette, PenLine, Podcast,
+  Quote, Scale, ScanSearch, ScrollText, Send, Settings, Shapes, ShieldCheck, Sigma, Stethoscope, Target, Terminal, Timer,
+  UserCheck, Users, Wand2, Workflow,
 } from 'lucide-react';
 import { ENGLISH_ONLY } from './store.js';
 
-export const MODULES = [
+const f = (to, icon, title, ar, tag, tagAr) => ({ to, icon, title, ar, tag, tagAr });
+
+export const PLACES = [
   {
-    id: 'proposal', step: 1, icon: Lightbulb,
-    title: 'Proposal', ar: 'المقترح البحثي',
-    tag: 'Shape the question and plan the study', tagAr: 'صياغة السؤال وتخطيط الدراسة',
-    components: [
-      { to: '/wizard', icon: Sparkles, title: 'Start my research', ar: 'ابدأ بحثي', tag: 'A guided start, from idea to plan', tagAr: 'بداية موجهة من الفكرة إلى الخطة' },
-      { to: '/proposal', icon: ScrollText, title: 'Proposal builder', ar: 'بناء المقترح', tag: 'Build it, strengthen it, size the sample', tagAr: 'كتابة المقترح وتقويته وحساب حجم العينة' },
-      { to: '/specific-aims', icon: Target, title: 'Specific aims', ar: 'الأهداف المحددة', tag: 'A one-page aims page, with what is still missing', tagAr: 'صفحة الأهداف في صفحة واحدة، مع ما ينقصها' },
-      { to: '/supervisor', icon: UserCheck, title: 'Supervisor review', ar: 'مراجعة المشرف', tag: 'Send your work, get comments and a sign-off', tagAr: 'أرسل عملك واستلم الملاحظات والاعتماد' },
-      { to: '/council', icon: Users, title: 'Research council', ar: 'مجلس البحث', tag: 'A research team that reads and checks, or four minds on hypotheses', tagAr: 'فريق بحث يقرأ ويراجع، أو أربعة آراء في الفرضيات' },
-      { to: '/hub', icon: Terminal, title: 'Commands & connections', ar: 'الأوامر والاتصالات', tag: 'Type /lit-search and go, saved recipes, what is connected', tagAr: 'اكتب أمرًا وانطلق، ووصفات محفوظة، وما هو متصل' },
+    id: 'question', stage: 'question', tone: 'proposal', icon: Lightbulb, title: 'Question', ar: 'السؤال',
+    tools: [
+      f('/council', Users, 'Research council', 'مجلس البحث', 'A research team that reads and checks, or four minds on hypotheses', 'فريق بحث يقرأ ويراجع، أو أربعة آراء في الفرضيات'),
     ],
   },
   {
-    id: 'literature', step: 2, icon: BookOpen,
-    title: 'Literature review', ar: 'مراجعة الأدبيات',
-    tag: 'Find, screen and read the evidence', tagAr: 'البحث عن الأدلة وفرزها وقراءتها',
-    components: [
-      { to: '/pipeline', icon: Workflow, title: 'Literature pipeline', ar: 'مسار الأدبيات', tag: 'Gather from 4 databases and Arabic studies, screen, PRISMA, open PDFs, the review chapter', tagAr: 'اجمع من 4 قواعد ومن الدراسات العربية، وافرز، وPRISMA، والملفات المفتوحة، وفصل الدراسات السابقة' },
-      { to: '/literature', icon: ScanSearch, title: 'Literature search', ar: 'البحث في الأدبيات', tag: 'PubMed and Semantic Scholar, never invented', tagAr: 'من PubMed وSemantic Scholar مباشرة' },
-      { to: '/alerts', icon: Bell, title: 'Alerts', ar: 'التنبيهات', tag: 'New papers and trials on your topics, with a reading list', tagAr: 'أوراق وتجارب جديدة في مواضيعك، مع قائمة قراءة' },
-      { to: '/library', icon: Library, title: 'Library & review', ar: 'المكتبة والمراجعة', tag: 'Saved papers, projects, evidence tables', tagAr: 'الأوراق المحفوظة والمشاريع وجداول الأدلة' },
-      { to: '/screening', icon: Filter, title: 'Screening', ar: 'فرز الدراسات', tag: 'Screening that learns, with a second reviewer', tagAr: 'فرز يتعلم، مع مراجع ثانٍ' },
-      { to: '/meta?tab=prisma', icon: ListChecks, title: 'PRISMA & extraction', ar: 'مخطط PRISMA والاستخلاص', tag: 'Flow diagram and data extraction', tagAr: 'مخطط التدفق واستخلاص البيانات' },
-      { to: '/meta?tab=rob', icon: Scale, title: 'Risk of bias & GRADE', ar: 'خطر التحيز وGRADE', tag: 'Judge each study and the certainty', tagAr: 'تقييم كل دراسة ودرجة اليقين' },
-      { to: '/read', icon: BookOpenCheck, title: 'Read papers with AI', ar: 'اقرأ الأوراق بالذكاء الاصطناعي', tag: 'Extraction table, summaries, answers with the page', tagAr: 'جدول استخلاص وملخصات وإجابات بالصفحة' },
-      { to: '/pdf', icon: MessageCircleQuestion, title: 'Chat with PDF', ar: 'حاور ملف PDF', tag: 'Upload a paper and ask it', tagAr: 'ارفع ورقة واسألها' },
-      { to: '/ask', icon: Scale, title: 'Ask the evidence', ar: 'اسأل الأدلة', tag: 'What the papers agree on, strongest first', tagAr: 'ما تتفق عليه الأوراق، الأقوى أولًا' },
-      { to: '/ask?mode=clinical', icon: Stethoscope, title: 'Clinical answers', ar: 'إجابات سريرية', tag: 'Guidelines and reviews first, cited', tagAr: 'الأدلة الإرشادية والمراجعات أولًا، موثقة' },
-      { to: '/evidence', icon: FileSearch, title: 'Claim → source', ar: 'الادعاء ومصدره', tag: 'The passage behind every claim', tagAr: 'النص الذي يسند كل ادعاء' },
-      { to: '/podcast', icon: Podcast, title: 'Paper podcast', ar: 'بودكاست الأوراق', tag: 'Two hosts discuss your papers', tagAr: 'مذيعان يناقشان أوراقك' },
+    id: 'proposal', stage: 'proposal', tone: 'proposal', icon: ScrollText, title: 'Proposal', ar: 'المقترح',
+    tools: [
+      f('/proposal', ScrollText, 'Proposal builder', 'بناء المقترح', 'Build it, strengthen it, size the sample', 'كتابة المقترح وتقويته وحساب حجم العينة'),
+      f('/specific-aims', Target, 'Specific aims', 'الأهداف المحددة', 'A one-page aims page, with what is still missing', 'صفحة الأهداف في صفحة واحدة، مع ما ينقصها'),
+      f('/sample-size', Calculator, 'Sample size', 'حجم العينة', 'Eight designs, with the sentence for your methods', 'ثمانية تصاميم، مع الجملة الجاهزة للمنهجية'),
     ],
   },
   {
-    id: 'data', step: 3, icon: ClipboardList,
-    title: 'Data collection', ar: 'جمع البيانات',
-    tag: 'Forms, entry and clean imports', tagAr: 'النماذج والإدخال واستيراد البيانات',
-    components: [
-      { to: '/data', icon: ClipboardList, title: 'Forms & data entry', ar: 'النماذج وإدخال البيانات', tag: 'Build a survey form, enter records', tagAr: 'صمم استبيانًا وأدخل السجلات' },
-      { to: '/data', icon: FileUp, title: 'Import Excel, CSV or SPSS', ar: 'استيراد Excel أو SPSS', tag: 'Bring in a sheet you already have', tagAr: 'أدخل جدولًا لديك من قبل' },
-      { to: '/child-health', icon: Ruler, title: 'Child measurements', ar: 'قياسات الطفل', tag: 'WHO z-scores as you measure', tagAr: 'مؤشرات WHO أثناء القياس' },
+    id: 'data', stage: 'data', tone: 'data', icon: ClipboardList, title: 'Data and results', ar: 'البيانات والنتائج',
+    tools: [
+      f('/data', ClipboardList, 'Forms & data entry', 'النماذج وإدخال البيانات', 'Build a form, enter records, or import Excel, CSV or SPSS', 'صمم نموذجًا وأدخل السجلات أو استورد Excel أو CSV أو SPSS'),
+      f('/analysis', Sigma, 'Statistical analysis', 'التحليل الإحصائي', 'Plan, check quality, clean, test, tables', 'الخطة والجودة والتنظيف والاختبارات والجداول'),
+      f('/child-health', Activity, 'Child measurements', 'قياسات الطفل', 'WHO growth z-scores, and maternal and child health rates', 'مؤشرات النمو من WHO، ومعدلات صحة الأم والطفل'),
     ],
   },
   {
-    id: 'analysis', step: 4, icon: BarChart3,
-    title: 'Data analysis', ar: 'تحليل البيانات',
-    tag: 'Clean, test and pool the results', tagAr: 'التنظيف والاختبار ودمج النتائج',
-    components: [
-      { to: '/analysis', icon: Sigma, title: 'Statistical analysis', ar: 'التحليل الإحصائي', tag: 'Plan, check quality, clean, test, tables', tagAr: 'الخطة والجودة والتنظيف والاختبارات والجداول' },
-      { to: '/meta?tab=meta', icon: BarChart3, title: 'Meta-analysis', ar: 'التحليل التلوي', tag: 'Pool studies, forest and funnel plots', tagAr: 'دمج الدراسات ومخططات الغابة والقمع' },
-      { to: '/meta?tab=advanced', icon: Network, title: 'DTA, TSA & network', ar: 'تحليلات متقدمة', tag: 'Diagnostic accuracy, sequential, network', tagAr: 'دقة التشخيص والتحليل المتتابع والشبكي' },
-      { to: '/child-health', icon: Activity, title: 'MCH indicators', ar: 'مؤشرات صحة الأم والطفل', tag: 'Growth and maternal and child health rates', tagAr: 'النمو ومعدلات صحة الأم والطفل' },
+    id: 'studies', stage: 'data', tone: 'literature', icon: Workflow, title: 'Studies, for a review', ar: 'الدراسات، للمراجعات',
+    tools: [
+      f('/pipeline', Workflow, 'Literature pipeline', 'مسار الأدبيات', 'Gather from 4 databases and Arabic studies, screen, PRISMA, open PDFs, the review chapter', 'اجمع من 4 قواعد ومن الدراسات العربية، وافرز، وPRISMA، والملفات المفتوحة، وفصل الدراسات السابقة'),
+      f('/screening', Filter, 'Screening', 'فرز الدراسات', 'Screening that learns, with a second reviewer', 'فرز يتعلم، مع مراجع ثانٍ'),
+      f('/meta?tab=prisma', ListChecks, 'PRISMA & extraction', 'مخطط PRISMA والاستخلاص', 'Flow diagram and data extraction', 'مخطط التدفق واستخلاص البيانات'),
+      f('/meta?tab=rob', Scale, 'Risk of bias & GRADE', 'خطر التحيز وGRADE', 'Judge each study and the certainty', 'تقييم كل دراسة ودرجة اليقين'),
+      f('/meta?tab=meta', BarChart3, 'Meta-analysis', 'التحليل التلوي', 'Pool studies, forest and funnel plots', 'دمج الدراسات ومخططات الغابة والقمع'),
+      f('/meta?tab=advanced', Network, 'DTA, TSA & network', 'تحليلات متقدمة', 'Diagnostic accuracy, sequential, network', 'دقة التشخيص والتحليل المتتابع والشبكي'),
     ],
   },
   {
-    id: 'writing', step: 5, icon: PenLine,
-    title: 'Writing', ar: 'الكتابة',
-    tag: 'Draft, cite and check your manuscript', tagAr: 'الكتابة والاستشهاد ومراجعة المخطوطة',
-    components: [
-      { to: '/studio?tab=voice', icon: Wand2, title: 'Human voice', ar: 'الصياغة الطبيعية', tag: 'Natural academic English', tagAr: 'إنجليزية أكاديمية طبيعية' },
-      { to: '/studio?tab=analysis', icon: Layers, title: 'Critical appraisal', ar: 'التقييم النقدي', tag: 'Appraise a paper, frame the PICO', tagAr: 'تقييم الورقة وصياغة PICO' },
-      ...(ENGLISH_ONLY ? [] : [{ to: '/arabic-writing', icon: Languages, title: 'Arabic writing assistant', ar: 'مساعد الكتابة بالعربية', tag: 'Think in Arabic, write in academic English', tagAr: 'فكّر بالعربية واكتب بإنجليزية أكاديمية' }]),
-      { to: '/citation', icon: Quote, title: 'Citation studio', ar: 'الاستشهاد والمراجع', tag: 'DOI or PMID to any style', tagAr: 'من DOI أو PMID إلى أي نمط' },
-      { to: '/verify', icon: ShieldCheck, title: 'Verify references', ar: 'التحقق من المراجع', tag: 'Every reference checked against the index', tagAr: 'فحص كل مرجع في قواعد البيانات' },
-      { to: '/studio?tab=originality', icon: EyeOff, title: 'Originality check', ar: 'فحص الأصالة', tag: 'Check yourself before you submit', tagAr: 'افحص نصك قبل الإرسال' },
-      { to: '/figures?tab=diagrams', icon: Workflow, title: 'Study diagrams', ar: 'مخططات الدراسة', tag: 'CONSORT, STROBE, framework, DAG, timeline', tagAr: 'CONSORT وSTROBE والإطار المفاهيمي والمخطط السببي والجدول الزمني' },
-      { to: '/figures?tab=icons', icon: Shapes, title: 'Medical icons', ar: 'الأيقونات الطبية', tag: 'Over 700 free icons for figures and posters', tagAr: 'أكثر من 700 أيقونة مجانية للأشكال والملصقات' },
-      { to: '/case-report', icon: FileText, title: 'Case report', ar: 'تقرير حالة', tag: 'A guided CARE draft', tagAr: 'مسودة موجهة وفق CARE' },
-      { to: '/thesis', icon: GraduationCap, title: 'Thesis formatter', ar: 'تنسيق الرسالة', tag: 'Chapters out as a Word document', tagAr: 'الفصول في ملف Word منسق' },
+    id: 'write', stage: 'write', tone: 'writing', icon: PenLine, title: 'Write', ar: 'الكتابة',
+    tools: [
+      f('/thesis', GraduationCap, 'Thesis formatter', 'تنسيق الرسالة', 'Chapters out as a Word document', 'الفصول في ملف Word منسق'),
+      f('/case-report', FileText, 'Case report', 'تقرير حالة', 'A guided CARE draft', 'مسودة موجهة وفق CARE'),
+      f('/studio?tab=voice', Wand2, 'Human voice', 'الصياغة الطبيعية', 'Improve a paragraph in natural academic English', 'حسّن فقرة بإنجليزية أكاديمية طبيعية'),
+      f('/verify', ShieldCheck, 'Verify references', 'التحقق من المراجع', 'Every reference in a list checked against the index', 'فحص كل مرجع في القائمة في قواعد البيانات'),
+      f('/citation', Quote, 'Citation studio', 'الاستشهاد والمراجع', 'Cite a DOI or PMID in any style', 'استشهد من DOI أو PMID بأي نمط'),
+      f('/evidence', FileSearch, 'Claim → source', 'الادعاء ومصدره', 'The passage behind every claim', 'النص الذي يسند كل ادعاء'),
+      f('/studio?tab=analysis', Layers, 'Critical appraisal', 'التقييم النقدي', 'Appraise a paper, frame the PICO', 'تقييم الورقة وصياغة PICO'),
+      f('/studio?tab=originality', EyeOff, 'Originality check', 'فحص الأصالة', 'Check pasted text before you submit it', 'افحص نصًا قبل إرساله'),
+      f('/figures?tab=diagrams', Workflow, 'Study diagrams', 'مخططات الدراسة', 'CONSORT, STROBE, framework, DAG, timeline', 'CONSORT وSTROBE والإطار المفاهيمي والمخطط السببي والجدول الزمني'),
+      f('/figures?tab=icons', Shapes, 'Medical icons', 'الأيقونات الطبية', 'Over 700 free icons for figures and posters', 'أكثر من 700 أيقونة مجانية للأشكال والملصقات'),
+      ...(ENGLISH_ONLY ? [] : [f('/arabic-writing', Languages, 'Arabic writing assistant', 'مساعد الكتابة بالعربية', 'Think in Arabic, write in academic English', 'فكّر بالعربية واكتب بإنجليزية أكاديمية')]),
     ],
   },
   {
-    id: 'publishing', step: 6, icon: Send,
-    title: 'Publishing', ar: 'النشر',
-    tag: 'Pick the journal and see it through', tagAr: 'اختيار المجلة ومتابعة النشر',
-    components: [
-      { to: '/publishing?tab=journals', icon: Compass, title: 'Journal finder', ar: 'اختيار المجلة', tag: 'Fit, fees, waivers and speed', tagAr: 'الملاءمة والرسوم والإعفاءات والسرعة' },
-      { to: '/publishing?tab=manuscript', icon: BookOpenCheck, title: 'Manuscript ready', ar: 'تجهيز المخطوطة', tag: 'Check your manuscript is ready to submit', tagAr: 'تأكد أن مخطوطتك جاهزة للإرسال' },
-      { to: '/figures?tab=abstract', icon: Palette, title: 'Graphical abstract', ar: 'الملخص المصور', tag: 'Your study as one journal-ready picture', tagAr: 'دراستك في صورة واحدة جاهزة للمجلة' },
-      { to: '/trust', icon: BadgeCheck, title: 'Trust report', ar: 'تقرير الموثوقية', tag: 'What was checked, and the AI-use statement', tagAr: 'ما الذي فُحص وبيان استخدام الذكاء الاصطناعي' },
-      { to: '/submit-check', icon: ListChecks, title: 'Before you submit', ar: 'قبل الإرسال', tag: 'References, citations and Scopus in one report', tagAr: 'المراجع والاستشهادات وScopus في تقرير واحد' },
-      { to: '/comment-round', icon: MessageSquareText, title: 'Supervisor comments in Word', ar: 'ملاحظات المشرف في Word', tag: 'Every comment beside the words it points at, then the tracked file and the letter', tagAr: 'كل ملاحظة بجانب النص الذي تشير إليه، ثم الملف بالتعديلات وخطاب الرد' },
-      { to: '/response-builder', icon: MessageSquareReply, title: 'Response to reviewers', ar: 'الرد على المراجعين', tag: 'Every comment answered, as one letter', tagAr: 'الرد على كل ملاحظة في رسالة واحدة' },
-      { to: '/supervisor', icon: UserCheck, title: 'Supervisor sign-off', ar: 'اعتماد المشرف', tag: 'A final read before you submit', tagAr: 'قراءة أخيرة قبل الإرسال' },
-      { to: '/publishing?tab=tracker', icon: Timer, title: 'Submission tracker', ar: 'متابعة الإرسال', tag: 'Where each paper stands', tagAr: 'أين وصلت كل ورقة' },
-      { to: '/portfolio', icon: Award, title: 'ORCID & portfolio', ar: 'ملفك البحثي', tag: 'Your research CV from your record', tagAr: 'سيرتك البحثية من سجلك العام' },
+    id: 'publish', stage: 'publish', tone: 'publishing', icon: Send, title: 'Publish', ar: 'النشر',
+    tools: [
+      f('/publishing?tab=journals', Compass, 'Journal finder', 'اختيار المجلة', 'Fit, fees, waivers and speed', 'الملاءمة والرسوم والإعفاءات والسرعة'),
+      f('/journal-fit', Target, 'Where to publish', 'أين تنشر', 'Your paper against each journal’s own rules', 'ورقتك مقابل قواعد كل مجلة'),
+      f('/publishing?tab=manuscript', BookOpenCheck, 'Manuscript ready', 'تجهيز المخطوطة', 'Check your manuscript is ready to submit', 'تأكد أن مخطوطتك جاهزة للإرسال'),
+      f('/submit-check', ListChecks, 'Before you submit', 'قبل الإرسال', 'References, citations and Scopus in one report', 'المراجع والاستشهادات وScopus في تقرير واحد'),
+      f('/trust', BadgeCheck, 'Trust report', 'تقرير الموثوقية', 'What was checked, and the AI-use statement', 'ما الذي فُحص وبيان استخدام الذكاء الاصطناعي'),
+      f('/figures?tab=abstract', Palette, 'Graphical abstract', 'الملخص المصور', 'Your study as one journal-ready picture', 'دراستك في صورة واحدة جاهزة للمجلة'),
+      f('/publishing?tab=tracker', Timer, 'Submission tracker', 'متابعة الإرسال', 'Where each paper stands', 'أين وصلت كل ورقة'),
+      f('/portfolio', Award, 'ORCID & portfolio', 'ملفك البحثي', 'Your research CV from your record', 'سيرتك البحثية من سجلك العام'),
     ],
   },
   {
-    id: 'learning', step: 7, icon: GraduationCap,
-    title: 'Learning & training', ar: 'التعلم والتدريب',
-    tag: 'Courses, sprints and teaching cards', tagAr: 'دورات وتمارين وبطاقات تعليمية',
-    components: [
-      { to: '/learn?tab=path', icon: Compass, title: 'Learning path', ar: 'مسار التعلم', tag: 'What to learn, in what order', tagAr: 'ماذا تتعلم وبأي ترتيب' },
-      { to: '/learn?tab=books', icon: BookCopy, title: 'Books & courses', ar: 'كتب ودورات', tag: 'Open books and free courses', tagAr: 'كتب مفتوحة ودورات مجانية' },
-      { to: '/learn?tab=sprint', icon: Timer, title: 'Systematic review sprint', ar: 'تحدي المراجعة المنهجية', tag: 'Short daily tasks to a finished review', tagAr: 'مهام يومية قصيرة حتى تكتمل المراجعة' },
-      { to: '/learn?tab=checklists', icon: ListChecks, title: 'Checklists & forms', ar: 'قوائم التحقق والنماذج', tag: 'Proposal, manuscript and review checklists, consent form', tagAr: 'قوائم المقترح والمخطوطة والمراجعة ونموذج الموافقة' },
-      { to: '/gallery', icon: Image, title: 'Illustration gallery', ar: 'بطاقات تعليمية مصورة', tag: 'Research concepts as teaching cards', tagAr: 'مفاهيم البحث في بطاقات' },
-      { to: '/limits', icon: EyeOff, title: 'What this cannot see', ar: 'حدود الأداة', tag: 'The limits of every result, in plain words', tagAr: 'حدود كل نتيجة بوضوح' },
+    id: 'comments', stages: ['proposal', 'write', 'publish'], tone: 'proposal', icon: MessageSquareText, title: 'Comments', ar: 'الملاحظات',
+    tools: [
+      f('/supervisor', UserCheck, 'Supervisor review', 'مراجعة المشرف', 'Send your work, get comments and a sign-off', 'أرسل عملك واستلم الملاحظات والاعتماد'),
+      f('/comment-round', MessageSquareText, 'Supervisor comments in Word', 'ملاحظات المشرف في Word', 'Every comment beside the words it points at, then the tracked file and the letter', 'كل ملاحظة بجانب النص الذي تشير إليه، ثم الملف بالتعديلات وخطاب الرد'),
+      f('/response-builder', MessageSquareReply, 'Response to reviewers', 'الرد على المراجعين', 'Every comment answered, as one letter', 'الرد على كل ملاحظة في رسالة واحدة'),
+    ],
+  },
+  {
+    id: 'find', tab: '/literature', tone: 'literature', icon: ScanSearch, title: 'Find', ar: 'بحث',
+    tools: [
+      f('/literature', ScanSearch, 'Literature search', 'البحث في الأدبيات', 'PubMed and Semantic Scholar, never invented', 'من PubMed وSemantic Scholar مباشرة'),
+      f('/ask', Scale, 'Ask the evidence', 'اسأل الأدلة', 'What the papers agree on, strongest first', 'ما تتفق عليه الأوراق، الأقوى أولًا'),
+      f('/ask?mode=clinical', Stethoscope, 'Clinical answers', 'إجابات سريرية', 'Guidelines and reviews first, cited', 'الأدلة الإرشادية والمراجعات أولًا، موثقة'),
+      f('/ask?mode=library', BookOpen, 'Child health library', 'مكتبة صحة الطفل', 'Answers from checked open papers only', 'إجابات من أوراق مفتوحة متحقق منها فقط'),
+      f('/snowball', Network, 'Citation snowballing', 'تتبع الاستشهادات', 'Papers a study cites, and papers that cite it', 'ما استشهدت به الدراسة ومن استشهد بها'),
+      f('/alerts', Bell, 'Alerts', 'التنبيهات', 'New papers and trials on your topics, with a reading list', 'أوراق وتجارب جديدة في مواضيعك، مع قائمة قراءة'),
+    ],
+  },
+  {
+    id: 'library', tab: '/library', tone: 'literature', icon: BookMarked, title: 'Library', ar: 'المكتبة',
+    tools: [
+      f('/library', BookMarked, 'Library & review', 'المكتبة والمراجعة', 'Saved papers, evidence tables', 'الأوراق المحفوظة وجداول الأدلة'),
+      f('/read', BookOpenCheck, 'Read papers with AI', 'اقرأ الأوراق بالذكاء الاصطناعي', 'Extraction table, summaries, answers with the page', 'جدول استخلاص وملخصات وإجابات بالصفحة'),
+      f('/pdf', MessageCircleQuestion, 'Chat with PDF', 'حاور ملف PDF', 'Upload a paper and ask it', 'ارفع ورقة واسألها'),
+      f('/podcast', Podcast, 'Paper podcast', 'بودكاست الأوراق', 'Two hosts discuss your papers', 'مذيعان يناقشان أوراقك'),
+    ],
+  },
+  {
+    id: 'learn', tone: 'learning', icon: GraduationCap, title: 'Learning', ar: 'التعلم',
+    tools: [
+      f('/learn?tab=path', Compass, 'Learning path', 'مسار التعلم', 'What to learn, in what order', 'ماذا تتعلم وبأي ترتيب'),
+      f('/learn?tab=videos', MonitorPlay, 'Video lessons', 'دروس مصورة', 'Short lessons for each step of a review', 'دروس قصيرة لكل خطوة في المراجعة'),
+      f('/learn?tab=books', BookCopy, 'Books & courses', 'كتب ودورات', 'Open books and free courses', 'كتب مفتوحة ودورات مجانية'),
+      f('/learn?tab=sprint', Timer, 'Systematic review sprint', 'تحدي المراجعة المنهجية', 'Short daily tasks to a finished review', 'مهام يومية قصيرة حتى تكتمل المراجعة'),
+      f('/learn?tab=checklists', ListChecks, 'Checklists & forms', 'قوائم التحقق والنماذج', 'Proposal, manuscript and review checklists, consent form', 'قوائم المقترح والمخطوطة والمراجعة ونموذج الموافقة'),
+      f('/gallery', Image, 'Illustration gallery', 'بطاقات تعليمية مصورة', 'Research concepts as teaching cards', 'مفاهيم البحث في بطاقات'),
+    ],
+  },
+  {
+    id: 'settings', tone: 'learning', icon: Settings, title: 'Settings', ar: 'الإعدادات',
+    tools: [
+      f('/settings', Settings, 'Settings', 'الإعدادات', 'Your account, AI keys, language and where files live', 'حسابك ومفاتيح الذكاء الاصطناعي ومكان ملفاتك'),
+      f('/plans', CreditCard, 'Plans', 'الخطط', 'What each plan includes', 'ما تتضمنه كل خطة'),
+      f('/hub', Terminal, 'Commands & connections', 'الأوامر والاتصالات', 'Type /lit-search and go, saved recipes, what is connected', 'اكتب أمرًا وانطلق، ووصفات محفوظة، وما هو متصل'),
+      f('/mcp-connect', Network, 'Connect an AI program', 'اربط برنامج ذكاء اصطناعي', 'Use your library from Claude or another program', 'استخدم مكتبتك من Claude أو برنامج آخر'),
+      f('/limits', EyeOff, 'What this cannot see', 'حدود الأداة', 'The limits of every result, in plain words', 'حدود كل نتيجة بوضوح'),
     ],
   },
 ];
 
-export const moduleById = (id) => MODULES.find((m) => m.id === id);
+export const placeById = (id) => PLACES.find((p) => p.id === id);
 
-// Which module a tool page belongs to, for its back button. Prefers the module the
-// person came from, then the first module that lists the path.
-export function moduleForPath(pathname, search = '') {
+/** The quick jobs that need no project, for the top of the Tools tab, in the order people ask for them. */
+export const QUICK_JOBS = [
+  ['/verify', 'Check a list of references', 'افحص قائمة مراجع'],
+  ['/citation', 'Cite a DOI or PMID', 'استشهد من DOI أو PMID'],
+  ['/sample-size', 'Work out a sample size', 'احسب حجم العينة'],
+  ['/studio?tab=originality', 'Check pasted text is original', 'افحص أصالة نص'],
+  ['/studio?tab=voice', 'Improve a paragraph', 'حسّن فقرة'],
+  ['/child-health', 'Child growth z-scores', 'مؤشرات نمو الطفل'],
+  ['/figures?tab=icons', 'Medical icons for a figure', 'أيقونات طبية لشكل'],
+  ['/learn?tab=path', 'Learn a research skill', 'تعلّم مهارة بحثية'],
+].map(([to, job, jobAr]) => ({ ...PLACES.flatMap((p) => p.tools).find((t) => t.to === to), job, jobAr }));
+
+/** What a stage page offers under "More tools": its own place, then the places that serve it too. */
+export const placesForStage = (stage) => PLACES.filter((p) => p.stage === stage || p.stages?.includes(stage));
+
+/** The one place a page belongs to, for its back button and the line above its title. */
+export function placeForPath(pathname, search = '') {
   const full = pathname + search;
-  const lists = (m) => m.components.some((c) => c.to === full || c.to.split('?')[0] === pathname);
-  let last = '';
-  try { last = sessionStorage.getItem('era:module') || ''; } catch { /* storage blocked */ }
-  const fromLast = moduleById(last);
-  if (fromLast && lists(fromLast)) return fromLast;
-  return MODULES.find(lists);
+  return PLACES.find((p) => p.tools.some((t) => t.to === full))
+    || PLACES.find((p) => p.tools.some((t) => t.to.split('?')[0] === pathname));
 }
+
+/** Functions whose name, job or place holds the words typed. */
+export function findTools(query, arabic = false) {
+  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return PLACES.flatMap((place) => place.tools.map((t) => {
+    const quick = QUICK_JOBS.find((q) => q.to === t.to);
+    const name = `${t.title} ${t.ar}`.toLowerCase();
+    const all = `${name} ${t.tag} ${t.tagAr} ${quick ? `${quick.job} ${quick.jobAr}` : ''} ${place.title} ${place.ar}`.toLowerCase();
+    return words.every((w) => all.includes(w)) ? { ...t, place, first: words.every((w) => name.includes(w)) } : null;
+  })).filter(Boolean).sort((a, b) => b.first - a.first || (arabic ? a.ar.localeCompare(b.ar) : a.title.localeCompare(b.title)));
+}
+
+// The addresses of the module pages that this map replaced (23 Dec 2026). Each opens the place
+// that holds its functions now, so a saved link or bookmark never lands on an empty page.
+const OLD_MODULES = {
+  proposal: '/tools?show=proposal', literature: '/literature', data: '/tools?show=data', analysis: '/tools?show=data',
+  writing: '/tools?show=write', publishing: '/publishing?tab=journals', learning: '/learn?tab=path',
+};
+export const oldModuleTo = (id) => OLD_MODULES[id] || '/tools';
 
 // The tab a page should open on, from ?tab= in the address, when it is one the page has.
 export function tabFromUrl(ids, fallback) {

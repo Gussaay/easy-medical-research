@@ -1061,7 +1061,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           {readinessPanel}
           {onDone && (
             <button type="button" onClick={onDone} className="mod-solid flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[15px] font-semibold">
-              <CheckCircle2 size={18} aria-hidden="true" /> {L('My research is ready: go to writing the paper', 'بحثي جاهز: انتقل إلى كتابة الورقة')}
+              <CheckCircle2 size={18} aria-hidden="true" /> {L('I have finished improving it: show the next step', 'انتهيت من تحسينه: اعرض الخطوة التالية')}
             </button>
           )}
         </>

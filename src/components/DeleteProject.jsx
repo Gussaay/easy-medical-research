@@ -4,6 +4,7 @@ import { Sheet } from './ui.jsx';
 import { useStore } from '../lib/store.js';
 import { deleteProject, projectStoresFor } from '../lib/projects.js';
 import { ownedByProject } from '../lib/projectdelete.js';
+import { thesisWords } from '../lib/thesisStore.js';
 
 /**
  * Deleting a project, asked inside the app: the dialog names the project, says
@@ -41,7 +42,9 @@ export default function DeleteProjectDialog({ project, L, open, onClose, onDelet
   if (counts.copies) lines.push(L(`${counts.copies} submission ${counts.copies === 1 ? 'copy' : 'copies'} made for journals`, `${counts.copies} نسخة تقديم لمجلات`));
   if (counts.pipelines) lines.push(L(`${counts.pipelines} literature ${counts.pipelines === 1 ? 'search' : 'searches'}`, `${counts.pipelines} بحث أدبيات`));
   if (counts.proposals) lines.push(L('Its research proposal', 'مقترحه البحثي'));
-  lines.push(L('Its figures and drafts, and its place on the pathway', 'رسومه ومسوداته، وموضعه على المسار'));
+  const thesis = thesisWords(project.id);
+  if (thesis) lines.push(L(`Its thesis text (${thesis} words)`, `نص رسالته (${thesis} كلمة)`));
+  lines.push(L('Its figures and drafts, and its place in the stages', 'رسومه ومسوداته، وموضعه في المراحل'));
   return (
     <Sheet open={open} onClose={onClose} title={L('Delete project', 'حذف المشروع')}
       footer={(

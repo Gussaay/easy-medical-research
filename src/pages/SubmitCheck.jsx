@@ -9,6 +9,7 @@ import { trustReport } from '../lib/trustReport.js';
 import { findJournal } from '../lib/scopus.js';
 import { guessParts } from '../lib/refs.js';
 import { parseReferenceList } from '../lib/thesisWriting.js';
+import { thesisKey, thesisWords } from '../lib/thesisStore.js';
 import { projectSubmitInput, submitReport, submitReportText } from '../lib/submitCheck.js';
 import { getManuscriptText, useDoc } from '../lib/manudoc.js';
 import { changeCount, docText } from '../lib/tracked.js';
@@ -40,11 +41,16 @@ const FLAW = {
 export default function SubmitCheck() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
-  const [savedChapters] = useStore('thesisChapters', []);
+  // The thesis of the project worked on last; the text in no project only when that one has none.
+  const [thesisOf] = useState(() => {
+    const active = getStore('activeProject', null);
+    return active && thesisWords(active) ? active : '';
+  });
+  const [savedChapters] = useStore(thesisKey('thesisChapters', thesisOf), []);
   const chapters = Array.isArray(savedChapters) ? savedChapters.filter((c) => c && typeof c === 'object') : [];
-  const [savedThesisRefs] = useStore('thesisReferences', '');
+  const [savedThesisRefs] = useStore(thesisKey('thesisReferences', thesisOf), '');
   const thesisRefs = typeof savedThesisRefs === 'string' ? savedThesisRefs : '';
-  const [savedMeta] = useStore('thesisMeta', {});
+  const [savedMeta] = useStore(thesisKey('thesisMeta', thesisOf), {});
   const meta = savedMeta && typeof savedMeta === 'object' ? savedMeta : {};
   const [library] = useStore('library', []);
   const [trust] = useStore('trust', {});
@@ -99,7 +105,7 @@ export default function SubmitCheck() {
   }, [useBody, useRefs, library, trust, index, fromProject, originality, datasets]);
 
   const title = source === 'project' ? project?.name || '' : source === 'thesis' ? meta.title || '' : '';
-  const gate = useGate('submit', source === 'project' ? `project:${project?.id}` : source, textPrint(`${useBody}\n${useRefs}`));
+  const gate = useGate('submit', source === 'project' ? `project:${project?.id}` : source === 'thesis' && thesisOf ? `thesis:${thesisOf}` : source, textPrint(`${useBody}\n${useRefs}`));
   const hints = useMemo(() => gateHints({
     report,
     health: source === 'thesis' ? citationHealth(chapters, thesisRefs, library) : null,
@@ -148,7 +154,9 @@ export default function SubmitCheck() {
           </>
         )}
         {source === 'thesis' && (
-          <p className="muted text-sm">{L(`Reading ${chapters.length} chapters and the reference list from the Thesis formatter.`, `أقرأ ${chapters.length} فصول وقائمة المراجع من صفحة تنسيق الرسالة.`)}</p>
+          <p className="muted text-sm">{L(
+            `Reading ${chapters.length} chapters and the reference list from the Thesis formatter, ${thesisOf ? `in “${(projects || []).find((p) => p.id === thesisOf)?.name || 'your project'}”` : 'the text that is in no project'}.`,
+            `أقرأ ${chapters.length} فصول وقائمة المراجع من صفحة تنسيق الرسالة${thesisOf ? ` في «${(projects || []).find((p) => p.id === thesisOf)?.name || 'مشروعك'}»` : '، من النص الذي لا يتبع أي مشروع'}.`)}</p>
         )}
         <p className="text-2xl font-extrabold">{L(`${report.run} of ${report.total} checks run`, `${report.run} من ${report.total} فحوص أُجريت`)}</p>
         <p className="text-sm font-semibold">{L(`${report.fix} to fix, ${report.look} to look at`, `${report.fix} للإصلاح، و${report.look} للمراجعة`)}</p>
