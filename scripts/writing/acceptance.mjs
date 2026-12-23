@@ -1,9 +1,8 @@
 // Acceptance test for writing help (owner's spec, 21 Dec 2026).
 //   node scripts/writing/acceptance.mjs thesis.docx|thesis.pdf [review-suggestions.json]
 // Runs the three layers on the thesis text and prints the count per layer.
-// Layers b and c run only when STRONG_MODEL_PAID=1 and GEMINI_PAID_KEY (a PAID key) are
-// set: a free-tier key is never used. LOCAL_MODEL_URL (the Cloud Run service in
-// local-model/) replaces the hosted model for layer b.
+// Layers b and c run only with a paid key (GEMINI_PAID_KEY, ANTHROPIC_API_KEY), through
+// the aiWrite gateway's rules: a free-tier key is never used for thesis text.
 // With a review-suggestions file (a JSON list of the full review's suggestions),
 // it also splits those suggestions by layer.
 import { readFileSync } from 'node:fs';
@@ -46,28 +45,37 @@ if (/\.pdf$/i.test(docxPath)) {
   }
 }
 
-// Layer b: a paid Gemini Flash key for now (owner, 23 Dec 2026), or a self-hosted model.
-const geminiAsk = (model) => async (prompt) => {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_PAID_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
-  });
+// Layers b and c through the same gateway as the app's aiWrite (functions/gateway.js):
+// thesis text is private, so only paid keys are listed. GEMINI_PAID_KEY and/or
+// ANTHROPIC_API_KEY must be paid keys; with neither, only layer (a) runs.
+const { runThrough } = await import('../../functions/gateway.js');
+const { writingRoute, TIER_MODELS } = await import('../../functions/writingRoutes.js');
+const KEYS = [
+  ...(process.env.GEMINI_PAID_KEY ? [{ id: 'gemini-paid', provider: 'gemini', cls: 'paid' }] : []),
+  ...(process.env.ANTHROPIC_API_KEY ? [{ id: 'claude', provider: 'claude', cls: 'paid' }] : []),
+];
+const ask = async (key, model, prompt) => {
+  if (key.provider === 'claude') {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: prompt }] }) });
+    const j = await r.json();
+    if (!r.ok) throw Object.assign(new Error(`claude ${r.status}`), { status: r.status });
+    return { text: (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('') };
+  }
+  const gm = model.startsWith('gemini') ? model : TIER_MODELS.small.model;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_PAID_KEY }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
   const j = await r.json();
-  if (!r.ok) throw new Error(`gemini ${r.status}: ${j.error?.message || ''}`);
-  return j.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  if (!r.ok) throw Object.assign(new Error(`gemini ${r.status}`), { status: r.status });
+  return { text: j.candidates?.[0]?.content?.parts?.[0]?.text || '' };
 };
-const paidKey = process.env.STRONG_MODEL_PAID === '1' && process.env.GEMINI_PAID_KEY;
-const local = process.env.LOCAL_MODEL_URL ? async (prompt) => {
-  const r = await fetch(`${process.env.LOCAL_MODEL_URL}/v1/chat/completions`, {
-    method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.LOCAL_MODEL_TOKEN ? { authorization: `Bearer ${process.env.LOCAL_MODEL_TOKEN}` } : {}) },
-    body: JSON.stringify({ model: process.env.LOCAL_MODEL || 'gemma3:12b', temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: prompt }] }),
-  });
-  return (await r.json()).choices?.[0]?.message?.content || '';
-} : paidKey ? { paid: true, ask: geminiAsk(process.env.STYLE_MODEL || 'gemini-2.5-flash') } : null;
-const strong = paidKey ? { paid: true, ask: geminiAsk(process.env.STRONG_MODEL || 'gemini-2.5-pro') } : null;
+const box = { state: {} };
+const call = KEYS.length ? async (taskId, prompt) => {
+  const route = writingRoute(taskId);
+  const out = await runThrough({ task: route, keys: KEYS, box, call: (key) => ask(key, route.model, prompt) });
+  return out.text;
+} : null;
 
-const out = await runLayers(paragraphs, { local, strong, paper: { title: paragraphs[0]?.text || '' } });
-const report = { sentences: out.counts.sentences, suggestions: out.counts.suggestions, waiting: out.counts.waiting, models: { b: Boolean(local), c: Boolean(strong) } };
+const out = await runLayers(paragraphs, { call, paper: { title: paragraphs[0]?.text || '' } });
+const report = { sentences: out.counts.sentences, suggestions: out.counts.suggestions, waiting: out.counts.waiting, keys: KEYS.map((k) => k.id) };
 if (reviewPath) {
   const items = JSON.parse(readFileSync(reviewPath, 'utf8'));
   const list = Array.isArray(items) ? items : (items.units || []).flatMap((u) => u.items || []);

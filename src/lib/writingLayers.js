@@ -2,12 +2,15 @@
 //
 //   a. Rules and a terminology dictionary. No model. Z-score, p value, χ², OR,
 //      95% CI, decimal places, unit spacing. "Zscores -> Z-scores" lives here.
-//   b. A local open model (Cloud Run, NVIDIA L4, scale to zero): tense, voice,
-//      sentence length, hedging, filler. Only on sentences (a) did not settle.
-//   c. A strong model: only sentences (a) and (b) could not settle, the design
+//   b. A small model: tense, voice, sentence length, hedging, filler. Only on
+//      sentences (a) did not settle. The writing pipeline's languageRepair task.
+//   c. A capable model: only sentences (a) and (b) could not settle, the design
 //      and content judgements ("this reads as a cross-sectional study; follow
-//      STROBE"). It must run on a PAID key: a free tier may use inputs to
-//      improve the product, and an unpublished thesis must never go there.
+//      STROBE"). The pipeline's designJudgement task.
+// Both go through call(taskId, prompt), the server's aiWrite gateway in the app
+// (functions/gateway.js): thesis text is private, so it goes to paid keys only,
+// never to a free tier that may use inputs to improve a product (owner, 23 Dec
+// 2026: a paid Gemini key for now; a self-hosted model in local-model/ later).
 //
 // This module is writing help only. Library Q&A is a different module with a
 // different rule (no passage, no sentence: agent-functions/core/checks.js
@@ -165,23 +168,10 @@ const CITES = (s) => (String(s).match(/\[[\d,\s–-]+\]|\([A-Z][^()]{0,60}?\d{4}
 const readJson = (t) => { try { return JSON.parse(String(t).replace(/^```(json)?|```$/gm, '').trim()); } catch { return null; } };
 
 /**
- * A strong-model provider is used only when it says it runs on a paid key.
- * Anything else is refused before a word of the thesis is sent.
- */
-export function assertPaid(provider) {
-  if (!provider || provider.paid !== true) {
-    const e = new Error('strong-model-needs-paid-key');
-    e.reason = 'free-tier-refused';
-    throw e;
-  }
-}
-
-/**
  * Run the three layers on a list of { text, section } paragraphs.
- * deps.local: layer (b). Either a function (prompt) -> reply text for a self-hosted model in our
- *   own project, or a hosted model { paid: true, ask(prompt) } such as a paid Gemini Flash key
- *   (owner's choice for now, 23 Dec 2026). A hosted model without paid: true is refused.
- * deps.strong = { paid: true, ask(prompt) -> reply text } (layer c), or null.
+ * deps.call(taskId, prompt) -> reply text: 'languageRepair' for layer (b) and
+ * 'designJudgement' for layer (c), through the aiWrite gateway (paid keys only for
+ * private text). Without deps.call only layer (a) runs and the rest is counted as waiting.
  * Returns every sentence with the layer that settled it, and the counts per layer.
  */
 export async function runLayers(paragraphs, deps = {}) {
@@ -202,9 +192,8 @@ export async function runLayers(paragraphs, deps = {}) {
   }
   // b: only what (a) left with a style question
   const forB = rows.filter((r) => r.open === 'b');
-  if (forB.length && deps.local) {
-    if (typeof deps.local !== 'function') assertPaid(deps.local);
-    const askB = typeof deps.local === 'function' ? deps.local : (prompt) => deps.local.ask(prompt);
+  if (forB.length && deps.call) {
+    const askB = (prompt) => deps.call('languageRepair', prompt);
     for (let i = 0; i < forB.length; i += 20) {
       const chunk = forB.slice(i, i + 20).map((r, k) => ({ ...r, n: k + 1 }));
       const reply = readJson(await askB(localPrompt(chunk.map((r) => ({ n: r.n, text: r.afterA })))));
@@ -225,10 +214,9 @@ export async function runLayers(paragraphs, deps = {}) {
   }
   // c: only what (a) and (b) could not settle, and only on a paid key
   const forC = rows.filter((r) => r.open === 'c');
-  if (forC.length && deps.strong) {
-    assertPaid(deps.strong);
+  if (forC.length && deps.call) {
     const chunk = forC.map((r, k) => ({ ...r, n: k + 1 }));
-    const reply = readJson(await deps.strong.ask(strongPrompt(chunk, deps.paper)));
+    const reply = readJson(await deps.call('designJudgement', strongPrompt(chunk, deps.paper)));
     for (const item of reply?.items || []) {
       const r = forC[Number(item.n) - 1];
       if (!r || !item.judgement) continue;

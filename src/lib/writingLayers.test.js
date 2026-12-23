@@ -1,7 +1,7 @@
 // Writing help in three layers (owner's spec, 21 Dec 2026).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layerA, needsAfterA, runLayers, assertPaid, layerOfSuggestion } from './writingLayers.js';
+import { layerA, needsAfterA, runLayers, layerOfSuggestion } from './writingLayers.js';
 
 test('layer a: terms and numbers, no model', () => {
   assert.equal(layerA('Zscores were computed with WHO Anthro.').text, 'Z-scores were computed with WHO Anthro.');
@@ -22,24 +22,27 @@ test('routing: style goes to b, study questions go to c', () => {
   assert.equal(needsAfterA('Stunting was associated with age (p = 0.01).').design.length, 0);
 });
 
-test('runner: b only sees what a left, c only what b passed on, c needs a paid key', async () => {
-  const seen = { b: 0, c: 0 };
-  const local = async (prompt) => { seen.b += (prompt.match(/^\d+\. /gm) || []).length; return JSON.stringify({ items: [{ n: 1, edit: 'Data were collected.', why: 'filler' }, { n: 2, edit: 'JUDGE' }] }); };
-  const strong = { paid: true, ask: async (prompt) => { seen.c += (prompt.match(/^\d+\. /gm) || []).length; return JSON.stringify({ items: [{ n: 1, judgement: 'This reads as a cross-sectional study; follow STROBE.', guideline: 'STROBE' }, { n: 2, judgement: 'x' }] }); } };
-  const out = await runLayers([{ section: 'Methods', text: 'Zscores were computed. It is worth mentioning that data were collected. In order to assess this, a cross-sectional design was used. Poverty caused malnutrition. The clinic opened at eight.' }], { local, strong });
+test('runner: b only sees what a left, c only what b passed on, both through call()', async () => {
+  const seen = { languageRepair: 0, designJudgement: 0 };
+  const call = async (task, prompt) => {
+    seen[task] += (prompt.match(/^\d+\. /gm) || []).length;
+    return task === 'languageRepair'
+      ? JSON.stringify({ items: [{ n: 1, edit: 'Data were collected.', why: 'filler' }, { n: 2, edit: 'JUDGE' }] })
+      : JSON.stringify({ items: [{ n: 1, judgement: 'This reads as a cross-sectional study; follow STROBE.', guideline: 'STROBE' }, { n: 2, judgement: 'x' }] });
+  };
+  const out = await runLayers([{ section: 'Methods', text: 'Zscores were computed. It is worth mentioning that data were collected. In order to assess this, a cross-sectional design was used. Poverty caused malnutrition. The clinic opened at eight.' }], { call });
   assert.equal(out.counts.sentences, 5);
-  assert.equal(seen.b, 2, 'two sentences had style questions');
-  assert.equal(seen.c, 2, 'the judged one and the causal one');
-  assert.equal(out.counts.suggestions.a, 1);
-  assert.equal(out.counts.suggestions.b, 1);
-  assert.equal(out.counts.suggestions.c, 2);
-  await assert.rejects(runLayers([{ text: 'Poverty caused malnutrition.' }], { strong: { ask: async () => '' } }), /paid/);
-  assert.throws(() => assertPaid({ paid: 'yes' }));
+  assert.equal(seen.languageRepair, 2, 'two sentences had style questions');
+  assert.equal(seen.designJudgement, 2, 'the judged one and the causal one');
+  assert.deepEqual(out.counts.suggestions, { a: 1, b: 1, c: 2 });
+  // with no call only layer (a) runs and the rest waits
+  const none = await runLayers([{ section: 'Methods', text: 'Poverty caused malnutrition.' }]);
+  assert.equal(none.counts.waiting.c, 1);
 });
 
 test('a number-changing rewrite from the local model is dropped', async () => {
-  const local = async () => JSON.stringify({ items: [{ n: 1, edit: 'Data from 300 children were collected.' }] });
-  const out = await runLayers([{ text: 'It should be noted that data from 200 children were collected.' }], { local });
+  const call = async () => JSON.stringify({ items: [{ n: 1, edit: 'Data from 300 children were collected.' }] });
+  const out = await runLayers([{ text: 'It should be noted that data from 200 children were collected.' }], { call });
   assert.equal(out.counts.suggestions.b, 0);
 });
 
@@ -47,10 +50,4 @@ test('existing review suggestions are split by layer', () => {
   assert.equal(layerOfSuggestion({ from: 'Zscores', to: 'Z-scores' }), 'a');
   assert.equal(layerOfSuggestion({ why: 'Use passive voice consistently' }), 'b');
   assert.equal(layerOfSuggestion({ why: 'This reads as a cross-sectional study; follow STROBE' }), 'c');
-});
-
-test('a hosted layer (b) model must be on a paid key too', async () => {
-  await assert.rejects(runLayers([{ text: 'It should be noted that data were collected.' }], { local: { ask: async () => '' } }), /paid/);
-  const out = await runLayers([{ text: 'It should be noted that data were collected.' }], { local: { paid: true, ask: async () => JSON.stringify({ items: [{ n: 1, edit: 'Data were collected.' }] }) } });
-  assert.equal(out.counts.suggestions.b, 1);
 });

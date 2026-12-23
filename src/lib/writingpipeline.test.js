@@ -68,7 +68,7 @@ test('runThrough refuses a private task with no paid key, and asks nothing', asy
 });
 
 test('the tiers follow the split, with the review changes', () => {
-  assert.deepEqual(tierCounts(), { code: 6, small: 4, capable: 4 });
+  assert.deepEqual(tierCounts(), { code: 6, small: 4, capable: 5 });
   assert.equal(routeOf('discussion').model, 'claude-opus-5-5');
   assert.equal(routeOf('abstract').tier, 'small');
   assert.equal(routeOf('analysis'), null);
