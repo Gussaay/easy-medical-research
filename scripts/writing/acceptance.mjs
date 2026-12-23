@@ -1,9 +1,9 @@
 // Acceptance test for writing help (owner's spec, 21 Dec 2026).
 //   node scripts/writing/acceptance.mjs thesis.docx|thesis.pdf [review-suggestions.json]
 // Runs the three layers on the thesis text and prints the count per layer.
-// Layer b runs only when LOCAL_MODEL_URL is set (an OpenAI-compatible endpoint,
-// such as the Cloud Run L4 service in local-model/). Layer c runs only when
-// STRONG_MODEL_PAID=1 and GEMINI_PAID_KEY are set: a free-tier key is never used.
+// Layers b and c run only when STRONG_MODEL_PAID=1 and GEMINI_PAID_KEY (a PAID key) are
+// set: a free-tier key is never used. LOCAL_MODEL_URL (the Cloud Run service in
+// local-model/) replaces the hosted model for layer b.
 // With a review-suggestions file (a JSON list of the full review's suggestions),
 // it also splits those suggestions by layer.
 import { readFileSync } from 'node:fs';
@@ -46,23 +46,25 @@ if (/\.pdf$/i.test(docxPath)) {
   }
 }
 
+// Layer b: a paid Gemini Flash key for now (owner, 23 Dec 2026), or a self-hosted model.
+const geminiAsk = (model) => async (prompt) => {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_PAID_KEY },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`gemini ${r.status}: ${j.error?.message || ''}`);
+  return j.candidates?.[0]?.content?.parts?.[0]?.text || '';
+};
+const paidKey = process.env.STRONG_MODEL_PAID === '1' && process.env.GEMINI_PAID_KEY;
 const local = process.env.LOCAL_MODEL_URL ? async (prompt) => {
   const r = await fetch(`${process.env.LOCAL_MODEL_URL}/v1/chat/completions`, {
     method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.LOCAL_MODEL_TOKEN ? { authorization: `Bearer ${process.env.LOCAL_MODEL_TOKEN}` } : {}) },
     body: JSON.stringify({ model: process.env.LOCAL_MODEL || 'gemma3:12b', temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: prompt }] }),
   });
   return (await r.json()).choices?.[0]?.message?.content || '';
-} : null;
-const strong = process.env.STRONG_MODEL_PAID === '1' && process.env.GEMINI_PAID_KEY ? {
-  paid: true,
-  ask: async (prompt) => {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.STRONG_MODEL || 'gemini-2.5-pro'}:generateContent?key=${process.env.GEMINI_PAID_KEY}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
-    });
-    return (await r.json()).candidates?.[0]?.content?.parts?.[0]?.text || '';
-  },
-} : null;
+} : paidKey ? { paid: true, ask: geminiAsk(process.env.STYLE_MODEL || 'gemini-2.5-flash') } : null;
+const strong = paidKey ? { paid: true, ask: geminiAsk(process.env.STRONG_MODEL || 'gemini-2.5-pro') } : null;
 
 const out = await runLayers(paragraphs, { local, strong, paper: { title: paragraphs[0]?.text || '' } });
 const report = { sentences: out.counts.sentences, suggestions: out.counts.suggestions, waiting: out.counts.waiting, models: { b: Boolean(local), c: Boolean(strong) } };

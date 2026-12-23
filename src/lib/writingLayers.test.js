@@ -48,3 +48,9 @@ test('existing review suggestions are split by layer', () => {
   assert.equal(layerOfSuggestion({ why: 'Use passive voice consistently' }), 'b');
   assert.equal(layerOfSuggestion({ why: 'This reads as a cross-sectional study; follow STROBE' }), 'c');
 });
+
+test('a hosted layer (b) model must be on a paid key too', async () => {
+  await assert.rejects(runLayers([{ text: 'It should be noted that data were collected.' }], { local: { ask: async () => '' } }), /paid/);
+  const out = await runLayers([{ text: 'It should be noted that data were collected.' }], { local: { paid: true, ask: async () => JSON.stringify({ items: [{ n: 1, edit: 'Data were collected.' }] }) } });
+  assert.equal(out.counts.suggestions.b, 1);
+});

@@ -178,7 +178,9 @@ export function assertPaid(provider) {
 
 /**
  * Run the three layers on a list of { text, section } paragraphs.
- * deps.local(prompt) -> reply text, the local model (layer b), or null when it is not set up.
+ * deps.local: layer (b). Either a function (prompt) -> reply text for a self-hosted model in our
+ *   own project, or a hosted model { paid: true, ask(prompt) } such as a paid Gemini Flash key
+ *   (owner's choice for now, 23 Dec 2026). A hosted model without paid: true is refused.
  * deps.strong = { paid: true, ask(prompt) -> reply text } (layer c), or null.
  * Returns every sentence with the layer that settled it, and the counts per layer.
  */
@@ -201,9 +203,11 @@ export async function runLayers(paragraphs, deps = {}) {
   // b: only what (a) left with a style question
   const forB = rows.filter((r) => r.open === 'b');
   if (forB.length && deps.local) {
+    if (typeof deps.local !== 'function') assertPaid(deps.local);
+    const askB = typeof deps.local === 'function' ? deps.local : (prompt) => deps.local.ask(prompt);
     for (let i = 0; i < forB.length; i += 20) {
       const chunk = forB.slice(i, i + 20).map((r, k) => ({ ...r, n: k + 1 }));
-      const reply = readJson(await deps.local(localPrompt(chunk.map((r) => ({ n: r.n, text: r.afterA })))));
+      const reply = readJson(await askB(localPrompt(chunk.map((r) => ({ n: r.n, text: r.afterA })))));
       for (const item of reply?.items || []) {
         const r = forB[i + Number(item.n) - 1];
         if (!r) continue;
