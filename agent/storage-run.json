@@ -1,1 +1,1 @@
-{"run":2,"steps":["indexes","v2","after"],"release":"research-library-child-core-v1-20261223-b1","indexTag":"research-library-run-51306163085","why":"owner 23 Dec 10:25Z option A: Gemma vector indexes + v2 copy; vectors after the other go-live and PR 28"}
+{"run":3,"steps":["vectors","after"],"release":"research-library-child-core-v1-20261223-b1","indexTag":"research-library-run-51306163085","why":"owner 23 Dec 10:25Z option A: remove Gemma vectors from Firestore passages in one day (paid tier); they stay in the private release"}
