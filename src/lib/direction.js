@@ -69,8 +69,12 @@ const stem = (w) => {
   return SAME[x] || x;
 };
 /** The words of a phrase, as compared: numbers kept (age bands), stop words out. */
+// A cut-off in a group's name ("more than 2.5 kg", "< 12 months") is part of the name: it is
+// kept as "gt"/"lt" so the groups on either side of it stay apart (writing pipeline test, 22 Dec 2026).
+const CUT_UP = /\b(?:more|greater|higher|above|over)\s+than\s+(?=\d)|\b(?:above|over)\s+(?=\d)|>\s*=?\s*(?=\d)|≥\s*(?=\d)/g;
+const CUT_DOWN = /\b(?:less|fewer|lower|below|under)\s+than\s+(?=\d)|\b(?:below|under)\s+(?=\d)|<\s*=?\s*(?=\d)|≤\s*(?=\d)/g;
 export function tokens(s) {
-  return String(s || '').toLowerCase().replace(/[<>≤≥–—-]/g, ' ').split(/[^\p{L}\p{N}.]+/u)
+  return String(s || '').toLowerCase().replace(CUT_UP, ' gt ').replace(CUT_DOWN, ' lt ').replace(/[<>≤≥–—-]/g, ' ').split(/[^\p{L}\p{N}.]+/u)
     .map((w) => w.replace(/^\.+|\.+$/g, ''))
     .filter((w) => w && !STOP.has(w) && !DIRECTION_WORDS.test(w) && (w.length >= 2 || /\d/.test(w)))
     .map(stem);
@@ -94,7 +98,7 @@ function bestOf(group, labels, min = 0.5) {
 
 const UP_EN = /^(higher|greater|more|increased)/i;
 const UP_AR = /^(أعلى|أكثر|أكبر)/;
-const END = '(?=\\s*[,.;:)]|\\s+\\(|\\s+and\\b|\\s+which\\b|\\s+who\\b|\\s+with\\s+(?:a|an|the)?\\s*(?:p|significant|statistic)|$)';
+const END = '(?=\\s*(?:[,;:)]|\\.(?!\\d))|\\s+\\(|\\s+and\\b|\\s+which\\b|\\s+who\\b|\\s+with\\s+(?:a|an|the)?\\s*(?:p|significant|statistic)|$)';
 const PATTERNS = [
   // "higher among boys than girls", "more common in rural than in urban children"
   new RegExp(`\\b(higher|greater|more(?:\\s+(?:common|frequent|prevalent|likely))?|increased|lower|less(?:\\s+(?:common|frequent|prevalent|likely))?|fewer|decreased|reduced)\\s+(?:among|amongst|in|for|with)\\s+(.{2,60}?)\\s*(?:\\([^)]*\\)\\s*)?(?:than|compared\\s+(?:with|to)|versus|vs)\\s+(?:in\\s+|among\\s+|amongst\\s+|for\\s+|with\\s+|those\\s+|the\\s+)*(.{2,60}?)${END}`, 'gi'),
@@ -106,7 +110,11 @@ const PATTERN_AR = /(أعلى|أكثر|أكبر|أقل|أدنى|أصغر)\s+(?:�
 /** The comparisons a sentence makes: [{ up, a, b, text }]. */
 export function comparisons(sentence) {
   const out = [];
-  const s = String(sentence || '').replace(/\bvs\./gi, 'vs');
+  // A group named by a cut-off ("more than 2.5 kg") holds a "than" of its own: it is kept out of
+  // the comparison patterns and put back in the group names (writing pipeline test, 22 Dec 2026:
+  // no sentence about groups named this way was ever checked).
+  const s = String(sentence || '').replace(/\bvs\./gi, 'vs').replace(/\b(more|less|greater|fewer|lower|higher)\s+than\s+(?=[<>≤≥]?\s*\d)/gi, '$1\u2060than\u2060');
+  const back = (x) => x.replace(/\u2060than\u2060/g, ' than ');
   // The figure in brackets after the second group goes with the comparison: "than urban (35%)".
   const whole = (m) => m[0] + ((s.slice(m.index + m[0].length).match(/^\s*\([^)]*\)/) || [''])[0]);
   for (const re of PATTERNS) {
@@ -116,7 +124,7 @@ export function comparisons(sentence) {
       const firstIsWord = re === PATTERNS[0];
       const word = firstIsWord ? m[1] : m[2];
       const a = firstIsWord ? m[2] : m[1];
-      out.push({ up: UP_EN.test(word), a: a.trim(), b: m[3].trim(), text: whole(m) });
+      out.push({ up: UP_EN.test(word), a: back(a).trim(), b: back(m[3]).trim(), text: back(whole(m)) });
     }
   }
   for (const m of s.matchAll(PATTERN_AR)) out.push({ up: UP_AR.test(m[1]), a: m[2].trim(), b: m[3].trim(), text: whole(m) });
@@ -186,9 +194,15 @@ export function directionAgainstTables(results, text) {
           }
         }
       }
-      // Only one table may answer it; two that do are left alone.
-      if (found.length !== 1) continue;
-      const f = found[0];
+      // Only one table may answer it. When several do (the same groups in tables of several
+      // variables), the one whose variable the sentence names answers; a tie is left alone.
+      let f = found.length === 1 ? found[0] : null;
+      if (found.length > 1) {
+        const words = tokens(sentence);
+        const ranked = found.map((x) => ({ x, s: dice(words, tokens(x.t.head.join(' '))) })).sort((p, q) => q.s - p.s);
+        if (ranked[0].s > 0 && ranked[0].s > ranked[1].s) f = ranked[0].x;
+      }
+      if (!f) continue;
       checked += 1;
       if (wrong(f.aValue, f.bValue)) differ.push({ sentence: sentence.trim(), up: c.up, a: c.a, b: c.b, aValue: f.aValue, bValue: f.bValue, aLabel: f.aLabel, bLabel: f.bLabel, table: f.t.name, where: f.where, whereKind: f.whereKind, from: 'table' });
     }

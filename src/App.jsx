@@ -31,6 +31,7 @@ const Thesis = lazy(() => import('./pages/Thesis.jsx'));
 const Wizard = lazy(() => import('./pages/Wizard.jsx'));
 const ChildHealth = lazy(() => import('./pages/ChildHealth.jsx'));
 const Verify = lazy(() => import('./pages/Verify.jsx'));
+const WritingTest = lazy(() => import('./pages/WritingTest.jsx'));
 const Evidence = lazy(() => import('./pages/Evidence.jsx'));
 const Read = lazy(() => import('./pages/Read.jsx'));
 const Pipeline = lazy(() => import('./pages/Pipeline.jsx'));
@@ -238,6 +239,7 @@ export default function App() {
         <Route path="/wizard" element={<Wizard />} />
         <Route path="/child-health" element={<ChildHealth />} />
         <Route path="/verify" element={<Verify />} />
+        <Route path="/writing-test" element={<WritingTest />} />
         <Route path="/evidence" element={<Evidence />} />
         <Route path="/read" element={<Read />} />
         <Route path="/pipeline" element={<Pipeline />} />

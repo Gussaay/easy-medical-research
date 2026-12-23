@@ -15,6 +15,15 @@ const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFE
 /** True when the text has at least one Arabic letter, so it is Arabic prose. */
 export const hasArabic = (text) => ARABIC.test(String(text ?? ''));
 
+const ARABIC_ALL = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
+/** True when Arabic letters are at least as many as Latin ones. */
+export function mostlyArabic(text) {
+  const s = String(text ?? '');
+  const ar = (s.match(ARABIC_ALL) || []).length;
+  const la = (s.match(/[A-Za-z]/g) || []).length;
+  return ar >= la;
+}
+
 // A digit run, with the decimal and thousands marks inside it (0.05, 1,250).
 const RUN = /[0-9]+(?:[.,][0-9]+)*/g;
 
@@ -56,7 +65,11 @@ const BARE = /^[\s0-9.,:;!?()/\-–—]*$/;
 export function arabicProseText(text, { arabicContext = false } = {}) {
   const s = String(text ?? '');
   if (!/[0-9]/.test(s)) return s;
-  const prose = hasArabic(s);
+  // Arabic prose is text written mostly in Arabic. An English text that quotes
+  // an Arabic abstract is still English: reading any Arabic letter as Arabic
+  // prose turned every year, count and table number of a polished English
+  // thesis into Arabic-Indic digits on screen (Malaz test, 22 Dec 2026).
+  const prose = hasArabic(s) && mostlyArabic(s);
   if (!prose && !(arabicContext && BARE.test(s))) return s;
   return s.replace(RUN, (run, offset) => (isTechnicalRun(s, offset, offset + run.length) ? run : toArabicIndic(run)));
 }
