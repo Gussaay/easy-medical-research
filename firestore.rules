@@ -168,6 +168,10 @@ service cloud.firestore {
     match /aiUsageAlerts/{id} { allow read: if isSuper(); allow write: if false; }
     match /aiUsageReleases/{release} { allow read: if isSuper(); allow write: if false; }
 
+    // The library's status (Admin > Library): one small document per library,
+    // written only by the library build (service account), read by managers.
+    match /libraryStats/{library} { allow read: if isAdmin(); allow write: if false; }
+
     // Error reports (Admin > Errors): anyone signed in sends their own, with only
     // time, tool, version, a cleaned message, kind and their account id; only the
     // super user reads and deletes them. Nobody edits one.

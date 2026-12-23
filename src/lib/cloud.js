@@ -1086,6 +1086,15 @@ export async function sendBugReport(report) {
   } catch { return false; }
 }
 
+/** Admin > Library: the one status document the library build writes (1 read). */
+export async function readLibraryStats(library = 'child-core-v1') {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDoc(F.doc(db, 'libraryStats', library));
+    return snap.exists() ? snap.data() : null;
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
 /** The newest reports, for the super user. */
 export async function listBugReports(max = 200) {
   const { F, db } = await fb();

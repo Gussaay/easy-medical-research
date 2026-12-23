@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Activity, Bug, Check, Database, Download, Gauge, Globe, KeyRound, KeySquare, LayoutDashboard, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, TrendingDown, UserPlus, Users } from 'lucide-react';
+import { Activity, Bug, Check, Database, Download, Gauge, Globe, KeyRound, KeySquare, LayoutDashboard, Library, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, TrendingDown, UserPlus, Users } from 'lucide-react';
 import { Page, ErrorNote, Info, Sheet } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
@@ -13,6 +13,7 @@ import AiUsageAdmin from '../components/AiUsageAdmin.jsx';
 import { AiKeysTab } from '../components/AdminKeys.jsx';
 import { AiUseTab } from '../components/AiUse.jsx';
 import { ErrorsTab } from '../components/AdminErrors.jsx';
+import { LibraryTab } from '../components/AdminLibrary.jsx';
 
 // Admin, in the course monitor's shape: Overview, Users and roles,
 // Permissions, Usage, Database. Only people whose role allows it see this
@@ -35,6 +36,8 @@ const TABS = [
   { id: 'aiusage', icon: Gauge, en: 'AI keys usage', ar: 'استخدام المفاتيح', roles: ['super_user'] },
   // error reports sent by the app: super user only (the server checks again)
   { id: 'errors', icon: Bug, en: 'Errors', ar: 'الأخطاء', roles: ['super_user'] },
+  // the research library: papers, types, topics, vectors (one read per visit)
+  { id: 'library', icon: Library, en: 'Library', ar: 'المكتبة', roles: ['super_user', 'admin'] },
   { id: 'database', icon: Database, en: 'Database', ar: 'قاعدة البيانات', need: 'manageDatabase' },
 ];
 
@@ -102,6 +105,7 @@ export default function Admin() {
       {tab === 'aikeys' && ['super_user', 'admin'].includes(account.role) && <AiKeysTab L={L} />}
       {tab === 'aiuse' && ['super_user', 'admin'].includes(account.role) && <AiUseTab L={L} />}
       {tab === 'errors' && account.role === 'super_user' && <ErrorsTab L={L} />}
+      {tab === 'library' && ['super_user', 'admin'].includes(account.role) && <LibraryTab L={L} arabic={arabic} />}
       {users && tab === 'database' && <DatabaseTab L={L} arabic={arabic} users={users} />}
       {open && (
         <UserSheet L={L} arabic={arabic} me={account} perms={perms} busy={busy}
