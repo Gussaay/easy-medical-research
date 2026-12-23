@@ -14,6 +14,7 @@ export default function ProjectList({ L }) {
   const [projects] = useStore('projects', []);
   const [stepSeen] = useStore('stepSeen', {});
   const [counts] = useStore('checkCounts', {});
+  const [notes] = useStore('workNotes', {});
   const [progress] = useStore('projectProgress', {});
   // The project whose deletion is being confirmed, if any: the row's bin opens it.
   const [toDelete, setToDelete] = useState(null);
@@ -26,7 +27,7 @@ export default function ProjectList({ L }) {
           {sorted.map((x, i) => {
             const { p, route, done, step } = standing(x);
             const waited = step ? daysOn((stepSeen || {})[x.id], step.id, now) : 0;
-            const task = nextTask(x, savedCount(counts, x));
+            const task = nextTask(x, savedCount(counts, x), notes?.[x.id]);
             const status = [L(task.stageEn, task.stageAr), L(task.en, task.ar)].filter(Boolean).join(' · ');
             // The same number the project page shows.
             const pct = projectPct(x, progress);

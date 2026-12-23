@@ -378,8 +378,12 @@ export function beginningOf(pathway, start = null) {
 
 /** Where the guide stands: the first step on the route not yet done or skipped.
  *  Worked out from the log, so a route that gains or reorders steps keeps everyone's place. */
-export function positionIn(route, log = []) {
-  const seen = new Set(log.map((l) => l.step));
+export function positionIn(route, log = [], ahead = '') {
+  const seen = new Set((log || []).map((l) => l.step));
+  // Work already begun further on is carried on from there; what was passed over waits until after it.
+  const from = ahead ? route.findIndex((s) => s.id === ahead) : -1;
+  const later = from > 0 ? route.findIndex((s, i) => i >= from && !seen.has(s.id)) : -1;
+  if (later !== -1) return later;
   const at = route.findIndex((s) => !seen.has(s.id));
   return at === -1 ? route.length : at;
 }

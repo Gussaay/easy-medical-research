@@ -20,7 +20,7 @@ export function greeting(hour, name = '') {
 export function standing(x) {
   const p = pathwayById(x?.pathway);
   const route = p && x.guide?.start ? routeFor(p, x.guide.start, studyOf(x)) : [];
-  const at = positionIn(route, x?.guide?.log);
+  const at = positionIn(route, x?.guide?.log, x?.guide?.ahead);
   return { p, route, at, done: doneIn(route, x?.guide?.log), step: route[at] };
 }
 
@@ -29,15 +29,16 @@ export function projectPct(x, progress = {}) {
   const { route, done } = standing(x);
   if (!route.length) return 0;
   const kept = (progress || {})[x.id];
-  return kept && kept.total === route.length ? kept.pct : Math.round((done / route.length) * 100);
+  return kept && kept.total === route.length && (kept.done == null || kept.done === done) ? kept.pct : Math.round((done / route.length) * 100);
 }
 
 /**
  * The next thing to do in a project, and the page that opens on it in one tap.
  * { to, stageEn, en, button, done } with the Arabic beside each. count is the project's saved
- * count from Check my document (useOneCheck.js), when it has been checked.
+ * count from Check my document (useOneCheck.js), when it has been checked. notes is what the
+ * project's work says (progresskeeper.js): what is with a journal comes first, then the next step.
  */
-export function nextTask(x, count = null) {
+export function nextTask(x, count = null, notes = null) {
   const { p, route, step } = standing(x);
   const to = `/project/${x.id}`;
   const none = { stageEn: '', stageAr: '', done: false };
@@ -46,6 +47,10 @@ export function nextTask(x, count = null) {
     return ['enhance', 'publish'].includes(p.id) && !x.manuscript
       ? { ...none, to, en: 'Upload your document to begin', ar: 'ارفع مستندك لتبدأ', button: 'Upload it', buttonAr: 'ارفعه' }
       : { ...none, to, en: 'Not started yet', ar: 'لم يبدأ بعد', button: 'Begin', buttonAr: 'ابدأ' };
+  }
+  if (notes?.journal && !(notes.journal.to === '/portfolio' && (x.guide?.log || []).some((l) => l.step === 'portfolio'))) {
+    const pub = stagesFor(route, studyOf(x)).find((y) => y.id === 'publish');
+    return { ...notes.journal, stageEn: `Stage ${pub.n}, ${pub.en}`, stageAr: `المرحلة ${pub.n}، ${pub.ar}`, done: false };
   }
   if (!step) return { ...none, to, en: 'All steps done', ar: 'اكتملت كل الخطوات', button: 'Open it', buttonAr: 'افتحه', done: true };
   const st = stagesFor(route, studyOf(x)).find((y) => y.id === step.stage);
@@ -56,7 +61,9 @@ export function nextTask(x, count = null) {
     return { ...place, to: `${place.to}&open=readiness`, en: w.en, ar: w.ar, button: 'Fix the next one', buttonAr: 'أصلح التالي' };
   }
   if (step.improve && x.manuscript?.analysis) return { ...place, en: 'Check my document', ar: 'افحص مستندي', button: 'Open my document', buttonAr: 'افتح مستندي' };
-  return { ...place, en: step.en, ar: step.ar, button: 'Carry on', buttonAr: 'تابع' };
+  // A step already begun says how far it is: "Screen them: 3 to screen, 7 included".
+  const note = notes?.steps?.[step.id];
+  return { ...place, en: note ? `${step.en}: ${note.en}` : step.en, ar: note ? `${step.ar}: ${note.ar}` : step.ar, button: 'Carry on', buttonAr: 'تابع' };
 }
 
 /** The three figures at the top of the projects page. */

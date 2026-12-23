@@ -22,7 +22,7 @@ import { RunPlan } from '../components/ReadingParts.jsx';
 import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
 import { pauseItem } from '../lib/readingrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
-import { createProject, updateProject } from '../lib/projects.js';
+import { createProject, projectForPath, updateProject } from '../lib/projects.js';
 import { dropDoc, ensureDoc, textKey } from '../lib/manudoc.js';
 import { analyseManuscript } from '../lib/manuscript.js';
 import { startPanel } from '../lib/panelrunner.js';
@@ -35,6 +35,7 @@ import SixDayPlan from '../components/SixDayPlan.jsx';
 export default function Proposal() {
   const [proposals, setProposals] = useStore('proposals', []);
   const [library] = useStore('library', []);
+  const [projects] = useStore('projects', []);
   const [mode, setMode] = useState('list'); // list | build | enhance
   const [current, setCurrent] = useState(null);
   const [busy, setBusy] = useState('');
@@ -120,11 +121,13 @@ export default function Proposal() {
   };
 
   const newProposal = (templateId) => {
+    const project = projectForPath('/proposal', '')?.project || null;
     const proposal = {
       id: uid(),
+      projectId: project?.id || null,
       templateId,
       title: '',
-      sections: {},
+      sections: project?.question ? { question: project.question } : {},
       pico: { population: '', intervention: '', comparator: '', outcome: '' },
       variables: '',
       timeline: buildTimeline(DEFAULT_PHASES).map((p) => ({ ...p, start: p.start.toISOString(), end: p.end.toISOString() })),
@@ -160,10 +163,12 @@ export default function Proposal() {
   const startResearch = async () => {
     setBusy('start'); setError('');
     try {
-      const projects = getStore('projects', []);
+      const own = getStore('projects', []).find((p) => p.id === current.projectId);
       // The proposal is written, so the project joins the Develop pathway at its next step: the data form.
-      const project = { id: uid(), name: current.title || 'Research project', pathway: 'develop', createdAt: Date.now(), updated: Date.now(), guide: { start: 'proposal', index: 1, log: [{ step: 'proposal', kind: 'done' }], help: [] } };
-      setStore('projects', [...projects, project]);
+      // One proposal is one project: the project it was written in carries on, and no second one is made.
+      const project = own || { id: uid(), name: current.title || 'Research project', pathway: 'develop', createdAt: Date.now(), updated: Date.now(), guide: { start: 'proposal', index: 1, log: [{ step: 'proposal', kind: 'done' }], help: [] } };
+      if (own) updateProject(own.id, { guide: { ...(own.guide || {}), log: [...(own.guide?.log || []).filter((l) => l.step !== 'proposal'), { step: 'proposal', kind: 'done', at: Date.now() }] } });
+      else { setStore('projects', [...getStore('projects', []), project]); persist({ ...current, projectId: project.id }); }
       const tasks = (current.timeline || []).map((phase) => ({
         task: phase.name,
         from: new Date(phase.start).toLocaleDateString(),
@@ -183,7 +188,7 @@ export default function Proposal() {
       const variables = (current.variables || '').split('\n').map((v) => v.trim()).filter(Boolean);
       setAiTitle('Research started 🚀');
       setAiOut([
-        `**Project created** in your Library: “${project.name}” — save papers into it as you find them.`,
+        own ? `**The project goes on**: “${project.name}”. Its proposal is marked done.` : `**Project created** in your Library: “${project.name}” — save papers into it as you find them.`,
         strategy ? `**Search strategy** (also added to Watched searches on Home):\n${strategy}` : '**Search strategy**: add your Gemini key to generate one automatically, or build it in Literature.',
         `**Task timeline**:\n${tasks.map((t) => `- ${t.task}: ${t.from} → ${t.to}`).join('\n')}`,
         variables.length
@@ -319,6 +324,12 @@ export default function Proposal() {
               onChange={(e) => persist({ ...current, title: e.target.value })}
               placeholder="Working title — population, intervention, outcome"
             />
+            <label className="block text-[13px] font-semibold">Project
+              <select className="input mt-1" value={current.projectId || ''} onChange={(e) => persist({ ...current, projectId: e.target.value || null })}>
+                <option value="">In no project</option>
+                {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
             <div className="grid grid-cols-2 gap-2">
               {[['population', 'P — Population'], ['intervention', 'I/E — Intervention or exposure'], ['comparator', 'C — Comparator'], ['outcome', 'O — Primary outcome']].map(([key, label]) => (
                 <input

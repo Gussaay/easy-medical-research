@@ -4,7 +4,7 @@ import { CheckCircle2, Download, FileUp, MessageSquareText, Send, UserCheck } fr
 import { CopyButton } from '../ui.jsx';
 import { tabFromUrl } from '../../lib/modules.js';
 import { useArabic } from '../../lib/lang.js';
-import { getStore, useStore } from '../../lib/store.js';
+import { getStore, setStore, useStore } from '../../lib/store.js';
 import { saveToDevice } from '../../lib/saveFile.js';
 import { formatReference } from '../../lib/citations.js';
 import { assembleDocument } from '../../lib/proposal.js';
@@ -70,6 +70,8 @@ function SendPack({ L }) {
       proposalText: proposal ? assembleDocument(proposal, []) : null,
       papers, datasets, figures, formatRef: (p) => formatReference(p, 'vancouver'),
     });
+    // Remembered, so your supervisor's approval of a proposal marks the project it was sent from.
+    if (project) setStore('reviewPacks', { ...(getStore('reviewPacks', {}) || {}), [pack.id]: { projectId: project.id, proposal: Boolean(proposal), at: Date.now() } });
     try {
       setDone(await saveJson(pack, `review-pack-${fileName(project?.name || proposal?.title)}.json`));
     } catch (e) { setDone(e.message); }

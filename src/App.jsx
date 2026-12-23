@@ -225,6 +225,8 @@ export default function App() {
     // The one analysis of each uploaded paper (references, review, originality) carries on too.
     import('./lib/analysisrunner.js').then((m) => m.resumeAnalyses());
   }, []);
+  // Finished work marks its own step, whichever page finished it.
+  useEffect(() => { import('./lib/progresskeeper.js').then((m) => m.startProgress()); }, []);
   // A tapped stall reminder (Android) opens its project.
   useEffect(() => { import('./lib/reminders.js').then((m) => m.listenForReminderTaps()); }, []);
   return (

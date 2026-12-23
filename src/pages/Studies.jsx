@@ -95,7 +95,7 @@ export default function Studies() {
   const chip = (on) => `chip ${on ? 'chip-on' : ''}`;
 
   // ---------- 1. gather ----------
-  const [topic, setTopic] = useState(() => params.get('topic') || '');
+  const [topic, setTopic] = useState(() => params.get('topic') || project?.question || '');
   const [query, setQuery] = useState('');
   const paper = usePaper();
   const [sources, setSources] = useState(['pubmed', 'europepmc', 'openalex', 's2']);

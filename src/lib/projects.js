@@ -77,7 +77,7 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
     try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ }
   }
   // Where the project stood: its progress number, when its step was last seen, a snoozed nudge.
-  for (const key of ['projectProgress', 'stepSeen', 'stallSnooze']) {
+  for (const key of ['projectProgress', 'stepSeen', 'stallSnooze', 'workNotes']) {
     const all = { ...(getStore(key, {}) || {}) };
     if (id in all) { delete all[id]; setStore(key, all); }
   }

@@ -19,6 +19,7 @@ import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge,
 import { route as taskRoute } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
 import { anonymize, fieldJournals, matchScore, topTerms } from '../lib/publishing2.js';
+import { projectForPath } from '../lib/projects.js';
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
 import { ConferenceAbstractSection } from '../components/round2b.jsx';
@@ -62,6 +63,9 @@ export default function Publishing() {
   const droppedHit = (j) => findJournal(scopus, { issns: j?.issns || [], title: j?.title ?? j?.journal ?? '' });
   const [library] = useStore('library', []);
   const paper = usePaper();
+  const [projects] = useStore('projects', []);
+  // A submission belongs to the project it was opened from, so the project knows it was sent.
+  const forProject = paper?.projectId || projectForPath('/publishing', '')?.project?.id || null;
   useFill(paper, keywords, setKeywords, searchTerms);
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, manuscript, setManuscript, 'text');
@@ -137,7 +141,7 @@ export default function Publishing() {
 
   const trackJournal = (journal) => {
     setSubmissions([{
-      id: uid(),
+      id: uid(), projectId: forProject,
       title: keywords.trim() || 'Untitled manuscript',
       journal: journal.title,
       issns: journal.issns || [],
@@ -468,7 +472,7 @@ export default function Publishing() {
           <button
             className="btn-soft w-full"
             onClick={() => setSubmissions([{
-              id: uid(), title: '', journal: '', apc: '', hasWaiver: false,
+              id: uid(), projectId: forProject, title: '', journal: '', apc: '', hasWaiver: false,
               status: 'Considering', date: new Date().toISOString().slice(0, 10),
             }, ...submissions])}
           >
@@ -484,6 +488,12 @@ export default function Publishing() {
                 className="input" value={sub.journal} placeholder="Journal"
                 onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, journal: e.target.value } : s)))}
               />
+              <label className="block text-[13px] font-semibold">Project
+                <select className="input mt-1" value={sub.projectId || ''} onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, projectId: e.target.value || null } : s)))}>
+                  <option value="">In no project</option>
+                  {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   className="input w-44"
