@@ -121,6 +121,6 @@ jobs:
       # The 23 English and 23 Arabic off-corpus questions must still return nothing
       # from the in-memory search (owner, 21 Dec 2026).
       - name: Off-corpus questions return nothing
-        if: steps.run.outputs.localRun != ''
+        if: steps.run.outputs.localRun != '' || steps.run.outputs.privTag != ''
         env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
         run: node scripts/library/offcorpus-check.mjs
