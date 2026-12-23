@@ -321,6 +321,15 @@ export async function listFunnels() {
   } catch (e) { throw new Error(cloudMessage(e)); }
 }
 
+/** The last days of library search counts, for Admin > Search (one read per day listed). */
+export async function listSearchDays(days = 14) {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDocs(F.query(F.collection(db, 'agentUsage'), F.orderBy('day', 'desc'), F.limit(days)));
+    return snap.docs.map((d) => ({ day: d.id, ...d.data() }));
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
 let lastMeters = null;
 /** Adds each new use of a free check to the profile's usage, for the Usage tab. */
 async function countMeters(value) {

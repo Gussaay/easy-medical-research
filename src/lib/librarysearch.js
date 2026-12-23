@@ -16,6 +16,9 @@ export const SEARCH_ONLY = !LIBRARY_ANSWERS_ON;
 // ones are kept out. The server applies the same floor, and also hides
 // passages about another condition or another age group
 // (agent-functions/core/fit.js); this is the app's own guard on top.
+// 23 Dec 2026: 0.74 belongs to the retired Gemini vectors. The server now measures with
+// local Gemma, whose floors are 0.60 (English) and 0.55 (Arabic), and it says which floor
+// it used. The app follows that number; 0.74 is only for a reply that names no floor.
 export const LIBRARY_MATCH_FLOOR = 0.74;
 
 /**
@@ -25,14 +28,15 @@ export const LIBRARY_MATCH_FLOOR = 0.74;
  */
 export function groupBySource(found = {}) {
   const papers = found.papers || {};
+  const floor = typeof found.floor === 'number' ? found.floor : LIBRARY_MATCH_FLOOR;
   const out = [];
   const at = new Map();
   for (const p of found.passages || []) {
     if (!p || !p.paperId || !String(p.text || '').trim()) continue;
     // register entries wait for Ghassan's audit and the owner's approval (2026-12-15)
     if (papers[p.paperId]?.register || String(p.paperId).startsWith('REG-')) continue;
-    // a passage the server measured below the floor is not shown
-    if (typeof p.similarity === 'number' && p.similarity < LIBRARY_MATCH_FLOOR) continue;
+    // a passage the server measured below the floor is not shown (its number is rounded to 3 places)
+    if (typeof p.similarity === 'number' && p.similarity < floor - 0.0005) continue;
     if (!at.has(p.paperId)) {
       const paper = papers[p.paperId] || {};
       at.set(p.paperId, out.length);
