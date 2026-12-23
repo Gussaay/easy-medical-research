@@ -8,7 +8,7 @@
 import { firebaseApp } from './firebase.js';
 import { ask as askAi, hasOwnKey, ownKeyOrder } from './ai.js';
 import { answerPrompt, readJson } from '../../agent-functions/core/prompts.js';
-import { checkAnswer } from '../../agent-functions/core/checks.js';
+import { anchorAnswer, checkAnswer } from '../../agent-functions/core/checks.js';
 import { isArabic } from '../../agent-functions/core/query.js';
 import { questionFacts } from '../../agent-functions/core/fit.js';
 import { hasHealthSubject } from '../../agent-functions/core/scope.js';
@@ -118,7 +118,8 @@ export async function askLibrary(question, { tier, provider = null, onStage = ()
     onStage('write');
     const reply = await askOwnKey(answerPrompt(question, found.passages, language, found.missing), provider);
     const checked = checkAnswer(readJson(reply) || { no_evidence: true }, found.passages, found.papers);
-    return { library: found.library, language, ...checked, noEvidence: checked.noEvidence || !checked.sentences.length, dropped: checked.dropped.length };
+    const anchored = anchorAnswer(checked, found.passages, found.papers);
+    return { library: found.library, language, ...checked, ...anchored, noEvidence: checked.noEvidence || !anchored.sentences.length, dropped: checked.dropped.length };
   }
   onStage('write');
   return call('agentAsk', { question, tier, task: 'library-question' });
