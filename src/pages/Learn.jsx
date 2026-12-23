@@ -128,21 +128,21 @@ const PATH = [
 
 const SPRINT = [
   { level: 'Easy', color: '#16A34A', tasks: [
-    ['Import 50 records and remove duplicates', '/screening'],
-    ['Screen 20 abstracts with keyword highlighting', '/screening'],
-    ['Convert one median (IQR) to mean ± SD', '/meta'],
-    ['Extract numbers from one published graph', '/meta'],
+    ['Import 50 records and remove duplicates', '/studies?at=screen'],
+    ['Screen 20 abstracts with keyword highlighting', '/studies?at=screen'],
+    ['Convert one median (IQR) to mean ± SD', '/studies?at=combine&show=meta'],
+    ['Extract numbers from one published graph', '/studies?at=combine&show=meta'],
   ] },
   { level: 'Medium', color: '#D97706', tasks: [
-    ['Screen 200 records with exclusion reasons', '/screening'],
-    ['AI-extract 5 studies and check every field', '/meta'],
-    ['Assess RoB 2 for 3 trials', '/meta'],
+    ['Screen 200 records with exclusion reasons', '/studies?at=screen'],
+    ['AI-extract 5 studies and check every field', '/studies?at=extract&show=extract'],
+    ['Assess RoB 2 for 3 trials', '/studies?at=extract&show=rob'],
     ['Translate your search for Embase and Cochrane', '/literature'],
   ] },
   { level: 'Hard', color: '#DC2626', tasks: [
     ['Full-text screening with claim → source checks', '/evidence'],
-    ['Pool a prevalence meta-analysis with subgroups', '/meta'],
-    ['PRISMA flow + GRADE summary of findings', '/meta'],
+    ['Pool a prevalence meta-analysis with subgroups', '/studies?at=combine&show=meta'],
+    ['PRISMA flow + GRADE summary of findings', '/studies?at=combine&show=meta'],
     ['Registration fields ready for PROSPERO', '/proposal'],
   ] },
 ];

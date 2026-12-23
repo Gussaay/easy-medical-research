@@ -23,31 +23,31 @@ export const REVIEW_STEPS = [
     id: 'search', en: 'Search the databases', ar: 'ابحث في قواعد البيانات',
     say: 'Run the same search in each database and keep the exact strings and dates for the methods section.',
     sayAr: 'نفّذ البحث نفسه في كل قاعدة بيانات واحتفظ بنصوص البحث وتواريخه لقسم المنهجية.',
-    tools: [tool('/pipeline', 'Review pipeline', 'خط المراجعة'), tool('/literature', 'Literature search', 'البحث في الأدبيات')],
+    tools: [tool('/studies?at=gather', 'Studies: gather', 'الدراسات: الجمع'), tool('/literature', 'Find papers', 'ابحث عن أوراق')],
   },
   {
     id: 'screen', en: 'Remove duplicates and screen', ar: 'احذف المكرر وافرز الدراسات',
     say: 'Remove duplicates, screen titles and abstracts, then full texts. A second reviewer checks agreement.',
     sayAr: 'احذف المكرر، وافرز العناوين والملخصات ثم النصوص الكاملة. يتحقق مراجع ثانٍ من الاتفاق.',
-    tools: [tool('/pipeline', 'Review pipeline', 'خط المراجعة'), tool('/screening', 'Screening', 'الفرز')],
+    tools: [tool('/studies?at=screen', 'Studies: screen', 'الدراسات: الفرز')],
   },
   {
     id: 'extract', en: 'Extract data and judge risk of bias', ar: 'استخرج البيانات وقيّم خطر التحيز',
     say: 'Extract the same fields from every study and judge each study\'s risk of bias.',
     sayAr: 'استخرج الحقول نفسها من كل دراسة وقيّم خطر التحيز لكل دراسة.',
-    tools: [tool('/meta?tab=extract', 'Extraction', 'الاستخراج'), tool('/meta?tab=rob', 'Risk of bias', 'خطر التحيز')],
+    tools: [tool('/studies?at=extract&show=extract', 'Studies: extract', 'الدراسات: الاستخراج'), tool('/studies?at=extract&show=rob', 'Risk of bias and GRADE', 'خطر التحيز وGRADE')],
   },
   {
     id: 'pool', en: 'Combine the results and rate certainty', ar: 'ادمج النتائج وقيّم اليقين',
     say: 'Pool the results where the studies allow it, look at heterogeneity, and rate certainty per outcome with GRADE.',
     sayAr: 'ادمج النتائج حيث تسمح الدراسات، وانظر في عدم التجانس، وقيّم اليقين لكل نتيجة باستخدام GRADE.',
-    tools: [tool('/meta', 'Meta-analysis', 'التحليل التجميعي'), tool('/meta?tab=advanced', 'GRADE and more', 'GRADE وغيرها')],
+    tools: [tool('/studies?at=combine&show=meta', 'Meta-analysis', 'التحليل التلوي')],
   },
   {
     id: 'write', en: 'Write it up with the PRISMA flow', ar: 'اكتب المراجعة مع مخطط PRISMA',
     say: 'Write the review following PRISMA 2020, with the flow diagram, and check every reference before anyone reads it.',
     sayAr: 'اكتب المراجعة وفق PRISMA 2020 مع مخطط التدفق، وافحص كل مرجع قبل أن يقرأها أحد.',
-    tools: [tool('/meta?tab=prisma', 'PRISMA flow', 'مخطط PRISMA'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/check', 'Check my document', 'افحص مستندي')],
+    tools: [tool('/studies?at=combine&show=prisma', 'PRISMA flow', 'مخطط PRISMA'), tool('/verify', 'Verify references', 'التحقق من المراجع'), tool('/check', 'Check my document', 'افحص مستندي')],
   },
 ];
 
@@ -123,7 +123,7 @@ export const THESIS_STEPS = [
     id: 'supervisor', en: 'Go through your supervisor\'s comments', ar: 'تعامل مع ملاحظات المشرف',
     say: 'Send a review pack, then answer each comment in the round and send your responses back.',
     sayAr: 'أرسل حزمة المراجعة، ثم أجب عن كل ملاحظة في الجولة وأعد ردودك.',
-    tools: [tool('/supervisor', 'Supervisor review', 'مراجعة المشرف'), tool('/supervisor?tab=feedback', 'Comment rounds', 'جولات الملاحظات')],
+    tools: [tool('/comments?part=supervisor', 'Comments', 'الملاحظات')],
   },
   {
     id: 'refs', en: 'Check the references chapter by chapter', ar: 'افحص المراجع فصلًا فصلًا',

@@ -577,7 +577,7 @@ export default function Proposal() {
             <p className="muted text-[13px] font-semibold leading-relaxed">
               Creates the Library project, generates the search strategy and adds it to watched
               searches, dates your timeline tasks, and saves a data-collection sheet from your
-              variables. Then <Link className="font-bold text-brand-800 underline" to="/screening">screen</Link> what
+              variables. Then <Link className="font-bold text-brand-800 underline" to="/studies?at=screen">screen</Link> what
               the search finds.
             </p>
           </section>

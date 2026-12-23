@@ -51,7 +51,7 @@ export default function ProjectLanding({ project, stages, overall, finished, L, 
         </span>
       </section>
 
-      <ol className="space-y-2" aria-label={L('The five stages of your project', 'المراحل الخمس لمشروعك')}>
+      <ol className="space-y-2" aria-label={L('The stages of your project', 'مراحل مشروعك')}>
         {stages.map((st) => {
           const now = st.state === 'now';
           const off = st.state === 'before';

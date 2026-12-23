@@ -8,10 +8,10 @@ import {
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { LocalJournals } from '../components/LocalJournals.jsx';
 import { cautionFlags, hasCitationData, searchJournals, sortJournals } from '../lib/publishing.js';
-import { SEEDED_PROFILES } from '../lib/journalProfiles.data.js';
+import JournalFit from '../components/JournalFit.jsx';
 import {
   abstractAndTitles, coverLetter, pinnedPlan, askPinnedOnce,
-  hasKey, highlightsAndDisclosure, reviewerResponse, waiverLetter,
+  hasKey, highlightsAndDisclosure, waiverLetter,
 } from '../lib/ai.js';
 import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge, guidelineLine } from '../lib/guidelinepass.js';
 // Named apart from the page's own `route` (publishingRoute below), which shadowed
@@ -54,11 +54,9 @@ export default function Publishing() {
   const [aiOut, setAiOut] = useState('');
   const [aiTitle, setAiTitle] = useState('');
   const [readNote, setReadNote] = useState('');
-  const [comments, setComments] = useState('');
   const [abstract, setAbstract] = useState('');
   const [guidelines, setGuidelines] = useState('');
   const [anonOut, setAnonOut] = useState('');
-  const [changes, setChanges] = useState('');
   const [submissions, setSubmissions] = useStore('submissions', []);
   const scopus = useScopusIndex();
   const droppedHit = (j) => findJournal(scopus, { issns: j?.issns || [], title: j?.title ?? j?.journal ?? '' });
@@ -238,17 +236,10 @@ export default function Publishing() {
       {tab === 'journals' && (
         <>
           <ScopusCheck index={scopus} />
-          <section className="card space-y-2">
-            <h3 className="font-extrabold">Journals with their own rules on file</h3>
-            <p className="muted text-[13px] leading-5">
-              {SEEDED_PROFILES.length} journals read from their own author guidelines: limits, required statements,
-              reference style, price and indexing, each with the page it came from. Ranked for this paper, with the
-              journal-specific version ready to copy, and a way to add a journal the app did not suggest.
-            </p>
-            <Link to="/journal-fit" className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
-              <BookOpenCheck size={16} aria-hidden="true" /> Open Where to publish
-            </Link>
-          </section>
+          <JournalFit />
+          <details className="rounded-[18px] border border-line bg-card p-3.5" open={Boolean(journals) || undefined}>
+            <summary className="min-h-[28px] cursor-pointer text-[15px] font-semibold">Search more open-access journals</summary>
+            <div className="space-y-3 pt-3">
           <section className="card space-y-3">
             <p className="muted text-sm leading-relaxed">
               Keywords from your title/abstract → open-access journals from DOAJ (vetted, so
@@ -364,6 +355,8 @@ export default function Publishing() {
               </div>
             </section>
           )}
+            </div>
+          </details>
           <LocalJournals />
         </>
       )}
@@ -465,26 +458,7 @@ export default function Publishing() {
                 Waiver request letter
               </button>
             </div>
-            <textarea
-              className="input min-h-[90px]"
-              value={comments}
-              onChange={(e) => setComments(e.target.value)}
-              placeholder="Reviewer comments (for the response letter)…"
-            />
-            <textarea
-              className="input min-h-[70px]"
-              value={changes}
-              onChange={(e) => setChanges(e.target.value)}
-              placeholder="Changes you made in response…"
-            />
-            <button
-              className="btn-soft w-full"
-              disabled={!comments.trim() || Boolean(busy)}
-              onClick={() => runAi('response', () => reviewerResponse(comments, changes), 'Response to reviewers')}
-            >
-              {busy === 'response' ? <Loader2 size={17} className="animate-spin" /> : <PenLine size={17} />}
-              Draft response to reviewers
-            </button>
+            <Link to="/comments?part=reviewers" className="btn-soft w-full">Answer the reviewers’ comments</Link>
           </section>
         </>
       )}

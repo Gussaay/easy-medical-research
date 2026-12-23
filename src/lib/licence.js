@@ -9,7 +9,7 @@ export const PLANS = [
   {
     id: 'free', name: 'Free', ar: 'مجاني', price: { egp: 0, usd: 0 },
     features: [
-      ['Literature search', 'البحث في الأدبيات'],
+      ['Find papers and answers', 'البحث عن الأوراق والإجابات'],
       ['20 saved items', '20 عنصرًا محفوظًا'],
       ['Citation studio', 'استوديو الاستشهاد'],
       ['AI on your own key', 'الذكاء الاصطناعي بمفتاحك'],

@@ -4,15 +4,15 @@
 
 export const COMMANDS = [
   { id: 'lit-search', say: 'Search the literature', to: (q) => `/literature${q ? `?q=${encodeURIComponent(q)}` : ''}`, needs: 'topic' },
-  { id: 'review', say: 'Start a systematic review pipeline', to: (q) => `/pipeline${q ? `?topic=${encodeURIComponent(q)}` : ''}`, needs: 'topic' },
+  { id: 'review', say: 'Start a systematic review', to: (q) => `/studies${q ? `?topic=${encodeURIComponent(q)}` : ''}`, needs: 'topic' },
   { id: 'ask', say: 'Ask the evidence a clinical question', to: (q) => `/ask?mode=clinical${q ? `&q=${encodeURIComponent(q)}` : ''}`, needs: 'question' },
-  { id: 'extract-data', say: 'Extract data from your included studies', to: () => '/meta?tab=extract' },
-  { id: 'screen', say: 'Screen titles and abstracts', to: () => '/screening' },
+  { id: 'extract-data', say: 'Extract data from your included studies', to: () => '/studies?at=extract&show=extract' },
+  { id: 'screen', say: 'Screen titles and abstracts', to: () => '/studies?at=screen' },
   { id: 'cite', say: 'Build citations and cite inside your text', to: () => '/citation' },
   { id: 'check', say: 'Check my document', to: () => '/check' },
   { id: 'thesis', say: 'Open my document', to: () => '/thesis' },
   { id: 'aims', say: 'Build a specific aims page', to: () => '/specific-aims' },
-  { id: 'respond', say: 'Answer reviewer or examiner comments point by point', to: () => '/response-builder' },
+  { id: 'respond', say: 'Answer reviewer or examiner comments point by point', to: () => '/comments?part=reviewers' },
   { id: 'alerts', say: 'Check your saved alerts for new papers and trials', to: () => '/alerts' },
   { id: 'team', say: 'Ask the research team (Scout, Synthesis, Critic)', to: (q) => `/council?team=1${q ? `&q=${encodeURIComponent(q)}` : ''}`, needs: 'topic' },
 ];

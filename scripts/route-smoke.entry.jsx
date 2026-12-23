@@ -4,7 +4,9 @@ import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Home from '../src/pages/Home.jsx';
 import Projects from '../src/pages/Projects.jsx';
-import Supervisor from '../src/pages/Supervisor.jsx';
+import Comments from '../src/pages/Comments.jsx';
+import Studies from '../src/pages/Studies.jsx';
+import Read from '../src/pages/Read.jsx';
 import Check from '../src/pages/Check.jsx';
 import Project from '../src/pages/Project.jsx';
 import Library from '../src/pages/Library.jsx';
@@ -17,13 +19,13 @@ import NewProject from '../src/pages/NewProject.jsx';
 import Literature from '../src/pages/Literature.jsx';
 import Ask from '../src/pages/Ask.jsx';
 
-const pages = { '/': Home, '/projects': Projects, '/supervisor': Supervisor, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask };
+const pages = { '/': Home, '/projects': Projects, '/comments': Comments, '/comments?part=word': Comments, '/comments?part=reviewers': Comments, '/studies': Studies, '/studies?at=extract&show=rob': Studies, '/studies?at=combine&show=prisma': Studies, '/studies?at=combine&show=meta': Studies, '/studies?at=combine&show=advanced': Studies, '/read?open=appraise,arabic,ask': Read, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask };
 
 export function renderAll(projectId) {
   const out = [];
   const entries = [...Object.keys(pages).map((p) => [p, p]), ['/project/:id', `/project/${projectId}`], ...['question', 'data', 'write', 'research'].map((x) => ['/project/:id', `/project/${projectId}?stage=${x}`]), ['/check?project', `/check?project=${projectId}`]];
   for (const [path, url] of entries) {
-    const El = path === '/project/:id' ? Project : pages[path.split('?')[0]];
+    const El = path === '/project/:id' ? Project : (pages[path] || pages[path.split('?')[0]]);
     try {
       renderToString(<MemoryRouter initialEntries={[url]}><Routes><Route path={path.split('?')[0]} element={<El />} /></Routes></MemoryRouter>);
       out.push([url, null]);

@@ -9,6 +9,7 @@ import PageError from './components/PageError.jsx';
 import AiNotice from './components/AiNotice.jsx';
 import { watchNumerals } from './lib/numerals.js';
 import { HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { studiesUrl } from './lib/studies.js';
 import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
 import { oldModuleTo } from './lib/modules.js';
 import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, ScanSearch } from 'lucide-react';
@@ -18,16 +19,12 @@ const Library = lazy(() => import('./pages/Library.jsx'));
 const Citation = lazy(() => import('./pages/Citation.jsx'));
 const Studio = lazy(() => import('./pages/Studio.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
-const Screening = lazy(() => import('./pages/Screening.jsx'));
 const Podcast = lazy(() => import('./pages/Podcast.jsx'));
 const Proposal = lazy(() => import('./pages/Proposal.jsx'));
 const Data = lazy(() => import('./pages/Data.jsx'));
 const Analysis = lazy(() => import('./pages/Analysis.jsx'));
 const Publishing = lazy(() => import('./pages/Publishing.jsx'));
-const JournalFit = lazy(() => import('./pages/JournalFit.jsx'));
-const Meta = lazy(() => import('./pages/Meta.jsx'));
 const CaseReport = lazy(() => import('./pages/CaseReport.jsx'));
-const PdfChat = lazy(() => import('./pages/PdfChat.jsx'));
 const Thesis = lazy(() => import('./pages/Thesis.jsx'));
 const SampleSizePage = lazy(() => import('./pages/SampleSizePage.jsx'));
 const ChildHealth = lazy(() => import('./pages/ChildHealth.jsx'));
@@ -35,7 +32,7 @@ const Verify = lazy(() => import('./pages/Verify.jsx'));
 const WritingTest = lazy(() => import('./pages/WritingTest.jsx'));
 const Evidence = lazy(() => import('./pages/Evidence.jsx'));
 const Read = lazy(() => import('./pages/Read.jsx'));
-const Pipeline = lazy(() => import('./pages/Pipeline.jsx'));
+const Studies = lazy(() => import('./pages/Studies.jsx'));
 const Limits = lazy(() => import('./pages/Limits.jsx'));
 const Snowball = lazy(() => import('./pages/Snowball.jsx'));
 const Learn = lazy(() => import('./pages/Learn.jsx'));
@@ -46,7 +43,7 @@ const Projects = lazy(() => import('./pages/Projects.jsx'));
 const Project = lazy(() => import('./pages/Project.jsx'));
 const NewProject = lazy(() => import('./pages/NewProject.jsx'));
 const Figures = lazy(() => import('./pages/Figures.jsx'));
-const Supervisor = lazy(() => import('./pages/Supervisor.jsx'));
+const Comments = lazy(() => import('./pages/Comments.jsx'));
 const ArabicWriting = lazy(() => import('./pages/ArabicWriting.jsx'));
 const Plans = lazy(() => import('./pages/Plans.jsx'));
 const Check = lazy(() => import('./pages/Check.jsx'));
@@ -56,11 +53,9 @@ const SignIn = lazy(() => import('./pages/SignIn.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Welcome = lazy(() => import('./pages/Welcome.jsx'));
 const SpecificAims = lazy(() => import('./pages/SpecificAims.jsx'));
-const ResponseBuilder = lazy(() => import('./pages/ResponseBuilder.jsx'));
 const Alerts = lazy(() => import('./pages/Alerts.jsx'));
 const Hub = lazy(() => import('./pages/Hub.jsx'));
 const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
-const CommentRound = lazy(() => import('./pages/CommentRound.jsx'));
 
 // Until Firebase says who is here, the app does not know whether to show the
 // sign-in page; an account kept on the device from last time lets them straight in.
@@ -117,6 +112,24 @@ function PublishingRedirect() {
 function PathRedirect() {
   const { id } = useParams();
   return <Navigate to={`/project/new?path=${id}`} replace />;
+}
+
+// The pipeline, the screening page and the meta-analysis page are one workspace now.
+function StudiesRedirect() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={studiesUrl(pathname, search)} replace />;
+}
+
+// Critical appraisal is read beside the paper now, on the reading page.
+function StudioOrAppraisal() {
+  return new URLSearchParams(useLocation().search).get('tab') === 'analysis' ? <Navigate to="/read?open=appraise" replace /> : <Studio />;
+}
+
+// Three pages for comments are one page with three parts.
+function CommentsRedirect({ part }) {
+  const q = new URLSearchParams(useLocation().search);
+  q.set('part', part);
+  return <Navigate to={`/comments?${q}`} replace />;
 }
 
 // "Before you submit" and the Trust report are lines of Check my document now.
@@ -225,9 +238,9 @@ export default function App() {
         <Route path="/literature" element={<Literature />} />
         <Route path="/library" element={<Library />} />
         <Route path="/citation" element={<Citation />} />
-        <Route path="/studio" element={<Studio />} />
+        <Route path="/studio" element={<StudioOrAppraisal />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="/screening" element={<Screening />} />
+        <Route path="/screening" element={<StudiesRedirect />} />
         <Route path="/podcast" element={<Podcast />} />
         <Route path="/proposal" element={<Proposal />} />
         <Route path="/data" element={<Data />} />
@@ -235,15 +248,16 @@ export default function App() {
         {PUBLISHING_ROUTE_PATHS.map((path) => (
           <Route key={path} path={path} element={path.startsWith('/module') ? <PublishingRedirect /> : <Publishing />} />
         ))}
-        <Route path="/journal-fit" element={<JournalFit />} />
-        <Route path="/meta" element={<Meta />} />
+        <Route path="/journal-fit" element={<Navigate to="/publishing?tab=journals" replace />} />
+        <Route path="/meta" element={<StudiesRedirect />} />
+        <Route path="/studies" element={<Studies />} />
         {/* The home page's voice button opens this. A redirect here drew a blank page (live check, 2026-12-16), so it opens the page itself. */}
         <Route path="/clinical" element={<Ask start="clinical" />} />
         <Route path="/ask" element={<Ask />} />
         <Route path="/signin" element={<SignIn />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/case-report" element={<CaseReport />} />
-        <Route path="/pdf" element={<PdfChat />} />
+        <Route path="/pdf" element={<Navigate to="/read?open=papers,ask" replace />} />
         <Route path="/thesis" element={<Thesis />} />
         {/* "Start my research" is the one question on Home now. */}
         <Route path="/wizard" element={<Navigate to="/project/new" replace />} />
@@ -253,7 +267,7 @@ export default function App() {
         <Route path="/writing-test" element={<WritingTest />} />
         <Route path="/evidence" element={<Evidence />} />
         <Route path="/read" element={<Read />} />
-        <Route path="/pipeline" element={<Pipeline />} />
+        <Route path="/pipeline" element={<StudiesRedirect />} />
         <Route path="/limits" element={<Limits />} />
         <Route path="/snowball" element={<Snowball />} />
         <Route path="/learn" element={<Learn />} />
@@ -261,7 +275,8 @@ export default function App() {
         <Route path="/council" element={<Council />} />
         <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/figures" element={<Figures />} />
-        <Route path="/supervisor" element={<Supervisor />} />
+        <Route path="/comments" element={<Comments />} />
+        <Route path="/supervisor" element={<CommentsRedirect part="supervisor" />} />
         <Route path="/arabic-writing" element={<ArabicWriting />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="/check" element={<Check />} />
@@ -269,8 +284,8 @@ export default function App() {
         <Route path="/trust" element={<CheckRedirect open="send" />} />
         <Route path="/submit-check" element={<CheckRedirect />} />
         <Route path="/specific-aims" element={<SpecificAims />} />
-        <Route path="/response-builder" element={<ResponseBuilder />} />
-        <Route path="/comment-round" element={<CommentRound />} />
+        <Route path="/response-builder" element={<CommentsRedirect part="reviewers" />} />
+        <Route path="/comment-round" element={<CommentsRedirect part="word" />} />
         <Route path="/alerts" element={<Alerts />} />
         <Route path="/hub" element={<Hub />} />
         <Route path="/mcp-connect" element={<McpConnect />} />

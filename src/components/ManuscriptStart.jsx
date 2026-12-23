@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { studyOf } from '../lib/studies.js';
 import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Panel, { PanelPart, PanelTools } from './Panel.jsx';
@@ -84,7 +85,7 @@ export function takeManuscript(project, name, text, L, figures = {}) {
   });
   track('paper_uploaded', { pathway: project.pathway, words: clean.split(/\s+/).length });
   const path = pathwayById(project.pathway);
-  const route = path && start ? routeFor(path, start) : [];
+  const route = path && start ? routeFor(path, start, studyOf({ ...project, manuscript: { analysis } })) : [];
   if (route[0]) {
     track('route_chosen', { pathway: project.pathway, start, steps: route.length, from: 'paper' });
     trackStep('step_reached', { pathway: project.pathway, start, step: route[0].id, index: 0, total: route.length });

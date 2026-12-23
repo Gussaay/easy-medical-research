@@ -9,7 +9,7 @@ import { critique } from './team.js';
 
 test('commands open the right page with the words filled in', () => {
   assert.equal(parseCommand('/lit-search zinc diarrhoea').to, '/literature?q=zinc%20diarrhoea');
-  assert.equal(parseCommand('/extract').to, '/meta?tab=extract');
+  assert.equal(parseCommand('/extract').to, '/studies?at=extract&show=extract');
   assert.equal(parseCommand('/ask severe pneumonia').to, '/ask?mode=clinical&q=severe%20pneumonia');
   assert.equal(parseCommand('lit-search zinc'), null);
   assert.equal(parseCommand('/nothing here'), null);

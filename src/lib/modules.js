@@ -3,11 +3,10 @@
 // The places are the project's five stages and the four tabs, so there is one map, not two.
 // A project's stage page offers its place's functions; the Tools tab finds any of them.
 import {
-  Activity, Award, BadgeCheck, BarChart3, Bell, BookCopy, BookMarked, BookOpen, BookOpenCheck, Calculator, ClipboardList,
-  Compass, CreditCard, EyeOff, FileSearch, FileText, Filter, GraduationCap, Image, Languages, Layers, Lightbulb,
-  ListChecks, MessageCircleQuestion, MessageSquareReply, MessageSquareText, MonitorPlay, Network, Palette, PenLine, Podcast,
-  Quote, Scale, ScanSearch, ScrollText, Send, Settings, Shapes, ShieldCheck, Sigma, Stethoscope, Target, Terminal, Timer,
-  UserCheck, Users, Wand2, Workflow,
+  Activity, Award, BarChart3, Bell, BookCopy, BookMarked, BookOpenCheck, Calculator, ClipboardList, Compass,
+  CreditCard, EyeOff, FileSearch, FileText, GraduationCap, Image, Languages, Lightbulb, ListChecks, MessageSquareText,
+  MonitorPlay, Network, Palette, PenLine, Podcast, Quote, Scale, ScanSearch, ScrollText, Send, Settings, Shapes,
+  ShieldCheck, Sigma, Target, Terminal, Timer, Users, Wand2, Workflow,
 } from 'lucide-react';
 import { ENGLISH_ONLY } from './store.js';
 
@@ -39,12 +38,8 @@ export const PLACES = [
   {
     id: 'studies', stage: 'data', tone: 'literature', icon: Workflow, title: 'Studies, for a review', ar: 'الدراسات، للمراجعات',
     tools: [
-      f('/pipeline', Workflow, 'Literature pipeline', 'مسار الأدبيات', 'Gather from 4 databases and Arabic studies, screen, PRISMA, open PDFs, the review chapter', 'اجمع من 4 قواعد ومن الدراسات العربية، وافرز، وPRISMA، والملفات المفتوحة، وفصل الدراسات السابقة'),
-      f('/screening', Filter, 'Screening', 'فرز الدراسات', 'Screening that learns, with a second reviewer', 'فرز يتعلم، مع مراجع ثانٍ'),
-      f('/meta?tab=prisma', ListChecks, 'PRISMA & extraction', 'مخطط PRISMA والاستخلاص', 'Flow diagram and data extraction', 'مخطط التدفق واستخلاص البيانات'),
-      f('/meta?tab=rob', Scale, 'Risk of bias & GRADE', 'خطر التحيز وGRADE', 'Judge each study and the certainty', 'تقييم كل دراسة ودرجة اليقين'),
-      f('/meta?tab=meta', BarChart3, 'Meta-analysis', 'التحليل التلوي', 'Pool studies, forest and funnel plots', 'دمج الدراسات ومخططات الغابة والقمع'),
-      f('/meta?tab=advanced', Network, 'DTA, TSA & network', 'تحليلات متقدمة', 'Diagnostic accuracy, sequential, network', 'دقة التشخيص والتحليل المتتابع والشبكي'),
+      f('/studies', Workflow, 'Studies', 'الدراسات', 'A systematic review on one page: gather, screening, PRISMA flow, extraction, risk of bias', 'مراجعة منهجية في صفحة واحدة: الجمع والفرز ومخطط PRISMA والاستخراج وخطر التحيز'),
+      f('/studies?at=combine&show=meta', BarChart3, 'Meta-analysis', 'التحليل التلوي', 'Pool study results: forest and funnel plots, GRADE, diagnostic accuracy, network', 'دمج نتائج الدراسات: مخططات الغابة والقمع وGRADE ودقة التشخيص والتحليل الشبكي'),
     ],
   },
   {
@@ -57,7 +52,6 @@ export const PLACES = [
       f('/verify', ShieldCheck, 'Verify references', 'التحقق من المراجع', 'Every reference in a list checked against the index', 'فحص كل مرجع في القائمة في قواعد البيانات'),
       f('/citation', Quote, 'Citation studio', 'الاستشهاد والمراجع', 'Cite a DOI or PMID in any style', 'استشهد من DOI أو PMID بأي نمط'),
       f('/evidence', FileSearch, 'Claim → source', 'الادعاء ومصدره', 'The passage behind every claim', 'النص الذي يسند كل ادعاء'),
-      f('/studio?tab=analysis', Layers, 'Critical appraisal', 'التقييم النقدي', 'Appraise a paper, frame the PICO', 'تقييم الورقة وصياغة PICO'),
       f('/studio?tab=originality', EyeOff, 'Originality check', 'فحص الأصالة', 'Check pasted text before you submit it', 'افحص نصًا قبل إرساله'),
       f('/figures?tab=diagrams', Workflow, 'Study diagrams', 'مخططات الدراسة', 'CONSORT, STROBE, framework, DAG, timeline', 'CONSORT وSTROBE والإطار المفاهيمي والمخطط السببي والجدول الزمني'),
       f('/figures?tab=icons', Shapes, 'Medical icons', 'الأيقونات الطبية', 'Over 700 free icons for figures and posters', 'أكثر من 700 أيقونة مجانية للأشكال والملصقات'),
@@ -67,8 +61,7 @@ export const PLACES = [
   {
     id: 'publish', stage: 'publish', tone: 'publishing', icon: Send, title: 'Publish', ar: 'النشر',
     tools: [
-      f('/publishing?tab=journals', Compass, 'Journal finder', 'اختيار المجلة', 'Fit, fees, waivers and speed', 'الملاءمة والرسوم والإعفاءات والسرعة'),
-      f('/journal-fit', Target, 'Where to publish', 'أين تنشر', 'Your paper against each journal’s own rules', 'ورقتك مقابل قواعد كل مجلة'),
+      f('/publishing?tab=journals', Compass, 'Journal finder', 'اختيار المجلة', 'Where to publish: your paper against each journal’s own rules, fees, waivers and speed', 'أين تنشر: ورقتك مقابل قواعد كل مجلة ورسومها وإعفاءاتها وسرعتها'),
       f('/publishing?tab=manuscript', FileText, 'Submission pack', 'حزمة الإرسال', 'Cover letter, highlights, blind copy and author guidelines', 'خطاب التقديم والنقاط البارزة والنسخة المجهّلة وقواعد المجلة'),
       f('/figures?tab=abstract', Palette, 'Graphical abstract', 'الملخص المصور', 'Your study as one journal-ready picture', 'دراستك في صورة واحدة جاهزة للمجلة'),
       f('/publishing?tab=tracker', Timer, 'Submission tracker', 'متابعة الإرسال', 'Where each paper stands', 'أين وصلت كل ورقة'),
@@ -78,18 +71,14 @@ export const PLACES = [
   {
     id: 'comments', stages: ['proposal', 'write', 'publish'], tone: 'proposal', icon: MessageSquareText, title: 'Comments', ar: 'الملاحظات',
     tools: [
-      f('/supervisor', UserCheck, 'Supervisor review', 'مراجعة المشرف', 'Send your work, get comments and a sign-off', 'أرسل عملك واستلم الملاحظات والاعتماد'),
-      f('/comment-round', MessageSquareText, 'Supervisor comments in Word', 'ملاحظات المشرف في Word', 'Every comment beside the words it points at, then the tracked file and the letter', 'كل ملاحظة بجانب النص الذي تشير إليه، ثم الملف بالتعديلات وخطاب الرد'),
-      f('/response-builder', MessageSquareReply, 'Response to reviewers', 'الرد على المراجعين', 'Every comment answered, as one letter', 'الرد على كل ملاحظة في رسالة واحدة'),
+      f('/comments', MessageSquareText, 'Comments', 'الملاحظات', 'Supervisor review and sign-off, supervisor comments in Word, response to reviewers', 'مراجعة المشرف واعتماده، وملاحظات المشرف في Word، والرد على المراجعين'),
     ],
   },
   {
     id: 'find', tab: '/literature', tone: 'literature', icon: ScanSearch, title: 'Find', ar: 'بحث',
     tools: [
-      f('/literature', ScanSearch, 'Literature search', 'البحث في الأدبيات', 'PubMed and Semantic Scholar, never invented', 'من PubMed وSemantic Scholar مباشرة'),
-      f('/ask', Scale, 'Ask the evidence', 'اسأل الأدلة', 'What the papers agree on, strongest first', 'ما تتفق عليه الأوراق، الأقوى أولًا'),
-      f('/ask?mode=clinical', Stethoscope, 'Clinical answers', 'إجابات سريرية', 'Guidelines and reviews first, cited', 'الأدلة الإرشادية والمراجعات أولًا، موثقة'),
-      f('/ask?mode=library', BookOpen, 'Child health library', 'مكتبة صحة الطفل', 'Answers from checked open papers only', 'إجابات من أوراق مفتوحة متحقق منها فقط'),
+      f('/literature', ScanSearch, 'Find papers', 'ابحث عن أوراق', 'Literature search in PubMed and Semantic Scholar, never invented', 'البحث في الأدبيات من PubMed وSemantic Scholar مباشرة'),
+      f('/ask', Scale, 'Find an answer', 'ابحث عن إجابة', 'Ask the evidence: a research or clinical question, or only the child health library', 'اسأل الأدلة: سؤال بحثي أو سريري، أو من مكتبة صحة الطفل فقط'),
       f('/snowball', Network, 'Citation snowballing', 'تتبع الاستشهادات', 'Papers a study cites, and papers that cite it', 'ما استشهدت به الدراسة ومن استشهد بها'),
       f('/alerts', Bell, 'Alerts', 'التنبيهات', 'New papers and trials on your topics, with a reading list', 'أوراق وتجارب جديدة في مواضيعك، مع قائمة قراءة'),
     ],
@@ -97,9 +86,8 @@ export const PLACES = [
   {
     id: 'library', tab: '/library', tone: 'literature', icon: BookMarked, title: 'Library', ar: 'المكتبة',
     tools: [
-      f('/library', BookMarked, 'Library & review', 'المكتبة والمراجعة', 'Saved papers, evidence tables', 'الأوراق المحفوظة وجداول الأدلة'),
-      f('/read', BookOpenCheck, 'Read papers with AI', 'اقرأ الأوراق بالذكاء الاصطناعي', 'Extraction table, summaries, answers with the page', 'جدول استخلاص وملخصات وإجابات بالصفحة'),
-      f('/pdf', MessageCircleQuestion, 'Chat with PDF', 'حاور ملف PDF', 'Upload a paper and ask it', 'ارفع ورقة واسألها'),
+      f('/library', BookMarked, 'My library', 'مكتبتي', 'Saved papers, evidence tables, a review from them', 'الأوراق المحفوظة وجداول الأدلة ومراجعة منها'),
+      f('/read', BookOpenCheck, 'Read and ask papers', 'اقرأ الأوراق واسألها', 'Chat with a PDF, extraction table, summaries, critical appraisal, each answer with its page', 'حاور ملف PDF، وجدول استخلاص، وملخصات، وتقييم نقدي، وكل إجابة بصفحتها'),
       f('/podcast', Podcast, 'Paper podcast', 'بودكاست الأوراق', 'Two hosts discuss your papers', 'مذيعان يناقشان أوراقك'),
     ],
   },
@@ -141,10 +129,16 @@ export const QUICK_JOBS = [
 ].map(([to, job, jobAr]) => ({ ...PLACES.flatMap((p) => p.tools).find((t) => t.to === to), job, jobAr }));
 
 /** What a stage page offers under "More tools": its own place, then the places that serve it too. */
-export const placesForStage = (stage) => PLACES.filter((p) => p.stage === stage || p.stages?.includes(stage));
+export const placesForStage = (stage, study = '') => {
+  const list = PLACES.filter((p) => p.stage === stage || p.stages?.includes(stage));
+  // A review's own workspace comes first on its stage.
+  return study === 'review' ? [...list].sort((a, b) => (b.id === 'studies') - (a.id === 'studies')) : list;
+};
 
 /** The one place a page belongs to, for its back button and the line above its title. */
-export function placeForPath(pathname, search = '') {
+const MOVED = { '/pipeline': '/studies', '/screening': '/studies', '/meta': '/studies', '/supervisor': '/comments', '/comment-round': '/comments', '/response-builder': '/comments', '/journal-fit': '/publishing', '/pdf': '/read' };
+export function placeForPath(from, search = '') {
+  const pathname = MOVED[from] || from;
   const full = pathname + search;
   return PLACES.find((p) => p.tools.some((t) => t.to === full))
     || PLACES.find((p) => p.tools.some((t) => t.to.split('?')[0] === pathname));

@@ -73,7 +73,7 @@ export function sixDayCalendar(start = new Date(), { arabic = false, title = '' 
 export const SPRINT = [
   { id: 'question', minutes: 30, en: 'Topic and question', ar: 'الموضوع والسؤال', to: '/literature' },
   { id: 'harvest', minutes: 60, en: 'Search, save and remove duplicates', ar: 'البحث والحفظ وإزالة التكرار', to: '/literature', gate: 'library' },
-  { id: 'screen', minutes: 60, en: 'Screen the papers', ar: 'فرز الأوراق', to: '/screening' },
+  { id: 'screen', minutes: 60, en: 'Screen the papers', ar: 'فرز الأوراق', to: '/studies?at=screen' },
   { id: 'outline', minutes: 30, en: 'Approve the outline', ar: 'اعتماد المخطط', to: '/library' },
   { id: 'draft', minutes: 240, en: 'Draft section by section from the library', ar: 'الكتابة قسمًا قسمًا من المكتبة', to: '/library' },
   { id: 'critique', minutes: 60, en: 'Examiner questions and reference check', ar: 'أسئلة الممتحن وفحص المراجع', to: '/verify', gate: 'references' },

@@ -1,6 +1,7 @@
 // What Home and the projects list say about a project, worked out from what is saved:
 // where it stands, the exact next task with the page that opens it, and the figures.
-import { doneIn, pathwayById, positionIn, routeFor, stageById } from './pathways.js';
+import { doneIn, pathwayById, positionIn, routeFor, stagesFor } from './pathways.js';
+import { studyOf } from './studies.js';
 import { countWords } from './checkcount.js';
 import { uniqueWorks } from './recordQuality.js';
 
@@ -18,7 +19,7 @@ export function greeting(hour, name = '') {
 /** Where a project stands on its route. */
 export function standing(x) {
   const p = pathwayById(x?.pathway);
-  const route = p && x.guide?.start ? routeFor(p, x.guide.start) : [];
+  const route = p && x.guide?.start ? routeFor(p, x.guide.start, studyOf(x)) : [];
   const at = positionIn(route, x?.guide?.log);
   return { p, route, at, done: doneIn(route, x?.guide?.log), step: route[at] };
 }
@@ -47,7 +48,7 @@ export function nextTask(x, count = null) {
       : { ...none, to, en: 'Not started yet', ar: 'لم يبدأ بعد', button: 'Begin', buttonAr: 'ابدأ' };
   }
   if (!step) return { ...none, to, en: 'All steps done', ar: 'اكتملت كل الخطوات', button: 'Open it', buttonAr: 'افتحه', done: true };
-  const st = stageById(step.stage);
+  const st = stagesFor(route, studyOf(x)).find((y) => y.id === step.stage);
   const place = { to: `${to}?stage=${st.id}`, stageEn: `Stage ${st.n}, ${st.en}`, stageAr: `المرحلة ${st.n}، ${st.ar}`, done: false };
   // An uploaded paper is improved on one page, chapter by chapter, not one check at a time.
   if (step.improve && x.manuscript?.analysis && count?.open) {

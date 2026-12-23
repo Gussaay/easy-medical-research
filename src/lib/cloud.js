@@ -30,7 +30,7 @@ import { THESIS_SYNCED } from './thesisStore.js';
 // editable copy and its first upload, proposals, figures, the thesis builder,
 // the library, reading lists and data files.
 export const SYNCED = [
-  'projects', 'library', 'manuscripts', 'reading', 'pipelines',
+  'projects', 'library', 'manuscripts', 'reading', 'pipelines', 'reviewWork',
   'datasets', 'proposals', 'figures', 'watches',
   // The thesis written before each project had its own.
   ...THESIS_SYNCED, 'thesisEarlier',

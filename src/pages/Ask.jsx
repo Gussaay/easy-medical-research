@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, ExternalLink, Loader2, Mic, Search, Stethoscope, FlaskConical, Users } from 'lucide-react';
-import { Page, AiText, CopyButton, ErrorNote, Info, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
+import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, PaperCard, Sheet } from '../components/ui.jsx';
 import { plainTerms, searchEuropePmc, searchOpenAlex, searchPubMed, searchSemanticScholar, tryTwice } from '../lib/sources.js';
 import { clinicalEvidenceAnswer, clinicalQuickAnswer, consensusAnswer, hasKey, questionToQuery } from '../lib/ai.js';
 import { keywordTerms } from '../../agent-functions/core/query.js';
@@ -171,49 +171,9 @@ export default function Ask({ start } = {}) {
 
   const weighted = result?.meter ? weightedMeter({ findings: result.findings, read: result.read || [] }) : null;
   return (
-    <Page title={L('Ask the evidence', 'اسأل الأدلة')}>
+    <Page title={L('Find', 'بحث')}>
       <FindTabs L={L} />
       {!SEARCH_ONLY && !hasKey() && <NeedKeyNote />}
-      <div className="flex gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
-        {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Child health library', 'مكتبة صحة الطفل')]].map(([id, Icon, label]) => (
-          <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip min-w-0 flex-1 justify-center !whitespace-normal px-2 text-center text-[13px] leading-tight ${mode === id ? 'chip-on' : ''}`}>
-            <Icon size={16} className="shrink-0" aria-hidden="true" /> {label}
-          </button>
-        ))}
-        <Info title={L('Ask the evidence', 'اسأل الأدلة')}>
-          {mode === 'library'
-            ? L('Answers only from the app’s library of open-access papers on child pneumonia and respiratory infection, malnutrition and growth, and IMNCI, with a checked quote and reference for every sentence.', 'إجابات من مكتبة التطبيق فقط: الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو، والمعالجة المتكاملة لأمراض الطفولة، مع اقتباس ومرجع متحقَّق منهما لكل جملة.')
-            : SEARCH_ONLY
-            ? L('Searches PubMed, Semantic Scholar and OpenAlex at once and shows only the papers that are about your question, with systematic reviews and trials first. Each card quotes the paper’s own words. No answer is written.', 'يبحث في PubMed وSemantic Scholar وOpenAlex معًا ويعرض فقط الأوراق التي تتناول سؤالك، والمراجعات المنهجية والتجارب أولًا. كل بطاقة تقتبس كلمات الورقة نفسها. لا تُكتب إجابة.')
-            : mode === 'research'
-            ? L('Searches PubMed, Semantic Scholar and OpenAlex at once, puts systematic reviews and trials first, and shows how many papers say yes, possibly, mixed or no. Every finding links to its paper. Nothing is invented.',
-              'يبحث في PubMed وSemantic Scholar وOpenAlex معًا، ويقدّم المراجعات المنهجية والتجارب أولًا، ويبيّن كم ورقة تقول نعم أو ربما أو متباين أو لا. كل نتيجة مربوطة بورقتها. لا شيء مختلق.')
-            : L('For questions at the bedside. Guidelines and reviews come first, the answer says what to do and how strong the evidence is, and no dose is given unless a paper states it. For research and learning, not a substitute for clinical judgement.',
-              'لأسئلة السرير. الأدلة الإرشادية والمراجعات أولًا، والإجابة تقول ماذا تفعل وما قوة الدليل، ولا تذكر جرعة لم ترد في ورقة. للبحث والتعلم، ولا تغني عن الحكم السريري.')}
-        </Info>
-      </div>
-
-      {mode !== 'library' && (
-        <details className="text-[13px]">
-          <summary className="cursor-pointer font-bold text-brand-800">{L(`Sources for this session: ${sources.length} of ${ASK_SOURCES.length}`, `المصادر لهذه الجلسة: ${sources.length} من ${ASK_SOURCES.length}`)}</summary>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {ASK_SOURCES.map((s) => (
-              <button key={s.id} type="button" aria-pressed={sources.includes(s.id)} className={`chip !min-h-[32px] ${sources.includes(s.id) ? 'chip-on' : ''}`}
-                onClick={() => { const next = toggleSource(sources, s.id); setSources(next); saveSources(next); }}>{s.name}</button>
-            ))}
-          </div>
-          <p className="muted mt-1">{L('Turned off for this session only. At least one stays on. Trial registrations are in the trials search on the Literature page.', 'تُطفأ لهذه الجلسة فقط. يبقى مصدر واحد على الأقل. تسجيلات التجارب في بحث التجارب بصفحة الأدبيات.')}</p>
-        </details>
-      )}
-
-      {mode === 'clinical' && !SEARCH_ONLY && (
-        <div className="flex items-center gap-2" role="radiogroup" aria-label={L('How long an answer', 'طول الإجابة')}>
-          {[['quick', L('Quick: 5 papers, short', 'سريعة: 5 أوراق، مختصرة')], ['deep', L('Deep: 10 papers, full', 'مفصلة: 10 أوراق، كاملة')]].map(([id, label]) => (
-            <button key={id} type="button" role="radio" aria-checked={depth === id} onClick={() => setDepth(id)} className={`chip min-w-0 flex-1 justify-center !min-h-[34px] text-[13px] ${depth === id ? 'chip-on' : ''}`}>{label}</button>
-          ))}
-        </div>
-      )}
-
       <section className="card space-y-3">
         <div className="flex gap-2">
           <button type="button" className={`btn-soft shrink-0 px-3.5 ${listening ? 'bg-red-100 text-red-600' : ''}`} onClick={listen} aria-label={L('Ask by voice', 'اسأل بالصوت')}><Mic size={20} /></button>
@@ -223,6 +183,52 @@ export default function Ask({ start } = {}) {
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />} <span className="sr-only sm:not-sr-only">{L('Ask', 'اسأل')}</span>
           </button>
         </div>
+        <details className="text-[13px]">
+          <summary className="cursor-pointer font-semibold text-brand-800">
+            {mode === 'library' ? L('More: only the child health library', 'المزيد: مكتبة صحة الطفل فقط')
+              : L(`More: ${mode === 'clinical' ? 'a clinical question' : 'a research question'}, ${sources.length} of ${ASK_SOURCES.length} databases`, `المزيد: ${mode === 'clinical' ? 'سؤال سريري' : 'سؤال بحثي'}، ${sources.length} من ${ASK_SOURCES.length} قواعد`)}
+          </summary>
+          <div className="mt-2 space-y-3">
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={L('Kind of question', 'نوع السؤال')}>
+              {[['research', FlaskConical, L('Research question', 'سؤال بحثي')], ['clinical', Stethoscope, L('Clinical question', 'سؤال سريري')], ['library', BookOpen, L('Only the child health library', 'مكتبة صحة الطفل فقط')]].map(([id, Icon, label]) => (
+                <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={`chip text-[13px] ${mode === id ? 'chip-on' : ''}`}>
+                  <Icon size={15} className="shrink-0" aria-hidden="true" /> {label}
+                </button>
+              ))}
+            </div>
+            <p className="muted leading-5">
+          {mode === 'library'
+            ? L('Answers only from the app’s library of open-access papers on child pneumonia and respiratory infection, malnutrition and growth, and IMNCI, with a checked quote and reference for every sentence.', 'إجابات من مكتبة التطبيق فقط: الالتهاب الرئوي والتهابات الجهاز التنفسي، وسوء التغذية والنمو، والمعالجة المتكاملة لأمراض الطفولة، مع اقتباس ومرجع متحقَّق منهما لكل جملة.')
+            : SEARCH_ONLY
+            ? L('Searches PubMed, Semantic Scholar and OpenAlex at once and shows only the papers that are about your question, with systematic reviews and trials first. Each card quotes the paper’s own words. No answer is written.', 'يبحث في PubMed وSemantic Scholar وOpenAlex معًا ويعرض فقط الأوراق التي تتناول سؤالك، والمراجعات المنهجية والتجارب أولًا. كل بطاقة تقتبس كلمات الورقة نفسها. لا تُكتب إجابة.')
+            : mode === 'research'
+            ? L('Searches PubMed, Semantic Scholar and OpenAlex at once, puts systematic reviews and trials first, and shows how many papers say yes, possibly, mixed or no. Every finding links to its paper. Nothing is invented.',
+              'يبحث في PubMed وSemantic Scholar وOpenAlex معًا، ويقدّم المراجعات المنهجية والتجارب أولًا، ويبيّن كم ورقة تقول نعم أو ربما أو متباين أو لا. كل نتيجة مربوطة بورقتها. لا شيء مختلق.')
+            : L('For questions at the bedside. Guidelines and reviews come first, the answer says what to do and how strong the evidence is, and no dose is given unless a paper states it. For research and learning, not a substitute for clinical judgement.',
+              'لأسئلة السرير. الأدلة الإرشادية والمراجعات أولًا، والإجابة تقول ماذا تفعل وما قوة الدليل، ولا تذكر جرعة لم ترد في ورقة. للبحث والتعلم، ولا تغني عن الحكم السريري.')}
+            </p>
+            {mode !== 'library' && (
+              <div>
+                <p className="font-semibold">{L('Databases, for this session', 'قواعد البيانات لهذه الجلسة')}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {ASK_SOURCES.map((s) => (
+              <button key={s.id} type="button" aria-pressed={sources.includes(s.id)} className={`chip !min-h-[32px] ${sources.includes(s.id) ? 'chip-on' : ''}`}
+                onClick={() => { const next = toggleSource(sources, s.id); setSources(next); saveSources(next); }}>{s.name}</button>
+            ))}
+          </div>
+          <p className="muted mt-1">{L('Turned off for this session only. At least one stays on. Trial registrations are under Papers, in More ways to search.', 'تُطفأ لهذه الجلسة فقط. يبقى مصدر واحد على الأقل. تسجيلات التجارب في بحث التجارب بصفحة الأدبيات.')}</p>
+              </div>
+            )}
+      {mode === 'clinical' && !SEARCH_ONLY && (
+        <div className="flex items-center gap-2" role="radiogroup" aria-label={L('How long an answer', 'طول الإجابة')}>
+          {[['quick', L('Quick: 5 papers, short', 'سريعة: 5 أوراق، مختصرة')], ['deep', L('Deep: 10 papers, full', 'مفصلة: 10 أوراق، كاملة')]].map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={depth === id} onClick={() => setDepth(id)} className={`chip min-w-0 flex-1 justify-center !min-h-[34px] text-[13px] ${depth === id ? 'chip-on' : ''}`}>{label}</button>
+          ))}
+        </div>
+      )}
+
+          </div>
+        </details>
         {listening && <p className="muted text-[13px]">{L('Listening… speak now.', 'أستمع… تحدّث الآن.')}</p>}
         {!papers.length && !busy && mode !== 'library' && (
           <div className="flex flex-wrap gap-2">

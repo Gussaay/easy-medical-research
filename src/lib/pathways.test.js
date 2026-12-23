@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BEGINNINGS, PATHWAYS, STAGES, beginningOf, pathwayById, positionIn, routeFor, stageById, stagesOf } from './pathways.js';
+import { BEGINNINGS, PATHWAYS, STAGES, beginningOf, pathwayById, positionIn, routeFor, stageById, stageNamed, stagesOf } from './pathways.js';
 
 const nums = (p, start) => stagesOf(routeFor(pathwayById(p), start)).map((x) => x.n);
 
@@ -61,4 +61,18 @@ test('A project that started enhancing a proposal keeps its route, but new ones 
   const enh = pathwayById('enhance');
   assert.ok(routeFor(enh, 'proposal').length === 4);
   assert.ok(enh.starts.find((s) => s.id === 'proposal').hidden);
+});
+
+test('A review has studies where another project has data, and a case report has no data stage', () => {
+  const dev = pathwayById('develop');
+  const ids = (start, study) => routeFor(dev, start, study).map((s) => s.id);
+  assert.deepEqual(ids('review').slice(2, 8), ['proposal', 'gather', 'screen', 'extract', 'combine', 'write']);
+  assert.ok(!ids('review').includes('form'));
+  assert.ok(ids('topic').includes('form') && !ids('topic').includes('gather'));
+  assert.deepEqual(stagesOf(routeFor(dev, 'case')).map((s) => s.id), ['question', 'write', 'publish']);
+  assert.equal(routeFor(dev, 'case').find((s) => s.id === 'write').tools[0].to, '/case-report');
+  // An uploaded review that starts at the writing keeps its route: no steps are put in front of it.
+  assert.deepEqual(routeFor(pathwayById('enhance'), 'draft', 'review').map((s) => s.id), routeFor(pathwayById('enhance'), 'draft').map((s) => s.id));
+  assert.equal(stageNamed(stageById('data'), 'review').en, 'Studies');
+  assert.equal(stageNamed(stageById('data'), 'data').en, 'Data and results');
 });

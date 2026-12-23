@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Download, FileText, FileUp, Loader2, MessageSquareText, RotateCcw, Sparkles, Undo2,
 } from 'lucide-react';
-import { ErrorNote, Page } from '../components/ui.jsx';
-import { useArabic } from '../lib/lang.js';
-import { ask, hasKey } from '../lib/ai.js';
-import { saveToDevice } from '../lib/saveFile.js';
-import { getStore } from '../lib/store.js';
+import { ErrorNote } from '../ui.jsx';
+import { useArabic } from '../../lib/lang.js';
+import { ask, hasKey } from '../../lib/ai.js';
+import { saveToDevice } from '../../lib/saveFile.js';
+import { getStore } from '../../lib/store.js';
 import {
   buildManifest, checkProposal, parseProposal, proposalPrompt, readComments, responseLetter, runRound,
-} from '../lib/writeback/index.ts';
+} from '../../lib/writeback/index.ts';
 
 // The supervisor round. He uploads the chapter with the supervisor's Word
 // comments in it, sees every comment beside the words it points at, and decides
@@ -61,7 +61,7 @@ const fileName = (name, suffix) => {
   return `${stem}-${suffix}.docx`;
 };
 
-export default function CommentRound() {
+export default function WordComments() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const input = useRef(null);
@@ -193,13 +193,7 @@ export default function CommentRound() {
   const decided = rows.filter((r) => r.outcome !== 'open').length;
 
   return (
-    <Page
-      title={L('Supervisor comments', 'ملاحظات المشرف')}
-      subtitle={L(
-        'Upload the chapter with your supervisor’s comments in it, decide each one, and take back the tracked file and the response letter.',
-        'ارفع الفصل وفيه ملاحظات مشرفك، وقرّر في كل ملاحظة، واستلم الملف بالتعديلات وخطاب الرد.',
-      )}
-    >
+    <>
       {!read && (
         <section className="card space-y-3">
           <p className="muted text-sm leading-relaxed">
@@ -298,7 +292,7 @@ export default function CommentRound() {
           )}
         </>
       )}
-    </Page>
+    </>
   );
 }
 

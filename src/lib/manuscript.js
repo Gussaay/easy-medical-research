@@ -464,9 +464,9 @@ export function documentKind(text, sections = splitSections(text)) {
 const tool = (to, en, ar) => ({ to, en, ar });
 const T = {
   verify: tool('/verify', 'Verify references', 'التحقق من المراجع'),
-  literature: tool('/literature', 'Literature search', 'البحث في الأدبيات'),
+  literature: tool('/literature', 'Find papers', 'ابحث عن أوراق'),
   evidence: tool('/evidence', 'Claim → source', 'الادعاء ومصدره'),
-  appraise: tool('/studio?tab=analysis', 'Critical appraisal', 'التقييم النقدي'),
+  appraise: tool('/read?open=appraise', 'Critical appraisal', 'التقييم النقدي'),
   voice: tool('/studio?tab=voice', 'Human voice', 'الصياغة الطبيعية'),
   originality: tool('/studio?tab=originality', 'Originality check', 'فحص الأصالة'),
   checklists: tool('/learn?tab=checklists', 'Checklists', 'قوائم التحقق'),

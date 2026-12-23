@@ -20,8 +20,6 @@ export function publishingUrl({ tab = 'journals', projectId = null } = {}) {
   return `/publishing?${query.toString()}`;
 }
 
-/** The journal profiles page, which sits beside Publishing. */
-export const JOURNAL_FIT_PATH = '/journal-fit';
 
 const tabOf = (value) => (PUBLISHING_TABS.includes(String(value || '')) ? String(value) : null);
 
