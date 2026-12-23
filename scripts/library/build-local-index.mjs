@@ -94,13 +94,17 @@ const slim = rows.map((r) => JSON.stringify(WITH_TEXT
   ? { id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: r.servable !== false, topic: r.topic || null }
   : { id: r.id, servable: r.servable !== false, topic: r.topic || null }));
 writeFileSync(`${DEST}/localvec.rows.jsonl.gz`, gzipSync(slim.join('\n')));
-const manifest = { model: MODEL, dims: DIMS, count: N, collection: 'passages', field: 'embeddingGemma', quant: 'int8-row-scale', text: WITH_TEXT, built: new Date().toISOString(), servableFalse: rows.filter((r) => r.servable === false).length };
+const manifest = { ...(process.env.OFFLINE === '1' ? { offline: true } : {}), model: MODEL, dims: DIMS, count: N, collection: 'passages', field: 'embeddingGemma', quant: 'int8-row-scale', text: WITH_TEXT, built: new Date().toISOString(), servableFalse: rows.filter((r) => r.servable === false).length };
 writeFileSync(`${DEST}/localvec.json`, JSON.stringify(manifest));
 console.log(`BUILT ${JSON.stringify(manifest)}`);
 
 // The guard (owner, 21 Dec): the index must be the library Firestore serves, both ways,
 // or the build fails and nothing is uploaded. See index-guard.mjs for what it checks.
-if (process.env.FIREBASE_SA) {
+if (process.env.OFFLINE === '1') {
+  // A growth batch's trial index, before its passages are in Firestore: never deployed
+  // (the go-live guard would refuse it anyway), only searched by offline-check.mjs.
+  console.log('OFFLINE build: no guard, not for deploy');
+} else if (process.env.FIREBASE_SA) {
   const { guard, loadIndex } = await import('./index-guard.mjs');
   const g = await guard(loadIndex(DEST));
   if (!g.ok) { console.log('GUARD FAILED: the index does not match Firestore, not uploading it'); process.exit(1); }

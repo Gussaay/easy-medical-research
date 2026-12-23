@@ -1,0 +1,78 @@
+# The daily writer for growth batches (scripts/library/load-grow.mjs). One run a day,
+# after the free tier resets at 08:00 UTC, pushed by Claude's daily task. It writes at
+# most 15,000 documents. When a batch is completely written it builds the new index
+# (the guard must pass) and keeps the grown library in a new release; the deploy is
+# the go-live push that follows.
+name: Library growth writer
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/grow-load-run.json]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: library-grow-load
+  cancel-in-progress: false
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Read the request
+        id: req
+        run: |
+          for k in batch growRun release cap nextRelease; do echo "$k=$(jq -r ".$k // empty" agent/grow-load-run.json)" >> "$GITHUB_OUTPUT"; done
+      - uses: actions/download-artifact@v4
+        with: { run-id: '${{ steps.req.outputs.growRun }}', name: grow-batch, path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: The live vector ids
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: gh release download "${{ steps.req.outputs.release }}" -D out/live -p gemma.ids.json
+      - name: Write today's share
+        id: load
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OUT: out/library
+          LIVE_IDS: out/live/gemma.ids.json
+          BATCH: ${{ steps.req.outputs.batch }}
+          CAP: ${{ steps.req.outputs.cap }}
+          FS_TIMEOUT_MS: '180000'
+        run: |
+          set -o pipefail
+          node scripts/library/load-grow.mjs | tee out/load.log
+          grep -q '"finished":true' out/load.log && echo "finished=1" >> "$GITHUB_OUTPUT" || echo "finished=0" >> "$GITHUB_OUTPUT"
+      - name: Build the grown index (the guard must pass)
+        if: steps.load.outputs.finished == '1'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OUT: out/library
+          SHARDS_DIR: out/sh
+          DEST: out/localindex
+        run: |
+          mkdir -p out/sh && ln -s "$PWD/out/library" out/sh/s0
+          node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|SELFCHECK|BUILT|GUARD"
+      - name: Keep the index
+        if: steps.load.outputs.finished == '1'
+        uses: actions/upload-artifact@v4
+        with: { name: local-index, path: out/localindex, retention-days: 90 }
+      - name: Keep the bundle for the deploy
+        if: steps.load.outputs.finished == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-grown
+          path: |
+            out/library/papers.json
+            out/library/passages.jsonl.gz
+            out/library/bm25.json.gz
+          retention-days: 90
+      - name: Keep the grown library in a release
+        if: steps.load.outputs.finished == '1' && steps.req.outputs.nextRelease != ''
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          gzip -k out/library/gemma.f32
+          gh release create "${{ steps.req.outputs.nextRelease }}" --target "$GITHUB_SHA" --title "Library ${{ steps.req.outputs.nextRelease }}" \
+            --notes "child-core-v1 after growth ${{ steps.req.outputs.batch }} (grow run ${{ steps.req.outputs.growRun }})." \
+            out/library/papers.json out/library/passages.jsonl.gz out/library/bm25.json.gz out/library/gemma.ids.json out/library/gemma.f32.gz

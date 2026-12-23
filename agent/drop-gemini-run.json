@@ -1,1 +1,1 @@
-{"mode":"drop","start":15000,"cap":15000,"batch":2,"why":"owner step 3, 21 Dec: remove the retired Gemini field, batch 2 of 6"}
+{"mode":"drop","start":75000,"cap":15000,"batch":6,"why":"owner 22 Dec 20:21Z: finish the removal now; search checked after each batch"}
