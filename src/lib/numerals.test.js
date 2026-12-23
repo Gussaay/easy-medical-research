@@ -51,3 +51,9 @@ test('a bare count on a tile follows the Arabic around it, and stays Latin in En
   // A reference number or a DOI stays Latin even inside Arabic text.
   assert.equal(arabicProseText('10.1002/abc', { arabicContext: true }), '10.1002/abc');
 });
+
+test('an English text that quotes an Arabic abstract keeps its Latin digits', () => {
+  const s = 'Of the 70 infants, 45 had it in 2023. الخلاصة: من بين 70 رضيعا. Table 1 shows the rest of the 70 records in English words here.';
+  assert.equal(arabicProseText(s), s);
+  assert.match(arabicProseText('من بين 70 رضيعا تم تقييمهم'), /٧٠/);
+});

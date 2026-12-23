@@ -21,6 +21,7 @@ import { SEARCH_ONLY } from './librarysearch.js';
 import { instructionsNote } from './reviewBuilder.js';
 import { ONE_GO_LIMIT, coverageOf, notesPrompt, partPrompt, wholePrompt } from './editorreview.js';
 import { AI_SEED, AI_TEMPERATURE, answerKey, keepAnswer, keptAnswer } from './steady.js';
+import { rewriteThrough } from './textEngine.js';
 import { Busy, askPinned as pinnedRequest } from './pinned.js';
 import { CAPABILITIES, firstModel, inferCapability } from './aiRouter.js';
 import { logAcceptance, recordCall } from './aiCallLog.js';
@@ -747,9 +748,8 @@ export const translateAbstract = (text, target) => ask(
   `Translate this research abstract into ${target === 'Arabic' ? 'clear Modern Standard Arabic' : 'plain English'}. Translate faithfully: keep every number, unit, p-value, confidence interval, drug name and study name exactly as written; add nothing, leave nothing out, and do not summarise. Keep medical terms accurate${target === 'Arabic' ? ', with the English term in brackets the first time it appears where that helps' : ''}. Return only the translation.\n\n---\n${String(text).slice(0, 6000)}`,
 );
 
-export const humanize = (text, tone) => ask(
-  `Rewrite the text below so it reads as natural, human academic writing (${tone}). Rules:\n- Keep every fact, number, and citation exactly as written. Do not add or remove claims.\n- Vary sentence length the way a person does: some short, some longer.\n- Remove stock AI phrases (delve, furthermore, moreover, in conclusion, it is important to note, plays a crucial role, landscape, tapestry, comprehensive, robust, leverage, utilize).\n- Prefer plain verbs and concrete words. Keep the author's meaning and voice; this is editing, not ghost-writing new content.\n- Return ONLY the rewritten text, no preamble.\n\n---\n${text.slice(0, 12000)}`,
-);
+/** Human voice: the text engine's voice lens over the whole text (textEngine.js). */
+export const humanize = async (text, tone) => (await rewriteThrough(text, 'voice', { tone, call: (p) => ask(p) })).text;
 
 export const paraphraseHelp = (passages) => ask(
   `These passages from a draft match source texts word-for-word. For each, give: (1) a genuine paraphrase in the writer's own structure — not synonym-swapping — keeping the meaning, and (2) a reminder of how to cite it. If a passage is a definition or standard phrasing that should stay quoted, say so instead.\n\n${passages.map((p, i) => `${i + 1}. "${p}"`).join('\n')}`,
@@ -830,10 +830,8 @@ export const interpretResult = (resultText, context) => ask(
   `Interpret this statistical result for a clinician-researcher${context ? ` studying ${context}` : ''}. Two short paragraphs: what it means in plain language (effect size first, then uncertainty, then p), and what it does NOT prove plus the one follow-up analysis you would run. No invented numbers.\n\n${resultText}`,
 );
 
-/** Language polish of a manuscript, facts untouched. (The editor review reads the whole paper: see editorReview.) */
-export const editManuscript = (text) => ask(
-  `Polish the academic English of this manuscript text. Keep every fact, number, citation and technical term exactly; improve grammar, clarity, and flow; vary sentence length naturally; remove stock AI phrasing. Return only the polished text.\n\n${text.slice(0, 30000)}`,
-);
+/** Polish English: the text engine's language lens over the whole manuscript, not its first 30,000 characters (textEngine.js). */
+export const editManuscript = async (text) => (await rewriteThrough(text, 'language', { call: (p) => ask(p) })).text;
 
 /**
  * An editor's review of the whole manuscript, not of its first pages.

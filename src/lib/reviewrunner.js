@@ -5,6 +5,8 @@
 // most the section that was being read; the review carries on from there
 // the next time the app opens. When the AI's limit is reached it waits and
 // tries again by itself, a little longer each time.
+import { pickNext } from './reviewPlan.js';
+import { briefLines, briefOf } from './paperBrief.js';
 import { useSyncExternalStore } from 'react';
 import { AI_NAMES, appAiStanding, askPinnedOnce, hasKey, pinnedPlan, preferredModelFor, providerOrder, reviewPin, serverPickedModel } from './ai.js';
 import { ensureDoc, getEntry, getReading, getReview, setReview, setReviewBefore, setReading } from './manudoc.js';
@@ -210,7 +212,7 @@ function freshReview(doc, { fresh = false, previous = null } = {}) {
   // document again" is the same review read again, and losing the model here would make the
   // second reading a different model's reading of the same paper — the variance this fix
   // exists to remove. reviewPin and preferredModelFor ignore it if the provider changed.
-  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), readBy: carriedReadBy(previous && previous.readBy), fresh: Boolean(fresh) };
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), priority: (previous && previous.priority) || 'standard', readBy: carriedReadBy(previous && previous.readBy), fresh: Boolean(fresh) };
 }
 
 /** The AI this review is pinned to; saved with the review the first time it is needed. */
@@ -416,7 +418,10 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
   const path = inside.length && unit.parts > 1 ? [`covering ${inside[0]}${inside.length > 1 ? ` to ${inside[inside.length - 1]}` : ''}`] : [];
   const facts = factsOf(projectId);
   const project = (getStore('projects', []) || []).find((p) => p.id === projectId);
-  const known = withDataFacts(paperFacts(docText(doc), facts), project);
+  // Every part is read against the same brief: the document's own spelling and
+  // abbreviations, read by code (paperBrief.js), so the parts stay consistent.
+  const brief = briefLines(briefOf(docText(doc)));
+  const known = [brief, withDataFacts(paperFacts(docText(doc), facts), project)].filter(Boolean).join('\n');
   const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' }, where);
   const paper = fingerprint(text);
@@ -616,6 +621,7 @@ async function run(projectId, where = 'review') {
   const lane = `${projectId}:${where}`;
   if (running.has(lane)) return;
   running.add(lane);
+  let streak = 0;
   try {
     for (;;) {
       const review = read(projectId, where);
@@ -623,7 +629,8 @@ async function run(projectId, where = 'review') {
       // A stop must name its cause: "it read 5 of 10 parts before it stopped" with nothing
       // after it tells the person nothing (tester, 19 Dec 2026).
       if (!hasKey()) { const why = noAiWords(); write(projectId, (r) => ({ ...r, status: 'needs-key', error: why }), where); break; }
-      let unit = review.units.find((u) => u.state === 'waiting' || u.state === 'working');
+      // The parts are read in the order the student chose (reviewPlan.js), not cover to end.
+      let unit = pickNext(review.units, review.priority || 'standard');
       if (!unit) {
         // Parts that failed while the AI stayed busy get another round after a pause.
         const again = review.units.filter((u) => u.state === 'failed' && (u.rounds || 0) < ROUNDS);
@@ -635,7 +642,25 @@ async function run(projectId, where = 'review') {
         unit = read(projectId, where).units.find((u) => u.key === again[0].key);
       }
       const out = await readUnit(projectId, unit, { fresh: Boolean(review.fresh), where });
-      if (out === 'stop') break;
+      if (out === 'stop') {
+        // One part the AI would not read no longer stops the review (Dr Qusay, 23 Dec 2026:
+        // "single full review that failed every time"). The part is marked and read again in
+        // the next round; the review goes on with the other parts after a pause. Two parts in
+        // a row that fail this way mean the AI itself is out, and the review stops and says so.
+        const now = read(projectId, where);
+        const failedHere = now?.units.find((u) => u.key === unit.key)?.state === 'failed';
+        const others = (now?.units || []).some((u) => u.key !== unit.key && u.state === 'waiting');
+        if (now?.status === 'paused' && failedHere && others && streak < 1) {
+          streak += 1;
+          write(projectId, (r) => ({ ...r, status: 'running', error: '' }), where);
+          setLive(projectId, { unit: unit.key, wait: { until: Date.now() + 60000, reason: now.error || 'The AI did not read this part', attempt: 0 } });
+          await sleep(projectId, 60000);
+          if (read(projectId, where)?.status !== 'running') break;
+          continue;
+        }
+        break;
+      }
+      streak = 0;
       await sleep(projectId, GAP);
     }
   } finally {
@@ -643,4 +668,10 @@ async function run(projectId, where = 'review') {
     if (where === 'reading') restorePartialReading(projectId);
     setLive(projectId, null);
   }
+}
+
+/** What the student needs first, kept with the review; the next part read follows it. */
+export function setReviewPriority(projectId, priority) {
+  setReview(projectId, (r) => (r ? { ...r, priority } : r));
+  return getReview(projectId);
 }

@@ -33,6 +33,8 @@ import {
   groupTopUsers, keepTier, keyDay, keyHealth, keyOrder, keyProblem, keyState, lastKeyDays, maskKey, poolProblem, poolSummary, projectGroups, remainingToday,
   restAfter, skipReason, soonestRetry, tierFrom, topUsers,
 } from './keyPool.js';
+import { runThrough } from './gateway.js';
+import { writingRoute } from './writingRoutes.js';
 
 initializeApp();
 const db = getFirestore();
@@ -511,6 +513,81 @@ export const aiClaude = onCall(
       if (e instanceof Anthropic.BadRequestError) throw new HttpsError('invalid-argument', String(e.message || 'Claude could not take this request.'));
       logger.error('Claude failed', { error: String(e.message || e) });
       throw new HttpsError('unavailable', 'Could not reach Claude.');
+    }
+  },
+);
+
+// ---------- The writing pipeline ----------
+// aiWrite  one paper-writing task, routed by its tier (src/lib/writingTiers.js)
+//          through the writing gateway (gateway.js): private material (the
+//          researcher's results, data or manuscript) goes to paid keys only, a
+//          public task may try the app's free Gemini key once and then a paid
+//          one, and a 429 rests the key it came from. The paid keys stay for
+//          managers, as with aiShared's paid route and aiClaude; anyone else
+//          gets "waits" for a private task rather than a free key.
+// The gateway's state lives in this instance's memory: rests and reservations
+// hold for the instance, which is enough at this size.
+const writingBox = { state: {} };
+
+async function askClaudeText(prompt, model = CLAUDE_MODEL) {
+  const client = new Anthropic({ apiKey: clean(ANTHROPIC_API_KEY.value()) });
+  try {
+    // The same request as aiClaude.
+    const response = await client.beta.messages.create({
+      model,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium' },
+      messages: [{ role: 'user', content: prompt }],
+    });
+    if (response.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined this request.'), { status: 'refusal' });
+    const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    if (!text) throw new Error('Claude returned an empty answer.');
+    return { text, model: response.model };
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) throw Object.assign(new Error('Claude is busy.'), { status: 429, retryAfter: e.headers?.['retry-after'] });
+    throw e;
+  }
+}
+
+export const aiWrite = onCall(
+  { secrets: [GEMINI_API_KEY, GEMINI_PAID_API_KEY, ANTHROPIC_API_KEY], timeoutSeconds: 540, memory: '512MiB', maxInstances: 2, cors: true },
+  async (request) => {
+    const { uid, profile, cfg } = await caller(request);
+    const route = writingRoute(String(request.data?.task || ''));
+    if (!route) throw new HttpsError('invalid-argument', 'That writing task is done by the app, not by a model.');
+    const prompt = promptOf(request, CLAUDE_MAX_PROMPT_CHARS);
+    const manager = isManager(profile.role);
+    const paidGemini = clean(GEMINI_PAID_API_KEY.value());
+    const keys = [
+      ...(cfg.sharedOn && clean(GEMINI_API_KEY.value()) ? [{ id: 'builtin-gemini', provider: 'gemini', cls: 'free' }] : []),
+      ...(manager && paidGemini && paidGemini !== 'not-set' ? [{ id: 'paid-gemini', provider: 'gemini', cls: 'paid' }] : []),
+      ...(manager && clean(ANTHROPIC_API_KEY.value()) ? [{ id: 'claude', provider: 'claude', cls: 'paid' }] : []),
+    ];
+    try {
+      const out = await runThrough({
+        task: route,
+        keys,
+        box: writingBox,
+        call: async (key) => {
+          if (key.provider === 'claude') return askClaudeText(prompt, route.model);
+          if (key.cls === 'free') {
+            const counted = await take(uid, isStaff(profile.role), cfg, isPaidPlan(profile));
+            if (!counted.ok) throw Object.assign(new Error('allowance'), { status: 'allowance' });
+          }
+          try {
+            return await askGemini(prompt, key.cls === 'paid' ? paidGemini : clean(GEMINI_API_KEY.value()), Date.now(), route.model);
+          } catch (e) {
+            throw Object.assign(e, { status: e?.info?.status, retryAfter: e?.info?.retryAfter });
+          }
+        },
+      });
+      return { text: out.text, model: out.model || route.model || 'gemini (free ladder)', tier: route.tier, key: out.key.cls };
+    } catch (e) {
+      if (e?.code === 'no-paid-key-for-private') throw new HttpsError('failed-precondition', 'private-needs-paid');
+      logger.warn('writing task failed', { task: route.task, tried: e?.tried || [], error: String(e?.message || e) });
+      throw new HttpsError('unavailable', 'busy', { tried: (e?.tried || []).map((t) => ({ cls: t.cls, said: t.said })) });
     }
   },
 );

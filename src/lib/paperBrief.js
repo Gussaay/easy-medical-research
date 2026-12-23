@@ -1,0 +1,155 @@
+// The paper brief and the checks across parts (modular review, Dr Qusay, 23 Dec 2026:
+// "what the best approach to ensure consistent writing and enhancement across all the
+// part that already written"). The brief is read from the document by code, once, and
+// given to every part's review, so each part is held to the same terms, spelling and
+// facts. The checks run by code across the whole document after the parts are read.
+// Pure functions, tested.
+import { directionAgainstTables } from './direction.js';
+import { US_UK } from './consistency.js';
+
+// Abbreviations every reader knows, never asked to be defined.
+const KNOWN = new Set(['WHO', 'UNICEF', 'SPSS', 'USA', 'UK', 'HIV', 'AIDS', 'CI', 'OR', 'SD', 'IQR', 'BMI', 'DNA', 'RNA', 'ICU', 'NICU', 'PICU', 'COVID', 'MD', 'MBBS', 'PHD', 'MSC', 'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII', 'AM', 'PM', 'ID', 'NO', 'OK', 'TABLE', 'FIGURE', 'CHAPTER', 'APA', 'STROBE', 'CONSORT', 'PRISMA', 'MOH', 'FMOH', 'MS', 'PDF', 'URL', 'DOI', 'PMID', 'ISBN', 'ISSN', 'SE', 'RR', 'AOR', 'COR', 'P', 'N']);
+
+// One list of UK and US spellings for the whole app (consistency.js), reused here.
+const WORD_PAIRS = US_UK.map(([us, uk]) => [uk, us]);
+
+const count = (text, w) => (String(text).toLowerCase().match(new RegExp(`\\b${w}\\b`, 'g')) || []).length;
+
+/** Abbreviations defined in the text as "full name (ABBR)": [{ abbr, full, at }], first definition first. */
+export function definedAbbreviations(text) {
+  const out = [];
+  const re = /((?:[A-Za-z][\w'-]*\s+){1,7}?[A-Za-z][\w'-]*)\s*\(([A-Z][A-Za-z]{1,7}s?)\)/g;
+  let m;
+  while ((m = re.exec(String(text || '')))) {
+    const abbr = m[2].replace(/s$/, '');
+    const letters = abbr.replace(/[^A-Z]/g, '');
+    if (letters.length < 2) continue;
+    const words = m[1].split(/\s+/);
+    // The full name is the last words whose initials spell the abbreviation.
+    const full = words.slice(-Math.max(letters.length, 1)).join(' ');
+    out.push({ abbr, full, at: m.index + m[0].length - m[2].length - 2 });
+  }
+  return out;
+}
+
+/** The brief every part is read against. */
+export function briefOf(text) {
+  const t = String(text || '');
+  const defs = definedAbbreviations(t);
+  const firstDef = new Map();
+  for (const d of defs) if (!firstDef.has(d.abbr)) firstDef.set(d.abbr, d);
+  let uk = 0;
+  let us = 0;
+  const mixed = [];
+  for (const [a, b] of WORD_PAIRS) {
+    const x = count(t, a);
+    const y = count(t, b);
+    uk += x;
+    us += y;
+    if (x && y) mixed.push({ uk: a, us: b, ukCount: x, usCount: y });
+  }
+  const spelling = uk === 0 && us === 0 ? '' : uk >= us ? 'UK' : 'US';
+  return { abbreviations: [...firstDef.values()].map(({ abbr, full }) => ({ abbr, full })), spelling, mixed };
+}
+
+/** The brief as a few lines for a prompt. */
+export function briefLines(brief) {
+  if (!brief) return '';
+  const lines = [];
+  if (brief.spelling) lines.push(`Spelling: ${brief.spelling} English, as the rest of the document.`);
+  if (brief.abbreviations?.length) lines.push(`Abbreviations as the document defines them: ${brief.abbreviations.slice(0, 25).map((a) => `${a.abbr} = ${a.full}`).join('; ')}. Use them the same way.`);
+  return lines.join('\n');
+}
+
+const SECTION_ORDER = ['abstract', 'introduction', 'literature', 'methods', 'results', 'discussion', 'conclusion'];
+
+/**
+ * Checks across the parts, by code: [{ kind, where, text, detail }].
+ * parts: [{ name, kind, text }] in document order. opts: { tables, references }.
+ */
+export function crossPartChecks(input = [], { tables = '', references = 0 } = {}) {
+  const issues = [];
+  // The reference list is not part of the text: author initials (Smith DA) are not abbreviations.
+  let listed = false;
+  const parts = input.map((p) => {
+    if (listed) return { ...p, text: '' };
+    const lines = String(p.text || '').split('\n');
+    const at = lines.findIndex((l) => /^\s*(\d+(\.\d+)*\.?\s*)?(references?|bibliography|المراجع)\s*:?\s*$/i.test(l));
+    if (at === -1) return p;
+    listed = true;
+    return { ...p, text: lines.slice(0, at).join('\n') };
+  });
+  const all = parts.map((p) => p.text).join('\n');
+  const brief = briefOf(all);
+  // Abbreviations: defined twice, used before their definition, used but never defined.
+  const defs = definedAbbreviations(all);
+  const seen = new Map();
+  const times = new Map();
+  for (const d of defs) {
+    times.set(d.abbr, (times.get(d.abbr) || 0) + 1);
+    if (!seen.has(d.abbr)) seen.set(d.abbr, d);
+  }
+  for (const [a, n] of times) {
+    if (n > 1) issues.push({ kind: 'abbreviation', where: whereOf(parts, seen.get(a).at), text: `${a} is defined ${n} times; define it once, at first use.`, ar: `عُرّف ${a} ${n} مرات؛ عرّفه مرة واحدة عند أول استخدام.`, detail: a });
+  }
+  // Words in capitals on a heading or title line are not abbreviations.
+  const shouty = new Set();
+  for (const line of all.split('\n')) {
+    const letters = line.replace(/[^A-Za-z]/g, '');
+    if (letters.length >= 4 && (line.match(/[A-Z]/g) || []).length / letters.length > 0.6) for (const w of line.match(/\b[A-Z]{2,}\b/g) || []) shouty.add(w);
+  }
+  const uses = new Map();
+  const re = /\b([A-Z][A-Z0-9]{1,6})s?\b/g;
+  let m;
+  while ((m = re.exec(all))) {
+    const a = m[1];
+    if (KNOWN.has(a) || /^\d/.test(a) || (shouty.has(a) && !seen.has(a) && !/\(([A-Z]{2,})\)/.test(a))) continue;
+    if (!uses.has(a)) uses.set(a, { first: m.index, n: 0 });
+    uses.get(a).n += 1;
+  }
+  for (const [a, u] of uses) {
+    const d = seen.get(a);
+    if (!d && u.n >= 2) issues.push({ kind: 'abbreviation', where: whereOf(parts, u.first), text: `${a} is used ${u.n} times but never defined.`, ar: `استُخدم ${a} ${u.n} مرات دون تعريفه.`, detail: a });
+    else if (d && u.first < d.at - a.length - 3) issues.push({ kind: 'abbreviation', where: whereOf(parts, u.first), text: `${a} is used before it is defined (${d.full}).`, ar: `استُخدم ${a} قبل تعريفه (${d.full}).`, detail: a });
+  }
+  // Spelling: one variety throughout.
+  for (const x of brief.mixed) {
+    const keep = brief.spelling === 'US' ? x.us : x.uk;
+    const other = keep === x.uk ? x.us : x.uk;
+    issues.push({ kind: 'spelling', where: '', text: `Both "${x.uk}" (${x.ukCount}) and "${x.us}" (${x.usCount}) are used; keep "${keep}" and change "${other}".`, ar: `استُخدم "${x.uk}" و"${x.us}" معًا؛ أبقِ "${keep}" وغيّر "${other}".`, detail: other });
+  }
+  // The abstract against the body: a number in the abstract the body never states.
+  const abs = parts.find((p) => p.kind === 'abstract');
+  if (abs) {
+    const body = parts.filter((p) => p !== abs).map((p) => p.text).join('\n');
+    const bodyNums = new Set(numbers(body));
+    const lost = [...new Set(numbers(abs.text))].filter((n) => !bodyNums.has(n) && !/^(19|20)\d\d$/.test(n));
+    if (lost.length) issues.push({ kind: 'abstract', where: abs.name, text: `The abstract gives ${lost.slice(0, 6).join(', ')}, which the body does not state.`, ar: `يذكر الملخص ${lost.slice(0, 6).join('، ')} ولا يذكرها متن البحث.`, detail: lost.join(',') });
+  }
+  // Direction against the analysis tables, where the analysis is attached.
+  if (tables) {
+    for (const p of parts.filter((x) => ['abstract', 'results', 'discussion', 'conclusion'].includes(x.kind))) {
+      const r = directionAgainstTables(p.text, tables);
+      for (const d of r.differ) issues.push({ kind: 'direction', where: p.name, text: 'This sentence states a direction the analysis does not show.', ar: 'تذكر هذه الجملة اتجاهًا لا يُظهره التحليل.', quote: d.sentence, detail: d.sentence });
+    }
+  }
+  // Citation markers that point past the end of the reference list.
+  if (references > 0) {
+    const over = new Set();
+    for (const c of all.matchAll(/\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/g)) {
+      for (const n of c[1].split(/\s*[,–-]\s*/).map(Number)) if (n > references) over.add(n);
+    }
+    if (over.size) issues.push({ kind: 'citation', where: '', text: `Citation ${[...over].sort((a, b) => a - b).slice(0, 8).join(', ')} points past the ${references} references in the list.`, ar: `الإحالة ${[...over].sort((a, b) => a - b).slice(0, 8).join('، ')} تتجاوز عدد المراجع في القائمة (${references}).`, detail: [...over].join(',') });
+  }
+  return issues;
+
+  function whereOf(list, at) {
+    let pos = 0;
+    for (const p of list) { pos += p.text.length + 1; if (at < pos) return p.name; }
+    return '';
+  }
+}
+
+const numbers = (s) => (String(s || '').replace(/\[[^\]]*\]/g, ' ').match(/\d+(?:\.\d+)?/g) || []);
+
+export { SECTION_ORDER };

@@ -1,0 +1,51 @@
+name: Writing pipeline preview
+
+# The before-and-after test of the tiered writing pipeline (Dr Qusay approved
+# "Push and test", 22 Dec 2026). On a push to the writing-pipeline branch:
+# the site goes to a preview link only (channel writing-test, 7 days), never
+# the live site; and the one new server function, aiWrite, is deployed on its
+# own. The live site and every other function stay as they are.
+on:
+  push:
+    branches: [writing-pipeline]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+concurrency:
+  group: writing-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Site to the preview link only
+        id: site
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: writing-test
+          expires: 7d
+          projectId: easy-medical-research
+      - name: Preview link
+        run: echo "Preview link ${{ steps.site.outputs.details_url }}"
+      - name: The new aiWrite function only
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          (cd functions && npm ci --omit=dev)
+          npx -y firebase-tools@15 deploy --only functions:aiWrite --project easy-medical-research --force --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"

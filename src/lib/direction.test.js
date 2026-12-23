@@ -102,3 +102,27 @@ test('the review lists it, quoting the sentence and the table', async () => {
   assert.match(gap.en, /puts "boys" higher than "girls", but Table 3, column "Stunted n \(%\)", gives Male 25 and Female 40/);
   assert.equal(gap.severity, 'high');
 });
+
+test('groups named by a cut-off ("more than 2.5 kg") are told apart and checked', () => {
+  const t = [
+    'Table 1',
+    '| birth weight | no sepsis n (%) | sepsis n (%) |',
+    '| --- | --- | --- |',
+    '| less than 2.5 kg | 10 (40%) | 15 (60%) |',
+    '| more than 2.5 kg | 30 (75%) | 10 (25%) |',
+  ].join('\n');
+  const wrong = directionAgainstTables('Sepsis was more common in the more than 2.5 kg group than in the less than 2.5 kg group.', t);
+  assert.equal(wrong.checked, 1);
+  assert.equal(wrong.differ.length, 1);
+  const right = directionAgainstTables('Sepsis was less common in the more than 2.5 kg group than in the less than 2.5 kg group.', t);
+  assert.equal(right.checked, 1);
+  assert.equal(right.differ.length, 0);
+});
+
+test('when the same groups are in several tables, the table the sentence names answers', () => {
+  const tab = (n, v, a, b) => [`Table ${n}`, `| ${v} | no sepsis n (%) | sepsis n (%) |`, '| --- | --- | --- |', `| less than 2.5 kg | ${a} |`, `| more than 2.5 kg | ${b} |`, ''].join('\n');
+  const t = tab(1, 'birth weight', '10 (40%) | 15 (60%)', '30 (75%) | 10 (25%)') + tab(2, 'weight at discharge', '30 (75%) | 10 (25%)', '10 (40%) | 15 (60%)');
+  const r = directionAgainstTables('For weight at discharge, sepsis was less common in the more than 2.5 kg group than in the less than 2.5 kg group.', t);
+  assert.equal(r.checked, 1);
+  assert.equal(r.differ.length, 1);
+});

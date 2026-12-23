@@ -1,5 +1,5 @@
 // The writing quality check: things in a draft that an examiner reads as
-// careless or as pasted from a chatbot, in English and Arabic. Five groups:
+// careless or as pasted from a chatbot, in English and Arabic. Six groups:
 //   refs      references that could not be found, malformed DOIs or ISBNs,
 //             references listed but never cited and citations with no entry
 //   leftover  chatbot replies, cut-off disclaimers, placeholders and the
@@ -10,8 +10,12 @@
 //             whose style differs sharply from the rest
 //   claims    cited sentences worded more strongly than a study can carry
 //             ("proves", "causes"), from claimStrength.js
+//   across    the parts against each other: abbreviations, one spelling, the
+//             abstract's numbers in the body, citations past the list (paperBrief.js)
 // Each flag says why, quotes the sentence, and, only where the fix is
 // mechanical, offers one. The lists are our own wording. Pure — tested.
+import { crossPartChecks } from './paperBrief.js';
+import { sectionKind } from './outline.js';
 import { citationAudit } from './verifier.js';
 import { claimStrength } from './claimStrength.js';
 
@@ -252,6 +256,11 @@ export function writingQuality({ text = '', sections = [], references = [], chec
   // Cited sentences worded more strongly than a study can carry.
   flags.push(...claimStrength(sentences));
   flags.push(...refFlags({ references, checks, text, refText }));
+  // The same terms, spelling and numbers in every part (paperBrief.js, 23 Dec 2026).
+  const parts = sections.map((s) => ({ name: s.title || '', kind: sectionKind(s.title || ''), text: s.text || '' }));
+  for (const c of crossPartChecks(parts, { references: references.length || 0 }).slice(0, 20)) {
+    flags.push({ group: 'across', kind: c.kind, section: c.where, quote: c.quote || '', why: [c.text, c.ar || c.text] });
+  }
   const counts = flags.reduce((c, f) => ({ ...c, [f.group]: (c[f.group] || 0) + 1 }), {});
   return { flags, counts, words };
 }
@@ -262,4 +271,5 @@ export const GROUPS = [
   ['empty', 'Wording that says little', 'صياغة قليلة المعنى'],
   ['claims', 'Claims stronger than their source', 'ادعاءات أقوى من مصدرها'],
   ['style', 'Style', 'الأسلوب'],
+  ['across', 'Consistency across the parts', 'الاتساق بين الأجزاء'],
 ];

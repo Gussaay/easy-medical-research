@@ -20,7 +20,9 @@ import {
 import { readLine } from '../lib/editorreview.js';
 import { checklistSplit, checklistPrompt, checklistMerge, checklistLine } from '../lib/checklistpass.js';
 import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge, guidelineLine } from '../lib/guidelinepass.js';
-import { route } from '../lib/routing.js';
+// Named apart from the page's own `route` (publishingRoute below), which shadowed
+// it and made the reporting checklist fail with "n is not a function" (22 Dec 2026).
+import { route as taskRoute } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
 import { anonymize, fieldJournals, matchScore, statCheck, topTerms } from '../lib/publishing2.js';
 import { useStore, uid } from '../lib/store.js';
@@ -132,7 +134,7 @@ export default function Publishing() {
     try {
       const started = Date.now();
       const split = checklistSplit(design, manuscript, null);
-      const want = route('checklistReview', { chars: manuscript.length });
+      const want = taskRoute('checklistReview', { chars: manuscript.length });
       record({ task: 'checklistReview', answeredBy: 'rules', why: `${split.found.length} of ${split.items.length} items found in the text by rule`, chars: manuscript.length });
       const plan = pinnedPlan();
       const res = await askPinnedOnce(checklistPrompt(design, split), plan);
@@ -154,7 +156,7 @@ export default function Publishing() {
       const started = Date.now();
       const reqs = extractRequirements(guidelines);
       const split = requirementSplit(reqs, manuscript);
-      const want = route('guidelinesCheck', { chars: manuscript.length });
+      const want = taskRoute('guidelinesCheck', { chars: manuscript.length });
       record({ task: 'guidelinesCheck', answeredBy: 'rules', why: `${reqs.length} requirements read from the guidelines`, chars: manuscript.length });
       const plan = pinnedPlan();
       const res = await askPinnedOnce(guidelinePrompt(reqs, split), plan);

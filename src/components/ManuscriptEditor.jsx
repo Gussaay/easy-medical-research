@@ -16,6 +16,9 @@ import { hasKey } from '../lib/ai.js';
 import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
 import WritingHistory from './WritingHistory.jsx';
 import { SyncNote } from './SyncStatus.jsx';
+import { citationAlerts, countMatches, insertCitation, readiness, replaceAll, toSub, toSuper } from '../lib/editorTools.js';
+import { crossPartChecks } from '../lib/paperBrief.js';
+import { allIds, outline, sectionKind } from '../lib/outline.js';
 
 // What the page shows, as in Word's Review tab.
 const VIEWS = [
@@ -68,7 +71,14 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [rewordError, setRewordError] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [heldNote, setHeldNote] = useState('');
+  const [replaceWith, setReplaceWith] = useState('');
+  const [replaceNote, setReplaceNote] = useState('');
+  const [refPick, setRefPick] = useState(false);
+  const box = useRef(null);
+  // Where he last put the cursor in the paragraph; until he clicks, a citation goes at the end.
+  const caret = useRef(null);
   const page = useRef(null);
+  const refs = project.manuscript?.analysis?.references || [];
   const n = doc ? changeCount(doc) : 0;
   const q = find.trim();
 
@@ -149,7 +159,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     docFile(project.id, doc, { clean, title: name }).then((blob) => saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}.docx`));
   };
 
-  const startEdit = (p) => { if (view === 'original') return; setEditing(p.id); setDraft(p.t ?? p.o); setCellDraft(rowCells(p.t ?? p.o)); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
+  const startEdit = (p) => { if (view === 'original') return; caret.current = null; setRefPick(false); setEditing(p.id); setDraft(p.t ?? p.o); setCellDraft(rowCells(p.t ?? p.o)); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
   const finishEdit = (p, text = draft) => {
     if (text !== (p.t ?? p.o)) {
       // An AI rewording is marked as the app's change, so the record shows who wrote what.
@@ -172,13 +182,27 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
 
   // The same count as the paper's card: the words before the reference list.
   const words = doc ? paperWords(docText(doc)) : 0;
+  // What still needs him before the Word file goes out (Docteris study, 23 Dec 2026).
+  const across = useMemo(() => {
+    if (!doc) return 0;
+    const byId = new Map(doc.paras.map((x) => [x.id, x]));
+    const parts = outline(doc).filter((x) => !x.arabic && !/reference|bibliograph|appendi|content/i.test(x.title || ''))
+      .map((x) => ({ name: x.title || '', kind: sectionKind(x.title || ''), text: allIds(x).map((id) => { const y = byId.get(id); return y ? (y.t ?? y.o) : ''; }).join('\n') }));
+    return crossPartChecks(parts, { references: refs.length }).length;
+  }, [doc, refs.length]);
+  const ready = doc ? readiness(doc, { across }) : [];
   const footer = doc && (
     <div className="flex flex-wrap items-center gap-2">
+      <div className="w-full rounded-[10px] bg-surface-wash px-2.5 py-1.5 text-[12px] leading-4" data-testid="editor-readiness">
+        {ready.length
+          ? <><p className="font-semibold">{L('Before you download:', 'قبل التنزيل:')}</p><ul className="ms-4 list-disc">{ready.map((r) => <li key={r.key}>{L(r.en, r.ar)}</li>)}</ul></>
+          : <p className="font-semibold text-emerald-700">{L('Nothing waits for you: no tracked changes, gaps or differences between the parts.', 'لا شيء ينتظرك: لا تعديلات متتبَّعة ولا فراغات ولا اختلافات بين الأجزاء.')}</p>}
+      </div>
       <p className="muted min-w-0 flex-1 text-[12px] leading-4">
         {L(`${words.toLocaleString()} words without references · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة بدون المراجع · ${n} تعديلات`)}
       </p>
       <SyncNote className="w-full" />
-      <button type="button" onClick={() => download(false)} className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
+      <button type="button" onClick={() => download(false)} className="btn-primary inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
         <Download size={16} aria-hidden="true" /> {L('Word with tracked changes', 'Word مع التعديلات المتتبَّعة')}
       </button>
       <button type="button" onClick={() => download(true)} className="btn-soft min-h-[44px] px-3 text-[14px]">
@@ -337,9 +361,22 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                   <button type="button" className={tool} disabled={!hitCount} onClick={() => nextHit(1)} aria-label={L('Next match', 'النتيجة التالية')} title={L('Next match (Enter)', 'النتيجة التالية')}><ChevronDown size={16} aria-hidden="true" /> {L('Next match', 'التالية')}</button>
                 </span>
               )}
+              {q && view !== 'original' && (
+                <span className="inline-flex shrink-0 items-center gap-1">
+                  <input value={replaceWith} onChange={(e) => setReplaceWith(e.target.value)} placeholder={L('Replace with', 'استبدل بـ')} dir="auto" aria-label={L('Replace with', 'استبدل بـ')}
+                    className="min-h-[36px] w-32 rounded-[6px] border border-slate-300 bg-white px-2 text-[13px] text-slate-800" />
+                  <button type="button" className={tool} disabled={!countMatches(doc, q) || replaceWith === q} data-testid="replace-all"
+                    onClick={() => {
+                      const out = replaceAll(doc, q, replaceWith, { by: account?.name || 'You', why: L(`Replaced "${q}" with "${replaceWith}"`, `استُبدل "${q}" بـ"${replaceWith}"`) });
+                      if (out.count) save(out.doc, L('Replaced', 'استبدال'));
+                      setReplaceNote(L(`${out.count} replaced in ${out.paras} ${out.paras === 1 ? 'paragraph' : 'paragraphs'}, as tracked changes.`, `استُبدل ${out.count} في ${out.paras} فقرات كتعديلات متتبَّعة.`));
+                    }}>{L('Replace all', 'استبدل الكل')}</button>
+                </span>
+              )}
               <span className="flex-1" />
               <span className="shrink-0 px-2 text-[12px] text-slate-500">{n ? L(`${n} ${n === 1 ? 'change' : 'changes'}`, `${n} تعديلات`) : L('No changes', 'لا تعديلات')}</span>
             </div>
+            {replaceNote && <p className="mt-1 rounded-[6px] bg-teal-50 px-2 py-1 text-[12px] leading-4 text-teal-900" role="status">{replaceNote}</p>}
             {heldNote && n > 0 && <p className="mt-1 rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status">{heldNote}</p>}
           </div>
 
@@ -359,9 +396,37 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                   if (editing === p.id) {
                     return (
                       <div key={p.id} data-id={p.id} className="my-2 space-y-2">
-                        <textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto"
+                        <div className="flex flex-wrap items-center gap-1 text-[13px] text-slate-700" role="toolbar" aria-label={L('Text tools', 'أدوات النص')}>
+                          {[['sup', 'x²', L('Superscript the selected text', 'اجعل المحدد مرتفعًا'), toSuper], ['sub', 'x₂', L('Subscript the selected text', 'اجعل المحدد منخفضًا'), toSub]].map(([k, label, tip, fn]) => (
+                            <button key={k} type="button" title={tip} aria-label={tip} className="min-h-[32px] min-w-[36px] rounded-[6px] border border-slate-300 px-2 hover:bg-slate-100"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => { const el = box.current; if (!el) return; const a = el.selectionStart; const b = el.selectionEnd; if (a === b) return; const next = draft.slice(0, a) + fn(draft.slice(a, b)) + draft.slice(b); setDraft(next); setTimeout(() => { el.focus(); el.setSelectionRange(a, b); }, 0); }}>{label}</button>
+                          ))}
+                          {refs.length > 0 && (
+                            <span className="relative">
+                              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setRefPick((v) => !v)} aria-expanded={refPick} className="min-h-[32px] rounded-[6px] border border-slate-300 px-2 hover:bg-slate-100">{L('Insert reference', 'أدرج مرجعًا')}</button>
+                              {refPick && (
+                                <ul className="absolute start-0 z-20 mt-1 max-h-64 w-[min(420px,80vw)] overflow-auto rounded-[8px] border border-slate-300 bg-white p-1 shadow-lg">
+                                  {refs.map((r, i) => {
+                                    const num = r.number || i + 1;
+                                    return (
+                                      <li key={num}><button type="button" onMouseDown={(e) => e.preventDefault()} className="w-full rounded-[6px] px-2 py-1 text-start text-[12px] leading-4 hover:bg-slate-100"
+                                        onClick={() => { const el = box.current; const at = caret.current ?? draft.length; const out = insertCitation(draft, at, num); setDraft(out.text); caret.current = out.at; setRefPick(false); setTimeout(() => { el?.focus(); el?.setSelectionRange(out.at, out.at); }, 0); }}>
+                                        <b>[{num}]</b> {String(r.raw || r.title || '').slice(0, 110)}
+                                      </button></li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                        <textarea ref={box} autoFocus value={draft} onChange={(e) => { setDraft(e.target.value); caret.current = e.target.selectionEnd; }} onSelect={(e) => { if (e.target.selectionEnd > 0 || caret.current !== null) caret.current = e.target.selectionEnd; }} onClick={(e) => { caret.current = e.target.selectionEnd; }} dir="auto"
                           rows={Math.min(14, Math.max(3, Math.ceil(draft.length / 80)))}
                           className="w-full rounded-[4px] border border-sky-500 bg-white p-2 text-[15px] leading-[1.6] text-[#1b1b1b] outline-none" style={{ fontFamily: 'inherit' }} />
+                        {citationAlerts(draft, refs.length).map((a) => (
+                          <p key={a.kind} className="rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status" data-testid="citation-alert">{L(a.en, a.ar)}{a.quote ? ` "${a.quote.slice(0, 120)}"` : ''}</p>
+                        ))}
                         {reworded && <BeforeAfter before={reworded.from} after={draft} L={L} />}
                         {rewordError && <p className="text-[12px] leading-4 text-red-700">{rewordError}</p>}
                         <div className="flex flex-wrap gap-2">

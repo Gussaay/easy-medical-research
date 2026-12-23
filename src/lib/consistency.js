@@ -1,7 +1,7 @@
 // Manuscript consistency checker (Trinka/Paperpal idea) — rule-based,
 // offline. Pure — tested.
 
-const US_UK = [
+export const US_UK = [
   ['randomized', 'randomised'], ['organized', 'organised'], ['behavior', 'behaviour'],
   ['center', 'centre'], ['labor', 'labour'], ['utilize', 'utilise'],
   ['analyzed', 'analysed'], ['program', 'programme'], ['fetus', 'foetus'],
