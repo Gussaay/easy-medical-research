@@ -1,1 +1,1 @@
-{"run":3,"shards":2,"limit":15,"minutes":15,"why":"phase 1 dry run 3: timings printed, licence pass stops at the deadline. No Firestore."}
+{"run":4,"shards":1,"from":2024,"to":2024,"limit":30,"minutes":20,"why":"phase 1 dry run 4: one year (2024), list rows stand in for the licence pass. No Firestore."}

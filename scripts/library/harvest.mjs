@@ -168,7 +168,10 @@ async function fromEuropePmc(q, max) {
       if (!pmc) continue;
       const pubTypes = [r.pubTypeList?.pubType || r.pubType || []].flat().join(' ').toLowerCase();
       add({ id: r.doi ? `https://doi.org/${normDoi(r.doi)}` : `PMID:${r.pmid || ''}`, pmc, doi: normDoi(r.doi), title: r.title, year: Number(r.pubYear) || null, type: /review/.test(pubTypes) ? 'review' : 'article', cites: r.citedByCount }, q, got);
-      if (!BULK && !meta.has(pmc)) meta.set(pmc, epmcFacts(r));
+      // bulk: the query itself asks for LICENSE "cc by" or "cc0", so the list row stands in
+      // for the licence pass (which took minutes a call); the article's own licence, read
+      // from its XML below, still wins when it is known
+      if (!meta.has(pmc)) meta.set(pmc, BULK ? { ...epmcFacts(r), licence: 'cc by', bulkLicence: true, pubTypes: [r.pubType || ''].filter(Boolean), journal: r.journalTitle || '' } : epmcFacts(r));
       if (got >= max) break;
     }
     cursor = j.nextCursorMark && j.nextCursorMark !== cursor ? j.nextCursorMark : null;
@@ -270,7 +273,7 @@ async function take(c) {
   // the stricter of the two licence statements wins
   const xmlCode = licenceCode(art.licenceUrl, art.licenceText);
   const xmlKnown = !['unknown', 'other'].includes(xmlCode);
-  const code = xmlKnown && (!licencePolicy(xmlCode, LICENCE).keep || xmlCode === 'cc-by-nd') ? xmlCode : epmcCode;
+  const code = xmlKnown && (m.bulkLicence || !licencePolicy(xmlCode, LICENCE).keep || xmlCode === 'cc-by-nd') ? xmlCode : epmcCode;
   const policy = licencePolicy(code, LICENCE);
   if (!policy.keep) { count(`licence excluded by the article itself: ${code}`); return null; }
   const text = `${art.title} ${art.abstract.join(' ')}`;
