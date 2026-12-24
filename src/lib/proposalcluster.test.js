@@ -1,13 +1,16 @@
 // A proposal whose intervention goes to health centres and their staff, from the idea to the document
 // (test of the proposal writer, 24 Dec 2026). The words are made up.
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applySuggestion, calcFor, chainState, clusterWords, confirmStep, consentForm, dataForm, datesIn, fieldWork, fileName, forgetsClusters, fullProposal, gapText, guessesIn, measureFor, mismatches, needs, newProposal,
-  openPoints, openStep, readSuggestion, searchFrom, setFields, settle, stepPrompt, stepsOf, suggestDesign, widerSearches, withChain,
+  openPoints, openStep, readSuggestion, searchFrom, setFields, settle, stepPrompt, stepsOf, suggestDesign, widerSearches, withChain, staleWords,
 } from './proposalchain.js';
 import { sampleSentence, sampleHeadline } from './samplesentence.js';
 import { endMonth } from './proposal.js';
+
+// A timeline never starts before today, so these studies of 2027 are read in December 2026.
+mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 24, 12) });
 
 const papers = [
   { id: 'a', projectId: 'p', title: 'Referral advice in one state', authors: [{ family: 'Al Fadil' }, { family: 'B' }], year: 2003, abstract: 'Only 56% of children who needed urgent referral reached hospital in the state, and 44.5% came back for follow-up as they had been told to do.' },
@@ -118,14 +121,17 @@ test('the gap keeps its evidence, and the claim check stands before the download
   assert.equal(said.length, 2); assert.match(said[0], /cited for what is missing/); assert.match(said[1], /^95 is not in/);
 });
 
-test('guesses in brackets stop at the question, and the question follows its parts again', () => {
+test('guesses in brackets stop at the question, and an accepted question stays put', () => {
   let x = openStep(withChain(newProposal({ id: 'q', projectId: 'p' })), 'question');
   x = applySuggestion(x, { P: 'health workers in [one state]', I: 'mentorship', C: '', O: 'correct care', question: 'Does mentorship improve correct care?', title: 'Mentorship and care' }, papers);
   assert.deepEqual(guessesIn(x.chain.f), ['[one state]']);
   assert.match(needs('question', x, papers)[0].en, /\[one state\]/);
   assert.equal(x.chain.f.question, 'Does mentorship improve correct care?');
   x = setFields(x, { P: 'nurses' }, papers);
-  assert.match(x.chain.f.question, /^Among nurses, does mentorship change correct care/);
+  assert.equal(x.chain.f.question, 'Does mentorship improve correct care?');
+  assert.match(staleWords(x).question, /^Among nurses, does mentorship change correct care/);
+  x = setFields(x, { question: staleWords(x).question, title: staleWords(x).title }, papers);
+  assert.deepEqual(staleWords(x), {});
   x = setFields(x, { question: 'My own question?' }, papers);
   assert.equal(setFields(x, { P: 'midwives' }, papers).chain.f.question, 'My own question?');
 });
@@ -145,7 +151,11 @@ test('the AI drafts the timeline and the lines of the budget, with no invented c
 test('search words are short concepts, and a wider search is ready', () => {
   assert.equal(searchFrom(parts), 'IMCI AND mentorship');
   assert.equal(searchFrom({ P: 'pregnant women', O: 'prevalence of anaemia' }), 'anaemia AND pregnant women');
-  assert.deepEqual(widerSearches('IMCI AND mentorship AND quality'), ['IMCI AND mentorship', 'IMCI']);
+  // The same subjects by their other names first, then fewer words.
+  const ment = '(mentorship OR mentoring OR "supportive supervision")'; const imci = '(IMCI OR IMNCI OR "integrated management of childhood illness")';
+  assert.deepEqual(widerSearches('IMCI AND mentorship AND quality'), [`${imci} AND ${ment} AND quality`, `${imci} AND ${ment}`, imci]);
+  assert.match(widerSearches('IMNCI AND mentorship')[0], /^\(IMNCI OR IMCI OR .*AND \(mentorship OR mentoring/);
+  assert.deepEqual(widerSearches('zinc AND weight gain'), ['zinc']);
 });
 
 test('small things: options, file names, money', () => {

@@ -8,7 +8,7 @@ import { getDoc, saveDoc, textKey } from '../lib/manudoc.js';
 import { applyFix, docText, findSection, sectionEnd } from '../lib/tracked.js';
 import { runAll } from '../lib/analysisplus.js';
 import { guessOutcome } from '../lib/analysissuggest.js';
-import { guardContext, guardItem, plainHyphens } from '../lib/suggestguard.js';
+import { guardContext, guardItem, plainHyphens, putsBlankIn } from '../lib/suggestguard.js';
 import { compareResults, crossPercents, dataFacts, enhancePrompt, pValueFlags, runSuggestion, sentenceFor, significanceCorrections } from '../lib/resultscheck.js';
 import { ask, hasKey } from '../lib/ai.js';
 import { AiUseNote } from './AiLocked.jsx';
@@ -103,13 +103,13 @@ export default function ResultsCheck({ dataset, plan }) {
         .map((a) => ({ ...guardItem({ ...a, kind: 'add' }, { ...rules, passage: '' }), kind: 'append' })).filter((a) => a.text);
       const all = [...edits, ...adds];
       setAi(all);
-      setOn(new Set(all.map((f, i) => (f.ifTrue ? -1 : i)).filter((i) => i >= 0)));
+      setOn(new Set(all.map((f, i) => (f.ifTrue || putsBlankIn(f.text, f.find) ? -1 : i)).filter((i) => i >= 0)));
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
   const putChosen = () => {
     let ok = 0; let failed = 0;
     ai.forEach((f, i) => {
-      if (!on.has(i)) return;
+      if (!on.has(i) || putsBlankIn(f.text, f.find)) return;
       try { put({ ...f, why: `Analysis check: ${f.why || 'updated from the data'}`.slice(0, 140) }); ok += 1; } catch { failed += 1; }
     });
     setMsg(failed ? `Added ${ok} as tracked changes. ${failed} no longer matched the text.` : `Added ${ok} as tracked changes.`);
@@ -227,7 +227,7 @@ export default function ResultsCheck({ dataset, plan }) {
                   {ai.map((f, i) => (
                     <li key={i} className="rounded-[12px] border border-line p-2.5 text-[13px] leading-5">
                       <label className="flex items-start gap-2">
-                        <input type="checkbox" className="mt-1" checked={on.has(i)} onChange={() => setOn((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
+                        <input type="checkbox" className="mt-1" checked={on.has(i)} disabled={putsBlankIn(f.text, f.find)} onChange={() => setOn((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
                         <span className="min-w-0 flex-1 space-y-1" dir="auto">
                           {f.kind === 'replace' && <span className="block text-red-700 line-through decoration-red-300">{f.find}</span>}
                           <span className="block text-emerald-800">{f.kind === 'append' ? <span className="font-semibold">New: </span> : null}{f.text}</span>

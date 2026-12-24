@@ -6,7 +6,7 @@
 import { applyFix, insertAfter, isHeading } from './tracked.js';
 import { allIds, flatten, outline, sectionKind } from './outline.js';
 import { parseJsonReply } from './fixes.js';
-import { guardContext, guardItem, plainHyphens, sameToReader } from './suggestguard.js';
+import { correctSentence, guardContext, guardItem, honestSummary, overclaims, plainHyphens, sameToReader } from './suggestguard.js';
 import { figureForReview, figureNumber, isFigure } from './figures.js';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
@@ -173,7 +173,7 @@ ${corrections.length ? `- These results are not significant once corrected. Neve
 - If the part is already good, say so and return few or no edits.
 
 Reply with JSON only, in this shape:
-{"summary":"two short sentences: what is good, and what most needs work","fixes":[{"find":"exact words from the passage","replace":"the improved words","type":"accuracy|content|claim|clarity|language","why":"a reason in under 15 words"}],"add":[{"after":"the exact sentence it should follow, or empty for the end of this part","text":"the new sentence","why":"a reason in under 15 words"}]}
+{"summary":"two short sentences about the passage: what is good, and what most needs work. Never say what your edits do","fixes":[{"find":"exact words from the passage","replace":"the improved words","type":"accuracy|content|claim|clarity|language","why":"a reason in under 15 words"}],"add":[{"after":"the exact sentence it should follow, or empty for the end of this part","text":"the new sentence","why":"a reason in under 15 words"}]}
 
 ${known ? `Facts stated elsewhere in this document, for filling new sentences:\n${known}\n\n` : ''}Passage:
 <<<
@@ -313,7 +313,19 @@ export function checkReply(reply, passage, unitKey = '', known = '', { paper = '
     const item = allowed({ id: `${unitKey}#${items.length}`, kind: 'add', after, text, type: 'content', why, flag });
     if (item) items.push(item); else dropped += 1;
   });
-  return { summary: squash(json.summary).slice(0, 400), items, dropped };
+  // A result the data do not hold up is put right even when the AI did not touch its sentence.
+  let put = 0;
+  for (const line of lines) {
+    for (const { sentence, correction } of overclaims(line, corrections)) {
+      const has = plain(sentence);
+      if (items.some((x) => x.kind === 'replace' && (has.includes(plain(x.find)) || plain(x.find).includes(has)) && x.fromData)) continue;
+      // An edit of the same words that leaves the claim standing gives way to this one.
+      for (let i = items.length - 1; i >= 0; i -= 1) if (items[i].kind === 'replace' && (has.includes(plain(items[i].find)) || plain(items[i].find).includes(has))) items.splice(i, 1);
+      items.push({ id: `${unitKey}#data${put}`, kind: 'replace', find: squash(sentence), replace: correctSentence(sentence, correction), type: 'accuracy', why: correction.why, flag: 'numbers', fromData: true });
+      put += 1;
+    }
+  }
+  return { summary: honestSummary(squash(json.summary)).slice(0, 400), items, dropped };
 }
 
 /**

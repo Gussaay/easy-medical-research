@@ -5,6 +5,7 @@ import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
 import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
 import ProjectLanding from '../components/ProjectLanding.jsx';
+import ProjectFiles from '../components/ProjectFiles.jsx';
 import StartChoices from '../components/StartChoices.jsx';
 import { ToolRow } from './Tools.jsx';
 import { placesForStage } from '../lib/modules.js';
@@ -361,6 +362,7 @@ export default function Project() {
 
           {onStage && !enhancing && shownStage?.state === 'before' && (
             <p className="rounded-[18px] border border-line bg-card px-4 py-3 text-[15px] leading-6">
+              {notes?.[id]?.aside?.[shown.id] && <button type="button" onClick={() => open('/data')} className="mb-1 block min-h-[40px] w-full text-start font-semibold underline">{L(notes[id].aside[shown.id].en, notes[id].aside[shown.id].ar)}</button>}
               {L('You did not need this stage for what you started with. Its tools are below if you want them.', 'لم تحتج هذه المرحلة لما بدأت به. أدواتها أدناه إن أردتها.')}
             </p>
           )}
@@ -524,6 +526,7 @@ export default function Project() {
             </span>
             <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
           </Link>
+          <ProjectFiles project={project} L={L} />
           <ProjectSettings project={project} L={L} onMove={moveTo} onRestart={state.start ? restart : null} />
           <DeleteProjectRow project={project} L={L} onDeleted={() => navigate('/projects')} />
         </div>}

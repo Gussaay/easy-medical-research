@@ -1,12 +1,15 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   after, aimsPage, blanksIn, builtOn, chainState, confirmStep, consentForm, dataForm, followSteps, fullProposal, needs, newProposal, openPoints,
-  openStep, ownSections, papersOf, readSuggestion, redraft, sectionsFrom, setFields, settle, stepPrompt, stepsOf, suggestDesign, withChain,
+  openStep, ownSections, papersOf, readSuggestion, redraft, sectionsFrom, setFields, settle, stepPrompt, stepsOf, suggestDesign, withChain, staleWords,
 } from './proposalchain.js';
 import { blocksOf } from './docPdf.js';
 import { markdownToDocx, withTables } from './docx.js';
 import { unzipSync, strFromU8 } from 'fflate';
+
+// A timeline never starts before today, so these studies of 2027 are read in December 2026.
+mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 24, 12) });
 
 const papers = [1, 2, 3].map((i) => ({ id: `r${i}`, projectId: 'p1', title: `Paper ${i}`, authors: [{ family: `A${i}` }], year: 2020 + i, abstract: 'x' }));
 const start = (templateId = 'thesis') => openStep(withChain(newProposal({ id: 'q', templateId, projectId: 'p1', now: Date.UTC(2027, 0, 4) })), 'idea');
@@ -63,7 +66,10 @@ test('Each step starts from the one before it, and the last one is a full docume
 test('A change at the start travels to the end, and your own words are never overwritten', () => {
   let { x } = walk(start(), { ...OWN, aims: { general: 'To test zinc in our ward.' } });
   x = setFields(x, { O: 'weight gain' }, papers);
-  assert.match(x.chain.f.question, /change weight gain/);
+  // The confirmed question stays put (v1.0.211 report, E8); the step says it is older than its parts.
+  assert.match(x.chain.f.question, /change duration of diarrhoea/);
+  assert.match(staleWords(x).question, /change weight gain/);
+  assert.match(openPoints(x, papers).map((o) => o.en).join(), /The question was written before you changed its parts/);
   assert.equal(x.chain.f.vars[0].name, 'Weight gain');
   assert.match(x.chain.f.analysis, /weight gain/);
   assert.equal(x.chain.f.general, 'To test zinc in our ward.');

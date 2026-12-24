@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, ChevronDown, ChevronRight, CircleDashed, Download, FilePenLine, Loader2, Lock, Pause, Pencil, Play, RefreshCw, Share2, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import ResultsCheck from './ResultsCheck.jsx';
 import { SyncNote } from './SyncStatus.jsx';
 import WritingCheck from './WritingCheck.jsx';
 import { useStore } from '../lib/store.js';
-import { AI_NAMES, ask, hasKey } from '../lib/ai.js';
+import { AI_NAMES, ask, hasKey, hasOwnKey } from '../lib/ai.js';
 import { dayLabel, replayWords } from '../lib/shared.js';
 import { ReadingProvenance } from './Provenance.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
@@ -19,12 +20,14 @@ import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, needsOwn
 /** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
 // Also a change of order (45 of 70 -> 70 of 45) and a name brought in, and a new sentence with either (review 1.0.55).
 // A claim the paper does not make waits for the author too. abbrs: the abbreviations the paper defines.
-const needsCheck = (item, abbrs = null) => item?.flag === 'numbers' || Boolean(item?.ifTrue)
+// Words with a [blank] in them never go into the paper: the author fills it first.
+const blankLeft = (item) => putsBlankIn(item?.edited ?? (item?.kind === 'add' ? item?.text : item?.replace), item?.kind === 'add' ? '' : item?.find);
+const needsCheck = (item, abbrs = null) => item?.flag === 'numbers' || Boolean(item?.ifTrue) || blankLeft(item)
   || (item?.kind === 'replace' && (changesName(item.find, item.replace, abbrs) || needsOwnCheck(item.find, item.replace, abbrs)))
   || (item?.kind === 'add' && item?.flag === 'name')
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 import { dataCorrections, withDataFacts } from '../lib/projectdata.js';
-import { guardContext } from '../lib/suggestguard.js';
+import { guardContext, honestSummary, putsBlankIn } from '../lib/suggestguard.js';
 import { splitSections } from '../lib/manuscript.js';
 import { PRIORITIES } from '../lib/reviewPlan.js';
 import { REVIEW_VERSION, againUnit, answerFreeAi, discardReading, factsOf, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, setReviewPriority, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
@@ -135,6 +138,21 @@ function ReadingBeside({ project, reading, L, onRetry }) {
 /** Before the app's free AI reads an unpublished paper, its author is asked. */
 export function FreeAiAsk({ project, asking, L }) {
   if (!asking) return null;
+  if (!asking.from) {
+    // No key of their own: the review has not begun, and nothing has been sent.
+    return (
+      <section className="rounded-[18px] border-2 border-amber-400 bg-card p-4" role="alert" data-testid="free-ai-ask" data-free-ai-ask="start">
+        <h3 className="text-[16px] font-semibold leading-6">{L('May the free AI read this paper?', 'هل يقرأ الذكاء المجاني هذه الورقة؟')}</h3>
+        <p className="mt-1 text-[14px] leading-6">{L('You have no AI key of your own here, so the app would use its free AI. Your paper is not published, and nothing has been sent yet. Free AI services may keep what they are sent.', 'لا يوجد لديك مفتاح خاص هنا، فسيستخدم التطبيق ذكاءه المجاني. ورقتك غير منشورة، ولم يُرسل شيء بعد. قد تحتفظ خدمات الذكاء المجانية بما يُرسل إليها.')}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => answerFreeAi(project.id, true)} className="mod-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] font-semibold">{L('Yes, let the free AI read it', 'نعم، ليقرأها الذكاء المجاني')}</button>
+          {hasOwnKey()
+            ? <button type="button" onClick={() => answerFreeAi(project.id, false)} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('Use my own key', 'استخدم مفتاحي')}</button>
+            : <Link to="/settings" className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('Add my own key first', 'أضف مفتاحي أولًا')}</Link>}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100" role="alert" data-testid="free-ai-ask">
       <p className="text-[14px] font-bold leading-6">{L("May the app's free AI read the rest of your paper?", 'هل يقرأ ذكاء التطبيق المجاني بقية ورقتك؟')}</p>
@@ -257,6 +275,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const reveal = (key) => setOpen((s) => (s.has(key) ? s : new Set([...s, key])));
   const typeName = (t) => L((TYPE[t] || TYPE.language)[0], (TYPE[t] || TYPE.language)[1]);
 
+  /** The ones a bulk button can take: the others need the researcher first. */
+  const ready = (rows) => rows.filter((r) => !needsCheck(r.item, abbrs));
+
   /** Put suggestions in, each as its own step, so each can be undone alone. */
   const putIn = (rows, { bulk = false } = {}) => {
     setError(''); setMsg('');
@@ -270,6 +291,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     const done = [];
     let failed = 0;
     for (const r of rows) {
+      if (blankLeft(r.item)) { setError(L('Fill in what stands in [brackets] first.', 'املأ ما بين [الأقواس] أولًا.')); return; }
       try {
         const out = applySuggestion(d, r.item, r.unit.ids);
         d = out.doc;
@@ -435,8 +457,8 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           {status === 'done' && cover.unread > 0 && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Read the rest', 'اقرأ الباقي')}</button>
           )}
-          {waiting.length > 1 && (
-            <button type="button" onClick={() => putIn(waiting, { bulk: true })} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(`Put all ${waiting.length} in`, `أضف الـ${waiting.length} كلها`)}</button>
+          {ready(waiting).length > 1 && (
+            <button type="button" onClick={() => putIn(waiting, { bulk: true })} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(ready(waiting).length < waiting.length ? `Put the ${ready(waiting).length} ready ones in` : `Put all ${waiting.length} in`, `أضف الـ${ready(waiting).length} الجاهزة`)}</button>
           )}
           {review && hasKey() && (confirmAgain ? (
             <span className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -491,6 +513,7 @@ function SectionCard({ node, depth }) {
     const mine = placed.get(node.key) || [];
     const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
     const openCount = tally?.byChapter?.get(node.key) || 0;
+    const canGo = ready(deep.filter((x) => x.state === 'open'));
     const parts = top ? units.filter((u) => u.top === node.key) : [];
     const stateOf = parts.find((u) => u.state === 'working') ? 'working'
       : parts.some((u) => u.state === 'waiting') ? 'waiting'
@@ -543,7 +566,7 @@ function SectionCard({ node, depth }) {
                 {u.state === 'waiting' && <p className="muted text-[13px]">{L('Waiting its turn.', 'ينتظر دوره.')}</p>}
                 {u.state === 'working' && <p className="muted text-[13px]">{L('Reading it now…', 'أقرؤه الآن…')}</p>}
                 {u.state === 'failed' && <p className="text-[13px] text-amber-700">{L('The AI stayed busy here. I will try this part again by itself.', 'ظل الذكاء الاصطناعي مشغولًا هنا. سأعيد هذا الجزء تلقائيًا.')}</p>}
-                {u.state === 'done' && u.summary && <p className="rounded-[12px] bg-slate-50 p-2.5 text-[13px] leading-5 dark:bg-slate-800/60" dir="auto"><Sparkles size={13} className="me-1 inline text-brand-700" aria-hidden="true" />{u.summary}</p>}
+                {u.state === 'done' && honestSummary(u.summary) && <p className="rounded-[12px] bg-slate-50 p-2.5 text-[13px] leading-5 dark:bg-slate-800/60" dir="auto"><Sparkles size={13} className="me-1 inline text-brand-700" aria-hidden="true" />{u.summary}</p>}
                 {u.state === 'done' && !(u.items || []).length && <p className="muted text-[13px]">{L('Nothing to change here.', 'لا شيء يحتاج تغييرًا هنا.')}</p>}
               </div>
             ))}
@@ -571,9 +594,9 @@ function SectionCard({ node, depth }) {
             )}
             {top && (
               <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-                {openCount > 1 && (
+                {canGo.length > 1 && (
                   <button type="button" onClick={() => putIn(deep.filter((x) => x.state === 'open'), { bulk: true })} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
-                    <Wand2 size={14} aria-hidden="true" /> {L(`Put all ${openCount} in`, `أضف الـ${openCount} كلها`)}
+                    <Wand2 size={14} aria-hidden="true" /> {L(canGo.length < openCount ? `Put the ${canGo.length} ready ones in` : `Put all ${openCount} in`, `أضف الـ${canGo.length} الجاهزة`)}
                   </button>
                 )}
                 <button type="button" disabled={!steps.length} onClick={() => undo(node.key)} title={steps[0]?.label || ''}
@@ -684,11 +707,12 @@ function Suggestion({ row }) {
           </div>
         )}
         {item.fromData && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800" data-testid="from-data">{L('In your data this result is significant on its own but not after correction, so the wording no longer calls it significant. The numbers come from your analysis.', 'في بياناتك هذه النتيجة ذات دلالة وحدها لا بعد التصحيح، لذلك لم تعد الصياغة تصفها بأنها ذات دلالة. الأرقام من تحليلك.')}</p>}
-        {item.flag === 'numbers' && !item.fromData && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A number or date changes here. Check it against your data before you put it in.', 'يتغير رقم أو تاريخ هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
+        {item.renumbers && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800" data-testid="renumbers">{L(`This gives a table or figure another number (${item.renumbers}). Look at its caption, the list of tables and every place that names it before you put it in.`, `هذا يغيّر رقم جدول أو شكل (${item.renumbers}). راجع عنوانه وقائمة الجداول وكل موضع يذكره قبل إضافته.`)}</p>}
+        {item.flag === 'numbers' && !item.fromData && !item.renumbers && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A number or date changes here. Check it against your data before you put it in.', 'يتغير رقم أو تاريخ هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
         {item.ifTrue && state === 'open' && !item.edited && (
           <div className="space-y-1.5 rounded-xl bg-amber-50 p-2" data-testid="if-true">
-            <p className="text-[13px] font-semibold text-amber-800">{L('Your paper does not say this. Add it only if it is true: put it in and complete the brackets, or skip it.', 'ورقتك لا تقول هذا. أضفه فقط إن كان صحيحًا: أضفه وأكمل ما بين الأقواس، أو تخطَّه.')}</p>
-            {item.plainText && <button type="button" onClick={() => putIn([{ ...row, item: { ...item, edited: item.plainText } }])} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><CheckCircle2 size={14} aria-hidden="true" /> {L('Yes, this is true. Put it in', 'نعم، هذا صحيح. أضفه')}</button>}
+            <p className="text-[13px] font-semibold text-amber-800">{L('Your paper does not say this. If it is true, press Edit and write it in your own words without the brackets. If not, skip it.', 'ورقتك لا تقول هذا. إن كان صحيحًا فاضغط «عدّل» واكتبه بكلماتك من دون الأقواس، وإلا فتخطَّه.')}</p>
+            {item.plainText && !putsBlankIn(item.plainText) && <button type="button" onClick={() => putIn([{ ...row, item: { ...item, edited: item.plainText } }])} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><CheckCircle2 size={14} aria-hidden="true" /> {L('Yes, this is true. Put it in', 'نعم، هذا صحيح. أضفه')}</button>}
           </div>
         )}
         {item.kind === 'replace' && state === 'open' && changesName(item.find, item.replace, abbrs) && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A name changes here (a place, hospital or person). Keep the spelling your data and sources use; the AI can be wrong about names.', 'يتغير اسم هنا (مكان أو مستشفى أو شخص). احتفظ بالتهجئة التي تستخدمها بياناتك ومصادرك، فالذكاء الاصطناعي قد يخطئ في الأسماء.')}</p>}
@@ -707,7 +731,7 @@ function Suggestion({ row }) {
           <div className="space-y-2">
             <textarea value={words} onChange={(e) => setWords(e.target.value)} dir="auto" rows={Math.min(8, Math.max(3, Math.ceil(words.length / 70)))} className="input w-full text-[13px] leading-5" aria-label={L('Your wording', 'صياغتك')} />
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={!words.trim()} onClick={() => { markItem(project.id, unit.key, item.id, { edited: words.trim() }); putIn([{ ...row, item: { ...item, edited: words.trim() } }]); setEditing(false); }}
+              <button type="button" disabled={!words.trim() || putsBlankIn(words, item.find)} onClick={() => { markItem(project.id, unit.key, item.id, { edited: words.trim() }); putIn([{ ...row, item: { ...item, edited: words.trim() } }]); setEditing(false); }}
                 className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L('Put my wording in', 'أضف صياغتي')}</button>
               <button type="button" onClick={() => setEditing(false)} className="btn-ghost min-h-[38px] px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
             </div>
@@ -715,7 +739,7 @@ function Suggestion({ row }) {
         )}
         {!editing && state === 'open' && (
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => putIn([row])} className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L('Put it in', 'أضفه')}</button>
+            <button type="button" disabled={blankLeft(item)} onClick={() => putIn([row])} className="mod-solid disabled:opacity-50 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"><Wand2 size={14} aria-hidden="true" /> {L('Put it in', 'أضفه')}</button>
             <button type="button" onClick={() => setEditing(true)} className="btn-soft inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]"><Pencil size={14} aria-hidden="true" /> {L('Edit', 'عدّل')}</button>
             <button type="button" onClick={() => markItem(project.id, unit.key, item.id, { status: 'skipped' })} className="btn-ghost inline-flex min-h-[38px] items-center gap-1.5 px-3 text-[13px]"><X size={14} aria-hidden="true" /> {L('Skip', 'تخطَّ')}</button>
           </div>

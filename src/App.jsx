@@ -7,6 +7,7 @@ import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
 import PageError from './components/PageError.jsx';
 import AiNotice from './components/AiNotice.jsx';
+import SavedFile from './components/SavedFile.jsx';
 import { watchNumerals } from './lib/numerals.js';
 import { HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { studiesUrl } from './lib/studies.js';
@@ -304,6 +305,7 @@ export default function App() {
       <NewVersionBar />
       <ErrorPopup />
       <AiNotice />
+      <SavedFile />
       <AppUpdate />
       <BottomNav />
       <PageViews />

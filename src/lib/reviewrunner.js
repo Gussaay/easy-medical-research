@@ -18,7 +18,7 @@ import { splitSections } from './manuscript.js';
 import { abstractLimit } from './abstractLimit.js';
 import { canRetry, checkReply, isInterruption, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { nextPlan } from './ai.js';
-import { askOwnKeyAgain, asksFirst } from './aiconsent.js';
+import { askOwnKeyAgain, asksBeforeStart, asksFirst } from './aiconsent.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
 import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
@@ -215,7 +215,7 @@ function freshReview(doc, { fresh = false, previous = null } = {}) {
   // document again" is the same review read again, and losing the model here would make the
   // second reading a different model's reading of the same paper — the variance this fix
   // exists to remove. reviewPin and preferredModelFor ignore it if the provider changed.
-  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), priority: (previous && previous.priority) || 'standard', readBy: carriedReadBy(previous && previous.readBy), fresh: Boolean(fresh) };
+  return { v: REVIEW_VERSION, at: Date.now(), status: 'running', units, plan: pinnedPlan(), priority: (previous && previous.priority) || 'standard', ...(previous && previous.freeOk ? { freeOk: true } : {}), readBy: carriedReadBy(previous && previous.readBy), fresh: Boolean(fresh) };
 }
 
 /** The AI this review is pinned to; saved with the review the first time it is needed. */
@@ -260,6 +260,7 @@ export function startReview(projectId, { fresh = false, name = '' } = {}) {
     }
     setReading(projectId, () => ({
       ...freshReview(doc, { fresh: true, previous: null }),
+      ...(old?.freeOk || (old?.units || []).some((u) => u?.run?.pinned === 'shared') ? { freeOk: true } : {}),
       beside: {
         at: old?.at || null,
         items: itemsIn(old),
@@ -357,8 +358,10 @@ export function answerFreeAi(projectId, yes) {
   if (!where) return;
   write(projectId, (r) => {
     const plan = r.plan || pinnedPlan();
-    const next = yes ? nextPlan(plan) : null;
     const base = { ...r, asking: null, error: '', status: 'running' };
+    // Asked before the first part: yes starts it on the free AI, no starts it on the key they have added since.
+    if (plan.provider === 'shared') return yes ? { ...base, freeOk: true } : { ...base, plan: pinnedPlan() };
+    const next = yes ? nextPlan(plan) : null;
     if (!next) return base;
     return {
       ...base, freeOk: true, plan: next,
@@ -491,6 +494,12 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         };
         patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: kept.at || Date.now(), fresh: false, by: run.model || run.provider, run, reused: true }, where);
         return 'next';
+      }
+      if (asksBeforeStart(plan, read(projectId, where))) {
+        // No key of their own: nothing is sent to the free AI until its author says so.
+        patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
+        write(projectId, (r) => (r ? { ...r, status: 'paused', error: '', asking: { from: '', part: '', reason: '', at: Date.now() } } : r), where);
+        return 'stop';
       }
       // One pinned model, asked once: a busy AI is an error to try again later, never a
       // different model's reading of the same chapter (pinned.js, ai.js askPinnedOnce).

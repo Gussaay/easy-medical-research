@@ -3,6 +3,8 @@
 // on web it is a normal download. Share uses the native sheet.
 import { Capacitor } from '@capacitor/core';
 
+import { tellSaved } from './projectfiles.js';
+
 const FOLDER = 'EasyResearch';
 
 function blobToBase64(blob) {
@@ -14,7 +16,8 @@ function blobToBase64(blob) {
   });
 }
 
-export async function saveToDevice(blob, filename) {
+/** offer: the app then offers to keep the same file in the project (SavedFile.jsx). */
+export async function saveToDevice(blob, filename, { offer = true } = {}) {
   if (Capacitor.isNativePlatform()) {
     const { Filesystem, Directory } = await import('@capacitor/filesystem');
     const path = `${FOLDER}/${filename}`;
@@ -24,6 +27,7 @@ export async function saveToDevice(blob, filename) {
       directory: Directory.Documents,
       recursive: true,
     });
+    if (offer) tellSaved(blob, filename);
     return `Saved to Documents/${path}`;
   }
   const url = URL.createObjectURL(blob);
@@ -32,6 +36,7 @@ export async function saveToDevice(blob, filename) {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+  if (offer) tellSaved(blob, filename);
   return `Downloaded ${filename}`;
 }
 

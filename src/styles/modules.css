@@ -27,6 +27,8 @@
 }
 
 .mod-solid { background-color: rgb(var(--mod-solid)); color: #fff; }
+/* A button that cannot be tapped yet looks like one. */
+.mod-solid:disabled { opacity: .5; }
 .mod-soft  { background-color: rgb(var(--mod-soft)); color: rgb(var(--mod-ink)); }
 .mod-ink   { color: rgb(var(--mod-ink)); }
 .mod-rule  { background-color: rgb(var(--mod-solid)); }

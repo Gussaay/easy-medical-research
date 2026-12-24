@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles, Undo2 } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
-import { guardContext, guardItem, plainHyphens } from '../lib/suggestguard.js';
+import { guardContext, guardItem, plainHyphens, putsBlankIn } from '../lib/suggestguard.js';
 import { searchRecent } from '../lib/sources.js';
 import { librarySourcesForClaim } from '../lib/agent.js';
 import { bestSentences, markedPieces, supportFromReply, supportPrompt, supportSentences } from '../lib/cite.js';
@@ -75,6 +75,8 @@ export function InsertButton({ fix, onApply, L, label, disabled, small }) {
     try { p = preview.fix(fix); } catch (e) { setError(e.message || String(e)); return; }
     if (p?.changes?.some((c) => c.before)) setShown(p); else apply();
   };
+  // A [blank] is filled here first: it never goes into the paper as words.
+  const blank = !done && putsBlankIn(fix?.text, `${fix?.old || ''} ${fix?.find || ''}`);
   const size = small ? 'min-h-[36px] px-3 text-[13px]' : 'min-h-[40px] px-4 text-[14px]';
   return (
     <span className={`inline-flex flex-col gap-1 ${shown ? 'w-full' : ''}`}>
@@ -89,12 +91,13 @@ export function InsertButton({ fix, onApply, L, label, disabled, small }) {
           </span>
         </>
       ) : (
-        <button type="button" disabled={disabled || Boolean(done)} onClick={tap}
+        <button type="button" disabled={disabled || blank || Boolean(done)} onClick={tap}
           className={`${done ? 'btn-soft' : 'mod-solid'} inline-flex ${size} items-center gap-1.5 rounded-full font-semibold`}>
           {done ? <Check size={14} aria-hidden="true" /> : <FilePenLine size={14} aria-hidden="true" />}
           {done ? L(`Added to ${done}`, `أُضيف إلى ${done}`) : label || L('Insert into my document', 'أضفه إلى مستندي')}
         </button>
       )}
+      {blank && !disabled && <span className="text-[13px] leading-5 text-amber-800">{L('Fill in what stands in [brackets] first.', 'املأ ما بين [الأقواس] أولًا.')}</span>}
       <ErrorNote error={error} />
     </span>
   );
@@ -134,7 +137,13 @@ ${draftContext(text, items, size)}`);
       if (!json?.items?.length) throw new Error(L('The AI reply could not be read. Try again.', 'تعذّرت قراءة رد الذكاء الاصطناعي. حاول مجددًا.'));
       setDrafts((d) => {
         const next = { ...d };
-        for (const it of json.items) if (next[String(it.n)] !== undefined && String(it.text || '').trim()) next[String(it.n)] = String(it.text).trim();
+        const { own } = guardContext(text);
+        for (const it of json.items) {
+          if (next[String(it.n)] === undefined || !String(it.text || '').trim()) continue;
+          // What the paper does not say (a 100% response rate, no missing data) is offered in brackets.
+          const safe = guardItem({ kind: 'add', text: plainHyphens(String(it.text).trim()) }, { own });
+          if (safe) next[String(it.n)] = safe.text;
+        }
         return next;
       });
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
@@ -143,7 +152,7 @@ ${draftContext(text, items, size)}`);
   const inserted = useContext(InsertedContext);
   const [shownAll, setShownAll] = useState(null);
   const added = (i) => Boolean(inserted?.has(i.key));
-  const open = items.filter((i) => !added(i) && String(drafts[i.key] || '').trim());
+  const open = items.filter((i) => !added(i) && String(drafts[i.key] || '').trim() && !putsBlankIn(drafts[i.key]));
   const fixesNow = () => open.map((i) => draftFix(i, drafts[i.key]));
   const undoAdd = (i) => {
     setError(''); setMsg('');
@@ -218,7 +227,7 @@ ${draftContext(text, items, size)}`);
           </li>
         ))}
       </ol>
-      <p className="muted text-[12px] leading-4">{L('Fill in the [brackets] here or later in the editor.', 'املأ ما بين [الأقواس] هنا أو لاحقًا في المحرر.')}</p>
+      <p className="muted text-[12px] leading-4">{L('Fill in the [brackets] here before you put a sentence in.', 'املأ ما بين [الأقواس] هنا قبل إضافة الجملة.')}</p>
     </section>
   );
 }

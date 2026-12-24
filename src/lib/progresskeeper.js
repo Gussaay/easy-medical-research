@@ -21,7 +21,9 @@ export function keepProgress() {
     const signs = workSigns(facts);
     const route = routeFor(path, x.guide.start, studyOf(x));
     const steps = Object.fromEntries(route.filter((s) => signs[s.id]).map((s) => [s.id, { en: signs[s.id].en, ar: signs[s.id].ar }]));
-    notes[x.id] = { steps, journal: submissionTask(facts) };
+    // A data file with a fault in it, in a project whose route has no data stage: every screen says the same of it.
+    const aside = signs.clean?.done === false && !route.some((s) => s.stage === 'data') ? { data: { en: signs.clean.en, ar: signs.clean.ar } } : null;
+    notes[x.id] = { steps, journal: submissionTask(facts), ...(aside ? { aside } : {}) };
     const guide = markedGuide(x.guide, route, signs);
     if (guide) marks.set(x.id, guide);
   }

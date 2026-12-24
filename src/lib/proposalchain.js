@@ -12,13 +12,17 @@
 //   chain.made  { section: text the steps wrote into the proposal }, by the same rule as auto
 // Nothing here calls an AI or invents a fact: a blank only you can fill stays in [square brackets].
 import { DEFAULT_PHASES, TEMPLATES, assembleDocument, buildTimeline, endMonth, money } from './proposal.js';
-import { FORM_NAMES, clusterUnit, givenToAGroup, isCluster, isProduct, isWorker, participantsOf } from './proposalpeople.js';
+import { FORM_NAMES, clusterUnit, givenToAGroup, isCluster, isIdName, isNested, isProduct, isWorker, measuresExposure, participantsOf } from './proposalpeople.js';
 import { isCited, listedPapers, numberCitations, withoutMarks } from './proposalcites.js';
 import { claimFlags } from './proposalclaims.js';
+import { withSynonyms } from './synonyms.js';
+import { withoutHoles } from './proposalfill.js';
 import { sampleHeadline } from './samplesentence.js';
 import { formatReference } from './citations.js';
 
-export { isCluster } from './proposalpeople.js';
+export { isCluster, isNested } from './proposalpeople.js';
+/** Do records come in groups (centres, wards), whether or not chance shares them out? */
+const grouped = (f) => isCluster(f) || isNested(f);
 
 const str = (v) => (v === false ? '' : String(v ?? '').trim());
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -119,13 +123,16 @@ export function searchFrom({ P, I, O } = {}) {
   if (out.length < 2) add(P, 2);
   return out.join(' AND ');
 }
-/** Wider searches to try when one finds nothing: the last concept is dropped, one at a time. */
+/** Other searches to try when one finds nothing: the same subjects by their other names, then the last concept dropped, one at a time. */
 export function widerSearches(q) {
   const parts = str(q).split(/\s+AND\s+/).map((x) => x.trim()).filter(Boolean);
+  const names = parts.map(withSynonyms);
   const out = [];
-  for (let k = parts.length - 1; k >= 1; k -= 1) out.push(parts.slice(0, k).join(' AND '));
-  if (!out.length && parts.length === 1) { const w = parts[0].replace(/[()"]/g, '').split(/\s+/).filter((x) => !SKIP.test(x)); for (let k = w.length - 1; k >= 1; k -= 1) out.push(w.slice(-k).join(' ')); }
-  return out.slice(0, 3);
+  const add = (x) => { if (x && x !== str(q) && !out.includes(x)) out.push(x); };
+  add(names.join(' AND '));
+  for (let k = parts.length - 1; k >= 1; k -= 1) add(names.slice(0, k).join(' AND '));
+  if (parts.length === 1) { const w = parts[0].replace(/[()"]/g, '').split(/\s+/).filter((x) => !SKIP.test(x)); for (let k = w.length - 1; k >= 1; k -= 1) add(w.slice(-k).join(' ')); }
+  return out.slice(0, 4);
 }
 const CHILD = /child|infant|neonat|newborn|under[- ]?five|toddler|adolesc|paediatric|pediatric|طفل|أطفال|رضيع|رضع|مواليد/i;
 export const aboutChildren = (f = {}) => CHILD.test(`${str(f.P)} ${str(f.question)}`);
@@ -147,9 +154,9 @@ function idVars(f) {
 const CLUSTER_ID = /\b(cent(?:re|er)|clinic|ward|hospital|facility|school|village|cluster|unit|site|post|household|camp|communit\w*|district|kindergarten|orphanage)\b.*\b(id|number|code|identifier|name)\b|\bcluster\b/i;
 /** The variables of a cluster design, with the two numbers added when they are not there. */
 export function withIds(vars, f) {
-  if (!isCluster(f)) return vars;
+  if (!grouped(f)) return vars;
   const [cluster, person] = idVars(f);
-  const names = list(vars).map((x) => str(x.name));
+  const names = list(vars).map((x) => str(x.name).replace(/_/g, ' '));
   return [
     ...(names.some((n) => CLUSTER_ID.test(n)) ? [] : [cluster]),
     ...(names.some((n) => /\b(participant|patient|child|record|study|observation|person|worker)\b.*\b(id|number|code|identifier)\b/i.test(n)) ? [] : [person]),
@@ -169,16 +176,42 @@ function clusterVars(f) {
     v(aboutChildren(f) ? 'Age of the child in months' : 'Age in years', 'background', 'number'), v(aboutChildren(f) ? 'Sex of the child' : 'Sex', 'background', 'choice', '', SEX),
   ].filter(Boolean), f);
 }
+/** The variables of a study that compares people inside places without sharing them out by chance. */
+function nestedVars(f) {
+  const O = mid(f.O).replace(/^the /, ''); const I = mid(f.I);
+  const worker = isWorker(f.P); const child = aboutChildren(f) || (worker && aboutChildren({ P: `${str(f.O)} ${str(f.include)} ${str(f.question)}` }));
+  const other = I ? 'confounder' : 'background';
+  return withIds([
+    O && v(cap(O), 'outcome', typeOf(O)),
+    I && v(cap(I), 'exposure', 'yesno'),
+    worker && v('Job of the health worker', other, 'choice', '', 'Medical assistant, Nurse, Doctor, Other'),
+    worker && v('Years of work', other, 'number'),
+    (!worker || child) && v(child ? 'Age of the child in months' : 'Age in years', other, 'number'),
+    (!worker || child) && v(child ? 'Sex of the child' : 'Sex', other, 'choice', '', SEX),
+  ].filter(Boolean), f);
+}
+/** Variables a model may adjust for: never one that measures the exposure itself. */
+const adjustable = (f) => list(f.vars).filter((x) => str(x.name) && x.role === 'confounder' && !measuresExposure(x.name, f));
+/** The variables an analysis adjusts for although they measure the exposure. */
+export function adjustsForExposure(text, f) {
+  const said = str(text).split(/(?<=[.!?])\s+|\n/).filter((x) => /\badjust|\bcovariat|\bcontroll?(?:ed|ing)? for\b|\bconfounder/i.test(x)).join(' ').toLowerCase();
+  if (!said) return [];
+  return list(f.vars).filter((x) => str(x.name) && !['outcome', 'id'].includes(x.role) && said.includes(str(x.name).toLowerCase())
+    && measuresExposure(x.name, { ...f, vars: list(f.vars).filter((y) => y !== x) })
+    // "The odds ratio for mentorship, adjusted for age" names the exposure and adjusts for age.
+    && new RegExp(`(?:adjust\\w*|covariat\\w*|control\\w*|confounders?)[^.]*${str(x.name).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(said)).map((x) => str(x.name));
+}
 
 function analysisFrom(f) {
   const vars = list(f.vars).filter((x) => str(x.name));
   const outcome = vars.find((x) => x.role === 'outcome');
   const exposure = vars.find((x) => x.role === 'exposure');
-  const others = vars.filter((x) => x.role === 'confounder').map((x) => mid(x.name));
+  const others = adjustable(f).map((x) => mid(x.name));
   if (f.design === 'qualitative') return 'Interviews will be recorded, transcribed and read more than once. Two people will code them separately, agree on the codes, and group them into themes. Quotations will be given under each theme without names.';
   if (!outcome) return '';
   const number = outcome.type === 'number';
   if (isCluster(f)) return clusterAnalysis(f, outcome, others);
+  if (isNested(f)) return nestedAnalysis(f, outcome, exposure, others);
   const out = [`Numbers will be described with the mean and standard deviation, or the median and interquartile range when they are skewed. Categories will be given as counts and percentages.`];
   if (f.design === 'diagnostic') out.push('Sensitivity, specificity and predictive values will be calculated against the reference standard, each with its 95% confidence interval.');
   else if (exposure) {
@@ -208,6 +241,39 @@ function clusterAnalysis(f, outcome, others) {
   out.push('Missing values will be counted and reported for each variable. A two-sided p value below 0.05 will be taken as significant.');
   return out.join(' ');
 }
+/** The same model where nothing is randomised: the groups are compared, and what differs between them is adjusted for. */
+function nestedAnalysis(f, outcome, exposure, others) {
+  const u = clusterUnit(f);
+  const number = outcome.type === 'number';
+  const visits = isWorker(f.P) && /\bobserv|consultation|visits?\b/i.test([f.P, f.O, f.include, f.sampling, f.collect].map(str).join(' '));
+  const effects = `a random effect for the ${u.one}${visits ? ' and for the health worker within it' : ''}`;
+  const out = ['Numbers will be described with the mean and standard deviation, or the median and interquartile range when they are skewed. Categories will be given as counts and percentages.'];
+  const why = visits ? `because the records of one health worker, and of one ${u.one}, are not independent` : `because records from the same ${u.one} are not independent`;
+  if (exposure) {
+    const groups = str(f.C) ? `those with ${mid(f.I)} and those with ${mid(f.C)}` : `the groups defined by ${mid(exposure.name)}`;
+    out.push(`The main outcome, ${mid(outcome.name)}, will be compared between ${groups} with a multilevel ${number ? 'linear' : 'logistic'} regression that has ${effects}, ${why}. The result will be given as ${number ? 'a difference in means' : 'an odds ratio'} with its 95% confidence interval.`);
+    if (others.length) out.push(`The model will adjust for ${others.join(', ')}.`);
+  } else out.push(`The main outcome, ${mid(outcome.name)}, will be given as a ${number ? 'mean' : 'percentage'} with a 95% confidence interval from a multilevel ${number ? 'linear' : 'logistic'} regression that has ${effects}, ${why}.`);
+  out.push('The intracluster correlation will be reported.');
+  out.push('Missing values will be counted and reported for each variable. A two-sided p value below 0.05 will be taken as significant.');
+  return out.join(' ');
+}
+/** What could mislead the reader of this design, and what is done about it. A start, to be made specific. */
+export function limitationsFrom(f) {
+  if (!designById(f.design)) return '';
+  if (f.design === 'qualitative') return 'The findings describe the people who were interviewed and may not hold elsewhere. What people say to a researcher may differ from what they do, so the interviewer will not be someone they depend on.';
+  const out = [];
+  const watched = /\bobserv|\bwatch/i.test([f.collect, f.O, f.include, f.sampling].map(str).join(' ')) || isWorker(f.P);
+  const others = adjustable(f).map((x) => mid(x.name));
+  if (!isRandomised(f) && str(f.I) && f.design !== 'diagnostic') out.push(`Confounding: groups that were not made by chance may differ in other ways.${others.length ? ` The analysis adjusts for ${others.join(', ')}, but not for what was not measured.` : ' What may differ between them will be measured and adjusted for.'}`);
+  if (watched) out.push('Observer effect: people may work better while they are watched. The first observations of each person can be left out, and observers will use the same checklist and will not know the group where that is possible.');
+  out.push(f.design === 'crct' || f.design === 'stepped' ? `Selection: people are enrolled after their ${clusterUnit(f).one} is allocated, so the same rules of enrolment will be used in every ${clusterUnit(f).one} and refusals will be counted.` : 'Selection: those who come to the study site and agree to take part may differ from those who do not. Refusals and reasons will be counted and reported.');
+  if (f.design === 'cross') out.push('Time: exposure and outcome are measured together, so the study cannot show which came first.');
+  if (f.design === 'casecontrol') out.push('Recall: people with the outcome may remember an exposure better than those without it.');
+  if (f.design === 'beforeafter') out.push('Time: other changes in the same months may explain a difference.');
+  return out.join('\n\n');
+}
+
 /** Does this analysis plan forget the clusters? A chi-square or a t test with no word of a model for them. */
 export const forgetsClusters = (text) => str(text) && !/mixed|random effect|random intercept|multilevel|hierarchical|\bGEE\b|generali[sz]ed estimating|cluster[- ](?:level|adjusted|robust)|clustered standard/i.test(str(text));
 
@@ -267,10 +333,11 @@ export function draftOf(stepId, p) {
     }
     case 'design': return { design: suggestDesign(f).id, unit: isCluster(f) ? clusterUnit({ ...f, unit: '' }).many : '', include: P ? `${cap(P)} at the study site during the study period.` : '', sampling: samplingFrom(f) };
     case 'measures': {
-      if (f.design === 'qualitative') return { vars: [v('Age', 'background', 'number'), v('Sex', 'background', 'choice', '', SEX)], analysis: analysisFrom(f) };
-      if (isCluster(f)) return { vars: clusterVars(f), analysis: analysisFrom(f) };
+      if (f.design === 'qualitative') return { vars: [v('Age', 'background', 'number'), v('Sex', 'background', 'choice', '', SEX)], analysis: analysisFrom(f), weak: limitationsFrom(f) };
+      if (isCluster(f)) return { vars: clusterVars(f), analysis: analysisFrom(f), weak: limitationsFrom(f) };
+      if (isNested({ ...f, vars: list(f.vars) })) return { vars: nestedVars(f), analysis: analysisFrom(f), weak: limitationsFrom(f) };
       const vars = [O && v(cap(O), 'outcome', typeOf(O)), I && v(cap(I), 'exposure', 'yesno'), v(aboutChildren(f) ? 'Age in months' : 'Age in years', I ? 'confounder' : 'background', 'number'), v('Sex', I ? 'confounder' : 'background', 'choice', '', SEX)].filter(Boolean);
-      return { vars, analysis: analysisFrom(f) };
+      return { vars, analysis: analysisFrom(f), weak: limitationsFrom(f) };
     }
     case 'criteria': return {
       include: [P && `Participants: ${P}.`, I && `Intervention or exposure: ${I}.`, C && `Comparison: ${C}.`, O && `Outcome: ${O}.`].filter(Boolean).join('\n'),
@@ -302,12 +369,14 @@ const BUILT_ON = {
 const FIELDS = {
   idea: ['idea', 'why'], question: ['P', 'I', 'C', 'O', 'question', 'title'], known: ['search', 'known'], gap: ['gap'],
   aims: ['general', 'aims', 'hypothesis', 'benefit'], design: ['design', 'unit', 'setting', 'include', 'exclude', 'sampling', 'given', 'harms', 'collect'],
-  sample: [], measures: ['vars', 'analysis'], criteria: ['include', 'exclude', 'limits'], search: ['sources', 'strategy', 'selection', 'items'],
+  sample: [], measures: ['vars', 'analysis', 'weak'], criteria: ['include', 'exclude', 'limits'], search: ['sources', 'strategy', 'selection', 'items'],
   synth: ['rob', 'analysis'], plan: ['ethics', 'team'], document: [],
 };
 export const fieldsOf = (id) => FIELDS[id] || [];
 
-const basis = (id, p, papers) => print((BUILT_ON[id] || []).map((k) => (k === 'papers' ? papers.map((x) => x.id).sort() : p.chain?.f?.[k] ?? '')));
+const basis = (id, p, papers) => print((BUILT_ON[id] || []).map((k) => (k === 'papers' ? papers.map((x) => x.id).sort()
+  // A question that stayed put while its parts changed is still a change for the steps built on it.
+  : k === 'question' && staleWords(p).question ? [p.chain.f.question, partsOf(p.chain.f)] : p.chain?.f?.[k] ?? '')));
 
 export const emptyChain = () => ({ f: {}, auto: {}, ok: {}, made: {}, seen: ['idea'], papers: [] });
 
@@ -338,15 +407,33 @@ const fieldPhases = (timeline) => list(timeline).filter((x) => FIELD_WORK.test(s
 const dated = (phases, start) => buildTimeline(phases, start).map((x) => ({ ...x, start: x.start.toISOString(), end: x.end.toISOString() }));
 
 /** The usual phases, placed so that the field work falls on the months given in the design step. Null when it names none. */
-export function timelineFrom(f, phases = DEFAULT_PHASES) {
+export function timelineFrom(f, phases = DEFAULT_PHASES, now = Date.now()) {
   const when = datesIn(f?.setting);
   if (!when) return null;
   const at = phases.findIndex((x) => fieldPhases([x]).length);
   if (at < 0) return null;
   const list2 = phases.map((x) => ({ name: x.name, months: Number(x.months) || 1 }));
   if (when.to != null && fieldPhases(phases).length === 1) list2[at].months = when.to - when.from + 1;
-  const start = when.from - list2.slice(0, at).reduce((a, x) => a + x.months, 0);
+  // Nothing can start before this month: work that does not fit before the field work then shows as a clash, with a shorter plan offered.
+  const start = Math.max(when.from - list2.slice(0, at).reduce((a, x) => a + x.months, 0), monthOf(now));
   return dated(list2, new Date(Date.UTC(Math.floor(start / 12), start % 12, 1, 12)));
+}
+/**
+ * When the work before the field work is too long for the months left, the same steps made shorter:
+ * { phases, months } to be offered, { late: true } when even one month for each is too long, or null.
+ */
+export function shorterSteps(p, now = Date.now()) {
+  const when = datesIn(p?.chain?.f?.setting);
+  const phases = list(p?.timeline);
+  const at = phases.findIndex((x) => fieldPhases([x]).length);
+  if (!when || at < 1) return null;
+  const left = when.from - monthOf(now);
+  const before = phases.slice(0, at).map((x) => Number(x.months) || 1);
+  if (before.reduce((a, x) => a + x, 0) <= left) return null;
+  if (left < at) return { late: true };
+  while (before.reduce((a, x) => a + x, 0) > left) before[before.indexOf(Math.max(...before))] -= 1;
+  const next = phases.map((x, i) => ({ name: x.name, months: i < at ? before[i] : Number(x.months) || 1 }));
+  return { phases: next, months: left, timeline: dated(next, new Date(Date.UTC(Math.floor(monthOf(now) / 12), monthOf(now) % 12, 1, 12))) };
 }
 /** The field work of a timeline, in months: { from, to }, or null. */
 export function fieldWork(timeline) {
@@ -368,6 +455,7 @@ export function withChain(p, project = null) {
   // "Zinc in diarrhoea (test 2)" is the project's name; the idea is what stands before the brackets.
   if (project && !project.question && project.name) kept.idea = str(project.name).replace(/\s*[([][^()[\]]*[)\]]\s*$/, '');
   if (project?.question) kept.idea = str(project.question);
+  if (kept.vars) kept.vars = kept.vars.map((x) => (isIdName(x.name) ? { ...x, role: 'id', type: 'text' } : x));
   return { ...p, chain: { ...emptyChain(), f: kept } };
 }
 
@@ -404,9 +492,8 @@ export function settle(p, papers = []) {
       const draft = draftOf(step.id, next);
       for (const [k, value] of Object.entries(draft)) {
         const have = ch.f[k];
-        // The AI's words hold while the parts they were made from stay the same.
-        const held = ch.held?.[k];
-        if (held && same(have, held.value)) { if (held.on === partsOf(ch.f)) continue; delete ch.held[k]; ch.f[k] = value; ch.auto[k] = value; continue; }
+        // A question or a title you accepted, or took from the AI, stays put. The step offers to write it again.
+        if ((k === 'question' || k === 'title') && str(have) && (ch.ok.question || same(have, ch.held?.[k]?.value))) continue;
         const untouched = k in ch.auto ? same(have, ch.auto[k]) : !(Array.isArray(have) ? have.length : str(have));
         if (untouched) { ch.f[k] = value; ch.auto[k] = value; }
       }
@@ -415,6 +502,9 @@ export function settle(p, papers = []) {
     if (ch.ok[step.id] && !ownFields(step.id, next).length && step.id !== 'sample') ch.ok[step.id] = basis(step.id, next, papers);
   }
   const f = ch.f;
+  // Which parts the question and the title were written from, so a later change of a part is noticed.
+  ch.from = { ...(ch.from || {}) };
+  for (const k of ['question', 'title']) if (!str(f[k])) delete ch.from[k]; else if (ch.from[k]?.value !== f[k]) ch.from[k] = { value: f[k], on: partsOf(f) };
   if (ch.seen.includes('plan') && !isReview(next)) {
     // The timeline follows the months of the place and time until you change it.
     const plain = list(next.timeline).map((x) => [x.name, Number(x.months)]);
@@ -435,6 +525,15 @@ export function settle(p, papers = []) {
   return next;
 }
 
+/** The question and the title that were written before one of the four parts changed: { question, title } as the parts would write them now. */
+export function staleWords(p) {
+  const c = p?.chain || {}; const f = c.f || {}; const out = {};
+  for (const [k, make] of [['question', questionFrom], ['title', titleFrom]]) {
+    const was = c.from?.[k]; const now = make(f);
+    if (str(f[k]) && was && was.on !== partsOf(f) && now && now !== str(f[k])) out[k] = now;
+  }
+  return out;
+}
 /** The fields of a step that hold your own words, not the app's draft. */
 export function ownFields(id, p) {
   const c = p?.chain || {};
@@ -555,7 +654,7 @@ export function sectionsFrom(p) {
     + (isRandomised(f) ? ` The protocol follows SPIRIT, and the results will be reported with ${/extension/.test(design.guide) ? 'the ' : ''}${design.guide}.` : ` It will be reported with the ${design.guide} checklist.`)) : '';
   const people = paras(sub('Who can take part', f.include), sub('Who cannot', f.exclude), sub(isRandomised(f) ? 'Randomisation and enrolment' : 'How they are chosen', f.sampling));
   const measures = paras(sub('Variables', variableTable(f)), sub('How the data are collected', f.collect));
-  const methods = paras(sub('Study design', designText), sub('Place and time', f.setting && stop(f.setting)), sub('What is given', isTrial(f) ? f.given : ''), people, sub('Sample size', p?.sampleSizeText), measures, sub('Analysis', f.analysis));
+  const methods = paras(sub('Study design', designText), sub('Place and time', f.setting && stop(f.setting)), sub('What is given', isTrial(f) ? f.given : ''), people, sub('Sample size', p?.sampleSizeText), measures, sub('Analysis', f.analysis), sub('Limitations', f.weak));
   const out = {
     thesis: { background: str(f.why), gap: str(f.gap), question: aims, litreview: str(f.known), methods, ethics: str(f.ethics), significance: str(f.benefit) },
     sr: {
@@ -565,7 +664,7 @@ export function sectionsFrom(p) {
     },
     clinical: {
       background: paras(f.why, f.known, f.gap), objectives: aims, design: paras(designText, f.setting && `The study will take place at ${stop(f.setting)}`), participants: people,
-      intervention: paras(f.I && `Intervention: ${stop(f.I)}`, f.C && `Comparison: ${stop(f.C)}`, f.given), samplesize: str(p?.sampleSizeText), analysis: paras(measures, f.analysis), ethics: str(f.ethics),
+      intervention: paras(f.I && `Intervention: ${stop(f.I)}`, f.C && `Comparison: ${stop(f.C)}`, f.given), samplesize: str(p?.sampleSizeText), analysis: paras(measures, f.analysis, sub('Limitations', f.weak)), ethics: str(f.ethics),
     },
     grant: { summary: paras(f.why, f.general, f.benefit), need: paras(f.why, f.known, f.gap), aims, methods, impact: str(f.benefit), team: str(f.team) },
   }[p?.templateId] || {};
@@ -619,7 +718,7 @@ const DESIGN_WORDS = [
   ['cohort', /\bcohort (?:study|design)/i], ['beforeafter', /before[- ]and[- ]after|pre[- ]?post/i], ['qualitative', /\bqualitative study/i],
 ];
 /** Where one part of the proposal says something another part does not: the design, the guideline, the dates. */
-export function mismatches(p) {
+export function mismatches(p, now = Date.now()) {
   const f = p?.chain?.f || {};
   if (!p?.chain || isReview(p) || !designById(f.design)) return [];
   const out = [];
@@ -638,6 +737,12 @@ export function mismatches(p) {
   const guide = design.guide.split(' ')[0];
   for (const [name, re] of GUIDES) if (name !== guide && re.test(sections)) add('design', `The text names ${name}, but a ${mid(design.en)} is reported with ${/extension/.test(design.guide) ? 'the ' : ''}${design.guide}`, `يذكر النص ${name}، لكن ${design.ar} يُبلَّغ عنها وفق ${design.guide}`);
   if (isCluster(f) && /\bCONSORT\b/.test(sections) && !/CONSORT[^.]{0,60}(?:extension|cluster|stepped)|(?:extension|cluster|stepped)[^.]{0,60}CONSORT/i.test(sections)) add('design', `Name the ${design.guide}, not CONSORT alone`, `اذكر ${design.guide} لا CONSORT وحدها`);
+  const stale = staleWords(p);
+  for (const [k, en, ar] of [['question', 'The question', 'السؤال'], ['title', 'The title', 'العنوان']]) if (stale[k]) add('question', `${en} was written before you changed its parts. Check that it still says the same`, `كُتب ${ar} قبل أن تغيّر أجزاءه. تحقق أنه ما زال مطابقًا`);
+  for (const name of adjustsForExposure(f.analysis, f)) add('measures', `The analysis adjusts for “${name}”, which measures the exposure itself. Take it out`, `يضبط التحليل «${name}» وهو يقيس التعرض نفسه. احذفه`);
+  if (isNested(f) && forgetsClusters(f.analysis)) add('measures', `Records from one ${u.one} are alike, and the analysis does not take that into account. Use a multilevel model or GEE`, `سجلات ${u.one} الواحد متشابهة، والتحليل لا يأخذ ذلك في الحسبان. استخدم نموذجًا متعدد المستويات أو GEE`);
+  const begins = monthOf(list(p.timeline)[0]?.start);
+  if (begins != null && begins < monthOf(now)) add('plan', `The timeline starts in ${monthName(begins)}, which has passed`, `يبدأ الجدول الزمني في ${monthName(begins)}، وقد مضى`);
   if (isCluster(f) && forgetsClusters(f.analysis)) add('measures', `The analysis does not take the ${u.many} into account. Use a mixed model or GEE`, `التحليل لا يأخذ ${u.many} في الحسبان. استخدم نموذجًا مختلطًا أو GEE`);
   if (isCluster(f) && str(p.sampleSizeText) && !/cluster|design effect|intra-?cluster|\bICC\b/i.test(str(p.sampleSizeText)) && !new RegExp(`\\b${u.many}\\b`, 'i').test(str(p.sampleSizeText))) add('sample', `The sample size does not say how many ${u.many} are needed`, `حجم العينة لا يذكر عدد ${u.many}`);
   const place = datesIn(f.setting); const work = fieldWork(p.timeline);
@@ -666,7 +771,8 @@ function citationPoints(p, papers) {
   for (const id of CITING) {
     if (!t.sections.some((x) => x.id === id)) continue;
     for (const flag of claimFlags(p?.sections?.[id], sources, p?.claims)) {
-      if (told.has(flag.text)) continue;
+      // The gap is yours to judge, and its own step says this beside it.
+      if (told.has(flag.text) || (flag.kind === 'nostudy' && str(p.chain?.f?.gap).includes(flag.text))) continue;
       told.add(flag.text);
       const own = str(p.sections[id]) !== str(p.chain?.made?.[id]);
       out.push({ step: own ? 'document' : str(p.chain?.f?.gap).includes(flag.text) ? 'gap' : 'known', ...flagWords(flag), claim: true });
@@ -678,12 +784,17 @@ function citationPoints(p, papers) {
 export function flagWords(flag) {
   const q = cut(flag.text, 90);
   if (flag.kind === 'absence') return { en: `A paper is cited for what is missing: “${q}”`, ar: `ورقة مذكورة لإثبات غياب الأدلة: «${q}»` };
+  if (flag.kind === 'nostudy') return { en: `This says that nobody has studied it, and only your kept papers were read: “${q}”`, ar: `تقول إن أحدًا لم يدرسه، ولم تُقرأ إلا أوراقك: «${q}»` };
+  if (flag.kind === 'many') return { en: `${flag.detail} papers are cited for one claim: “${q}”`, ar: `${flag.detail} أوراق لادعاء واحد: «${q}»` };
+  if (flag.kind === 'subject') return { en: `This is about ${flag.detail}, which the cited paper's abstract does not name: “${q}”`, ar: `الجملة عن ${flag.detail} ولا يذكره ملخص الورقة: «${q}»` };
   if (flag.kind === 'numbers') return { en: `${flag.detail} is not in the cited paper's abstract: “${q}”`, ar: `${flag.detail} غير موجود في ملخص الورقة: «${q}»` };
   return { en: `${flag.verdict === 'opposite' ? 'The cited paper says the contrary' : flag.verdict === 'partly' ? 'The cited paper backs only part of this' : 'The cited paper does not say this'}: “${q}”`, ar: `${flag.verdict === 'opposite' ? 'الورقة تقول العكس' : flag.verdict === 'partly' ? 'الورقة تدعم جزءًا فقط' : 'الورقة لا تقول هذا'}: «${q}»` };
 }
 /** The calculator a design needs: comparing two groups on a number needs means, not percentages. */
 export function calcFor(f = {}) {
   const calc = designById(f.design)?.calc || '';
+  // Two groups made of places, though chance did not make them: the same sum as a cluster trial.
+  if (isNested(f) && str(f.I)) return 'cluster2';
   return calc === 'proportions' && f.design !== 'casecontrol' && measureFor(f) === 'means' ? 'means' : calc;
 }
 /** Is the main outcome a number (means) or a yes or no (proportions)? */
@@ -692,7 +803,7 @@ export function measureFor(f = {}) {
   return str(f?.O) && (outcome?.type || typeOf(str(f.O))) === 'number' ? 'means' : 'proportions';
 }
 /** What the clusters of this study are called, for the sample size sentence. */
-export const clusterWords = (f = {}) => (isCluster(f || {}) ? clusterUnit(f).many : '');
+export const clusterWords = (f = {}) => (grouped(f || {}) ? clusterUnit(f).many : '');
 
 // ---------- the documents ----------
 
@@ -708,18 +819,22 @@ const day = (x) => { const t = new Date(x); return Number.isNaN(t.getTime()) ? '
 const cell = (x) => str(x).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/');
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
 
+/** The primary outcome: the first outcome of the variables, when it says more than the question's short word for it. */
+export const mainOutcome = (p) => str(list(p?.chain?.f?.vars).find((x) => x.role === 'outcome' && str(x.name))?.name) || str(p?.pico?.outcome);
+/** What the cover can call the document. The first is the template's own name. */
+export const coverLabels = (p) => [...new Set([(TEMPLATES.find((x) => x.id === p?.templateId) || TEMPLATES[0]).name, "Master's thesis proposal", 'PhD thesis proposal', 'Research proposal', 'Research protocol', 'Application to the ethics committee', 'Grant proposal'])];
 /** The whole proposal as one document: cover, summary, numbered sections, plan, budget, references, appendices. */
 export function fullProposal(p, references = [], { appendices = true, now = Date.now(), papers = null } = {}) {
   const t = TEMPLATES.find((x) => x.id === p.templateId) || TEMPLATES[0];
   const f = p.chain?.f || {};
   const c = p.cover || {};
-  const out = [`# ${str(p.title) || 'Research proposal'}`, '', t.name, ''];
+  const out = [`# ${str(p.title) || 'Research proposal'}`, '', str(c.label) || t.name, ''];
   for (const [k, label] of [['author', 'Researcher'], ['supervisor', 'Supervisor'], ['institution', 'Institution']]) if (str(c[k])) out.push(`**${label}:** ${str(c[k])}`, '');
   out.push(`**Date:** ${new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, '', '[pagebreak]', '');
   const months = list(p.timeline).reduce((a, x) => a + (Number(x.months) || 0), 0);
   const facts = [
     ['Question', f.question], ['General objective', f.general], ['Design', isReview(p) ? 'Systematic review' : designById(f.design)?.en], ['Place', f.setting], ['Participants', p.pico?.population],
-    ['Sample size', sampleHeadline(p.sampleSizeText)], ['Main outcome', p.pico?.outcome], ['Duration', months ? `${months} months` : ''], ['Budget', budgetTotal(p) ? money(budgetTotal(p), p.currency) : ''],
+    ['Sample size', sampleHeadline(p.sampleSizeText)], ['Main outcome', mainOutcome(p)], ['Duration', months ? `${months} months` : ''], ['Budget', budgetTotal(p) ? money(budgetTotal(p), p.currency) : ''],
   ].filter(([, x]) => str(x));
   let n = 0;
   const head = (name) => { n += 1; out.push(`## ${n}. ${name}`, ''); };
@@ -736,7 +851,7 @@ export function fullProposal(p, references = [], { appendices = true, now = Date
   if (list(p.budget).filter((x) => str(x.name)).length) {
     head('Budget');
     const unit = str(p.currency) ? ` (${p.currency})` : '';
-    out.push(table(['Item', 'Number', `Unit cost${unit}`, `Total${unit}`], [...p.budget.filter((x) => str(x.name)).map((x) => [x.name, x.qty, x.cost, ((Number(x.qty) || 0) * (Number(x.cost) || 0)).toLocaleString('en')]), ['Total', '', '', money(budgetTotal(p), p.currency)]]), '');
+    out.push(table(['Item', 'Number', `Unit cost${unit}`, `Total${unit}`], [...p.budget.filter((x) => str(x.name)).map((x) => [x.name, Number(x.qty || 0).toLocaleString('en'), Number(x.cost || 0).toLocaleString('en'), ((Number(x.qty) || 0) * (Number(x.cost) || 0)).toLocaleString('en')]), ['Total', '', '', money(budgetTotal(p), p.currency)]]), '');
   }
   // Every paper cited anywhere is in the numbered list; a paper kept and never cited follows it without a number.
   if (cites.refs.length) {
@@ -843,10 +958,10 @@ export function aimsPage(p) {
 
 const ASK = {
   question: ['Turn the idea into one research question.', '"P": who it is about, "I": the intervention or exposure (empty if none), "C": the comparison (empty if none), "O": one measurable outcome, "question": one answerable sentence, "title": a working title'],
-  gap: ['Say what these papers do not answer that this question asks. Use only these papers.', '"options": three gaps, each {"text": one or two sentences on what is not known, with no citation, "why": two or three sentences on what the papers show and where they stop, each finding cited as (First author, Year), "papers": [numbers of the papers it rests on]}. If the papers are too few to show a gap, return an empty list'],
+  gap: ['Say what these papers do not answer that this question asks. Use only these papers.', '"options": three gaps, each {"text": one or two sentences on what none of these papers answers (say it of these papers, never that no study exists), with no citation, "why": two or three sentences on what the papers show and where they stop, each finding cited as (First author, Year), "papers": [numbers of the papers it rests on]}. If the papers are too few to show a gap, return an empty list'],
   aims: ['Write objectives that answer the question and fill the gap.', '"general": one sentence beginning with To, "aims": [2 to 4 measurable objectives, each beginning with To], "hypothesis": one sentence or empty, "benefit": two sentences on who will use the result and how'],
   design: ['Choose the design that best answers the question for one researcher with ordinary means. When the intervention is given to staff or to a whole place, randomise places (crct or stepped), never people.', `"design": one of ${DESIGNS.map((x) => x.id).join(', ')}, "because": one sentence, "unit": what is randomised when the design is crct or stepped, in the plural (health centres, wards, schools), else empty, "include": who can take part, "exclude": who cannot, "sampling": how they are chosen, "collect": how the data are collected`],
-  measures: ['List the variables this design needs, and the analysis that matches them. For a cluster or stepped-wedge design, include the number of the cluster and of the participant, and make the main analysis a mixed model or GEE that takes the clusters into account.', '"vars": [6 to 12, each {"name", "role": outcome|exposure|confounder|background, "type": number|yesno|choice|date|text, "how": the tool or definition, "options": for a choice, its options separated by commas}], "analysis": one paragraph matched to the objectives'],
+  measures: ['List the variables this design needs, and the analysis that matches them. For a cluster or stepped-wedge design, include the number of the cluster and of the participant, and make the main analysis a mixed model or GEE that takes the clusters into account. Do the same when records are nested (several people in one health centre, several consultations of one health worker). Never give the role confounder to a variable that measures the exposure, such as the number of visits of the programme studied, and never adjust for it. A number or code that only tells records apart has the role id.', '"vars": [6 to 12, each {"name", "role": id|outcome|exposure|confounder|background, "type": number|yesno|choice|date|text, "how": the tool or definition, "options": for a choice, its options separated by commas}], "analysis": one paragraph matched to the objectives'],
   criteria: ['Write the eligibility criteria of the review.', '"include": one line for each part of the question, "exclude": one sentence, "limits": language and years'],
   search: ['Write the search for PubMed, with MeSH terms and synonyms.', '"strategy": the PubMed search in one line'],
   synth: ['Plan the synthesis.', '"rob": the tools and who applies them, "analysis": one paragraph'],
@@ -857,14 +972,22 @@ export const canAsk = (id) => Boolean(ASK[id]);
 /** The prompt for one step: everything saved so far, then only what this step needs. */
 export function stepPrompt(id, p, papers = []) {
   const f = p.chain?.f || {};
-  const said = stepsOf(p).filter((x) => x.id !== id && x.id !== 'document').flatMap((x) => fieldsOf(x.id).filter((k) => !['search', 'title', 'known'].includes(k)).map((k) => {
+  // What the researcher has typed in this step counts too: the place, once named, is never asked for again.
+  const mine = new Set([...ownFields(id, p), ...(id === 'design' ? ['setting'] : [])]);
+  const said = stepsOf(p).filter((x) => x.id !== 'document').flatMap((x) => fieldsOf(x.id).filter((k) => !['search', 'title', 'known'].includes(k) && (x.id !== id || mine.has(k))).map((k) => {
     const x2 = f[k]; const text = k === 'unit' && !isCluster(f) ? '' : Array.isArray(x2) ? x2.map((y) => (typeof y === 'string' ? y : y.name)).filter(Boolean).join('; ') : k === 'design' ? designById(x2)?.en : str(x2);
     return text ? `${k}: ${text.slice(0, 900)}` : '';
   })).concat(id === 'plan' && str(p.sampleSizeText) ? [`sample size: ${str(p.sampleSizeText).slice(0, 600)}`] : []).filter(Boolean);
   const abstracts = id === 'gap' ? papers.slice(0, 12).map((x, i) => `[${i + 1}] ${x.authors?.[0]?.family || ''}, ${x.year || 'n.d.'}. ${x.title}. ${str(x.abstract).slice(0, 1200)}`).join('\n\n') : '';
-  return `You help a health researcher write a ${isReview(p) ? 'systematic review protocol' : 'research proposal'}, one step at a time.\n${ASK[id][0]}\n\nWhat the researcher has decided so far:\n${said.join('\n') || '(nothing yet)'}\n${abstracts ? `\nPapers:\n${abstracts}\n` : ''}\nRules: keep every decision above. Invent no number, place, name or reference. Where only the researcher can decide, write a short blank in [square brackets]. Plain, short sentences in English.\n\nReply with JSON only: {${ASK[id][1]}}`;
+  return `You help a health researcher write a ${isReview(p) ? 'systematic review protocol' : 'research proposal'}, one step at a time.\n${ASK[id][0]}\n\nWhat the researcher has decided so far:\n${said.join('\n') || '(nothing yet)'}\n${abstracts ? `\nPapers:\n${abstracts}\n` : ''}\nRules: keep every decision above. Invent no number, place, name or reference. Never write a blank or a placeholder in brackets: leave a field you cannot fill as an empty string, and name what is missing in "missing". Plain, short sentences in English.\n\nReply with JSON only: {${ASK[id][1]}, "missing": [short names of what only the researcher can say, or empty]}`;
 }
 
+/** A variable's role: a number that only names a record is not "background", and a measure of the exposure never confuses it. */
+function roleOf(x, f) {
+  if (isIdName(x.name) && !['outcome', 'exposure'].includes(x.role)) return 'id';
+  if (x.role === 'confounder' && measuresExposure(x.name, f)) return 'exposure';
+  return VAR_ROLES.some((r) => r[0] === x.role) ? x.role : 'background';
+}
 /** The AI's answer, cleaned: only this step's fields, each of the right shape. Null when nothing is usable. */
 export function readSuggestion(id, reply, papers = [], f = {}) {
   if (!reply || typeof reply !== 'object') return null;
@@ -873,25 +996,29 @@ export function readSuggestion(id, reply, papers = [], f = {}) {
     return options.length ? { options: options.slice(0, 3) } : null;
   }
   const out = {};
+  const missing = new Set(list(reply.missing).map((x) => str(x).replace(/^\[|\]$/g, '').slice(0, 80)).filter(Boolean));
+  // No field is filled with a hole in it: what you have said fills the blank, and the rest is named.
+  const whole = (x) => { const got = withoutHoles(x, { ...f, ...Object.fromEntries(['P', 'I', 'C', 'O'].map((k) => [k, str(reply[k]) || f[k]])) }); got.missing.forEach((m) => missing.add(m)); return got.text; };
   for (const k of fieldsOf(id)) {
     if (k === 'vars') {
-      const vars = list(reply.vars).filter((x) => str(x?.name)).map((x) => v(str(x.name).slice(0, 80), VAR_ROLES.some((r) => r[0] === x.role) ? x.role : 'background', VAR_TYPES.some((r) => r[0] === x.type) ? x.type : 'text', str(x.how).slice(0, 160), x.type === 'choice' ? str(Array.isArray(x.options) ? x.options.join(', ') : x.options).slice(0, 200) : '')).slice(0, 20);
+      const vars = list(reply.vars).map((x) => ({ ...x, name: whole(x?.name), how: whole(x?.how) })).filter((x) => str(x.name)).map((x) => v(str(x.name).slice(0, 80), roleOf(x, f), VAR_TYPES.some((r) => r[0] === x.type) ? x.type : 'text', str(x.how).slice(0, 160), x.type === 'choice' ? str(Array.isArray(x.options) ? x.options.join(', ') : x.options).slice(0, 200) : '')).slice(0, 20);
       if (vars.length) out.vars = withIds(vars, f);
-    } else if (k === 'aims') { const aims = list(reply.aims).map(str).filter(Boolean).slice(0, 5); if (aims.length) out.aims = aims; }
+    } else if (k === 'aims') { const aims = list(reply.aims).map(whole).filter(Boolean).slice(0, 5); if (aims.length) out.aims = aims; }
     else if (k === 'design') { if (designById(reply.design)) out.design = reply.design; }
-    else if (typeof reply[k] === 'string' && str(reply[k])) out[k] = str(reply[k]);
-    else if (k === 'include' && Array.isArray(reply[k])) out[k] = reply[k].map(str).filter(Boolean).join('\n');
+    else if (typeof reply[k] === 'string' && str(reply[k])) { const x = whole(reply[k]); if (x) out[k] = x; }
+    else if (k === 'include' && Array.isArray(reply[k])) { const x = reply[k].map(whole).filter(Boolean).join('\n'); if (x) out[k] = x; }
   }
   // A cluster design is never analysed as if its people were independent: the app's own plan stays.
-  if (id === 'measures' && isCluster(f) && forgetsClusters(out.analysis)) delete out.analysis;
+  if (id === 'measures' && (forgetsClusters(out.analysis) && grouped({ ...f, vars: out.vars || f.vars }) || adjustsForExposure(out.analysis, { ...f, vars: list(reply.vars).length ? list(reply.vars).map((x) => ({ name: str(x?.name), role: x?.role })) : f.vars }).length)) delete out.analysis;
   if (id === 'design' && out.design && !isCluster(out)) delete out.unit;
   if (id === 'plan') {
-    const phases = list(reply.timeline).map((x) => ({ name: str(x?.name).slice(0, 90), months: Math.min(60, Math.max(1, Math.round(Number(x?.months) || 1))) })).filter((x) => x.name).slice(0, 10);
+    const phases = list(reply.timeline).map((x) => ({ name: whole(x?.name).slice(0, 90), months: Math.min(60, Math.max(1, Math.round(Number(x?.months) || 1))) })).filter((x) => x.name).slice(0, 10);
     if (phases.length >= 3) out.timeline = phases;
-    const lines = list(reply.budget).map((x) => ({ name: str(x?.name).slice(0, 90), qty: Math.max(1, Number(x?.qty) || 1), cost: 0 })).filter((x) => x.name).slice(0, 12);
+    const lines = list(reply.budget).map((x) => ({ name: whole(x?.name).slice(0, 90), qty: Math.max(1, Number(x?.qty) || 1), cost: 0 })).filter((x) => x.name).slice(0, 12);
     if (lines.length) out.budget = lines;
   }
   if (id === 'design' && str(reply.because)) out.because = str(reply.because);
+  if (missing.size) out.missing = [...missing].slice(0, 8);
   return Object.keys(out).filter((k) => k !== 'because').length ? out : null;
 }
 
@@ -906,18 +1033,17 @@ export function gapText(option, papers = []) {
 
 /** Puts the AI's answer into the proposal: its fields into the step, its timeline and budget where those are kept. */
 export function applySuggestion(p, fields, papers = []) {
-  const { timeline, budget, because, options, ...rest } = fields;
+  const { timeline, budget, because, options, missing, ...rest } = fields;
   let next = { ...p, chain: { ...emptyChain(), ...p.chain } };
   if (timeline) {
     const when = timelineFrom(next.chain.f, timeline);
-    next.timeline = when || dated(timeline, new Date(list(p.timeline)[0]?.start || Date.now()));
+    next.timeline = when || dated(timeline, new Date(Math.max(Date.parse(list(p.timeline)[0]?.start) || 0, Date.now())));
   }
   if (budget) next.budget = [...list(p.budget).filter((x) => str(x.name)), ...budget.filter((x) => !list(p.budget).some((y) => str(y.name).toLowerCase() === x.name.toLowerCase()))];
   const f = { ...next.chain.f, ...rest };
-  // The question and the title were written from the four parts: they hold until one of the parts changes.
+  // A question or a title you took stays yours, whatever happens to the four parts.
   const held = { ...(next.chain.held || {}) };
-  for (const k of ['question', 'title']) if (rest[k]) held[k] = { value: rest[k], on: '' };
-  for (const k of Object.keys(held)) if (same(f[k], held[k].value)) held[k] = { ...held[k], on: partsOf(f) }; else delete held[k];
+  for (const k of ['question', 'title']) if (rest[k]) held[k] = { value: rest[k] };
   next = { ...next, chain: { ...next.chain, f, held } };
   return settle(next, papers);
 }

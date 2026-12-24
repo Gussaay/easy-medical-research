@@ -9,10 +9,10 @@ import { copiesFor } from './submissionCopies.js';
 export const GENERAL_LIMIT = 300;
 
 /** { limit, journal } from the project's copies, the author's typed rules and the profiles. Pure. */
-export function abstractLimitFrom({ copies = [], rules = null, profiles = [] } = {}) {
+export function abstractLimitFrom({ copies = [], rules = null, profiles = [], own = {} } = {}) {
   for (const copy of copies) {
     const profile = profiles.find((p) => p.id === copy.journalId);
-    const limit = Number(valueOf(articleTypeOf(profile, copy.articleType)?.abstractWords)) || 0;
+    const limit = Number(valueOf(articleTypeOf(profile, copy.articleType)?.abstractWords)) || Number(own?.[copy.journalId]) || 0;
     // The newest copy is the journal chosen now: when it states no limit, 300 applies.
     return limit ? { limit, journal: profile.short || profile.name } : { limit: GENERAL_LIMIT, journal: '' };
   }
@@ -27,5 +27,6 @@ export function abstractLimit(projectId) {
     copies: projectId ? copiesFor(projectId) : [],
     rules: getStore('targetJournalRules', null),
     profiles: allProfiles(getStore('journalProfiles', []) || []),
+    own: getStore('journalAbstractLimits', {}) || {},
   });
 }

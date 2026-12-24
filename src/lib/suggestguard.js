@@ -41,6 +41,22 @@ export function isTableText(line) {
   return words.length >= 4 && figures / words.length > 0.5;
 }
 
+/**
+ * Does this paragraph have a table's cells run into it, as a PDF leaves them ("Milk amount
+ * 214.9 22.5 Milk amount 204.4 24.0")? No rule may tidy it: the cells are not sentences.
+ */
+export function holdsTableCells(para) {
+  const t = squash(stripPageMarks(para));
+  if (/\|/.test(t) || (/^table\s*\(?\d+/i.test(t) && !TELLS.test(t))) return true;
+  const words = t.split(' ');
+  const figure = (w) => /^[([<>=±~-]*\d[\d./%)\]:–-]*$/.test(w);
+  for (let i = 0; i + 8 <= words.length; i += 1) {
+    const eight = words.slice(i, i + 8);
+    if (eight.filter(figure).length >= 5 && !eight.some((w) => /[,;]$|\w\.$|^(and|or|of|to|versus|vs\.?)$/i.test(w))) return true;
+  }
+  return false;
+}
+
 /** Does this edit touch a table? Its words are looked for in the lines of the passage. */
 export function inTable(passage, find) {
   if (/\|/.test(find) || (/^table\s*\(?\d+/i.test(squash(find)) && isTableText(find))) return true;
@@ -84,6 +100,8 @@ const CLAIMS = [
   C('normality', /\bshapiro|\bkolmogorov|\bnormality (was|test)|\btested for normality/i, 'normality was tested'),
   C('regression', /\b(logistic|linear|multivaria\w+|multiple|cox) regression\b|\bmultivaria(ble|te) (analysis|model)/i, 'a regression model was used', /\bregression\b|\bmultivaria/i),
   C('imputation', /\bimput(ed|ation)\b|\bcomplete[- ]case analysis\b/i, 'how missing data were handled'),
+  C('response-rate', /\bresponse rate\b|\b(all|every)\b[^.]{0,40}\b(eligible|approached|invited)\b[^.]{0,60}\b(included|enrolled|took part|participated|agreed)/i, 'the response rate was [number]%', /\bresponse rate\b|\beligible\b/i),
+  C('no-missing', /\bno (missing|incomplete) (data|values|records)\b|\bcomplete data\b|\b(data|records) (were|was) (100% )?complete\b|\bwithout (any )?missing (data|values)\b|\bnone (was|were) (excluded|lost)\b|\bno (exclusions|loss(es)? to follow)/i, 'no data were missing', /\bmissing (data|values)\b|\bcomplete data\b|\bexclu(ded|sion)|\blost to follow/i),
   C('saturation', /\b(data|thematic) saturation\b/i, 'data saturation was reached', /\bsaturation\b/i),
 ];
 
@@ -125,11 +143,10 @@ export function offer(text) {
   return /[[\]]/.test(t) ? `[Add if true] ${t}` : `[Add if true: ${t.replace(/[.\s]+$/, '')}]`;
 }
 
-const endWith = (text, extra) => {
-  const t = squash(text);
-  const stop = t.match(/([.!?])$/);
-  return stop ? `${t.slice(0, -1)} ${extra}${stop[1]}` : `${t} ${extra}`;
-};
+/** A [blank] the author has to fill. A citation number such as [3] or [2-4] is not one. */
+export const hasBlank = (s) => /\[(?![\d\s,;–-]+\])[^\][]{2,}\]/.test(String(s || ''));
+/** Would these words put a [blank] in the paper that the old words did not have? They never go in as they are. */
+export const putsBlankIn = (words, before = '') => hasBlank(words) && !hasBlank(before);
 
 /** One suggestion, made honest about claims. The item comes back as it was when it makes none. */
 export function guardClaims(item, own) {
@@ -142,9 +159,10 @@ export function guardClaims(item, own) {
   if (/\[Add if true/i.test(item.replace)) return item;
   const claims = unsupportedClaims(item.replace, own, item.find);
   if (!claims.length) return item;
-  // The author's sentence stays as it is; what the AI added to it is offered beside it.
+  // The author's sentence stays as it is; what the AI added is offered on its own, never hung on
+  // the end of a sentence about something else.
   const label = claims.map((c) => c.label.replace(/\s*\[[^\]]*\](, number)?|,?\s*number\b/g, '').replace(/\s+(from|at|with)$/, '').trim()).join('; ');
-  return { ...item, replace: endWith(item.find, `[Add if true: ${label}]`), flag: 'fill', ifTrue: claims.map((c) => c.id) };
+  return { ...item, kind: 'add', find: '', replace: '', after: '', text: `[Add if true: ${label}]`, type: 'content', flag: 'fill', ifTrue: claims.map((c) => c.id) };
 }
 
 // ---------------------------------------------------------------- significance
@@ -169,6 +187,48 @@ export function unadjusted(sentence) {
     .replace(/\s+/g, ' ').trim();
 }
 
+/** The sentence as the corrected result allows it to be written. */
+export function correctSentence(sentence, correction) {
+  const plain = unadjusted(squash(sentence));
+  return `${plain}${/[.!?]$/.test(plain) ? '' : '.'} ${correction.sentence}`;
+}
+const split = (s) => String(s || '').split(/(?<=[^\d\s][.!?])\s+/);
+
+/** Every sentence of a text that calls a result significant when the data no longer do: [{ sentence, correction }]. */
+export function overclaims(text, corrections = []) {
+  if (!corrections.length) return [];
+  return split(text).map((s) => ({ sentence: s.trim(), correction: corrections.find((c) => callsSignificant(squash(s), c)) })).filter((x) => x.correction);
+}
+
+/** A text (an abstract, for one) with those sentences put right: { text, fixed: [corrections] }. */
+export function correctText(text, corrections = []) {
+  let out = String(text || '');
+  const hits = overclaims(out, corrections);
+  for (const h of hits) out = out.replace(h.sentence, () => correctSentence(h.sentence, h.correction));
+  return { text: out, fixed: hits.map((h) => h.correction) };
+}
+
+// ---------------------------------------------------------------- the numbers of tables and figures
+
+const LABELS = /\b(tables?|figures?|fig\.?)\s*\(?\s*(\d+(?:\.\d+)?)/gi;
+const labelsIn = (s) => [...String(s || '').matchAll(LABELS)].map((m) => `${/^t/i.test(m[1]) ? 'Table' : 'Figure'} ${m[2]}`);
+/** "Table 12 to Table 13" when an edit gives a table or a figure another number, else ''. */
+export function renumbering(before, after) {
+  const a = labelsIn(before); const b = labelsIn(after);
+  if (!a.length || !b.length) return '';
+  const pairs = a.length === b.length ? a.map((x, i) => [x, b[i]]).filter(([x, y]) => x !== y)
+    : [[a.filter((x) => !b.includes(x)).join(', '), b.filter((x) => !a.includes(x)).join(', ')]].filter(([x, y]) => x && y);
+  return pairs.map(([x, y]) => `${x} to ${y}`).join(', ');
+}
+
+// ---------------------------------------------------------------- the summary above a chapter's edits
+
+/** A summary says what the text is like. What it says about its own edits may not be so, and is left out. */
+export function honestSummary(summary) {
+  const about = /\b(edits?|fix(es|ed)?|suggest(ions?|ed)|revisions?|revised|corrections?|changes)\b|\bI (have )?(corrected|added|changed|rewrote|removed)\b|\b(has|have) been (corrected|added|changed|clarified|removed)\b/i;
+  return squash(split(summary).filter((s) => !about.test(s)).join(' '));
+}
+
 /** A suggestion that keeps calling a result significant when the data no longer do. */
 export function guardSignificance(item, corrections = []) {
   if (!corrections.length) return item;
@@ -178,8 +238,7 @@ export function guardSignificance(item, corrections = []) {
     const c = corrections.find((x) => callsSignificant(s, x));
     if (!c) return s;
     hit = c;
-    const plain = unadjusted(s);
-    return `${plain}${/[.!?]$/.test(plain) ? '' : '.'} ${c.sentence}`;
+    return correctSentence(s, c);
   }).join(' ');
   if (!hit) return item;
   return { ...item, [key]: words, type: 'accuracy', flag: 'numbers', why: hit.why, fromData: true };
@@ -196,7 +255,9 @@ export function guardItem(item, { own = '', corrections = [], passage = '' } = {
   if ((item.status && item.status !== 'open') || item.edited !== undefined) return item;
   if (item.kind === 'replace') {
     if (sameToReader(item.find, item.replace)) return null;
-    if (inTable(passage, item.find)) return null;
+    if (inTable(passage, item.find) || holdsTableCells(item.find)) return null;
   } else if (isTableText(item.text)) return null;
-  return guardSignificance(guardClaims(item, own), corrections);
+  const out = guardSignificance(guardClaims(item, own), corrections);
+  const moved = out.kind === 'replace' ? renumbering(out.find, out.replace) : '';
+  return moved ? { ...out, renumbers: moved, flag: 'numbers' } : out;
 }

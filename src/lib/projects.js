@@ -9,6 +9,7 @@ import { READING_PREFIX } from './shared.js';
 import { THESIS_PARTS } from './thesisStore.js';
 import { placeForPath } from './modules.js';
 import { dropWork } from './useReview.js';
+import { dropProjectFiles } from './projectfiles.js';
 
 export const EMPTY_GUIDE = { start: null, index: 0, log: [], help: [] };
 
@@ -68,6 +69,7 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
   for (const [key, value] of Object.entries(next)) setStore(key, value);
   // A review's screening goes with the project, and so do the numbers typed into it.
   dropWork((stores.pipelines || []).filter((x) => x && x.projectId === id).map((x) => x.id));
+  dropProjectFiles(id);
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
   // A value kept per project (<prefix><id>): the paper's text, the text inserted into it,
   // its readings, its figures and charts, its saved drafts, its originality report and its thesis.

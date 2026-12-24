@@ -297,7 +297,7 @@ export function pValueFlags(text, fields, records, plan = []) {
 export function adjustedResult(message) {
   const m = String(message || '').match(/Adjusted for (.+?), the (odds ratio|difference)[^]*? is (-?[\d.]+) \(95% CI (-?[\d.]+) to (-?[\d.]+), p (=|<) ([\d.]+)\)/);
   if (!m) return null;
-  return { for: m[1], kind: m[2], value: m[3], low: m[4], high: m[5], p: m[6] === '<' ? 0 : Number(m[7]), pText: `p ${m[6]} ${m[7]}` };
+  return { for: m[1].replace(/\b(?:january|february|april|june|july|august|september|october|november|december)\b/g, (w) => w[0].toUpperCase() + w.slice(1)), kind: m[2], value: m[3], low: m[4], high: m[5], p: m[6] === '<' ? 0 : Number(m[7]), pText: `p ${m[6]} ${m[7]}` };
 }
 
 const showP = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);

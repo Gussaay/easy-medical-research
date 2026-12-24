@@ -4,6 +4,7 @@ import { Sheet } from './ui.jsx';
 import { useStore } from '../lib/store.js';
 import { deleteProject, projectStoresFor } from '../lib/projects.js';
 import { ownedByProject } from '../lib/projectdelete.js';
+import { filesOf } from '../lib/projectfiles.js';
 import { thesisWords } from '../lib/thesisStore.js';
 
 /**
@@ -23,6 +24,7 @@ export default function DeleteProjectDialog({ project, L, open, onClose, onDelet
   const [proposals] = useStore('proposals', []);
   const [pipelines] = useStore('pipelines', []);
   const [reading] = useStore('reading', []);
+  const [kept] = useStore('projectFiles', []);
   // Papers are shared across projects, so they stay unless the person ticks the box.
   const [withPapers, setWithPapers] = useState(false);
   if (!project) return null;
@@ -43,6 +45,8 @@ export default function DeleteProjectDialog({ project, L, open, onClose, onDelet
   if (counts.copies) lines.push(L(`${counts.copies} submission ${counts.copies === 1 ? 'copy' : 'copies'} made for journals`, `${counts.copies} نسخة تقديم لمجلات`));
   if (counts.pipelines) lines.push(L(`${counts.pipelines} literature ${counts.pipelines === 1 ? 'search' : 'searches'}`, `${counts.pipelines} بحث أدبيات`));
   if (counts.proposals) lines.push(L('Its research proposal', 'مقترحه البحثي'));
+  const files = filesOf(kept, project.id).length;
+  if (files) lines.push(L(`${files} ${files === 1 ? 'file' : 'files'} saved in it`, `${files} ملفات محفوظة فيه`));
   const thesis = thesisWords(project.id);
   if (thesis) lines.push(L(`Its thesis text (${thesis} words)`, `نص رسالته (${thesis} كلمة)`));
   lines.push(L('Its figures and drafts, and its place in the stages', 'رسومه ومسوداته، وموضعه في المراحل'));

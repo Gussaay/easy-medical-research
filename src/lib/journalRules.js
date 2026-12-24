@@ -2,8 +2,8 @@
 // instructions for authors, checked one by one against the manuscript.
 // Only blocking issues are listed, each tied to the rule it breaks.
 // There is no score and no accept/reject guess.
-import { splitSections, paperWords } from './manuscript.js';
-import { abstractBody } from './wordcount.js';
+import { splitSections } from './manuscript.js';
+import { abstractBody, paperCounts } from './wordcount.js';
 import { STATEMENT_TESTS as READ, bodyLines, paperTitle } from './papertext.js';
 import { parseReferenceList } from './verifier.js';
 
@@ -49,8 +49,7 @@ export function auditJournal(text = '', rules = {}, referencesText = '') {
     checked.push('Abstract words');
     issues.push({ rule: `Abstract words: ${num(r.abstractWords)} at most`, ruleAr: `كلمات الملخص: ${num(r.abstractWords)} كحد أقصى`, found: 'No abstract found under an "Abstract" heading', foundAr: 'لم يُعثر على ملخص تحت عنوان «الملخص»' });
   }
-  const main = ['introduction', 'methods', 'results', 'discussion', 'conclusion'].map((k) => sections[k] || '').join('\n');
-  limit('mainWords', 'Main text words (introduction to conclusion)', 'كلمات النص الرئيسي (من المقدمة إلى الخلاصة)', main.trim() ? words(main) : paperWords(t));
+  limit('mainWords', 'Main text words (before the references, without the abstract)', 'كلمات النص الرئيسي (قبل المراجع ومن دون الملخص)', paperCounts(t).mainText);
   limit('titleWords', 'Title words', 'كلمات العنوان', words(title));
   const refs = parseReferenceList(referencesText || '');
   limit('maxReferences', 'References', 'المراجع', refs.length);

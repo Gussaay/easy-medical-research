@@ -12,7 +12,7 @@ import { citationAudit } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
 import {
   checklistDraft, checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion,
-  statementDrafts, suggestKeywords, topicQuery, wilsonCI,
+  countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI,
 } from '../lib/fixes.js';
 
 const STATEMENTS = ['funding', 'ethics', 'consent', 'conflicts', 'data', 'contributions', 'acknowledgements', 'registration', 'limitations', 'design'];
@@ -112,7 +112,7 @@ function StatementFix({ gap, sections, text, thesis, L, project, onApply }) {
     <>
       {drafts.length > 1 && <Chips options={drafts} value={pick} onPick={choose} />}
       <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} className="input w-full text-[14px] leading-5" dir="auto" />
-      <p className="muted text-[12px] leading-4">{L('Fill in the parts in [brackets], here or later in the editor.', 'املأ ما بين [الأقواس] هنا أو لاحقًا في المحرر.')}</p>
+      <p className="muted text-[12px] leading-4">{L('Fill in the parts in [brackets] here first.', 'املأ ما بين [الأقواس] هنا أولًا.')}</p>
       <ApplyButton fix={fix} onApply={onApply} L={L} disabled={!draft.trim()} />
       <div className="flex flex-wrap gap-2">
         <CopyButton text={draft} label={L('Copy', 'نسخ')} />
@@ -331,9 +331,11 @@ function UncitedFix({ analysis, L, onCite }) {
 }
 
 
-function CiFix({ analysis, L }) {
+function CiFix({ analysis, text = '', L }) {
   const [x, setX] = useState('');
   const [n, setN] = useState(String(analysis.facts.sample?.count || ''));
+  const found = countsIn(text);
+  const picked = found.find((c) => String(c.x) === x && String(c.n) === n);
   const ci = wilsonCI(x, n);
   const line = ci ? `${ci.p}% (95% CI ${ci.low}% to ${ci.high}%)` : '';
   return (
@@ -343,6 +345,16 @@ function CiFix({ analysis, L }) {
         <label className="flex flex-col gap-1">{L('Number with the outcome', 'عدد من لديهم النتيجة')}<input inputMode="numeric" value={x} onChange={(e) => setX(e.target.value)} className="input min-h-[44px] w-36" /></label>
         <label className="flex flex-col gap-1">{L('Total', 'الإجمالي')}<input inputMode="numeric" value={n} onChange={(e) => setN(e.target.value)} className="input min-h-[44px] w-28" /></label>
       </div>
+      {found.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[13px] font-semibold">{L('Or take one from your results:', 'أو اختر واحدة من نتائجك:')}</p>
+          {found.map((c) => (
+            <button key={`${c.x}/${c.n}/${c.said}`} type="button" onClick={() => { setX(String(c.x)); setN(String(c.n)); }} aria-pressed={picked === c}
+              className={`block w-full rounded-[12px] border p-2 text-start text-[13px] leading-5 ${picked === c ? 'border-brand-700 bg-brand-100' : 'border-line'}`} dir="auto"><b>{c.x} / {c.n}</b> · {c.said}</button>
+          ))}
+        </div>
+      )}
+      {line && picked && <p className="text-[13px] leading-5" dir="auto">{L('This interval is for: ', 'هذه الفترة لـ: ')}“{picked.said}”</p>}
       {line && <><p className="rounded-[12px] bg-surface-wash p-3 text-[15px] font-semibold" dir="ltr">{line}</p><CopyButton text={line} label={L('Copy', 'نسخ')} /></>}
     </>
   );

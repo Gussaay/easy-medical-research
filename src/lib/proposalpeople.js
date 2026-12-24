@@ -81,3 +81,32 @@ export const FORM_NAMES = {
   patient: ['Information and consent form', 'نموذج المعلومات والموافقة'],
 };
 export const isWorker = (text) => WORKERS.test(str(text));
+
+const CLUSTER_NAME = /\b(cent(?:re|er)|clinic|ward|hospital|facility|school|village|cluster|site|post|household|camp|community|district|kindergarten|orphanage)\b/i;
+const words = (x) => str(x).replace(/_/g, ' ');
+/** A variable that only tells records apart: facility_id, "Worker number", "Patient code". */
+export const isIdName = (name) => { const t = words(name); return /\b(?:id|identifier|code|serial(?: number| no)?)$/i.test(t) || /\b(?:cent(?:re|er)|clinic|ward|hospital|facility|school|village|cluster|site|household|participant|patient|child|worker|nurse|record|study|observation|person|case)\s+(?:number|no\.?)$/i.test(t); };
+/** Does this variable say which place a record came from? */
+export const isPlaceId = (name) => isIdName(name) && CLUSTER_NAME.test(words(name));
+
+/**
+ * People measured inside places, or visits inside people, in a study that randomises nothing: the
+ * records of one health centre are alike, so its analysis needs a model that knows the centres.
+ */
+export function isNested(f = {}) {
+  if (!['cross', 'cohort', 'beforeafter', 'casecontrol'].includes(f.design)) return false;
+  const text = [f.P, f.setting, f.include, f.sampling, f.collect].map(str).join(' ');
+  if ((Array.isArray(f.vars) ? f.vars : []).some((x) => isPlaceId(x?.name))) return true;
+  if (/\bmulti-?stage\b|\bcluster (?:sampl|survey)|\b(?:each|every|per) (?:health )?(?:cent(?:re|er)|facility|clinic|ward|school|village|worker|provider)\b/i.test(text)) return true;
+  // Staff work in more than one place, and more than one of their visits is watched.
+  return WORKERS.test(str(f.P)) && (/\b(?:facilities|cent(?:re|er)s|clinics|hospitals|wards|schools|states?|localit|districts?)\b/i.test(text) || /\bobserv|consultation|visits?\b/i.test(`${text} ${str(f.O)}`));
+}
+
+const STOP = /^(?:number|visits?|sessions?|times?|total|level|health|care|clinical|status|group|programme|program|quality|structured|monthly|weekly|exposure|exposed|received|having|with|without|standard|routine|usual|children|child|workers?|training|months?|years?|days?|score|rate)$/i;
+const stem = (w) => w.toLowerCase().replace(/(?:ing|ship|ed|ors?|ees?|s)+$/i, '');
+const keys = (x) => new Set(words(x).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !STOP.test(w)).map(stem).filter((w) => w.length >= 3));
+/** Is this variable another measure of the exposure? "Number of mentorship visits" is mentorship: a model never adjusts for it. */
+export function measuresExposure(name, f = {}) {
+  const about = [f.I, ...(Array.isArray(f.vars) ? f.vars : []).filter((x) => x?.role === 'exposure').map((x) => x.name)].flatMap((x) => [...keys(x)]);
+  return [...keys(name)].some((w) => about.includes(w));
+}

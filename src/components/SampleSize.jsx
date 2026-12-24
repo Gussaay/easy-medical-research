@@ -5,12 +5,12 @@ import { sampleSentence } from '../lib/samplesentence.js';
 
 // The sample size calculator: inside a proposal (onUse puts the sentence into it) and
 // on its own page, where the sentence is copied.
-export default function SampleSize({ saved = '', onUse = null, start = 'prevalence', measure = 'proportions', units = '' }) {
+export default function SampleSize({ saved = '', onUse = null, start = 'prevalence', measure = 'proportions', units = '', randomised = true }) {
   // A cluster trial compares two groups of clusters; its cluster is a health centre, a ward or a school.
   const trial = start === 'cluster2' || start === 'stepped';
   const [calc, setCalc] = useState({ kind: start, p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: trial ? 10 : 20, icc: 0.05, steps: 4, measure, marginNI: 5, hr: 0.7, eventProb: 30 });
 
-  const calcResult = () => sampleSentence(calc, units || undefined);
+  const calcResult = () => sampleSentence(calc, units || undefined, { trial: randomised });
   const field = (label, key, step) => <label key={key} className="text-[13px] font-bold">{label}<input type="number" step={step} className="input mt-1" value={calc[key]} onChange={(e) => setCalc({ ...calc, [key]: e.target.value })} /></label>;
 
   return (
@@ -19,7 +19,7 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
           <Calculator size={18} className="text-brand-700" /> Sample size calculator
         </h3>
         <div className="flex flex-wrap gap-2">
-          {[['prevalence', 'Prevalence'], ['proportions', 'Two proportions'], ['means', 'Two means'], ['correlation', 'Correlation'], ['diagnostic', 'Diagnostic accuracy'], ['cluster', 'Cluster survey'], ['cluster2', 'Cluster trial, two arms'], ['stepped', 'Stepped-wedge trial'], ['noninferiority', 'Non-inferiority'], ['survival', 'Survival']].map(([id, label]) => (
+          {[['prevalence', 'Prevalence'], ['proportions', 'Two proportions'], ['means', 'Two means'], ['correlation', 'Correlation'], ['diagnostic', 'Diagnostic accuracy'], ['cluster', 'Cluster survey'], ['cluster2', randomised ? 'Cluster trial, two arms' : 'Two groups of clusters'], ['stepped', 'Stepped-wedge trial'], ['noninferiority', 'Non-inferiority'], ['survival', 'Survival']].map(([id, label]) => (
             <button
               key={id}
               className={`chip ${calc.kind === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
@@ -65,7 +65,7 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
           </>)}
           {calc.kind === 'cluster' && [field('Expected %', 'p'), field('Margin %', 'margin'), field('Cluster size', 'clusterSize'), field('ICC', 'icc', '0.01')]}
           {(calc.kind === 'cluster2' || calc.kind === 'stepped') && [
-            ...(calc.measure === 'means' ? [field('Difference Δ', 'delta'), field('SD σ', 'sd')] : [field('Without it %', 'p1'), field('With it %', 'p2')]),
+            ...(calc.measure === 'means' ? [field('Difference Δ', 'delta'), field('SD σ', 'sd')] : [field(randomised ? 'Without it %' : 'Group 1 %', 'p1'), field(randomised ? 'With it %' : 'Group 2 %', 'p2')]),
             field(calc.kind === 'stepped' ? 'People in each, each period' : 'People in each cluster', 'clusterSize'), field('ICC', 'icc', '0.01'),
             ...(calc.kind === 'stepped' ? [field('Steps', 'steps')] : []),
           ]}

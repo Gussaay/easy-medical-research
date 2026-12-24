@@ -20,7 +20,8 @@ test('a statement the paper does not make is offered, never stated', () => {
   assert.equal(add.flag, 'fill');
   assert.equal(add.plainText, 'This study adhered to the STROBE guidelines.');
   const rep = guardClaims({ kind: 'replace', find: 'The study was cross-sectional.', replace: 'The study was cross-sectional, reported following STROBE.' }, 'The study was cross-sectional.');
-  assert.equal(rep.replace, 'The study was cross-sectional [Add if true: reported following STROBE].');
+  // Offered on its own (E2): never hung on the end of the author's sentence.
+  assert.deepEqual([rep.kind, rep.find, rep.replace, rep.after, rep.text, rep.flag], ['add', '', '', '', '[Add if true: reported following STROBE]', 'fill']);
   assert.equal(offer('Approval came from [committee].'), '[Add if true] Approval came from [committee].');
 });
 
