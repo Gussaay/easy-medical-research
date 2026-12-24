@@ -1,7 +1,10 @@
 import { Plus, Trash2, Download } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { useStore } from '../lib/store.js';
+import { projectForPath } from '../lib/projects.js';
+import { aimsPage } from '../lib/proposalchain.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { AIM_PARTS, aimsGaps, aimsText, emptyAim } from '../lib/specificAims.js';
 
@@ -10,6 +13,10 @@ import { AIM_PARTS, aimsGaps, aimsText, emptyAim } from '../lib/specificAims.js'
 export default function SpecificAims() {
   const [state, setState] = useStore('specificAims', { title: '', parts: {}, aims: [emptyAim(), emptyAim()] });
   const [note, setNote] = useState('');
+  const { pathname } = useLocation();
+  const [proposals] = useStore('proposals', []);
+  const project = projectForPath(pathname)?.project || null;
+  const steps = (Array.isArray(proposals) ? proposals : []).find((x) => x?.chain && project && x.projectId === project.id) || null;
   const { title = '', parts = {}, aims = [] } = state;
   const set = (patch) => setState({ ...state, ...patch });
   const setPart = (id, v) => set({ parts: { ...parts, [id]: v } });
@@ -21,6 +28,9 @@ export default function SpecificAims() {
   return (
     <Page title="Specific aims page">
       <section className="card space-y-3">
+        {steps && (
+          <button type="button" className="btn-soft min-h-[44px] w-full px-3 text-[14px]" onClick={() => { if (!text || window.confirm('Replace what is on this page with your proposal?')) setState(aimsPage(steps)); }}>Fill it from my proposal</button>
+        )}
         <p className="muted text-[13px]">Write each part in your own words. The page is laid out for you below, in the usual order, and the app says what is still missing. It adds nothing of its own.</p>
         <label className="block text-[13px] font-semibold">Study title
           <input className="input mt-1 w-full" dir="auto" value={title} onChange={(e) => set({ title: e.target.value })} />

@@ -17,9 +17,13 @@ import Publishing from '../src/pages/Publishing.jsx';
 import Tools from '../src/pages/Tools.jsx';
 import NewProject from '../src/pages/NewProject.jsx';
 import Literature from '../src/pages/Literature.jsx';
+import Proposal from '../src/pages/Proposal.jsx';
+import SpecificAims from '../src/pages/SpecificAims.jsx';
+import SampleSizePage from '../src/pages/SampleSizePage.jsx';
+import Data from '../src/pages/Data.jsx';
 import Ask from '../src/pages/Ask.jsx';
 
-const pages = { '/': Home, '/projects': Projects, '/comments': Comments, '/comments?part=word': Comments, '/comments?part=reviewers': Comments, '/studies': Studies, '/studies?at=extract&show=rob': Studies, '/studies?at=combine&show=prisma': Studies, '/studies?at=combine&show=meta': Studies, '/studies?at=combine&show=advanced': Studies, '/read?open=appraise,arabic,ask': Read, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask };
+const pages = { '/': Home, '/projects': Projects, '/comments': Comments, '/comments?part=word': Comments, '/comments?part=reviewers': Comments, '/studies': Studies, '/studies?at=extract&show=rob': Studies, '/studies?at=combine&show=prisma': Studies, '/studies?at=combine&show=meta': Studies, '/studies?at=combine&show=advanced': Studies, '/read?open=appraise,arabic,ask': Read, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask, '/proposal': Proposal, '/proposal?step=gap': Proposal, '/specific-aims': SpecificAims, '/sample-size': SampleSizePage, '/data': Data };
 
 export function renderAll(projectId) {
   const out = [];

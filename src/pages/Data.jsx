@@ -37,7 +37,9 @@ export default function Data() {
 
   const stored = (Array.isArray(datasets) ? datasets : []).find((d) => d && d.id === activeId) || null;
   const dataset = useMemo(() => normalizeDataset(stored), [stored]);
-  const proposals = getStore('proposals', []);
+  const open = projectForPath('/data', '')?.project?.id;
+  // The proposal of the project you came from is offered first.
+  const proposals = [...(getStore('proposals', []) || [])].filter(Boolean).sort((a, b) => Number(Boolean(open) && b.projectId === open) - Number(Boolean(open) && a.projectId === open));
 
   const persist = (updated) => {
     setDatasets(datasets.some((d) => d.id === updated.id)
@@ -62,8 +64,10 @@ export default function Data() {
   const fromProposal = (proposal) => {
     const variables = (proposal.variables || '').split('\n').map((v) => v.trim()).filter(Boolean);
     if (!variables.length) { setError('That proposal has no variables listed yet — add them in the Proposal builder.'); return; }
+    // The type chosen for each variable in the proposal comes with it; one with no type yet is a number.
+    const typed = new Map((proposal.chain?.f?.vars || []).map((x) => [String(x.name || '').trim(), x]));
     newDataset(proposal.title || 'Study data', variables.map((v) => ({
-      name: slugify(v), label: v, type: 'number', required: false, options: [], min: '', max: '',
+      name: slugify(v), label: v, type: typed.get(v)?.type || 'number', required: false, options: /^sex$/i.test(v) && typed.get(v)?.type === 'choice' ? ['Male', 'Female'] : [], min: '', max: '',
     })));
   };
 

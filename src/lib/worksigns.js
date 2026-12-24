@@ -6,6 +6,7 @@ import { TEMPLATES, wordCount } from './proposal.js';
 import { normalizeDataset } from './datacollection.js';
 import { auditData } from './quality.js';
 import { reviewParts } from './studies.js';
+import { chainState, papersOf } from './proposalchain.js';
 
 const list = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
 const n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -42,11 +43,14 @@ export function factsOf(project, stores = {}) {
   const dataset = project?.dataId ? list(stores.datasets).find((d) => d.id === project.dataId) || null : null;
   const review = mine(stores.pipelines)[0] || null;
   const count = (stores.checkCounts || {})[id];
+  const proposal = mine(stores.proposals)[0] || null;
   const packs = Object.entries(stores.reviewPacks || {}).filter(([, x]) => x?.projectId === id && x.proposal).map(([k]) => k);
   return {
     question: String(project?.question || '').trim(),
     papers: mine(stores.library).length,
-    proposal: mine(stores.proposals)[0] || null,
+    proposal,
+    // The steps from the idea to the proposal, where the proposal is written that way.
+    chain: proposal?.chain ? { ...chainState(proposal, papersOf(proposal, stores.library)), papers: papersOf(proposal, stores.library).length } : null,
     approvedBy: list(stores.supervisorFeedback).find((f) => f.decision === 'approve' && packs.includes(f.packId)) || null,
     dataset,
     results: dataset ? list((stores.analysisHistory || {})[dataset.id]).length : 0,
@@ -64,13 +68,19 @@ export function workSigns(f) {
   const put = (step, done, begun, en, ar) => { out[step] = { done, begun: Boolean(begun || done), en, ar }; };
 
   // Question
-  const asked = f.question || String(f.review?.topic || '').trim() || (wordCount(f.proposal?.sections?.question || '') >= 8 ? f.proposal.sections.question : '');
+  const asked = f.question || String(f.review?.topic || '').trim() || (!f.chain && wordCount(f.proposal?.sections?.question || '') >= 8 ? f.proposal.sections.question : '');
   if (asked) put('question', true, true, `Your question: ${cut(asked)}`, `سؤالك: ${cut(asked)}`);
-  if (f.papers) put('known', f.papers >= PAPERS_FOR_KNOWN ? true : null, false, `${n(f.papers, 'paper')} saved in this project`, `${f.papers} أوراق محفوظة في هذا المشروع`);
+  // On the steps, what is known is finished when its own steps are: the papers read, and the gap named.
+  const part = (stage) => { const own = f.chain.steps.filter((x) => x.stage === stage && x.id !== 'document'); return { all: own.length, done: own.filter((x) => x.state === 'done' || x.state === 'check').length }; };
+  if (f.chain && part('known').done) { const k = part('known'); put('known', k.done === k.all ? true : null, true, `${n(f.chain.papers, 'paper')} kept, ${k.done === k.all ? 'gap named' : 'gap not named yet'}`, `${f.chain.papers} أوراق محفوظة، ${k.done === k.all ? 'والفجوة محددة' : 'ولم تُحدد الفجوة بعد'}`); }
+  else if (f.papers) put('known', f.papers >= PAPERS_FOR_KNOWN && !f.chain ? true : null, false, `${n(f.papers, 'paper')} saved in this project`, `${f.papers} أوراق محفوظة في هذا المشروع`);
 
   // Proposal
   if (f.approvedBy) put('proposal', true, true, `Approved by ${cut(f.approvedBy.supervisor || 'your supervisor', 40)}`, `اعتمده ${cut(f.approvedBy.supervisor || 'مشرفك', 40)}`);
-  else if (f.proposal) {
+  else if (f.chain) {
+    const k = part('proposal');
+    if (k.done) put('proposal', f.chain.all, true, `${k.done} of ${k.all} steps written`, `كُتب ${k.done} من ${k.all} خطوات`);
+  } else if (f.proposal) {
     const p = proposalState(f.proposal);
     if (p.begun) put('proposal', p.written === p.total, true, `${p.written} of ${p.total} sections written`, `كُتب ${p.written} من ${p.total} أقسام`);
   }

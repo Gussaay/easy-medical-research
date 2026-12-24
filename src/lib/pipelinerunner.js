@@ -393,8 +393,9 @@ export function resumePipelines() {
  * checked in that paper's abstract; sentences whose words are not found
  * are left out. Returns { text, refLines, references, found, rejected, papers, dropped }.
  */
-export async function proposalReview({ liveId, title, words = 800, onStep = () => {} }) {
+export async function proposalReview({ liveId, title, words = 800, onStep = () => {}, papers = null }) {
   clearStop(liveId);
+  if (papers) return reviewOfPapers({ liveId, title, words, onStep, papers });
   onStep('search');
   const [pm, ep] = await Promise.all([
     searchPubMed(title, 25).catch(() => []),
@@ -410,6 +411,20 @@ export async function proposalReview({ liveId, title, words = 800, onStep = () =
   try {
     const out = await writeReview(liveId, { topic: title, words, kind: 'proposal', sources: (scale) => sourcesFor(p, usable, Math.round(2500 * scale), merged.abstracts) });
     return { ...out, found: merged.records.length, rejected };
+  } finally {
+    setReadingLive(liveId, null);
+  }
+}
+
+/** The same review from the papers a person kept for the proposal, with the same check of every sentence. */
+async function reviewOfPapers({ liveId, title, words, onStep, papers }) {
+  const usable = papers.filter((r) => citable(r) && String(r.abstract || '').split(/\s+/).length > 40).slice(0, 20).map((r) => ({ ...r, authors: r.authors || [] }));
+  if (!usable.length) throw new Error('no-papers');
+  const abstracts = Object.fromEntries(usable.map((r) => [r.id, r.abstract]));
+  onStep('write');
+  try {
+    const out = await writeReview(liveId, { topic: title, words, kind: 'proposal', sources: (scale) => sourcesFor({ oa: {} }, usable, Math.round(2500 * scale), abstracts) });
+    return { ...out, found: papers.length, rejected: papers.length - usable.length };
   } finally {
     setReadingLive(liveId, null);
   }

@@ -12,7 +12,7 @@ import ReviewNumbers from '../components/review/ReviewNumbers.jsx';
 import { ArabicSites, OaRow, ReviewText } from '../components/review/ReviewRows.jsx';
 import { LivingReviewSection } from '../components/round2b.jsx';
 import { REVIEW_STEPS, REVIEW_TEMPLATES } from '../lib/journeys.js';
-import { setStore, useStore } from '../lib/store.js';
+import { getStore, setStore, useStore } from '../lib/store.js';
 import { hasKey } from '../lib/ai.js';
 import { useArabic } from '../lib/lang.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -96,7 +96,8 @@ export default function Studies() {
 
   // ---------- 1. gather ----------
   const [topic, setTopic] = useState(() => params.get('topic') || project?.question || '');
-  const [query, setQuery] = useState('');
+  // The search written in the review's protocol is the one that runs.
+  const [query, setQuery] = useState(() => (project && (getStore('proposals', []) || []).find((x) => x?.projectId === project.id)?.chain?.f?.strategy) || '');
   const paper = usePaper();
   const [sources, setSources] = useState(['pubmed', 'europepmc', 'openalex', 's2']);
   const [withArabic, setWithArabic] = useState(arabic);

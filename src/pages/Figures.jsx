@@ -76,12 +76,12 @@ function IconLibrary({ L }) {
 
 function prefillAbstract() {
   const proposals = getStore('proposals') || [];
-  const p = proposals[0];
   const projects = getStore('projects') || [];
   const active = projects.find((x) => x.id === getStore('activeProject'));
+  const p = (active && proposals.find((x) => x?.projectId === active.id)) || proposals[0];
   const last = getStore('lastResult');
   const pico = p?.pico || {};
-  const question = pico.population && pico.outcome
+  const question = p?.chain?.f?.question ? p.chain.f.question : pico.population && pico.outcome
     ? `Among ${pico.population}${pico.intervention ? `, does ${pico.intervention}` : ''} change ${pico.outcome}?`
     : '';
   return {
