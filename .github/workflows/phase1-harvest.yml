@@ -70,7 +70,7 @@ jobs:
         run: |
           mkdir -p out/part
           export BULK_QUERY="$PAED AND PUB_YEAR:[2010 TO 2026] AND $CC AND ($TYPES OR $LMIC)"
-          node --max-old-space-size=12000 scripts/library/harvest.mjs | tail -40
+          node --max-old-space-size=12000 scripts/library/harvest.mjs
       - name: Keep the part (private repo)
         if: always()
         env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }

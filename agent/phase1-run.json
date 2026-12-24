@@ -1,1 +1,1 @@
-{"run":2,"shards":2,"limit":15,"minutes":25,"why":"phase 1 dry run 2: list read in the light form (run 1 spent its 20 minutes reading 3,494 rows in the full form). No Firestore."}
+{"run":3,"shards":2,"limit":15,"minutes":15,"why":"phase 1 dry run 3: timings printed, licence pass stops at the deadline. No Firestore."}

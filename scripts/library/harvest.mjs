@@ -228,6 +228,8 @@ report.counts['candidates for this job'] = candidates.length;
 // 2. Licence, retraction and source facts from Europe PMC -------------------------
 const unknown = candidates.filter((c) => !meta.has(c.pmcid));
 for (let i = 0; i < unknown.length; i += 40) {
+  if (stopNow()) { console.log(`deadline in the licence pass: ${i} of ${unknown.length} looked up`); break; }
+  if (i % 400 === 0) console.log(`licence pass: ${i} of ${unknown.length}`);
   const batch = unknown.slice(i, i + 40);
   const query = batch.map((c) => `PMCID:${c.pmcid}`).join(' OR ');
   const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(`(${query})`)}&resultType=core&format=json&pageSize=100`);
