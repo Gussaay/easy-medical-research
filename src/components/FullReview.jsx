@@ -26,6 +26,8 @@ const needsCheck = (item, abbrs = null) => item?.flag === 'numbers' || Boolean(i
   || (item?.kind === 'replace' && (changesName(item.find, item.replace, abbrs) || needsOwnCheck(item.find, item.replace, abbrs)))
   || (item?.kind === 'add' && item?.flag === 'name')
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
+/** The ones a bulk button can take: the others need the researcher first. */
+const canTake = (rows, abbrs) => rows.filter((r) => !needsCheck(r.item, abbrs));
 import { dataCorrections, withDataFacts } from '../lib/projectdata.js';
 import { guardContext, honestSummary, putsBlankIn } from '../lib/suggestguard.js';
 import { splitSections } from '../lib/manuscript.js';
@@ -275,9 +277,6 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   const reveal = (key) => setOpen((s) => (s.has(key) ? s : new Set([...s, key])));
   const typeName = (t) => L((TYPE[t] || TYPE.language)[0], (TYPE[t] || TYPE.language)[1]);
 
-  /** The ones a bulk button can take: the others need the researcher first. */
-  const ready = (rows) => rows.filter((r) => !needsCheck(r.item, abbrs));
-
   /** Put suggestions in, each as its own step, so each can be undone alone. */
   const putIn = (rows, { bulk = false } = {}) => {
     setError(''); setMsg('');
@@ -457,8 +456,8 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           {status === 'done' && cover.unread > 0 && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Read the rest', 'اقرأ الباقي')}</button>
           )}
-          {ready(waiting).length > 1 && (
-            <button type="button" onClick={() => putIn(waiting, { bulk: true })} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(ready(waiting).length < waiting.length ? `Put the ${ready(waiting).length} ready ones in` : `Put all ${waiting.length} in`, `أضف الـ${ready(waiting).length} الجاهزة`)}</button>
+          {canTake(waiting, abbrs).length > 1 && (
+            <button type="button" onClick={() => putIn(waiting, { bulk: true })} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Wand2 size={16} aria-hidden="true" /> {L(canTake(waiting, abbrs).length < waiting.length ? `Put the ${canTake(waiting, abbrs).length} ready ones in` : `Put all ${waiting.length} in`, `أضف الـ${canTake(waiting, abbrs).length} الجاهزة`)}</button>
           )}
           {review && hasKey() && (confirmAgain ? (
             <span className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -499,7 +498,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
 const ReviewCtx = createContext(null);
 
 function SectionCard({ node, depth }) {
-  const { project, L, doc, entry, tree, shown, reveal, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main, tally } = useContext(ReviewCtx);
+  const { project, L, doc, entry, tree, shown, reveal, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main, tally, abbrs } = useContext(ReviewCtx);
     // Numbered among the chapters on screen, so a hidden title page doesn't make the first one 2.
     const order = Math.max(0, (shown || tree).findIndex((t) => t.key === node.key));
     const isOpen = open.has(node.key);
@@ -513,7 +512,7 @@ function SectionCard({ node, depth }) {
     const mine = placed.get(node.key) || [];
     const deep = flatten([node]).flatMap((n) => placed.get(n.key) || []);
     const openCount = tally?.byChapter?.get(node.key) || 0;
-    const canGo = ready(deep.filter((x) => x.state === 'open'));
+    const canGo = canTake(deep.filter((x) => x.state === 'open'), abbrs);
     const parts = top ? units.filter((u) => u.top === node.key) : [];
     const stateOf = parts.find((u) => u.state === 'working') ? 'working'
       : parts.some((u) => u.state === 'waiting') ? 'waiting'
