@@ -8,11 +8,12 @@ import { storesAfterDelete } from './projectdelete.js';
 import { READING_PREFIX } from './shared.js';
 import { THESIS_PARTS } from './thesisStore.js';
 import { placeForPath } from './modules.js';
+import { dropWork } from './useReview.js';
 
 export const EMPTY_GUIDE = { start: null, index: 0, log: [], help: [] };
 
-export function createProject(name, pathway, guide = EMPTY_GUIDE) {
-  const project = { id: uid(), name: name.trim() || 'Untitled project', pathway, createdAt: Date.now(), updated: Date.now(), guide };
+export function createProject(name, pathway, guide = EMPTY_GUIDE, more = {}) {
+  const project = { id: uid(), name: name.trim() || 'Untitled project', pathway, createdAt: Date.now(), updated: Date.now(), guide, ...more };
   setStore('projects', [project, ...getStore('projects', [])]);
   setActiveProject(project.id);
   import('./analytics.js').then((a) => a.track('project_created', { pathway })).catch(() => {});
@@ -65,6 +66,8 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
     .filter(Boolean);
   const next = storesAfterDelete({ ...stores, project }, id, { withPapers });
   for (const [key, value] of Object.entries(next)) setStore(key, value);
+  // A review's screening goes with the project, and so do the numbers typed into it.
+  dropWork((stores.pipelines || []).filter((x) => x && x.projectId === id).map((x) => x.id));
   if (getStore('activeProject', null) === id) setStore('activeProject', null);
   // A value kept per project (<prefix><id>): the paper's text, the text inserted into it,
   // its readings, its figures and charts, its saved drafts, its originality report and its thesis.
@@ -74,7 +77,7 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
     try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ }
   }
   // Where the project stood: its progress number, when its step was last seen, a snoozed nudge.
-  for (const key of ['projectProgress', 'stepSeen', 'stallSnooze']) {
+  for (const key of ['projectProgress', 'stepSeen', 'stallSnooze', 'workNotes']) {
     const all = { ...(getStore(key, {}) || {}) };
     if (id in all) { delete all[id]; setStore(key, all); }
   }

@@ -7,24 +7,19 @@ import {
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { LocalJournals } from '../components/LocalJournals.jsx';
-import AutoFixPanel from '../components/AutoFixPanel.jsx';
 import { cautionFlags, hasCitationData, searchJournals, sortJournals } from '../lib/publishing.js';
-import { extractDois, readinessScan, uncitedClaims } from '../lib/readiness.js';
-import { SEEDED_PROFILES } from '../lib/journalProfiles.data.js';
-import { consistencyCheck } from '../lib/consistency.js';
-import { checkRetractionsAndAccess } from '../lib/sources.js';
+import JournalFit from '../components/JournalFit.jsx';
 import {
-  abstractAndTitles, coverLetter, editManuscript, editorReview, pinnedPlan, askPinnedOnce,
-  hasKey, highlightsAndDisclosure, reviewerResponse, waiverLetter,
+  abstractAndTitles, coverLetter, pinnedPlan, askPinnedOnce,
+  hasKey, highlightsAndDisclosure, waiverLetter,
 } from '../lib/ai.js';
-import { readLine } from '../lib/editorreview.js';
-import { checklistSplit, checklistPrompt, checklistMerge, checklistLine } from '../lib/checklistpass.js';
 import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge, guidelineLine } from '../lib/guidelinepass.js';
 // Named apart from the page's own `route` (publishingRoute below), which shadowed
 // it and made the reporting checklist fail with "n is not a function" (22 Dec 2026).
 import { route as taskRoute } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
-import { anonymize, fieldJournals, matchScore, statCheck, topTerms } from '../lib/publishing2.js';
+import { anonymize, fieldJournals, matchScore, topTerms } from '../lib/publishing2.js';
+import { projectForPath } from '../lib/projects.js';
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
 import { ConferenceAbstractSection } from '../components/round2b.jsx';
@@ -57,22 +52,20 @@ export default function Publishing() {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [manuscript, setManuscript] = useState('');
-  const [scan, setScan] = useState(null);
-  const [refCheck, setRefCheck] = useState(null);
   const [aiOut, setAiOut] = useState('');
   const [aiTitle, setAiTitle] = useState('');
   const [readNote, setReadNote] = useState('');
-  const [design, setDesign] = useState('STROBE (observational)');
-  const [comments, setComments] = useState('');
   const [abstract, setAbstract] = useState('');
   const [guidelines, setGuidelines] = useState('');
   const [anonOut, setAnonOut] = useState('');
-  const [changes, setChanges] = useState('');
   const [submissions, setSubmissions] = useStore('submissions', []);
   const scopus = useScopusIndex();
   const droppedHit = (j) => findJournal(scopus, { issns: j?.issns || [], title: j?.title ?? j?.journal ?? '' });
   const [library] = useStore('library', []);
   const paper = usePaper();
+  const [projects] = useStore('projects', []);
+  // A submission belongs to the project it was opened from, so the project knows it was sent.
+  const forProject = paper?.projectId || projectForPath('/publishing', '')?.project?.id || null;
   useFill(paper, keywords, setKeywords, searchTerms);
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, manuscript, setManuscript, 'text');
@@ -124,30 +117,6 @@ export default function Publishing() {
     setBusy('');
   };
 
-  // The editor review reads the whole manuscript, in parts when it is long, and
-  // says in plain words what it read, so its verdict is never read as covering
-  // text the editor never saw (round 21, build 1.0.90).
-  // Rules find the items; a model judges the sentences. Every line says which
-  // of the two decided it, and a found item is not a pass (18 Dec 2026).
-  const runChecklist = async () => {
-    setBusy('checklist'); setError(''); setAiOut(''); setAiTitle(`${design} check`); setReadNote('');
-    try {
-      const started = Date.now();
-      const split = checklistSplit(design, manuscript, null);
-      const want = taskRoute('checklistReview', { chars: manuscript.length });
-      record({ task: 'checklistReview', answeredBy: 'rules', why: `${split.found.length} of ${split.items.length} items found in the text by rule`, chars: manuscript.length });
-      const plan = pinnedPlan();
-      const res = await askPinnedOnce(checklistPrompt(design, split), plan);
-      const model = plan.model || plan.provider || 'the model';
-      record({ task: 'checklistReview', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: manuscript.length });
-      const merged = checklistMerge(split, res.text, model);
-      const counts = merged.reduce((a, it) => ({ ...a, [it.verdict]: (a[it.verdict] || 0) + 1 }), {});
-      setReadNote(`${split.found.length} of ${split.items.length} items were found in the text by rule (${split.share}%). Adequate ${counts.adequate || 0}, found but not adequate ${counts.partial || 0}, missing ${counts.missing || 0}.`);
-      setAiOut(`${merged.map((it) => checklistLine(it)).join('\n')}\n\n---\n${res.text}`);
-    } catch (e) { setError(e.message); }
-    setBusy('');
-  };
-
   // Author guidelines the same way: rules read the requirement lines and find
   // which the manuscript mentions, the model judges whether it meets them.
   const runGuidelines = async () => {
@@ -170,34 +139,9 @@ export default function Publishing() {
     setBusy('');
   };
 
-  const runEditorReview = async () => {
-    setBusy('structure'); setError(''); setAiOut(''); setAiTitle('Editor review'); setReadNote('');
-    try {
-      const { text, coverage } = await editorReview(manuscript, {
-        onProgress: (i, n, last) => setReadNote(last ? 'Writing the report from every part…' : `Reading part ${i} of ${n}…`),
-      });
-      setReadNote(readLine(manuscript, { parts: coverage.parts }));
-      setAiOut(text);
-    } catch (e) { setError(e?.message || String(e)); }
-    setBusy('');
-  };
-
-  const verifyReferences = async () => {
-    const dois = extractDois(manuscript);
-    if (!dois.length) { setError('No DOIs found in the manuscript — paste the reference list with DOIs to verify.'); return; }
-    setBusy('refs'); setError('');
-    const found = await checkRetractionsAndAccess(dois.map((doi) => ({ doi })));
-    setRefCheck(dois.map((doi) => ({
-      doi,
-      known: found.has(doi),
-      retracted: found.get(doi)?.retracted || false,
-    })));
-    setBusy('');
-  };
-
   const trackJournal = (journal) => {
     setSubmissions([{
-      id: uid(),
+      id: uid(), projectId: forProject,
       title: keywords.trim() || 'Untitled manuscript',
       journal: journal.title,
       issns: journal.issns || [],
@@ -282,7 +226,7 @@ export default function Publishing() {
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 
       <div className="flex flex-wrap gap-2">
-        {[['journals', 'Journal finder'], ['manuscript', 'Manuscript'], ['tracker', 'Tracker']].map(([id, label]) => (
+        {[['journals', 'Journal finder'], ['manuscript', 'Submission pack'], ['tracker', 'Tracker']].map(([id, label]) => (
           <button
             key={id}
             className={`chip ${tab === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
@@ -296,17 +240,10 @@ export default function Publishing() {
       {tab === 'journals' && (
         <>
           <ScopusCheck index={scopus} />
-          <section className="card space-y-2">
-            <h3 className="font-extrabold">Journals with their own rules on file</h3>
-            <p className="muted text-[13px] leading-5">
-              {SEEDED_PROFILES.length} journals read from their own author guidelines: limits, required statements,
-              reference style, price and indexing, each with the page it came from. Ranked for this paper, with the
-              journal-specific version ready to copy, and a way to add a journal the app did not suggest.
-            </p>
-            <Link to="/journal-fit" className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
-              <BookOpenCheck size={16} aria-hidden="true" /> Open Where to publish
-            </Link>
-          </section>
+          <JournalFit />
+          <details className="rounded-[18px] border border-line bg-card p-3.5" open={Boolean(journals) || undefined}>
+            <summary className="min-h-[28px] cursor-pointer text-[15px] font-semibold">Search more open-access journals</summary>
+            <div className="space-y-3 pt-3">
           <section className="card space-y-3">
             <p className="muted text-sm leading-relaxed">
               Keywords from your title/abstract → open-access journals from DOAJ (vetted, so
@@ -422,6 +359,8 @@ export default function Publishing() {
               </div>
             </section>
           )}
+            </div>
+          </details>
           <LocalJournals />
         </>
       )}
@@ -433,36 +372,20 @@ export default function Publishing() {
             <textarea
               className="input min-h-[200px]"
               value={manuscript}
-              onChange={(e) => { setManuscript(e.target.value); setScan(null); setRefCheck(null); }}
+              onChange={(e) => setManuscript(e.target.value)}
               placeholder="Paste your manuscript (or abstract + sections)…"
             />
             <p className="muted text-[13px] font-semibold">
               {manuscript.trim() ? `${manuscript.trim().split(/\s+/).length.toLocaleString()} words` : 'Nothing pasted yet'}
             </p>
+            <p className="text-[14px] leading-6">
+              Is it ready? <Link to={paper?.projectId ? `/check?project=${paper.projectId}` : '/check?text=1'} className="font-semibold text-brand-800 underline">Check my document</Link> has every check in one list.
+            </p>
+          </section>
+
+          <section className="card space-y-3">
+            <h3 className="font-extrabold">Submission package</h3>
             <div className="flex flex-wrap gap-2">
-              <button
-                className="btn-primary px-4"
-                disabled={manuscript.trim().length < 200}
-                onClick={() => setScan({ ...readinessScan(manuscript), consistency: consistencyCheck(manuscript) })}
-              >
-                <BadgeCheck size={17} /> Readiness scan
-              </button>
-              <button
-                className="btn-soft px-4"
-                disabled={manuscript.trim().length < 200 || Boolean(busy)}
-                onClick={runEditorReview}
-              >
-                {busy === 'structure' ? <Loader2 size={17} className="animate-spin" /> : <PenLine size={17} />}
-                Editor review
-              </button>
-              <button
-                className="btn-soft px-4"
-                disabled={manuscript.trim().length < 200 || Boolean(busy)}
-                onClick={() => runAi('polish', () => editManuscript(manuscript), 'Polished text')}
-              >
-                {busy === 'polish' ? <Loader2 size={17} className="animate-spin" /> : <PenLine size={17} />}
-                Polish English
-              </button>
               <button
                 className="btn-soft px-4"
                 disabled={manuscript.trim().length < 200 || Boolean(busy)}
@@ -471,110 +394,6 @@ export default function Publishing() {
                 {busy === 'abstract' ? <Loader2 size={17} className="animate-spin" /> : <BookOpenCheck size={17} />}
                 Abstract & titles
               </button>
-              <button
-                className="btn-soft px-4"
-                disabled={manuscript.trim().length < 200 || busy === 'refs'}
-                onClick={verifyReferences}
-              >
-                {busy === 'refs' ? <Loader2 size={17} className="animate-spin" /> : <BadgeCheck size={17} />}
-                Verify references (DOIs)
-              </button>
-            </div>
-            {readNote && (
-              <p className="rounded-2xl bg-brand-50 px-3 py-2 text-[13px] font-semibold text-brand-900" aria-live="polite">{readNote}</p>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <select className="input w-56" value={design} onChange={(e) => setDesign(e.target.value)}>
-                {['STROBE (observational)', 'CONSORT (randomised trial)', 'PRISMA 2020 (systematic review)', 'CARE (case report)', 'SPIRIT (trial protocol)'].map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-              <button
-                className="btn-soft px-4"
-                disabled={manuscript.trim().length < 200 || Boolean(busy)}
-                onClick={runChecklist}
-              >
-                {busy === 'checklist' ? <Loader2 size={17} className="animate-spin" /> : <BadgeCheck size={17} />}
-                Reporting checklist
-              </button>
-            </div>
-          </section>
-
-          <AutoFixPanel
-            text={manuscript}
-            onUseText={(t) => { setManuscript(t); setScan(null); }}
-            projectId={paper?.projectId || null}
-            manuscriptName={paper?.name || ''}
-            L={(en) => en}
-            title="Fix what the readiness scan found"
-          />
-
-          {scan && (
-            <section className="card space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="font-extrabold">Submission readiness</h3>
-                <span className={`chip ${scan.score >= 85 ? 'bg-green-100 text-green-800' : scan.score >= 60 ? 'bg-amber-100 text-amber-800' : 'bg-red-50 text-red-600'}`}>
-                  {scan.score}/100
-                </span>
-              </div>
-              {scan.deskRejectRisks.length > 0 && (
-                <p className="rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">
-                  Desk-reject risks: {scan.deskRejectRisks.map((c) => c.name).join(', ')}
-                </p>
-              )}
-              {scan.consistency?.length > 0 && (
-                <div className="rounded-2xl bg-amber-50 p-3">
-                  <p className="font-extrabold text-amber-900">Consistency ({scan.consistency.length})</p>
-                  {scan.consistency.map((issue, i) => (
-                    <p key={i} className="text-sm font-semibold text-amber-900">• {issue.detail}</p>
-                  ))}
-                </div>
-              )}
-              {scan.checks.map((check) => (
-                <p key={check.id} className="text-sm font-semibold">
-                  {check.pass ? '✓' : '✗'} {check.name}
-                  {!check.pass && <span className="muted block ps-5 text-[13px]">{check.fix}</span>}
-                </p>
-              ))}
-              {statCheck(manuscript).length > 0 && (
-                <div className="rounded-2xl bg-red-50 p-3.5">
-                  <p className="text-sm font-extrabold text-red-700">Statistics wording check</p>
-                  {statCheck(manuscript).map((flag) => (
-                    <p key={flag.sentence} className="mt-1 text-sm text-red-800">
-                      {flag.problem}: “{flag.sentence}”
-                    </p>
-                  ))}
-                </div>
-              )}
-              {uncitedClaims(manuscript).length > 0 && (
-                <div className="rounded-2xl bg-amber-50 p-3.5">
-                  <p className="text-sm font-extrabold text-amber-800">Claims that may need a citation</p>
-                  {uncitedClaims(manuscript).map((sentence) => (
-                    <p key={sentence} className="mt-1 text-sm text-amber-900">“{sentence.trim()}”</p>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {refCheck && (
-            <section className="card space-y-1.5">
-              <h3 className="font-extrabold">Reference verification ({refCheck.length} DOIs)</h3>
-              {refCheck.map((ref) => (
-                <p key={ref.doi} className="text-sm font-semibold">
-                  {ref.retracted
-                    ? <span className="text-red-600">🔴 RETRACTED — remove: {ref.doi}</span>
-                    : ref.known
-                      ? <span className="text-green-700">✓ {ref.doi}</span>
-                      : <span className="text-amber-700">? Not verified — check manually: {ref.doi}</span>}
-                </p>
-              ))}
-            </section>
-          )}
-
-          <section className="card space-y-3">
-            <h3 className="font-extrabold">Submission package</h3>
-            <div className="flex flex-wrap gap-2">
               <button
                 className="btn-soft px-4"
                 disabled={manuscript.trim().length < 200}
@@ -643,26 +462,7 @@ export default function Publishing() {
                 Waiver request letter
               </button>
             </div>
-            <textarea
-              className="input min-h-[90px]"
-              value={comments}
-              onChange={(e) => setComments(e.target.value)}
-              placeholder="Reviewer comments (for the response letter)…"
-            />
-            <textarea
-              className="input min-h-[70px]"
-              value={changes}
-              onChange={(e) => setChanges(e.target.value)}
-              placeholder="Changes you made in response…"
-            />
-            <button
-              className="btn-soft w-full"
-              disabled={!comments.trim() || Boolean(busy)}
-              onClick={() => runAi('response', () => reviewerResponse(comments, changes), 'Response to reviewers')}
-            >
-              {busy === 'response' ? <Loader2 size={17} className="animate-spin" /> : <PenLine size={17} />}
-              Draft response to reviewers
-            </button>
+            <Link to="/comments?part=reviewers" className="btn-soft w-full">Answer the reviewers’ comments</Link>
           </section>
         </>
       )}
@@ -672,7 +472,7 @@ export default function Publishing() {
           <button
             className="btn-soft w-full"
             onClick={() => setSubmissions([{
-              id: uid(), title: '', journal: '', apc: '', hasWaiver: false,
+              id: uid(), projectId: forProject, title: '', journal: '', apc: '', hasWaiver: false,
               status: 'Considering', date: new Date().toISOString().slice(0, 10),
             }, ...submissions])}
           >
@@ -688,6 +488,12 @@ export default function Publishing() {
                 className="input" value={sub.journal} placeholder="Journal"
                 onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, journal: e.target.value } : s)))}
               />
+              <label className="block text-[13px] font-semibold">Project
+                <select className="input mt-1" value={sub.projectId || ''} onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, projectId: e.target.value || null } : s)))}>
+                  <option value="">In no project</option>
+                  {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   className="input w-44"
@@ -730,7 +536,7 @@ export default function Publishing() {
       {aiOut && (
         <section className="card">
           <p className="eyebrow mb-1.5">{aiTitle}</p>
-          {aiTitle === 'Editor review' && readNote && (
+          {readNote && (
             <p className="mb-2 rounded-2xl bg-brand-50 px-3 py-2 text-[13px] font-semibold text-brand-900">{readNote}</p>
           )}
           <AiText text={aiOut} save />

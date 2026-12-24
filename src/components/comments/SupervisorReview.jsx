@@ -1,24 +1,23 @@
-import { ErrorReport } from '../components/ui.jsx';
+import { ErrorReport } from '../ui.jsx';
 import { useState } from 'react';
-import { CheckCircle2, ChevronLeft, Download, FileUp, MessageSquareText, Send, UserCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { Page, CopyButton } from '../components/ui.jsx';
-import { tabFromUrl } from '../lib/modules.js';
-import { useArabic } from '../lib/lang.js';
-import { getStore, useStore } from '../lib/store.js';
-import { saveToDevice } from '../lib/saveFile.js';
-import { formatReference } from '../lib/citations.js';
-import { assembleDocument } from '../lib/proposal.js';
-import { pathwayById } from '../lib/pathways.js';
-import { commentItems, responseListText, roundNumber, roundSummary } from '../lib/commentRound.js';
-import { SIGN_OFF, buildFeedback, buildReviewPack, parseFeedback, parseReviewPack, signOffSummary } from '../lib/review.js';
+import { CheckCircle2, Download, FileUp, MessageSquareText, Send, UserCheck } from 'lucide-react';
+import { CopyButton } from '../ui.jsx';
+import { tabFromUrl } from '../../lib/modules.js';
+import { useArabic } from '../../lib/lang.js';
+import { getStore, setStore, useStore } from '../../lib/store.js';
+import { saveToDevice } from '../../lib/saveFile.js';
+import { formatReference } from '../../lib/citations.js';
+import { assembleDocument } from '../../lib/proposal.js';
+import { pathwayById } from '../../lib/pathways.js';
+import { commentItems, responseListText, roundNumber, roundSummary } from '../../lib/commentRound.js';
+import { SIGN_OFF, buildFeedback, buildReviewPack, parseFeedback, parseReviewPack, signOffSummary } from '../../lib/review.js';
 
 const saveJson = (data, name) => saveToDevice(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name);
 const fileName = (text) => (text || 'project').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || 'project';
 
 // Supervisor mode. Files travel by WhatsApp or email, so it works without
 // accounts: the student sends a review pack, the supervisor sends feedback.
-export default function Supervisor() {
+export default function SupervisorReview() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const [tab, setTab] = useState(() => tabFromUrl(['send', 'review', 'feedback'], 'send'));
@@ -28,15 +27,7 @@ export default function Supervisor() {
     ['feedback', L('Read feedback', 'قراءة الملاحظات')],
   ];
   return (
-    <Page title={L('Supervisor review', 'مراجعة المشرف')} subtitle={L('Send your work, get comments and a sign-off', 'أرسل عملك واستلم الملاحظات والاعتماد')}>
-      <Link to="/comment-round" className="card flex items-center gap-3">
-        <MessageSquareText size={20} className="shrink-0 text-brand-800" aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold">{L('Comments inside the Word file', 'الملاحظات داخل ملف Word')}</span>
-          <span className="muted block text-[13px] leading-snug">{L('Upload the chapter with the supervisor’s comments, and take back the file with tracked changes plus the response letter.', 'ارفع الفصل وفيه ملاحظات المشرف، واستلم الملف بالتعديلات المتتبعة وخطاب الرد.')}</span>
-        </span>
-        <ChevronLeft size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-      </Link>
+    <>
       <div className="flex flex-wrap gap-2" role="tablist">
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id}
@@ -47,7 +38,7 @@ export default function Supervisor() {
       {tab === 'send' && <SendPack L={L} />}
       {tab === 'review' && <ReviewPack L={L} />}
       {tab === 'feedback' && <ReadFeedback L={L} />}
-    </Page>
+    </>
   );
 }
 
@@ -79,6 +70,8 @@ function SendPack({ L }) {
       proposalText: proposal ? assembleDocument(proposal, []) : null,
       papers, datasets, figures, formatRef: (p) => formatReference(p, 'vancouver'),
     });
+    // Remembered, so your supervisor's approval of a proposal marks the project it was sent from.
+    if (project) setStore('reviewPacks', { ...(getStore('reviewPacks', {}) || {}), [pack.id]: { projectId: project.id, proposal: Boolean(proposal), at: Date.now() } });
     try {
       setDone(await saveJson(pack, `review-pack-${fileName(project?.name || proposal?.title)}.json`));
     } catch (e) { setDone(e.message); }

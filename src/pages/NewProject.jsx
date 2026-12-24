@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import StartChoices from '../components/StartChoices.jsx';
@@ -25,8 +25,8 @@ export default function NewProject() {
   const create = (e) => {
     e.preventDefault();
     if (!name.trim() || !picked) return;
-    const project = createProject(name, picked.pathway, { ...EMPTY_GUIDE, start: picked.start });
-    const route = picked.start ? routeFor(pathwayById(picked.pathway), picked.start) : [];
+    const project = createProject(name, picked.pathway, { ...EMPTY_GUIDE, start: picked.start }, picked.study ? { study: picked.study } : {});
+    const route = picked.start ? routeFor(pathwayById(picked.pathway), picked.start, picked.study) : [];
     if (route[0]) {
       const where = { pathway: picked.pathway, start: picked.start };
       track('route_chosen', { ...where, steps: route.length });
@@ -68,13 +68,6 @@ export default function NewProject() {
           {L('Create project', 'أنشئ المشروع')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />
         </button>
       </form>
-      {/* The three goals of the old "Start my research" that are one tool, not a project. */}
-      <p className="muted pt-2 text-[13px] leading-6">
-        {L('Something else?', 'شيء آخر؟')}{' '}
-        <Link className="font-semibold text-brand-800 underline" to="/pipeline">{L('A systematic review', 'مراجعة منهجية')}</Link>{' · '}
-        <Link className="font-semibold text-brand-800 underline" to="/case-report">{L('A case report', 'تقرير حالة')}</Link>{' · '}
-        <Link className="font-semibold text-brand-800 underline" to="/ask?mode=clinical">{L('A clinical question', 'سؤال سريري')}</Link>
-      </p>
     </Page>
   );
 }

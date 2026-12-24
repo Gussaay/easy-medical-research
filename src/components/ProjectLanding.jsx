@@ -1,5 +1,8 @@
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 import { useStore } from '../lib/store.js';
+import { positionIn } from '../lib/pathways.js';
+import { countWords } from '../lib/checkcount.js';
+import { useOneCheck } from '../lib/useOneCheck.js';
 
 /**
  * The project's page: the five stages, each with how far it is. The one to work on now
@@ -7,23 +10,27 @@ import { useStore } from '../lib/store.js';
  */
 export default function ProjectLanding({ project, stages, overall, finished, L, onPick, hasPaper, analysis }) {
   const design = project?.manuscript?.analysis?.design;
+  // The same count as the check on the document's own page.
+  const check = useOneCheck(hasPaper ? project : null);
   const [progress] = useStore('projectProgress', {});
+  const [notes] = useStore('workNotes', {});
   const drop = !finished && project ? (progress || {})[project.id]?.drop : null;
   // The steps the paper's own page works through together, while any is left.
   const improving = (st) => hasPaper && st.steps.some((x) => x.improve && !(project.guide?.log || []).some((l) => l.step === x.id));
   const line = (st) => {
-    if (st.state === 'done') return L(`All ${st.steps.length} ${st.steps.length === 1 ? 'step' : 'steps'} done`, `أُنجزت كل الخطوات (${st.steps.length})`);
+    if (st.state === 'done') return L(st.steps.length === 1 ? 'Done' : `All ${st.steps.length} steps done`, `أُنجزت كل الخطوات (${st.steps.length})`);
     if (st.state === 'before') return L('Not needed for what you started with', 'غير لازمة لما بدأت به');
     if (st.state === 'now') {
       if (improving(st)) {
         // "Analysed" means every part read (reviewcoverage.js), not a counter that reached its total.
         const done = analysis?.coverage ? analysis.coverage.complete : analysis?.finished;
         return analysis && !done
-          ? L(`Reading your document, ${analysis.pct}%`, `أقرأ مستندك، ${analysis.pct}%`)
-          : L('Improve it chapter by chapter', 'حسّنه فصلًا فصلًا');
+          ? L(`Reading your document, ${analysis.pct}%${check ? ` · ${countWords(check).en}` : ''}`, `أقرأ مستندك، ${analysis.pct}%${check ? ` · ${countWords(check).ar}` : ''}`)
+          : check ? L(countWords(check).en, countWords(check).ar) : L('Check my document', 'افحص مستندي');
       }
-      const next = st.steps.find((x) => !(project.guide?.log || []).some((l) => l.step === x.id));
-      return next ? L(next.en, next.ar) : '';
+      const next = st.steps[positionIn(st.steps, project.guide?.log, project.guide?.ahead)];
+      const note = next && (notes || {})[project.id]?.steps?.[next.id];
+      return next ? L(`${next.en}${note ? `: ${note.en}` : ''}`, `${next.ar}${note ? `: ${note.ar}` : ''}`) : '';
     }
     return L(st.say, st.sayAr);
   };
@@ -47,7 +54,7 @@ export default function ProjectLanding({ project, stages, overall, finished, L, 
         </span>
       </section>
 
-      <ol className="space-y-2" aria-label={L('The five stages of your project', 'المراحل الخمس لمشروعك')}>
+      <ol className="space-y-2" aria-label={L('The stages of your project', 'مراحل مشروعك')}>
         {stages.map((st) => {
           const now = st.state === 'now';
           const off = st.state === 'before';

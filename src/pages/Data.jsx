@@ -1,5 +1,7 @@
 import { usePickedDataProject } from '../components/ProjectPick.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { projectForPath } from '../lib/projects.js';
+import { studyOf } from '../lib/studies.js';
 import {
   BarChart3, Database, FileSpreadsheet, FileUp, Loader2, Pencil, Plus,
   Save, Table2, Trash2, X,
@@ -9,7 +11,7 @@ import {
   FIELD_TYPES, normalizeDataset, rowValues, slugify, summarize, toCsv,
   toSpssSyntax, validateRecord,
 } from '../lib/datacollection.js';
-import { readDataFile } from '../lib/projectdata.js';
+import { readDataFile, attachData } from '../lib/projectdata.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { getStore, useStore, uid } from '../lib/store.js';
 import { KoboDeidSection } from '../components/round2.jsx';
@@ -47,6 +49,12 @@ export default function Data() {
     const created = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
     persist(created);
     setActiveId(created.id);
+    // Opened from a project with no data yet: the file belongs to it, and its data stage knows.
+    const project = projectForPath('/data', '')?.project;
+    if (project && !project.dataId && !project.dataDeclined && studyOf(project) === 'data') {
+      attachData(project, created);
+      setNote(`Kept in your project “${project.name}”.`);
+    }
     setTab(created.records.length ? 'records' : 'form');
     return created;
   };

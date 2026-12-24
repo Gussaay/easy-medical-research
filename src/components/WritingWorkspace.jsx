@@ -4,6 +4,7 @@ import {
   MoreHorizontal, PenLine, Plus, Quote, Send, Trash2, X,
 } from 'lucide-react';
 import { uid } from '../lib/store.js';
+import ParagraphCheck from './ParagraphCheck.jsx';
 import { atQuery, insertCitation, matchPapers } from '../lib/citeInsert.js';
 import { parseReferenceList } from '../lib/thesisWriting.js';
 import { libraryMatch } from '../lib/citationHealth.js';
@@ -260,6 +261,7 @@ export default function WritingWorkspace({
         <button type="button" onClick={stop} className="min-h-[34px] rounded-full px-3 text-[13px] text-slate-700 hover:bg-slate-100">Cancel</button>
         <span className="text-[11px] text-slate-500">Ctrl+Enter saves · Esc cancels · @ cites</span>
       </div>
+      {editing !== 'references' && <ParagraphCheck key={editing} text={draft} section={chapters.find((c) => c.id === chapterId)?.title || (chapterId === 'abstract' ? 'Abstract' : '')} onUse={setDraft} />}
     </div>
   );
 

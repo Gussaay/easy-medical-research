@@ -12,8 +12,9 @@ import {
 } from './sources.js';
 import { parseImport } from './importers.js';
 import { askJson, addPdfData, clearStop, docs, isStopped, itemOf, patchItem, pauseItem, readingTryNow, resolve, setReadingLive, useReadingLive } from './readingrunner.js';
-import { citable, dedupe, prismaCounts, reviewFromReply, reviewPrompt, reviewText, screenFromReply, screenPrompt } from './pipeline.js';
+import { citable, dedupe, reviewFromReply, reviewPrompt, reviewText, screenFromReply, screenPrompt } from './pipeline.js';
 import { withMarkers } from './reading.js';
+import { dropWork } from './useReview.js';
 
 export { useReadingLive as usePipelineLive, readingTryNow as pipelineTryNow };
 
@@ -39,15 +40,16 @@ export function removePipeline(id) {
   const abs = { ...(getStore('pipelineAbs', {}) || {}) };
   delete abs[id];
   setStore('pipelineAbs', abs);
+  dropWork([id]);
 }
 export const abstractsOf = (id) => (getStore('pipelineAbs', {}) || {})[id] || {};
 function setAbstracts(id, value) {
   setStore('pipelineAbs', { ...(getStore('pipelineAbs', {}) || {}), [id]: value });
 }
 
-export function newPipeline({ topic, query, sources, max, arabicQuery, include, exclude }) {
+export function newPipeline({ topic, query, sources, max, arabicQuery, include, exclude, projectId = null }) {
   return save({
-    id: uid(), topic, query, sources, max, arabicQuery: arabicQuery || '', include: include || '', exclude: exclude || '',
+    id: uid(), projectId, topic, query, sources, max, arabicQuery: arabicQuery || '', include: include || '', exclude: exclude || '',
     records: [], bySource: {}, identified: 0, duplicates: 0, screen: {}, oa: {}, errors: {}, state: 'harvesting', createdAt: Date.now(),
   });
 }
@@ -164,7 +166,7 @@ export function runScreen(id) {
 export function decide(id, rid, decision, reason) {
   patchPipeline(id, (x) => {
     const s = { ...(x.screen[rid] || {}) };
-    if (decision) { s.decision = decision; s.reason = reason ?? s.aiReason ?? ''; } else { delete s.decision; delete s.reason; }
+    if (decision) { s.decision = decision; s.reason = reason ?? s.aiReason ?? ''; s.at = Date.now(); } else { delete s.decision; delete s.reason; delete s.at; }
     return { ...x, screen: { ...x.screen, [rid]: s } };
   });
 }
@@ -172,7 +174,7 @@ export function decide(id, rid, decision, reason) {
 export function acceptSuggestions(id) {
   patchPipeline(id, (x) => {
     const screen = { ...x.screen };
-    for (const [rid, s] of Object.entries(screen)) if (!s.decision && (s.ai === 'include' || s.ai === 'exclude')) screen[rid] = { ...s, decision: s.ai, reason: s.aiReason || '' };
+    for (const [rid, s] of Object.entries(screen)) if (!s.decision && (s.ai === 'include' || s.ai === 'exclude')) screen[rid] = { ...s, decision: s.ai, reason: s.aiReason || '', at: Date.now() };
     return { ...x, screen };
   });
 }
@@ -185,15 +187,26 @@ export function fullTextDecision(id, rid, exclude, reason = '') {
   });
 }
 
+/** You have the full text and read it, wherever it came from: it counts as retrieved. */
+export function fullTextRead(id, rid, yes) {
+  patchPipeline(id, (x) => {
+    const s = { ...(x.screen[rid] || {}) };
+    if (yes) s.fullText = 'read'; else delete s.fullText;
+    return { ...x, screen: { ...x.screen, [rid]: s } };
+  });
+}
+
+/** A review started from an export alone, with no database searched by the app. */
+export function reviewFromExport({ topic, text, projectId = null }) {
+  if (!parseImport(text).length) return null;
+  const p = newPipeline({ topic, query: '', sources: [], max: 0, projectId });
+  const out = importInto(p.id, text);
+  patchPipeline(p.id, (x) => ({ ...x, state: 'harvested', harvestedAt: Date.now() }));
+  return { id: p.id, ...out };
+}
+
 export const included = (p) => p.records.filter((r) => p.screen[r.id]?.decision === 'include');
 export const kept = (p) => included(p).filter((r) => p.screen[r.id]?.fullText !== 'exclude');
-
-/** Copies the counts to the PRISMA tab of Meta-analysis. */
-export function copyToPrisma(id) {
-  const c = prismaCounts(pipelineOf(id));
-  const prev = getStore('prisma', {}) || {};
-  setStore('prisma', { ...prev, databases: c.identified, registers: 0, other: 0, duplicates: c.duplicates, screened: c.screened, excludedScreen: c.excludedScreen, sought: c.sought, notRetrieved: c.notRetrieved, assessed: c.assessed, excludedFull: c.excludedFull, included: c.included });
-}
 
 // ---------- 3. open-access PDFs ----------
 
@@ -294,7 +307,7 @@ export function addToLibrary(id, projectId = null) {
   const fresh = kept(p).filter((r) => !match(r)).map((r) => ({
     id: uid(), title: r.title, authors: r.authors, year: r.year, journal: r.journal, volume: r.volume, issue: r.issue, pages: r.pages,
     doi: r.doi, pmid: r.pmid, abstract: abstracts[r.id] || '', url: r.doi ? `https://doi.org/${r.doi}` : r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : '',
-    projectId, savedAt: Date.now(), source: 'Literature pipeline',
+    projectId, savedAt: Date.now(), source: 'Studies',
   }));
   setStore('library', [...fresh, ...library]);
   return { added: fresh.length, ids: [...fresh.map((x) => x.id), ...old] };

@@ -52,8 +52,8 @@ export const STEP_PANEL = {
  */
 export const PANEL_TOOLS = {
   references: ['/verify', '/citation', '/evidence', '/literature'],
-  results: ['/analysis', '/data', '/figures', '/meta?tab=meta'],
-  methods: ['/studio?tab=analysis', '/learn?tab=checklists'],
+  results: ['/analysis', '/data', '/figures', '/studies?at=combine&show=meta'],
+  methods: ['/read?open=appraise', '/learn?tab=checklists'],
   review: ['/studio?tab=voice'],
   originality: ['/studio?tab=originality'],
   readiness: [],

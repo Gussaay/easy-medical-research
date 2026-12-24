@@ -30,7 +30,7 @@ import { THESIS_SYNCED } from './thesisStore.js';
 // editable copy and its first upload, proposals, figures, the thesis builder,
 // the library, reading lists and data files.
 export const SYNCED = [
-  'projects', 'library', 'manuscripts', 'reading', 'pipelines',
+  'projects', 'library', 'manuscripts', 'reading', 'pipelines', 'reviewWork',
   'datasets', 'proposals', 'figures', 'watches',
   // The thesis written before each project had its own.
   ...THESIS_SYNCED, 'thesisEarlier',
@@ -54,7 +54,7 @@ const WAIT = { readingDocs: 8000, refChecks: 5000 };
 // One value per project, named <prefix><project id>. The readings of a paper are one of
 // them, so a deleted project's readings go with it, here and in the account.
 // So is each project's thesis (thesisStore.js).
-export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:', ...THESIS_SYNCED.map((part) => `${part}:`)];
+export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:', 'checkLeft:', 'writingLayers:', ...THESIS_SYNCED.map((part) => `${part}:`)];
 export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
 const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.id != null).flatMap((p) => PER_PROJECT.map((x) => `${x}${p.id}`));
 // The person's own file content follows the home they chose (lib/filehome.js):

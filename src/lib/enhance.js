@@ -3,7 +3,7 @@
 // originality), which chapters are ready to open, how far each of the five
 // stages is, and the reference checks kept with the paper so they travel
 // with the account. Pure functions, tested.
-import { STAGES } from './pathways.js';
+import { STAGES, positionIn } from './pathways.js';
 import { reviewableParts } from './reviewcoverage.js';
 
 /** Units of the full review that are read by the AI (not left out on purpose). */
@@ -79,10 +79,9 @@ export function enhanceProgress(counts, items = []) {
  * [{ ...stage, steps, done, pct, state }] where state is
  * 'done', 'now', 'next' (on the route, not reached), or 'before' (the route starts after it).
  */
-export function stageProgress(route = [], log = [], { research = null } = {}) {
+export function stageProgress(route = [], log = [], { research = null, ahead = '' } = {}) {
   const seen = new Set((log || []).map((l) => l.step));
-  const first = route.findIndex((s) => !seen.has(s.id));
-  const nowStage = first === -1 ? null : route[first].stage;
+  const nowStage = route[positionIn(route, log || [], ahead)]?.stage || null;
   const firstStageN = route.length ? Math.min(...route.map((s) => STAGES.find((x) => x.id === s.stage)?.n || 9)) : 9;
   return STAGES.map((stage) => {
     const steps = route.filter((s) => s.stage === stage.id);

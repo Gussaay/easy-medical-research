@@ -1,12 +1,12 @@
 import { useDraft } from '../lib/toolwork.js';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ExternalLink, FileSearch, Loader2, ShieldCheck, Wand2 } from 'lucide-react';
+import { ExternalLink, Loader2, ShieldCheck, Wand2 } from 'lucide-react';
 import { Page, CopyButton, AiText, ErrorNote, Info, Feature, FeatureList } from '../components/ui.jsx';
 import { similarity, distinctivePhrases } from '../lib/originality.js';
 import { similarityReport, reportToText } from '../lib/similarityReport.js';
 import { downloadDocx } from '../lib/docx.js';
-import { appraiseText, editToStyle, humanize, paraphraseHelp, styleProfile } from '../lib/ai.js';
+import { editToStyle, humanize, paraphraseHelp, styleProfile } from '../lib/ai.js';
 import { humanizeCheck, sameText } from '../lib/stockphrases.js';
 import ParaphraseCoach from '../components/ParaphraseCoach.jsx';
 import { patchwriting, plainEnglish, styleMetrics } from '../lib/voice2.js';
@@ -18,7 +18,6 @@ import { AiLockedNote, useAiReady } from '../components/AiLocked.jsx';
 
 const TABS = [
   { id: 'voice', name: 'Human voice', icon: Wand2 },
-  { id: 'analysis', name: 'Analysis', icon: FileSearch },
   { id: 'originality', name: 'Originality', icon: ShieldCheck },
 ];
 
@@ -28,9 +27,6 @@ const TONES = [
   { id: 'formal journal English, precise and restrained', name: 'Formal journal' },
 ];
 
-
-// What the appraisal reads from the paper: title, abstract and methods.
-const appraisable = (p) => [p.title, p.abstract, p.methods].filter(Boolean).join('\n\n');
 
 function Voice() {
   const aiReady = useAiReady();
@@ -196,66 +192,6 @@ function Voice() {
           {note && outcome !== 'same' && <p className="muted text-[12px]">Why it needed this: {note}</p>}
           <AiText text={out} save />
           <CopyButton text={out} label="Copy rewritten text" className="btn-primary" />
-        </section>
-      )}
-    </div>
-  );
-}
-
-function Analysis() {
-  const aiReady = useAiReady();
-  const [text, setText] = useDraft('studio:text2');
-  const [library] = useStore('library', []);
-  const paper = usePaper();
-  useFill(paper, text, setText, appraisable);
-  const [out, setOut] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const run = async () => {
-    setBusy(true); setError(''); setOut(''); setNote('');
-    try { setOut(await appraiseText(text)); }
-    catch (e) { setError(e.message); }
-    setBusy(false);
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="card space-y-3">
-        {library.some((p) => p.abstract) && (
-          <select
-            className="input"
-            defaultValue=""
-            onChange={(e) => {
-              const p = library.find((x) => x.id === e.target.value);
-              if (p) setText(`${p.title}\n\n${p.abstract}`);
-            }}
-          >
-            <option value="">…or pick a saved paper</option>
-            {library.filter((p) => p.abstract).map((p) => (
-              <option key={p.id} value={p.id}>{p.title.slice(0, 70)}…</option>
-            ))}
-          </select>
-        )}
-        <FromPaper paper={paper} value={text} set={setText} pick={appraisable} what="abstract and methods" whatAr="الملخص والطريقة" />
-        <textarea
-          className="input min-h-[180px] leading-relaxed"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Paste the abstract or text to appraise…"
-        />
-        {aiReady ? (
-          <button className="btn-primary w-full" disabled={text.trim().length < 120 || busy} onClick={run}>
-            {busy ? <Loader2 size={18} className="animate-spin" /> : <FileSearch size={18} />}
-            Appraise critically
-          </button>
-        ) : <AiLockedNote />}
-        <ErrorNote error={error} />
-      </div>
-      {out && (
-        <section className="card animate-rise space-y-3">
-          <AiText text={out} save />
-          <CopyButton text={out} label="Copy appraisal" />
         </section>
       )}
     </div>
@@ -522,21 +458,19 @@ function Originality() {
 
 const TOOL_INFO = {
   voice: 'Your ideas, your citations, natural English. The editor keeps every fact and reference, varies the sentence rhythm, and removes the stock phrases that make writing read machine-made.',
-  analysis: 'Paste an abstract or a section and get a structured critical appraisal: PICO, bias risks, a validity verdict, and how it applies to a paediatric clinic in Egypt or Sudan.',
   originality: 'A self-check before submission. It measures word-for-word overlap against your saved library and any source you paste, shows the exact passages, and gives you quoted searches for the open web. It is not Turnitin, but it catches what you can fix.',
 };
-const TOOL_TITLE = { voice: 'Human voice editor', analysis: 'Critical appraisal', originality: 'Originality check' };
+const TOOL_TITLE = { voice: 'Human voice editor', originality: 'Originality check' };
 
 export default function Studio() {
   const [params] = useSearchParams();
   const asked = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : '';
   return (
-    <Page pick="paper" title="Writing studio" subtitle="Tools that edit your writing in your own voice, appraise a paper, and check originality before you submit.">
+    <Page pick="paper" title="Writing studio" subtitle="Edit your writing in your own voice, and check originality before you submit.">
       <FeatureList>
         {TABS.map(({ id, icon }) => (
           <Feature key={id} icon={icon} title={TOOL_TITLE[id]} info={TOOL_INFO[id]} defaultOpen={asked === id}>
             {id === 'voice' && <Voice />}
-            {id === 'analysis' && <Analysis />}
             {id === 'originality' && <Originality />}
           </Feature>
         ))}

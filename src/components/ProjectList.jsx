@@ -6,12 +6,15 @@ import DeleteProjectDialog from './DeleteProject.jsx';
 import { PATHWAYS } from '../lib/pathways.js';
 import StartChoices from './StartChoices.jsx';
 import { nextTask, projectPct, standing } from '../lib/homefacts.js';
+import { savedCount } from '../lib/checkcount.js';
 import { STALL_DAYS, daysOn } from '../lib/nudge.js';
 
 /** The projects, the most recent first; with none, the ways to start one. */
 export default function ProjectList({ L }) {
   const [projects] = useStore('projects', []);
   const [stepSeen] = useStore('stepSeen', {});
+  const [counts] = useStore('checkCounts', {});
+  const [notes] = useStore('workNotes', {});
   const [progress] = useStore('projectProgress', {});
   // The project whose deletion is being confirmed, if any: the row's bin opens it.
   const [toDelete, setToDelete] = useState(null);
@@ -24,7 +27,7 @@ export default function ProjectList({ L }) {
           {sorted.map((x, i) => {
             const { p, route, done, step } = standing(x);
             const waited = step ? daysOn((stepSeen || {})[x.id], step.id, now) : 0;
-            const task = nextTask(x);
+            const task = nextTask(x, savedCount(counts, x), notes?.[x.id]);
             const status = [L(task.stageEn, task.stageAr), L(task.en, task.ar)].filter(Boolean).join(' · ');
             // The same number the project page shows.
             const pct = projectPct(x, progress);

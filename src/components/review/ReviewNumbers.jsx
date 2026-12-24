@@ -1,20 +1,21 @@
-import { useDraft } from '../lib/toolwork.js';
-import { certaintyOf } from '../lib/grade.js';
+import { useDraft } from '../../lib/toolwork.js';
+import { certaintyOf } from '../../lib/grade.js';
 import { useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
-import { tabFromUrl } from '../lib/modules.js';
-import { binaryEffect, continuousEffect, genericEffect, metaAnalyse } from '../lib/meta.js';
-import { poolPrevalence, subgroupAnalysis, metaRegression, hartungKnapp, trimAndFill } from '../lib/meta2.js';
-import { medianIqrToMeanSd, medianRangeToMeanSd, ciToSd, combineGroups, orToSmd } from '../lib/converters.js';
-import { riskDifferenceEffect, remlTau2, poolWithTau2, dtaMeta, trialSequential, networkMeta } from '../lib/meta3.js';
-import { extractStudy, hasKey } from '../lib/ai.js';
-import { extractByRules, fieldsNeedingModel } from '../lib/studyextract.js';
-import { downloadDocx } from '../lib/docx.js';
-import { useStore, uid } from '../lib/store.js';
-import { PdfExtractionSection } from '../components/round2b.jsx';
-import { JournalExport } from '../components/JournalExport.jsx';
-import { PRISMA_EXAMPLE, PRISMA_EMPTY, isPrismaExample, prismaGaps, prismaMarkdown } from '../lib/prismaflow.js';
+import { AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../ui.jsx';
+import { binaryEffect, continuousEffect, genericEffect, metaAnalyse } from '../../lib/meta.js';
+import { poolPrevalence, subgroupAnalysis, metaRegression, hartungKnapp, trimAndFill } from '../../lib/meta2.js';
+import { medianIqrToMeanSd, medianRangeToMeanSd, ciToSd, combineGroups, orToSmd } from '../../lib/converters.js';
+import { riskDifferenceEffect, remlTau2, poolWithTau2, dtaMeta, trialSequential, networkMeta } from '../../lib/meta3.js';
+import { extractStudy, hasKey } from '../../lib/ai.js';
+import { extractByRules, fieldsNeedingModel } from '../../lib/studyextract.js';
+import { downloadDocx } from '../../lib/docx.js';
+import { uid } from '../../lib/store.js';
+import { useReviewPart } from '../../lib/useReview.js';
+import { missingRows } from '../../lib/studies.js';
+import { PdfExtractionSection } from '../round2b.jsx';
+import { JournalExport } from '../JournalExport.jsx';
+import { PRISMA_EXAMPLE, PRISMA_EMPTY, isPrismaExample, prismaGaps, prismaMarkdown } from '../../lib/prismaflow.js';
 
 // Systematic-review completion suite: meta-analysis with forest and
 // funnel plots, PRISMA 2020 flow, risk of bias, GRADE, extraction.
@@ -27,22 +28,31 @@ const JUDGEMENTS = ['Low', 'Some concerns', 'High'];
 const JCOLOR = { Low: '#2F6B4F', 'Some concerns': '#B7791F', High: '#B3261E' };
 const EXTRACT_FIELDS = ['Design', 'Country/setting', 'Population', 'Sample size', 'Intervention', 'Comparator', 'Outcome', 'Effect estimate with CI', 'Follow-up'];
 
-export default function Meta() {
+const BLANK_ROW = () => ({ id: uid(), label: '', a: '', n1: '', c: '', n2: '', m1: '', sd1: '', m2: '', sd2: '', est: '', lo: '', hi: '' });
+const NEEDS = { OR: ['a', 'n1', 'c', 'n2'], RR: ['a', 'n1', 'c', 'n2'], RD: ['a', 'n1', 'c', 'n2'], MD: ['m1', 'sd1', 'n1', 'm2', 'sd2', 'n2'], SMD: ['m1', 'sd1', 'n1', 'm2', 'sd2', 'n2'], GEN: ['est', 'lo', 'hi'], PROP: ['a', 'n1'] };
+// An empty box is not a zero: a study with a number missing is left out of the pooled result.
+const complete = (row, measure) => NEEDS[measure].every((k) => String(row[k] ?? '').trim() !== '');
+
+/**
+ * The numbers of a review: extraction, risk of bias and GRADE, meta-analysis, PRISMA typed by hand,
+ * and the advanced analyses. show says which one; kept are the review's included studies, so their
+ * names are never typed again. The values are kept with the review (useReview.js).
+ */
+export default function ReviewNumbers({ show: tab, kept = [] }) {
   const forestRef = useRef(null);
   const funnelRef = useRef(null);
-  const [tab, setTab] = useState(() => tabFromUrl(['meta', 'advanced', 'prisma', 'rob', 'extract'], 'meta'));
-  const [measure, setMeasure] = useState('OR');
-  const [rows, setRows] = useStore('metaStudies', [
+  const [measure, setMeasure] = useReviewPart('metaMeasure', 'OR');
+  const [rows, setRows] = useReviewPart('metaStudies', [
     { id: uid(), label: 'Study A 2020', a: 10, n1: 100, c: 20, n2: 100, m1: '', sd1: '', m2: '', sd2: '', est: '', lo: '', hi: '' },
     { id: uid(), label: 'Study B 2022', a: 15, n1: 120, c: 22, n2: 118, m1: '', sd1: '', m2: '', sd2: '', est: '', lo: '', hi: '' },
-  ]);
-  const [prisma, setPrisma] = useStore('prisma', PRISMA_EXAMPLE);
+  ], []);
+  const [prisma, setPrisma] = useReviewPart('prisma', PRISMA_EXAMPLE, PRISMA_EMPTY);
   const [robTool, setRobTool] = useState(Object.keys(ROB_TOOLS)[0]);
-  const [rob, setRob] = useStore('robAssessments', []);
-  const [grade, setGrade] = useStore('gradeRows', [
+  const [rob, setRob] = useReviewPart('robAssessments', []);
+  const [grade, setGrade] = useReviewPart('gradeRows', [
     { id: uid(), outcome: 'Mortality', studies: 6, design: 'RCT', rob: 'Not serious', inconsistency: 'Not serious', indirectness: 'Not serious', imprecision: 'Serious', effect: 'RR 0.82 (0.70–0.96)' },
-  ]);
-  const [extractions, setExtractions] = useStore('extractions', []);
+  ], []);
+  const [extractions, setExtractions] = useReviewPart('extractions', []);
   const [extractText, setExtractText] = useDraft('meta:extract');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -51,21 +61,21 @@ export default function Meta() {
   const [graphImg, setGraphImg] = useState('');
   const [graphPoints, setGraphPoints] = useState([]);
   const [calib, setCalib] = useState({ x0: 0, x1: 100, y0: 0, y1: 100 });
-  const [dtaRows, setDtaRows] = useStore('dtaStudies', [
+  const [dtaRows, setDtaRows] = useReviewPart('dtaStudies', [
     { id: uid(), label: 'Study A', tp: 80, fn: 20, fp: 10, tn: 90 },
     { id: uid(), label: 'Study B', tp: 45, fn: 5, fp: 8, tn: 42 },
-  ]);
-  const [contrasts, setContrasts] = useStore('networkContrasts', [
+  ], []);
+  const [contrasts, setContrasts] = useReviewPart('networkContrasts', [
     { id: uid(), treat1: 'Placebo', treat2: 'Drug A', effect: 0.5, se: 0.1 },
     { id: uid(), treat1: 'Placebo', treat2: 'Drug B', effect: 0.2, se: 0.1 },
     { id: uid(), treat1: 'Drug A', treat2: 'Drug B', effect: -0.3, se: 0.12 },
-  ]);
+  ], []);
 
   const ratio = ['OR', 'RR'].includes(measure);
   const binary = ratio || measure === 'RD';
   const result = useMemo(() => {
     try {
-      const studies = rows.map((row) => {
+      const studies = rows.filter((row) => measure !== 'PROP' && complete(row, measure)).map((row) => {
         let effect;
         if (measure === 'RD') effect = riskDifferenceEffect({ a: +row.a, n1: +row.n1, c: +row.c, n2: +row.n2 });
         else if (ratio) effect = binaryEffect({ a: +row.a, n1: +row.n1, c: +row.c, n2: +row.n2 }, measure);
@@ -79,7 +89,7 @@ export default function Meta() {
 
   const studiesForExtras = useMemo(() => {
     try {
-      return rows.map((row) => {
+      return rows.filter((row) => complete(row, measure)).map((row) => {
         let effect;
         if (measure === 'PROP') return null;
         if (measure === 'RD') effect = riskDifferenceEffect({ a: +row.a, n1: +row.n1, c: +row.c, n2: +row.n2 });
@@ -92,7 +102,7 @@ export default function Meta() {
   }, [rows, measure, ratio]);
   const prevalence = useMemo(() => {
     if (measure !== 'PROP') return null;
-    const studies = rows
+    const studies = rows.filter((row) => complete(row, measure))
       .map((row) => ({ label: row.label || 'Study', events: +row.a, n: +row.n1 }))
       .filter((x) => x.n > 0 && x.events >= 0);
     return studies.length >= 2 ? poolPrevalence(studies) : null;
@@ -193,19 +203,15 @@ export default function Meta() {
     setBusy('');
   };
 
+  const newRows = missingRows(rows, kept, BLANK_ROW);
+  const newRob = missingRows(rob, kept, () => ({ id: uid(), study: '', tool: robTool, domains: ROB_TOOLS[robTool].map(() => '') }), 'study');
+
   const setRow = (id, patch) => setRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
   return (
-    <Page title="Meta-analysis & SR" subtitle="Pool, plot, PRISMA, bias, GRADE, extraction">
-      {!hasKey() && <NeedKeyNote />}
+    <>
+      {!hasKey() && tab === 'extract' && <NeedKeyNote />}
       <ErrorNote error={error} />
-      <div className="flex flex-wrap gap-2">
-        {[['meta', 'Meta-analysis'], ['advanced', 'DTA · TSA · Network'], ['prisma', 'PRISMA flow'], ['rob', 'Risk of bias + GRADE'], ['extract', 'Extraction']].map(([id, label]) => (
-          <button key={id} className={`chip ${tab === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
 
       {tab === 'meta' && (
         <>
@@ -228,7 +234,7 @@ export default function Meta() {
                   </button>
                 </div>
                 {binary && (
-                  <div className="mt-2 grid grid-cols-4 gap-2">
+                  <div className="mt-2 grid grid-cols-4 items-end gap-2">
                     {[['a', 'Events (int.)'], ['n1', 'Total (int.)'], ['c', 'Events (ctrl)'], ['n2', 'Total (ctrl)']].map(([key, label]) => (
                       <label key={key}><span className="muted text-[11px] font-bold">{label}</span>
                         <input type="number" className="input mt-0.5" value={row[key]} onChange={(e) => setRow(row.id, { [key]: e.target.value })} /></label>
@@ -269,7 +275,14 @@ export default function Meta() {
                 )}
               </div>
             ))}
-            <button className="btn-soft w-full" onClick={() => setRows([...rows, { id: uid(), label: '', a: '', n1: '', c: '', n2: '', m1: '', sd1: '', m2: '', sd2: '', est: '', lo: '', hi: '' }])}>
+            {rows.some((row) => ['Study A 2020', 'Study B 2022'].includes(row.label)) && (
+              <p className="rounded-2xl bg-amber-50 p-3 text-[13px] font-semibold text-amber-900">These are example numbers. Type your own, or remove them.</p>
+            )}
+            <AddKept n={newRows.length} onAdd={() => setRows([...rows, ...newRows])} />
+            {rows.length > 0 && rows.some((row) => !complete(row, measure)) && (
+              <p className="muted text-[13px]">{rows.filter((row) => complete(row, measure)).length} of {rows.length} studies have every number. The rest are not pooled.</p>
+            )}
+            <button className="btn-soft w-full" onClick={() => setRows([...rows, BLANK_ROW()])}>
               <Plus size={17} /> Add study
             </button>
           </section>
@@ -373,7 +386,7 @@ export default function Meta() {
 
           <section className="card space-y-3">
             <h3 className="flex items-center gap-1 font-extrabold">Data converters<Info title="Data converters">For studies reporting medians or CIs instead of mean ± SD (Wan 2014 formulas).</Info></h3>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 items-end gap-2">
               {[['q1', 'Q1'], ['median', 'Median'], ['q3', 'Q3'], ['n', 'N']].map(([key, label]) => (
                 <label key={key}><span className="muted text-[11px] font-bold">{label}</span>
                   <input type="number" className="input mt-0.5" value={conv[key]}
@@ -405,7 +418,7 @@ export default function Meta() {
                 const file = e.target.files?.[0];
                 if (file) { setGraphImg(URL.createObjectURL(file)); setGraphPoints([]); }
               }} />
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 items-end gap-2">
               {[['x0', 'X left'], ['x1', 'X right'], ['y0', 'Y bottom'], ['y1', 'Y top']].map(([key, label]) => (
                 <label key={key}><span className="muted text-[11px] font-bold">{label}</span>
                   <input type="number" step="any" className="input mt-0.5" value={calib[key]}
@@ -459,7 +472,7 @@ export default function Meta() {
                   <button className="btn-ghost px-2 text-red-500" aria-label="Remove"
                     onClick={() => setDtaRows(dtaRows.filter((r) => r.id !== row.id))}><Trash2 size={17} /></button>
                 </div>
-                <div className="mt-2 grid grid-cols-4 gap-2">
+                <div className="mt-2 grid grid-cols-4 items-end gap-2">
                   {[['tp', 'TP'], ['fn', 'FN'], ['fp', 'FP'], ['tn', 'TN']].map(([key, label]) => (
                     <label key={key}><span className="muted text-[11px] font-bold">{label}</span>
                       <input type="number" className="input mt-0.5" value={row[key]}
@@ -645,8 +658,9 @@ export default function Meta() {
             <select className="input" value={robTool} onChange={(e) => setRobTool(e.target.value)}>
               {Object.keys(ROB_TOOLS).map((tool) => <option key={tool} value={tool}>{tool}</option>)}
             </select>
+            <AddKept n={newRob.length} onAdd={() => setRob([...rob, ...newRob])} />
             <button className="btn-soft w-full" onClick={() => setRob([...rob, { id: uid(), study: '', tool: robTool, domains: ROB_TOOLS[robTool].map(() => '') }])}>
-              <Plus size={17} /> Add study assessment
+              <Plus size={17} /> Add a study by name
             </button>
             {rob.filter((r) => r.tool === robTool).map((assessment) => (
               <div key={assessment.id} className="rounded-2xl bg-slate-50 p-3">
@@ -805,7 +819,17 @@ export default function Meta() {
       {aiOut && tab !== 'extract' && (
         <section className="card"><AiText text={aiOut} save /></section>
       )}
-          <PdfExtractionSection />
-    </Page>
+      {tab === 'extract' && <PdfExtractionSection />}
+    </>
+  );
+}
+
+/** The included studies that are not in this list yet, added by name in one tap. */
+function AddKept({ n, onAdd }) {
+  if (!n) return null;
+  return (
+    <button type="button" className="mod-solid inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold" onClick={onAdd}>
+      <Plus size={17} aria-hidden="true" /> {n === 1 ? 'Add the included study' : `Add the ${n} included studies`}
+    </button>
   );
 }

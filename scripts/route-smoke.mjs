@@ -60,9 +60,9 @@ const { renderPublishing } = await import(pathToFileURL(outfile).href);
 const tabCases = [
   ['/publishing', 'Journal finder'],
   ['/publishing?tab=journals', 'Journal finder'],
-  ['/publishing?tab=manuscript', 'Manuscript'],
+  ['/publishing?tab=manuscript', 'Submission pack'],
   ['/publishing?tab=tracker', 'Tracker'],
-  ['/publishing/manuscript', 'Manuscript'],
+  ['/publishing/manuscript', 'Submission pack'],
   ['/publishing/tracker', 'Tracker'],
 ];
 for (const [url, expected] of tabCases) {

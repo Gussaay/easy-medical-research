@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowUpRight, BadgeCheck, BookOpenCheck, CircleDollarSign, Copy as CopyIcon, FileText, Globe2, Loader2, Plus, Ruler, Sparkles,
 } from 'lucide-react';
-import { Page, CopyButton, ErrorNote, Sheet } from '../components/ui.jsx';
+import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import { useStore, uid } from '../lib/store.js';
 import { usePaper, useFill, startWith } from '../lib/paper.js';
 import {
@@ -110,11 +110,7 @@ export default function JournalFit() {
   };
 
   return (
-    <Page
-      title="Where to publish"
-      subtitle="Journals ranked for this paper by fit, price and indexing, each with the page its rules came from."
-      pick="paper"
-    >
+    <>
       {!text && (
         <section className="card space-y-2">
           <h2 className="font-extrabold">Start from your paper</h2>
@@ -364,7 +360,7 @@ export default function JournalFit() {
           )}
         </div>
       </Sheet>
-    </Page>
+    </>
   );
 }
 

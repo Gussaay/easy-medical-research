@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   BookOpenCheck, Copy, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, GitCompareArrows, GraduationCap, Loader2, MessagesSquare,
-  Plus, Table2, Trash2, X,
+  Plus, Table2, Trash2, X, Languages, Scale,
 } from 'lucide-react';
 import { Page, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
 import { Cell, CitedAnswer, Fold, RunPlan } from '../components/ReadingParts.jsx';
@@ -11,6 +11,8 @@ import GuidedReading from '../components/GuidedReading.jsx';
 import { runTableReview, stopTableReview } from '../lib/pipelinerunner.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { useStore } from '../lib/store.js';
+import Appraise from '../components/Appraise.jsx';
+import ExplainInArabic from '../components/ExplainInArabic.jsx';
 import { hasKey } from '../lib/ai.js';
 import { useArabic } from '../lib/lang.js';
 import { countPapers } from '../lib/plural.js';
@@ -105,7 +107,8 @@ export default function Read() {
   const tables = saved.filter((x) => x.kind === 'table');
 
   // ---------- one paper ----------
-  const [paperKey, setPaperKey] = useState('');
+  // Opened from one paper in the Library: that paper is chosen already.
+  const [paperKey, setPaperKey] = useState(() => (params.get('paper') ? `lib:${params.get('paper')}` : ''));
   const current = paperKey ? saved.find((x) => x.kind === 'summary' && x.key === paperKey) : null;
   const currentSource = paperKey ? resolve(paperKey) : null;
   const [paperQ, setPaperQ] = useState('');
@@ -131,7 +134,7 @@ export default function Read() {
   const chip = (on) => `chip ${on ? 'chip-on' : ''}`;
 
   return (
-    <Page title={L('Read papers with AI', 'اقرأ الأوراق بالذكاء الاصطناعي')}
+    <Page title={L('Read and ask papers', 'اقرأ الأوراق واسألها')}
       subtitle={L('Build an extraction table from a research question, summarise and compare papers, and ask questions whose answers name the paper and page. Every value is checked against the paper’s own words.', 'ابنِ جدول استخلاص من سؤال بحثي، ولخّص الأوراق وقارن بينها، واسأل أسئلة تذكر إجاباتها الورقة والصفحة. كل قيمة تُطابق مع كلمات الورقة نفسها.')}>
       {!hasKey() && <NeedKeyNote />}
       <ErrorNote error={error} />
@@ -162,7 +165,7 @@ export default function Read() {
             </label>
           )}
           {from === 'library' && !library.length && (
-            <p className="muted text-[13px]">{L('Your library is empty. Save papers from ', 'مكتبتك فارغة. احفظ أوراقًا من ')}<Link to="/literature" className="font-semibold text-brand-800 underline">{L('Literature search', 'البحث في الأدبيات')}</Link>{L(', or upload PDFs below.', '، أو ارفع ملفات PDF أدناه.')}</p>
+            <p className="muted text-[13px]">{L('Your library is empty. Save papers from ', 'مكتبتك فارغة. احفظ أوراقًا من ')}<Link to="/literature" className="font-semibold text-brand-800 underline">{L('Find', 'البحث في الأدبيات')}</Link>{L(', or upload PDFs below.', '، أو ارفع ملفات PDF أدناه.')}</p>
           )}
           {from === 'refs' && (refProjects.length ? (
             <div className="space-y-2">
@@ -366,6 +369,20 @@ export default function Read() {
           note={L('Works without the AI. Questions and cards are the paper’s own sentences.', 'تعمل دون الذكاء الاصطناعي. الأسئلة والبطاقات جمل الورقة نفسها.')}
           open={open.has('guided')} onToggle={() => toggle('guided')}>
           <GuidedReading sources={withText} L={L} />
+        </Fold>
+
+        {/* 7. Critical appraisal (it was in the Writing studio until 23 Dec 2026) */}
+        <Fold icon={Scale} title={L('7. Critical appraisal', '٧. التقييم النقدي')}
+          note={L('PICO, risks of bias, how far to trust it, and how it applies to a clinic in Egypt or Sudan.', 'صياغة PICO ومخاطر التحيز ومدى الثقة وكيف ينطبق على عيادة في مصر أو السودان.')}
+          open={open.has('appraise')} onToggle={() => toggle('appraise')}>
+          <Appraise start={params.get('paper') || ''} />
+        </Fold>
+
+        {/* 8. In Arabic (it was on the Chat with PDF page until 23 Dec 2026) */}
+        <Fold icon={Languages} title={L('8. Explain a passage in Arabic', '٨. شرح فقرة بالعربية')}
+          note={L('Paste a sentence or a table from any paper, and read what it means in plain Arabic.', 'الصق جملة أو جدولًا من أي ورقة واقرأ معناه بعربية بسيطة.')}
+          open={open.has('arabic')} onToggle={() => toggle('arabic')}>
+          <ExplainInArabic />
         </Fold>
       </div>
     </Page>

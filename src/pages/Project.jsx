@@ -10,7 +10,9 @@ import { ToolRow } from './Tools.jsx';
 import { placesForStage } from '../lib/modules.js';
 import { DATA_START, attachData, unlinkedDatasets } from '../lib/projectdata.js';
 import ProjectData from '../components/ProjectData.jsx';
-import { beginningById, beginningOf, pathwayById, positionIn, routeFor, stageById, stagesOf } from '../lib/pathways.js';
+import { beginningById, beginningOf, pathwayById, positionIn, routeFor, stageById, stageNamed, stagesFor, stagesOf } from '../lib/pathways.js';
+import { STUDY_KINDS, studyOf } from '../lib/studies.js';
+import { reopenStep } from '../lib/worksigns.js';
 import { EMPTY_GUIDE, setActiveProject, updateProject } from '../lib/projects.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { progressNudge, seenStep } from '../lib/nudge.js';
@@ -31,8 +33,8 @@ const Verify = lazy(() => import('./Verify.jsx'));
 function whereNow(project, path) {
   const g = project?.guide || {};
   if (!path || !g.start) return { route: [], index: 0, step: null };
-  const route = routeFor(path, g.start);
-  const index = positionIn(route, g.log || []);
+  const route = routeFor(path, g.start, studyOf(project));
+  const index = positionIn(route, g.log || [], g.ahead);
   return { route, index, step: route[index] || null };
 }
 
@@ -109,7 +111,7 @@ export default function Project() {
     const next = seenStep(all[project.id], nowStep.step?.id);
     if (next !== all[project.id]) setStore('stepSeen', { ...all, [project.id]: next });
     if (!nowStep.step || !prefs.reminders) { cancelReminder(project.id); return; }
-    const n = progressNudge({ ...nowStep, pct: overallProgress(stageProgress(nowStep.route, project.guide?.log || [])) });
+    const n = progressNudge({ ...nowStep, pct: overallProgress(stageProgress(nowStep.route, project.guide?.log || [], { ahead: project.guide?.ahead })) });
     const ar = prefs.lang === 'ar';
     remindLater(project.id, {
       title: ar ? `بحثك ينتظرك: ${project.name}` : `Your research is waiting: ${project.name}`,
@@ -121,10 +123,10 @@ export default function Project() {
   // so no screen shows a different share (QA 2026-12-17: list 0 of 13, page 28%, stage 52%).
   const progressNow = (() => {
     if (!project || !path || !state.start) return null;
-    const r = routeFor(path, state.start);
+    const r = routeFor(path, state.start, studyOf(project));
     const items = an.units.flatMap((u) => u.items || []);
     const research = project.manuscript?.analysis ? enhanceProgress(an, items) : null;
-    const st = stageProgress(r, state.log, { research });
+    const st = stageProgress(r, state.log, { research, ahead: state.ahead });
     const allDone = r.every((s) => (state.log || []).some((l) => l.step === s.id));
     return { pct: allDone ? 100 : overallProgress(st), done: st.reduce((n, x) => n + x.done, 0), total: r.length };
   })();
@@ -139,19 +141,28 @@ export default function Project() {
 
   const save = (next) => updateProject(id, { guide: { ...state, ...next } });
   const papers = library.filter((p) => p.projectId === id).length;
-  const route = state.start ? routeFor(path, state.start) : [];
+  const route = state.start ? routeFor(path, state.start, studyOf(project)) : [];
   // The place on the route comes from the log, so routes that gained steps keep everyone's place.
-  const index = positionIn(route, state.log);
+  const nowAt = positionIn(route, state.log, state.ahead);
+  const finished = Boolean(state.start) && !route[nowAt];
+  // Any stage you open shows its own next open step: work is not held back by the stage before it.
+  const openHere = view ? route.findIndex((s) => s.stage === view && !state.log.some((l) => l.step === s.id)) : -1;
+  const index = openHere !== -1 ? openHere : nowAt;
   const step = route[index];
-  const finished = Boolean(state.start) && !step;
+  const [notes] = useStore('workNotes', {});
+  const saidBy = notes?.[id]?.steps || {};
   const start = path.starts.find((s) => s.id === state.start);
   const nextPath = pathwayById(path.next);
 
   // One page per stage of the route. The page shown follows the current step,
   // unless a stage was picked; finishing a stage moves on to the next page.
-  const pages = stagesOf(route);
-  const followed = stageById(step?.stage) || pages[pages.length - 1] || null;
-  const shown = stageById(view) || followed;
+  // Stages are named for this project's work and numbered as they show: a case report has no data stage.
+  const study = studyOf(project);
+  const seen = stagesFor(route, study);
+  const named = (x) => x && (seen.find((y) => y.id === x.id) || stageNamed(x, study));
+  const pages = stagesOf(route).map(named);
+  const followed = named(stageById(step?.stage)) || pages[pages.length - 1] || null;
+  const shown = named(stageById(view)) || followed;
   const pageAt = Math.max(0, pages.findIndex((x) => x.id === shown?.id));
   const stageSteps = route.map((s, i) => ({ s, i })).filter(({ s }) => s.stage === shown?.id);
   const onStepPage = Boolean(step) && step.stage === shown?.id;
@@ -162,7 +173,7 @@ export default function Project() {
   // The improving steps of the Write stage go by how far the analysis and the fixes are.
   const items = an.units.flatMap((u) => u.items || []);
   const researchPct = hasPaperNow ? enhanceProgress(an, items) : null;
-  const stages = stageProgress(route, state.log, { research: researchPct });
+  const stages = stageProgress(route, state.log, { research: researchPct, ahead: state.ahead }).filter((x) => seen.some((y) => y.id === x.id)).map((x) => ({ ...x, ...named(x) }));
   const overall = overallProgress(stages);
   const onStage = Boolean(state.start && view && stageById(view));
   const shownStage = stages.find((x) => x.id === shown?.id) || null;
@@ -192,7 +203,7 @@ export default function Project() {
       {/* The data step stays on the page after the paper is read: the upload screen used to
           move on the moment the PDF was accepted, and the data file was never linked
           (developer review, 17 Dec 2026). */}
-      <ProjectData project={project} L={L} onOpen={(to) => open(to)} compact />
+      {study === 'data' && <ProjectData project={project} L={L} onOpen={(to) => open(to)} compact />}
     </>
   ) : (
     <Guide>{L(path.hello, path.helloAr)}</Guide>
@@ -214,17 +225,17 @@ export default function Project() {
     // A data file that is saved in the app but linked to no project stops the flow here, with
     // the link offered, so the steps are never finished with a dataset uploaded and unlinked
     // (developer review, 17 Dec 2026).
-    if (kind === 'done' && looseData.length && !project.dataId && !project.dataDeclined) { setDataAsk(true); return; }
+    if (kind === 'done' && study === 'data' && looseData.length && !project.dataId && !project.dataDeclined) { setDataAsk(true); return; }
     save({ index: index + 1, log: [...state.log, { step: step.id, kind, at: Date.now() }] });
     const where = { pathway: path.id, start: state.start, total: route.length };
     trackStep(kind === 'skip' ? 'step_skipped' : 'step_done', { ...where, step: step.id, index });
-    const nextStep = route[positionIn(route, [...state.log, { step: step.id, kind }])];
+    const nextStep = route[positionIn(route, [...state.log, { step: step.id, kind }], state.ahead)];
     if (nextStep) trackStep('step_reached', { ...where, step: nextStep.id, index: route.indexOf(nextStep) });
     else track('route_finished', { pathway: path.id, start: state.start, steps: route.length });
   };
   const choose = (startId) => {
     save({ start: startId, index: 0, log: [], help: [] });
-    const first = routeFor(path, startId);
+    const first = routeFor(path, startId, studyOf(project));
     track('route_chosen', { pathway: path.id, start: startId, steps: first.length });
     if (first[0]) trackStep('step_reached', { pathway: path.id, start: startId, step: first[0].id, index: 0, total: first.length });
   };
@@ -269,9 +280,15 @@ export default function Project() {
               <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${log ? 'mod-solid' : 'mod-soft'}`}>
                 {log?.kind === 'done' ? <Check size={12} aria-hidden="true" /> : i + 1}
               </span>
-              <span className={`min-w-0 flex-1 ${i === index ? 'font-semibold' : 'muted'}`}>{L(s.en, s.ar)}</span>
-              {log && <span className="muted shrink-0 text-[12px]">{log.kind === 'done' ? L('Done', 'تم') : L('Skipped', 'تخطيت')}</span>}
-              {i === index && <span className="mod-ink shrink-0 text-[12px] font-semibold">{L('Now', 'الآن')}</span>}
+              <span className={`min-w-0 flex-1 ${i === index ? 'font-semibold' : 'muted'}`}>{L(s.en, s.ar)}
+                {saidBy[s.id] && <span className="muted block text-[12px] font-normal leading-4 [overflow-wrap:anywhere]" dir="auto">{log?.auto ? L(`Marked by your work: ${saidBy[s.id].en}`, `علّمه عملك: ${saidBy[s.id].ar}`) : L(saidBy[s.id].en, saidBy[s.id].ar)}</span>}
+              </span>
+              {log && !log.auto && <span className="muted shrink-0 text-[12px]">{log.kind === 'done' ? L('Done', 'تم') : L('Skipped', 'تخطيت')}</span>}
+              {log?.auto && (
+                <button type="button" className="btn-ghost min-h-[36px] shrink-0 px-2 text-[12px]" onClick={() => updateProject(id, { guide: reopenStep(project.guide, s.id) })}
+                  aria-label={L(`Not done yet: ${s.en}`, `لم يتم بعد: ${s.ar}`)}>{L('Not done yet', 'لم يتم بعد')}</button>
+              )}
+              {i === nowAt && <span className="mod-ink shrink-0 text-[12px] font-semibold">{L('Now', 'الآن')}</span>}
             </li>
           );
         })}
@@ -330,7 +347,7 @@ export default function Project() {
           {/* The data step, on every stage page of a paper project, until the data is linked or
               said not to belong here: it used to exist only on the upload screen, which the flow
               left the moment the PDF was accepted (developer review, 17 Dec 2026). */}
-          {onStage && hasPaper && !project.dataId && (
+          {onStage && hasPaper && !project.dataId && study === 'data' && (
             <ProjectData project={project} L={L} onOpen={open} slim />
           )}
 
@@ -351,10 +368,12 @@ export default function Project() {
               {step && onStepPage ? (
                 <>
                   <p className="mod-ink text-[12px] font-semibold uppercase tracking-wide">
-                    {L(`Now · step ${index + 1} of ${route.length}`, `الآن · الخطوة ${index + 1} من ${route.length}`)}
+                    {index === nowAt ? L(`Now · step ${index + 1} of ${route.length}`, `الآن · الخطوة ${index + 1} من ${route.length}`) : L(`Step ${index + 1} of ${route.length}`, `الخطوة ${index + 1} من ${route.length}`)}
                   </p>
                   <h2 className="mt-0.5 text-[18px] font-bold leading-7">{L(step.en, step.ar)}</h2>
+                  {saidBy[step.id] && <p className="mod-ink mt-0.5 text-[14px] font-semibold leading-6 [overflow-wrap:anywhere]" dir="auto">{L(saidBy[step.id].en, saidBy[step.id].ar)}</p>}
                   <p className="mt-1 text-[15px] leading-6">{L(step.say, step.sayAr)}</p>
+                  {step.id === 'question' && <QuestionBox key={project.id} project={project} L={L} />}
                   {!stepPanel && <StepFromPaper project={project} stepId={step.id} L={L} />}
                   {step.mustVerify && (
                     <p className={`mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[13px] leading-5 ${refsChecked ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' : 'bg-amber-50 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100'}`}>
@@ -398,7 +417,7 @@ export default function Project() {
                       </button>
                     )}
                     {(stepPanel ? toolsOutside(step, stepPanel) : step.tools).filter((t, k) => !k || !inMoreTools(shown.id, t.to)).map((t, k) => (
-                      <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
+                      <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel || step.id === 'question' ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
                         {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
                       </button>
                     ))}
@@ -423,7 +442,7 @@ export default function Project() {
                     {stageDone
                       ? L('You finished this stage.', 'أنهيت هذه المرحلة.')
                       : stageAhead
-                        ? L(`You reach this stage after stage ${stageById(step.stage)?.n}.`, `تصل إلى هذه المرحلة بعد المرحلة ${stageById(step.stage)?.n}.`)
+                        ? L(`You reach this stage after stage ${named(stageById(step.stage))?.n}.`, `تصل إلى هذه المرحلة بعد المرحلة ${named(stageById(step.stage))?.n}.`)
                         : finished ? L('You covered the whole route.', 'أنهيت المسار كله.') : ''}
                   </p>
                 </>
@@ -440,7 +459,7 @@ export default function Project() {
           )}
 
           {onStage && shown && !(enhancing && params.get('page') === 'finish') && (
-            <MoreTools key={shown.id} stage={shown.id} L={L} onOpen={open} startOpen={!enhancing && (shownStage?.state === 'before' || stageAhead)} />
+            <MoreTools key={shown.id} stage={shown.id} study={study} L={L} onOpen={open} startOpen={!enhancing && (shownStage?.state === 'before' || stageAhead)} />
           )}
 
           {onStage && finished && pageAt === pages.length - 1 && (
@@ -502,8 +521,25 @@ export default function Project() {
         <SignInNudge />
         <SyncNote className="justify-center text-center" />
 
-        <ProjectAssistant project={project} path={path} start={start} route={assistantRoute} index={index} pct={finished ? 100 : overall} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} />
+        <ProjectAssistant project={project} path={path} start={start} route={assistantRoute} index={nowAt} pct={finished ? 100 : overall} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} />
       </Page>
+    </div>
+  );
+}
+
+/** The research question, kept with the project. Saving it marks the step, and every tool that asks for a topic starts from it. */
+function QuestionBox({ project, L }) {
+  const [text, setText] = useState(project.question || '');
+  const same = text.trim() === (project.question || '').trim();
+  return (
+    <div className="mt-3 space-y-2">
+      <label className="block text-[13px] font-semibold">{L('Your research question', 'سؤالك البحثي')}
+        <textarea className="input mt-1 w-full" rows={3} dir="auto" value={text} onChange={(e) => setText(e.target.value)} placeholder={L('In children under five with acute diarrhoea, does zinc shorten the illness?', 'عند الأطفال دون الخامسة المصابين بإسهال حاد، هل يقصّر الزنك مدة المرض؟')} />
+      </label>
+      <button type="button" className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold" disabled={!text.trim() || same}
+        onClick={() => updateProject(project.id, { question: text.trim(), guide: { ...project.guide, reopened: (project.guide?.reopened || []).filter((x) => x !== 'question') } })}>
+        <Check size={16} aria-hidden="true" /> {L('Save my question', 'احفظ سؤالي')}
+      </button>
     </div>
   );
 }
@@ -523,9 +559,9 @@ function Guide({ children, muted }) {
 const inMoreTools = (stage, to) => placesForStage(stage).some((p) => p.tools.some((t) => t.to === to));
 
 /** Every other function of the stage, folded, so the step to do now stays the one main thing on the page. */
-function MoreTools({ stage, L, onOpen, startOpen }) {
+function MoreTools({ stage, study, L, onOpen, startOpen }) {
   const [open, setOpen] = useState(startOpen);
-  const places = placesForStage(stage);
+  const places = placesForStage(stage, study);
   return (
     <section className="overflow-hidden rounded-[18px] border border-line bg-card">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-start hover:bg-surface-wash">
@@ -550,7 +586,7 @@ function ChooseBeginning({ project, L }) {
   return (
     <Page title={project.name} back="/projects">
       <p className="text-[17px] font-semibold leading-7">{L('What do you have for this project?', 'ماذا لديك لهذا المشروع؟')}</p>
-      <StartChoices L={L} onPick={(id) => { const b = beginningById(id); updateProject(project.id, { pathway: b.pathway, guide: { ...EMPTY_GUIDE, start: b.start } }); }} />
+      <StartChoices L={L} onPick={(id) => { const b = beginningById(id); updateProject(project.id, { pathway: b.pathway, study: b.study || '', guide: { ...EMPTY_GUIDE, start: b.start } }); }} />
     </Page>
   );
 }
@@ -574,11 +610,20 @@ function ProjectSettings({ project, L, onMove, onRestart }) {
         </label>
         <div className="space-y-2">
           <p className="text-[13px] font-medium">{L('What you started with (changing it starts the steps again; your work stays)', 'ما بدأت به (تغييره يبدأ الخطوات من جديد، ويبقى عملك)')}</p>
-          <StartChoices L={L} value={began} onPick={(id) => { const b = beginningById(id); if (id !== began) onMove(b.pathway, b.start); }} />
+          <StartChoices L={L} value={began} onPick={(id) => { const b = beginningById(id); if (id !== began) { updateProject(project.id, { study: b.study || '' }); onMove(b.pathway, b.start); } }} />
+        </div>
+        <div className="space-y-2">
+          <p className="text-[13px] font-medium">{L('What this project is made of (your work stays)', 'ممَّ يتكون هذا المشروع (يبقى عملك)')}</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={L('What this project is made of', 'ممَّ يتكون هذا المشروع')}>
+            {STUDY_KINDS.map((k) => (
+              <button key={k.id} type="button" role="radio" aria-checked={studyOf(project) === k.id} className={`chip ${studyOf(project) === k.id ? 'chip-on' : ''}`}
+                onClick={() => updateProject(project.id, { study: k.id })}>{L(k.en, k.ar)}</button>
+            ))}
+          </div>
         </div>
         {onRestart && (
           <button type="button" onClick={onRestart} className="btn-soft min-h-[44px] px-4 text-[14px]">
-            <RotateCcw size={16} aria-hidden="true" /> {L('Start the steps again', 'ابدأ الخطوات من جديد')}
+            <RotateCcw size={16} aria-hidden="true" /> {L('Start the steps again (finished work stays marked)', 'ابدأ الخطوات من جديد (يبقى ما أنجزته معلّمًا)')}
           </button>
         )}
       </div>

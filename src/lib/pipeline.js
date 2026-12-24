@@ -192,7 +192,7 @@ export function prismaCounts(p) {
   const oa = p.oa || {};
   const decided = recs.filter((r) => screen[r.id]?.decision);
   const included = recs.filter((r) => screen[r.id]?.decision === 'include');
-  const retrieved = included.filter((r) => ['pdf', 'text'].includes(oa[r.id]?.status));
+  const retrieved = included.filter((r) => ['pdf', 'text'].includes(oa[r.id]?.status) || screen[r.id]?.fullText);
   const fullExcluded = included.filter((r) => screen[r.id]?.fullText === 'exclude');
   const reasons = {};
   for (const r of recs.filter((x) => screen[x.id]?.decision === 'exclude')) {
