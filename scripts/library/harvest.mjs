@@ -324,7 +324,7 @@ function batchDone(reason = '') {
   batchPapers = 0; batchPassages = 0;
 }
 
-const POOL = 8;
+const POOL = Math.max(1, Number(process.env.HARVEST_POOL) || 8);
 let next = 0;
 async function worker() {
   while (papers.length < LIMIT && next < candidates.length && Date.now() < HDEADLINE && !stopped) {

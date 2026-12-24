@@ -67,6 +67,7 @@ jobs:
           LIMIT: ${{ needs.plan.outputs.limit }}
           HARVEST_MINUTES: ${{ needs.plan.outputs.minutes }}
           LIBRARY_LICENCE_MODE: 'open'
+          HARVEST_POOL: '12'
           LIBRARY_ID: child-core-v1
           BUDGET: '{"budget":{"harvest":{"shards":${{ needs.plan.outputs.n }},"jobMinutes":${{ needs.plan.outputs.minutes }}}}}'
         run: |
