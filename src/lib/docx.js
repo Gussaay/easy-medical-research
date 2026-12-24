@@ -82,9 +82,18 @@ export function withTables(markdown) {
 }
 /** Shares of the width for each column, by its longest text, so a narrow column of numbers does not take a wide one's room. */
 export function columnShares(rows) {
+  // Never narrower than the longest word in it, so a label is not cut in two.
+  // The page is 9026 wide; a letter takes up to 125 of it, and a cell keeps 260 for its edges.
+  const word = (k) => (Math.min(22, Math.max(...rows.map((r) => Math.max(1, ...String(r[k] || '').split(/\s+/).map((x) => x.length))))) * 125 + 260) / 9026;
   const w = rows[0].map((_, k) => Math.min(46, Math.max(9, ...rows.map((r) => r[k].length))));
   const all = w.reduce((a, b) => a + b, 0);
-  return w.map((x) => x / all);
+  const least = rows[0].map((_, k) => word(k));
+  const need = least.reduce((a, b) => a + b, 0);
+  if (need >= 1) return least.map((x) => x / need);
+  // Every column gets its longest word; what is left of the page goes to the columns that want more.
+  const more = w.map((x, k) => Math.max(0, x / all - least[k]));
+  const wanted = more.reduce((a, b) => a + b, 0);
+  return least.map((x, k) => x + (1 - need) * (wanted ? more[k] / wanted : 1 / w.length));
 }
 function wordTable(rows) {
   const rtl = rows.some((r) => r.some((c) => ARABIC.test(c)));

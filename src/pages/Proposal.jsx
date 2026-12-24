@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
-  TEMPLATES, DEFAULT_PHASES, buildTimeline, detectSections, litSectionOf,
+  TEMPLATES, DEFAULT_PHASES, buildTimeline, detectSections, endMonth, litSectionOf,
   wordCount,
 } from '../lib/proposal.js';
 import {
@@ -29,7 +29,7 @@ import { startPanel } from '../lib/panelrunner.js';
 import SampleSize from '../components/SampleSize.jsx';
 import SixDayPlan from '../components/SixDayPlan.jsx';
 import ProposalSteps from '../components/ProposalSteps.jsx';
-import { chainState, newProposal as blankProposal, papersOf, proposalDocument, settle, withChain } from '../lib/proposalchain.js';
+import { chainState, fileName, newProposal as blankProposal, papersOf, proposalDocument, settle, withChain } from '../lib/proposalchain.js';
 import { studyOf } from '../lib/studies.js';
 
 /** The project this page was opened for: the one it was opened from, else the one worked on last. */
@@ -81,9 +81,9 @@ export default function Proposal() {
   // The papers of this proposal's project, not everything saved in the app.
   const papers = useMemo(() => (current?.chain || current?.projectId ? papersOf(current, library) : library).slice(0, 30), [library, current]);
   const references = useMemo(() => papers.map((p) => formatReference(p, 'vancouver')), [papers]);
-  const document_ = current ? proposalDocument(current, references) : '';
+  const document_ = current ? proposalDocument(current, references, { papers }) : '';
   const litSection = litSectionOf(template);
-  const fileBase = (current?.title || 'proposal').replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'proposal';
+  const fileBase = fileName(current?.title);
 
   /** The literature review from real papers only: found by the title in PubMed and Europe PMC, every sentence checked against its paper. */
   const draftFromPapers = async (section) => {
@@ -200,8 +200,8 @@ export default function Proposal() {
       else { setStore('projects', [...getStore('projects', []), project]); persist({ ...current, projectId: project.id }); }
       const tasks = (current.timeline || []).map((phase) => ({
         task: phase.name,
-        from: new Date(phase.start).toLocaleDateString(),
-        to: new Date(phase.end).toLocaleDateString(),
+        from: new Date(phase.start).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+        to: endMonth(phase)?.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) || '',
       }));
       let strategy = '';
       if (hasKey()) {
@@ -505,7 +505,7 @@ export default function Proposal() {
               <div key={phase.name} className="flex items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 font-semibold">{phase.name}</span>
                 <span className="muted shrink-0 text-[13px] font-semibold">
-                  {new Date(phase.start).toLocaleDateString()} → {new Date(phase.end).toLocaleDateString()}
+                  {new Date(phase.start).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })} → {endMonth(phase)?.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}
                 </span>
                 <input
                   type="number"
@@ -559,7 +559,7 @@ export default function Proposal() {
                 <Plus size={15} /> Add item
               </button>
               <p className="font-extrabold">
-                Total: {(current.budget || []).reduce((acc, b) => acc + (Number(b.qty) || 0) * (Number(b.cost) || 0), 0).toLocaleString()}
+                Total: {(current.budget || []).reduce((acc, b) => acc + (Number(b.qty) || 0) * (Number(b.cost) || 0), 0).toLocaleString()} {current.currency || ''}
               </p>
             </div>
           </section>

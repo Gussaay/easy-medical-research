@@ -5,6 +5,7 @@
 // Pure parts are tested in manuscript.test.js.
 import { figureMarker, readDocxFigures } from './figures.js';
 import { paperCounts } from './wordcount.js';
+import { isDottedLine, stripPageMarks } from './papertext.js';
 import { claimsToCite, readinessScan } from './readiness.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
@@ -60,7 +61,9 @@ async function readPdf(file) {
     if (line) lines.push(line);
     pages.push(lines.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'));
   }
-  return pages.join('\n');
+  // Page footers and the dotted lines of the contents pages belong to the printed file,
+  // not to the text the author edits.
+  return stripPageMarks(pages.join('\n')).split('\n').filter((l) => !isDottedLine(l)).join('\n');
 }
 
 /** The text of a .docx file (a zip holding word/document.xml). No library needed. */
@@ -482,7 +485,8 @@ const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
 
 // 6: results text held against the paper's tables; one word count (review 1.0.55).
 // 7: gaps read as plain sentences ('There is no abstract.', '1 problem') and the new chapter split, so saved papers are read again once.
-export const ANALYSIS_VERSION = 7;
+// 8: the abstract counted once for every screen, page footers left out of every count (24 Dec 2026).
+export const ANALYSIS_VERSION = 8;
 
 const MISSING = { abstract: 'There is no abstract.', registration: 'There is no trial or protocol registration.', keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
 
@@ -513,13 +517,14 @@ export function textWords(text, name = '') {
 
 /** Everything the app can tell from the text alone. */
 export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
-  const clean = String(text || '').replace(/\r/g, '');
+  const clean = stripPageMarks(String(text || '').replace(/\r/g, ''));
   const sections = splitSections(clean);
   const kind = documentKind(clean, sections);
   const facts = keyFacts(clean, sections, name);
   const design = detectDesign(clean, [facts.title, sections.abstract, sections.methods, sections.front, clean]);
   const words = paperWords(clean);
-  const abstractWords = countWords(sections.abstract);
+  // Counted once for the whole app, in wordcount.js.
+  const abstractWords = paperCounts(clean).abstract;
   const referenceText = sections.references || '';
   const references = referenceText ? parseReferenceList(referenceText).filter((r) => r.raw.length > 20) : [];
   const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
@@ -551,7 +556,7 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
     const to = { ethics: T.checklists, consent: T.checklists, methods: T.appraise, results: T.analysis, discussion: T.appraise, limitations: T.appraise, references: T.citation, registration: T.checklists }[check.id] || T.manuscript;
     add(`ready-${check.id}`, high ? 'high' : 'medium', `${MISSING[check.id] || `${check.name} is missing.`} ${check.fix}`, `${READINESS_AR[check.id] || check.name}: غير موجود.`, to);
   }
-  if (kind === 'draft' && abstractWords > 300) add('abstract-long', 'medium', `The abstract is ${abstractWords} words. Most journals allow 250 to 300.`, `الملخص ${abstractWords} كلمة. تسمح معظم المجلات بـ250 إلى 300.`, T.manuscript);
+  if (kind === 'draft' && abstractWords > 300) add('abstract-long', 'medium', `The abstract is ${abstractWords} words. Most journals allow up to 300.`, `الملخص ${abstractWords} كلمة. تسمح معظم المجلات بما لا يزيد عن 300.`, T.manuscript);
   if (design && !new RegExp(design.guideline.split(/[ /]/)[0], 'i').test(clean)) add('guideline', 'medium', `This reads as a ${design.en.toLowerCase()}. Follow ${design.guideline} and say so in the methods.`, `تبدو هذه ${design.ar}. اتبع دليل ${design.guideline} واذكر ذلك في المنهجية.`, T.checklists);
   if (!design) add('design', 'medium', 'The study design is not named clearly. Say it in the title or the first line of the methods.', 'نوع الدراسة غير مذكور بوضوح. اذكره في العنوان أو أول سطر في المنهجية.', T.appraise);
   if (kind === 'draft' && !has(/confidence interval|95\s?%\s?ci|\bci\b/i)) add('ci', 'medium', 'No confidence intervals found. Report effect sizes with 95% CIs, not only p values.', 'لا توجد فترات ثقة. اذكر حجم الأثر مع فترة ثقة 95٪، لا قيم p فقط.', T.analysis);

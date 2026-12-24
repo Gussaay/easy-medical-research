@@ -77,3 +77,30 @@ test('imported references: a short title is a flag, a missing match keeps it out
   // saved from a database search, with its record
   assert.equal(citeCheck({ id: 'pmid:1', title: 'Zinc for diarrhoea in children' }).ok, true);
 });
+
+test('the same paper uploaded again reuses the copies it left in the library', async () => {
+  const { setStore } = await import('./store.js');
+  const list = [
+    { number: 1, raw: 'Smith J. A study of growth in infants. BMJ. 2020;1:1-2.', state: 'verified', year: 2020 },
+    { number: 2, raw: 'Ali A. Feeding in the first months. Lancet. 2019;3:4-5.', state: 'verified', year: 2019 },
+  ];
+  setStore('library', []);
+  setStore('projects', [{ id: 'live' }, { id: 'one' }]);
+  captureReferences('live', list);
+  captureReferences('one', list);
+  // The first project is deleted and its papers are kept, twice over.
+  const unfiled = getStore('library', []).map((p) => (p.projectId === 'one' ? { ...p, projectId: null, note: p.refNumber === 1 ? 'mine' : '' } : p));
+  setStore('library', [...unfiled, { ...unfiled.find((p) => p.id === 'ref:one:1'), id: 'ref:older:1', note: 'older' }]);
+  setStore('projects', [{ id: 'live' }, { id: 'two' }]);
+  captureReferences('two', list);
+  const lib = getStore('library', []);
+  assert.equal(lib.length, 4, 'two for the live project, two for this one, none left over');
+  assert.equal(lib.filter((p) => p.projectId === 'live').length, 2, 'another project keeps its own');
+  const first = lib.find((p) => p.id === 'ref:two:1');
+  assert.equal(first.projectId, 'two');
+  assert.match(first.note, /mine/);
+  assert.match(first.note, /older/);
+  captureReferences('two', list);
+  assert.equal(getStore('library', []).length, 4);
+  setStore('projects', []);
+});

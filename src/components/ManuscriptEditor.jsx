@@ -6,6 +6,7 @@ import { getOriginal, keepHere, onOriginal } from '../lib/originalfile.js';
 import { useStore } from '../lib/store.js';
 import { accept, acceptExcept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject, wordDiff } from '../lib/tracked.js';
 import { needsOwnCheck } from '../lib/fullreview.js';
+import { guardContext } from '../lib/suggestguard.js';
 import { paperWords } from '../lib/manuscript.js';
 import { getDoc, saveDoc, undoLast, useDoc } from '../lib/manudoc.js';
 import { isTableRow, makeRow, rowCells, tableRuns } from '../lib/tables.js';
@@ -117,7 +118,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   // Accept all never takes a change to the numbers (their order included) or one that brings in a
   // name: those stay for the author to accept one by one (review 1.0.55).
   const acceptAll = () => {
-    const out = acceptExcept(doc, (p) => needsOwnCheck(p.o, p.t));
+    const out = acceptExcept(doc, (p) => needsOwnCheck(p.o, p.t, guardContext(docText(doc), doc).abbrs));
     if (out.held < changeCount(doc)) save(out.doc, L('Accepted all', 'قبول الكل'));
     setPicked(null);
     setHeldNote(out.held ? L(`${out.held} ${out.held === 1 ? 'change that changes a number or adds a name was' : 'changes that change a number or add a name were'} left for you to accept or reject one by one.`,

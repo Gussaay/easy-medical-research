@@ -18,12 +18,16 @@ import { SKIP, applySuggestion, changesName, fillFromReply, fillPrompt, needsOwn
 
 /** A suggestion that changes a number, a date or a name: checked one by one, never put in with the rest. */
 // Also a change of order (45 of 70 -> 70 of 45) and a name brought in, and a new sentence with either (review 1.0.55).
-const needsCheck = (item) => item?.flag === 'numbers' || item?.flag === 'name'
-  || (item?.kind === 'replace' && (changesName(item.find, item.replace) || needsOwnCheck(item.find, item.replace)))
+// A claim the paper does not make waits for the author too. abbrs: the abbreviations the paper defines.
+const needsCheck = (item, abbrs = null) => item?.flag === 'numbers' || Boolean(item?.ifTrue)
+  || (item?.kind === 'replace' && (changesName(item.find, item.replace, abbrs) || needsOwnCheck(item.find, item.replace, abbrs)))
+  || (item?.kind === 'add' && item?.flag === 'name')
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
-import { withDataFacts } from '../lib/projectdata.js';
+import { dataCorrections, withDataFacts } from '../lib/projectdata.js';
+import { guardContext } from '../lib/suggestguard.js';
+import { splitSections } from '../lib/manuscript.js';
 import { PRIORITIES } from '../lib/reviewPlan.js';
-import { REVIEW_VERSION, againUnit, discardReading, factsOf, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, setReviewPriority, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
+import { REVIEW_VERSION, againUnit, answerFreeAi, discardReading, factsOf, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, setReviewPriority, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -128,6 +132,25 @@ function ReadingBeside({ project, reading, L, onRetry }) {
   );
 }
 
+/** Before the app's free AI reads an unpublished paper, its author is asked. */
+export function FreeAiAsk({ project, asking, L }) {
+  if (!asking) return null;
+  return (
+    <section className="rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100" role="alert" data-testid="free-ai-ask">
+      <p className="text-[14px] font-bold leading-6">{L("May the app's free AI read the rest of your paper?", 'هل يقرأ ذكاء التطبيق المجاني بقية ورقتك؟')}</p>
+      <p className="mt-1 text-[13px] leading-5">
+        {L(`${asking.from} did not answer${asking.part ? ` at ${asking.part}` : ''}, even after I asked it again. Your paper is not published, so nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent.`,
+          `${asking.from} لم يُجب${asking.part ? ` عند ${asking.part}` : ''} حتى بعد أن سألته مجددًا. ورقتك غير منشورة، فلن يُرسل شيء إلى الذكاء المجاني إلا بموافقتك. قد تحتفظ خدمات الذكاء المجانية بما يُرسل إليها.`)}
+      </p>
+      {asking.reason && <p className="muted mt-1 text-[12px] leading-4 [overflow-wrap:anywhere]" dir="auto">{L(`It said: ${asking.reason}`, `قال: ${asking.reason}`)}</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={() => answerFreeAi(project.id, false)} className="mod-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] font-semibold">{L('Try my key again', 'أعد المحاولة بمفتاحي')}</button>
+        <button type="button" onClick={() => answerFreeAi(project.id, true)} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('Yes, let the free AI read it', 'نعم، ليقرأها الذكاء المجاني')}</button>
+      </div>
+    </section>
+  );
+}
+
 /**
  * The full review, section by section, in the document's own sections and
  * subsections. Every suggestion goes in as a tracked change with one tap,
@@ -160,9 +183,15 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
 
   const tree = useMemo(() => (doc ? outline(doc) : []), [doc]);
   const units = review?.units || [];
+  const [datasets] = useStore('datasets', []);
+  const [outcomes] = useStore('analysisOutcome', {});
+  const text = useMemo(() => (doc ? docText(doc) : ''), [doc]);
+  // What the project's data no longer support once corrected, and the abbreviations the paper defines.
+  const corrections = useMemo(() => dataCorrections(project, text, splitSections(text).results || ''), [project, text, datasets, outcomes]);
+  const abbrs = useMemo(() => (doc ? guardContext(text, doc).abbrs : null), [doc, text]);
   // Every suggestion, under the chapter that holds it. Subsections are not
   // shown on their own: each chapter is one card, reviewed whole.
-  const placed = useMemo(() => placeReview(doc, units, tree), [doc, units, tree]);
+  const placed = useMemo(() => placeReview(doc, units, tree, { corrections }), [doc, units, tree, corrections]);
 
   // "N suggested edits wait in the full review" (assistant, reminders): open every
   // chapter that holds one and go to the first (owner's test on 1.0.65: it opened nothing).
@@ -233,9 +262,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     setError(''); setMsg('');
     // "Put all in" never takes a suggestion that changes a number, a date or a name:
     // those wait to be checked one by one (owner's test, 2026-12-16).
-    const held = bulk ? rows.filter((r) => needsCheck(r.item)) : [];
-    if (held.length) rows = rows.filter((r) => !needsCheck(r.item));
-    const heldNote = held.length ? ` ${L(`${held.length} that change or add a number, date or name were left for you to check one by one.`, `تُرك ${held.length} يغيّر أو يضيف رقمًا أو تاريخًا أو اسمًا لتراجعه واحدًا واحدًا.`)}` : '';
+    const held = bulk ? rows.filter((r) => needsCheck(r.item, abbrs)) : [];
+    if (held.length) rows = rows.filter((r) => !needsCheck(r.item, abbrs));
+    const heldNote = held.length ? ` ${L(`${held.length} that change a number, date or name, or say something your paper does not, were left for you to check one by one.`, `تُرك ${held.length} يغيّر رقمًا أو تاريخًا أو اسمًا، أو يقول ما لا تقوله ورقتك، لتراجعه واحدًا واحدًا.`)}` : '';
     if (!rows.length) { setMsg(heldNote.trim()); return; }
     let d = getEntry(project.id)?.doc || ensureDoc(project.id, project.manuscript?.name || '');
     const done = [];
@@ -246,7 +275,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         d = out.doc;
         const step = saveDoc(project.id, d, { label: `${typeName(r.item.type)}: ${r.item.why}` });
         done.push(r);
-        markItem(project.id, r.unit.key, r.item.id, { status: 'in', paraId: out.id, step: step?.id || '' });
+        markItem(project.id, r.unit.key, r.item.id, { status: 'in', edited: r.item.edited ?? (r.item.kind === 'add' ? r.item.text : r.item.replace), paraId: out.id, step: step?.id || '' });
       } catch { failed += 1; markItem(project.id, r.unit.key, r.item.id, { status: 'gone' }); }
     }
     if (!done.length) { setError(L('Your text here has changed, so these no longer fit.', 'تغيّر نصك هنا، فلم تعد هذه تناسبه.') + heldNote); return; }
@@ -317,7 +346,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     // The enhance page: only the chapters, in the paper's own order. The
     // analysis counter above them says how far the review has gone.
     return (
-      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main, tally }}>
+      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, clean, ready, main, tally, abbrs }}>
         {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
         <ErrorNote error={error} />
         {readingRecord && (
@@ -333,6 +362,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
             {L(`The review stopped: ${review.error}`, `توقفت المراجعة: ${review.error}`)}
           </p>
         )}
+        <FreeAiAsk project={project} asking={reading?.asking} L={L} />
         {review?.movedTo && (
           <p className="px-1 text-[12px] leading-5" data-testid="review-moved">
             {L(`${review.movedTo.from} stopped answering${review.movedTo.part ? ` at ${review.movedTo.part}` : ''}, so ${midSentence(review.movedTo.to)} is reading the rest.${review.movedTo.reason ? ` It said: ${review.movedTo.reason}` : ''} This reading now has more than one model in it.`,
@@ -391,7 +421,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
             <span className="muted mt-1 block text-[12px] font-normal leading-4">{L('The parts are read in this order. A part the AI does not read is tried again later, and the others carry on.', 'تُقرأ الأجزاء بهذا الترتيب. الجزء الذي لا يقرؤه الذكاء الاصطناعي يُعاد لاحقًا، وتستمر بقية الأجزاء.')}</span>
           </label>
         )}
-        <div className="mt-3"><ReadingBeside project={project} reading={reading} L={L} /></div>
+        <div className="mt-3 space-y-3"><FreeAiAsk project={project} asking={review?.asking || reading?.asking} L={L} /><ReadingBeside project={project} reading={reading} L={L} /></div>
         <div className="mt-3 flex flex-wrap gap-2">
           {!review && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Start the full review', 'ابدأ المراجعة الكاملة')}</button>
@@ -399,7 +429,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
           {status === 'running' && <button type="button" onClick={() => pauseReview(project.id)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Pause size={16} aria-hidden="true" /> {L('Pause', 'إيقاف مؤقت')}</button>}
           {status === 'running' && live?.wait && <button type="button" onClick={() => tryNow(project.id)} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><RefreshCw size={16} aria-hidden="true" /> {L('Try now', 'حاول الآن')}</button>}
           {live?.note && <p className="text-[13px] leading-5" dir="auto">{live.note}</p>}
-          {(status === 'paused' || status === 'needs-key') && hasKey() && (
+          {(status === 'paused' || status === 'needs-key') && !review?.asking && hasKey() && (
             <button type="button" onClick={() => startReview(project.id, { name: project.manuscript?.name || '' })} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><Play size={16} aria-hidden="true" /> {L('Carry on', 'تابع')}</button>
           )}
           {status === 'done' && cover.unread > 0 && hasKey() && (
@@ -434,7 +464,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         </div>
       )}
       {review && (
-        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, tally }}>
+        <ReviewCtx.Provider value={{ project, L, doc, entry, tree, reveal, units, placed, open, toggle, putIn, undo, undoOne, onShow, tools, tally, abbrs }}>
           <div className="space-y-2">
             {tree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
           </div>
@@ -612,7 +642,7 @@ function SectionCard({ node, depth }) {
 }
 
 function Suggestion({ row }) {
-    const { project, L, putIn, onShow, undoOne } = useContext(ReviewCtx);
+    const { project, L, putIn, onShow, undoOne, abbrs } = useContext(ReviewCtx);
     const { item, unit, state, paraId } = row;
     const [editing, setEditing] = useState(false);
     const [words, setWords] = useState(item.edited ?? (item.kind === 'add' ? item.text : item.replace));
@@ -653,9 +683,16 @@ function Suggestion({ row }) {
             <p className="[overflow-wrap:anywhere]" dir="auto"><ins className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-100">{after}</ins></p>
           </div>
         )}
-        {item.flag === 'numbers' && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A number or date changes here. Check it against your data before you put it in.', 'يتغير رقم أو تاريخ هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
-        {item.kind === 'replace' && state === 'open' && changesName(item.find, item.replace) && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A name changes here (a place, hospital or person). Keep the spelling your data and sources use; the AI can be wrong about names.', 'يتغير اسم هنا (مكان أو مستشفى أو شخص). احتفظ بالتهجئة التي تستخدمها بياناتك ومصادرك، فالذكاء الاصطناعي قد يخطئ في الأسماء.')}</p>}
-        {item.flag === 'fill' && state !== 'skipped' && /\[[^\]]+\]/.test(after) && (
+        {item.fromData && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800" data-testid="from-data">{L('In your data this result is significant on its own but not after correction, so the wording no longer calls it significant. The numbers come from your analysis.', 'في بياناتك هذه النتيجة ذات دلالة وحدها لا بعد التصحيح، لذلك لم تعد الصياغة تصفها بأنها ذات دلالة. الأرقام من تحليلك.')}</p>}
+        {item.flag === 'numbers' && !item.fromData && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A number or date changes here. Check it against your data before you put it in.', 'يتغير رقم أو تاريخ هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
+        {item.ifTrue && state === 'open' && !item.edited && (
+          <div className="space-y-1.5 rounded-xl bg-amber-50 p-2" data-testid="if-true">
+            <p className="text-[13px] font-semibold text-amber-800">{L('Your paper does not say this. Add it only if it is true: put it in and complete the brackets, or skip it.', 'ورقتك لا تقول هذا. أضفه فقط إن كان صحيحًا: أضفه وأكمل ما بين الأقواس، أو تخطَّه.')}</p>
+            {item.plainText && <button type="button" onClick={() => putIn([{ ...row, item: { ...item, edited: item.plainText } }])} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><CheckCircle2 size={14} aria-hidden="true" /> {L('Yes, this is true. Put it in', 'نعم، هذا صحيح. أضفه')}</button>}
+          </div>
+        )}
+        {item.kind === 'replace' && state === 'open' && changesName(item.find, item.replace, abbrs) && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A name changes here (a place, hospital or person). Keep the spelling your data and sources use; the AI can be wrong about names.', 'يتغير اسم هنا (مكان أو مستشفى أو شخص). احتفظ بالتهجئة التي تستخدمها بياناتك ومصادرك، فالذكاء الاصطناعي قد يخطئ في الأسماء.')}</p>}
+        {item.flag === 'fill' && !item.ifTrue && state !== 'skipped' && /\[[^\]]+\]/.test(after) && (
           <div className="space-y-1.5">
             <p className="text-[12px] font-semibold text-amber-700">{L('Your paper does not give these [bracketed] details yet: fill them in.', 'ورقتك لا تذكر هذه التفاصيل [بين الأقواس] بعد: املأها.')}</p>
             {state === 'open' && hasKey() && !filled && (

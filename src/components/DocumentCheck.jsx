@@ -25,7 +25,7 @@ function Finding({ f, L, on, onDone }) {
   const offered = wordsOf(f);
   const mine = editing ? words : offered;
   const fill = inBrackets(mine) && !inBrackets(f.quote); // brackets already in the text are its own finding
-  const care = f.kind === 'review' && (['numbers', 'name'].includes(f.item?.flag) || (f.quote && offered && needsOwnCheck(f.quote, offered)));
+  const care = f.kind === 'review' && (f.item?.flag === 'numbers' || f.item?.flag === 'name' || f.item?.ifTrue || f.care || (f.quote && editing && needsOwnCheck(f.quote, words)));
   const go = () => {
     setError('');
     try { on.put(f, mine); onDone(L('Put in as a tracked change.', 'أُضيف كتعديل متتبَّع.')); } catch (e) { setError(e.message || String(e)); }

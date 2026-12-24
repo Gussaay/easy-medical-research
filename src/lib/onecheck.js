@@ -23,7 +23,9 @@ import { statCheck } from './publishing2.js';
 import { compareResults, crossPercents, dataFacts, pValueFlags } from './resultscheck.js';
 import { dataCompleteness } from './trustReport.js';
 import { flagsFor } from './refFlags.js';
-import { isContentsLine, isHeading, newDoc } from './tracked.js';
+import { needsOwnCheck } from './fullreview.js';
+import { guardContext } from './suggestguard.js';
+import { docText, isContentsLine, isHeading, newDoc } from './tracked.js';
 import { allIds, mostlyArabic, outline } from './outline.js';
 import { placeReview } from './reviewchapters.js';
 import { reviewableParts, partIsRead, waitsForPerson } from './reviewcoverage.js';
@@ -149,7 +151,7 @@ function readable(doc, tree) {
   });
 }
 
-function writingFindings({ text, doc, tree, analysis, checks, refText, review, extra }) {
+function writingFindings({ text, doc, tree, analysis, checks, refText, review, extra, corrections }) {
   const out = [];
   const paras = readable(doc, tree);
   // Layer a: the rules, one change per paragraph.
@@ -197,14 +199,15 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
     out.push({ id: `word:${f.kind}:${wordsKey(f.quote || f.section || f.why[0])}`, line: 'writing', layer: 'a', level: f.group === 'leftover' || f.group === 'across' ? 'fix' : 'look', kind: f.group, en: name[0], ar: name[1],
       whyEn: f.why[0], whyAr: f.why[1], quote: f.quote || '', ...(f.fix ? { fix: { kind: 'replace', find: f.fix.find, text: f.fix.text, why: f.why[0].slice(0, 140) } } : {}) });
   }
+  const { abbrs } = guardContext(docText(doc), doc);
   // The language and content reading of every chapter: its own list, kept with the document.
-  for (const [chapter, rows] of placeReview(doc, review?.units || [], tree)) {
+  for (const [chapter, rows] of placeReview(doc, review?.units || [], tree, { corrections })) {
     for (const r of rows) {
       if (!waitsForPerson(r.item)) continue; // the same rule as the chapter badges (reviewchapters.js)
       const name = REVIEW_TYPE[r.item.type] || REVIEW_TYPE.language;
       out.push({ id: `review:${r.unit.key}:${r.item.id}`, line: 'writing', layer: layerOfSuggestion({ from: r.item.find, to: r.item.replace || r.item.text, why: r.item.why }), level: r.item.type === 'accuracy' ? 'fix' : 'look', kind: 'review', en: name[0], ar: name[1],
         whyEn: r.item.why || '', whyAr: r.item.why || '', quote: r.item.kind === 'add' ? '' : r.item.find, add: r.item.kind === 'add' ? (r.item.edited ?? r.item.text) : '', after: r.item.edited ?? r.item.replace, state: r.state,
-        paraId: r.paraId, chapter, unitKey: r.unit.key, itemId: r.item.id, item: r.item, unitIds: r.unit.ids || [] });
+        care: r.item.kind === 'replace' && needsOwnCheck(r.item.find, r.item.edited ?? r.item.replace, abbrs), paraId: r.paraId, chapter, unitKey: r.unit.key, itemId: r.item.id, item: r.item, unitIds: r.unit.ids || [] });
     }
   }
   // What the language and study-design layers said when they were asked (writingLayers.js).
@@ -222,7 +225,7 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
 
 // --------------------------------------------------------------------- results
 
-function resultFindings({ text, sections, dataset, plan }) {
+function resultFindings({ text, sections, dataset, plan, corrections = [] }) {
   const out = [];
   const push = (kind, level, en, ar, whyEn, whyAr, quote = '', more = {}) => out.push({ id: `result:${kind}:${wordsKey(quote || whyEn)}`, line: 'results', level, kind, en, ar, whyEn, whyAr, quote, ...more });
   for (const f of statCheck(text)) {
@@ -241,7 +244,14 @@ function resultFindings({ text, sections, dataset, plan }) {
     const loose = cmp.unmatched.filter((u) => !said.has(u.sentence));
     if (loose.length) push('unmatched', 'look', `${loose.length} ${plural(loose.length, 'percentage')} not found in your data`, `${loose.length} نسب غير موجودة في بياناتك`, 'They may come from another table or be typed wrong.', 'قد تكون من جدول آخر أو مكتوبة خطأ.', '', { rows: loose.map((u) => `${u.value}: ${u.sentence}`) });
     for (const s of cmp.placeholders) push('placeholder', 'fix', 'A number is still to be filled in', 'رقم لم يُملأ بعد', 'A bracket was left in your results.', 'بقي قوس فارغ في نتائجك.', s);
-    for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [])) push('better-test', f.changes ? 'fix' : 'look', `${f.test} fits this table better`, `${f.test} أنسب لهذا الجدول`, `Expected counts are below 5. ${f.test} gives p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, `الأعداد المتوقعة أقل من 5. يعطي ${f.test} قيمة p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, f.sentence);
+    for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [])) {
+      const c = corrections.find((x) => x.vars.some((v) => f.vars.includes(v)));
+      if (c) {
+        push('not-significant', 'fix', 'Your data do not support calling this significant', 'بياناتك لا تدعم وصف هذه النتيجة بأنها ذات دلالة', `${f.test} gives p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. ${c.sentence}`, `يعطي ${f.test} قيمة p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. بعد التصحيح لم تعد النتيجة ذات دلالة إحصائية.`, f.sentence);
+        continue;
+      }
+      push('better-test', f.changes ? 'fix' : 'look', `${f.test} fits this table better`, `${f.test} أنسب لهذا الجدول`, `Expected counts are below 5. ${f.test} gives p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, `الأعداد المتوقعة أقل من 5. يعطي ${f.test} قيمة p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, f.sentence);
+    }
   }
   const c = dataCompleteness([dataset]);
   if (c.complete != null && c.complete < 0.9) push('empty-cells', 'look', `${Math.round((c.empty / c.cells) * 100)}% of the cells in your data file are empty`, `${Math.round((c.empty / c.cells) * 100)}% من خلايا ملف بياناتك فارغة`, 'Say in the methods how missing values were handled.', 'اذكر في المنهجية كيف تعاملت مع القيم المفقودة.', '', { to: '/data' });
@@ -292,7 +302,7 @@ const ORDER = { fix: 0, look: 1 };
 export function oneCheck({
   text = '', doc = null, analysis = null, checks = null, refsRunning = false, scopusHit = null, papers = [],
   dataset = null, plan = [], review = null, reading = false, hasKey = true, originality = null, originalityRunning = false,
-  aiUses = undefined, layers = null, left = {}, name = '', now = new Date(),
+  corrections = [], aiUses = undefined, layers = null, left = {}, name = '', now = new Date(),
 } = {}) {
   const words = String(text || '').trim();
   const d = doc || newDoc(words);
@@ -306,8 +316,8 @@ export function oneCheck({
 
   const all = [
     ...referenceFindings({ analysis: a, checks, refText, body, gaps: fresh.gaps, scopusHit, papers }),
-    ...writingFindings({ text: body, doc: d, tree, analysis: a, checks, refText, review, extra: layers }),
-    ...resultFindings({ text: body, sections, dataset, plan }),
+    ...writingFindings({ text: body, doc: d, tree, analysis: a, checks, refText, review, extra: layers, corrections }),
+    ...resultFindings({ text: body, sections, dataset, plan, corrections }),
     ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a }),
   ];
   if (aiUses === null) {

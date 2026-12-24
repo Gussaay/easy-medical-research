@@ -27,18 +27,6 @@ export const STATEMENT_KEYS = [
   ['registration', 'Trial registration'],
 ];
 
-/** How each required statement is recognised in a manuscript. */
-export const STATEMENT_TESTS = {
-  ethics: /ethic(s|al) (approval|committee|review board|clearance)|\birb\b|institutional review board|لجنة الأخلاقيات/i,
-  consent: /informed consent|written consent|consent was obtained|consent for publication/i,
-  funding: /\bfund(ing|ed)\b|\bgrant\b|financial support|no specific grant/i,
-  conflicts: /competing interests?|conflicts? of interest|declare no|no conflicts?/i,
-  data: /data (availability|sharing|are available|is available)|availability of data|available (from|on) (the|reasonable)/i,
-  contributions: /author(s'?)? contributions?|contributed to|CRediT/i,
-  acknowledgements: /acknowledg/i,
-  registration: /clinicaltrials\.gov|NCT\d{8}|ISRCTN|PACTR\d+|PROSPERO|CRD\d{6,}|registration (number|no)|registered (at|with|on)|not registered/i,
-};
-
 // ---------------------------------------------------------------- the profiles
 
 /**
@@ -565,6 +553,7 @@ export const SEEDED_PROFILES = [
     tables: null,
     apc: {
       usd: null,
+      short: 'Optional open access fee, not read',
       band: 'OUP open access charge',
       text: f('The journal publishes under a subscription model with an open access option; the charge depends on the OUP APC for this journal, which the guidelines page does not state.', 'https://academic.oup.com/tropej/pages/General_Instructions'),
       waiver: f('OUP Read and Publish agreements may cover the charge; check your institution.', 'https://academic.oup.com/tropej/pages/General_Instructions'),
@@ -615,13 +604,20 @@ export const SEEDED_PROFILES = [
       { key: 'registration', required: true, src: 'https://www.frontiersin.org/journals/pediatrics/for-authors/author-guidelines', note: 'Clinical trials give the registry identifier and URL in the abstract.' },
       { key: 'funding', required: false, src: 'https://www.frontiersin.org/journals/pediatrics/for-authors/article-types', note: 'Funding stated, or that there was none.' },
     ],
-    referenceStyle: null,
+    referenceStyle: {
+      id: 'vancouver',
+      name: 'Vancouver: numbered in the order first cited',
+      example: 'Numbers in parentheses in the text, in order of first appearance; the first six authors, then "et al.", with the DOI where there is one.',
+      src: 'https://www.frontiersin.org/journals/pediatrics/for-authors/author-guidelines',
+      checkedOn: '2026-12-24',
+    },
     figures: f('Alt text is required for images.', 'https://www.frontiersin.org/journals/pediatrics/for-authors/author-guidelines'),
     tables: null,
     apc: {
       usd: null,
+      short: 'Fee after acceptance, not read',
       band: 'A-type article fee',
-      text: f('Frontiers charges a fee for this article type (A-type); the amount is on the journal\'s fees page, not on the guidelines page checked.', 'https://www.frontiersin.org/journals/pediatrics/for-authors/article-types'),
+      text: f('Frontiers charges a fee for this article type (A-type) once the paper is accepted; the amount is on the journal\'s publishing fees page.', 'https://www.frontiersin.org/journals/pediatrics/for-authors/publishing-fees'),
       waiver: null,
     },
     indexing: [

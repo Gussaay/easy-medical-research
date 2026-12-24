@@ -5,8 +5,11 @@ import { ErrorNote } from './ui.jsx';
 import { useStore, getStore } from '../lib/store.js';
 import { projectForPath } from '../lib/projects.js';
 import { getDoc, saveDoc, textKey } from '../lib/manudoc.js';
-import { applyFix, findSection, sectionEnd } from '../lib/tracked.js';
-import { compareResults, crossPercents, dataFacts, enhancePrompt, pValueFlags, runSuggestion, sentenceFor } from '../lib/resultscheck.js';
+import { applyFix, docText, findSection, sectionEnd } from '../lib/tracked.js';
+import { runAll } from '../lib/analysisplus.js';
+import { guessOutcome } from '../lib/analysissuggest.js';
+import { guardContext, guardItem, plainHyphens } from '../lib/suggestguard.js';
+import { compareResults, crossPercents, dataFacts, enhancePrompt, pValueFlags, runSuggestion, sentenceFor, significanceCorrections } from '../lib/resultscheck.js';
 import { ask, hasKey } from '../lib/ai.js';
 import { AiUseNote } from './AiLocked.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
@@ -45,12 +48,21 @@ export default function ResultsCheck({ dataset, plan }) {
   const cmp = useMemo(() => compareResults(results, facts, crossPcts), [results, facts, crossPcts]);
   // p values in the chapter that are a chi-square p where the Analysis page reports an exact test.
   const pflags = useMemo(() => pValueFlags(results, dataset.fields, dataset.records, plan), [results, dataset, plan]);
+  // Results that stop being significant once corrected, as the analysis cards say.
+  const text = useMemo(() => (doc ? docText(doc) : ''), [doc]);
+  const [outcomes] = useStore('analysisOutcome', {});
+  const corrections = useMemo(() => {
+    const outcome = (outcomes || {})[dataset.id] || guessOutcome(dataset, text);
+    if (!outcome) return [];
+    try { return significanceCorrections(runAll(dataset, outcome).rows, pflags); } catch { return []; }
+  }, [dataset, text, outcomes, pflags]);
+  const correctionOf = (f) => corrections.find((c) => c.vars.some((v) => (f.vars || []).includes(v)));
   const tests = useMemo(() => {
-    const flagged = pflags.map((f) => `${f.step}: ${f.line}`);
+    const flagged = pflags.map((f) => `${f.step}: ${f.line}${correctionOf(f) ? ` ${correctionOf(f).sentence}` : ''}`);
     const rest = plan.filter((s) => s.run && ['compare', 'categorical', 'correlation'].includes(s.run.test)).slice(0, 8)
       .map((s) => { const line = runSuggestion(dataset.fields, dataset.records, s.run); return line ? `${s.step}: ${line}` : ''; }).filter(Boolean);
     return [...new Set([...flagged, ...rest])].slice(0, 10);
-  }, [plan, dataset, pflags]);
+  }, [plan, dataset, pflags, corrections]);
 
   const [added, setAdded] = useState({});
   const [busy, setBusy] = useState(false);
@@ -82,13 +94,16 @@ export default function ResultsCheck({ dataset, plan }) {
     try {
       const json = parseJsonReply(await ask(enhancePrompt(results, facts, tests)));
       const flat = squash(results);
+      const rules = { own: guardContext(text, doc).own, corrections, passage: results };
       const edits = (json?.fixes || []).map((f) => ({ find: squash(f.find), text: squash(f.replace), why: squash(f.why) }))
         .filter((f) => f.find.length > 8 && f.text && f.text !== f.find && flat.includes(f.find))
-        .map((f) => ({ ...f, kind: 'replace' }));
-      const adds = (json?.add || []).map((a) => ({ kind: 'append', section: 'results', text: squash(a.text), why: squash(a.why) })).filter((a) => a.text.length > 10).slice(0, 4);
+        .map((f) => guardItem({ ...f, kind: 'replace', replace: plainHyphens(f.text) }, rules)).filter(Boolean)
+        .map((f) => ({ ...f, text: f.replace }));
+      const adds = (json?.add || []).map((a) => ({ kind: 'append', section: 'results', text: squash(a.text), why: squash(a.why) })).filter((a) => a.text.length > 10).slice(0, 4)
+        .map((a) => ({ ...guardItem({ ...a, kind: 'add' }, { ...rules, passage: '' }), kind: 'append' })).filter((a) => a.text);
       const all = [...edits, ...adds];
       setAi(all);
-      setOn(new Set(all.map((_, i) => i)));
+      setOn(new Set(all.map((f, i) => (f.ifTrue ? -1 : i)).filter((i) => i >= 0)));
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
   const putChosen = () => {
@@ -136,7 +151,9 @@ export default function ResultsCheck({ dataset, plan }) {
                   <p className="mt-1">With expected counts below 5, {f.test} fits better: p = {f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. Both numbers are correct for this table; report the {f.test} p and you can keep the chi-square p beside it.</p>
                   <p className="mt-1"><span className="font-semibold">Your results:</span> {f.sentence}</p>
                   <p className="mt-1"><span className="font-semibold">The data:</span> {f.line}</p>
-                  <p className="mt-1">{f.changes
+                  <p className="mt-1" data-testid="conclusion">{correctionOf(f)
+                    ? <span className="font-semibold">The conclusion changes. {correctionOf(f).sentence} Report the corrected result, and do not call this one significant.</span>
+                    : f.changes
                     ? (f.p < 0.05
                       ? `With ${f.test} the result is significant at 0.05, so the sentence needs rewording.`
                       : `With ${f.test} the result is not significant at 0.05, so the sentence needs rewording.`)

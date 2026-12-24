@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { BookMarked, CheckCircle2, FolderKanban, ListChecks, Plus, X } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
@@ -6,12 +7,22 @@ import ProjectList from '../components/ProjectList.jsx';
 import StudyBlock from '../components/StudyBlock.jsx';
 import { homeKpis } from '../lib/homefacts.js';
 
+const GONE_MS = 12000;
+
 // Every project, with the figures that used to sit on Home. Opened from Home.
 export default function Projects() {
   const [settings] = useStore('settings', {});
   const [projects] = useStore('projects', []);
   // A project deleted a moment ago, so the page says it is gone instead of just dropping the row.
-  const [gone] = useStore('projectGone', null);
+  // The words clear by themselves after a while, and an old message is never shown again.
+  const [lastGone] = useStore('projectGone', null);
+  const goneFor = lastGone ? Date.now() - (Number(lastGone.at) || 0) : 0;
+  const gone = lastGone && goneFor < GONE_MS ? lastGone : null;
+  useEffect(() => {
+    if (!lastGone) return undefined;
+    const t = setTimeout(() => setStore('projectGone', null), Math.max(0, GONE_MS - (Date.now() - (Number(lastGone.at) || 0))));
+    return () => clearTimeout(t);
+  }, [lastGone?.id, lastGone?.at]);
   const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
   const [library] = useStore('library', []);
   const [progress] = useStore('projectProgress', {});

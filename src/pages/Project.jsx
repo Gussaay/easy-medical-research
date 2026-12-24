@@ -137,6 +137,9 @@ export default function Project() {
     if (sameProgress(all[project.id], progressNow)) return;
     setStore('projectProgress', { ...all, [project.id]: progressRecord(all[project.id], progressNow) });
   }, [project?.id, progressNow?.pct, progressNow?.done, progressNow?.total]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every hook stays above the early returns: one below them made React stop with error 300
+  // the moment the project was deleted (test on a real thesis, 24 Dec 2026).
+  const [notes] = useStore('workNotes', {});
   if (!project) return <Navigate to="/" replace />;
   if (!path) return <ChooseBeginning project={project} L={L} />;
 
@@ -150,7 +153,6 @@ export default function Project() {
   const openHere = view ? route.findIndex((s) => s.stage === view && !state.log.some((l) => l.step === s.id)) : -1;
   const index = openHere !== -1 ? openHere : nowAt;
   const step = route[index];
-  const [notes] = useStore('workNotes', {});
   const saidBy = notes?.[id]?.steps || {};
   const start = path.starts.find((s) => s.id === state.start);
   const nextPath = pathwayById(path.next);
@@ -167,6 +169,8 @@ export default function Project() {
   const pageAt = Math.max(0, pages.findIndex((x) => x.id === shown?.id));
   const stageSteps = route.map((s, i) => ({ s, i })).filter(({ s }) => s.stage === shown?.id);
   const onStepPage = Boolean(step) && step.stage === shown?.id;
+  // A stage page counts its own steps, like the list under the card: "step 1 of 2", never "1 of 13".
+  const stepAt = stageSteps.findIndex(({ s }) => s.id === step?.id) + 1;
   const stageAhead = Boolean(step) && shown && pages.findIndex((x) => x.id === step.stage) < pageAt;
   const stageDone = Boolean(shown) && !onStepPage && !stageAhead && stageSteps.every(({ s }) => state.log.some((l) => l.step === s.id));
   const pick = (stageId) => { if (stageId) setParams({ stage: stageId }); };
@@ -277,12 +281,12 @@ export default function Project() {
         </span>
       </summary>
       <ol className="mt-1 space-y-1.5 pb-1">
-        {stageSteps.map(({ s, i }) => {
+        {stageSteps.map(({ s, i }, k) => {
           const log = state.log.find((l) => l.step === s.id);
           return (
             <li key={s.id} className="flex items-center gap-2 text-[14px] leading-5">
               <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${log ? 'mod-solid' : 'mod-soft'}`}>
-                {log?.kind === 'done' ? <Check size={12} aria-hidden="true" /> : i + 1}
+                {log?.kind === 'done' ? <Check size={12} aria-hidden="true" /> : k + 1}
               </span>
               <span className={`min-w-0 flex-1 ${i === index ? 'font-semibold' : 'muted'}`}>{L(s.en, s.ar)}
                 {saidBy[s.id] && <span className="muted block text-[12px] font-normal leading-4 [overflow-wrap:anywhere]" dir="auto">{log?.auto ? L(`Marked by your work: ${saidBy[s.id].en}`, `علّمه عملك: ${saidBy[s.id].ar}`) : L(saidBy[s.id].en, saidBy[s.id].ar)}</span>}
@@ -372,7 +376,7 @@ export default function Project() {
               {step && onStepPage ? (
                 <>
                   <p className="mod-ink text-[12px] font-semibold uppercase tracking-wide">
-                    {index === nowAt ? L(`Now · step ${index + 1} of ${route.length}`, `الآن · الخطوة ${index + 1} من ${route.length}`) : L(`Step ${index + 1} of ${route.length}`, `الخطوة ${index + 1} من ${route.length}`)}
+                    {index === nowAt ? L(`Now · step ${stepAt} of ${stageSteps.length}`, `الآن · الخطوة ${stepAt} من ${stageSteps.length}`) : L(`Step ${stepAt} of ${stageSteps.length}`, `الخطوة ${stepAt} من ${stageSteps.length}`)}
                   </p>
                   <h2 className="mt-0.5 text-[18px] font-bold leading-7">{L(step.en, step.ar)}</h2>
                   {saidBy[step.id] && <p className="mod-ink mt-0.5 text-[14px] font-semibold leading-6 [overflow-wrap:anywhere]" dir="auto">{L(saidBy[step.id].en, saidBy[step.id].ar)}</p>}

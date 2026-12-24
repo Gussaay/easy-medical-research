@@ -3,6 +3,7 @@
 // checked again and cited. Each one also gets a plain suggestion for what to
 // do when it does not match the published record.
 import { getStore, setStore } from './store.js';
+import { cleanTags, sameWorkKeys } from './recordQuality.js';
 import { formatReference } from './citations.js';
 import { keepCheck } from './enhance.js';
 import { updateProject } from './projects.js';
@@ -40,15 +41,50 @@ export function refDetails(ref) {
   return { ...guess, year: ref.year || null, volume: '', issue: '', pages: ref.pages || '', doi: ref.doi || '' };
 }
 
+/** A reference copy whose own project is gone: made by the app, filed nowhere or in a deleted folder. */
+function isLeftCopy(p, projectId, live) {
+  const id = String(p?.id || '');
+  if (!id.startsWith('ref:') || id.startsWith(`ref:${projectId}:`)) return false;
+  if (p.projectId && live.has(p.projectId)) return false;
+  return !live.has(id.split(':')[1]);
+}
+
+/** One record from the copies of a paper: the fullest details, every tag and every note. */
+function joinCopies(mine, copies) {
+  const all = [mine, ...copies].filter(Boolean);
+  const notes = [...new Set(all.map((p) => p.note).filter(Boolean))].join('\n\n');
+  return {
+    ...Object.assign({}, ...[...all].reverse()),
+    tags: cleanTags(all.flatMap((p) => p.tags || [])),
+    ...(notes ? { note: notes } : {}),
+    savedAt: Math.min(...all.map((p) => p.savedAt || Date.now())),
+  };
+}
+
 /**
  * Save the paper's references to the library under this project. Items the
  * person changed keep their notes and tags; references no longer in the paper
  * are taken out.
+ *
+ * The same paper uploaded again uses the copies it left in the library: a copy whose
+ * project is gone is filed under this one, and any further copies of it are joined
+ * into it with their notes. A copy in another project that still exists is never taken
+ * (test on a real thesis, 24 Dec 2026: every upload added about 68 more copies).
  */
 export function captureReferences(projectId, refs) {
   const library = getStore('library', []) || [];
   const prefix = `ref:${projectId}:`;
   const old = new Map(library.filter((p) => p.id.startsWith(prefix)).map((p) => [p.id, p]));
+  const live = new Set((getStore('projects', []) || []).map((p) => p?.id).filter(Boolean));
+  const left = library.filter((p) => isLeftCopy(p, projectId, live));
+  const byWork = new Map();
+  for (const p of left) for (const k of sameWorkKeys(p)) byWork.set(k, [...(byWork.get(k) || []), p]);
+  const joined = new Set();
+  const leftFor = (details) => {
+    const found = [...new Set(sameWorkKeys(details).flatMap((k) => byWork.get(k) || []))].filter((p) => !joined.has(p.id));
+    found.forEach((p) => joined.add(p.id));
+    return found;
+  };
   const now = Date.now();
   let changes = old.size !== refs.length;
   // Two references can carry the same number (owner's test, 2026-12-16: two
@@ -58,10 +94,12 @@ export function captureReferences(projectId, refs) {
     const n = (used.get(ref.number) || 0) + 1;
     used.set(ref.number, n);
     const id = n === 1 ? refId(projectId, ref.number) : `${refId(projectId, ref.number)}-${n}`;
-    const before = old.get(id);
+    const mine = old.get(id);
     const details = refDetails(ref);
+    const copies = leftFor(details);
+    const before = copies.length ? joinCopies(mine, copies) : mine;
     const checkedAt = ref.checkedAt || before?.refCheckedAt || '';
-    if (before && before.raw === ref.raw && before.refState === (ref.state || 'unchecked') && before.refCheckedAt === checkedAt
+    if (before && !copies.length && before.raw === ref.raw && before.refState === (ref.state || 'unchecked') && before.refCheckedAt === checkedAt
       && before.title === details.title && (before.doi || '') === (details.doi || '')) return before;
     changes = true;
     return {
@@ -81,7 +119,7 @@ export function captureReferences(projectId, refs) {
     };
   });
   if (!changes) return items.length;
-  const rest = library.filter((p) => !p.id.startsWith(prefix));
+  const rest = library.filter((p) => !p.id.startsWith(prefix) && !joined.has(p.id));
   setStore('library', [...items, ...rest]);
   return items.length;
 }

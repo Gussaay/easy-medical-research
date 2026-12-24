@@ -13,7 +13,7 @@ import ProjectData from './ProjectData.jsx';
 import { VerdictProvenance } from './Provenance.jsx';
 import PaperHealth from './PaperHealth.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
-import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
+import FullReview, { FinalDocument, FreeAiAsk, ResultsWithData } from './FullReview.jsx';
 import { ResultsAnalyses } from './AnalysisView.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
@@ -970,6 +970,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         else if (parts.references && parts.references.done < parts.references.total) now = L(`Now checking references: ${parts.references.done + 1} of ${parts.references.total}`, `أراجع المراجع الآن: ${parts.references.done + 1} من ${parts.references.total}`);
         // Only while the check really runs, with what it is reading (review 1.0.55: it said this for ever).
         else if (an.originality === 'running') now = an.originalityStep ? L(`Now checking originality: ${an.originalityStep.en}`, `أفحص الأصالة الآن: ${an.originalityStep.ar}`) : L('Now checking originality', 'أفحص الأصالة الآن');
+        else if (an.review?.asking) now = L('Paused: your own AI key is not answering, and nothing else reads your paper without your yes.', 'متوقفة: مفتاحك لا يجيب، ولا يقرأ ورقتك شيء آخر من دون موافقتك.');
         else if (an.review?.status === 'paused') now = L('Paused. Nothing was lost.', 'متوقفة مؤقتًا. لم يضع شيء.');
         else if (an.review?.status === 'running' && !reviewLive) now = L('The section review is not moving. Try again to carry on from where it stopped.', 'مراجعة الأقسام متوقفة. اضغط حاول مجددًا لتتابع من حيث توقفت.');
         const stamps = an.units.map((u) => u.at).filter(Boolean).sort((a, b) => a - b);
@@ -994,7 +995,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
               {wait && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => tryNow(project.id)}>{L('Try now', 'حاول الآن')}</button>}
               {running && !stalled && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => pauseReview(project.id)}>{L('Pause the analysis', 'أوقف التحليل مؤقتًا')}</button>}
               {(stalled || keyStop) && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Try again', 'حاول مجددًا')}</button>}
-              {paused && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Carry on', 'تابع')}</button>}
+              {paused && !an.review?.asking && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Carry on', 'تابع')}</button>}
             </div>
             {reviewLive?.note && <p className="text-[13px] leading-5" dir="auto">{reviewLive.note}</p>}
           </div>
@@ -1032,6 +1033,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       {page === 'check' && (
         <>
           {documentCheck}
+          <FreeAiAsk project={project} asking={an.review?.asking} L={L} />
           {!cover.complete && analysisCard}
           {submitPapers}
           {wholeReviews}
@@ -1042,6 +1044,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         <>
           {paperCard}
           {documentCheck}
+          <FreeAiAsk project={project} asking={an.review?.asking} L={L} />
           {analysisCard}
           <h2 className="px-1 pt-2 text-[17px] font-bold leading-6">{L('Or go chapter by chapter', 'أو سر فصلًا فصلًا')}</h2>
           <FullReview project={project} L={L} onShow={showDoc} clean ready={isReady} main={chapterMain} hide={(n) => HIDDEN.includes(n.kind)} onTally={setChapterTotal} />

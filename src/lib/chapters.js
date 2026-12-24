@@ -3,6 +3,7 @@
 // whatever is missing. Pure functions, tested.
 import { bodyForChecklist, checklistFor, runChecklist } from './fixes.js';
 import { splitSections } from './manuscript.js';
+import { paperCounts } from './wordcount.js';
 import { claimsToCite } from './readiness.js';
 
 export const CHAPTERS = [
@@ -129,21 +130,26 @@ const STROBE_IN = {
  * should have (found or with a draft), its reporting checklist items,
  * its citations and its sentences that make a claim with no source.
  */
-export function chapterChecks(id, text, analysis = {}, { now = new Date() } = {}) {
+export function chapterChecks(id, text, analysis = {}, { now = new Date(), abstractMax = 300, journal = '' } = {}) {
   const body = bodyForChecklist(text);
   const sections = splitSections(body);
   const own = chapterText(id === 'references' ? splitSections(text) : sections, id);
   const items = [];
   if (id === 'abstract') {
     const t = own;
+    const abstractWords = paperCounts(text).abstract;
     const structured = /(background|introduction|objectives?|aims?)\s*[:\n]/i.test(t) && /method/i.test(t) && /results?\s*[:\n]/i.test(t) && /conclusions?\s*[:\n]/i.test(t);
     for (const c of COMPONENTS.abstract) {
       let ok;
+      let label = {};
       if (c.id === 'structured') ok = structured;
-      else if (c.id === 'length') ok = words(sections.abstract) > 0 && words(sections.abstract) <= 300;
+      else if (c.id === 'length') {
+        ok = abstractWords > 0 && abstractWords <= abstractMax;
+        label = { en: `At most ${abstractMax} words${journal ? ` (the limit of ${journal})` : ''}`, ar: `لا يزيد عن ${abstractMax} كلمة${journal ? ` (حد ${journal})` : ''}` };
+      }
       else if (c.id === 'keywords') ok = Boolean(sections.keywords || /key\s*words?\s*[:：]/i.test(String(text).slice(0, 20000)));
       else ok = c.re.test(t);
-      items.push({ ...c, re: undefined, ok: Boolean(t) && ok, section: 'abstract', words: c.id === 'length' ? words(sections.abstract) : undefined });
+      items.push({ ...c, ...label, re: undefined, ok: Boolean(t) && ok, section: 'abstract', words: c.id === 'length' ? abstractWords : undefined, max: c.id === 'length' ? abstractMax : undefined });
     }
   } else {
     for (const c of COMPONENTS[id] || []) {

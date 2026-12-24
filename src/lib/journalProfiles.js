@@ -16,13 +16,14 @@
 //
 // Pure functions apart from fetchGuidelines, which needs the network.
 
-import { paperWords, sectionSpans, splitSections, unmatchedHeadings } from './manuscript.js';
-import { paperCounts } from './wordcount.js';
+import { detectDesign, sectionSpans, splitSections, unmatchedHeadings } from './manuscript.js';
+import { STATEMENT_TESTS, bodyLines, figureCounts, needsRegistration, paperTitle, statementsIn, stripPageMarks } from './papertext.js';
+import { abstractBody, paperCounts } from './wordcount.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
 
 import {
-  CHECKED_ON, SEEDED_PROFILES, STATEMENT_KEYS, STATEMENT_TESTS, emptyProfile,
+  CHECKED_ON, SEEDED_PROFILES, STATEMENT_KEYS, emptyProfile,
 } from './journalProfiles.data.js';
 
 export { CHECKED_ON, SEEDED_PROFILES, STATEMENT_KEYS, STATEMENT_TESTS, emptyProfile };
@@ -41,6 +42,14 @@ export function allProfiles(own = []) {
 /** The article type a paper is written as, or the profile's first type. */
 export function articleTypeOf(profile, id = 'research') {
   return (profile?.articleTypes || []).find((t) => t.id === id) || profile?.articleTypes?.[0] || null;
+}
+
+/** The journal's charge in a few words. A fee whose amount was not on the page is still a fee. */
+export function feeWords(apc) {
+  if (!apc) return 'Fee not stated';
+  if (apc.usd === 0) return 'Free';
+  if (apc.usd != null) return `$${Number(apc.usd).toLocaleString()}`;
+  return apc.short || 'Fee charged, amount not read';
 }
 
 /** A profile field's value, whether it is a plain fact record or a bare value. */
@@ -63,9 +72,12 @@ import { countWords } from './wordcount.js';
  * app does not quietly add up the parts it happened to find: it falls back to
  * every word except the abstract and the references, says so, and names the
  * sections it could not find.
+ *
+ * `project` is what the project already knows about the paper ({ title, design }),
+ * so this page and the project header name the same title and the same study design.
  */
-export function paperFacts(text) {
-  const t = String(text || '');
+export function paperFacts(text, project = {}) {
+  const t = stripPageMarks(String(text || '').replace(/\r/g, ''));
   const sections = splitSections(t);
   // One counter, one definition each: see src/lib/wordcount.js. The headline
   // number is the words before the reference list, the same number the project
@@ -81,7 +93,7 @@ export function paperFacts(text) {
   const headingOf = {};
   for (const span of sectionSpans(t)) if (span.heading) headingOf[span.id] = span.heading.trim();
   const unmatched = unmatchedHeadings(t);
-  const abstract = abstractOnly(sections.abstract || '');
+  const abstract = abstractBody(t);
   const abstractWords = counts.abstract;
   const mainWords = counts.mainText;
   const refs = parseReferenceList(sections.references || '');
@@ -91,9 +103,9 @@ export function paperFacts(text) {
   const kwLine = String(sections.keywords || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
   const kwList = kwLine.split(/[;,،]/).map((s) => s.trim()).filter(Boolean);
   const keywords = kwList.length <= 20 ? kwList : [];
-  const figures = (t.match(/\b(?:figure|fig\.)\s*\d+/gi) || []).length;
-  const tables = (t.match(/\btable\s*\d+/gi) || []).length;
-  const title = (t.trim().split('\n')[0] || '').trim();
+  const { figures, tables } = figureCounts(t);
+  const title = String(project?.title || '').trim() || paperTitle(t);
+  const design = project?.design || detectDesign(t, [title, sections.abstract, sections.methods, sections.front, bodyLines(t)]);
   return {
     title,
     abstract,
@@ -111,12 +123,11 @@ export function paperFacts(text) {
     keywords,
     figures,
     tables,
-    statements: Object.fromEntries(STATEMENT_KEYS.map(([key]) => [key, STATEMENT_TESTS[key].test(t)])),
-    design: /randomi[sz]ed|trial/i.test(t) ? 'trial'
-      : /systematic review|meta-?analysis/i.test(t) ? 'review'
-        : /case report/i.test(t) ? 'case'
-          : /cohort/i.test(t) ? 'cohort'
-            : /cross-?sectional|survey/i.test(t) ? 'cross-sectional' : 'study',
+    statements: statementsIn(t),
+    // Registration is asked of trials and systematic reviews only.
+    notNeeded: needsRegistration(design?.id) ? [] : ['registration'],
+    design: design?.id || 'study',
+    designName: design?.en || 'Study design not named',
     terms: suggestKeywords({ title, abstract, text: t.slice(0, 20000) }),
   };
 }
@@ -206,7 +217,7 @@ export function fitProfile(profile, facts, { budget = null, wantIndexing = [] } 
     reasons.push({ kind: 'fit', text: `References: ${profile.referenceStyle.name}.` });
   }
 
-  const required = (profile.statements || []).filter((s) => s.required).map((s) => s.key);
+  const required = (profile.statements || []).filter((s) => s.required && !(facts.notNeeded || []).includes(s.key)).map((s) => s.key);
   const missing = required.filter((k) => !facts.statements[k]);
   if (required.length) {
     const have = required.length - missing.length;
@@ -238,7 +249,7 @@ export function fitProfile(profile, facts, { budget = null, wantIndexing = [] } 
       reasons.push({ kind: 'price', text: `Price: $${apc.toLocaleString()} (${profile.apc.band || 'as published'}).` });
     }
   } else {
-    reasons.push({ kind: 'price', text: 'Price: the journal does not state a charge on the page checked.' });
+    reasons.push({ kind: 'price', text: profile.apc ? `Price: ${feeWords(profile.apc).replace(/^F/, 'f')}. ${valueOf(profile.apc.text) || ''}`.trim() : 'Price: the journal does not state a charge on the page checked.' });
   }
 
   const indexed = (profile.indexing || []).filter((i) => i.verified).map((i) => i.name);
@@ -400,6 +411,12 @@ function replaceAbstractNote(abstract, facts) {
 }
 
 /**
+ * A statement the paper does not make is offered, never stated: the author confirms it.
+ * The copy carries it in brackets until then (24 Dec 2026).
+ */
+const ifTrue = (draft) => (/\[/.test(draft) ? `[Add if true] ${draft}` : `[Add if true: ${draft}]`);
+
+/**
  * The journal-specific version of the manuscript: what to send, and what changes.
  *
  * The title page states the author's own document, never the copy it is stapled
@@ -410,23 +427,25 @@ function replaceAbstractNote(abstract, facts) {
  * that is a different fact and it is labelled as the copy's, beside the
  * document's own abstract count.
  */
-export function prepareForJournal(text, profile, { articleType = 'research', thesis = false } = {}) {
-  const t = String(text || '');
-  const facts = paperFacts(t);
+export function prepareForJournal(text, profile, { articleType = 'research', thesis = false, project = {} } = {}) {
+  const t = stripPageMarks(String(text || '').replace(/\r/g, ''));
+  const facts = paperFacts(t, project);
   const type = articleTypeOf(profile, articleType);
   const sections = splitSections(t);
-  const abstract = shapeAbstract(sections.abstract || '', profile, articleType);
+  const abstract = shapeAbstract(facts.abstract, profile, articleType);
   const required = (profile.statements || []).filter((s) => s.required);
   const statements = required.map((s) => {
-    const present = STATEMENT_TESTS[s.key].test(t);
-    const drafts = present ? [] : statementDrafts(s.key === 'conflicts' ? 'conflicts' : s.key, { thesis });
+    const present = Boolean(facts.statements[s.key]);
+    const needed = !facts.notNeeded.includes(s.key);
+    const drafts = present || !needed ? [] : statementDrafts(s.key === 'conflicts' ? 'conflicts' : s.key, { thesis });
     return {
       key: s.key,
       label: (STATEMENT_KEYS.find(([k]) => k === s.key) || [, s.key])[1],
-      required: true,
+      required: needed,
+      needed,
       present,
       note: s.note || '',
-      draft: drafts.length ? drafts[0][1] : '',
+      draft: drafts.length ? ifTrue(drafts[0][1]) : '',
       src: s.src,
     };
   });
@@ -461,7 +480,7 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
   const changes = [
     ...abstract.changes,
     ...(keywords ? [{ what: 'Keywords', note: `The journal asks for ${keywords.min ? `at least ${keywords.min}` : 'up to'} ${keywords.max ? `and at most ${keywords.max}` : ''} keywords${keywords.note ? ` (${keywords.note})` : ''}; the paper lists ${facts.keywords.length}.`, after: keywordLine }] : []),
-    ...statements.filter((s) => !s.present).map((s) => ({ what: `${s.label} statement`, note: `Required by the journal and missing from the paper.`, after: s.draft })),
+    ...statements.filter((s) => s.needed && !s.present).map((s) => ({ what: `${s.label} statement`, note: `Required by the journal and missing from the paper.`, after: s.draft })),
     ...(profile.referenceStyle ? [{ what: 'Reference style', note: profile.referenceStyle.name }] : []),
   ];
 
@@ -651,18 +670,20 @@ export async function fetchGuidelines(url, { timeout = 15000 } = {}) {
  * names anything of the author's that did not make it, so what the copy says
  * about itself can be checked rather than believed.
  */
-export function submissionCopy(canonicalText, profile, { articleType = 'research', thesis = false, generatedOn = null } = {}) {
-  const canonical = String(canonicalText || '');
+export function submissionCopy(canonicalText, profile, { articleType = 'research', thesis = false, generatedOn = null, project = {} } = {}) {
+  const canonical = stripPageMarks(String(canonicalText || '').replace(/\r/g, ''));
   const spans = sectionSpans(canonical);
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const words = (s) => (String(s || '').match(/\S+/g) || []).length;
   const totalWords = words(canonical);
-  // The document's own first line is its title, and becomes the title page's
+  // The paper's title, wherever its first page puts it, becomes the title page's
   // title. Every other line of its first page (authors, affiliations, a
   // contents page) is kept word for word under the title page.
-  const titleLine = (canonical.split('\n').map((l) => l.trim()).find(Boolean) || '');
+  const titleLine = String(project?.title || '').trim() || paperTitle(canonical);
   const front = spans.find((s) => s.id === 'front');
-  const frontRest = front ? front.body.replace(titleLine, '').trim() : '';
+  // The title may be broken over two lines on a cover page.
+  const titleRe = new RegExp(titleLine.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'));
+  const frontRest = front ? (titleLine ? front.body.replace(titleRe, '') : front.body).trim() : '';
   const abstractSpan = spans.find((s) => s.id === 'abstract');
   const keywordsSpan = spans.find((s) => s.id === 'keywords');
   // A section is only replaced when it is plainly the abstract, or plainly a
@@ -683,7 +704,7 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   const keptBodyWords = paperCounts(kept.filter((s) => s.id !== 'references').map(keptText).join('\n\n')).withoutReferences;
   const keptWords = paperCounts(kept.map(keptText).join('\n\n')).whole;
   const paperWithoutReferences = paperCounts(canonical).withoutReferences;
-  const prepared = prepareForJournal(canonical, profile, { articleType, thesis });
+  const prepared = prepareForJournal(canonical, profile, { articleType, thesis, project });
   const sourceAbstract = (abstractSpan || {}).body || '';
   const sourceKeywords = ((keywordsSpan || {}).body || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
 
@@ -692,6 +713,7 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   blocks.push(prepared.keywords);
   if (frontRest) blocks.push(frontRest);
   const declarations = prepared.statements
+    .filter((s) => s.needed)
     .map((s) => `${s.label}\n${s.present ? '[already in your paper: keep your own wording]' : s.draft}`)
     .join('\n\n');
   let placed = false;
@@ -700,6 +722,8 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
     // The journal's statements go in before the reference list, where a
     // submission carries them; the paper's own sections are not moved.
     if (!placed && span.id === 'references') { blocks.push('DECLARATIONS', declarations); placed = true; }
+    // The first page is already above, under the title page.
+    if (span.id === 'front') continue;
     blocks.push(span.full.trim());
   }
   if (!placed) blocks.push('DECLARATIONS', declarations);
@@ -743,7 +767,7 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
 
   const changes = [
     ...prepared.changes,
-    { what: 'Title page', note: `Built from your paper's own first line, with the author, affiliation and count lines the journal asks for. The count is this copy's own: ${keptBodyWords.toLocaleString()} words of main text.` },
+    { what: 'Title page', note: `Built from your paper's own title, with the author, affiliation and count lines the journal asks for. The count is this copy's own: ${keptBodyWords.toLocaleString()} words of main text.` },
   ];
   if (replaceAbstract && norm(prepared.abstract.shaped) !== norm(abstractOnly(sourceAbstract)) && !prepared.changes.some((c) => /^abstract/i.test(c.what))) {
     changes.push({ what: 'Abstract', note: 'The abstract was put in the shape this journal asks for, using your own sentences.' });

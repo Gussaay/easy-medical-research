@@ -67,7 +67,7 @@ function SendPack({ L }) {
   const send = async () => {
     const pack = buildReviewPack({
       student: settings.myName || '', note, project, progress: progress(),
-      proposalText: proposal ? proposalDocument(proposal, []) : null,
+      proposalText: proposal ? proposalDocument(proposal, [], { papers }) : null,
       papers, datasets, figures, formatRef: (p) => formatReference(p, 'vancouver'),
     });
     // Remembered, so your supervisor's approval of a proposal marks the project it was sent from.
