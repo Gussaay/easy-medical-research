@@ -1,51 +1,59 @@
-# Admin > Library: rebuild the library status document from the deployed bundle.
-# Dry run by default (0 Firestore reads, 0 writes). With "write": true in
-# agent/library-stats-run.json: 1 read (libraries/{id}) and 1 write (libraryStats/{id}).
+# Admin > Library: rebuild the library status document (libraryStats/{id}) from the
+# library that is live. Runs by itself after every successful "Research agent go-live",
+# so the page follows each growth batch; it can also be run by hand (Actions > Library
+# stats > Run workflow) or by changing agent/library-stats-run.json on the Claude branch.
+#
+# Source: the bundle and index named in research-agent's agent/golive-run.json, from
+# the private repo easy-medical-library. Firestore: 1 read (libraries/{id}) and 1 write.
+# Nothing about the library's content is printed or uploaded: this repo is public.
 name: Library stats
 on:
+  workflow_run:
+    workflows: ['Research agent go-live']
+    types: [completed]
   push:
     branches: [claude/project-thread-we78pb]
     paths: [agent/library-stats-run.json]
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: library-stats
   cancel-in-progress: false
 jobs:
   stats:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: The library code (topic and evidence rules, Firestore access)
+      - name: The library code and what is live (research-agent)
         uses: actions/checkout@v4
         with: { ref: research-agent, path: ra }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - name: Which bundle and index
+      - name: Which release
         id: run
         run: |
-          f=agent/library-stats-run.json
-          echo "bundle=$(jq -r '.bundleRun' $f)" >> "$GITHUB_OUTPUT"
-          echo "bundleName=$(jq -r '.bundleName // "library-union"' $f)" >> "$GITHUB_OUTPUT"
-          echo "index=$(jq -r '.indexRun' $f)" >> "$GITHUB_OUTPUT"
-          echo "write=$(jq -r '.write // false' $f)" >> "$GITHUB_OUTPUT"
-      - name: The deployed library bundle
-        uses: actions/download-artifact@v4
-        with: { run-id: '${{ steps.run.outputs.bundle }}', name: '${{ steps.run.outputs.bundleName }}', path: out/library, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: The local index (for its manifest)
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with: { run-id: '${{ steps.run.outputs.index }}', name: local-index, path: out/localindex, github-token: '${{ secrets.GITHUB_TOKEN }}' }
-      - name: Count
+          own=agent/library-stats-run.json
+          tag=$( [ -f $own ] && jq -r '.private.tag // empty' $own || true )
+          if [ -z "$tag" ]; then tag=$(jq -r '.private.tag // empty' ra/agent/golive-run.json); fi
+          test -n "$tag" || { echo "no private release named in golive-run.json"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "live=$(jq -r '.run // empty' ra/agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+          echo "write=$( [ -f $own ] && [ '${{ github.event_name }}' = 'push' ] && jq -r '.write // false' $own || echo true )" >> "$GITHUB_OUTPUT"
+          echo "release $tag"
+      - name: The bundle and index, from the private repo
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          bash ra/scripts/library/private-store.sh get "${{ steps.run.outputs.tag }}" library-grown out/library
+          bash ra/scripts/library/private-store.sh get "${{ steps.run.outputs.tag }}" local-index out/localindex || echo "no index in this release: vectors will show as unknown"
+      - name: Count and write
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           RA: ra
-          BUNDLE_RUN: ${{ steps.run.outputs.bundle }}
-          INDEX_RUN: ${{ steps.run.outputs.index }}
+          BUNDLE_RUN: ${{ steps.run.outputs.tag }}
+          INDEX_RUN: ${{ steps.run.outputs.live }}
           WRITE: ${{ steps.run.outputs.write == 'true' && '1' || '0' }}
+          QUIET: '1'
         run: node scripts/library-stats.mjs
-      - uses: actions/upload-artifact@v4
-        with: { name: library-stats, path: library-stats.json, retention-days: 90 }
