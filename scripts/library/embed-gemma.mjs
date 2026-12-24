@@ -30,6 +30,7 @@ import { gunzipSync } from 'node:zlib';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop, Stopped } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
+import { parseJsonl, gzipJsonl } from '../../agent-functions/core/jsonl.js';
 
 const OUT = process.env.OUT || 'out/library';
 const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
@@ -98,7 +99,7 @@ const CAP = Number(BUDGET.maxPassages) || 0;
 
 const idsPath = `${OUT}/gemma.ids.json`;
 const vecPath = `${OUT}/gemma.f32`;
-const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => inShard(r.id));
+const rows = parseJsonl(gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`))).filter((r) => inShard(r.id));
 if (SHARDS > 1) console.log(`shard ${SHARD} of ${SHARDS}: ${rows.length} passages by id hash`);
 // The titles live in papers.json, written by the merge. Without it every passage gets
 // the "title: none" prefix, which is what the guideline chunks get and is still valid.

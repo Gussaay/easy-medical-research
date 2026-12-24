@@ -11,6 +11,7 @@
 // Pure apart from loading: `topK` takes typed arrays, so it is tested without files.
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { parseJsonl, gzipJsonl } from './jsonl.js';
 
 export const DIMS = 768;
 
@@ -49,7 +50,7 @@ export function localIndex(dir = new URL('../data/', import.meta.url)) {
   const sb = readFileSync(f('localvec.scale.f32'));
   const vecs = new Int8Array(vb.buffer, vb.byteOffset, vb.byteLength);
   const scale = new Float32Array(sb.buffer.slice(sb.byteOffset, sb.byteOffset + sb.byteLength));
-  const rows = gunzipSync(readFileSync(f('localvec.rows.jsonl.gz'))).toString('utf8').split('\n').map((l) => JSON.parse(l));
+  const rows = parseJsonl(gunzipSync(readFileSync(f('localvec.rows.jsonl.gz'))));
   if (rows.length !== manifest.count || scale.length !== manifest.count || vecs.length !== manifest.count * DIMS) {
     throw new Error(`local index is inconsistent: ${rows.length} rows, ${scale.length} scales, ${vecs.length / DIMS} vectors, manifest ${manifest.count}`);
   }

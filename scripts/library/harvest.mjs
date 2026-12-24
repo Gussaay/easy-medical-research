@@ -22,8 +22,8 @@ import { finished } from 'node:stream/promises';
 import { readArticle } from '../../agent-functions/core/jats.js';
 import { licenceCode, licencePolicy, licenceMode, servableFor, pendingLicence } from '../../agent-functions/core/licence.js';
 import { toPassages } from '../../agent-functions/core/passages.js';
-import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
-import { LIBRARY, QUERIES, TOPICS, ON_TOPIC_BY, CHILD, IMNCI_TITLE } from './topic.mjs';
+import { buildIndex, serialize, serializeIndex } from '../../agent-functions/core/bm25.js';
+import { LIBRARY, QUERIES, TOPICS, ON_TOPIC_BY, CHILD, IMNCI_TITLE, topicByTitle } from './topic.mjs';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop, Stopped } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
@@ -36,6 +36,12 @@ const BUDGET = budgetFromEnv(PHASE);
 const LICENCE = licenceMode(process.env.LIBRARY_LICENCE_MODE);
 const LIMIT = Number(process.env.LIMIT) || Infinity;
 const TOPIC_ONLY = process.env.TOPIC_ONLY || '';
+// Bulk mode (phase 1, owner 24 Dec 2026): one raw Europe PMC query instead of the topic
+// queries. The query itself names the child population in the title, so the topic filter
+// is not applied; each paper is filed by topicByTitle. Shard it with SHARD=i/n.
+const BULK = process.env.BULK_QUERY || '';
+const BULK_MAX = Number(process.env.BULK_MAX) || 100000;
+if (BULK && TOPIC_ONLY) { console.log('BULK_QUERY and TOPIC_ONLY are two different harvests: set one.'); process.exit(1); }
 const [SHARD_I, SHARD_N] = String(process.env.SHARD || '0/1').split('/').map(Number);
 const MINUTES = Math.min(Number(process.env.HARVEST_MINUTES) || Infinity, Number(BUDGET.jobMinutes) || Infinity);
 const HDEADLINE = Date.now() + (Number.isFinite(MINUTES) ? MINUTES : 100000) * 60000;
@@ -87,7 +93,7 @@ async function get(url, as = 'json', tries = 5) {
 
 const normDoi = (d) => String(d || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').trim() || null;
 const normPmc = (p) => { const m = String(p || '').match(/PMC?(\d+)/i) || String(p || '').match(/(\d+)$/); return m ? `PMC${m[1]}` : null; };
-const report = { library: LIBRARY, licenceMode: LICENCE, topicOnly: TOPIC_ONLY || null, shard: `${SHARD_I}/${SHARD_N}`, started: new Date().toISOString(), queries: [], counts: {} };
+const report = { library: LIBRARY, licenceMode: LICENCE, topicOnly: TOPIC_ONLY || null, bulk: BULK || null, shard: `${SHARD_I}/${SHARD_N}`, started: new Date().toISOString(), queries: [], counts: {} };
 const count = (k, n = 1) => { report.counts[k] = (report.counts[k] || 0) + n; };
 
 // 1. Catalogue ------------------------------------------------------------------
@@ -97,7 +103,8 @@ const count = (k, n = 1) => { report.counts[k] = (report.counts[k] || 0) + n; };
 const SELECT = 'id,doi,title,publication_year,ids,type,cited_by_count,is_retracted,language,primary_location,relevance_score';
 const FILTER = 'has_pmcid:true,is_retracted:false,publication_year:2000-2026,type:article|review,language:en';
 const byKey = new Map(); // pmcid -> candidate
-const topicOf = new Map(QUERIES.map(([q, , t]) => [q, t]));
+const QUERY_LIST = BULK ? [[BULK, BULK_MAX, 'paed-core']] : QUERIES;
+const topicOf = new Map(QUERY_LIST.map(([q, , t]) => [q, t]));
 const doiToPmc = new Map();
 const meta = new Map(); // pmcid -> Europe PMC record facts
 const epmcFacts = (r) => ({
@@ -168,7 +175,7 @@ async function fromEuropePmc(q, max) {
 
 let useOpenAlex = Boolean(process.env.OPENALEX_KEY);
 report.catalogue = useOpenAlex ? 'openalex' : 'europepmc';
-for (const [q, max] of ADD ? [] : QUERIES.filter(([, , t]) => !TOPIC_ONLY || t === TOPIC_ONLY)) {
+for (const [q, max] of ADD ? [] : QUERY_LIST.filter(([, , t]) => !TOPIC_ONLY || t === TOPIC_ONLY)) {
   let got = 0;
   if (useOpenAlex) {
     try { got = await fromOpenAlex(q, max); } catch (e) {
@@ -201,6 +208,7 @@ for (const c of candidates) {
     + (c.queries.size - 1) * 0.15;
   // on topic by title, or by an abstract that keeps coming back to the topic
   // A paper found by several topics' queries stays with the first topic that found it.
+  if (BULK) { c.topic = topicByTitle(c.title); c.onTopic = true; continue; }
   if (!c.named && IMNCI_TITLE.test(c.title)) c.topic = 'imnci';
   const abs = meta.get(c.pmcid)?.abstract || '';
   const re = ON_TOPIC_BY[c.topic];
@@ -338,7 +346,7 @@ passagesOut.end();
 await finished(passagesFile);
 
 // 4. Keyword index and reports ----------------------------------------------------
-if (!TOPIC_ONLY) writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(buildIndex(allForIndex))));
+if (!TOPIC_ONLY && !BULK) writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serializeIndex(buildIndex(allForIndex))));
 writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, licenceMode: LICENCE, built: new Date().toISOString(), papers }, null, 0));
 const pending = pendingLicence(Object.keys(licences));
 Object.assign(report, {

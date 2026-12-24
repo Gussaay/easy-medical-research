@@ -29,6 +29,7 @@ import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { call, PROJECT, docId } from './gcp.mjs';
 import { countAggregate } from './walk.mjs';
+import { parseJsonl } from '../../agent-functions/core/jsonl.js';
 
 const DIMS = 768;
 const eq = (field, value) => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value } });
@@ -52,7 +53,7 @@ export function loadIndex(dir) {
   const sb = readFileSync(f('localvec.scale.f32'));
   const vecs = new Int8Array(vb.buffer, vb.byteOffset, vb.byteLength);
   const scale = new Float32Array(sb.buffer.slice(sb.byteOffset, sb.byteOffset + sb.byteLength));
-  const rows = gunzipSync(readFileSync(f('localvec.rows.jsonl.gz'))).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const rows = parseJsonl(gunzipSync(readFileSync(f('localvec.rows.jsonl.gz'))));
   return { manifest, vecs, scale, rows };
 }
 

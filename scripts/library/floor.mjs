@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { existsSync } from 'node:fs';
 import { call, fsValue, fromFs, docId, PROJECT } from './gcp.mjs';
-import { deserialize } from '../../agent-functions/core/bm25.js';
+import { deserialize, readIndexBuffer } from '../../agent-functions/core/bm25.js';
 import { retrieve } from '../../agent-functions/core/agent.js';
 import { embedQuery, Busy } from '../../agent-functions/core/llm.js';
 import { closeness, fitFilter, FLOOR_START } from '../../agent-functions/core/fit.js';
@@ -47,7 +47,7 @@ const IN_SCOPE = new Set(['E', 'F']);
 
 const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
-const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
+const index = existsSync(`${OUT}/bm25.json.gz`) ? readIndexBuffer(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`))) : null;
 
 // v2: what one search costs. Query Explain (analyze) runs the same query and
 // returns its billed reads, so the run measures the retrieval cost instead of

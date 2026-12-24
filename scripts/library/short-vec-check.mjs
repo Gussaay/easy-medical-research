@@ -101,13 +101,13 @@ if (ROLE === 'quality') {
 // ROLE=mem: model + keyword index + int8 index at D dims with the text kept, tiled K times.
 // Unlike mem-scale.mjs, every tile gets its own copy of the text, as a real library would.
 const { embedQueryGemma } = await import('../../agent-functions/core/queryembed.js');
-const { deserialize, search } = await import('../../agent-functions/core/bm25.js');
+const { deserialize, readIndexBuffer, search } = await import('../../agent-functions/core/bm25.js');
 const { keywordTerms } = await import('../../agent-functions/core/query.js');
 const gc = () => { if (global.gc) { global.gc(); global.gc(); } };
 const D = Number(process.env.D); const K = Number(process.env.K);
 await embedQueryGemma('warm');
 const papers = JSON.parse(readFileSync(`${LIB}/papers.json`, 'utf8'));
-const b0 = deserialize(JSON.parse(gunzipSync(readFileSync(`${IDX}/bm25.json.gz`)).toString('utf8')));
+const b0 = readIndexBuffer(gunzipSync(readFileSync(`${IDX}/bm25.json.gz`)));
 const N = b0.lens.length;
 const total = b0.docs.length;
 const docs = new Uint32Array(total * K); const tfs = new Uint16Array(total * K); const offsets = new Uint32Array(b0.offsets.length);

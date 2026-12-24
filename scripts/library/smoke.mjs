@@ -20,6 +20,7 @@ import { gunzipSync } from 'node:zlib';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
+import { parseJsonl, gzipJsonl } from '../../agent-functions/core/jsonl.js';
 
 const OUT = process.env.OUT || 'out/library';
 const BUDGET = budgetFromEnv('smoke');
@@ -34,7 +35,7 @@ if (!KEY) { console.log('GEMINI_API_KEY is not set: no smoke test.'); process.ex
 
 const papers = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers;
 const byId = new Map(papers.map((p) => [p.id, p]));
-const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const rows = parseJsonl(gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)));
 const ids = JSON.parse(readFileSync(`${OUT}/embeddings.ids.json`, 'utf8'));
 const vecs = new Float32Array(readFileSync(`${OUT}/embeddings.f32`).buffer.slice(0));
 if (ids.length < rows.length) { console.log(`Only ${ids.length} of ${rows.length} passages are embedded: the smoke test needs all of them.`); process.exit(1); }

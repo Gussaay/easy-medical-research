@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { join } from 'node:path';
+import { parseJsonl, gzipJsonl } from '../../agent-functions/core/jsonl.js';
 
 const OUT = process.env.OUT || 'out/library';
 const SHARDS = process.env.SHARDS_DIR || 'out/shards';
@@ -23,7 +24,7 @@ const DEST = process.env.DEST || 'agent-functions/data';
 const DIMS = 768;
 const MODEL = 'embeddinggemma-300m';
 
-const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const rows = parseJsonl(gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)));
 console.log(`bundle: ${rows.length} passages`);
 
 // Every vector the checkpoints hold, by passage id.
@@ -93,7 +94,7 @@ const WITH_TEXT = process.env.WITH_TEXT !== '0';
 const slim = rows.map((r) => JSON.stringify(WITH_TEXT
   ? { id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, translate: r.translate !== false, servable: r.servable !== false, topic: r.topic || null }
   : { id: r.id, servable: r.servable !== false, topic: r.topic || null }));
-writeFileSync(`${DEST}/localvec.rows.jsonl.gz`, gzipSync(slim.join('\n')));
+writeFileSync(`${DEST}/localvec.rows.jsonl.gz`, gzipJsonl(slim));
 const manifest = { ...(process.env.OFFLINE === '1' ? { offline: true } : {}), model: MODEL, dims: DIMS, count: N, collection: 'passages', field: 'embeddingGemma', quant: 'int8-row-scale', text: WITH_TEXT, built: new Date().toISOString(), servableFalse: rows.filter((r) => r.servable === false).length };
 writeFileSync(`${DEST}/localvec.json`, JSON.stringify(manifest));
 console.log(`BUILT ${JSON.stringify(manifest)}`);

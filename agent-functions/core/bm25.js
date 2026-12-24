@@ -6,35 +6,47 @@ import { terms } from './text.js';
 const K1 = 1.2;
 const B = 0.75;
 
-/** passages: [{ id, text, section? }] -> compact index object. */
+/**
+ * passages: [{ id, text, section? }] -> compact index object.
+ *
+ * Two passes over the passages (count, then fill typed arrays) instead of one pass into
+ * a Map of JS arrays: the same index, but a 1.2M-passage library (phase 1, 24 Dec 2026)
+ * would need several GB of JS arrays the one-pass way. The output is identical: vocab
+ * sorted, each term's postings in passage order.
+ */
 export function buildIndex(passages) {
-  const ids = [];
-  const lens = [];
-  const post = new Map(); // term -> [doc, tf, doc, tf, ...]
-  passages.forEach((p, doc) => {
-    ids.push(p.id);
-    const ts = terms(`${p.section || ''} ${p.text}`);
-    lens.push(ts.length);
-    const tf = new Map();
-    for (const t of ts) tf.set(t, (tf.get(t) || 0) + 1);
-    for (const [t, c] of tf) {
-      let a = post.get(t);
-      if (!a) { a = []; post.set(t, a); }
-      a.push(doc, Math.min(c, 65535));
-    }
-  });
-  const vocab = [...post.keys()].sort();
+  const ids = new Array(passages.length);
+  const lens = new Uint32Array(passages.length);
+  const df = new Map();
+  const termsOf = (p) => terms(`${p.section || ''} ${p.text}`);
+  for (let doc = 0; doc < passages.length; doc += 1) {
+    const p = passages[doc];
+    ids[doc] = p.id;
+    const ts = termsOf(p);
+    lens[doc] = ts.length;
+    for (const t of new Set(ts)) df.set(t, (df.get(t) || 0) + 1);
+  }
+  const vocab = [...df.keys()].sort();
+  const at = new Map();
   const offsets = new Uint32Array(vocab.length + 1);
   let total = 0;
-  vocab.forEach((t, i) => { offsets[i] = total; total += post.get(t).length / 2; });
+  vocab.forEach((t, i) => { offsets[i] = total; at.set(t, i); total += df.get(t); });
   offsets[vocab.length] = total;
+  df.clear();
+  const cursor = offsets.slice(0, vocab.length);
   const docs = new Uint32Array(total);
   const tfs = new Uint16Array(total);
-  vocab.forEach((t, i) => {
-    const a = post.get(t);
-    for (let j = 0; j < a.length; j += 2) { docs[offsets[i] + j / 2] = a[j]; tfs[offsets[i] + j / 2] = a[j + 1]; }
-  });
-  return { ids, lens: Uint32Array.from(lens), vocab, offsets, docs, tfs };
+  for (let doc = 0; doc < passages.length; doc += 1) {
+    const tf = new Map();
+    for (const t of termsOf(passages[doc])) tf.set(t, (tf.get(t) || 0) + 1);
+    for (const [t, c] of tf) {
+      const i = at.get(t);
+      const j = cursor[i]++;
+      docs[j] = doc;
+      tfs[j] = Math.min(c, 65535);
+    }
+  }
+  return { ids, lens, vocab, offsets, docs, tfs };
 }
 
 const b64 = (arr) => Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength).toString('base64');
@@ -47,6 +59,51 @@ function fromB64(s, Type) {
 
 export function serialize(ix) {
   return JSON.stringify({ v: 1, ids: ix.ids, vocab: ix.vocab, lens: b64(ix.lens), offsets: b64(ix.offsets), docs: b64(ix.docs), tfs: b64(ix.tfs) });
+}
+
+/**
+ * The index as one file, for libraries too big for one JSON string (V8 stops near 512 MB;
+ * a 1.2M-passage index is over 1 GB as base64). Binary layout: "BM25BIN2", a uint32 header
+ * length, a JSON header (array lengths), ids and vocab as newline-joined UTF-8, then the
+ * raw lens, offsets, docs and tfs arrays. The file keeps its old name (bm25.json.gz) so no
+ * workflow changes; readIndexFile takes either form.
+ */
+const MAGIC = Buffer.from('BM25BIN2');
+export function serializeBinary(ix) {
+  const ids = Buffer.from(ix.ids.join('\n'), 'utf8');
+  const vocab = Buffer.from(ix.vocab.join('\n'), 'utf8');
+  const raw = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+  const parts = [ids, vocab, raw(ix.lens), raw(ix.offsets), raw(ix.docs), raw(ix.tfs)];
+  const header = Buffer.from(JSON.stringify({ v: 2, n: ix.ids.length, terms: ix.vocab.length, bytes: parts.map((b) => b.byteLength) }), 'utf8');
+  const len = Buffer.alloc(4);
+  len.writeUInt32LE(header.byteLength);
+  return Buffer.concat([MAGIC, len, header, ...parts]);
+}
+
+export function deserializeBinary(buf) {
+  if (!buf.subarray(0, 8).equals(MAGIC)) throw new Error('not a binary keyword index');
+  const hl = buf.readUInt32LE(8);
+  const h = JSON.parse(buf.toString('utf8', 12, 12 + hl));
+  let at = 12 + hl;
+  const take = (n) => { const b = buf.subarray(at, at + n); at += n; return b; };
+  const [bi, bv, bl, bo, bd, bt] = h.bytes;
+  const ids = h.n ? take(bi).toString('utf8').split('\n') : (take(bi), []);
+  const vocab = h.terms ? take(bv).toString('utf8').split('\n') : (take(bv), []);
+  const typed = (b, Type) => { const c = new Uint8Array(b.byteLength); c.set(b); return new Type(c.buffer); };
+  return { ids, vocab, lens: typed(take(bl), Uint32Array), offsets: typed(take(bo), Uint32Array), docs: typed(take(bd), Uint32Array), tfs: typed(take(bt), Uint16Array) };
+}
+
+/**
+ * The bytes to gzip into bm25.json.gz: the old JSON form while it fits (so a function
+ * built from older code still reads it), the binary form past 300k passages.
+ */
+export function serializeIndex(ix) {
+  return ix.ids.length > 300000 ? serializeBinary(ix) : Buffer.from(serialize(ix), 'utf8');
+}
+
+/** Read an index file written in either form (gzip of JSON, or gzip of the binary layout). */
+export function readIndexBuffer(gunzipped) {
+  return gunzipped.subarray(0, 8).equals(MAGIC) ? deserializeBinary(gunzipped) : deserialize(JSON.parse(gunzipped.toString('utf8')));
 }
 
 export function deserialize(json) {

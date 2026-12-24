@@ -24,7 +24,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { deserialize } from './core/bm25.js';
+import { readIndexBuffer } from './core/bm25.js';
 import { answer, labelled, LIMITS } from './core/agent.js';
 import { prefilter } from './core/prefilter.js';
 import { searchWithFallback, emptyReason } from './core/searchfallback.js';
@@ -101,7 +101,7 @@ function library() {
     version = j.corpusVersion || j.library;
     for (const p of j.papers) papers[p.id] = p;
   }
-  const index = existsSync(indexFile) ? deserialize(JSON.parse(gunzipSync(readFileSync(indexFile)).toString('utf8'))) : null;
+  const index = existsSync(indexFile) ? readIndexBuffer(gunzipSync(readFileSync(indexFile))) : null;
   // newest date per source type, shown under every answer (honesty plan)
   const newest = {};
   for (const p of Object.values(papers)) {

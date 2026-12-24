@@ -10,9 +10,13 @@ export const LIBRARY = 'child-core-v2';
 export const TOPIC = 'pneumonia-ari';
 // ftt-care: growth batch 1 (owner, 22 Dec 2026), the gaps a local thesis on failure to
 // thrive in infants found: definitions, work-up, catch-up feeding, institutional care.
-export const TOPICS = ['pneumonia-ari', 'nutrition-growth', 'imnci', 'ftt-care', 'infant-feeding'];
+// paed-core: phase 1 of the fast growth (owner, 24 Dec 2026): every CC BY/CC0 paediatric
+// review, guideline, trial and meta-analysis, plus African and low-income studies, pulled
+// by one list query (BULK_QUERY in harvest.mjs) instead of topic queries. A bulk paper whose
+// title names an older topic is filed under that topic (topicByTitle); the rest are paed-core.
+export const TOPICS = ['pneumonia-ari', 'nutrition-growth', 'imnci', 'ftt-care', 'infant-feeding', 'paed-core'];
 export const DEFAULT_CAP = 400;
-export const TOPIC_CAPS = { 'pneumonia-ari': DEFAULT_CAP, 'nutrition-growth': DEFAULT_CAP, imnci: DEFAULT_CAP, 'ftt-care': 500, 'infant-feeding': 500 };
+export const TOPIC_CAPS = { 'pneumonia-ari': DEFAULT_CAP, 'nutrition-growth': DEFAULT_CAP, imnci: DEFAULT_CAP, 'ftt-care': 500, 'infant-feeding': 500, 'paed-core': 100000 };
 
 export const QUERIES = [
   ['pneumonia children under five', 900, 'pneumonia-ari'],
@@ -127,6 +131,17 @@ export const ON_TOPIC_BY = {
   'ftt-care': /thrive|falter|growth|weight gain|underweight|orphan|institution|catch-up|neglect|depriv|z-score|anthropometr|centile|percentile|wasting|stunt|malnutrition|undernutrition|formula|feeding|caregiver/i,
   'pneumonia-ari': ON_TOPIC_PNEUMONIA,
   'nutrition-growth': /malnutrition|undernutrition|wasting|stunt|underweight|kwashiorkor|marasmus|thrive|growth|rutf|therapeutic food|supplementary food|feeding|muac|mid-upper arm|anthropometr|micronutrient|zinc|vitamin a|anaemia|anemia|nutrition/i,
+  'paed-core': CHILD,
   imnci: /imci|imnci|integrated management|iccm|community case management|community health worker|danger sign|sick (young )?infant|serious bacterial infection|psbi|case management|diarrh|malaria|fever|mentor|supportive supervision/i,
 };
 export const ON_TOPIC = ON_TOPIC_PNEUMONIA;
+
+/** The topic a bulk paper is filed under, by its title alone: the older topic it names, or paed-core. */
+export function topicByTitle(title) {
+  const t = String(title || '');
+  if (IMNCI_TITLE.test(t)) return 'imnci';
+  if (ON_TOPIC_PNEUMONIA.test(t)) return 'pneumonia-ari';
+  if (/malnutrition|undernutrition|wasting|stunt|underweight|kwashiorkor|marasmus|rutf|therapeutic food|muac|mid-upper arm|micronutrient|anaemia|anemia/i.test(t)) return 'nutrition-growth';
+  if (/breastfe|breast milk|human milk|lactat|infant formula|complementary feeding|bottle[- ]fe/i.test(t)) return 'infant-feeding';
+  return 'paed-core';
+}

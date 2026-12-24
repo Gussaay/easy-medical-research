@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { call, commit, docId } from './gcp.mjs';
 import { passageFields, paperFields } from './v2/schema.mjs';
+import { parseJsonl, gzipJsonl } from '../../agent-functions/core/jsonl.js';
 
 const OUT = process.env.OUT || 'out/library';
 const BATCH = process.env.BATCH;
@@ -27,7 +28,7 @@ const DIMS = 768;
 if (!BATCH) { console.log('BATCH is not set'); process.exit(1); }
 
 const live = new Set(JSON.parse(readFileSync(process.env.LIVE_IDS, 'utf8')).ids);
-const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const rows = parseJsonl(gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)));
 const papers = new Map(JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8')).papers.map((p) => [p.id, p]));
 const meta = JSON.parse(readFileSync(`${OUT}/gemma.ids.json`, 'utf8'));
 const vb = readFileSync(`${OUT}/gemma.f32`);

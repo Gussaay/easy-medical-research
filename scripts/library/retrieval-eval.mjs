@@ -15,7 +15,7 @@
 // so recall is recall of the pool and compares versions; it is not recall of the library.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { deserialize } from '../../agent-functions/core/bm25.js';
+import { deserialize, readIndexBuffer } from '../../agent-functions/core/bm25.js';
 import { topK, similarityOf } from '../../agent-functions/core/localindex.js';
 import { prefilter } from '../../agent-functions/core/prefilter.js';
 import { searchPassages } from '../../agent-functions/core/librarypass.js';
@@ -60,7 +60,7 @@ async function run() {
   const idx = loadIndex(`${DATA}/idx`);
   idx.byId = new Map(idx.rows.map((r, i) => [r.id, i]));
   const papers = Object.fromEntries(read(`${DATA}/papers.json`).papers.map((p) => [p.id, p]));
-  const index = deserialize(JSON.parse(gunzipSync(readFileSync(`${DATA}/bm25.json.gz`)).toString('utf8')));
+  const index = readIndexBuffer(gunzipSync(readFileSync(`${DATA}/bm25.json.gz`)));
   const lm = resolveMode({});
   const row = (i, similarity) => { const r = idx.rows[i]; return { id: r.id, paperId: r.paperId, section: r.section, sectionType: r.sectionType, text: r.text, similarity }; };
   const use = Object.entries(VARIANTS).filter(([, v]) => !v.rerank || rerankAvailable());
