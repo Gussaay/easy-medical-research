@@ -24,7 +24,7 @@ export const PLACES = [
     tools: [
       f('/proposal', ScrollText, 'Proposal builder', 'بناء المقترح', 'Build it, strengthen it, size the sample', 'كتابة المقترح وتقويته وحساب حجم العينة'),
       f('/specific-aims', Target, 'Specific aims', 'الأهداف المحددة', 'A one-page aims page, with what is still missing', 'صفحة الأهداف في صفحة واحدة، مع ما ينقصها'),
-      f('/sample-size', Calculator, 'Sample size', 'حجم العينة', 'Eight designs, with the sentence for your methods', 'ثمانية تصاميم، مع الجملة الجاهزة للمنهجية'),
+      f('/sample-size', Calculator, 'Sample size', 'حجم العينة', 'Ten designs, with the sentence for your methods', 'عشرة تصاميم، مع الجملة الجاهزة للمنهجية'),
     ],
   },
   {

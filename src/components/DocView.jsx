@@ -2,6 +2,9 @@ import { withTables } from '../lib/docx.js';
 
 const rich = (t) => String(t).split(/(\*\*[^*]+\*\*)/g).map((x, i) => (x.startsWith('**') && x.endsWith('**') && x.length > 4 ? <strong key={i}>{x.slice(2, -2)}</strong> : x));
 
+// The first column holds the labels: wide enough that a word such as "Question" is never broken.
+const LABEL = 'min-w-[7.5rem] [overflow-wrap:normal]';
+
 /** A document written in the app's simple markdown, shown as it will print: headings, lists and tables. */
 export default function DocView({ text, label }) {
   return (
@@ -9,8 +12,8 @@ export default function DocView({ text, label }) {
       {withTables(text).map((x, i) => {
         if (x.rows) return (
           <div key={i} className="overflow-x-auto"><table className="w-full border-collapse [overflow-wrap:break-word] text-[13px] leading-5">
-            <thead><tr>{x.rows[0].map((c, k) => <th key={k} dir="auto" className="border border-slate-300 bg-brand-100 px-2 py-1 text-start font-semibold text-brand-900">{rich(c)}</th>)}</tr></thead>
-            <tbody>{x.rows.slice(1).map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k} dir="auto" className="border border-slate-300 px-2 py-1 align-top">{rich(c)}</td>)}</tr>)}</tbody>
+            <thead><tr>{x.rows[0].map((c, k) => <th key={k} dir="auto" className={`${k ? '' : LABEL} border border-slate-300 bg-brand-100 px-2 py-1 text-start font-semibold text-brand-900`}>{rich(c)}</th>)}</tr></thead>
+            <tbody>{x.rows.slice(1).map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k} dir="auto" className={`${k ? '' : LABEL} border border-slate-300 px-2 py-1 align-top`}>{rich(c)}</td>)}</tr>)}</tbody>
           </table></div>
         );
         const line = x.line.trim();

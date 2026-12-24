@@ -37,7 +37,7 @@ test('Each step starts from the one before it, and the last one is a full docume
   const f = x.chain.f;
   assert.equal(f.question, 'Among children under five with acute diarrhoea, does zinc, compared with no zinc, change duration of diarrhoea?');
   assert.equal(f.title, 'Zinc and duration of diarrhoea among children under five with acute diarrhoea');
-  assert.match(f.search, /zinc.*AND.*duration diarrhoea.*AND/i);
+  assert.equal(f.search, 'Zinc AND diarrhoea', 'two short concepts, not the whole question');
   assert.match(f.general, /^To find out whether zinc, compared with no zinc, changes duration of diarrhoea/);
   assert.equal(f.design, 'rct');
   assert.match(f.sampling, /at random/);
@@ -51,7 +51,12 @@ test('Each step starts from the one before it, and the last one is a full docume
   for (const want of ['Summary', 'Research gap', 'Literature review', 'Methodology', 'Ethical considerations', 'Timeline', 'References', 'Appendix A', 'Appendix B', 'Kassala Teaching Hospital', '588 total', 'Zinc 20 mg']) assert.ok(doc.includes(want), want);
   assert.equal(doc.match(/588 total/g).length, 2, 'the sample size is in the summary and the methods, not a third time');
   // The only thing left is what nobody but the researcher knows.
-  assert.deepEqual(openPoints(x, papers).map((o) => o.en), ['Fill in [name of the ethics committee] in “Ethical considerations”']);
+  assert.deepEqual(openPoints(x, papers).map((o) => o.en), [
+    'Fill in [name of the ethics committee] in “Ethical considerations”', 'Fill in [name] in the consent form', 'Fill in [list the known side effects] in the consent form', 'Fill in [telephone number] in the consent form',
+  ]);
+  const y = setFields({ ...x, cover: { author: 'Dr A', phone: '0100' } }, { harms: 'Vomiting in a few children.' }, papers);
+  assert.deepEqual(openPoints(y, papers).length, 1);
+  assert.match(consentForm(y), /The possible harms are: Vomiting in a few children\./);
   assert.equal(x.variables.split('\n')[0], 'Duration of diarrhoea', 'the data form reads the same variables');
 });
 

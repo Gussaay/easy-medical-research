@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles, Undo2 } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
+import { guardContext, guardItem, plainHyphens } from '../lib/suggestguard.js';
 import { searchRecent } from '../lib/sources.js';
 import { librarySourcesForClaim } from '../lib/agent.js';
 import { bestSentences, markedPieces, supportFromReply, supportPrompt, supportSentences } from '../lib/cite.js';
@@ -241,7 +242,7 @@ const MODES = {
  * AI edits on a passage of the paper, shown as before and after, and put in
  * as tracked changes. Never invents numbers or references.
  */
-export function AiEdits({ passage, modes = ['language', 'claims', 'methods'], onApplyMany, L, label }) {
+export function AiEdits({ passage, text = '', modes = ['language', 'claims', 'methods'], onApplyMany, L, label }) {
   const [mode, setMode] = useState(modes[0]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -255,6 +256,7 @@ export function AiEdits({ passage, modes = ['language', 'claims', 'methods'], on
     try {
       const parts = splitForAi(passage, 7000).slice(0, 4);
       const out = [];
+      const { own } = guardContext(text || passage);
       for (let i = 0; i < parts.length; i += 1) {
         if (parts.length > 1) setBusy(`${m}:${i + 1}/${parts.length}`);
         const reply = await ask(`${MODES[m].ask}
@@ -268,11 +270,15 @@ ${parts[i]}`);
           const find = String(f.find || '').trim();
           const rep = String(f.replace || '').trim();
           const loose = find.replace(/\s+/g, ' ');
-          if (find.length > 8 && rep && rep !== find && passage.replace(/\s+/g, ' ').includes(loose)) out.push({ find, replace: rep, why: String(f.why || '').trim() });
+          if (find.length > 8 && rep && rep !== find && passage.replace(/\s+/g, ' ').includes(loose)) {
+            // Held to the same rules as the review: no invented statement, no table text, no empty edit.
+            const ok = guardItem({ kind: 'replace', find, replace: plainHyphens(rep), why: String(f.why || '').trim() }, { own, passage });
+            if (ok) out.push(ok);
+          }
         }
       }
       setFixes(out);
-      setOn(new Set(out.map((_, i) => i)));
+      setOn(new Set(out.map((f, i) => (f.ifTrue ? -1 : i)).filter((i) => i >= 0)));
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(''); }
   };
   const put = () => {

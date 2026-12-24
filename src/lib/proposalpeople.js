@@ -1,0 +1,83 @@
+// Who and what a study is about, read from the words of the proposal: what the clusters are,
+// who takes part, and whether the intervention is a product or a way of working. The design,
+// the consent forms and the ethics paragraph all follow these. Pure, tested.
+const str = (v) => (v === false ? '' : String(v ?? '').trim());
+
+const UNITS = [
+  [/\b(?:primary\s+)?health\s*(?:care\s+)?cent(?:re|er)s?\b|\bPHCs?\b/i, 'health centre', 'health centres'],
+  [/\bhealth\s+posts?\b/i, 'health post', 'health posts'],
+  [/\b(?:health\s+(?:care\s+)?)?facilit(?:y|ies)\b/i, 'health facility', 'health facilities'],
+  [/\bwards?\b/i, 'ward', 'wards'],
+  [/\bclinics?\b/i, 'clinic', 'clinics'],
+  [/\bschools?\b|\bpupils?\b|\bteachers?\b/i, 'school', 'schools'],
+  [/\bkindergartens?\b|\bnurser(?:y|ies)\b/i, 'kindergarten', 'kindergartens'],
+  [/\bvillages?\b/i, 'village', 'villages'],
+  [/\bcommunit(?:y|ies)\b/i, 'community', 'communities'],
+  [/\bcamps?\b/i, 'camp', 'camps'],
+  [/\borphanages?\b/i, 'orphanage', 'orphanages'],
+  [/\bhospitals?\b/i, 'hospital', 'hospitals'],
+  [/\bdistricts?\b|\blocalit(?:y|ies)\b/i, 'district', 'districts'],
+  [/\bhouseholds?\b|\bfamil(?:y|ies)\b/i, 'household', 'households'],
+];
+const WORKERS = /\b(health\s*(?:care\s*)?workers?|health\s*(?:care\s*)?(?:providers?|professionals?|staff)|nurses?|midwi(?:fe|ves)|doctors?|physicians?|clinicians?|medical assistants?|medical officers?|house officers?|residents|pharmacists?|teachers?|volunteers|vaccinators?|staff)\b/i;
+const CHILD = /child|infant|neonat|newborn|under[- ]?five|toddler|adolesc|paediatric|pediatric|طفل|أطفال|رضيع|رضع|مواليد/i;
+const CAREGIVERS = /^\s*(?:the\s+)?(?:\w+\s+){0,3}?(mothers?|caregivers?|carers?|parents?|fathers?|guardians?)\b/i;
+const ADULTS = /\b(patients?|adults?|women|men|mothers?|clients?|attendees|people|elderly)\b/i;
+// What is done with staff or a place, not with one patient.
+const SERVICE = /\b(train(?:ing|ed)?|mentor\w*|supervis\w*|coach\w*|educat\w*|counsel\w*|workshops?|refresher|feedback|audits?|guidelines?|checklists?|protocols?|bundles?|quality improvement|programmes?|programs?|campaigns?|curriculum|telemedicine|reminders?|messages?|mobile apps?|apps?|incentives?|polic(?:y|ies)|screening|triage|task[- ]shifting|management strategy|chart booklets?|job aids?|school meals?|hand ?washing|hygiene|play|kangaroo)\b/i;
+const PRODUCT = /\b(\d+\s?(?:mg|mcg|µg|g|ml|iu|units?)\b|drugs?|tablets?|capsules?|syrups?|doses?|dosage|inject\w*|infusions?|vaccin\w*|zinc|iron|vitamins?|suppl?ement\w*|antibiotics?|antimalarials?|steroids?|oxygen|cpap|devices?|surg\w*|ointment|cream|probiotics?|ors|oral rehydration|therapeutic food|rutf|formula milk|\w+(?:cillin|mycin|azole|oxacin|sartan|statin|olol|pril|vir|artem\w*))\b/i;
+// Words that say the intervention goes to a whole place or to its staff.
+const TO_A_GROUP = /\b(train(?:ing)?|mentor\w*|supervis\w*|coach\w*|audits?|guidelines?|checklists?|protocols?|bundles?|quality improvement|programmes?|programs?|campaigns?|curriculum|chart booklets?|job aids?|task[- ]shifting|triage|school|village|community|ward|facility|hospital[- ]wide|water|sanitation|mass)\b/i;
+
+/** What is randomised in a cluster trial, from the words of the question and the place: { one, many }. */
+export function clusterUnit(f = {}) {
+  const own = str(f.unit);
+  if (own) {
+    const many = own.replace(/[.\s]+$/, '');
+    const last = many.split(' ').pop();
+    const one = /ies$/i.test(last) ? many.replace(/ies$/i, 'y') : /(ss|s)$/i.test(last) && !/ss$/i.test(last) ? many.replace(/s$/i, '') : many;
+    return { one, many };
+  }
+  for (const text of [f.P, f.I, f.question, f.setting, f.idea, f.title]) {
+    for (const [re, one, many] of UNITS) if (re.test(str(text))) return { one, many };
+  }
+  return { one: 'cluster', many: 'clusters' };
+}
+
+/** Is the intervention given to a whole place or to its staff, so that places and not people must be randomised? */
+export function givenToAGroup(f = {}) {
+  const I = str(f.I); const P = str(f.P);
+  if (!I || PRODUCT.test(I)) return false;
+  return TO_A_GROUP.test(I) || (WORKERS.test(P) && SERVICE.test(I)) || /^(?:\w+\s+){0,3}(schools?|villages?|wards?|clinics?|facilities|health cent(?:re|er)s?|hospitals?|communities)\b/i.test(P);
+}
+
+/** A medicine, a vaccine, a food or a device: something with side effects of its own. */
+export function isProduct(f = {}) {
+  const text = `${str(f.I)} ${str(f.given)}`;
+  if (!str(f.I)) return false;
+  if (SERVICE.test(str(f.I)) && !PRODUCT.test(str(f.I))) return false;
+  return PRODUCT.test(text) || f.design === 'rct';
+}
+
+export const isCluster = (f = {}) => f.design === 'crct' || f.design === 'stepped';
+
+/** Whose consent the study needs, in the order the forms are printed: 'head', 'worker', 'caregiver', 'patient'. */
+export function participantsOf(f = {}) {
+  const P = str(f.P);
+  const about = `${P} ${str(f.question)} ${str(f.O)}`;
+  const out = [];
+  if (isCluster(f)) out.push('head');
+  const worker = WORKERS.test(P);
+  if (worker) out.push('worker');
+  if (CAREGIVERS.test(P)) out.push('patient');
+  else if (CHILD.test(worker ? about : `${P} ${str(f.question)}`)) out.push('caregiver');
+  else if (worker ? /\b(patients?|women|clients?|attendees)\b/i.test(about) : (ADULTS.test(P) || !worker)) out.push('patient');
+  return out;
+}
+export const FORM_NAMES = {
+  head: ['Permission form for the head of the', 'نموذج إذن لمسؤول المكان'],
+  worker: ['Consent form for health workers', 'نموذج موافقة العاملين الصحيين'],
+  caregiver: ['Consent form for a parent or guardian', 'نموذج موافقة ولي الأمر'],
+  patient: ['Information and consent form', 'نموذج المعلومات والموافقة'],
+};
+export const isWorker = (text) => WORKERS.test(str(text));

@@ -287,8 +287,53 @@ export function pValueFlags(text, fields, records, plan = []) {
   for (const [sentence, b] of best) {
     const full = runPlanned(fields, records, b.run, dataset);
     if (!full || Math.abs(Number(full.p.toFixed(3)) - Number(b.chiP.toFixed(3))) < 0.001) continue;
-    out.push({ sentence, written: b.written, line: full.line, test: full.test, p: full.p, changes: (full.p < 0.05) !== (b.chiP < 0.05), adjusted: full.adjusted, step: b.step });
+    out.push({ sentence, written: b.written, line: full.line, test: full.test, p: full.p, changes: (full.p < 0.05) !== (b.chiP < 0.05), adjusted: full.adjusted, step: b.step, vars: [b.run.a, b.run.b], chiP: b.chiP });
     if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/** The p value of an adjusted result, read from the analysis's own sentence; null when there is none. */
+export function adjustedResult(message) {
+  const m = String(message || '').match(/Adjusted for (.+?), the (odds ratio|difference)[^]*? is (-?[\d.]+) \(95% CI (-?[\d.]+) to (-?[\d.]+), p (=|<) ([\d.]+)\)/);
+  if (!m) return null;
+  return { for: m[1], kind: m[2], value: m[3], low: m[4], high: m[5], p: m[6] === '<' ? 0 : Number(m[7]), pText: `p ${m[6]} ${m[7]}` };
+}
+
+const showP = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
+
+/**
+ * Results that are significant on their own and not once corrected: for the number of tests
+ * (Holm) or for weight. `rows` are the analyses of the Data page (runAll), so Compare and the
+ * review say what the analysis cards say. Returns [{ written, p, holmP, tests, adjusted, vars, sentence, why }],
+ * `written` holding every p value the paper may give for that comparison.
+ */
+export function significanceCorrections(rows = [], flags = []) {
+  const out = [];
+  const tests = rows.filter((r) => Number.isFinite(r.p)).length;
+  for (const r of rows) {
+    if (!Number.isFinite(r.p)) continue;
+    const field = r.field?.name;
+    const flag = flags.find((f) => (f.vars || []).includes(field));
+    const raw = flag ? Math.min(r.p, flag.chiP ?? r.p) : r.p;
+    if (!(raw < 0.05)) continue;
+    const adjusted = adjustedResult(r.adjusted);
+    const holmOut = Number.isFinite(r.holmP) && r.holmP >= 0.05;
+    const adjustedOut = Boolean(adjusted && adjusted.p >= 0.05);
+    if (!holmOut && !adjustedOut) continue;
+    const ps = [r.p, ...(flag ? [flag.chiP, Number(flag.written)] : [])].filter(Number.isFinite);
+    const written = [...new Set(ps.flatMap((p) => [2, 3, 4, 5].map((d) => Number(p.toFixed(d)))).filter((p) => p > 0).map(String))]
+      // Two decimals fit many results; they count only when that is all the paper gives.
+      .filter((p) => p.replace(/^0\./, '').length > 2 || flag?.written === p);
+    const parts = [
+      holmOut ? `after Holm correction for ${tests} tests (${showP(r.holmP)})` : '',
+      adjustedOut ? `after adjustment for ${adjusted.for} (${adjusted.kind === 'odds ratio' ? 'odds ratio' : 'difference'} ${adjusted.value}, 95% CI ${adjusted.low} to ${adjusted.high}, ${adjusted.pText})` : '',
+    ].filter(Boolean);
+    out.push({
+      written, p: r.p, holmP: r.holmP, tests, holmOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
+      sentence: `This result was not statistically significant ${parts.join(' or ')}.`,
+      why: 'Your data: significant on its own, not after correction',
+    });
   }
   return out;
 }
@@ -302,6 +347,7 @@ Suggest edits that:
 - fill every [placeholder] the dataset can answer, and leave the others in [brackets];
 - report n/N with percentages, mean with SD or median with IQR, and test with p value where the dataset gives them;
 - where a test below says Fisher's exact test (or Fisher–Freeman–Halton) is reported because expected counts are below 5, report that test's p value and name the test, keep the chapter's chi-square p value beside it with its test named (it is correct for chi-square, never call it wrong), and say again whether the result is significant at 0.05;
+- where a test below is not significant after Holm correction or adjustment, never call that result significant: say it was not significant after correction, with the corrected p value;
 - where a test below gives a weight-adjusted result and says the conclusion changes after adjustment, add that adjusted result next to the unadjusted one;
 - keep the author's wording and order otherwise, and never invent a number, unit or reference.
 For each edit, copy the exact original sentence from the chapter as "find" (word for word) and give the corrected sentence as "replace", with a few words on why.

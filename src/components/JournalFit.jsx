@@ -7,7 +7,7 @@ import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import { useStore, uid } from '../lib/store.js';
 import { usePaper, useFill, startWith } from '../lib/paper.js';
 import {
-  CHECKED_ON, SEEDED_PROFILES, allProfiles, articleTypeOf, copySummaryLine, fetchGuidelines, paperFacts,
+  CHECKED_ON, SEEDED_PROFILES, allProfiles, articleTypeOf, copySummaryLine, feeWords, fetchGuidelines, paperFacts,
   prepareForJournal, profileFromGuidelines, rankProfiles, submissionCopy, valueOf,
 } from '../lib/journalProfiles.js';
 import { copyLine, dropCopy, saveCopy, useCopies } from '../lib/submissionCopies.js';
@@ -21,8 +21,6 @@ const TYPE_IDS = [
 ];
 
 const INDEXES = ['PubMed', 'Scopus', 'Web of Science', 'DOAJ'];
-
-const money = (usd) => (usd === 0 ? 'Free' : usd == null ? 'Not stated' : `$${usd.toLocaleString()}`);
 
 /**
  * Where to publish: the journals the app has a profile for, in the order that
@@ -52,7 +50,9 @@ export default function JournalFit() {
 
   const text = String(saved || '').trim();
   const profiles = useMemo(() => allProfiles(own), [own]);
-  const facts = useMemo(() => (text ? paperFacts(text) : null), [text]);
+  // The title and the study design the project already names, while this is the project's own text.
+  const known = useMemo(() => (paper && text === String(paper.text || '').trim() ? { title: paper.title, design: paper.design } : {}), [paper, text]);
+  const facts = useMemo(() => (text ? paperFacts(text, known) : null), [text, known]);
   const ranked = useMemo(() => (facts
     ? rankProfiles(profiles, facts, {
       budget: budget.trim() ? Number(budget) : null,
@@ -62,11 +62,11 @@ export default function JournalFit() {
     })
     : []), [profiles, facts, budget, freeOnly, wanted, type]);
 
-  const prepared = useMemo(() => (open && text ? prepareForJournal(text, open, { articleType: type }) : null), [open, text, type]);
+  const prepared = useMemo(() => (open && text ? prepareForJournal(text, open, { articleType: type, project: known }) : null), [open, text, type, known]);
   // The copy itself, so the panel states what the copy really changes and how
   // much of the paper it keeps, rather than what the journal's rules would ask
   // of a paper in the abstract.
-  const copyResult = useMemo(() => (open && text ? submissionCopy(text, open, { articleType: type }) : null), [open, text, type]);
+  const copyResult = useMemo(() => (open && text ? submissionCopy(text, open, { articleType: type, project: known }) : null), [open, text, type, known]);
   const projectId = paper?.projectId || null;
   const copies = useCopies(projectId);
   const keepCopy = () => {
@@ -143,7 +143,7 @@ export default function JournalFit() {
               <span className="chip bg-slate-100 text-slate-700">{facts.keywords.length} keywords</span>
               <span className="chip bg-slate-100 text-slate-700">{facts.references} references</span>
               <span className="chip bg-slate-100 text-slate-700">{facts.figures} figures · {facts.tables} tables</span>
-              <span className="chip bg-slate-100 text-slate-700">{facts.design}</span>
+              <span className="chip bg-slate-100 text-slate-700">{facts.designName}</span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-[12px] font-semibold">
@@ -220,11 +220,11 @@ export default function JournalFit() {
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5 text-[12px]">
-                    <span className={`chip ${row.apc === 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
-                      <CircleDollarSign size={12} className="me-1" aria-hidden="true" />{money(row.apc)}
+                    <span className={`chip whitespace-normal ${row.apc === 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                      <CircleDollarSign size={12} className="me-1" aria-hidden="true" />{feeWords(row.profile.apc)}
                     </span>
                     {row.indexed.map((n) => <span key={n} className="chip bg-brand-50 text-brand-900">{n}</span>)}
-                    {row.profile.referenceStyle && <span className="chip bg-slate-100 text-slate-700">{row.profile.referenceStyle.id}</span>}
+                    {row.profile.referenceStyle && <span className="chip bg-slate-100 text-slate-700">{{ apa: 'APA', ama: 'AMA', 'any-consistent': 'Any consistent style', 'oxford-scimed': 'Oxford SCIMED' }[row.profile.referenceStyle.id] || row.profile.referenceStyle.id.replace(/^[a-z]/, (c) => c.toUpperCase())} references</span>}
                   </div>
                   <details className="rounded-[12px] bg-surface-wash/60 p-2.5" open={i === 0}>
                     <summary className="cursor-pointer text-[13px] font-semibold">Why it is here</summary>
@@ -329,7 +329,7 @@ export default function JournalFit() {
                 <li>References: {valueOf(articleTypeOf(draft)?.references) || 'no limit stated'}</li>
                 <li>Keywords: {valueOf(articleTypeOf(draft)?.keywords) ? `${valueOf(articleTypeOf(draft).keywords).min || 0}–${valueOf(articleTypeOf(draft).keywords).max || '∞'}` : 'not stated on the page'}</li>
                 <li>Reference style: {draft.referenceStyle?.name || 'not stated on the page'}</li>
-                <li>Charge: {draft.apc ? (draft.apc.usd === 0 ? 'none stated' : `$${draft.apc.usd.toLocaleString()}`) : 'not stated on the page'}</li>
+                <li>Charge: {draft.apc ? (draft.apc.usd === 0 ? 'none stated' : feeWords(draft.apc)) : 'not stated on the page'}</li>
                 <li>Review: {draft.review ? valueOf(draft.review) : 'not stated on the page'}</li>
                 <li>Indexing named on the page: {draft.indexing.length ? draft.indexing.map((i) => i.name).join(', ') : 'none'}</li>
                 <li>Statements the page asks for: {draft.statements.length ? draft.statements.map((s) => s.key).join(', ') : 'none found'}</li>
@@ -443,7 +443,7 @@ function Prepared({ prepared, changes: copyChanges = null }) {
           {statements.map((s) => (
             <li key={s.key} className="rounded-[10px] border border-line p-2">
               <p className="text-[13px] font-bold">
-                {s.label} {s.present ? <span className="ms-1 chip bg-emerald-50 text-emerald-800">in the paper</span> : <span className="ms-1 chip bg-red-50 text-red-700">missing</span>}
+                {s.label} {s.present ? <span className="ms-1 chip bg-emerald-50 text-emerald-800">in the paper</span> : !s.needed ? <span className="ms-1 chip bg-slate-100 text-slate-700">not needed for this study design</span> : <span className="ms-1 chip bg-red-50 text-red-700">not in the paper</span>}
               </p>
               {s.note && <p className="muted text-[12px] leading-4">{s.note}</p>}
               {!s.present && s.draft && (

@@ -7,6 +7,7 @@ import { DraftList, InsertButton, NewerPapers, SourceForClaim } from './FixKit.j
 import Originality from './Originality.jsx';
 import { bestSentences, citeMarker, citeStyle, refEntry, withCitation } from '../lib/cite.js';
 import { splitSections } from '../lib/manuscript.js';
+import { abstractLimit } from '../lib/abstractLimit.js';
 import { citationAudit } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
 import {
@@ -367,10 +368,11 @@ function SampleFix({ L, onApply }) {
 
 function AbstractFix({ sections, L, project, onApply }) {
   const [out, setOut] = useState(() => savedAi(project, 'gap:abstract'));
+  const max = abstractLimit(project?.id).limit;
   return (
     <>
-      <AiButton L={L} label={L('Shorten it to 250 words', 'اختصره إلى 250 كلمة')} run={async () => {
-        const text = (await ask(`Shorten this structured abstract to at most 250 words. Keep the headings, every number and the main finding. Do not add anything new. Reply with the abstract only, as plain text without markdown.\n\n${String(sections.abstract || '').slice(0, 8000)}`)).trim();
+      <AiButton L={L} label={L(`Shorten it to ${max} words`, `اختصره إلى ${max} كلمة`)} run={async () => {
+        const text = (await ask(`Shorten this structured abstract to at most ${max} words. Keep the headings, every number and the main finding. Do not add anything new. Reply with the abstract only, as plain text without markdown.\n\n${String(sections.abstract || '').slice(0, 8000)}`)).trim();
         setOut(text);
         if (project) keepAi(project.id, 'gap:abstract', text);
       }} />

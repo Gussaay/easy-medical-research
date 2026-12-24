@@ -5,7 +5,8 @@ import { oneCheck } from './onecheck.js';
 import { getManuscriptText, useDoc, useEntry } from './manudoc.js';
 import { docText } from './tracked.js';
 import { getStore, setStore, useStore } from './store.js';
-import { projectDataset } from './projectdata.js';
+import { dataCorrections, projectDataset } from './projectdata.js';
+import { splitSections } from './manuscript.js';
 import { normalizeDataset } from './datacollection.js';
 import { suggestPlan } from './quality.js';
 import { originalityKey, originalityRunning, savedOriginality, useOriginalityStep } from './originalityrunner.js';
@@ -50,6 +51,7 @@ export function useOneCheck(project) {
   const [datasets] = useStore('datasets', []);
   const [trust] = useStore('trust', {});
   const [jobs] = useStore('verifyJobs', {});
+  const [outcomes] = useStore('analysisOutcome', {});
   const [left] = useStore(leftKey(id), {});
   const [layers] = useStore(layersKey(id), null);
   const [origStore] = useStore(originalityKey(id), null);
@@ -70,6 +72,7 @@ export function useOneCheck(project) {
       text, doc, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
       scopusHit: scopus.index ? (r) => scopusHit(scopus.index, r) : null,
       reading: review?.status === 'running', hasKey: hasKey(), originality: savedOriginality(project), originalityRunning: originalityRunning(id),
+      corrections: dataCorrections(project, text, splitSections(text).results || ''),
       aiUses, layers, left: left || {}, name: ms.name || '',
     });
     kept.set(id, c);
@@ -78,7 +81,7 @@ export function useOneCheck(project) {
     const was = all[id];
     if (!was || Object.keys(next).some((k) => was[k] !== next[k])) setStore('checkCounts', { ...all, [id]: { ...next, at: Date.now() } });
     return c;
-  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, origStore, origStep, aiUses, layers, left], kept.get(id) || null);
+  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, origStore, origStep, aiUses, layers, left, outcomes], kept.get(id) || null);
   return on ? check : null;
 }
 

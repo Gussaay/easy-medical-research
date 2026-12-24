@@ -42,3 +42,50 @@ export function sampleAnova({ groups, f, alpha = 0.05, power = 0.8 }) {
   const total = Math.ceil(lambda / f ** 2);
   return { total, perGroup: Math.ceil(total / groups) };
 }
+
+/** More people for those who will be lost: n / (1 - loss). dropout is a share, 0.1 for 10%. */
+export const withLoss = (n, dropout = 0) => Math.ceil(n / (1 - Math.min(0.9, Math.max(0, Number(dropout) || 0))) - 1e-9);
+
+/** One proportion measured in clusters: Cochran's n, times the design effect, with those who will be lost added. */
+export function clusterSurvey({ n, clusterSize, icc, dropout = 0 }) {
+  const base = clusterInflate(n, clusterSize, icc);
+  const total = withLoss(base.n, dropout);
+  return { deff: base.deff, n: base.n, withDropout: total, clusters: Math.ceil(total / clusterSize) };
+}
+
+/**
+ * A two-arm cluster trial: the number per arm for individuals, times the design effect
+ * 1 + (m - 1) x ICC, with loss added, in whole clusters.
+ */
+export function clusterTwoArm({ perArm, clusterSize, icc, dropout = 0 }) {
+  const m = Math.max(1, Number(clusterSize) || 1);
+  const deff = 1 + (m - 1) * icc;
+  const people = Math.ceil(perArm * deff - 1e-9);
+  const clustersPerArm = Math.max(2, Math.ceil(withLoss(people, dropout) / m));
+  return { deff, people, clustersPerArm, clusters: clustersPerArm * 2, perArm: clustersPerArm * m, total: clustersPerArm * 2 * m };
+}
+
+/**
+ * A stepped-wedge trial with new people measured in every cluster at every period, one period
+ * before the first step (Hussey and Hughes 2007). variance is the total variance of the outcome,
+ * m the people measured in one cluster in one period. Clusters are added, the same number at every
+ * step, until the power is reached.
+ */
+export function steppedWedge({ difference, variance, clusterSize, icc, steps = 4, dropout = 0, alpha = 0.05, power = 0.8 }) {
+  const k = Math.max(2, Math.round(steps));
+  const T = k + 1;
+  const m = Math.max(1, (Number(clusterSize) || 1) * (1 - (Number(dropout) || 0)));
+  const tau2 = icc * variance;
+  const s2 = ((1 - icc) * variance) / m;
+  const need = z(1 - alpha / 2) + z(power);
+  for (let c = 1; c <= 500; c += 1) {
+    const I = c * k;
+    // The clusters that start at step j have T - j treated periods, j = 1..k.
+    let U = 0; let V = 0; let W = 0;
+    for (let j = 1; j <= k; j += 1) { const on = T - j; U += c * on; V += c * on * on; }
+    for (let t = 1; t <= k; t += 1) W += (c * t) ** 2;
+    const v = (I * s2 * (s2 + T * tau2)) / ((I * U - W) * s2 + (U * U + I * T * U - T * W - I * V) * tau2);
+    if (Math.abs(difference) / Math.sqrt(v) >= need) return { perStep: c, clusters: I, steps: k, periods: T, total: I * T * (Number(clusterSize) || 1) };
+  }
+  return null;
+}

@@ -6,6 +6,10 @@ import { getStore, setStore, uid } from './store.js';
 import { inferField, normalizeDataset, slugify, summarize } from './datacollection.js';
 import { parseSav } from './spss.js';
 import { updateProject } from './projects.js';
+import { guessOutcome } from './analysissuggest.js';
+import { runAll } from './analysisplus.js';
+import { suggestPlan } from './quality.js';
+import { pValueFlags, significanceCorrections } from './resultscheck.js';
 
 /** Fields and records from a file's raw rows, in the shape the Data page keeps. */
 export function datasetFromRows(name, rows) {
@@ -137,6 +141,30 @@ export function dataFacts(dataset, max = 1500) {
     lines.push(line);
   }
   return lines.map((l) => `- ${l}`).join('\n');
+}
+
+const kept = new WeakMap();
+
+/**
+ * The results of this project's data that stop being significant once corrected, as the
+ * analysis cards show them (resultscheck.js). [] without data. Kept per dataset and outcome.
+ */
+export function dataCorrections(project, text = '', resultsText = '') {
+  const stored = projectDataset(project);
+  if (!stored) return [];
+  const dataset = normalizeDataset(stored);
+  if (!dataset?.fields?.length || !dataset?.records?.length) return [];
+  const outcome = (getStore('analysisOutcome', {}) || {})[dataset.id] || '';
+  const key = `${outcome}|${text.length}|${resultsText.length}`;
+  const old = kept.get(stored);
+  if (old?.key === key) return old.value;
+  let value = [];
+  try {
+    const main = outcome || guessOutcome(dataset, text);
+    if (main) value = significanceCorrections(runAll(dataset, main).rows, pValueFlags(resultsText, dataset.fields, dataset.records, suggestPlan(dataset.fields, dataset.records)));
+  } catch { value = []; } // a file that cannot be analysed corrects nothing
+  kept.set(stored, { key, value });
+  return value;
 }
 
 /** The paper's facts with the data's after them, for one prompt. */

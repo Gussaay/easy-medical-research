@@ -1,48 +1,17 @@
 import { useState } from 'react';
 import { Calculator } from 'lucide-react';
 import { CopyButton } from './ui.jsx';
-import { sampleSizePrevalence, sampleSizeTwoMeans, sampleSizeTwoProportions } from '../lib/proposal.js';
-import { sampleCorrelation, sampleDiagnostic, clusterInflate, sampleNonInferiority, sampleSurvival } from '../lib/samplesize2.js';
+import { sampleSentence } from '../lib/samplesentence.js';
 
 // The sample size calculator: inside a proposal (onUse puts the sentence into it) and
 // on its own page, where the sentence is copied.
-export default function SampleSize({ saved = '', onUse = null, start = 'prevalence' }) {
-  const [calc, setCalc] = useState({ kind: start, p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: 20, icc: 0.05, marginNI: 5, hr: 0.7, eventProb: 30 });
+export default function SampleSize({ saved = '', onUse = null, start = 'prevalence', measure = 'proportions', units = '' }) {
+  // A cluster trial compares two groups of clusters; its cluster is a health centre, a ward or a school.
+  const trial = start === 'cluster2' || start === 'stepped';
+  const [calc, setCalc] = useState({ kind: start, p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: trial ? 10 : 20, icc: 0.05, steps: 4, measure, marginNI: 5, hr: 0.7, eventProb: 30 });
 
-  const calcResult = () => {
-    const dropout = (Number(calc.dropout) || 0) / 100;
-    if (calc.kind === 'prevalence') {
-      const r = sampleSizePrevalence({ p: calc.p / 100, margin: calc.margin / 100, dropout });
-      return { text: `Sample size: ${r.n} participants (${r.withDropout} allowing ${calc.dropout}% non-response). ${r.formula}, 95% confidence.`, headline: `${r.withDropout} participants` };
-    }
-    if (calc.kind === 'proportions') {
-      const r = sampleSizeTwoProportions({ p1: calc.p1 / 100, p2: calc.p2 / 100, dropout });
-      return { text: `Sample size: ${r.perGroup} per group, ${r.total} total (${r.withDropout} allowing ${calc.dropout}% dropout). ${r.formula}.`, headline: `${r.withDropout} total (${r.perGroup}/group)` };
-    }
-    if (calc.kind === 'correlation') {
-      const n = sampleCorrelation(Number(calc.r));
-      return { text: `Sample size: ${n} participants to detect correlation r = ${calc.r} (80% power, α = 0.05).`, headline: `${n} participants` };
-    }
-    if (calc.kind === 'diagnostic') {
-      const n = sampleDiagnostic({ sensitivity: calc.sens / 100, prevalence: calc.prev / 100 });
-      return { text: `Sample size: ${n} participants for sensitivity ${calc.sens}% ±10% at prevalence ${calc.prev}% (Buderer).`, headline: `${n} participants` };
-    }
-    if (calc.kind === 'cluster') {
-      const base = sampleSizePrevalence({ p: calc.p / 100, margin: calc.margin / 100, dropout: 0 });
-      const r = clusterInflate(base.n, Number(calc.clusterSize), Number(calc.icc));
-      return { text: `Sample size: ${r.n} participants in ${r.clusters} clusters (design effect ${r.deff.toFixed(2)}, cluster size ${calc.clusterSize}, ICC ${calc.icc}).`, headline: `${r.n} in ${r.clusters} clusters` };
-    }
-    if (calc.kind === 'noninferiority') {
-      const perGroup = sampleNonInferiority({ pControl: calc.p1 / 100, margin: calc.marginNI / 100 });
-      return { text: `Sample size: ${perGroup} per group (${perGroup * 2} total) for non-inferiority margin ${calc.marginNI}% (one-sided α = 0.025, 80% power).`, headline: `${perGroup * 2} total (${perGroup}/group)` };
-    }
-    if (calc.kind === 'survival') {
-      const r = sampleSurvival({ hazardRatio: Number(calc.hr), eventProbability: calc.eventProb / 100 });
-      return { text: `Sample size: ${r.events} events required; ${r.n} participants at ${calc.eventProb}% event probability (HR ${calc.hr}, Freedman).`, headline: `${r.n} participants, ${r.events} events` };
-    }
-    const r = sampleSizeTwoMeans({ delta: Number(calc.delta), sd: Number(calc.sd), dropout });
-    return { text: `Sample size: ${r.perGroup} per group, ${r.total} total (${r.withDropout} allowing ${calc.dropout}% dropout). ${r.formula}.`, headline: `${r.withDropout} total (${r.perGroup}/group)` };
-  };
+  const calcResult = () => sampleSentence(calc, units || undefined);
+  const field = (label, key, step) => <label key={key} className="text-[13px] font-bold">{label}<input type="number" step={step} className="input mt-1" value={calc[key]} onChange={(e) => setCalc({ ...calc, [key]: e.target.value })} /></label>;
 
   return (
       <section className="card space-y-3">
@@ -50,7 +19,7 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
           <Calculator size={18} className="text-brand-700" /> Sample size calculator
         </h3>
         <div className="flex flex-wrap gap-2">
-          {[['prevalence', 'Prevalence'], ['proportions', 'Two proportions'], ['means', 'Two means'], ['correlation', 'Correlation'], ['diagnostic', 'Diagnostic accuracy'], ['cluster', 'Cluster'], ['noninferiority', 'Non-inferiority'], ['survival', 'Survival']].map(([id, label]) => (
+          {[['prevalence', 'Prevalence'], ['proportions', 'Two proportions'], ['means', 'Two means'], ['correlation', 'Correlation'], ['diagnostic', 'Diagnostic accuracy'], ['cluster', 'Cluster survey'], ['cluster2', 'Cluster trial, two arms'], ['stepped', 'Stepped-wedge trial'], ['noninferiority', 'Non-inferiority'], ['survival', 'Survival']].map(([id, label]) => (
             <button
               key={id}
               className={`chip ${calc.kind === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
@@ -60,7 +29,15 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
             </button>
           ))}
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        {(calc.kind === 'cluster2' || calc.kind === 'stepped') && (
+          <>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What is compared">
+              {[['proportions', 'Two percentages'], ['means', 'Two means']].map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={calc.measure === id} className={`chip ${calc.measure === id ? 'chip-on' : ''}`} onClick={() => setCalc({ ...calc, measure: id })}>{label}</button>)}
+            </div>
+            <p className="muted text-[13px] leading-5">The ICC says how alike people in one cluster are. Take it from a study like yours. It is often below 0.05 for what happens to patients, and 0.05 to 0.15 or more for what health workers do.</p>
+          </>
+        )}
+        <div className="grid grid-cols-3 items-end gap-2">
           {calc.kind === 'prevalence' && (
             <>
               <label className="text-[13px] font-bold">Expected %<input type="number" className="input mt-1" value={calc.p} onChange={(e) => setCalc({ ...calc, p: e.target.value })} /></label>
@@ -86,11 +63,12 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
             <label className="text-[13px] font-bold">Sensitivity %<input type="number" className="input mt-1" value={calc.sens} onChange={(e) => setCalc({ ...calc, sens: e.target.value })} /></label>
             <label className="text-[13px] font-bold">Prevalence %<input type="number" className="input mt-1" value={calc.prev} onChange={(e) => setCalc({ ...calc, prev: e.target.value })} /></label>
           </>)}
-          {calc.kind === 'cluster' && (<>
-            <label className="text-[13px] font-bold">Expected %<input type="number" className="input mt-1" value={calc.p} onChange={(e) => setCalc({ ...calc, p: e.target.value })} /></label>
-            <label className="text-[13px] font-bold">Cluster size<input type="number" className="input mt-1" value={calc.clusterSize} onChange={(e) => setCalc({ ...calc, clusterSize: e.target.value })} /></label>
-            <label className="text-[13px] font-bold">ICC<input type="number" step="0.01" className="input mt-1" value={calc.icc} onChange={(e) => setCalc({ ...calc, icc: e.target.value })} /></label>
-          </>)}
+          {calc.kind === 'cluster' && [field('Expected %', 'p'), field('Margin %', 'margin'), field('Cluster size', 'clusterSize'), field('ICC', 'icc', '0.01')]}
+          {(calc.kind === 'cluster2' || calc.kind === 'stepped') && [
+            ...(calc.measure === 'means' ? [field('Difference Δ', 'delta'), field('SD σ', 'sd')] : [field('Without it %', 'p1'), field('With it %', 'p2')]),
+            field(calc.kind === 'stepped' ? 'People in each, each period' : 'People in each cluster', 'clusterSize'), field('ICC', 'icc', '0.01'),
+            ...(calc.kind === 'stepped' ? [field('Steps', 'steps')] : []),
+          ]}
           {calc.kind === 'noninferiority' && (<>
             <label className="text-[13px] font-bold">Control %<input type="number" className="input mt-1" value={calc.p1} onChange={(e) => setCalc({ ...calc, p1: e.target.value })} /></label>
             <label className="text-[13px] font-bold">NI margin %<input type="number" className="input mt-1" value={calc.marginNI} onChange={(e) => setCalc({ ...calc, marginNI: e.target.value })} /></label>
