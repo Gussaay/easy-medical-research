@@ -160,8 +160,7 @@ function writingPart(analysis, text, checks, review) {
   const units = (review?.units || []).filter((u) => u.state !== 'skipped');
   if (units.length) {
     const read = units.filter((u) => u.state === 'done').length;
-    const waiting = units.flatMap((u) => u.items || []).filter((i) => !i.status || i.status === 'open').length;
-    lines.push(line(`Language review: ${read} of ${units.length} parts read${waiting ? `, ${waiting} suggestions waiting` : ''}`, `مراجعة اللغة: قُرئ ${read} من ${units.length} أجزاء${waiting ? `، ${waiting} اقتراحات تنتظر` : ''}`, waiting ? 'warn' : ''));
+    lines.push(line(`Language review: ${read} of ${units.length} parts read`, `مراجعة اللغة: قُرئ ${read} من ${units.length} أجزاء`));
   }
   return part;
 }

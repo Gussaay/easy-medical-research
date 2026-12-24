@@ -1,0 +1,923 @@
+// From an idea to a full proposal (24 Dec 2026: "make all functions interlinked, meaning each step
+// leads to the next one with output, ending in full research proposal documents").
+// One chain of short steps. Each step starts filled in from what the steps before it saved, and its
+// own output goes on to the next; the last step is the proposal document itself.
+//
+// The chain lives inside the project's proposal (proposal.chain), so there is one proposal, not two:
+// the section editor, the data form, the supervisor pack and the figures all read the same record.
+//   chain.f     what each field holds, { field: value }
+//   chain.auto  what the app filled in, { field: value }. A field that still holds it follows the
+//               steps before it; a field you changed is yours and is never overwritten.
+//   chain.ok    { step: fingerprint of what it was built on }, set when you confirm the step
+//   chain.made  { section: text the steps wrote into the proposal }, by the same rule as auto
+// Nothing here calls an AI or invents a fact: a blank only you can fill stays in [square brackets].
+import { DEFAULT_PHASES, TEMPLATES, assembleDocument, buildTimeline, endMonth, money } from './proposal.js';
+import { FORM_NAMES, clusterUnit, givenToAGroup, isCluster, isProduct, isWorker, participantsOf } from './proposalpeople.js';
+import { isCited, listedPapers, numberCitations, withoutMarks } from './proposalcites.js';
+import { claimFlags } from './proposalclaims.js';
+import { sampleHeadline } from './samplesentence.js';
+import { formatReference } from './citations.js';
+
+export { isCluster } from './proposalpeople.js';
+
+const str = (v) => (v === false ? '' : String(v ?? '').trim());
+const list = (v) => (Array.isArray(v) ? v : []);
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const stop = (s) => { const t = str(s); return !t || /[.!?؟]$/.test(t) ? t : `${t}.`; };
+/** A phrase in the middle of a sentence: no full stop, and no capital unless it is a name or a short form. */
+const mid = (s) => { const t = str(s).replace(/[.!?؟]+$/, ''); return /^[A-Z][a-z]+(\s|$|-)/.test(t) && !/^(Sudan|Egypt|Arab|Africa|Khartoum|Cairo)/.test(t) ? t[0].toLowerCase() + t.slice(1) : t; };
+const cap = (s) => { const t = str(s); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+const cut = (s, max = 110) => { const t = str(s).replace(/\s+/g, ' '); return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
+const print = (v) => { const t = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < t.length; i += 1) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return `${t.length}.${h.toString(36)}`; };
+
+// ---------- the steps ----------
+
+const s = (id, stage, en, ar, say, sayAr) => ({ id, stage, en, ar, say, sayAr });
+const IDEA = s('idea', 'question', 'Your idea', 'فكرتك', 'Say it in your own words. The next step turns it into a question.', 'اكتبها بكلماتك. الخطوة التالية تحولها إلى سؤال.');
+const QUESTION = s('question', 'question', 'The question', 'السؤال', 'One question you can answer. The search, the objectives and the analysis are all built from it.', 'سؤال واحد يمكن الإجابة عنه. منه يُبنى البحث والأهداف والتحليل.');
+const KNOWN = s('known', 'known', 'What is known', 'ما هو معروف', 'Search with your question and keep the papers that matter. They become your literature review and references.', 'ابحث بسؤالك واحتفظ بالأوراق المهمة. تصبح مراجعة الأدبيات وقائمة المراجع.');
+const GAP = s('gap', 'known', 'The gap', 'الفجوة', 'What your papers do not answer. Your objectives fill it.', 'ما لا تجيب عنه أوراقك. أهدافك تسدّه.');
+const AIMS = s('aims', 'proposal', 'Objectives', 'الأهداف', 'What the study will do about the gap, one measurable line each.', 'ما ستفعله الدراسة تجاه الفجوة، سطر قابل للقياس لكل هدف.');
+const PLAN = s('plan', 'proposal', 'Ethics, time and budget', 'الأخلاقيات والوقت والميزانية', 'What a committee asks for before it says yes.', 'ما تطلبه اللجنة قبل الموافقة.');
+const DOC = s('document', 'proposal', 'The full proposal', 'المقترح الكامل', 'Everything above, as one document.', 'كل ما سبق في مستند واحد.');
+
+const DATA_STEPS = [IDEA, QUESTION, KNOWN, GAP, AIMS,
+  s('design', 'proposal', 'Design and participants', 'التصميم والمشاركون', 'How you will answer the question, where, and with whom. The sample size follows the design.', 'كيف ستجيب عن السؤال، وأين، ومع من. حجم العينة يتبع التصميم.'),
+  s('sample', 'proposal', 'Sample size', 'حجم العينة', 'The calculator is set to your design. Put in numbers from your papers.', 'الحاسبة مضبوطة على تصميمك. أدخل أرقامًا من أوراقك.'),
+  s('measures', 'proposal', 'Variables and analysis', 'المتغيرات والتحليل', 'What you will record. It becomes your data form after approval.', 'ما ستسجله. يصبح نموذج البيانات بعد الموافقة.'),
+  PLAN, DOC];
+const REVIEW_STEPS = [IDEA, QUESTION, KNOWN, GAP, AIMS,
+  s('criteria', 'proposal', 'Which studies count', 'أي الدراسات تُقبل', 'The rules every record is screened against.', 'القواعد التي يُفرز بها كل سجل.'),
+  s('search', 'proposal', 'Search and selection', 'البحث والاختيار', 'Where you will look, with which words, and who screens.', 'أين ستبحث، وبأي كلمات، ومن يفرز.'),
+  s('synth', 'proposal', 'Bias and synthesis', 'التحيز والدمج', 'How each study is judged and how the results are put together.', 'كيف تُقيَّم كل دراسة وكيف تُجمع النتائج.'),
+  PLAN, DOC];
+
+export const isReview = (p) => p?.templateId === 'sr';
+export const stepsOf = (p) => (isReview(p) ? REVIEW_STEPS : DATA_STEPS);
+export const stepById = (p, id) => stepsOf(p).find((x) => x.id === id) || null;
+
+// ---------- designs ----------
+
+const d = (id, en, ar, calc, guide, say) => ({ id, en, ar, calc, guide, say });
+export const DESIGNS = [
+  d('cross', 'Cross-sectional study', 'دراسة مقطعية', 'prevalence', 'STROBE', 'Measures everyone once. Good for how common something is and what goes with it.'),
+  d('casecontrol', 'Case-control study', 'دراسة الحالات والشواهد', 'proportions', 'STROBE', 'Starts from people with and without the outcome and looks back. Good for a rare outcome.'),
+  d('cohort', 'Cohort study', 'دراسة أترابية', 'proportions', 'STROBE', 'Follows people with and without the exposure. Shows what came first.'),
+  d('rct', 'Randomised controlled trial', 'تجربة عشوائية مضبوطة', 'proportions', 'CONSORT', 'Chance decides who gets what. The strongest answer to whether something works.'),
+  d('crct', 'Cluster randomised trial', 'تجربة عشوائية عنقودية', 'cluster2', 'CONSORT extension for cluster trials', 'Chance decides which places get it: health centres, wards, schools or villages. For something given to staff or to a whole place.'),
+  d('stepped', 'Stepped-wedge trial', 'تجربة متدرجة الإدخال', 'stepped', 'CONSORT extension for stepped-wedge trials', 'Every place gets it in the end, and chance decides which start first. For something you will bring in everywhere.'),
+  d('beforeafter', 'Before-and-after study', 'دراسة قبل وبعد', 'proportions', 'TREND', 'Measures the same place before and after a change. Weaker than a trial, often the only one possible.'),
+  d('diagnostic', 'Diagnostic accuracy study', 'دراسة دقة التشخيص', 'diagnostic', 'STARD', 'Compares a test with a reference standard in the same people.'),
+  d('qualitative', 'Qualitative study', 'دراسة نوعية', '', 'COREQ', 'Interviews or groups, to understand experience and reasons.'),
+];
+export const designById = (id) => DESIGNS.find((x) => x.id === id) || null;
+
+/** The design the question points to, with the reason in words. A suggestion: you choose. */
+export function suggestDesign(f = {}) {
+  const text = `${str(f.question)} ${str(f.idea)} ${str(f.I)} ${str(f.O)}`.toLowerCase();
+  const works = /effect|does |reduce|improve|shorten|prevent|increase|versus|compared/.test(text);
+  if (works && givenToAGroup(f) && !/risk factor|associat|determinant|sensitivity|specificity/.test(text)) return { id: 'crct', why: `it is given to a whole ${clusterUnit(f).one === 'cluster' ? 'place' : clusterUnit(f).one} or its staff, so places are randomised and not people` };
+  if (/sensitivity|specificity|accura|diagnos(e|tic)|screening test/.test(text)) return { id: 'diagnostic', why: 'your question is about how well a test finds a condition' };
+  if (/experience|perception|perceive|barrier|attitude|why do|views of/.test(text)) return { id: 'qualitative', why: 'your question asks about experience or reasons' };
+  if (!str(f.I)) return { id: 'cross', why: 'your question has no intervention or exposure, so it asks how common something is' };
+  if (/risk factor|associat|factors|related to|determinant|predict/.test(text)) return { id: 'cross', why: 'your question asks what goes with the outcome' };
+  if (/effect|does |reduce|improve|shorten|prevent|supplement|treat|therapy|training|intervention|versus|compared/.test(text)) return { id: 'rct', why: 'your question asks whether something works' };
+  return { id: 'cohort', why: 'your question compares people with and without an exposure' };
+}
+
+// ---------- what each step starts with ----------
+
+/** The question, from its four parts. */
+export function questionFrom({ P, I, C, O } = {}) {
+  if (!str(P) || !str(O)) return '';
+  if (!str(I)) return `What is the ${mid(O).replace(/^the /, '')} among ${mid(P)}?`;
+  return `Among ${mid(P)}, does ${mid(I)}${str(C) ? `, compared with ${mid(C)},` : ''} change ${mid(O)}?`;
+}
+export function titleFrom({ P, I, O } = {}) {
+  if (!str(P) || !str(O)) return '';
+  return str(I) ? `${cap(mid(I))} and ${mid(O)} among ${mid(P)}` : `${cap(mid(O))} among ${mid(P)}`;
+}
+const JOIN = /[,;/]|\bor\b|\band\b/i;
+const SKIP = /^(a|an|the|of|in|on|with|for|to|from|under|over|among|between|aged?|who|have|has|had|no|not|than|their|at|by|or|and|years?|months?)$/i;
+// Words that describe the study and not its subject: a search that asks for them finds little.
+const WEAK = /^(?:structured|on-?site|monthly|weekly|daily|routine|usual|standard|clinical|acute|chronic|severe|mild|new|local|correct|complete|proper|appropriate|quality|level|levels|rates?|proportion|percentage|number|duration|length|prevalence|incidence|frequency|mean|average|change|changes|improvement|effect|effects|effectiveness|impact|use|using|months?|weeks?|days?|years?|only|high|low|early|late|primary|secondary|general|specific|based|given|trained|between|after|before|during|within|all|any|sick|other|oral|intensive|programme|program|intervention|outcomes?)$/i;
+/** One part of the question as its concepts: a short form on its own (IMCI), and the last words of its first phrase. */
+function conceptsOf(value) {
+  const phrase = str(value).replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ').split(JOIN)[0].split(/\b(?:among|in|at|for|with|on|by|to|from|during|after|who|that|than|aged?|versus|compared)\b/i).map((x) => x.trim()).filter(Boolean);
+  const tidy = (x) => x.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}-]/gu, '')).filter((w) => w && !SKIP.test(w) && !WEAK.test(w));
+  const head = phrase.map(tidy).find((x) => x.length) || [];
+  const short = head.filter((w) => /^[A-Z][A-Z0-9-]{1,9}s?$/.test(w));
+  const rest = head.filter((w) => !short.includes(w) && !/-trained$/i.test(w));
+  return [...short, rest.slice(short.length ? -1 : -2).join(' ')].filter(Boolean);
+}
+/** The words the databases are searched with: two or three short concepts, never the whole question. */
+export function searchFrom({ P, I, O } = {}) {
+  const out = [];
+  const add = (x, max) => { for (const y of conceptsOf(x)) if (out.length < max && !out.some((z) => z.toLowerCase().includes(y.toLowerCase()) || y.toLowerCase().includes(z.toLowerCase()))) out.push(y); };
+  add(I, 2);
+  if (out.length < 2) add(O, 2);
+  if (out.length < 2) add(P, 2);
+  return out.join(' AND ');
+}
+/** Wider searches to try when one finds nothing: the last concept is dropped, one at a time. */
+export function widerSearches(q) {
+  const parts = str(q).split(/\s+AND\s+/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (let k = parts.length - 1; k >= 1; k -= 1) out.push(parts.slice(0, k).join(' AND '));
+  if (!out.length && parts.length === 1) { const w = parts[0].replace(/[()"]/g, '').split(/\s+/).filter((x) => !SKIP.test(x)); for (let k = w.length - 1; k >= 1; k -= 1) out.push(w.slice(-k).join(' ')); }
+  return out.slice(0, 3);
+}
+const CHILD = /child|infant|neonat|newborn|under[- ]?five|toddler|adolesc|paediatric|pediatric|طفل|أطفال|رضيع|رضع|مواليد/i;
+export const aboutChildren = (f = {}) => CHILD.test(`${str(f.P)} ${str(f.question)}`);
+export const isTrial = (f = {}) => ['rct', 'crct', 'stepped', 'beforeafter'].includes(f.design);
+export const isRandomised = (f = {}) => ['rct', 'crct', 'stepped'].includes(f.design);
+
+const v = (name, role, type, how = '', options = '') => ({ name, role, type, how, ...(options ? { options } : {}) });
+export const VAR_ROLES = [['id', 'Tells records apart', 'يميز السجلات'], ['outcome', 'Outcome', 'النتيجة'], ['exposure', 'Exposure or treatment', 'التعرض أو العلاج'], ['confounder', 'May confuse the result', 'قد يشوش النتيجة'], ['background', 'Background', 'بيانات أساسية']];
+export const VAR_TYPES = [['number', 'Number', 'رقم'], ['yesno', 'Yes / No', 'نعم / لا'], ['choice', 'Choice', 'اختيار'], ['date', 'Date', 'تاريخ'], ['text', 'Text', 'نص']];
+/** An outcome with an amount in its name is a number; anything else starts as yes or no. */
+const typeOf = (name) => (!/^\s*(proportion|percentage|prevalence|coverage)\b/i.test(name) && /duration|length|score|level|weight|height|count|number|\bage\b|days|hours|mean|time|concentration|z-?score|rate of growth|gain/i.test(name) ? 'number' : 'yesno');
+
+const SEX = 'Male, Female';
+/** The two numbers that tie a record to its place: without them no model can know the clusters. */
+function idVars(f) {
+  const u = clusterUnit(f);
+  return [v(`${cap(u.one)} number`, 'id', 'text', `The same number for everyone in one ${u.one}`), v('Participant number', 'id', 'text', 'One number for each person, never a name')];
+}
+const CLUSTER_ID = /\b(cent(?:re|er)|clinic|ward|hospital|facility|school|village|cluster|unit|site|post|household|camp|communit\w*|district|kindergarten|orphanage)\b.*\b(id|number|code|identifier|name)\b|\bcluster\b/i;
+/** The variables of a cluster design, with the two numbers added when they are not there. */
+export function withIds(vars, f) {
+  if (!isCluster(f)) return vars;
+  const [cluster, person] = idVars(f);
+  const names = list(vars).map((x) => str(x.name));
+  return [
+    ...(names.some((n) => CLUSTER_ID.test(n)) ? [] : [cluster]),
+    ...(names.some((n) => /\b(participant|patient|child|record|study|observation|person|worker)\b.*\b(id|number|code|identifier)\b/i.test(n)) ? [] : [person]),
+    ...list(vars),
+  ];
+}
+function clusterVars(f) {
+  const O = mid(f.O).replace(/^the /, ''); const I = mid(f.I); const C = mid(f.C);
+  const worker = isWorker(f.P); const teacher = /teacher/i.test(str(f.P));
+  const arm = [I || 'intervention', C || 'usual practice'].map((x) => cap(x).replace(/,/g, ' ')).join(', ');
+  return withIds([
+    O && v(cap(O), 'outcome', typeOf(O)),
+    f.design === 'stepped' ? v('Period', 'exposure', 'number', 'The period of the study, counted from the first') : null,
+    v(f.design === 'stepped' ? 'Has the intervention started here?' : 'Arm', 'exposure', f.design === 'stepped' ? 'yesno' : 'choice', '', f.design === 'stepped' ? '' : arm),
+    worker && v(teacher ? 'Post' : 'Job of the health worker', 'background', 'choice', '', teacher ? '' : 'Medical assistant, Nurse, Doctor, Other'),
+    worker && v('Years of work', 'background', 'number'),
+    v(aboutChildren(f) ? 'Age of the child in months' : 'Age in years', 'background', 'number'), v(aboutChildren(f) ? 'Sex of the child' : 'Sex', 'background', 'choice', '', SEX),
+  ].filter(Boolean), f);
+}
+
+function analysisFrom(f) {
+  const vars = list(f.vars).filter((x) => str(x.name));
+  const outcome = vars.find((x) => x.role === 'outcome');
+  const exposure = vars.find((x) => x.role === 'exposure');
+  const others = vars.filter((x) => x.role === 'confounder').map((x) => mid(x.name));
+  if (f.design === 'qualitative') return 'Interviews will be recorded, transcribed and read more than once. Two people will code them separately, agree on the codes, and group them into themes. Quotations will be given under each theme without names.';
+  if (!outcome) return '';
+  const number = outcome.type === 'number';
+  if (isCluster(f)) return clusterAnalysis(f, outcome, others);
+  const out = [`Numbers will be described with the mean and standard deviation, or the median and interquartile range when they are skewed. Categories will be given as counts and percentages.`];
+  if (f.design === 'diagnostic') out.push('Sensitivity, specificity and predictive values will be calculated against the reference standard, each with its 95% confidence interval.');
+  else if (exposure) {
+    const groups = str(f.C) ? `those with ${mid(f.I)} and those with ${mid(f.C)}` : `the groups defined by ${mid(exposure.name)}`;
+    out.push(number
+      ? `The main outcome, ${mid(outcome.name)}, will be compared between ${groups} with the t test, or the Mann-Whitney test when it is skewed, and given as a difference with its 95% confidence interval.`
+      : `The main outcome, ${mid(outcome.name)}, will be compared between ${groups} with the chi-square test, or Fisher's exact test when the numbers are small, and given as a ${f.design === 'casecontrol' || f.design === 'cross' ? 'odds ratio' : 'risk ratio'} with its 95% confidence interval.`);
+    if (others.length && f.design !== 'rct') out.push(`${number ? 'Linear' : 'Logistic'} regression will adjust for ${others.join(', ')}.`);
+  } else out.push(number ? `The main outcome, ${mid(outcome.name)}, will be given as a mean with its 95% confidence interval.` : `The main outcome, ${mid(outcome.name)}, will be given as a percentage with its 95% confidence interval.`);
+  if (f.design === 'rct') out.push('Everyone will be analysed in the group they were allocated to (intention to treat).');
+  out.push('Missing values will be counted and reported for each variable. A two-sided p value below 0.05 will be taken as significant.');
+  return out.join(' ');
+}
+
+/**
+ * People in one health centre are more alike than people in two, so a cluster design is analysed with
+ * a model that knows which centre each record came from. A chi-square or a t test would call chance a result.
+ */
+function clusterAnalysis(f, outcome, others) {
+  const u = clusterUnit(f);
+  const number = outcome.type === 'number';
+  const stepped = f.design === 'stepped';
+  const out = ['Numbers will be described with the mean and standard deviation, or the median and interquartile range when they are skewed. Categories will be given as counts and percentages, for each arm.'];
+  out.push(`The main outcome, ${mid(outcome.name)}, will be compared between ${stepped ? `the periods with ${mid(f.I) || 'the intervention'} and those without it` : 'the arms'} with a mixed-effects ${number ? 'linear' : 'logistic'} regression that has a random effect for the ${u.one}${stepped ? ' and a fixed effect for each period, so that change over time is not taken for an effect' : ''}, because records from the same ${u.one} are not independent. The result will be given as ${number ? 'a difference in means' : 'an odds ratio, with the difference in percentages,'} with its 95% confidence interval. Generalised estimating equations with the ${u.one} as the cluster will be the check on it.`);
+  out.push(`The model will adjust for the baseline value of the outcome in each ${u.one} where it was measured${others.length ? `, and for ${others.join(', ')}` : ''}. A small-sample correction will be used when there are fewer than about 40 ${u.many}, and the intracluster correlation will be reported.`);
+  out.push(`Every ${u.one} will be analysed ${stepped ? 'in the order it was allocated to' : 'in the arm it was allocated to'} (intention to treat).`);
+  out.push('Missing values will be counted and reported for each variable. A two-sided p value below 0.05 will be taken as significant.');
+  return out.join(' ');
+}
+/** Does this analysis plan forget the clusters? A chi-square or a t test with no word of a model for them. */
+export const forgetsClusters = (text) => str(text) && !/mixed|random effect|random intercept|multilevel|hierarchical|\bGEE\b|generali[sz]ed estimating|cluster[- ](?:level|adjusted|robust)|clustered standard/i.test(str(text));
+
+function samplingFrom(f) {
+  const who = mid(f.P) || 'participants';
+  const u = clusterUnit(f);
+  const inside = `In each ${u.one}, everyone who meets the criteria will be invited, in the same way whichever arm the ${u.one} is in.`;
+  return {
+    crct: `${cap(u.many)} that meet the criteria will be listed, and the ${u.many} will be randomised to one of the two arms from a computer-generated list, made by someone who takes no part in enrolment. A whole ${u.one} is in one arm. The arm will be made known only after the baseline measurement. ${inside}`,
+    stepped: `Every ${u.one} will begin without ${mid(f.I) || 'the intervention'}. The ${u.many} will be randomised to the step at which each one starts, from a computer-generated list, until all have it. The outcome will be measured in every ${u.one} in every period. ${inside}`,
+    cross: `Everyone among ${who} who comes to the study site and meets the criteria will be invited, one after another, until the sample size is reached.`,
+    casecontrol: `Cases will be ${who} with the outcome. Controls will come from the same place and time, without the outcome.`,
+    cohort: `${cap(who)} with and without the exposure will be enrolled in the same period and followed for the same time.`,
+    rct: 'Participants who meet the criteria will be allocated at random to one of the two groups from a computer-generated list, kept hidden from the person enrolling them.',
+    beforeafter: 'The same sites will be measured in the same way before and after the change.',
+    diagnostic: `${cap(who)} suspected of having the condition will be enrolled one after another, and each will have both the test and the reference standard.`,
+    qualitative: 'Participants will be chosen on purpose, to cover different experiences, until new interviews add nothing new.',
+  }[f.design] || '';
+}
+
+function ethicsFrom(f, p) {
+  if (isReview(p)) return 'This review uses published studies only, so no ethics approval is needed. The protocol will be registered on PROSPERO before screening begins, and any later change will be dated and explained.';
+  const out = ['The proposal will be submitted to [name of the ethics committee] and no data will be collected before its approval.'];
+  const who = participantsOf(f);
+  const u = clusterUnit(f);
+  if (who.includes('head')) out.push(`The head of each ${u.one} will give written permission before the ${u.one} is randomised.`);
+  if (who.includes('worker')) out.push('Each health worker will give written consent. What is recorded about their work will be reported for the whole group, never by name, and will not be used to judge anyone\'s work.'.replace('health worker', /teacher/i.test(str(f.P)) ? 'member of staff' : 'health worker'));
+  if (who.includes('caregiver')) out.push(who.includes('worker')
+    ? 'A parent or guardian will give written consent before anything is observed or recorded about their child.'
+    : 'A parent or guardian will give written consent for each child, and children old enough to understand will be asked for their own agreement.');
+  if (who.includes('patient')) out.push('Each participant will give written consent after the study is explained in their own language.');
+  out.push('Taking part is voluntary, and refusing will not change the care anyone receives.');
+  if (who.includes('worker') && (who.includes('caregiver') || who.includes('patient'))) out.push('If the research team sees a patient in danger or given the wrong care, they will tell the person in charge at once so that it is put right.');
+  if (isTrial(f) && isProduct(f)) out.push('Harms will be recorded at every visit and reported to the committee, and the study will stop if the harm outweighs the benefit.');
+  out.push('Records will carry a study number and no name. Only the research team will have access to them.');
+  return out.join(' ');
+}
+
+/** What a step starts with, worked out from the steps before it. */
+export function draftOf(stepId, p) {
+  const f = p?.chain?.f || {};
+  const I = mid(f.I); const C = mid(f.C); const O = mid(f.O).replace(/^the /, ''); const P = mid(f.P);
+  switch (stepId) {
+    case 'question': return { question: questionFrom(f), title: titleFrom(f) };
+    case 'known': return { search: searchFrom(f) };
+    case 'aims': {
+      if (!O || !P) return {};
+      if (isReview(p)) return {
+        general: `To review the evidence on ${I ? `${I} and ${O}` : O} among ${P}.`,
+        aims: [`To find every study of ${I ? `${I} and ${O}` : O} among ${P}.`, 'To judge the risk of bias of each study.', `To combine the results for ${O} where the studies allow it.`],
+      };
+      return I ? {
+        general: `To find out whether ${I}${C ? `, compared with ${C},` : ''} changes ${O} among ${P}.`,
+        aims: [`To measure ${O} among ${P}.`, `To compare ${O} between those with ${I} and those with ${C || `no ${I}`}.`, `To describe what else goes with ${O}.`],
+        hypothesis: `${cap(I)} changes ${O} among ${P}${C ? `, compared with ${C}` : ''}.`,
+      } : { general: `To measure the ${O} among ${P}.`, aims: [`To measure the ${O} among ${P}.`, `To describe how the ${O} differs by age and sex.`] };
+    }
+    case 'design': return { design: suggestDesign(f).id, unit: isCluster(f) ? clusterUnit({ ...f, unit: '' }).many : '', include: P ? `${cap(P)} at the study site during the study period.` : '', sampling: samplingFrom(f) };
+    case 'measures': {
+      if (f.design === 'qualitative') return { vars: [v('Age', 'background', 'number'), v('Sex', 'background', 'choice', '', SEX)], analysis: analysisFrom(f) };
+      if (isCluster(f)) return { vars: clusterVars(f), analysis: analysisFrom(f) };
+      const vars = [O && v(cap(O), 'outcome', typeOf(O)), I && v(cap(I), 'exposure', 'yesno'), v(aboutChildren(f) ? 'Age in months' : 'Age in years', I ? 'confounder' : 'background', 'number'), v('Sex', I ? 'confounder' : 'background', 'choice', '', SEX)].filter(Boolean);
+      return { vars, analysis: analysisFrom(f) };
+    }
+    case 'criteria': return {
+      include: [P && `Participants: ${P}.`, I && `Intervention or exposure: ${I}.`, C && `Comparison: ${C}.`, O && `Outcome: ${O}.`].filter(Boolean).join('\n'),
+      exclude: 'Case reports, editorials, animal studies, and studies whose numbers for the outcome cannot be taken out.',
+      limits: 'No limit on language or year.',
+    };
+    case 'search': return {
+      sources: 'PubMed, Europe PMC, Cochrane Library and Embase, with trial registers and the reference lists of included studies.',
+      strategy: str(f.search) || searchFrom(f),
+      selection: 'Two people will screen titles and abstracts separately, then the full texts. They will settle disagreements by discussion, or with a third person. The flow of studies will be shown in a PRISMA diagram.',
+      items: ['Author and year', 'Country and setting', 'Design', 'Number of participants', I && cap(I), O && cap(O), 'Funding'].filter(Boolean).join('\n'),
+    };
+    case 'synth': return {
+      rob: 'RoB 2 for randomised trials, ROBINS-I for other intervention studies and the Newcastle-Ottawa Scale for observational studies. Two people will judge each study separately. GRADE will rate how sure we are of each result.',
+      analysis: `Where the studies measured ${O || 'the same outcome'} in the same way, their results will be combined in a random-effects meta-analysis and shown in a forest plot. Differences between studies will be measured with I² and explored in subgroups. Where they cannot be combined, they will be described side by side.`,
+    };
+    case 'plan': return { ethics: ethicsFrom(f, p) };
+    default: return {};
+  }
+}
+
+// What each step is built on: the fields of earlier steps it reads.
+const BUILT_ON = {
+  idea: [], question: ['idea'], known: ['question'], gap: ['question', 'papers'], aims: ['question', 'gap'],
+  design: ['question', 'general'], sample: ['design', 'P', 'O'], measures: ['design', 'unit', 'I', 'C', 'O'],
+  criteria: ['question'], search: ['search', 'question'], synth: ['O', 'include'], plan: ['design', 'P'], document: [],
+};
+// The fields a step holds. title, sample size, timeline and budget stay where the proposal always kept them.
+const FIELDS = {
+  idea: ['idea', 'why'], question: ['P', 'I', 'C', 'O', 'question', 'title'], known: ['search', 'known'], gap: ['gap'],
+  aims: ['general', 'aims', 'hypothesis', 'benefit'], design: ['design', 'unit', 'setting', 'include', 'exclude', 'sampling', 'given', 'harms', 'collect'],
+  sample: [], measures: ['vars', 'analysis'], criteria: ['include', 'exclude', 'limits'], search: ['sources', 'strategy', 'selection', 'items'],
+  synth: ['rob', 'analysis'], plan: ['ethics', 'team'], document: [],
+};
+export const fieldsOf = (id) => FIELDS[id] || [];
+
+const basis = (id, p, papers) => print((BUILT_ON[id] || []).map((k) => (k === 'papers' ? papers.map((x) => x.id).sort() : p.chain?.f?.[k] ?? '')));
+
+export const emptyChain = () => ({ f: {}, auto: {}, ok: {}, made: {}, seen: ['idea'], papers: [] });
+
+const partsOf = (f) => print([f?.P, f?.I, f?.C, f?.O].map(str));
+const timePrint = (t) => print(list(t).map((x) => [x.name, Number(x.months), str(x.start).slice(0, 7)]));
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+/** The months a text names, as { from, to } counted in months, or null. "July 2027 to January 2028", "March to August 2027". */
+export function datesIn(text) {
+  const t = str(text).toLowerCase();
+  const at = (m, y) => Number(y) * 12 + MONTHS.indexOf(m.slice(0, 3));
+  const range = t.match(new RegExp(`\\b${MONTH}\\.?\\s*,?\\s*(20\\d{2})?\\s*(?:to|until|till|through|and|-|–|—)\\s*${MONTH}\\.?\\s*,?\\s*(20\\d{2})\\b`));
+  if (range) {
+    const to = at(range[3], range[4]);
+    let from = at(range[1], range[2] || range[4]);
+    if (!range[2] && from > to) from -= 12;
+    return from <= to ? { from, to } : null;
+  }
+  const one = t.match(new RegExp(`\\b${MONTH}\\.?\\s*,?\\s*(20\\d{2})\\b`));
+  return one ? { from: at(one[1], one[2]), to: null } : null;
+}
+const monthOf = (x) => { const t = new Date(x); return Number.isNaN(t.getTime()) ? null : t.getUTCFullYear() * 12 + t.getUTCMonth(); };
+const monthName = (n) => new Date(Date.UTC(Math.floor(n / 12), n % 12, 1)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const FIELD_WORK = /recruit|data collection|field ?work|baseline|endline|follow[- ]?up|interven|enrol|mentor|survey|interviews?|observation/i;
+const BEFORE_IT = /protocol|ethic|approval|permission|literature|plan/i;
+const fieldPhases = (timeline) => list(timeline).filter((x) => FIELD_WORK.test(str(x.name)) && !BEFORE_IT.test(str(x.name)));
+const dated = (phases, start) => buildTimeline(phases, start).map((x) => ({ ...x, start: x.start.toISOString(), end: x.end.toISOString() }));
+
+/** The usual phases, placed so that the field work falls on the months given in the design step. Null when it names none. */
+export function timelineFrom(f, phases = DEFAULT_PHASES) {
+  const when = datesIn(f?.setting);
+  if (!when) return null;
+  const at = phases.findIndex((x) => fieldPhases([x]).length);
+  if (at < 0) return null;
+  const list2 = phases.map((x) => ({ name: x.name, months: Number(x.months) || 1 }));
+  if (when.to != null && fieldPhases(phases).length === 1) list2[at].months = when.to - when.from + 1;
+  const start = when.from - list2.slice(0, at).reduce((a, x) => a + x.months, 0);
+  return dated(list2, new Date(Date.UTC(Math.floor(start / 12), start % 12, 1, 12)));
+}
+/** The field work of a timeline, in months: { from, to }, or null. */
+export function fieldWork(timeline) {
+  const some = fieldPhases(timeline);
+  if (!some.length) return null;
+  return { from: Math.min(...some.map((x) => monthOf(x.start))), to: Math.max(...some.map((x) => monthOf(endMonth(x)))) };
+}
+
+/** A proposal with a chain. One written before the chain existed keeps its text, and the steps start from it. */
+export function withChain(p, project = null) {
+  if (p.chain) return p;
+  const pico = p.pico || {};
+  const f = {
+    P: str(pico.population), I: str(pico.intervention), C: str(pico.comparator), O: str(pico.outcome),
+    question: str(project?.question), title: str(p.title), gap: str(p.sections?.gap),
+    ...(p.variables ? { vars: str(p.variables).split('\n').map(str).filter(Boolean).map((name) => v(name, 'background', typeOf(name) === 'number' ? 'number' : 'text')) } : {}),
+  };
+  const kept = Object.fromEntries(Object.entries(f).filter(([, x]) => (Array.isArray(x) ? x.length : x)));
+  // "Zinc in diarrhoea (test 2)" is the project's name; the idea is what stands before the brackets.
+  if (project && !project.question && project.name) kept.idea = str(project.name).replace(/\s*[([][^()[\]]*[)\]]\s*$/, '');
+  if (project?.question) kept.idea = str(project.question);
+  return { ...p, chain: { ...emptyChain(), f: kept } };
+}
+
+export function newProposal({ id, templateId = 'thesis', projectId = null, now = Date.now() }) {
+  return {
+    id, projectId, templateId, title: '', sections: {}, pico: { population: '', intervention: '', comparator: '', outcome: '' }, variables: '',
+    timeline: buildTimeline(DEFAULT_PHASES, new Date(now)).map((x) => ({ ...x, start: x.start.toISOString(), end: x.end.toISOString() })),
+    budget: [], sampleSizeText: '', createdAt: now,
+  };
+}
+
+/** The papers of a proposal: its project's, and those ticked for it. */
+export function papersOf(p, library = []) {
+  const ticked = new Set(list(p?.chain?.papers));
+  return list(library).filter((x) => x && ((p?.projectId && x.projectId === p.projectId) || ticked.has(x.id)));
+}
+
+// ---------- keeping the chain together ----------
+
+/**
+ * Carries every change forward. A field the app filled in and you did not touch follows the steps
+ * before it; a field you wrote stays. Then the sections of the proposal are written from the steps,
+ * by the same rule: a section you rewrote in the editor is yours.
+ */
+export function settle(p, papers = []) {
+  if (!p?.chain) return p;
+  const c = { ...emptyChain(), ...p.chain };
+  let next = { ...p, chain: { ...c, f: { ...c.f }, auto: { ...c.auto }, ok: { ...c.ok }, made: { ...c.made }, held: { ...(c.held || {}) } } };
+  const ch = next.chain;
+  for (const step of stepsOf(next)) {
+    if (!ch.seen.includes(step.id)) continue;
+    // A field drafted from another of the same step (the title, the analysis) is worked out after it.
+    for (let turn = 0; turn < 2; turn += 1) {
+      const draft = draftOf(step.id, next);
+      for (const [k, value] of Object.entries(draft)) {
+        const have = ch.f[k];
+        // The AI's words hold while the parts they were made from stay the same.
+        const held = ch.held?.[k];
+        if (held && same(have, held.value)) { if (held.on === partsOf(ch.f)) continue; delete ch.held[k]; ch.f[k] = value; ch.auto[k] = value; continue; }
+        const untouched = k in ch.auto ? same(have, ch.auto[k]) : !(Array.isArray(have) ? have.length : str(have));
+        if (untouched) { ch.f[k] = value; ch.auto[k] = value; }
+      }
+    }
+    // Nothing of yours in it: it was carried forward whole, so there is nothing for you to look at again.
+    if (ch.ok[step.id] && !ownFields(step.id, next).length && step.id !== 'sample') ch.ok[step.id] = basis(step.id, next, papers);
+  }
+  const f = ch.f;
+  if (ch.seen.includes('plan') && !isReview(next)) {
+    // The timeline follows the months of the place and time until you change it.
+    const plain = list(next.timeline).map((x) => [x.name, Number(x.months)]);
+    const mine = ch.time ? ch.time !== timePrint(next.timeline) : !same(plain, DEFAULT_PHASES.map((x) => [x.name, x.months]));
+    const made = mine ? null : timelineFrom(f);
+    if (made) { next.timeline = made; ch.time = timePrint(made); }
+  }
+  next.title = str(f.title) || str(next.title);
+  next.pico = { population: str(f.P), intervention: str(f.I), comparator: str(f.C), outcome: str(f.O) };
+  if (list(f.vars).length) next.variables = f.vars.map((x) => str(x.name)).filter(Boolean).join('\n');
+  next.sections = { ...(next.sections || {}) };
+  const now = sectionsFrom(next);
+  for (const [id, text] of Object.entries(ch.made)) if (!now[id] && str(next.sections[id]) === str(text)) { delete next.sections[id]; delete ch.made[id]; }
+  for (const [id, text] of Object.entries(now)) {
+    const have = str(next.sections[id]);
+    if (!have || have === str(ch.made[id])) { next.sections[id] = text; ch.made[id] = text; }
+  }
+  return next;
+}
+
+/** The fields of a step that hold your own words, not the app's draft. */
+export function ownFields(id, p) {
+  const c = p?.chain || {};
+  return fieldsOf(id).filter((k) => { const x = c.f?.[k]; return (Array.isArray(x) ? x.length : str(x)) && !(k in (c.auto || {}) && same(x, c.auto[k])); });
+}
+
+/** A guess the AI marked in [brackets] is a question to you: it never goes on into the proposal by itself. */
+export const guessesIn = (f = {}) => [...new Set(['P', 'I', 'C', 'O', 'question', 'title'].flatMap((k) => blanksIn(f[k])))];
+
+/** What a step still needs before it can hand on its output, in plain words. */
+export function needs(id, p, papers = []) {
+  const f = p?.chain?.f || {};
+  const out = [];
+  const want = (ok, en, ar) => { if (!ok) out.push({ en, ar }); };
+  if (id === 'idea') want(str(f.idea), 'your idea', 'فكرتك');
+  if (id === 'question') { want(str(f.P), 'who it is about', 'الفئة'); want(str(f.O), 'the outcome', 'النتيجة'); want(str(f.question), 'the question', 'السؤال'); for (const b of guessesIn(f)) want(false, `your decision on ${b}`, `قرارك بشأن ${b}`); }
+  if (id === 'known') { want(papers.length >= 3, `at least 3 papers (you have ${papers.length})`, `ثلاث أوراق على الأقل (لديك ${papers.length})`); want(str(f.known), 'the review of what they say', 'مراجعة ما تقوله'); }
+  if (id === 'gap') want(str(f.gap), 'the gap', 'الفجوة');
+  if (id === 'aims') { want(str(f.general), 'the general objective', 'الهدف العام'); want(list(f.aims).some(str), 'one specific objective', 'هدف محدد واحد'); }
+  if (id === 'design') { want(designById(f.design), 'the design', 'التصميم'); want(str(f.setting), 'the place', 'المكان'); want(str(f.include), 'who can take part', 'من يشارك'); }
+  if (id === 'sample') want(str(p?.sampleSizeText), 'the sample size', 'حجم العينة');
+  if (id === 'measures') { want(list(f.vars).filter((x) => str(x.name)).length >= 2, 'two variables', 'متغيران'); want(str(f.analysis), 'the analysis plan', 'خطة التحليل'); }
+  if (id === 'criteria') want(str(f.include), 'what counts', 'معايير القبول');
+  if (id === 'search') { want(str(f.sources), 'the databases', 'قواعد البيانات'); want(str(f.strategy), 'the search words', 'كلمات البحث'); }
+  if (id === 'synth') { want(str(f.rob), 'how bias is judged', 'تقييم التحيز'); want(str(f.analysis), 'how results are combined', 'طريقة الدمج'); }
+  if (id === 'plan') { want(str(f.ethics), 'the ethics paragraph', 'فقرة الأخلاقيات'); want(list(p?.timeline).length, 'the timeline', 'الجدول الزمني'); }
+  return out;
+}
+
+/**
+ * Where each step stands: 'done', 'check' (something before it changed after you confirmed it, and it
+ * holds your own words), 'now' (the first one open) or 'later'.
+ */
+export function chainState(p, papers = []) {
+  const c = p?.chain || emptyChain();
+  const body = stepsOf(p).filter((x) => x.id !== 'document');
+  const steps = body.map((x) => {
+    const left = needs(x.id, p, papers);
+    const okd = Boolean(c.ok?.[x.id]) && !left.length;
+    const state = !okd ? 'later' : c.ok[x.id] !== basis(x.id, p, papers) ? 'check' : 'done';
+    return { ...x, left, state, out: outputOf(x.id, p, papers) };
+  });
+  const at = steps.findIndex((x) => x.state === 'later');
+  if (at !== -1) steps[at].state = 'now';
+  const all = at === -1;
+  steps.push({ ...DOC, left: [], state: all ? 'now' : 'later', out: '' });
+  const done = steps.filter((x) => x.state === 'done' || x.state === 'check').length;
+  return { steps, done, total: body.length, all, next: at === -1 ? 'document' : steps[at].id, check: steps.filter((x) => x.state === 'check').map((x) => x.id) };
+}
+
+/** One line of what a step hands on. */
+export function outputOf(id, p, papers = []) {
+  const f = p?.chain?.f || {};
+  const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+  switch (id) {
+    case 'idea': return cut(f.idea);
+    case 'question': return cut(f.question);
+    case 'known': return papers.length ? `${n(papers.length, 'paper')} kept${str(f.known) ? ', review written' : ''}` : '';
+    case 'gap': return cut(f.gap);
+    case 'aims': return str(f.general) ? cut(f.general) : '';
+    case 'design': return [designById(f.design)?.en, str(f.setting) && `at ${str(f.setting)}`].filter(Boolean).join(' ');
+    case 'sample': return cut(sampleHeadline(p?.sampleSizeText), 90);
+    case 'measures': { const k = list(f.vars).filter((x) => str(x.name)).length; return k ? `${n(k, 'variable')}, analysis planned` : ''; }
+    case 'criteria': return cut(f.include);
+    case 'search': return cut(f.strategy);
+    case 'synth': return cut(f.analysis);
+    case 'plan': { const m = list(p?.timeline).reduce((a, x) => a + (Number(x.months) || 0), 0); return m ? `${n(m, 'month')}${list(p.budget).length ? `, budget ${money(budgetTotal(p), p.currency)}` : ''}` : ''; }
+    default: return '';
+  }
+}
+
+const touch = (p, id) => ({ ...p, chain: { ...emptyChain(), ...p.chain, seen: [...new Set([...list(p.chain?.seen), 'idea', id])] } });
+/** Opens a step: its first draft is filled in from the steps before it. */
+export const openStep = (p, id, papers = []) => settle(touch(p, id), papers);
+/** Changes fields of the chain, and carries the change forward. */
+export const setFields = (p, change, papers = []) => settle({ ...p, chain: { ...emptyChain(), ...p.chain, f: { ...(p.chain?.f || {}), ...change } } }, papers);
+/** Confirms a step: its output is handed to the next one. */
+export function confirmStep(p, id, papers = []) {
+  const at = touch(p, id);
+  const ready = settle(at, papers);
+  return { ...ready, chain: { ...ready.chain, ok: { ...ready.chain.ok, [id]: basis(id, ready, papers) } } };
+}
+/** Puts the app's draft back into a step, from the steps before it as they are now. */
+export function redraft(p, id, papers = []) {
+  const f = { ...p.chain.f }; const auto = { ...p.chain.auto };
+  for (const [k, value] of Object.entries(draftOf(id, p))) { f[k] = value; auto[k] = value; }
+  return confirmStep({ ...p, chain: { ...p.chain, f, auto } }, id, papers);
+}
+/** The step after this one. */
+export function after(p, id) { const all = stepsOf(p); return all[all.findIndex((x) => x.id === id) + 1] || null; }
+
+/** The lines a step shows at its top: what it was built on, with the step each came from. */
+export function builtOn(id, p, papers = []) {
+  const from = { question: ['idea'], known: ['question'], gap: ['question', 'known'], aims: ['question', 'gap'], design: ['question', 'aims'], sample: ['design'], measures: ['design', 'aims'], criteria: ['question', 'gap'], search: ['question', 'criteria'], synth: ['criteria'], plan: isReview(p) ? ['synth'] : ['design', 'sample'] }[id] || [];
+  return from.map((x) => ({ ...stepById(p, x), out: outputOf(x, p, papers) })).filter((x) => x.id && x.out);
+}
+
+// ---------- the sections of the proposal, from the steps ----------
+
+const paras = (...x) => x.map(str).filter(Boolean).join('\n\n');
+const sub = (head, body) => (str(body) ? `### ${head}\n\n${str(body)}` : '');
+const bullets = (x) => list(x).map(str).filter(Boolean).map((t) => `- ${stop(t)}`).join('\n');
+
+function variableTable(f) {
+  const vars = list(f.vars).filter((x) => str(x.name));
+  if (!vars.length) return '';
+  const role = (id) => VAR_ROLES.find((x) => x[0] === id)?.[1] || '';
+  const type = (id) => VAR_TYPES.find((x) => x[0] === id)?.[1] || '';
+  return ['| Variable | Role | Type | How it is measured |', '|---|---|---|---|', ...vars.map((x) => `| ${[x.name, role(x.role), type(x.type), [x.how, x.type === 'choice' && str(x.options)].filter((y) => str(y)).join(': ')].map((t) => str(t).replace(/\|/g, '/')).join(' | ')} |`)].join('\n');
+}
+
+export function sectionsFrom(p) {
+  const f = p?.chain?.f || {};
+  const seen = new Set(list(p?.chain?.seen));
+  const design = designById(f.design);
+  const aims = paras(f.question && `The research question is: ${str(f.question)}`, sub('General objective', stop(f.general)), sub('Specific objectives', bullets(f.aims)), sub('Hypothesis', stop(f.hypothesis)));
+  const designText = design && seen.has('design') ? paras(`This will be a ${mid(design.en)}${isCluster(f) ? ` in which the ${clusterUnit(f).many} are the clusters` : ''}.`.replace(/\ba stepped/, 'a stepped')
+    + (isRandomised(f) ? ` The protocol follows SPIRIT, and the results will be reported with ${/extension/.test(design.guide) ? 'the ' : ''}${design.guide}.` : ` It will be reported with the ${design.guide} checklist.`)) : '';
+  const people = paras(sub('Who can take part', f.include), sub('Who cannot', f.exclude), sub(isRandomised(f) ? 'Randomisation and enrolment' : 'How they are chosen', f.sampling));
+  const measures = paras(sub('Variables', variableTable(f)), sub('How the data are collected', f.collect));
+  const methods = paras(sub('Study design', designText), sub('Place and time', f.setting && stop(f.setting)), sub('What is given', isTrial(f) ? f.given : ''), people, sub('Sample size', p?.sampleSizeText), measures, sub('Analysis', f.analysis));
+  const out = {
+    thesis: { background: str(f.why), gap: str(f.gap), question: aims, litreview: str(f.known), methods, ethics: str(f.ethics), significance: str(f.benefit) },
+    sr: {
+      rationale: paras(f.why, f.known, f.gap), question: aims, eligibility: paras(sub('Included', f.include), sub('Excluded', f.exclude), sub('Limits', f.limits)),
+      sources: paras(f.sources, f.strategy && `Search words for PubMed: ${str(f.strategy)}`), selection: paras(f.selection, sub('Taken from each study', bullets(str(f.items).split('\n')))),
+      rob: str(f.rob), synthesis: str(f.analysis), registration: str(f.ethics),
+    },
+    clinical: {
+      background: paras(f.why, f.known, f.gap), objectives: aims, design: paras(designText, f.setting && `The study will take place at ${stop(f.setting)}`), participants: people,
+      intervention: paras(f.I && `Intervention: ${stop(f.I)}`, f.C && `Comparison: ${stop(f.C)}`, f.given), samplesize: str(p?.sampleSizeText), analysis: paras(measures, f.analysis), ethics: str(f.ethics),
+    },
+    grant: { summary: paras(f.why, f.general, f.benefit), need: paras(f.why, f.known, f.gap), aims, methods, impact: str(f.benefit), team: str(f.team) },
+  }[p?.templateId] || {};
+  return Object.fromEntries(Object.entries(out).filter(([, x]) => x));
+}
+
+/** Sections you rewrote in the editor, which no longer follow the steps. */
+export const ownSections = (p) => Object.keys(sectionsFrom(p)).filter((id) => str(p.sections?.[id]) && str(p.sections[id]) !== str(p.chain?.made?.[id]));
+/** Gives a section back to the steps. */
+export function followSteps(p, id, papers = []) { const sections = { ...p.sections }; delete sections[id]; return settle({ ...p, sections }, papers); }
+
+/** Which step a section is written in, so an empty one says where to go. */
+const SECTION_STEP = {
+  background: 'idea', rationale: 'idea', need: 'idea', summary: 'idea', gap: 'gap', question: 'aims', objectives: 'aims', aims: 'aims', litreview: 'known', significance: 'aims', impact: 'aims',
+  methods: 'design', design: 'design', participants: 'design', intervention: 'design', samplesize: 'sample', analysis: 'measures', ethics: 'plan', team: 'plan',
+  eligibility: 'criteria', sources: 'search', selection: 'search', rob: 'synth', synthesis: 'synth', registration: 'plan',
+};
+
+/** What stands between the proposal and a committee: empty sections, and blanks only you can fill. */
+export function openPoints(p, papers = []) {
+  const t = TEMPLATES.find((x) => x.id === p?.templateId) || TEMPLATES[0];
+  const out = [];
+  if (!str(p?.title)) out.push({ step: 'question', en: 'The title is empty', ar: 'العنوان فارغ' });
+  for (const x of t.sections) if (x.id !== 'title' && !str(p?.sections?.[x.id])) out.push({ step: SECTION_STEP[x.id] || 'document', en: `“${x.name}” is empty`, ar: `«${x.name}» فارغ` });
+  if (!isReview(p) && !str(p?.sampleSizeText)) out.push({ step: 'sample', en: 'There is no sample size', ar: 'لا يوجد حجم عينة' });
+  if (!papers.length && !list(p?.litRefs).length) out.push({ step: 'known', en: 'There are no references', ar: 'لا توجد مراجع' });
+  const seenBlank = new Set();
+  const blanks = (text, step, where, whereAr) => { for (const b of blanksIn(text)) { if (seenBlank.has(b)) continue; seenBlank.add(b); out.push({ step, en: `Fill in ${b} in ${where}`, ar: `املأ ${b} في ${whereAr}`, blank: true }); } };
+  blanks(p?.title, 'question', 'the title', 'العنوان');
+  for (const x of t.sections) if (x.id !== 'title') blanks(p?.sections?.[x.id], SECTION_STEP[x.id] || 'document', `“${x.name}”`, `«${x.name}»`);
+  blanks(p?.sampleSizeText, 'sample', 'the sample size', 'حجم العينة');
+  blanks([...list(p?.timeline), ...list(p?.budget)].map((x) => x?.name).join('\n'), 'plan', 'the timeline and budget', 'الجدول الزمني والميزانية');
+  if (!isReview(p) && p?.chain) {
+    blanks(consentForm(p), 'document', 'the consent form', 'نموذج الموافقة');
+    blanks(dataForm(p), 'measures', 'the data collection form', 'نموذج جمع البيانات');
+  }
+  out.push(...mismatches(p), ...citationPoints(p, papers));
+  for (const id of chainState(p, papers).check) { const x = stepById(p, id); out.push({ step: id, en: `“${x.en}” was written before a change above it. Look at it once more`, ar: `كُتبت «${x.ar}» قبل تغيير في خطوة سابقة. راجعها مرة أخرى` }); }
+  return out;
+}
+/**
+ * Placeholders left in a text, such as [name of the ethics committee] or [DECIDE: which ward]. A citation
+ * number like [3] or [2-4, 7] is not one, nor is a formula or a page break.
+ */
+export const blanksIn = (text) => [...new Set((str(text).match(/\[[^\][]{2,400}\](?!\()/g) || []).map((x) => x.replace(/\s+/g, ' ')))]
+  .filter((x) => /\p{L}/u.test(x) && !/[√=²±×]/.test(x) && x !== '[pagebreak]');
+
+const GUIDES = [['CONSORT', /\bCONSORT\b/], ['STROBE', /\bSTROBE\b/], ['STARD', /\bSTARD\b/], ['COREQ', /\bCOREQ\b/], ['TREND', /\bTREND\b/], ['PRISMA', /\bPRISMA\b/]];
+const DESIGN_WORDS = [
+  ['stepped', /stepped[- ]wedge/i], ['crct', /cluster[- ]randomi[sz]ed/i], ['casecontrol', /case[- ]control/i], ['cross', /cross[- ]sectional/i],
+  ['cohort', /\bcohort (?:study|design)/i], ['beforeafter', /before[- ]and[- ]after|pre[- ]?post/i], ['qualitative', /\bqualitative study/i],
+];
+/** Where one part of the proposal says something another part does not: the design, the guideline, the dates. */
+export function mismatches(p) {
+  const f = p?.chain?.f || {};
+  if (!p?.chain || isReview(p) || !designById(f.design)) return [];
+  const out = [];
+  const add = (step, en, ar) => out.push({ step, en, ar, differs: true });
+  const design = designById(f.design);
+  const sections = Object.entries(p.sections || {}).filter(([k]) => !['litreview', 'background', 'gap', 'rationale', 'need', 'summary'].includes(k)).map(([, x]) => str(x)).join('\n');
+  const u = clusterUnit(f);
+  const people = /\b(?:participants?|patients?|children|infants|individuals|women|mothers|(?:health )?workers|nurses|people)\b[^.]{0,60}\b(?:allocated|assigned|randomi[sz]ed)\b|\brandomi[sz](?:e|ing) (?:the )?(?:participants|patients|children|individuals|people)\b|\bindividual(?:ly)? randomi/i;
+  const chance = new RegExp(`${people.source}|\\b(?:allocated|assigned) (?:at random|randomly)\\b|\\brandomly (?:allocated|assigned)\\b|\\b(?:will be|are) randomi[sz]ed\\b`, 'i');
+  const spoken = [f.sampling, f.given].map(str).join('\n').split(/(?<=[.!?])\s+|\n/);
+  if (isCluster(f) && spoken.some((x) => people.test(x) && !new RegExp(`\\b(?:${u.one}|${u.many}|clusters?|cent(?:re|er)s?|wards?|schools?|villages?|clinics?|facilit(?:y|ies)|hospitals?)\\b[^.]{0,40}\\b(?:allocated|assigned|randomi[sz]ed)`, 'i').test(x))) add('design', `The design randomises ${u.many}, but the text says that people are allocated one by one`, `التصميم يوزع ${u.many} عشوائيًا، لكن النص يقول إن الأفراد يوزعون واحدًا واحدًا`);
+  if (!isRandomised(f) && spoken.some((x) => chance.test(x) && !/\bnot\b|\bno\b/i.test(x))) add('design', `The text speaks of random allocation, but the design is a ${mid(design.en)}`, `يذكر النص توزيعًا عشوائيًا، بينما التصميم ${design.ar}`);
+  const named = `${str(p.title)}\n${str(f.general)}`;
+  const other = DESIGN_WORDS.find(([id, re]) => id !== f.design && re.test(named));
+  if (other && !DESIGN_WORDS.some(([id, re]) => id === f.design && re.test(named))) add('design', `The title or the objective names a ${mid(designById(other[0]).en)}, but the design step says ${mid(design.en)}`, `يذكر العنوان أو الهدف ${designById(other[0]).ar}، بينما خطوة التصميم تقول ${design.ar}`);
+  const guide = design.guide.split(' ')[0];
+  for (const [name, re] of GUIDES) if (name !== guide && re.test(sections)) add('design', `The text names ${name}, but a ${mid(design.en)} is reported with ${/extension/.test(design.guide) ? 'the ' : ''}${design.guide}`, `يذكر النص ${name}، لكن ${design.ar} يُبلَّغ عنها وفق ${design.guide}`);
+  if (isCluster(f) && /\bCONSORT\b/.test(sections) && !/CONSORT[^.]{0,60}(?:extension|cluster|stepped)|(?:extension|cluster|stepped)[^.]{0,60}CONSORT/i.test(sections)) add('design', `Name the ${design.guide}, not CONSORT alone`, `اذكر ${design.guide} لا CONSORT وحدها`);
+  if (isCluster(f) && forgetsClusters(f.analysis)) add('measures', `The analysis does not take the ${u.many} into account. Use a mixed model or GEE`, `التحليل لا يأخذ ${u.many} في الحسبان. استخدم نموذجًا مختلطًا أو GEE`);
+  if (isCluster(f) && str(p.sampleSizeText) && !/cluster|design effect|intra-?cluster|\bICC\b/i.test(str(p.sampleSizeText)) && !new RegExp(`\\b${u.many}\\b`, 'i').test(str(p.sampleSizeText))) add('sample', `The sample size does not say how many ${u.many} are needed`, `حجم العينة لا يذكر عدد ${u.many}`);
+  const place = datesIn(f.setting); const work = fieldWork(p.timeline);
+  if (place && work && (place.from !== work.from || (place.to != null && place.to !== work.to))) {
+    const said = place.to != null && place.to !== place.from ? `${monthName(place.from)} to ${monthName(place.to)}` : monthName(place.from);
+    add('plan', `The place and time say ${said}, but the field work in the timeline runs ${monthName(work.from)} to ${monthName(work.to)}`, `المكان والزمان يقولان ${said}، بينما العمل الميداني في الجدول من ${monthName(work.from)} إلى ${monthName(work.to)}`);
+  }
+  if (list(p.budget).some((x) => str(x.name)) && !str(p.currency)) add('plan', 'Choose the currency of the budget', 'اختر عملة الميزانية');
+  const free = list(p.budget).filter((x) => str(x.name) && !(Number(x.cost) > 0));
+  if (free.length) add('plan', `${free.length} budget ${free.length === 1 ? 'item has' : 'items have'} no cost yet`, `${free.length} من بنود الميزانية بلا تكلفة بعد`);
+  return out;
+}
+
+/** The papers [1], [2]… stand for in the saved text, and every paper that can be cited by name. */
+export const claimSources = (p, papers = []) => ({ listed: list(p?.litRefs).length ? listedPapers(p.litRefs, papers) : papers, papers });
+/** The sections that rest on papers, in the order of the document. */
+export const CITING = ['background', 'rationale', 'need', 'gap', 'litreview', 'summary', 'significance', 'impact'];
+/** Citations no paper answers to, and cited sentences their paper does not support. */
+function citationPoints(p, papers) {
+  const t = TEMPLATES.find((x) => x.id === p?.templateId) || TEMPLATES[0];
+  const sources = claimSources(p, papers);
+  const out = [];
+  const { unknown } = numberCitations(t.sections.map((x) => (x.id === 'title' ? '' : p?.sections?.[x.id])), sources);
+  for (const x of unknown.slice(0, 5)) out.push({ step: 'known', en: `${x} is cited, but no paper you kept answers to it`, ar: `${x} مذكور في النص، ولا ورقة محفوظة تطابقه`, claim: true });
+  const told = new Set();
+  for (const id of CITING) {
+    if (!t.sections.some((x) => x.id === id)) continue;
+    for (const flag of claimFlags(p?.sections?.[id], sources, p?.claims)) {
+      if (told.has(flag.text)) continue;
+      told.add(flag.text);
+      const own = str(p.sections[id]) !== str(p.chain?.made?.[id]);
+      out.push({ step: own ? 'document' : str(p.chain?.f?.gap).includes(flag.text) ? 'gap' : 'known', ...flagWords(flag), claim: true });
+    }
+  }
+  return out;
+}
+/** One flagged sentence, in a line. */
+export function flagWords(flag) {
+  const q = cut(flag.text, 90);
+  if (flag.kind === 'absence') return { en: `A paper is cited for what is missing: “${q}”`, ar: `ورقة مذكورة لإثبات غياب الأدلة: «${q}»` };
+  if (flag.kind === 'numbers') return { en: `${flag.detail} is not in the cited paper's abstract: “${q}”`, ar: `${flag.detail} غير موجود في ملخص الورقة: «${q}»` };
+  return { en: `${flag.verdict === 'opposite' ? 'The cited paper says the contrary' : flag.verdict === 'partly' ? 'The cited paper backs only part of this' : 'The cited paper does not say this'}: “${q}”`, ar: `${flag.verdict === 'opposite' ? 'الورقة تقول العكس' : flag.verdict === 'partly' ? 'الورقة تدعم جزءًا فقط' : 'الورقة لا تقول هذا'}: «${q}»` };
+}
+/** The calculator a design needs: comparing two groups on a number needs means, not percentages. */
+export function calcFor(f = {}) {
+  const calc = designById(f.design)?.calc || '';
+  return calc === 'proportions' && f.design !== 'casecontrol' && measureFor(f) === 'means' ? 'means' : calc;
+}
+/** Is the main outcome a number (means) or a yes or no (proportions)? */
+export function measureFor(f = {}) {
+  const outcome = list(f?.vars).find((x) => x.role === 'outcome');
+  return str(f?.O) && (outcome?.type || typeOf(str(f.O))) === 'number' ? 'means' : 'proportions';
+}
+/** What the clusters of this study are called, for the sample size sentence. */
+export const clusterWords = (f = {}) => (isCluster(f || {}) ? clusterUnit(f).many : '');
+
+// ---------- the documents ----------
+
+export const budgetTotal = (p) => list(p?.budget).reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.cost) || 0), 0);
+/** A file name cut at a whole word. */
+export function fileName(title, max = 60) {
+  const t = (str(title) || 'proposal').replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '');
+  if (t.length <= max) return t || 'proposal';
+  const short = t.slice(0, max + 1).replace(/-[^-]*$/, '');
+  return (short.length > 10 ? short : t.slice(0, max)).replace(/(?:-(?:of|the|and|in|on|for|to|a|an|with|among|at|by|from))+$/i, '').replace(/-+$/, '');
+}
+const day = (x) => { const t = new Date(x); return Number.isNaN(t.getTime()) ? '' : t.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+const cell = (x) => str(x).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/');
+const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
+
+/** The whole proposal as one document: cover, summary, numbered sections, plan, budget, references, appendices. */
+export function fullProposal(p, references = [], { appendices = true, now = Date.now(), papers = null } = {}) {
+  const t = TEMPLATES.find((x) => x.id === p.templateId) || TEMPLATES[0];
+  const f = p.chain?.f || {};
+  const c = p.cover || {};
+  const out = [`# ${str(p.title) || 'Research proposal'}`, '', t.name, ''];
+  for (const [k, label] of [['author', 'Researcher'], ['supervisor', 'Supervisor'], ['institution', 'Institution']]) if (str(c[k])) out.push(`**${label}:** ${str(c[k])}`, '');
+  out.push(`**Date:** ${new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, '', '[pagebreak]', '');
+  const months = list(p.timeline).reduce((a, x) => a + (Number(x.months) || 0), 0);
+  const facts = [
+    ['Question', f.question], ['General objective', f.general], ['Design', isReview(p) ? 'Systematic review' : designById(f.design)?.en], ['Place', f.setting], ['Participants', p.pico?.population],
+    ['Sample size', sampleHeadline(p.sampleSizeText)], ['Main outcome', p.pico?.outcome], ['Duration', months ? `${months} months` : ''], ['Budget', budgetTotal(p) ? money(budgetTotal(p), p.currency) : ''],
+  ].filter(([, x]) => str(x));
+  let n = 0;
+  const head = (name) => { n += 1; out.push(`## ${n}. ${name}`, ''); };
+  if (facts.length) { head('Summary'); out.push(table(['Item', 'This study'], facts), ''); }
+  // One numbering through the whole document, in the order each paper is first used.
+  const kept = papers || references.map((ref, i) => ({ id: `r${i}`, ref }));
+  const line = (x) => (x.ref ? x.ref : formatReference(x, 'vancouver'));
+  const shown = t.sections.filter((x) => x.id !== 'title' && str(p.sections?.[x.id]));
+  const cites = numberCitations(shown.map((x) => p.sections[x.id]), { ...claimSources(p, kept), format: line });
+  shown.forEach((x, i) => { head(x.name); out.push(cites.texts[i], ''); });
+  const written = t.sections.map((x) => str(p.sections?.[x.id])).join('\n');
+  if (str(p.sampleSizeText) && !written.includes(str(p.sampleSizeText))) { head('Sample size'); out.push(str(p.sampleSizeText), ''); }
+  if (list(p.timeline).length) { head('Timeline'); out.push(table(['Work', 'Months', 'From', 'To'], p.timeline.map((x) => [x.name, x.months, day(x.start), day(endMonth(x))])), ''); }
+  if (list(p.budget).filter((x) => str(x.name)).length) {
+    head('Budget');
+    const unit = str(p.currency) ? ` (${p.currency})` : '';
+    out.push(table(['Item', 'Number', `Unit cost${unit}`, `Total${unit}`], [...p.budget.filter((x) => str(x.name)).map((x) => [x.name, x.qty, x.cost, ((Number(x.qty) || 0) * (Number(x.cost) || 0)).toLocaleString('en')]), ['Total', '', '', money(budgetTotal(p), p.currency)]]), '');
+  }
+  // Every paper cited anywhere is in the numbered list; a paper kept and never cited follows it without a number.
+  if (cites.refs.length) {
+    head('References'); out.push(...cites.refs.flatMap((r) => [r, '']));
+    const used = new Set(cites.cited.map((x) => x.id));
+    const rest = kept.filter((x) => !used.has(x.id));
+    if (rest.length) out.push('### Also read', '', ...rest.map((x) => `- ${line(x)}`), '');
+  } else if (kept.length) { head('References'); out.push(...kept.flatMap((x, i) => [`${i + 1}. ${line(x)}`, ''])); }
+  if (appendices && !isReview(p) && p.chain) {
+    let letter = 65;
+    const appendix = (name, body) => { out.push('[pagebreak]', '', `## Appendix ${String.fromCharCode(letter)}. ${name}`, '', body, ''); letter += 1; };
+    for (const who of participantsOf(f)) appendix(formName(who, f), consentForm(p, { heading: false, who }));
+    if (list(f.vars).length) appendix('Data collection form', dataForm(p, { heading: false }));
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/** A proposal as text, whichever way it was written. */
+export const proposalDocument = (p, references = [], options = {}) => (p?.chain ? fullProposal(p, references, options) : assembleDocument(p, references));
+
+/** The name of one consent form. */
+export const formName = (who, f = {}, ar = false) => (who === 'head' ? (ar ? FORM_NAMES.head[1] : `${FORM_NAMES.head[0]} ${clusterUnit(f).one}`) : who === 'worker' && /teacher/i.test(str(f.P)) ? (ar ? 'نموذج موافقة العاملين' : 'Consent form for staff') : FORM_NAMES[who][ar ? 1 : 0]);
+
+const SIGN = (extra = '') => [`Name${extra}: ______________________`, 'Signature or thumbprint: ______________________   Date: ____ / ____ / ________'];
+/**
+ * The consent forms this study needs, one for each kind of person asked: the head of the place, the health
+ * worker, the parent, the patient. What only the researcher knows stays a blank in [brackets]. Side effects
+ * are asked for only when a medicine, a food or a device is given.
+ */
+export function consentForm(p, { heading = true, who = null } = {}) {
+  const f = p?.chain?.f || {};
+  if (!who) return participantsOf(f).map((x) => consentForm(p, { heading, who: x })).join('\n\n[pagebreak]\n\n');
+  const c = p.cover || {};
+  const u = clusterUnit(f);
+  const place = u.one === 'cluster' ? 'place' : u.one;
+  const places = u.one === 'cluster' ? 'places' : u.many;
+  const others = participantsOf(f);
+  const staff = others.includes('worker');
+  const product = isTrial(f) && isProduct(f);
+  const I = mid(f.I); const C = mid(f.C) || 'the usual practice';
+  const top = [heading && `# ${formName(who, f)}`, `**Study:** ${str(p.title) || '[study title]'}`, `**Researcher:** ${str(c.author) || '[name]'}${str(c.institution) ? `, ${str(c.institution)}` : ''}`];
+  const purpose = f.general ? ` Its purpose is ${mid(f.general)}.` : '';
+  const chance = f.design === 'stepped' ? `Every ${place} in the study will have ${I || 'the intervention'} in the end. Chance decides which ${places} start first.`
+    : isCluster(f) ? `Chance decides which ${places} have ${I || 'the intervention'} and which have ${C}. A whole ${place} is in one group, and nobody can choose the group.`
+      : f.design === 'rct' ? `Chance decides who gets ${I || 'the intervention'} and who gets ${C}. Nobody can choose the group.` : '';
+  const call = `If you have a question, call: ${str(c.phone) || '[telephone number]'}.`;
+  const harm = product && `The possible harms are: ${str(f.harms) ? stop(f.harms) : '[list the known side effects]'}`;
+  const records = 'The records will carry a number, not a name, and only the research team will see them. Results will be reported for the whole group.';
+  // Each form names what is recorded about its reader: a parent is not asked about the nurse's years of work, and nobody "gives" the arm of a trial.
+  const aboutReader = (x) => x.role !== 'id' && !(isTrial(f) && x.role === 'exposure') && !(x.role !== 'outcome' && staff && (who === 'worker' ? /\bchild|\bpatient/i : /\b(?:health )?workers?\b|\bnurse|\bteacher|\byears of work\b|^post$/i).test(str(x.name)));
+  const recorded = list(f.vars).filter(aboutReader).map((x) => mid(x.name)).filter(Boolean).join(', ') || '[what is recorded]';
+  if (who === 'head') return paras(...top,
+    `We are asking for your permission for this ${place} to take part in a research study.${purpose}`,
+    '### What will happen', chance, f.given, f.collect,
+    `Giving permission does not decide for anyone else. ${staff ? 'Each health worker' : 'Each person'} will be asked for their own consent${staff && others.includes('caregiver') ? ', and so will the parent or guardian of each child' : ''}.`.replace('health worker', /teacher/i.test(str(f.P)) ? 'member of staff' : 'health worker'),
+    '### Your rights', `You can say no, or withdraw the ${place} at any time without giving a reason. The support the ${place} receives will not change.`,
+    `No report will name the ${place}, its staff or anyone who comes to it.`, call,
+    '### Agreement', `I have read this page. My questions were answered. I agree that this ${place} may take part.`, `Name of the ${place}: ______________________`, ...SIGN(' and post'));
+  if (who === 'worker') return paras(...top,
+    `We are inviting you to take part in a research study because you work ${isCluster(f) || u.one !== 'cluster' ? `at this ${place}` : 'here'}.${purpose}`,
+    '### What will happen', chance, f.given, str(f.collect) || `We will record: ${recorded}.`,
+    '### Your rights', 'Taking part is your choice. You can say no, or stop at any time without giving a reason. Your job, your pay and your chances of promotion will not change.',
+    'What we record will not be used to judge your work, and it will not be shown to your managers with your name.', records, call,
+    '### Agreement', 'I have read this page. My questions were answered. I agree to take part.', ...SIGN(), 'Job: ______________________');
+  const child = who === 'caregiver';
+  const you = child ? 'your child' : 'you';
+  const watched = staff && !product;
+  return paras(...top,
+    `We are inviting ${you} to take part in a research study.${purpose}`,
+    '### What will happen',
+    watched ? `The study is about how the staff of this ${place} work. ${child ? 'Your child' : 'You'} will be cared for as usual, and nothing new is being tested on ${child ? 'your child' : 'you'}. We ask your permission to observe the visit and to record what is done.` : chance,
+    !watched && isTrial(f) && (str(f.given) || (product ? '[What is given, how much and for how long]' : '')),
+    str(f.collect) || (f.design === 'qualitative' ? `We will talk with ${you} and record the conversation.` : `We will ask some questions and record: ${recorded}.`),
+    harm,
+    '### Your rights', `Taking part is your choice. You can say no, or stop at any time without giving a reason, and the care ${child ? 'your child receives' : 'you receive'} will not change.`,
+    records, call,
+    '### Agreement', `I have read this page, or it was read to me. My questions were answered. I agree ${child ? 'that my child may take part' : 'to take part'}.`, ...SIGN(child ? ' of parent or guardian' : ''));
+}
+
+/** The options of a choice question, as they are typed: separated by commas, semicolons or lines. */
+export const optionsOf = (x) => str(x?.options).split(/\s*[,;\n]\s*/).map(str).filter(Boolean);
+/** A blank form with one row for each variable, to print or pilot. */
+export function dataForm(p, { heading = true } = {}) {
+  const box = { yesno: '☐ Yes   ☐ No', number: '__________', date: '____ / ____ / ________', choice: '☐ ________   ☐ ________', text: '____________________' };
+  const answer = (x) => (x.type === 'choice' && optionsOf(x).length ? optionsOf(x).map((o) => `☐ ${o}`).join('   ') : box[x.type] || box.text);
+  const vars = list(p.chain?.f?.vars).filter((x) => str(x.name));
+  const numbered = vars.some((x) => x.role === 'id');
+  return paras(heading && '# Data collection form', heading && `**Study:** ${str(p.title)}`, numbered ? 'Date: ____ / ____ / ________' : 'Study number: __________     Date: ____ / ____ / ________', `Write the ${numbered ? 'numbers' : 'study number'} only. Do not write a name or a telephone number.`,
+    table(['Variable', 'Answer', 'How it is measured'], vars.map((x) => [x.name, answer(x), x.how])));
+}
+
+/** The one-page specific aims, for the page of that name (specificAims.js). */
+export function aimsPage(p) {
+  const f = p?.chain?.f || {};
+  const how = isReview(p) ? 'Systematic review' : [designById(f.design)?.en, str(f.setting) && `at ${str(f.setting)}`].filter(Boolean).join(' ');
+  return {
+    title: str(p?.title),
+    parts: { problem: str(f.why), known: '', gap: str(f.gap), goal: '', objective: str(f.general).replace(/^To /, 'to '), hypothesis: mid(f.hypothesis), impact: str(f.benefit) },
+    aims: list(f.aims).map(str).filter(Boolean).slice(0, 4).map((t) => ({ title: t, approach: how })),
+  };
+}
+
+// ---------- asking the AI for one step ----------
+
+const ASK = {
+  question: ['Turn the idea into one research question.', '"P": who it is about, "I": the intervention or exposure (empty if none), "C": the comparison (empty if none), "O": one measurable outcome, "question": one answerable sentence, "title": a working title'],
+  gap: ['Say what these papers do not answer that this question asks. Use only these papers.', '"options": three gaps, each {"text": one or two sentences on what is not known, with no citation, "why": two or three sentences on what the papers show and where they stop, each finding cited as (First author, Year), "papers": [numbers of the papers it rests on]}. If the papers are too few to show a gap, return an empty list'],
+  aims: ['Write objectives that answer the question and fill the gap.', '"general": one sentence beginning with To, "aims": [2 to 4 measurable objectives, each beginning with To], "hypothesis": one sentence or empty, "benefit": two sentences on who will use the result and how'],
+  design: ['Choose the design that best answers the question for one researcher with ordinary means. When the intervention is given to staff or to a whole place, randomise places (crct or stepped), never people.', `"design": one of ${DESIGNS.map((x) => x.id).join(', ')}, "because": one sentence, "unit": what is randomised when the design is crct or stepped, in the plural (health centres, wards, schools), else empty, "include": who can take part, "exclude": who cannot, "sampling": how they are chosen, "collect": how the data are collected`],
+  measures: ['List the variables this design needs, and the analysis that matches them. For a cluster or stepped-wedge design, include the number of the cluster and of the participant, and make the main analysis a mixed model or GEE that takes the clusters into account.', '"vars": [6 to 12, each {"name", "role": outcome|exposure|confounder|background, "type": number|yesno|choice|date|text, "how": the tool or definition, "options": for a choice, its options separated by commas}], "analysis": one paragraph matched to the objectives'],
+  criteria: ['Write the eligibility criteria of the review.', '"include": one line for each part of the question, "exclude": one sentence, "limits": language and years'],
+  search: ['Write the search for PubMed, with MeSH terms and synonyms.', '"strategy": the PubMed search in one line'],
+  synth: ['Plan the synthesis.', '"rob": the tools and who applies them, "analysis": one paragraph'],
+  plan: ['Write the ethics paragraph for this design and these participants, the timeline and the budget lines.', '"ethics": one paragraph, "timeline": [5 to 8 phases in order, each {"name", "months": whole number}], with the field work in the months already given for the place, "budget": [4 to 10 lines this plan needs, each {"name", "qty": number of units if the decisions above fix it, else 1}] and no costs, because only the researcher knows them'],
+};
+export const canAsk = (id) => Boolean(ASK[id]);
+
+/** The prompt for one step: everything saved so far, then only what this step needs. */
+export function stepPrompt(id, p, papers = []) {
+  const f = p.chain?.f || {};
+  const said = stepsOf(p).filter((x) => x.id !== id && x.id !== 'document').flatMap((x) => fieldsOf(x.id).filter((k) => !['search', 'title', 'known'].includes(k)).map((k) => {
+    const x2 = f[k]; const text = k === 'unit' && !isCluster(f) ? '' : Array.isArray(x2) ? x2.map((y) => (typeof y === 'string' ? y : y.name)).filter(Boolean).join('; ') : k === 'design' ? designById(x2)?.en : str(x2);
+    return text ? `${k}: ${text.slice(0, 900)}` : '';
+  })).concat(id === 'plan' && str(p.sampleSizeText) ? [`sample size: ${str(p.sampleSizeText).slice(0, 600)}`] : []).filter(Boolean);
+  const abstracts = id === 'gap' ? papers.slice(0, 12).map((x, i) => `[${i + 1}] ${x.authors?.[0]?.family || ''}, ${x.year || 'n.d.'}. ${x.title}. ${str(x.abstract).slice(0, 1200)}`).join('\n\n') : '';
+  return `You help a health researcher write a ${isReview(p) ? 'systematic review protocol' : 'research proposal'}, one step at a time.\n${ASK[id][0]}\n\nWhat the researcher has decided so far:\n${said.join('\n') || '(nothing yet)'}\n${abstracts ? `\nPapers:\n${abstracts}\n` : ''}\nRules: keep every decision above. Invent no number, place, name or reference. Where only the researcher can decide, write a short blank in [square brackets]. Plain, short sentences in English.\n\nReply with JSON only: {${ASK[id][1]}}`;
+}
+
+/** The AI's answer, cleaned: only this step's fields, each of the right shape. Null when nothing is usable. */
+export function readSuggestion(id, reply, papers = [], f = {}) {
+  if (!reply || typeof reply !== 'object') return null;
+  if (id === 'gap') {
+    const options = list(reply.options).map((x) => ({ text: withoutMarks(str(x?.text)), why: str(x?.why), papers: list(x?.papers).map(Number).filter((k) => k >= 1 && k <= Math.min(12, papers.length)) })).filter((x) => x.text && x.papers.length);
+    return options.length ? { options: options.slice(0, 3) } : null;
+  }
+  const out = {};
+  for (const k of fieldsOf(id)) {
+    if (k === 'vars') {
+      const vars = list(reply.vars).filter((x) => str(x?.name)).map((x) => v(str(x.name).slice(0, 80), VAR_ROLES.some((r) => r[0] === x.role) ? x.role : 'background', VAR_TYPES.some((r) => r[0] === x.type) ? x.type : 'text', str(x.how).slice(0, 160), x.type === 'choice' ? str(Array.isArray(x.options) ? x.options.join(', ') : x.options).slice(0, 200) : '')).slice(0, 20);
+      if (vars.length) out.vars = withIds(vars, f);
+    } else if (k === 'aims') { const aims = list(reply.aims).map(str).filter(Boolean).slice(0, 5); if (aims.length) out.aims = aims; }
+    else if (k === 'design') { if (designById(reply.design)) out.design = reply.design; }
+    else if (typeof reply[k] === 'string' && str(reply[k])) out[k] = str(reply[k]);
+    else if (k === 'include' && Array.isArray(reply[k])) out[k] = reply[k].map(str).filter(Boolean).join('\n');
+  }
+  // A cluster design is never analysed as if its people were independent: the app's own plan stays.
+  if (id === 'measures' && isCluster(f) && forgetsClusters(out.analysis)) delete out.analysis;
+  if (id === 'design' && out.design && !isCluster(out)) delete out.unit;
+  if (id === 'plan') {
+    const phases = list(reply.timeline).map((x) => ({ name: str(x?.name).slice(0, 90), months: Math.min(60, Math.max(1, Math.round(Number(x?.months) || 1))) })).filter((x) => x.name).slice(0, 10);
+    if (phases.length >= 3) out.timeline = phases;
+    const lines = list(reply.budget).map((x) => ({ name: str(x?.name).slice(0, 90), qty: Math.max(1, Number(x?.qty) || 1), cost: 0 })).filter((x) => x.name).slice(0, 12);
+    if (lines.length) out.budget = lines;
+  }
+  if (id === 'design' && str(reply.because)) out.because = str(reply.because);
+  return Object.keys(out).filter((k) => k !== 'because').length ? out : null;
+}
+
+/** A gap as it is kept: what is not known, then what the papers show, with their names. */
+export function gapText(option, papers = []) {
+  const why = str(option?.why);
+  const name = (k) => { const x = papers[k - 1]; const a = x?.authors || []; return x && a[0]?.family ? `${a[0].family}${a.length > 1 ? ' et al.' : ''}, ${x.year || 'n.d.'}` : ''; };
+  const names = list(option?.papers).map(name).filter(Boolean).join('; ');
+  const shown = !why || isCited(why) || !names ? why : `${why.replace(/[.\s]+$/, '')} (${names}).`;
+  return paras(stop(option?.text), stop(shown));
+}
+
+/** Puts the AI's answer into the proposal: its fields into the step, its timeline and budget where those are kept. */
+export function applySuggestion(p, fields, papers = []) {
+  const { timeline, budget, because, options, ...rest } = fields;
+  let next = { ...p, chain: { ...emptyChain(), ...p.chain } };
+  if (timeline) {
+    const when = timelineFrom(next.chain.f, timeline);
+    next.timeline = when || dated(timeline, new Date(list(p.timeline)[0]?.start || Date.now()));
+  }
+  if (budget) next.budget = [...list(p.budget).filter((x) => str(x.name)), ...budget.filter((x) => !list(p.budget).some((y) => str(y.name).toLowerCase() === x.name.toLowerCase()))];
+  const f = { ...next.chain.f, ...rest };
+  // The question and the title were written from the four parts: they hold until one of the parts changes.
+  const held = { ...(next.chain.held || {}) };
+  for (const k of ['question', 'title']) if (rest[k]) held[k] = { value: rest[k], on: '' };
+  for (const k of Object.keys(held)) if (same(f[k], held[k].value)) held[k] = { ...held[k], on: partsOf(f) }; else delete held[k];
+  next = { ...next, chain: { ...next.chain, f, held } };
+  return settle(next, papers);
+}

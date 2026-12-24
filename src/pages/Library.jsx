@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpenCheck, ClipboardList, FileDown, LayoutList, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users } from 'lucide-react';
+import { BookOpenCheck, ClipboardList, FileDown, LayoutList, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users, Scale } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
 import { askLibrary, contradictions, evidenceTable, literatureReview, reviewOutline, verifyAgainstSources, hasKey } from '../lib/ai.js';
@@ -234,11 +234,6 @@ export default function Library() {
 
   return (
     <Page title="Library" subtitle={`Your saved papers. Tick papers to draft a review, a synthesis matrix or an outline from them. Drafts cite only the ticked papers, in ${styleName} style.`}>
-      {/* Snowballing starts from a paper the person already trusts, so its door is here. */}
-      <Link to="/snowball" className="card flex items-center gap-2 text-sm font-semibold">
-        <Network size={16} aria-hidden="true" />
-        {settings.lang === 'ar' ? 'توسّع من الاستشهادات: من ورقة تثق بها إلى ما تستشهد به وما يستشهد بها' : 'Snowball citations: from a paper you trust to what it cites and what cites it'}
-      </Link>
       <div className="flex gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Search your library</span>
@@ -299,7 +294,7 @@ export default function Library() {
 
       {!library.length ? (
         <p className="card muted text-sm font-semibold">
-          Nothing saved yet. Search in <Link to="/literature" className="font-extrabold text-brand-800 underline">Literature</Link> and tap Save on the papers that matter.
+          Nothing saved yet. Search in <Link to="/literature" className="font-extrabold text-brand-800 underline">Find</Link> and tap Save on the papers that matter.
         </p>
       ) : (
         <div className="overflow-hidden rounded-[18px] border border-line bg-card">
@@ -681,6 +676,19 @@ export default function Library() {
                 <Trash2 size={16} /> Remove
               </button>
             </PaperCard>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" onClick={() => { setStore('readingPick', [openPaper.id]); navigate(`/read?open=paper&paper=${openPaper.id}`); }}>
+                <BookOpenCheck size={16} aria-hidden="true" /> {LIBL('Read and ask it', 'اقرأها واسألها')}
+              </button>
+              <button type="button" className="btn-soft min-h-[44px] px-3 text-sm" onClick={() => { setStore('readingPick', [openPaper.id]); navigate(`/read?open=appraise&paper=${openPaper.id}`); }}>
+                <Scale size={16} aria-hidden="true" /> {LIBL('Appraise it', 'قيّمها')}
+              </button>
+              {openPaper.doi && (
+                <Link to={`/snowball?doi=${encodeURIComponent(openPaper.doi)}`} className="btn-soft min-h-[44px] px-3 text-sm">
+                  <Network size={16} aria-hidden="true" /> {LIBL('Papers linked to it', 'أوراق مرتبطة بها')}
+                </Link>
+              )}
+            </div>
             {isReference(openPaper) && (
               <div className="space-y-1.5 rounded-2xl bg-surface-wash p-3" role="note">
                 <p className="text-[13px] font-semibold">

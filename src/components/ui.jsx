@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { moduleForPath } from '../lib/modules.js';
+import { placeForPath } from '../lib/modules.js';
 import { projectForPath } from '../lib/projects.js';
 import { AlertTriangle, BookMarked, Check, ChevronLeft, ChevronRight, Info as InfoIcon, KeyRound, X, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
 import { formatReference } from '../lib/citations.js';
@@ -21,16 +21,17 @@ export function Page({ title, subtitle, back, action, pick, children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [settings] = useStore('settings', {});
-  // Every tool page leads back to the module it was opened from (or Home).
-  // A tool opened from a project leads back to that project instead.
+  const arabic = settings.lang === 'ar';
+  // A function opened from a project leads back to that project. Opened from a tab, it leads
+  // back to the tab it belongs to; the tabs themselves have nothing behind them.
   const guide = back ? null : projectForPath(location.pathname, location.search);
-  const home = guide ? null : moduleForPath(location.pathname, location.search);
-  const target = back ?? (location.pathname === '/' ? null : guide ? `/project/${guide.project.id}` : home ? `/module/${home.id}` : '/');
-  const backLabel = guide
-    ? (settings.lang === 'ar' ? `رجوع إلى ${guide.project.name}` : `Back to ${guide.project.name}`)
-    : home
-      ? (settings.lang === 'ar' ? `رجوع إلى ${home.ar}` : `Back to ${home.title}`)
-      : (settings.lang === 'ar' ? 'رجوع' : 'Back');
+  const place = guide || back ? null : placeForPath(location.pathname, location.search);
+  const home = place?.tab || (place?.id === 'settings' ? '/settings' : '/tools');
+  const isTab = ['/', '/tools', '/literature', '/library'].includes(location.pathname);
+  const target = back === false ? null : back || (guide ? `/project/${guide.project.id}` : isTab ? null : location.pathname === '/settings' ? '/' : home);
+  const backTo = guide ? guide.project.name : back || !place ? ''
+    : place.tab || place.id === 'settings' ? (arabic ? place.ar : place.title) : (arabic ? 'الأدوات' : 'Tools');
+  const backLabel = backTo ? (arabic ? `رجوع إلى ${backTo}` : `Back to ${backTo}`) : (arabic ? 'رجوع' : 'Back');
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
       <header className="pt-safe sticky top-0 z-20 border-b border-line/70 bg-paper/95 backdrop-blur">
@@ -46,11 +47,9 @@ export function Page({ title, subtitle, back, action, pick, children }) {
             </button>
           )}
           <div className="min-w-0 flex-1">
-            {(guide || home) && !back && (
-              <p className="truncate text-[12px] font-medium leading-4 text-brand-800">
-                {guide
-                  ? guide.project.name
-                  : (settings.lang === 'ar' ? home.ar : home.title)}
+            {(guide || (place && !isTab && location.pathname !== '/settings')) && (
+              <p className="truncate text-[12px] font-medium leading-4 text-brand-800" dir="auto">
+                {guide ? guide.project.name : (arabic ? place.ar : place.title)}
               </p>
             )}
             <h1 className="flex min-w-0 items-center gap-1 text-[19px] font-semibold leading-[26px]">
@@ -402,11 +401,11 @@ export function Sheet({ open, onClose, title, info, children, size, footer }) {
     node.addEventListener('pointerup', up);
     return () => { node.removeEventListener('cancel', onCancel); node.removeEventListener('pointerdown', down); node.removeEventListener('pointerup', up); };
   }, []);
-  const full = size === 'full';
+  const full = size === 'full' || size === 'wide';
   return (
     <dialog ref={ref} tabIndex={-1} aria-label={typeof title === 'string' ? title : undefined}
       className={`sheet text-[color:inherit] m-auto hidden flex-col overflow-hidden border-0 bg-paper p-0 shadow-2xl open:flex backdrop:bg-slate-900/50 ${full
-        ? 'h-[100dvh] max-h-[100dvh] w-screen max-w-[100vw] sm:h-[94dvh] sm:max-h-[94dvh] sm:w-[min(1100px,96vw)] sm:rounded-[24px]'
+        ? `h-[100dvh] max-h-[100dvh] w-screen max-w-[100vw] sm:h-[94dvh] sm:max-h-[94dvh] ${size === 'wide' ? 'sm:w-[min(1560px,98vw)]' : 'sm:w-[min(1100px,96vw)]'} sm:rounded-[24px]`
         : 'max-h-[86dvh] w-[calc(100vw-1.5rem)] max-w-2xl rounded-[24px]'}`}>
       <header className="flex min-h-[56px] shrink-0 items-center gap-2 border-b border-line px-4">
         <h2 className="flex min-w-0 flex-1 items-center gap-1 text-[17px] font-semibold">

@@ -13,7 +13,7 @@ import { bareDoi, markInLibrary, snowballHop, snowballSeed, BACKWARD_BIAS, DIREC
 export default function Snowball() {
     const [settings] = useStore('settings', {});
     const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
-    const [doi, setDoi] = useState('');
+    const [doi, setDoi] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('doi') || '');
     const [seed, setSeed] = useState(null);
     const [hop, setHop] = useState(null);
     const [busy, setBusy] = useState(false);

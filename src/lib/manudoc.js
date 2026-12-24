@@ -125,14 +125,16 @@ export function historyStep(before, after, label = '') {
     else if (!same(old.p, p)) { next.push(lean(p)); prior.push({ p: lean(old.p), prev: old.prev }); }
   });
   before.paras.forEach((p, i) => { if (!now.has(p.id)) prior.push({ p: lean(p), prev: i ? before.paras[i - 1].id : null }); });
-  if (!prior.length && !next.length) return null;
+  const look = before.fmt !== after.fmt && JSON.stringify(before.fmt || {}) !== JSON.stringify(after.fmt || {});
+  if (!prior.length && !next.length && !look) return null;
   const treeNow = outline(after);
   const treeWas = outline(before);
   const tops = [...new Set([
+    ...(look ? Object.keys(after.fmt || {}).filter((id) => after.fmt[id] !== before.fmt?.[id]).map((id) => topOf(treeNow, id)) : []),
     ...next.map((p) => topOf(treeNow, p.id)),
     ...prior.filter((x) => !now.has(x.p.id)).map((x) => topOf(treeWas, x.p.id)),
   ].filter(Boolean))];
-  return { id: uid(), at: Date.now(), label: String(label || '').slice(0, 140), tops, prior, next };
+  return { id: uid(), at: Date.now(), label: String(label || '').slice(0, 140), tops, prior, next, ...(look ? { fmt: before.fmt || {} } : {}) };
 }
 
 /** Keep the newest 30 steps of each section, and the whole list within a size the device can hold. */
@@ -171,7 +173,7 @@ export function undoStep(doc, step) {
     const i = x.prev ? paras.findIndex((p) => p.id === x.prev) : -1;
     paras = [...paras.slice(0, i + 1), { ...x.p }, ...paras.slice(i + 1)];
   }
-  return { ...doc, paras, at: Date.now() };
+  return { ...doc, paras, ...(step.fmt ? { fmt: step.fmt } : {}), at: Date.now() };
 }
 
 /** The undo steps of a section, newest first, at most 30. */

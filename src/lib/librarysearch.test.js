@@ -66,3 +66,11 @@ test('library first: library papers with a DOI lead, the web follows without rep
   assert.deepEqual(out.web.map((p) => p.id), ['w2', 'w3']);
   assert.deepEqual(libraryFirst(groupBySource({ bestSim: 0.5, passages: lib.sources[0].passages.map((p) => ({ ...p, paperId: 'A' })), papers: { A: { doi: '10.1/A' } } }), [{ id: 'w' }]).library, []);
 });
+
+test('the app follows the floor the server used, and 0.74 only when none is named', () => {
+  const found = { bestSim: 0.65, passages: [{ id: 'a', paperId: 'A', text: 'x', similarity: 0.65 }, { id: 'b', paperId: 'B', text: 'y', similarity: 0.57 }], papers: { A: { title: 'A' }, B: { title: 'B' } } };
+  assert.deepEqual(groupBySource({ ...found, floor: 0.6 }).sources.map((s) => s.paperId), ['A']);
+  assert.deepEqual(groupBySource({ ...found, floor: 0.55 }).sources.map((s) => s.paperId), ['A', 'B']);
+  assert.equal(groupBySource(found).noEvidence, true);
+  assert.equal(groupBySource({ ...found, floor: 0.6501 }).sources.length, 1); // the server rounds to 3 places
+});

@@ -163,6 +163,19 @@ export function buildTimeline(phases, startDate = new Date()) {
   });
 }
 
+/** The last month a phase covers: a phase of one month that starts in April ends in April. */
+export function endMonth(phase = {}) {
+  const t = new Date(phase.start);
+  if (Number.isNaN(t.getTime())) return null;
+  return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + Math.max(1, Number(phase.months) || 1) - 1, 1, 12));
+}
+const monthYear = (x) => { const t = new Date(x); return Number.isNaN(t.getTime()) ? '' : t.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+
+/** The currencies a budget can be in. */
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'SDG', 'EGP', 'SAR', 'AED', 'QAR', 'KWD', 'JOD', 'LYD', 'SSP', 'ETB', 'KES', 'UGX', 'TZS', 'RWF', 'NGN', 'GHS', 'ZAR', 'INR', 'PKR', 'BDT', 'CAD', 'AUD'];
+/** An amount with its currency, when one is chosen. */
+export const money = (n, currency = '') => `${currency ? `${currency} ` : ''}${Number(n || 0).toLocaleString('en')}`;
+
 export const wordCount = (text = '') => String(text).trim().split(/\s+/).filter(Boolean).length;
 
 /** Assemble the full proposal document as markdown. */
@@ -189,7 +202,7 @@ export function assembleDocument(proposal, references = []) {
   if (proposal.timeline?.length) {
     lines.push('## Timeline', '');
     for (const phase of proposal.timeline) {
-      lines.push(`- ${phase.name}: ${phase.months} month${phase.months === 1 ? '' : 's'} (${new Date(phase.start).toLocaleDateString()} – ${new Date(phase.end).toLocaleDateString()})`);
+      lines.push(`- ${phase.name}: ${phase.months} month${phase.months === 1 ? '' : 's'} (${monthYear(phase.start)} to ${monthYear(endMonth(phase))})`);
     }
     lines.push('');
   }
@@ -199,9 +212,9 @@ export function assembleDocument(proposal, references = []) {
     for (const item of proposal.budget) {
       const lineTotal = (Number(item.qty) || 1) * (Number(item.cost) || 0);
       total += lineTotal;
-      lines.push(`- ${item.name}: ${item.qty} × ${item.cost} = ${lineTotal.toLocaleString()}`);
+      lines.push(`- ${item.name}: ${item.qty} × ${item.cost} = ${money(lineTotal, proposal.currency)}`);
     }
-    lines.push(`- **Total: ${total.toLocaleString()}**`, '');
+    lines.push(`- **Total: ${money(total, proposal.currency)}**`, '');
   }
   // The literature review drafted from real papers brings its own numbered list:
   // only the papers its sentences cite. Library papers cited by name elsewhere follow it.

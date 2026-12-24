@@ -95,6 +95,13 @@ export function duplicateGroups(list = []) {
     .map((g) => [...g].sort((a, b) => richness(b) - richness(a)));
 }
 
+/** What makes two records the same work: the DOI, or the same title and year. */
+export function sameWorkKeys(p = {}) {
+  const doi = normDoi(p.doi);
+  const title = normTitle(p.title);
+  return [doi && `doi:${doi}`, title.length >= 12 && `t:${title}|${p.year || ''}`].filter(Boolean);
+}
+
 /**
  * The different papers in a list, whatever folder each copy is in: same DOI, or the
  * same title and year, is one paper. The same paper saved in three folders is three

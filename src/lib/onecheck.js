@@ -1,0 +1,417 @@
+// "Check my document": every check the app has, as one list with one count (23 Dec 2026,
+// simpler flow step 3). Before this the same paper had a readiness scan, a "Before you
+// submit" report, a Trust report, a health report, a writing check, a full review and a
+// reference panel, each with its own list and its own total, so no two screens agreed.
+//
+// Nothing here is a new check. Each finding comes from the check that always made it; this
+// module puts them on five lines, joins the ones that say the same thing, and counts them
+// once. onecheck.test.js runs the older checks on the same sample papers and asserts that
+// none of their findings is missing here.
+//
+// A check that has not run says so on its line and never counts as a pass.
+// Pure: no network and no storage.
+import { analyseManuscript, splitSections } from './manuscript.js';
+import { referenceFlaws, citationMatch } from './submitCheck.js';
+import { citationAudit } from './verifier.js';
+import { parseReferenceList } from './thesisWriting.js';
+import { validDoi, validIsbn, writingQuality } from './writingQuality.js';
+import { consistencyCheck } from './consistency.js';
+import { abbreviationUses, abbreviationRewrite, findExpansion, rewriteParagraph, spellingConflicts, usageConflicts } from './fixengine.js';
+import { layerA, layerOfSuggestion } from './writingLayers.js';
+import { chapterChecks } from './chapters.js';
+import { statCheck } from './publishing2.js';
+import { compareResults, crossPercents, dataFacts, pValueFlags } from './resultscheck.js';
+import { dataCompleteness } from './trustReport.js';
+import { flagsFor } from './refFlags.js';
+import { needsOwnCheck } from './fullreview.js';
+import { guardContext } from './suggestguard.js';
+import { docText, isContentsLine, isHeading, newDoc } from './tracked.js';
+import { allIds, mostlyArabic, outline } from './outline.js';
+import { placeReview } from './reviewchapters.js';
+import { reviewableParts, partIsRead, waitsForPerson } from './reviewcoverage.js';
+import { countWords } from './checkcount.js';
+import { originalityVerdict, thinCoverage } from './originalityverdict.js';
+
+export const LINES = [
+  { id: 'references', en: 'References', ar: 'المراجع' },
+  { id: 'writing', en: 'Writing', ar: 'الكتابة' },
+  { id: 'results', en: 'Results against data', ar: 'النتائج مقابل البيانات' },
+  { id: 'methods', en: 'Methods and reporting', ar: 'المنهجية والإبلاغ' },
+  { id: 'originality', en: 'Originality', ar: 'الأصالة' },
+];
+
+/** The three writing layers, named in plain words. They stay separate checks (owner, 21 Dec 2026). */
+export const LAYERS = {
+  a: { en: 'Rules', ar: 'قواعد' },
+  b: { en: 'Language', ar: 'اللغة' },
+  c: { en: 'Study design', ar: 'تصميم الدراسة' },
+};
+
+const cur = (p) => (p.t === undefined ? p.o : p.t);
+const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const plural = (n, one, many = `${one}s`) => (n === 1 ? one : many);
+
+/** A short stable name for the words a finding is about, so "Leave it" still holds after a reload. */
+export function wordsKey(s) {
+  const t = squash(s).toLowerCase();
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i += 1) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+
+// ------------------------------------------------------------------ references
+
+const REF_WHY = {
+  mismatch: ['fix', 'Its details differ from the published record', 'بياناته تختلف عن السجل المنشور'],
+  'no-index-record': ['look', 'Not found in any index searched. A report or a book may not be in one: open it yourself to be sure', 'لم يُعثر عليه في أي فهرس. قد لا يكون التقرير أو الكتاب مفهرسًا: افتحه بنفسك للتأكد'],
+  'partially-verified': ['look', 'Found, with some details to confirm', 'وُجد، مع بيانات تحتاج تأكيدًا'],
+};
+
+function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, papers }) {
+  const refs = analysis.references || [];
+  const byNumber = new Map();
+  const say = (number, raw, level, en, ar) => {
+    const k = number ?? wordsKey(raw);
+    if (!byNumber.has(k)) byNumber.set(k, { number, raw, level, whys: [] });
+    const row = byNumber.get(k);
+    if (level === 'fix') row.level = 'fix';
+    if (!row.whys.some((w) => w[0] === en)) row.whys.push([en, ar]);
+  };
+  refs.forEach((r, i) => {
+    const c = checks?.[i];
+    const why = REF_WHY[c?.state];
+    if (why) {
+      const fields = (c.fields || []).map((f) => f?.name || f?.field || f).filter((f) => typeof f === 'string').join(', ');
+      say(r.number, r.raw, why[0], fields && c.state !== 'no-index-record' ? `${why[1]} (${fields})` : why[1], fields && c.state !== 'no-index-record' ? `${why[2]} (${fields})` : why[2]);
+    }
+    const doi = r.doi || (String(r.raw).match(/\b10\.\S+/) || [])[0];
+    if (doi && !validDoi(doi)) say(r.number, r.raw, 'fix', `The DOI "${doi}" is not in a valid form`, `معرّف DOI "${doi}" ليس بصيغة صحيحة`);
+    for (const m of String(r.raw).matchAll(/ISBN(?:-1[03])?:?\s*([\dX][\d\sX-]{8,16}[\dX])/gi)) {
+      if (!validIsbn(m[1])) say(r.number, r.raw, 'fix', `The ISBN ${m[1]} does not match any book`, `رقم ISBN ‏${m[1]} لا يطابق أي كتاب`);
+    }
+    if (scopusHit?.({ ...r, ...(c || {}), raw: r.raw })) say(r.number, r.raw, 'look', 'Its journal is one Scopus stopped indexing', 'مجلته أوقفت Scopus فهرستها');
+  });
+  const { refs: listed, flaws } = referenceFlaws(refText);
+  const numberAt = (index) => listed.find((r) => r.index === index)?.number;
+  for (const f of flaws) {
+    const n = numberAt(f.index);
+    if (f.kind === 'duplicate') say(n, f.raw, 'fix', `The same as reference ${numberAt(f.other) ?? f.other}`, `مطابق للمرجع ${numberAt(f.other) ?? f.other}`);
+    if (f.kind === 'numbering') say(n, f.raw, 'fix', `Its number is out of sequence (${f.got}, expected ${f.expected})`, `رقمه خارج التسلسل (${f.got} والمتوقع ${f.expected})`);
+    if (f.kind === 'noYear') say(n, f.raw, 'look', 'It has no year', 'بلا سنة');
+    if (f.kind === 'short') say(n, f.raw, 'look', 'It is too short for a reader to find', 'أقصر من أن يجده القارئ');
+  }
+  const out = [...byNumber.values()].map((r) => ({
+    id: `ref:${r.number ?? ''}:${wordsKey(r.raw)}`, line: 'references', level: r.level, kind: 'reference', number: r.number ?? null,
+    en: `Reference ${r.number ?? ''}`.trim(), ar: `المرجع ${r.number ?? ''}`.trim(), whyEn: r.whys.map((w) => w[0]).join('. '), whyAr: r.whys.map((w) => w[1]).join('. '), quote: r.raw,
+  }));
+  // The papers saved to the project: retracted ones, and those OpenAlex marks as something to look at.
+  for (const p of (papers || []).filter((x) => x.retracted === true)) {
+    out.unshift({ id: `retracted:${wordsKey(p.doi || p.title)}`, line: 'references', level: 'fix', kind: 'retracted', en: 'A retracted paper is among your references', ar: 'ورقة مسحوبة بين مراجعك',
+      whyEn: 'Do not cite it, or say in the text that it was retracted.', whyAr: 'لا تستشهد بها، أو اذكر في النص أنها سُحبت.', quote: p.title || p.doi, to: '/library' });
+  }
+  const flagged = (papers || []).filter((p) => p.retracted !== true && flagsFor(p).length);
+  if (flagged.length) {
+    out.push({ id: `library-flags:${flagged.length}`, line: 'references', level: 'look', kind: 'library', en: `${flagged.length} saved ${plural(flagged.length, 'paper is', 'papers are')} a preprint, not research, or never cited`, ar: `${flagged.length} أوراق محفوظة نسخ أولية أو ليست بحثًا أو لم يُستشهد بها`,
+      whyEn: 'Each may be fine. Say so, or use a peer-reviewed paper instead.', whyAr: 'قد تكون مقبولة. وضّح ذلك أو استبدلها بورقة محكّمة.', rows: flagged.map((p) => p.title || p.doi), to: '/library' });
+  }
+  // Citations in the text against the list, as one finding that opens every case.
+  if (refs.length && body) {
+    const audit = citationAudit(body, refText).findings;
+    const m = citationMatch(body, refText);
+    const rows = audit.map((f) => f.detail);
+    const have = new Set(rows.join(' ').match(/\d+/g) || []);
+    for (const n of m.missing) if (!rows.some((r) => r.includes(n))) rows.push(`Citation ${n} has no reference-list entry`);
+    if (m.style === 'none' && !rows.length) rows.push('No citations were found in the text');
+    for (const i of m.uncited) { const r = listed.find((x) => x.index === i); if (r && m.style === 'author-year' && !have.has(String(r.number))) rows.push(`Reference ${r.number} is never cited in the text`); }
+    if (rows.length) {
+      const hard = audit.some((f) => f.kind === 'cited-not-listed' || f.kind === 'duplicate-number') || m.missing.length > 0 || m.style === 'none';
+      out.unshift({ id: 'gap:cite-audit', line: 'references', level: hard ? 'fix' : 'look', kind: 'gap', gap: gaps.find((g) => g.id === 'cite-audit') || { id: 'cite-audit', severity: 'medium', en: 'Citations and the reference list do not match.', ar: 'الاستشهادات وقائمة المراجع لا تتطابق.' },
+        en: `${rows.length} ${plural(rows.length, 'problem')} between the citations and the list`, ar: `${rows.length} مشكلات بين الاستشهادات والقائمة`, whyEn: 'Cited with no entry, listed but never cited, or numbered out of order.', whyAr: 'استشهاد بلا مرجع، أو مرجع لم يُستشهد به، أو ترقيم خارج الترتيب.', rows });
+    }
+  }
+  return out;
+}
+
+// --------------------------------------------------------------------- writing
+
+const REVIEW_TYPE = {
+  accuracy: ['Accuracy', 'الدقة'], content: ['Missing content', 'محتوى ناقص'], claim: ['Claim', 'ادعاء'], clarity: ['Clarity', 'الوضوح'], language: ['Language', 'اللغة'],
+};
+const FLAG_NAME = {
+  leftover: ['Left over from a chat tool', 'بقايا من أداة محادثة'], empty: ['Wording that says little', 'صياغة قليلة المعنى'],
+  claims: ['Claim stronger than its source', 'ادعاء أقوى من مصدره'], style: ['Style', 'الأسلوب'], across: ['Not the same in every part', 'غير متسق بين الأجزاء'],
+};
+
+/** Paragraphs the English writing rules may read: not headings, lists of contents, tables, figures, references or Arabic. */
+function readable(doc, tree) {
+  const skip = new Set(tree.filter((n) => n.arabic || /reference|bibliograph|appendi|content|المراجع|الملاحق|المحتويات/i.test(n.title || '')).flatMap((n) => allIds(n)));
+  return doc.paras.filter((p, k) => {
+    const t = cur(p).trim();
+    return t && !skip.has(p.id) && !isHeading(t) && !t.startsWith('|') && !t.startsWith('[[figure') && !mostlyArabic(t) && !isContentsLine(doc, k);
+  });
+}
+
+function writingFindings({ text, doc, tree, analysis, checks, refText, review, extra, corrections }) {
+  const out = [];
+  const paras = readable(doc, tree);
+  // Layer a: the rules, one change per paragraph.
+  const plain = paras.map(cur).join('\n');
+  const spelling = spellingConflicts(plain);
+  const usage = usageConflicts(plain);
+  for (const p of paras) {
+    const before = cur(p);
+    const one = rewriteParagraph(before, { spelling, usage });
+    const two = layerA(one.text || before);
+    if (!two.text || squash(two.text) === '' || two.text === before) continue;
+    const notes = [...one.notes, ...two.fixes.filter((f) => !['double-space', 'space-punct'].includes(f.rule)).map((f) => f.why)];
+    if (!notes.length) notes.push('Spacing');
+    const whys = [...new Set(notes)];
+    out.push({ id: `rule:${wordsKey(before)}`, line: 'writing', layer: 'a', level: 'look', kind: 'rule', en: 'Usage and spelling', ar: 'الاستخدام والإملاء', whyEn: whys.join('. '), whyAr: whys.join('. '),
+      quote: before, paraId: p.id, fix: { kind: 'replace', find: before, text: two.text, whole: true, why: whys[0].slice(0, 140) } });
+  }
+  // Consistency the rules above cannot settle by themselves.
+  for (const c of consistencyCheck(plain)) {
+    if (['spelling', 'spacing', 'figure', 'number'].includes(c.type) || /0\.000/.test(c.detail) || c.type === 'abbreviation') continue;
+    out.push({ id: `use:${wordsKey(c.detail)}`, line: 'writing', layer: 'a', level: 'look', kind: 'use', en: 'One form throughout', ar: 'صيغة واحدة في كل النص', whyEn: c.detail, whyAr: c.detail });
+  }
+  for (const { abbr, count } of abbreviationUses(plain)) {
+    const term = findExpansion(plain, abbr)?.term || '';
+    const r = term ? abbreviationRewrite(plain, abbr, term) : null;
+    out.push({ id: `abbr:${abbr}`, line: 'writing', layer: 'a', level: 'look', kind: 'abbreviation', abbr, en: `"${abbr}" is never written out`, ar: `لم يُكتب "${abbr}" كاملًا`,
+      whyEn: `Used ${count} times. Write the full term at its first use${term ? `; your text already has "${term}"` : ''}.`, whyAr: `استُخدم ${count} مرات. اكتب المصطلح كاملًا عند أول ذكر.`,
+      ...(r ? { quote: r.before, fix: { kind: 'replace', find: r.before, text: r.after, whole: true, why: `Define ${abbr}` } } : {}) });
+  }
+  // Wording, claims, chat leftovers, and parts that disagree.
+  const byId = new Map(doc.paras.map((p) => [p.id, p]));
+  const sections = tree.filter((n) => !n.arabic).map((n) => ({ title: n.title || '', text: allIds(n).map((id) => cur(byId.get(id) || { o: '' })).join('\n') }))
+    .filter((s) => !/reference|bibliograph|appendi|acknowledg|content|المراجع|الملاحق|شكر|المحتويات/i.test(s.title));
+  for (const f of writingQuality({ text, sections, references: analysis.references || [], checks: checks || [], refText }).flags) {
+    if (f.group === 'refs') continue;
+    // The parts compared with each other often say again what a rule above already says and can
+    // fix. It is one thing to look at, so the reason joins that finding instead of a second row.
+    if (f.group === 'across') {
+      const said = (words) => words.some((w) => w && new RegExp(`(^|[^A-Za-z])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z]|$)`).test(f.why[0]));
+      const twin = out.find((o) => o.kind === 'abbreviation' && said([o.abbr]))
+        || out.find((o) => o.kind === 'rule' && said([...o.whyEn.matchAll(/"([^"]+)"/g)].map((m) => m[1])));
+      if (twin) { twin.whyEn = `${twin.whyEn.replace(/\.$/, '')}. ${f.why[0]}`; twin.whyAr = `${twin.whyAr.replace(/\.$/, '')}. ${f.why[1]}`; continue; }
+    }
+    const name = FLAG_NAME[f.group] || FLAG_NAME.style;
+    out.push({ id: `word:${f.kind}:${wordsKey(f.quote || f.section || f.why[0])}`, line: 'writing', layer: 'a', level: f.group === 'leftover' || f.group === 'across' ? 'fix' : 'look', kind: f.group, en: name[0], ar: name[1],
+      whyEn: f.why[0], whyAr: f.why[1], quote: f.quote || '', ...(f.fix ? { fix: { kind: 'replace', find: f.fix.find, text: f.fix.text, why: f.why[0].slice(0, 140) } } : {}) });
+  }
+  const { abbrs } = guardContext(docText(doc), doc);
+  // The language and content reading of every chapter: its own list, kept with the document.
+  for (const [chapter, rows] of placeReview(doc, review?.units || [], tree, { corrections })) {
+    for (const r of rows) {
+      if (!waitsForPerson(r.item)) continue; // the same rule as the chapter badges (reviewchapters.js)
+      const name = REVIEW_TYPE[r.item.type] || REVIEW_TYPE.language;
+      out.push({ id: `review:${r.unit.key}:${r.item.id}`, line: 'writing', layer: layerOfSuggestion({ from: r.item.find, to: r.item.replace || r.item.text, why: r.item.why }), level: r.item.type === 'accuracy' ? 'fix' : 'look', kind: 'review', en: name[0], ar: name[1],
+        whyEn: r.item.why || '', whyAr: r.item.why || '', quote: r.item.kind === 'add' ? '' : r.item.find, add: r.item.kind === 'add' ? (r.item.edited ?? r.item.text) : '', after: r.item.edited ?? r.item.replace, state: r.state,
+        care: r.item.kind === 'replace' && needsOwnCheck(r.item.find, r.item.edited ?? r.item.replace, abbrs), paraId: r.paraId, chapter, unitKey: r.unit.key, itemId: r.item.id, item: r.item, unitIds: r.unit.ids || [] });
+    }
+  }
+  // What the language and study-design layers said when they were asked (writingLayers.js).
+  for (const s of extra?.sentences || []) {
+    for (const f of s.fixes || []) {
+      if (f.layer === 'a' || !squash(text).includes(squash(s.text))) continue;
+      const judge = f.layer === 'c';
+      out.push({ id: `layer:${f.layer}:${wordsKey(s.text)}`, line: 'writing', layer: f.layer, level: 'look', kind: 'layer', en: judge ? 'Study design' : 'Language', ar: judge ? 'تصميم الدراسة' : 'اللغة',
+        whyEn: [f.why, f.guideline ? `Guideline: ${f.guideline}` : ''].filter(Boolean).join(' '), whyAr: [f.why, f.guideline ? `الدليل: ${f.guideline}` : ''].filter(Boolean).join(' '), quote: s.text,
+        ...(judge || !f.to ? {} : { fix: { kind: 'replace', find: s.text, text: f.to, why: f.why || 'Language' } }) });
+    }
+  }
+  return out;
+}
+
+// --------------------------------------------------------------------- results
+
+function resultFindings({ text, sections, dataset, plan, corrections = [] }) {
+  const out = [];
+  const push = (kind, level, en, ar, whyEn, whyAr, quote = '', more = {}) => out.push({ id: `result:${kind}:${wordsKey(quote || whyEn)}`, line: 'results', level, kind, en, ar, whyEn, whyAr, quote, ...more });
+  for (const f of statCheck(text)) {
+    if (/0\.000/.test(f.problem)) continue; // the rules write it as p < 0.001
+    push('p-wording', 'fix', 'The words and the p value disagree', 'الصياغة وقيمة p لا تتفقان', f.problem, f.problem, f.sentence);
+  }
+  if (!dataset) return out;
+  const results = sections.results || '';
+  const facts = dataFacts(dataset.fields, dataset.records);
+  if (results && facts.length) {
+    const cmp = compareResults(results, facts, crossPercents(dataset.fields, dataset.records));
+    for (const r of cmp.rows.filter((x) => x.status === 'differs')) push('differs', 'fix', `${r.fact.label || r.fact.name}: not the same as your data`, `${r.fact.label || r.fact.name}: لا يطابق بياناتك`, 'A figure in this sentence matches nothing in your data file.', 'رقم في هذه الجملة لا يطابق شيئًا في ملف بياناتك.', r.sentence);
+    const missing = cmp.rows.filter((x) => x.status === 'missing');
+    if (missing.length) push('missing', 'look', `${missing.length} ${plural(missing.length, 'variable')} of your data ${plural(missing.length, 'is', 'are')} not in your results`, `${missing.length} متغيرات من بياناتك غير مذكورة في نتائجك`, 'Report the ones your objectives ask about.', 'اذكر ما تتطلبه أهدافك منها.', '', { rows: missing.map((x) => x.fact.label || x.fact.name) });
+    const said = new Set(out.map((o) => o.quote));
+    const loose = cmp.unmatched.filter((u) => !said.has(u.sentence));
+    if (loose.length) push('unmatched', 'look', `${loose.length} ${plural(loose.length, 'percentage')} not found in your data`, `${loose.length} نسب غير موجودة في بياناتك`, 'They may come from another table or be typed wrong.', 'قد تكون من جدول آخر أو مكتوبة خطأ.', '', { rows: loose.map((u) => `${u.value}: ${u.sentence}`) });
+    for (const s of cmp.placeholders) push('placeholder', 'fix', 'A number is still to be filled in', 'رقم لم يُملأ بعد', 'A bracket was left in your results.', 'بقي قوس فارغ في نتائجك.', s);
+    for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [])) {
+      const c = corrections.find((x) => x.vars.some((v) => f.vars.includes(v)));
+      if (c) {
+        push('not-significant', 'fix', 'Your data do not support calling this significant', 'بياناتك لا تدعم وصف هذه النتيجة بأنها ذات دلالة', `${f.test} gives p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. ${c.sentence}`, `يعطي ${f.test} قيمة p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. بعد التصحيح لم تعد النتيجة ذات دلالة إحصائية.`, f.sentence);
+        continue;
+      }
+      push('better-test', f.changes ? 'fix' : 'look', `${f.test} fits this table better`, `${f.test} أنسب لهذا الجدول`, `Expected counts are below 5. ${f.test} gives p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, `الأعداد المتوقعة أقل من 5. يعطي ${f.test} قيمة p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, f.sentence);
+    }
+  }
+  const c = dataCompleteness([dataset]);
+  if (c.complete != null && c.complete < 0.9) push('empty-cells', 'look', `${Math.round((c.empty / c.cells) * 100)}% of the cells in your data file are empty`, `${Math.round((c.empty / c.cells) * 100)}% من خلايا ملف بياناتك فارغة`, 'Say in the methods how missing values were handled.', 'اذكر في المنهجية كيف تعاملت مع القيم المفقودة.', '', { to: '/data' });
+  return out;
+}
+
+// --------------------------------------------------------------------- methods
+
+const TO_REFERENCES = new Set(['no-refs', 'few-refs', 'old-refs', 'uncited', 'ready-references']);
+const COVERED = { ethics: ['ready-ethics', 'ready-consent'], limitations: ['ready-limitations'], sample: ['sample'], analysis: ['analysis-plan'], design: ['design'] };
+
+function gapFindings({ gaps, text, analysis }) {
+  const out = [];
+  const ids = new Set(gaps.map((g) => g.id));
+  const ch = chapterChecks('methods', text, analysis);
+  const left = (ch.checklist || []).filter((i) => !i.found);
+  for (const g of gaps) {
+    if (g.id === 'guideline' && left.length) continue; // said once, with the items themselves, below
+    if (g.id === 'originality' || g.id === 'cite-audit') continue; // their own line, and the citation finding
+    if (g.id === 'ready-references' && ids.has('no-refs')) continue; // the same thing said twice
+    const line = TO_REFERENCES.has(g.id) ? 'references' : /^results-/.test(g.id) ? 'results' : 'methods';
+    out.push({ id: `gap:${g.id}`, line, level: g.severity === 'high' ? 'fix' : 'look', kind: 'gap', gap: g, en: g.en, ar: g.ar, whyEn: '', whyAr: '' });
+  }
+  if (ch.present) {
+    for (const i of ch.items.filter((x) => !x.ok)) {
+      if ((COVERED[i.id] || []).some((id) => ids.has(id))) continue;
+      out.push({ id: `methods:${i.id}`, line: 'methods', level: 'look', kind: 'component', en: `Not found in your methods: ${i.en}`, ar: `غير موجود في منهجيتك: ${i.ar}`, whyEn: i.draft ? `For example: ${i.draft}` : '', whyAr: i.draft ? `مثلًا: ${i.draft}` : '' });
+    }
+  }
+  if (left.length) {
+    out.push({ id: `checklist:${ch.guideline}`, line: 'methods', level: 'look', kind: 'gap', gap: { id: 'guideline', severity: 'medium', en: `${ch.guideline} reporting items to look at.`, ar: `بنود ${ch.guideline} التي تحتاج مراجعة.` },
+      en: `${left.length} of ${ch.checklist.length} ${ch.guideline} items not found`, ar: `${left.length} من ${ch.checklist.length} من بنود ${ch.guideline} غير موجودة`, whyEn: `A reviewer looks for each of these.${ids.has('guideline') ? ` Say in the methods that you followed ${ch.guideline}.` : ''}`, whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
+  }
+  return out;
+}
+
+// ----------------------------------------------------------------- the one list
+
+const ORDER = { fix: 0, look: 1 };
+
+/**
+ * Every finding of every check on one paper.
+ *
+ * analysis is the paper's saved reading (its references line up with checks);
+ * the text is read again here, so a gap closed in the editor leaves the list at once.
+ * left is { findingId: time } for what the author chose to leave.
+ */
+export function oneCheck({
+  text = '', doc = null, analysis = null, checks = null, refsRunning = false, scopusHit = null, papers = [],
+  dataset = null, plan = [], review = null, reading = false, hasKey = true, originality = null, originalityRunning = false,
+  corrections = [], aiUses = undefined, layers = null, left = {}, name = '', now = new Date(),
+} = {}) {
+  const words = String(text || '').trim();
+  const d = doc || newDoc(words);
+  const fresh = analyseManuscript(words, { now, name });
+  const a = { ...fresh, references: analysis?.references?.length ? analysis.references : fresh.references };
+  const sections = splitSections(words);
+  const refText = sections.references || '';
+  const at = refText ? words.lastIndexOf(refText) : -1;
+  const body = at >= 0 ? words.slice(0, at) + words.slice(at + refText.length) : words;
+  const tree = outline(d);
+
+  const all = [
+    ...referenceFindings({ analysis: a, checks, refText, body, gaps: fresh.gaps, scopusHit, papers }),
+    ...writingFindings({ text: body, doc: d, tree, analysis: a, checks, refText, review, extra: layers, corrections }),
+    ...resultFindings({ text: body, sections, dataset, plan, corrections }),
+    ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a }),
+  ];
+  if (aiUses === null) {
+    all.push({ id: 'statement:ai', line: 'methods', level: 'look', kind: 'ai-statement', en: 'The AI-use statement is not written', ar: 'بيان استخدام الذكاء الاصطناعي غير مكتوب', whyEn: 'Most journals ask how AI was used. Tick what applied and it is written for you.', whyAr: 'تطلب معظم المجلات بيان استخدام الذكاء الاصطناعي. حدد ما ينطبق فيُكتب لك.' });
+  }
+  // A citation past the end of the list belongs with the other citation problems.
+  const cites = all.find((f) => f.id === 'gap:cite-audit');
+  if (cites) {
+    for (const f of all.filter((x) => x.kind === 'across' && /^Citation \d/.test(x.whyEn))) { cites.rows.push(f.whyEn); all.splice(all.indexOf(f), 1); }
+    cites.en = `${cites.rows.length} ${plural(cites.rows.length, 'problem')} between the citations and the list`;
+    cites.ar = `${cites.rows.length} مشكلات بين الاستشهادات والقائمة`;
+  }
+  const thin = originality ? thinCoverage(originality.coverage) : false;
+  if (originality && !thin && originality.index > 15) {
+    all.push({ id: `originality:${originality.index}`, line: 'originality', level: originality.index > 25 ? 'fix' : 'look', kind: 'originality', en: `${originality.index}% of your text matches the sources read`, ar: `${originality.index}% من نصك يطابق المصادر المقروءة`, whyEn: 'Reword the longest matches or put them in quotation marks. This is not a plagiarism verdict.', whyAr: 'أعد صياغة أطول المقاطع أو ضعها بين علامتي تنصيص. هذا ليس حكمًا بالانتحال.' });
+  }
+
+  // One finding once: the same id twice is the same thing said twice.
+  const seen = new Set();
+  const findings = all.filter((f) => { if (seen.has(f.id)) return false; seen.add(f.id); return true; })
+    .map((f) => ({ ...f, left: Boolean(left?.[f.id]) }))
+    .sort((x, y) => ORDER[x.level] - ORDER[y.level]);
+  const open = findings.filter((f) => !f.left);
+
+  // What each line can say about itself when nothing is left on it.
+  const refs = a.references.length;
+  const checked = (checks || []).slice(0, refs).filter((c) => c?.state && c.state !== 'could-not-check').length;
+  const parts = reviewableParts(review?.units || []);
+  const readParts = parts.filter(partIsRead).length;
+  const state = {
+    references: !refs ? 'none' : checked >= refs ? 'done' : refsRunning ? 'running' : checked ? 'partly' : 'waiting',
+    writing: parts.length && readParts === parts.length ? 'done' : reading ? 'running' : !hasKey ? 'rules' : readParts ? 'partly' : 'rules',
+    results: dataset ? (sections.results ? 'done' : 'none') : 'no-data',
+    methods: 'done',
+    originality: originalityRunning ? 'running' : !originality ? 'waiting' : thin ? 'partly' : 'done',
+  };
+  const lines = LINES.map((l) => {
+    const mine = findings.filter((f) => f.line === l.id);
+    const wait = mine.filter((f) => !f.left);
+    return { ...l, state: state[l.id], findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, state[l.id], { refs, checked, parts: parts.length, readParts, originality, sections }) };
+  });
+  const running = lines.some((l) => l.state === 'running');
+  const missing = lines.filter((l) => ['waiting', 'partly', 'rules'].includes(l.state));
+  return {
+    lines, findings, open: open.length, fix: open.filter((f) => f.level === 'fix').length, left: findings.length - open.length,
+    running, complete: !running && !missing.length, notRun: missing.map((l) => l.id), refs, checked, analysis: a, body, refText,
+  };
+}
+
+/** What a line says beside its count: what was read, or what has not run. Never "passed" for a check that did not run. */
+function lineNote(id, s, { refs, checked, parts, readParts, originality, sections }) {
+  if (id === 'references') {
+    return s === 'none' ? { noteEn: 'No reference list found', noteAr: 'لا توجد قائمة مراجع' }
+      : s === 'done' ? { noteEn: `All ${refs} checked`, noteAr: `فُحصت كلها (${refs})` }
+        : { noteEn: `${checked} of ${refs} checked`, noteAr: `فُحص ${checked} من ${refs}` };
+  }
+  if (id === 'writing') {
+    return s === 'done' ? { noteEn: `Rules, and all ${parts} parts read`, noteAr: `القواعد، وقُرئت كل الأجزاء (${parts})` }
+      : parts ? { noteEn: `Rules, and ${readParts} of ${parts} parts read`, noteAr: `القواعد، وقُرئ ${readParts} من ${parts} أجزاء` }
+        : { noteEn: 'Rules only. The language reading has not run', noteAr: 'القواعد فقط. لم تُقرأ اللغة بعد' };
+  }
+  if (id === 'results') {
+    return s === 'no-data' ? { noteEn: 'No data file added, so only the wording was checked', noteAr: 'لا يوجد ملف بيانات، ففُحصت الصياغة فقط' }
+      : !sections.results ? { noteEn: 'No results chapter found', noteAr: 'لا يوجد فصل للنتائج' } : { noteEn: 'Compared with your data file', noteAr: 'قورنت بملف بياناتك' };
+  }
+  if (id === 'originality') {
+    if (s === 'running') return { noteEn: 'Reading your sources', noteAr: 'أقرأ مصادرك' };
+    if (!originality) return { noteEn: 'Not run yet', noteAr: 'لم يُجرَ بعد' };
+    const v = originalityVerdict(originality);
+    return { noteEn: v.shortEn, noteAr: v.shortAr };
+  }
+  return { noteEn: 'Methods, statements and what a journal asks for', noteAr: 'المنهجية والبيانات وما تطلبه المجلة' };
+}
+
+/** The paragraphs the language and study-design layers read, each with the chapter it stands in. */
+export function layerParagraphs(doc) {
+  const tree = outline(doc);
+  const chapter = new Map(tree.flatMap((n) => allIds(n).map((id) => [id, n.title || ''])));
+  return readable(doc, tree).map((p) => ({ id: p.id, text: cur(p), section: chapter.get(p.id) || '' }));
+}
+
+/** Plain text of the check, to attach or send to a supervisor. */
+export function checkText(c, title = '', now = new Date()) {
+  const out = [`Check of my document${title ? `: ${title}` : ''}`, `Made with Easy Research Assistant on ${now.toISOString().slice(0, 10)}`, '', `${countWords(c).en}.`];
+  for (const l of c.lines) {
+    out.push('', `${l.en}: ${l.open ? `${l.open} left${l.fix ? `, ${l.fix} important` : ''}` : 'nothing left'} (${l.noteEn})`);
+    for (const f of l.findings.filter((x) => !x.left)) out.push(`${f.level === 'fix' ? '[FIX]' : '[LOOK]'} ${f.en}${f.whyEn ? `: ${f.whyEn}` : ''}${f.quote ? ` "${squash(f.quote).slice(0, 160)}"` : ''}`);
+  }
+  if (c.left) out.push('', `${c.left} left as they are by the author.`);
+  out.push('', 'A check not run is said to be not run, never passed. Similarity is never a plagiarism verdict.');
+  return out.join('\n');
+}
+
+export { countWords };
+
+/** The reference entries of a pasted list, for the quick tool. */
+export const listSize = (text) => parseReferenceList(text).length;

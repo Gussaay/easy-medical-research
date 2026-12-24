@@ -6,11 +6,12 @@
 import { applyFix, insertAfter, isHeading } from './tracked.js';
 import { allIds, flatten, outline, sectionKind } from './outline.js';
 import { parseJsonReply } from './fixes.js';
+import { guardContext, guardItem, plainHyphens, sameToReader } from './suggestguard.js';
 import { figureForReview, figureNumber, isFigure } from './figures.js';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-const plain = (s) => squash(s).toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
+const plain = (s) => squash(s).toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-');
 
 /** Sections left out of the AI review, with the reason shown to the person. */
 export const SKIP = {
@@ -76,7 +77,7 @@ export function unitText(doc, unit, figures = null) {
 }
 
 const FOCUS = {
-  abstract: 'An abstract: it should state the objective, design, setting, participants, main results with numbers, and the conclusion, in at most about 250 to 300 words, with no claim the results do not support and numbers that match the results chapter.',
+  abstract: 'An abstract: it should state the objective, design, setting, participants, main results with numbers, and the conclusion, in at most ${limit} words, with no claim the results do not support and numbers that match the results chapter.',
   introduction: 'An introduction: the problem and its size, what is known, the gap, why this study is needed here, and clear objectives. Statements of fact need a source.',
   literature: 'A literature review: each claim tied to a cited source, studies compared rather than listed, and the gap this study fills made clear.',
   methods: 'A methods section: design, setting, period, population, inclusion and exclusion, sampling and sample size with its calculation, variables and definitions, data collection tools and their testing, analysis with the tests named, and ethics and consent. Write in the past tense for a finished study.',
@@ -144,13 +145,13 @@ export function fillFromReply(json, text, known) {
   return out;
 }
 
-export function unitPrompt({ text, unit, path = [], facts = {}, language = 'English', known = '' }) {
+export function unitPrompt({ text, unit, path = [], facts = {}, language = 'English', known = '', abstractMax = 300, corrections = [] }) {
   const where = [...path, unit.title].filter(Boolean).join(' > ') || 'The opening part of the document';
-  const focus = FOCUS[unit.kind] || 'A part of a research document: check that it is accurate, consistent with itself, clear and in good academic English.';
+  const focus = FOCUS[unit.kind]?.replace('${limit}', String(abstractMax)) || 'A part of a research document: check that it is accurate, consistent with itself, clear and in good academic English.';
   return `You are a senior academic editor and peer reviewer for medical and public health research. A paediatrician wrote this ${facts.kind || 'research document'}. Review one part of it closely and prepare edits the author can accept one by one, as tracked changes.
 
 Read every paragraph of the passage, from the first to the last, before you answer: the whole of it is yours to review.
-Lines written as | cell | cell | are rows of a table. When you change a row, keep its | marks and the same number of cells.
+Lines written as | cell | cell |, and lines that start with "Table" and a number, are tables. Read them to check the text against them, but never edit them.
 
 Document title: ${facts.title || 'not stated'}
 Study design: ${facts.design || 'not stated'}
@@ -164,7 +165,8 @@ Check, most important first:
 4. Clarity and academic English: grammar, spelling, wordy or informal phrasing, very long sentences.
 
 Rules:
-- Never invent data, numbers, results, names or references. Keep every number, citation marker and reference as written, unless the passage itself shows it is wrong.
+- Never state something the paper does not say about how the study was done: a reporting guideline such as STROBE, ethics approval, consent, funding, registration, sampling, blinding, a sample size calculation. When it would help, offer it in brackets for the author to confirm, for example [Add if true: reported following STROBE].
+${corrections.length ? `- These results are not significant once corrected. Never call them significant:\n${corrections.map((c) => `  p = ${c.written[c.written.length - 1]}: ${c.sentence}`).slice(0, 8).join('\n')}\n` : ''}- Never invent data, numbers, results, names or references. Keep every number, citation marker and reference as written, unless the passage itself shows it is wrong.
 - "find" must be copied exactly, character for character, from the passage: a sentence or a phrase within one paragraph, never a heading.
 - Keep the author's meaning, the document's language (${language}) and its spelling style.
 - Fewer, valuable edits are better than many small ones: at most 15. Do not change punctuation style only.
@@ -200,20 +202,45 @@ export const namesIn = (s) => {
  * Mygoma -> Maygoma (owner's test, 2026-12-16). Spelling of a place, a
  * hospital or a person is the author's to check, never the AI's to decide.
  */
-export function changesName(find, replace) {
-  const a = namesIn(find);
-  const b = namesIn(replace);
-  const low = (x) => x.toLowerCase();
-  const lost = a.filter((n) => !b.map(low).includes(low(n)));
-  const added = b.filter((n) => !a.map(low).includes(low(n)) && !String(find).toLowerCase().includes(low(n)));
+export function changesName(find, replace, abbrs = null) {
+  const lost = newNames(replace, find, abbrs);
+  const added = newNames(find, replace, abbrs);
   return lost.length > 0 && added.length > 0;
 }
 
 /** Names in after that before does not have: a place, a hospital or a person the change brings in. */
-export function addedNames(before, after) {
-  const low = String(before || '').toLowerCase();
-  const had = namesIn(before).map((n) => n.toLowerCase());
-  return namesIn(after).filter((n) => !had.includes(n.toLowerCase()) && !low.includes(n.toLowerCase()));
+export function addedNames(before, after, abbrs = null) {
+  return newNames(before, after, abbrs);
+}
+
+// A word without its capitals, hyphens and apostrophes: Zscores, Z-scores and Z scores are one word.
+const bare = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** One letter apart, or two neighbours swapped. */
+function nearlySame(a, b) {
+  if (a.length !== b.length) return false;
+  const off = [...a].map((c, i) => (c === b[i] ? -1 : i)).filter((i) => i >= 0);
+  return off.length === 1 || (off.length === 2 && a[off[0]] === b[off[1]] && a[off[1]] === b[off[0]]);
+}
+
+/**
+ * Names in `after` that `before` does not have. A spelling fix is not a new name: a hyphen,
+ * a space or a capital (Zscores to Z-scores), or an abbreviation put right to the one the
+ * paper defines (FFT to FTT; abbrs is the set the paper defines). A place, a hospital or a
+ * person spelled another way still counts.
+ */
+function newNames(before, after, abbrs) {
+  const words = String(before || '').split(/\s+/).map(bare).filter(Boolean);
+  const had = new Set(words);
+  words.forEach((w, i) => { if (words[i + 1]) had.add(w + words[i + 1]); });
+  // A word joined to another by a hyphen or a slash is there too (Khartoum-based).
+  for (const w of String(before || '').split(/[^\p{L}\p{N}'’]+/u)) had.add(bare(w));
+  const acronyms = String(before || '').match(/\b[A-Z]{2,6}\b/g) || [];
+  return namesIn(after).filter((n) => {
+    if (had.has(bare(n)) || n.split('-').every((part) => had.has(bare(part)))) return false;
+    if (/^[A-Z]{2,6}$/.test(n) && abbrs?.has(n) && acronyms.some((x) => !abbrs.has(x) && nearlySame(x, n))) return false;
+    return true;
+  });
 }
 
 /**
@@ -221,11 +248,11 @@ export function addedNames(before, after) {
  * or accepted with the rest: its numbers are not the same numbers in the same
  * order (45 of 70 -> 70 of 45 counts), or it brings in a name (review 1.0.55).
  */
-export function needsOwnCheck(before, after) {
+export function needsOwnCheck(before, after, abbrs = null) {
   const a = numbersIn(before);
   const b = numbersIn(after);
   if (a.length !== b.length || a.some((n, i) => n !== b[i])) return true;
-  return addedNames(before, after).length > 0;
+  return addedNames(before, after, abbrs).length > 0;
 }
 
 const citesIn = (s) => String(s || '').match(/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]|\([A-Z][^()]{1,60}?\d{4}[a-z]?\)/g) || [];
@@ -240,7 +267,7 @@ function locate(passage, find) {
  * that are safe to show: { summary, items: [...], dropped }.
  * An item: { id, kind: 'replace'|'add', find, replace, after, text, type, why, flag }
  */
-export function checkReply(reply, passage, unitKey = '', known = '') {
+export function checkReply(reply, passage, unitKey = '', known = '', { paper = '', corrections = [] } = {}) {
   const json = typeof reply === 'string' ? parseJsonReply(reply) : reply;
   if (!json || (typeof json !== 'object')) return null;
   const passageNumbers = new Set(numbersIn(passage));
@@ -250,12 +277,15 @@ export function checkReply(reply, passage, unitKey = '', known = '') {
   const seen = new Set();
   let dropped = 0;
   const lines = String(passage).split('\n').map((l) => l.trim());
+  // What the whole paper says, so a sentence is never added that states something it does not.
+  const { own, abbrs } = guardContext(`${paper || passage}`);
+  const allowed = (item) => guardItem(item, { own: `${own}\n${passage}`, corrections, passage });
   (Array.isArray(json.fixes) ? json.fixes : []).forEach((f) => {
     const find = squash(f?.find);
-    const replace = squash(f?.replace);
+    const replace = plainHyphens(squash(f?.replace));
     const type = TYPES.includes(f?.type) ? f.type : 'language';
     const why = squash(f?.why).slice(0, 160);
-    if (find.length < 6 || !replace || plain(find) === plain(replace) || seen.has(plain(find))) { dropped += 1; return; }
+    if (find.length < 6 || !replace || sameToReader(find, replace) || seen.has(plain(find))) { dropped += 1; return; }
     // A figure line stands for the figure itself: it is changed in the editor, not by a text edit.
     if (/\[Figure \d+/.test(find) || /\[Figure \d+/.test(replace)) { dropped += 1; return; }
     if (locate(passage, find) < 0 || lines.some((l) => plain(l) === plain(find) && isHeading(l))) { dropped += 1; return; }
@@ -267,19 +297,21 @@ export function checkReply(reply, passage, unitKey = '', known = '') {
     const lost = numbersIn(find).filter((n) => !numbersIn(replace).includes(n));
     seen.add(plain(find));
     // Any change to the numbers, their order included, is checked one by one; so is a name brought in.
-    const flag = lost.length || numbersIn(find).join('|') !== numbersIn(replace).join('|') ? 'numbers' : addedNames(find, replace).length ? 'name' : '';
-    items.push({ id: `${unitKey}#${items.length}`, kind: 'replace', find, replace, type, why, flag });
+    const flag = lost.length || numbersIn(find).join('|') !== numbersIn(replace).join('|') ? 'numbers' : addedNames(find, replace, abbrs).length ? 'name' : '';
+    const item = allowed({ id: `${unitKey}#${items.length}`, kind: 'replace', find, replace, type, why, flag });
+    if (item) items.push(item); else dropped += 1;
   });
   (Array.isArray(json.add) ? json.add : []).slice(0, 5).forEach((a) => {
-    const text = squash(a?.text);
+    const text = plainHyphens(squash(a?.text));
     const after = squash(a?.after);
     const why = squash(a?.why).slice(0, 160);
     if (text.length < 12 || locate(passage, text) >= 0) { dropped += 1; return; }
     if (numbersIn(text).some((n) => !knownNumbers.has(n))) { dropped += 1; return; }
     if (after && locate(passage, after) < 0) { dropped += 1; return; }
     // A new sentence with a figure or a name is checked one by one too (review 1.0.55).
-    const flag = /\[[^\]]+\]/.test(text) ? 'fill' : numbersIn(text).length ? 'numbers' : addedNames(passage, text).length ? 'name' : '';
-    items.push({ id: `${unitKey}#${items.length}`, kind: 'add', after, text, type: 'content', why, flag });
+    const flag = /\[[^\]]+\]/.test(text) ? 'fill' : numbersIn(text).length ? 'numbers' : addedNames(passage, text, abbrs).length ? 'name' : '';
+    const item = allowed({ id: `${unitKey}#${items.length}`, kind: 'add', after, text, type: 'content', why, flag });
+    if (item) items.push(item); else dropped += 1;
   });
   return { summary: squash(json.summary).slice(0, 400), items, dropped };
 }

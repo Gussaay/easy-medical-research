@@ -13,9 +13,12 @@ import { ensureDoc, getEntry, getReading, getReview, setReview, setReviewBefore,
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
-import { withDataFacts } from './projectdata.js';
+import { dataCorrections, withDataFacts } from './projectdata.js';
+import { splitSections } from './manuscript.js';
+import { abstractLimit } from './abstractLimit.js';
 import { canRetry, checkReply, isInterruption, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { nextPlan } from './ai.js';
+import { askOwnKeyAgain, asksFirst } from './aiconsent.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
 import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
@@ -270,7 +273,7 @@ export function startReview(projectId, { fresh = false, name = '' } = {}) {
   const starting = fresh || !old || old.v !== REVIEW_VERSION;
   if (starting && !countPaper(projectId)) return null;
   if (starting) setReview(projectId, () => freshReview(doc, { fresh, previous: old }));
-  else setReview(projectId, (r) => ({ ...r, status: 'running', units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)) }));
+  else setReview(projectId, (r) => ({ ...r, status: 'running', asking: null, units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)) }));
   run(projectId, 'review');
   return getReview(projectId);
 }
@@ -342,6 +345,31 @@ export function undoKeep(projectId) {
   return getReview(projectId);
 }
 
+/** Which reading is waiting for a yes before the free AI reads it: 'reading', 'review' or ''. */
+export const askingWhere = (projectId) => (getReading(projectId)?.asking ? 'reading' : getReview(projectId)?.asking ? 'review' : '');
+
+/**
+ * The person's answer. yes: the app's free AI reads the parts that are left, from here on in
+ * this review. no: their own key is asked again, and nothing else reads the paper.
+ */
+export function answerFreeAi(projectId, yes) {
+  const where = askingWhere(projectId);
+  if (!where) return;
+  write(projectId, (r) => {
+    const plan = r.plan || pinnedPlan();
+    const next = yes ? nextPlan(plan) : null;
+    const base = { ...r, asking: null, error: '', status: 'running' };
+    if (!next) return base;
+    return {
+      ...base, freeOk: true, plan: next,
+      readBy: { provider: next.provider, model: next.model },
+      repinned: { from: plan.provider, to: next.provider, at: Date.now() },
+      movedTo: { from: r.asking.from, to: AI_NAMES[next.provider] || next.provider, at: Date.now(), part: r.asking.part, reason: r.asking.reason, agreed: true },
+    };
+  }, where);
+  run(projectId, where);
+}
+
 export function pauseReview(projectId) {
   // Whichever reading is running: the new one if one is being made, else his review.
   const where = getReading(projectId)?.status === 'running' ? 'reading' : 'review';
@@ -372,7 +400,7 @@ export function tryNow(projectId) {
   if (review.status === 'paused' || review.status === 'needs-key') {
     // The wait is over but the run had stopped: press means carry on from here.
     write(projectId, (r) => (r ? {
-      ...r, status: 'running', error: '',
+      ...r, asking: null, status: 'running', error: '',
       units: r.units.map((u) => (u.state === 'failed' ? { ...u, state: 'waiting', rounds: 0 } : u)),
     } : r), where);
     run(projectId, where);
@@ -422,9 +450,13 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
   // abbreviations, read by code (paperBrief.js), so the parts stay consistent.
   const brief = briefLines(briefOf(docText(doc)));
   const known = [brief, withDataFacts(paperFacts(docText(doc), facts), project)].filter(Boolean).join('\n');
-  const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
+  // What the whole paper says, and what the data no longer support, hold every suggestion.
+  const paper = docText(doc);
+  const corrections = dataCorrections(project, paper, splitSections(paper).results || '');
+  const rules = { paper, corrections };
+  const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known, corrections, abstractMax: abstractLimit(projectId).limit }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' }, where);
-  const paper = fingerprint(text);
+  const print = fingerprint(text);
   const plan = planOf(projectId, where);
   const round = unit.round || 0;
   const key = readingKey(prompt, { version: REVIEW_VERSION, round, plan });
@@ -445,7 +477,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       // review and then replayed every part, which the panel then said honestly but which
       // is not what the control promised (round 2, 1.0.143, 18 Dec 2026).
       const kept = reuseKept(fresh) ? await keptAnswer(key, { projectId }) : null;
-      let out = kept?.text ? checkReply(kept.text, text, unit.key, known) : null;
+      let out = kept?.text ? checkReply(kept.text, text, unit.key, known, rules) : null;
       // A kept reading that now yields fewer suggestions than it was kept with is not that
       // reading: its quotes no longer match the text as this device holds it. Ask again
       // rather than showing a part as read with nothing in it (tester, 18 Dec 2026: a replay
@@ -455,7 +487,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         const run = {
           provider: kept.provider || '', model: kept.model || '', pinned: plan.provider, pinnedModel: plan.model,
           temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
-          at: kept.at || null, paper, replay: true, from: kept.from || 'account', rotated: Boolean(kept.rotated),
+          at: kept.at || null, paper: print, replay: true, from: kept.from || 'account', rotated: Boolean(kept.rotated),
         };
         patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: kept.at || Date.now(), fresh: false, by: run.model || run.provider, run, reused: true }, where);
         return 'next';
@@ -501,7 +533,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         busy.served = String(answer?.model || '');
         throw busy;
       }
-      out = checkReply(answer.text, text, unit.key, known);
+      out = checkReply(answer.text, text, unit.key, known, rules);
       if (!out) throw new Error('The AI answer could not be read.');
       // The first answer fixes the review's model. A provider whose model the server
       // chooses is fixed by provider, and the model that answered is adopted, so the
@@ -513,7 +545,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         // beside the name we asked for, and an empty string is the honest absence.
         modelVersion: answer.modelVersion || '', systemFingerprint: answer.systemFingerprint || '',
         temperature: plan.temperature, seed: plan.seed, version: REVIEW_VERSION, round,
-        at: Date.now(), paper, replay: false, rotated: Boolean(answer.rotated),
+        at: Date.now(), paper: print, replay: false, rotated: Boolean(answer.rotated),
       };
       keepAnswer(key, answer.text, { ...run, items: out.items.length, projectId });
       patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: run.at, fresh: true, by: run.model || run.provider, run, reused: false }, where);
@@ -539,6 +571,22 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       const refused = !cut && (e?.busy || e?.retryAt || /429|quota|busy|overloaded/i.test(reason));
       if (refused) {
         const next = nextPlan(plan);
+        // Their own key is asked again before anything else reads the paper.
+        if (next && askOwnKeyAgain(plan, n, { code: e?.code, retryAt: e?.retryAt })) {
+          const ms = Number(e?.retryAt) ? Math.max(1000, Number(e.retryAt) - Date.now()) : waitFor(n) * 1000;
+          setLive(projectId, { unit: unit.key, wait: { until: Date.now() + ms, reason, attempt: n } });
+          await sleep(projectId, ms);
+          continue;
+        }
+        if (next && asksFirst(plan, next, Boolean(read(projectId, where)?.freeOk))) {
+          // The free AI may read an unpublished paper only when its author says so.
+          patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
+          write(projectId, (r) => (r ? {
+            ...r, status: 'paused', error: '',
+            asking: { from: AI_NAMES[plan.provider] || plan.provider, part: unit.title || '', reason: String(reason || '').slice(0, 160), at: Date.now() },
+          } : r), where);
+          return 'stop';
+        }
         if (next && next.provider !== plan.provider) {
           // He is told which AI took over, on the review itself, so the panel can say it.
           write(projectId, (r) => (r ? {

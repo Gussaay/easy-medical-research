@@ -37,7 +37,70 @@ function paragraph(line) {
 }
 
 export function markdownToDocx(markdown, title = 'Document') {
-  return packageDocx(markdown.split('\n').map(paragraph).join(''), title);
+  const items = withTables(markdown);
+  const blank = (x) => x && !x.rows && !x.line.trim();
+  const is = (x, re) => Boolean(x && !x.rows && re.test(x.line));
+  let body = '';
+  for (let i = 0; i < items.length; i += 1) {
+    const x = items[i];
+    // No empty line between a heading and what it heads, or the two can part at the foot of a page.
+    if (blank(x) && is(items[i - 1], /^#{1,3}\s/)) continue;
+    // A new page starts with its heading, so a full page before it never leaves an empty one.
+    if (is(x, /^\s*\[pagebreak\]\s*$/)) {
+      let j = i + 1;
+      while (blank(items[j])) j += 1;
+      if (is(items[j], /^#{1,3}\s/)) { body += paragraph(items[j].line).replace(/(<w:pStyle [^>]*\/>)/, '$1<w:pageBreakBefore/>'); i = j; continue; }
+    }
+    if (blank(x)) {
+      let j = i;
+      while (blank(items[j])) j += 1;
+      if (is(items[j], /^\s*\[pagebreak\]\s*$/)) { i = j - 1; continue; }
+    }
+    body += x.rows ? wordTable(x.rows) : paragraph(x.line);
+  }
+  return packageDocx(body, title);
+}
+
+// A table: a row of | cells |, then a row of dashes, then its rows. The first row is its heading.
+const ROW = /^\s*\|(.+)\|\s*$/;
+const RULE = /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/;
+const cellsOf = (line) => line.match(ROW)[1].split('|').map((c) => c.trim());
+/** The lines of a document, with each table gathered into one item: [{ line }] or [{ rows }]. */
+export function withTables(markdown) {
+  const lines = String(markdown || '').split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (ROW.test(lines[i]) && RULE.test(lines[i + 1] || '')) {
+      const rows = [cellsOf(lines[i])];
+      i += 2;
+      while (i < lines.length && ROW.test(lines[i])) { rows.push(cellsOf(lines[i])); i += 1; }
+      i -= 1;
+      out.push({ rows: rows.map((r) => rows[0].map((_, k) => r[k] || '')) });
+    } else out.push({ line: lines[i] });
+  }
+  return out;
+}
+/** Shares of the width for each column, by its longest text, so a narrow column of numbers does not take a wide one's room. */
+export function columnShares(rows) {
+  // Never narrower than the longest word in it, so a label is not cut in two.
+  // The page is 9026 wide; a letter takes up to 125 of it, and a cell keeps 260 for its edges.
+  const word = (k) => (Math.min(22, Math.max(...rows.map((r) => Math.max(1, ...String(r[k] || '').split(/\s+/).map((x) => x.length))))) * 125 + 260) / 9026;
+  const w = rows[0].map((_, k) => Math.min(46, Math.max(9, ...rows.map((r) => r[k].length))));
+  const all = w.reduce((a, b) => a + b, 0);
+  const least = rows[0].map((_, k) => word(k));
+  const need = least.reduce((a, b) => a + b, 0);
+  if (need >= 1) return least.map((x) => x / need);
+  // Every column gets its longest word; what is left of the page goes to the columns that want more.
+  const more = w.map((x, k) => Math.max(0, x / all - least[k]));
+  const wanted = more.reduce((a, b) => a + b, 0);
+  return least.map((x, k) => x + (1 - need) * (wanted ? more[k] / wanted : 1 / w.length));
+}
+function wordTable(rows) {
+  const rtl = rows.some((r) => r.some((c) => ARABIC.test(c)));
+  const widths = columnShares(rows).map((x) => Math.round(x * 9026));
+  const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="A6A6A6"/>`).join('');
+  const tr = (r, head) => `<w:tr><w:trPr><w:cantSplit/>${head ? '<w:tblHeader/>' : ''}</w:trPr>${r.map((c, k) => `<w:tc><w:tcPr><w:tcW w:w="${widths[k]}" w:type="dxa"/>${head ? '<w:shd w:val="clear" w:color="auto" w:fill="E8ECF5"/>' : ''}</w:tcPr><w:p><w:pPr>${ARABIC.test(c) ? '<w:bidi/>' : ''}<w:spacing w:before="40" w:after="40"/></w:pPr>${runs(head ? `**${c.replace(/\*\*/g, '')}**` : c, ARABIC.test(c))}</w:p></w:tc>`).join('')}</w:tr>`;
+  return `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="9026" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.map((r, i) => tr(r, i === 0)).join('')}</w:tbl><w:p/>`;
 }
 
 /**
@@ -121,17 +184,22 @@ function packageDocx(body, title, media = []) {
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>
 <w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
-<w:pPr><w:spacing w:before="360" w:after="160"/><w:keepNext/></w:pPr>
+<w:pPr><w:keepNext/><w:spacing w:before="360" w:after="160"/></w:pPr>
 <w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="1B2A4A"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/>
-<w:pPr><w:spacing w:before="280" w:after="120"/><w:keepNext/></w:pPr>
+<w:pPr><w:keepNext/><w:spacing w:before="280" w:after="120"/></w:pPr>
 <w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="1B2A4A"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/>
-<w:pPr><w:spacing w:before="220" w:after="100"/></w:pPr>
+<w:pPr><w:keepNext/><w:spacing w:before="220" w:after="100"/></w:pPr>
 <w:rPr><w:b/><w:sz w:val="23"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/>
-<w:pPr><w:ind w:left="420" w:hanging="240"/></w:pPr></w:style>
+<w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="420" w:hanging="240"/></w:pPr></w:style>
 </w:styles>`;
+  const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:pStyle w:val="ListBullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="420" w:hanging="240"/></w:pPr></w:lvl></w:abstractNum>
+<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+</w:numbering>`;
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -141,6 +209,7 @@ function packageDocx(body, title, media = []) {
 <Default Extension="gif" ContentType="image/gif"/>
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
 <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
 </Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -151,6 +220,7 @@ function packageDocx(body, title, media = []) {
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
 ${media.map((f, i) => `<Relationship Id="rIdImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/figure${i + 1}.${f.ext}"/>`).join('\n')}
 </Relationships>`;
   const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -162,6 +232,7 @@ ${media.map((f, i) => `<Relationship Id="rIdImg${i + 1}" Type="http://schemas.op
     '_rels/.rels': strToU8(rels),
     'word/document.xml': strToU8(document),
     'word/styles.xml': strToU8(styles),
+    'word/numbering.xml': strToU8(numbering),
     'word/_rels/document.xml.rels': strToU8(docRels),
     'docProps/core.xml': strToU8(core),
     ...Object.fromEntries(media.map((f, i) => [`word/media/figure${i + 1}.${f.ext}`, f.bytes])),

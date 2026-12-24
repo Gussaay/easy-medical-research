@@ -14,6 +14,7 @@ import { AiKeysTab } from '../components/AdminKeys.jsx';
 import { AiUseTab } from '../components/AiUse.jsx';
 import { ErrorsTab } from '../components/AdminErrors.jsx';
 import { LibraryTab } from '../components/AdminLibrary.jsx';
+import { SearchHealthTab } from '../components/AdminSearch.jsx';
 
 // Admin, in the course monitor's shape: Overview, Users and roles,
 // Permissions, Usage, Database. Only people whose role allows it see this
@@ -34,6 +35,8 @@ const TABS = [
   // the rolled-up key, model and task usage, and the deterministic wins: the
   // owner only (the rules let only a super user read the aggregates)
   { id: 'aiusage', icon: Gauge, en: 'AI keys usage', ar: 'استخدام المفاتيح', roles: ['super_user'] },
+  // how the library search is doing: managers only
+  { id: 'search', icon: Search, en: 'Search', ar: 'البحث', roles: ['super_user', 'admin'] },
   // error reports sent by the app: super user only (the server checks again)
   { id: 'errors', icon: Bug, en: 'Errors', ar: 'الأخطاء', roles: ['super_user'] },
   // the research library: papers, types, topics, vectors (one read per visit)
@@ -104,6 +107,7 @@ export default function Admin() {
       {tab === 'aiusage' && <AiUsageAdmin L={L} />}
       {tab === 'aikeys' && ['super_user', 'admin'].includes(account.role) && <AiKeysTab L={L} />}
       {tab === 'aiuse' && ['super_user', 'admin'].includes(account.role) && <AiUseTab L={L} />}
+      {tab === 'search' && ['super_user', 'admin'].includes(account.role) && <SearchHealthTab L={L} />}
       {tab === 'errors' && account.role === 'super_user' && <ErrorsTab L={L} />}
       {tab === 'library' && ['super_user', 'admin'].includes(account.role) && <LibraryTab L={L} arabic={arabic} />}
       {users && tab === 'database' && <DatabaseTab L={L} arabic={arabic} users={users} />}

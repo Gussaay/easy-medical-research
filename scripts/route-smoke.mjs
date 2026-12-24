@@ -30,7 +30,7 @@ const quiet = console.error; console.error = (m, ...r) => { if (typeof m === 'st
 globalThis.navigator ??= { userAgent: 'node', onLine: true, language: 'en' };
 
 const P = 'p1';
-const KEYS = ['projects', 'library', 'settings', 'account', 'datasets', 'manuscripts', 'proposals', 'figures', 'checkRuns', 'trust', 'evidenceDecisions', 'thesisReferences', 'thesisChapters', 'thesisMeta', 'councilSessions', 'teamRuns', 'supervisorFeedback', 'watches', 'cloud', 'syncState', 'activeProject', 'refs', 'submissions', `inserted:${P}`, `manuscript:${P}`, `review:${P}`];
+const KEYS = ['projects', 'library', 'settings', 'account', 'datasets', 'manuscripts', 'proposals', 'figures', 'checkRuns', 'trust', 'evidenceDecisions', 'thesisReferences', 'thesisChapters', 'thesisMeta', 'councilSessions', 'specificAims', 'teamRuns', 'supervisorFeedback', 'watches', 'cloud', 'syncState', 'activeProject', 'refs', 'submissions', `inserted:${P}`, `manuscript:${P}`, `review:${P}`];
 const cases = {
   empty: {},
   'all null': Object.fromEntries(KEYS.map((k) => [k, null])),
@@ -60,9 +60,9 @@ const { renderPublishing } = await import(pathToFileURL(outfile).href);
 const tabCases = [
   ['/publishing', 'Journal finder'],
   ['/publishing?tab=journals', 'Journal finder'],
-  ['/publishing?tab=manuscript', 'Manuscript'],
+  ['/publishing?tab=manuscript', 'Submission pack'],
   ['/publishing?tab=tracker', 'Tracker'],
-  ['/publishing/manuscript', 'Manuscript'],
+  ['/publishing/manuscript', 'Submission pack'],
   ['/publishing/tracker', 'Tracker'],
 ];
 for (const [url, expected] of tabCases) {

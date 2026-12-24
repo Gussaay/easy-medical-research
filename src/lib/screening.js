@@ -9,7 +9,18 @@ import { wordsOf } from './originality.js';
 const STOP = new Set(('the of and a an in to is are was were be been for with on at by from as it its this that these those or not no but if then than so such into over under between within without about after before during per via et al study studies patients group results conclusion background methods objective '
   + 'associated association factors factor assessed assess assessment estimates estimated estimate among using used based data analysis analyses total included include including compared comparison significant significantly increased decreased higher lower level levels years year aged participants found showed shown also however both each other which their there have more most less were respectively overall present current purpose aims finding findings').split(' '));
 
-const termsOf = (paper) => new Set(wordsOf(`${paper.title} ${paper.abstract || ''}`).filter((w) => w.length > 3 && !STOP.has(w)));
+// Every decision re-ranks the whole search, so a record's words are worked out once.
+const known = new Map();
+function termsOf(paper) {
+  const text = `${paper.title} ${paper.abstract || ''}`;
+  let terms = known.get(text);
+  if (!terms) {
+    if (known.size > 6000) known.clear();
+    terms = new Set(wordsOf(text).filter((w) => w.length > 3 && !STOP.has(w)));
+    known.set(text, terms);
+  }
+  return terms;
+}
 
 /**
  * How much each word points to a record being kept: smoothed log-odds of the word among the

@@ -7,6 +7,7 @@ import { usableOrder } from '../lib/aiorder.js';
 import { aiLabel, allFailedText, askLibraryInOrder, flagCitation, giveConsent, LIBRARY_LABEL, libraryMissNote, reasonText, searchLibrary, withinTime } from '../lib/agent.js';
 import { LIBRARY_ANSWERS_ON, sourcesText } from '../lib/librarysearch.js';
 import { useStore } from '../lib/store.js';
+import { unsupportedNumber } from './libraryUnsupported.js';
 import { NoSuitableResults, SearchOnlyBanner, SearchOnlyCard, SearchOnlyFooter } from './SearchOnly.jsx';
 
 // "Child health library (v1)": answers only from the app's own library of
@@ -136,7 +137,7 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
     try { await flagCitation(payload); } catch { /* counted next time */ }
   };
 
-  const plain = answer?.sentences?.map((s) => s.text).join(' ') || '';
+  const plain = answer?.sentences?.map((s) => (s.anchor?.passageId ? `${s.text} [${s.anchor.passageId}]` : s.text)).join(' ') || '';
   const C = CONSENT[arabic ? 'ar' : 'en'];
 
   return (
@@ -207,6 +208,7 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
           ) : (
             <p className="text-[15px] font-semibold">{LIBRARY_ANSWERS_ON ? (libraryMissNote(answer.question, answer.hidden, arabic) ? L('The library has no answer to this exact question.', 'لا توجد في المكتبة إجابة عن هذا السؤال بعينه.') : L('The library has no evidence on this question.', 'لا توجد في المكتبة أدلة عن هذا السؤال.')) : L('No suitable results in the library for this question.', 'لا توجد نتائج مناسبة في المكتبة لهذا السؤال.')}</p>
           )}
+          {unsupportedNumber(answer) > 0 && <UnsupportedCount answer={answer} L={L} />}
           {LIBRARY_ANSWERS_ON && !answer.refusal && libraryMissNote(answer.question, answer.hidden, arabic) && (
             <p className="text-[14px]" dir="auto">{libraryMissNote(answer.question, answer.hidden, arabic)}</p>
           )}
@@ -250,7 +252,8 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
       {LIBRARY_ANSWERS_ON && answer && !answer.noEvidence && (
         <section className="card space-y-3">
           <p className="eyebrow">{L('Answer from the library', 'الإجابة من المكتبة')}</p>
-          <p className="muted flex items-center gap-1.5 text-[13px]"><Quote size={13} aria-hidden="true" /> {L('Tap a number like [1] to read the exact words in the paper.', 'اضغط على رقم مثل [1] لتقرأ النص الحرفي في الورقة.')}</p>
+          <UnsupportedCount answer={answer} L={L} />
+          <p className="muted flex items-center gap-1.5 text-[13px]"><Quote size={13} aria-hidden="true" /> {L('Every sentence below is linked to one passage. Tap its passage tag to read the passage and open the paper’s page.', 'كل جملة أدناه مرتبطة بمقطع واحد. اضغط على وسم المقطع لتقرأه وتفتح صفحة الورقة.')}</p>
           <div className="space-y-2 text-[15px] leading-relaxed" dir="auto">
             {answer.sentences.map((s, i) => (
               <p key={i}>
@@ -258,10 +261,13 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
                 {s.refs.map((n) => (
                   <button key={n} type="button" className="mx-0.5 inline-flex min-h-[28px] min-w-[32px] items-center justify-center rounded-full border border-brand-300 bg-brand-100 px-2 align-middle text-[13px] font-bold text-brand-800 underline decoration-dotted underline-offset-2 hover:bg-brand-200 active:bg-brand-200" onClick={() => setQuoteOpen({ s, n, i })} aria-label={L(`Show the quote from reference ${n}`, `اعرض الاقتباس من المرجع ${n}`)}>[{n}]</button>
                 ))}
+                {s.anchor?.passageId && (
+                  <button type="button" className="mx-0.5 inline-flex min-h-[28px] items-center rounded-md border border-line bg-surface-wash px-1.5 align-middle font-mono text-[11px] text-slate-600 hover:bg-slate-100" dir="ltr" onClick={() => setQuoteOpen({ s, n: s.refs[0], i })} aria-label={L(`Open passage ${s.anchor.passageId}`, `افتح المقطع ${s.anchor.passageId}`)}>{s.anchor.passageId}</button>
+                )}
               </p>
             ))}
           </div>
-          {answer.gaps && <p className="muted text-[13px]" dir="auto">{answer.gaps}</p>}
+          <UnsupportedList answer={answer} L={L} />
           <div className="flex flex-wrap gap-2">
             <CopyButton text={`${plain}\n\n${answer.references.map((r) => `${r.n}. ${r.title}. ${r.journal || ''} ${r.year || ''}. ${r.doi ? `https://doi.org/${r.doi}` : r.url || ''}`).join('\n')}`} label={L('Copy answer', 'انسخ الإجابة')} />
             <button type="button" className="btn-soft" disabled={flagged.good} onClick={() => flag('good', { kind: 'good' })} aria-label={L('Helpful', 'مفيدة')}><ThumbsUp size={16} /></button>
@@ -296,11 +302,17 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
               {q?.text && (
                 <blockquote className="rounded-2xl bg-surface-wash p-3 text-[15px]" dir="ltr"><Quote size={14} className="mb-1 inline" aria-hidden="true" /> {q.text}</blockquote>
               )}
+              {s.anchor?.text && (
+                <details className="rounded-2xl border border-line p-3" open={!q?.text}>
+                  <summary className="cursor-pointer text-[13px] font-semibold"><span dir="ltr" className="font-mono">{s.anchor.passageId}</span>{s.anchor.section ? ` · ${s.anchor.section}` : ''} · {L('the whole passage', 'المقطع كاملًا')}</summary>
+                  <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed" dir="ltr">{s.anchor.text}</p>
+                </details>
+              )}
               {q?.translation
                 ? <div><p className="eyebrow">{L('Arabic translation (by AI)', 'ترجمة عربية (بالذكاء الاصطناعي)')}</p><p dir="rtl" className="text-[15px]">{q.translation}</p></div>
                 : q?.text && <p className="muted text-[13px]">{L('Shown in English only: this paper’s licence does not allow translations.', 'يُعرض بالإنجليزية فقط: رخصة هذه الورقة لا تسمح بالترجمة.')}</p>}
               <p className="text-[14px]"><span className="font-semibold">{n}.</span> {ref.title} <span className="muted">{[ref.journal, ref.year].filter(Boolean).join(', ')}</span></p>
-              {(ref.doi || ref.url) && <a className="btn-soft" target="_blank" rel="noreferrer" href={ref.doi ? `https://doi.org/${ref.doi}` : ref.url}>{L('Open the paper', 'افتح الورقة')}</a>}
+              {(s.anchor?.page || ref.doi || ref.url) && <a className="btn-soft" target="_blank" rel="noreferrer" href={s.anchor?.page || (ref.doi ? `https://doi.org/${ref.doi}` : ref.url)}>{s.anchor?.section ? L(`Open the paper’s page (${s.anchor.section})`, `افتح صفحة الورقة (${s.anchor.section})`) : L('Open the paper’s page', 'افتح صفحة الورقة')}</a>}
               <button type="button" className="btn-soft" disabled={flagged[`c${i}-${n}`]} onClick={() => flag(`c${i}-${n}`, { kind: 'wrong-citation', passageId: q?.passageId || '', paperId: ref.paperId || '', sentence: s.text })}>
                 <Flag size={16} /> {flagged[`c${i}-${n}`] ? L('Thanks, we will check it', 'شكرًا، سنراجعه') : L('Wrong citation?', 'مرجع خاطئ؟')}
               </button>
@@ -317,5 +329,34 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
         </div>
       </Sheet>
     </>
+  );
+}
+
+function UnsupportedCount({ answer, L }) {
+  const n = unsupportedNumber(answer);
+  if (!n) return <p className="rounded-2xl bg-brand-50 p-2.5 text-[13px] font-semibold text-brand-900">{L('Every sentence in this answer is linked to a passage.', 'كل جملة في هذه الإجابة مرتبطة بمقطع.')}</p>;
+  return (
+    <p className="rounded-2xl bg-amber-50 p-2.5 text-[13px] font-semibold text-amber-900" role="status">
+      {L(`${n} sentence${n === 1 ? ' is' : 's are'} not supported by a passage, so ${n === 1 ? 'it is' : 'they are'} not shown as evidence.`, `${n} من الجمل لا يسندها أي مقطع، لذلك لا تُعرض كدليل.`)}
+    </p>
+  );
+}
+
+function UnsupportedList({ answer, L }) {
+  const list = answer?.unsupported || [];
+  if (!list.length) return null;
+  return (
+    <details className="rounded-2xl border border-dashed border-amber-300 p-3">
+      <summary className="cursor-pointer text-[13px] font-semibold text-amber-900">{L(`See the ${list.length} unsupported sentence${list.length === 1 ? '' : 's'} (not evidence)`, `اعرض الجمل غير المسندة (${list.length}) — ليست دليلًا`)}</summary>
+      <ul className="mt-2 space-y-2">
+        {list.map((u, k) => (
+          <li key={k} className="text-[13px]">
+            <span className="me-1 rounded bg-amber-100 px-1.5 text-[11px] font-bold text-amber-900">{L('Unsupported', 'غير مسندة')}</span>
+            <span className="text-slate-500 line-through decoration-amber-400" dir="auto">{u.text}</span>
+            <span className="block text-[12px] text-slate-500">{L(`Not shown as evidence: ${u.why}.`, 'لم تُعرض كدليل.')}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

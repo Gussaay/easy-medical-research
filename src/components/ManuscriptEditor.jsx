@@ -1,16 +1,19 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, History, Loader2, Search, Sparkles, X, XCircle } from 'lucide-react';
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, History, Italic, Loader2, Quote, Search, Sparkles, Subscript, Superscript, TableRowsSplit, Trash2, Underline, Undo2, X, XCircle } from 'lucide-react';
 import { Sheet } from './ui.jsx';
+import LayoutPages from './LayoutPages.jsx';
+import { getOriginal, keepHere, onOriginal } from '../lib/originalfile.js';
 import { useStore } from '../lib/store.js';
 import { accept, acceptExcept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject, wordDiff } from '../lib/tracked.js';
 import { needsOwnCheck } from '../lib/fullreview.js';
+import { guardContext } from '../lib/suggestguard.js';
 import { paperWords } from '../lib/manuscript.js';
-import { docParts, getDoc, saveDoc, useDoc } from '../lib/manudoc.js';
+import { getDoc, saveDoc, undoLast, useDoc } from '../lib/manudoc.js';
 import { isTableRow, makeRow, rowCells, tableRuns } from '../lib/tables.js';
 import { docFile } from '../lib/figurefiles.js';
 import { findRanges, paintMatches, stepMatch } from '../lib/findtext.js';
 import FigureBlock from './FigureBlock.jsx';
-import { isFigure } from '../lib/figures.js';
+import { figuresKey, isFigure } from '../lib/figures.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { hasKey } from '../lib/ai.js';
 import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
@@ -18,7 +21,7 @@ import WritingHistory from './WritingHistory.jsx';
 import { SyncNote } from './SyncStatus.jsx';
 import { citationAlerts, countMatches, insertCitation, readiness, replaceAll, toSub, toSuper } from '../lib/editorTools.js';
 import { crossPartChecks } from '../lib/paperBrief.js';
-import { allIds, outline, sectionKind } from '../lib/outline.js';
+import { allIds, nodeTitle, outline, sectionKind } from '../lib/outline.js';
 
 // What the page shows, as in Word's Review tab.
 const VIEWS = [
@@ -79,6 +82,35 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const caret = useRef(null);
   const page = useRef(null);
   const refs = project.manuscript?.analysis?.references || [];
+  // The uploaded Word file's own pages: undefined while looking, null when there is none to show.
+  const [own, setOwn] = useState(undefined);
+  const [plainView, setPlainView] = useState(false);
+  const [zoom, setZoom] = useState('fit');
+  const [at, setAt] = useState({});
+  const [figures] = useStore(figuresKey(project.id), {});
+  const pages = useRef(null);
+  const again = useRef(null);
+  const [addNote, setAddNote] = useState('');
+  const fileName = project.manuscript?.name || '';
+  const wordFile = /\.docx$/i.test(fileName);
+  useEffect(() => {
+    if (!open) return undefined;
+    let on = true;
+    const look = () => getOriginal(project.id, fileName).then((b) => { if (on) setOwn(b || null); }).catch(() => { if (on) setOwn(null); });
+    setOwn(undefined);
+    look();
+    const off = onOriginal((id) => { if (id === project.id) look(); });
+    return () => { on = false; off(); };
+  }, [open, project.id, fileName]);
+  const paged = Boolean(own) && !plainView;
+  // Another device may hold the paper but not its file: adding the same file again brings its pages back.
+  const addFile = async (file) => {
+    if (!file) return;
+    setAddNote('');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await keepHere(project.id, fileName, bytes);
+  };
+  const noPages = () => { setOwn(null); setAddNote(L('That Word file does not match this paper, so its pages cannot be shown here.', 'ملف Word هذا لا يطابق هذه الورقة، فلا يمكن عرض صفحاته هنا.')); };
   const n = doc ? changeCount(doc) : 0;
   const q = find.trim();
 
@@ -86,7 +118,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   // Accept all never takes a change to the numbers (their order included) or one that brings in a
   // name: those stay for the author to accept one by one (review 1.0.55).
   const acceptAll = () => {
-    const out = acceptExcept(doc, (p) => needsOwnCheck(p.o, p.t));
+    const out = acceptExcept(doc, (p) => needsOwnCheck(p.o, p.t, guardContext(docText(doc), doc).abbrs));
     if (out.held < changeCount(doc)) save(out.doc, L('Accepted all', 'قبول الكل'));
     setPicked(null);
     setHeldNote(out.held ? L(`${out.held} ${out.held === 1 ? 'change that changes a number or adds a name was' : 'changes that change a number or add a name were'} left for you to accept or reject one by one.`,
@@ -94,7 +126,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   };
 
   const goTo = (id, flash = true) => {
-    const el = page.current?.querySelector(`[data-id="${id}"]`);
+    const el = (paged && pages.current?.el(id)) || page.current?.querySelector(`[data-id="${id}"]`);
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     if (flash) el?.animate?.([{ backgroundColor: 'rgb(254 243 199)' }, { backgroundColor: 'rgba(254, 243, 199, 0)' }], { duration: 1400 });
   };
@@ -129,7 +161,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
       else { const k = hit < list.length ? hit : -1; setHit(k); paintMatches(list, k); }
     }, 250);
     return () => clearTimeout(t);
-  }, [open, q, doc, view, editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, q, doc, view, editing, paged]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => paintMatches([], -1), []);
   useEffect(() => { if (!open) { paintMatches([], -1); lastQ.current = ''; } }, [open]);
 
@@ -155,8 +187,9 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   };
 
   const download = (clean) => {
+    const doc = pages.current?.commit() || stored; // eslint-disable-line no-shadow
     const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '');
-    docFile(project.id, doc, { clean, title: name }).then((blob) => saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}.docx`));
+    docFile(project.id, doc || getDoc(project.id, project.manuscript?.name), { clean, title: name }).then((blob) => saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}.docx`));
   };
 
   const startEdit = (p) => { if (view === 'original') return; caret.current = null; setRefPick(false); setEditing(p.id); setDraft(p.t ?? p.o); setCellDraft(rowCells(p.t ?? p.o)); setReworded(null); setRewordError(''); setPicked(changed(p) ? p.id : null); };
@@ -191,17 +224,52 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     return crossPartChecks(parts, { references: refs.length }).length;
   }, [doc, refs.length]);
   const ready = doc ? readiness(doc, { across }) : [];
+  // The document's own parts, for the list beside the pages.
+  const chapters = useMemo(() => {
+    if (!paged || !doc) return [];
+    const waiting = new Set(doc.paras.filter(changed).map((p) => p.id));
+    const byId = new Map(doc.paras.map((p) => [p.id, p]));
+    const tree = outline(doc);
+    // The cover's own lines (university, title, names) are one entry.
+    const out = [];
+    tree.forEach((c) => {
+      const ids = allIds(c);
+      const last = out[out.length - 1];
+      const count = ids.filter((id) => waiting.has(id)).length;
+      if (c.kind === 'cover' && last?.cover) { last.waiting += count; return; }
+      const first = ids.find((id) => (byId.get(id)?.t ?? byId.get(id)?.o));
+      if (first) out.push({ key: c.key, cover: c.kind === 'cover', title: c.kind === 'cover' ? L('Cover page', 'صفحة الغلاف') : nodeTitle(c, tree), first, waiting: count });
+    });
+    // Chapters set in Word's own heading style, when the words alone show fewer ("الفصل الأول").
+    const heads = (at.heads || []).filter((id) => byId.get(id)?.t ?? byId.get(id)?.o);
+    if (heads.length <= out.filter((c) => !c.cover).length) return out;
+    const marks = new Set(heads);
+    const list = [{ key: 'front', title: L('Cover page', 'صفحة الغلاف'), first: doc.paras[0]?.id, waiting: 0, n: 0 }];
+    doc.paras.forEach((p) => {
+      if (marks.has(p.id)) list.push({ key: p.id, title: p.t ?? p.o, first: p.id, waiting: 0, n: 0 });
+      const c = list[list.length - 1];
+      c.n += 1;
+      if (waiting.has(p.id)) c.waiting += 1;
+    });
+    return list.filter((c) => c.n);
+  }, [paged, doc, at.heads?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const underPage = paged && editing ? doc?.paras.find((p) => p.id === editing) : null;
   const footer = doc && (
     <div className="flex flex-wrap items-center gap-2">
       <div className="w-full rounded-[10px] bg-surface-wash px-2.5 py-1.5 text-[12px] leading-4" data-testid="editor-readiness">
-        {ready.length
+        {ready.length && paged ? (
+          <details>
+            <summary className="cursor-pointer font-semibold">{L(`Before you download: ${ready.length} to look at`, `قبل التنزيل: ${ready.length} للمراجعة`)}</summary>
+            <ul className="ms-4 list-disc">{ready.map((r) => <li key={r.key}>{L(r.en, r.ar)}</li>)}</ul>
+          </details>
+        ) : ready.length
           ? <><p className="font-semibold">{L('Before you download:', 'قبل التنزيل:')}</p><ul className="ms-4 list-disc">{ready.map((r) => <li key={r.key}>{L(r.en, r.ar)}</li>)}</ul></>
           : <p className="font-semibold text-emerald-700">{L('Nothing waits for you: no tracked changes, gaps or differences between the parts.', 'لا شيء ينتظرك: لا تعديلات متتبَّعة ولا فراغات ولا اختلافات بين الأجزاء.')}</p>}
       </div>
-      <p className="muted min-w-0 flex-1 text-[12px] leading-4">
+      <p className={`muted min-w-0 text-[12px] leading-4 ${paged ? 'w-full sm:w-auto sm:flex-1' : 'flex-1'}`}>
         {L(`${words.toLocaleString()} words without references · ${n} tracked ${n === 1 ? 'change' : 'changes'}`, `${words.toLocaleString()} كلمة بدون المراجع · ${n} تعديلات`)}
       </p>
-      <SyncNote className="w-full" />
+      <SyncNote className={paged ? 'sm:w-auto' : 'w-full'} />
       <button type="button" onClick={() => download(false)} className="btn-primary inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">
         <Download size={16} aria-hidden="true" /> {L('Word with tracked changes', 'Word مع التعديلات المتتبَّعة')}
       </button>
@@ -217,6 +285,53 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
 
   const tool = 'inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium hover:bg-slate-200/70 disabled:opacity-40 dark:hover:bg-slate-700';
   const current = picked && changes.includes(picked) ? picked : null;
+  // Word's Home tab. Pressing a button must not take the cursor out of the paragraph.
+  const hold = { onMouseDown: (e) => e.preventDefault(), 'data-keep-edit': '' };
+  const mark = (Icon, tip, on, fn, off = !at.live) => (
+    <button key={tip} type="button" {...hold} disabled={off} onClick={fn} title={tip} aria-label={tip} aria-pressed={Boolean(on)}
+      className={`grid min-h-[36px] w-9 shrink-0 place-items-center rounded-[7px] hover:bg-slate-200/70 disabled:opacity-40 ${on && !off ? 'bg-slate-300/80' : ''}`}><Icon size={16} aria-hidden="true" /></button>
+  );
+  const bar = <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />;
+  const inCell = at.target?.cell !== undefined;
+  const writeBar = (
+    <div className="mb-1 hidden flex-wrap items-center gap-0.5 border-b border-slate-300 pb-1 sm:flex" role="toolbar" aria-label={L('Writing tools', 'أدوات الكتابة')} data-testid="write-bar">
+      {mark(Undo2, L('Undo the last step', 'تراجع عن آخر خطوة'), false, () => { pages.current?.commit(); try { undoLast(project.id); } catch { /* changed since: nothing to undo safely */ } }, false)}
+      {bar}
+      <select data-keep-edit="" aria-label={L('Paragraph style', 'نمط الفقرة')} disabled={!at.target || inCell} value={at.style ?? ''} onChange={(e) => pages.current?.look({ style: e.target.value === '' ? undefined : Number(e.target.value) })}
+        className="min-h-[36px] rounded-[6px] border border-slate-300 bg-white px-2 text-[13px] text-slate-800 disabled:opacity-40">
+        <option value="">{L('As in your file', 'كما في ملفك')}</option>
+        {[[0, L('Normal text', 'نص عادي')], [1, L('Heading 1', 'عنوان 1')], [2, L('Heading 2', 'عنوان 2')], [3, L('Heading 3', 'عنوان 3')]].filter(([k]) => at.styles?.[k]).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+      </select>
+      {bar}
+      {mark(Bold, L('Bold', 'غامق'), at.b, () => pages.current?.format('b'))}
+      {mark(Italic, L('Italic', 'مائل'), at.i, () => pages.current?.format('i'))}
+      {mark(Underline, L('Underline', 'تحته خط'), at.u, () => pages.current?.format('u'))}
+      {mark(Superscript, L('Superscript', 'مرتفع'), false, () => pages.current?.format('v', 'sup'))}
+      {mark(Subscript, L('Subscript', 'منخفض'), false, () => pages.current?.format('v', 'sub'))}
+      {bar}
+      {[['left', AlignLeft, L('Align left', 'محاذاة لليسار')], ['center', AlignCenter, L('Centre', 'توسيط')], ['right', AlignRight, L('Align right', 'محاذاة لليمين')], ['justify', AlignJustify, L('Justify', 'ضبط')]]
+        .map(([k, Icon, tip]) => mark(Icon, tip, at.align === k, () => pages.current?.look({ align: k }), !at.target))}
+      {bar}
+      {mark(TableRowsSplit, L('Add a row under this one', 'أضف صفًا تحت هذا'), false, () => pages.current?.row('add'), !inCell)}
+      {mark(Trash2, L('Delete this row', 'احذف هذا الصف'), false, () => pages.current?.row('delete'), !inCell)}
+      {bar}
+      {refs.length > 0 && (
+        <span className="relative">
+          <button type="button" {...hold} disabled={!at.live} onClick={() => setRefPick((v) => !v)} aria-expanded={refPick} className={tool}><Quote size={15} aria-hidden="true" /> {L('Insert reference', 'أدرج مرجعًا')}</button>
+          {refPick && at.live && (
+            <ul className="absolute start-0 z-30 mt-1 max-h-64 w-[min(420px,80vw)] overflow-auto rounded-[8px] border border-slate-300 bg-white p-1 text-slate-800 shadow-lg">
+              {refs.map((r, i) => { const num = r.number || i + 1; return <li key={num}><button type="button" {...hold} onClick={() => { setRefPick(false); pages.current?.cite(num); }} className="w-full rounded-[6px] px-2 py-1 text-start text-[12px] leading-4 hover:bg-slate-100"><b>[{num}]</b> {String(r.raw || r.title || '').slice(0, 110)}</button></li>; })}
+            </ul>
+          )}
+        </span>
+      )}
+      {hasKey() && !inCell && (
+        <button type="button" {...hold} disabled={!at.target} className={tool} onClick={() => { const next = pages.current?.commit(); const p = next?.paras.find((x) => x.id === at.target?.id); if (p && !isHeading(p.t ?? p.o)) startEdit(p); }}><Sparkles size={15} aria-hidden="true" /> {L('Reword', 'أعد الصياغة')}</button>
+      )}
+      <span className="flex-1" />
+      {at.pages > 0 && <span className="px-2 text-[12px] text-slate-500">{L(`${at.pages} pages`, `${at.pages} صفحات`)}</span>}
+    </div>
+  );
   const pane = view === 'all' && n > 0;
 
   const body = (p) => {
@@ -254,6 +369,69 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     );
   };
 
+  // The boxes a row or a paragraph is edited in, on the plain view and under the page on a phone.
+  const rowBox = (p) => (
+    <>
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(cellDraft.length, 1), 3)}, minmax(0, 1fr))` }}>
+        {cellDraft.map((c, i) => (
+          <input key={i} value={c} dir="auto" aria-label={L(`Cell ${i + 1}`, `الخلية ${i + 1}`)}
+            onChange={(e) => setCellDraft((old) => old.map((x, k) => (k === i ? e.target.value : x)))}
+            className="min-h-[38px] min-w-0 rounded-[4px] border border-sky-500 bg-white px-2 text-[14px] text-[#1b1b1b] outline-none" />
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={() => finishEdit(p, makeRow(cellDraft))} className="btn-primary min-h-[38px] px-4 text-[14px]"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
+        <button type="button" onClick={() => setEditing(null)} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
+      </div>
+    </>
+  );
+  const textBox = (p) => (
+    <>
+      <div className="flex flex-wrap items-center gap-1 text-[13px] text-slate-700" role="toolbar" aria-label={L('Text tools', 'أدوات النص')}>
+        {[['sup', 'x²', L('Superscript the selected text', 'اجعل المحدد مرتفعًا'), toSuper], ['sub', 'x₂', L('Subscript the selected text', 'اجعل المحدد منخفضًا'), toSub]].map(([k, label, tip, fn]) => (
+          <button key={k} type="button" title={tip} aria-label={tip} className="min-h-[32px] min-w-[36px] rounded-[6px] border border-slate-300 px-2 hover:bg-slate-100"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => { const el = box.current; if (!el) return; const a = el.selectionStart; const b = el.selectionEnd; if (a === b) return; const next = draft.slice(0, a) + fn(draft.slice(a, b)) + draft.slice(b); setDraft(next); setTimeout(() => { el.focus(); el.setSelectionRange(a, b); }, 0); }}>{label}</button>
+        ))}
+        {refs.length > 0 && (
+          <span className="relative">
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setRefPick((v) => !v)} aria-expanded={refPick} className="min-h-[32px] rounded-[6px] border border-slate-300 px-2 hover:bg-slate-100">{L('Insert reference', 'أدرج مرجعًا')}</button>
+            {refPick && (
+              <ul className="absolute start-0 z-20 mt-1 max-h-64 w-[min(420px,80vw)] overflow-auto rounded-[8px] border border-slate-300 bg-white p-1 shadow-lg">
+                {refs.map((r, i) => {
+                  const num = r.number || i + 1;
+                  return (
+                    <li key={num}><button type="button" onMouseDown={(e) => e.preventDefault()} className="w-full rounded-[6px] px-2 py-1 text-start text-[12px] leading-4 hover:bg-slate-100"
+                      onClick={() => { const el = box.current; const at = caret.current ?? draft.length; const out = insertCitation(draft, at, num); setDraft(out.text); caret.current = out.at; setRefPick(false); setTimeout(() => { el?.focus(); el?.setSelectionRange(out.at, out.at); }, 0); }}>
+                      <b>[{num}]</b> {String(r.raw || r.title || '').slice(0, 110)}
+                    </button></li>
+                  );
+                })}
+              </ul>
+            )}
+          </span>
+        )}
+      </div>
+      <textarea ref={box} autoFocus value={draft} onChange={(e) => { setDraft(e.target.value); caret.current = e.target.selectionEnd; }} onSelect={(e) => { if (e.target.selectionEnd > 0 || caret.current !== null) caret.current = e.target.selectionEnd; }} onClick={(e) => { caret.current = e.target.selectionEnd; }} dir="auto"
+        rows={Math.min(14, Math.max(3, Math.ceil(draft.length / 80)))}
+        className="w-full rounded-[4px] border border-sky-500 bg-white p-2 text-[15px] leading-[1.6] text-[#1b1b1b] outline-none" style={{ fontFamily: 'inherit' }} />
+      {citationAlerts(draft, refs.length).map((a) => (
+        <p key={a.kind} className="rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status" data-testid="citation-alert">{L(a.en, a.ar)}{a.quote ? ` "${a.quote.slice(0, 120)}"` : ''}</p>
+      ))}
+      {reworded && <BeforeAfter before={reworded.from} after={draft} L={L} />}
+      {rewordError && <p className="text-[12px] leading-4 text-red-700">{rewordError}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={Boolean(reworded) && lostTokens(reworded.from, draft).length > 0} onClick={() => finishEdit(p)} className="btn-primary min-h-[38px] px-4 text-[14px] disabled:opacity-50"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
+        <button type="button" onClick={() => { setEditing(null); setReworded(null); }} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
+        {hasKey() && !isHeading(p.t ?? p.o) && (p.t ?? p.o).split(/\s+/).length > 6 && (
+          <button type="button" disabled={rewordBusy} onClick={() => reword(p)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[14px] text-teal-800 hover:bg-teal-50">
+            {rewordBusy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />} {L('Reword it, keeping citations and numbers', 'أعد صياغتها مع حفظ الاستشهادات والأرقام')}
+          </button>
+        )}
+      </div>
+    </>
+  );
+
   // A table: its rows are drawn as a real table; a row with a change shows the change across the row.
   const cellCls = 'border border-slate-400 px-2 py-1 align-top';
   const sameCells = (p) => p.o !== '' && p.t !== '' && isTableRow(p.o) && isTableRow(p.t) && rowCells(p.o).length === rowCells(p.t).length;
@@ -272,17 +450,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                 return (
                   <tr key={p.id} data-id={p.id}>
                     <td colSpan={cols} className={`${cellCls} bg-sky-50 p-2`}>
-                      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(cellDraft.length, 1), 3)}, minmax(0, 1fr))` }}>
-                        {cellDraft.map((c, i) => (
-                          <input key={i} value={c} dir="auto" aria-label={L(`Cell ${i + 1}`, `الخلية ${i + 1}`)}
-                            onChange={(e) => setCellDraft((old) => old.map((x, k) => (k === i ? e.target.value : x)))}
-                            className="min-h-[38px] min-w-0 rounded-[4px] border border-sky-500 bg-white px-2 text-[14px] text-[#1b1b1b] outline-none" />
-                        ))}
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <button type="button" onClick={() => finishEdit(p, makeRow(cellDraft))} className="btn-primary min-h-[38px] px-4 text-[14px]"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
-                        <button type="button" onClick={() => setEditing(null)} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
-                      </div>
+                      {rowBox(p)}
                     </td>
                   </tr>
                 );
@@ -323,14 +491,15 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   };
 
   return (
-    <Sheet open={open} onClose={onClose} size="full" title={L('Your document', 'مستندك')} footer={footer}>
+    <Sheet open={open} onClose={() => { pages.current?.commit(); onClose(); }} size={paged ? 'wide' : 'full'} title={L('Your document', 'مستندك')} footer={footer}>
       {!doc ? (
         <p className="text-[14px]">{L('Upload the paper again to edit it here. The text was not kept on this device.', 'ارفع الورقة مرة أخرى لتعدّلها هنا. لم يُحفظ النص على هذا الجهاز.')}</p>
       ) : (
         <div className="-mx-4 -mb-6 -mt-4 min-h-full [overflow-x:clip] bg-[#e9ebee] dark:bg-slate-900">
           {/* The Review ribbon */}
           <div className="sticky -top-4 z-10 border-b border-slate-300 bg-[#f3f3f3] px-2 py-1.5 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-            <div className="flex flex-wrap items-center gap-1">
+            {paged && view !== 'original' && writeBar}
+            <div className={`flex items-center gap-1 ${paged ? 'overflow-x-auto sm:flex-wrap' : 'flex-wrap'}`}>
               <span className="shrink-0 px-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{L('Review', 'مراجعة')}</span>
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />
               <button type="button" className={tool} disabled={!n} onClick={() => step(-1)}><ChevronUp size={16} aria-hidden="true" /> {L('Previous change', 'التعديل السابق')}</button>
@@ -374,14 +543,62 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                 </span>
               )}
               <span className="flex-1" />
+              {own && (
+                <select value={paged ? String(zoom) : 'plain'} aria-label={L('Page size on screen', 'حجم الصفحة على الشاشة')} className="min-h-[36px] rounded-[6px] border border-slate-300 bg-white px-2 text-[13px] text-slate-800"
+                  onChange={(e) => { const v = e.target.value; pages.current?.commit(); setPicked(null); setEditing(null); setPlainView(v === 'plain'); if (v !== 'plain') setZoom(v === 'fit' ? 'fit' : Number(v)); }}>
+                  <option value="fit">{L('Fit width', 'ملء العرض')}</option>
+                  {[0.75, 1, 1.25, 1.5].map((z) => <option key={z} value={z}>{z * 100}%</option>)}
+                  <option value="plain">{L('Plain text view', 'عرض النص فقط')}</option>
+                </select>
+              )}
               <span className="shrink-0 px-2 text-[12px] text-slate-500">{n ? L(`${n} ${n === 1 ? 'change' : 'changes'}`, `${n} تعديلات`) : L('No changes', 'لا تعديلات')}</span>
             </div>
             {replaceNote && <p className="mt-1 rounded-[6px] bg-teal-50 px-2 py-1 text-[12px] leading-4 text-teal-900" role="status">{replaceNote}</p>}
             {heldNote && n > 0 && <p className="mt-1 rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status">{heldNote}</p>}
           </div>
 
+          {paged && (
+            <div ref={page} className="flex items-start gap-4 px-1 py-3 sm:px-4">
+              <nav aria-label={L('Chapters', 'الفصول')} className="sticky top-[110px] hidden max-h-[60vh] w-[200px] shrink-0 overflow-auto rounded-[10px] bg-white p-2 text-[13px] leading-5 text-slate-800 lg:block">
+                <p className="px-2 pb-1 font-semibold">{L('Chapters', 'الفصول')}</p>
+                {chapters.map((c) => (
+                  <button key={c.key} type="button" onClick={() => goTo(c.first)} className="flex w-full items-start gap-2 rounded-[8px] px-2 py-1.5 text-start hover:bg-slate-100">
+                    <span className="min-w-0 flex-1" dir="auto">{c.title}</span>
+                    {c.waiting > 0 && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900" title={L('Changes waiting for you', 'تعديلات تنتظرك')}>{c.waiting}</span>}
+                  </button>
+                ))}
+              </nav>
+              <LayoutPages ref={pages} bytes={own} doc={doc} view={view} figures={figures || {}} zoom={zoom} author={account?.name} L={L}
+                onSave={save} onPick={setPicked} onState={setAt} onFail={noPages}
+                onOpen={(id) => { const p = doc.paras.find((x) => x.id === id); if (p) { startEdit(p); if (changed(p)) setPicked(id); } }} />
+              {n > 0 && view === 'all' && (
+                <aside aria-label={L('Changes', 'التعديلات')} className="sticky top-[110px] hidden max-h-[62vh] w-[250px] shrink-0 space-y-2 overflow-auto xl:block">
+                  {doc.paras.filter(changed).map((p) => (
+                    <div key={p.id} role="presentation" onClick={() => goTo(p.id)} className="cursor-pointer">{balloon(p)}</div>
+                  ))}
+                </aside>
+              )}
+            </div>
+          )}
+          {paged && underPage && (
+            <div className="sticky -bottom-6 z-20 mx-auto max-h-[60vh] max-w-[720px] overflow-auto rounded-t-[14px] border border-slate-300 bg-white p-3 text-[#1b1b1b] shadow-[0_-4px_16px_rgba(0,0,0,.18)]" data-testid="under-page">
+              {isFigure(underPage.t || underPage.o) ? <><FigureBlock p={underPage} doc={doc} project={project} view={view} L={L} onSave={save} /><button type="button" onClick={() => setEditing(null)} className="btn-soft mt-2 min-h-[40px] px-4 text-[14px]">{L('Close', 'إغلاق')}</button></>
+                : isTableRow(underPage.t || underPage.o) ? rowBox(underPage) : <div className="space-y-2">{textBox(underPage)}</div>}
+            </div>
+          )}
+          {paged && !underPage && current && view === 'all' && <div className="sticky bottom-0 z-10 mx-auto max-w-[420px] p-2 xl:hidden">{balloon(doc.paras.find((p) => p.id === current))}</div>}
+          {own === undefined && wordFile && <p className="flex items-center justify-center gap-2 py-10 text-[14px] text-slate-600"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {L('Opening your pages…', 'أفتح صفحاتك…')}</p>}
+          {own === null && (wordFile || addNote) && (
+            <div className="mx-auto mt-4 max-w-[816px] rounded-[10px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950" data-testid="no-pages">
+              {addNote && <p className="font-semibold">{addNote}</p>}
+              <p>{L('Your Word file is not on this device, so the plain text shows, and a download would not keep your cover page, fonts and tables. Add the same file again to bring them back. Your edits stay.', 'ملف Word الخاص بك ليس على هذا الجهاز، فيظهر النص فقط، ولن يحفظ التنزيل صفحة الغلاف والخطوط والجداول. أضف الملف نفسه مرة أخرى لاستعادتها. تعديلاتك محفوظة.')}</p>
+              <input ref={again} type="file" accept=".docx" className="hidden" onChange={(e) => { addFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <button type="button" onClick={() => again.current?.click()} className="btn-soft mt-1.5 min-h-[40px] px-4 text-[13px]">{L('Add my Word file', 'أضف ملف Word')}</button>
+            </div>
+          )}
+
           {/* The page, with the markup pane on the side on wide screens */}
-          <div className="px-2 py-4 sm:px-6 sm:py-8">
+          {!paged && (own !== undefined || !wordFile) && <div className="px-2 py-4 sm:px-6 sm:py-8">
             <div ref={page} className={`mx-auto flex bg-white text-[#1b1b1b] shadow-[0_1px_4px_rgba(0,0,0,.18)] ${pane ? 'max-w-[816px] lg:max-w-[1040px]' : 'max-w-[816px]'}`}
               style={{ fontFamily: "Calibri, Carlito, 'Segoe UI', Arial, sans-serif" }}>
               <div className="min-w-0 flex-1 px-5 py-8 sm:px-[72px] sm:py-[72px]">
@@ -396,48 +613,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                   if (editing === p.id) {
                     return (
                       <div key={p.id} data-id={p.id} className="my-2 space-y-2">
-                        <div className="flex flex-wrap items-center gap-1 text-[13px] text-slate-700" role="toolbar" aria-label={L('Text tools', 'أدوات النص')}>
-                          {[['sup', 'x²', L('Superscript the selected text', 'اجعل المحدد مرتفعًا'), toSuper], ['sub', 'x₂', L('Subscript the selected text', 'اجعل المحدد منخفضًا'), toSub]].map(([k, label, tip, fn]) => (
-                            <button key={k} type="button" title={tip} aria-label={tip} className="min-h-[32px] min-w-[36px] rounded-[6px] border border-slate-300 px-2 hover:bg-slate-100"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => { const el = box.current; if (!el) return; const a = el.selectionStart; const b = el.selectionEnd; if (a === b) return; const next = draft.slice(0, a) + fn(draft.slice(a, b)) + draft.slice(b); setDraft(next); setTimeout(() => { el.focus(); el.setSelectionRange(a, b); }, 0); }}>{label}</button>
-                          ))}
-                          {refs.length > 0 && (
-                            <span className="relative">
-                              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setRefPick((v) => !v)} aria-expanded={refPick} className="min-h-[32px] rounded-[6px] border border-slate-300 px-2 hover:bg-slate-100">{L('Insert reference', 'أدرج مرجعًا')}</button>
-                              {refPick && (
-                                <ul className="absolute start-0 z-20 mt-1 max-h-64 w-[min(420px,80vw)] overflow-auto rounded-[8px] border border-slate-300 bg-white p-1 shadow-lg">
-                                  {refs.map((r, i) => {
-                                    const num = r.number || i + 1;
-                                    return (
-                                      <li key={num}><button type="button" onMouseDown={(e) => e.preventDefault()} className="w-full rounded-[6px] px-2 py-1 text-start text-[12px] leading-4 hover:bg-slate-100"
-                                        onClick={() => { const el = box.current; const at = caret.current ?? draft.length; const out = insertCitation(draft, at, num); setDraft(out.text); caret.current = out.at; setRefPick(false); setTimeout(() => { el?.focus(); el?.setSelectionRange(out.at, out.at); }, 0); }}>
-                                        <b>[{num}]</b> {String(r.raw || r.title || '').slice(0, 110)}
-                                      </button></li>
-                                    );
-                                  })}
-                                </ul>
-                              )}
-                            </span>
-                          )}
-                        </div>
-                        <textarea ref={box} autoFocus value={draft} onChange={(e) => { setDraft(e.target.value); caret.current = e.target.selectionEnd; }} onSelect={(e) => { if (e.target.selectionEnd > 0 || caret.current !== null) caret.current = e.target.selectionEnd; }} onClick={(e) => { caret.current = e.target.selectionEnd; }} dir="auto"
-                          rows={Math.min(14, Math.max(3, Math.ceil(draft.length / 80)))}
-                          className="w-full rounded-[4px] border border-sky-500 bg-white p-2 text-[15px] leading-[1.6] text-[#1b1b1b] outline-none" style={{ fontFamily: 'inherit' }} />
-                        {citationAlerts(draft, refs.length).map((a) => (
-                          <p key={a.kind} className="rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status" data-testid="citation-alert">{L(a.en, a.ar)}{a.quote ? ` "${a.quote.slice(0, 120)}"` : ''}</p>
-                        ))}
-                        {reworded && <BeforeAfter before={reworded.from} after={draft} L={L} />}
-                        {rewordError && <p className="text-[12px] leading-4 text-red-700">{rewordError}</p>}
-                        <div className="flex flex-wrap gap-2">
-                          <button type="button" disabled={Boolean(reworded) && lostTokens(reworded.from, draft).length > 0} onClick={() => finishEdit(p)} className="btn-primary min-h-[38px] px-4 text-[14px] disabled:opacity-50"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
-                          <button type="button" onClick={() => { setEditing(null); setReworded(null); }} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
-                          {hasKey() && !isHeading(p.t ?? p.o) && (p.t ?? p.o).split(/\s+/).length > 6 && (
-                            <button type="button" disabled={rewordBusy} onClick={() => reword(p)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[14px] text-teal-800 hover:bg-teal-50">
-                              {rewordBusy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />} {L('Reword it, keeping citations and numbers', 'أعد صياغتها مع حفظ الاستشهادات والأرقام')}
-                            </button>
-                          )}
-                        </div>
+                        {textBox(p)}
                       </div>
                     );
                   }
@@ -463,7 +639,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
               {pane && <div className="hidden w-[256px] shrink-0 border-s border-slate-200 bg-[#f4f4f4] lg:block" aria-hidden="true" />}
             </div>
             <p className="pt-3 text-center text-[12px] text-slate-500">{L('Click any paragraph to edit it. Your edits are tracked too.', 'اضغط على أي فقرة لتعديلها. تعديلاتك تُتتبَّع أيضًا.')}</p>
-          </div>
+          </div>}
         </div>
       )}
     </Sheet>

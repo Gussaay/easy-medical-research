@@ -13,46 +13,40 @@
 // returns carries the definition to show beside it, so two different numbers
 // can never be presented as if they measured the same thing.
 
+import { sectionSpans } from './manuscript.js';
+import { isDottedLine, stripPageMarks } from './papertext.js';
+
 /** Words in a piece of text: runs of non-space characters, the way Word counts. */
 export function countWords(text) {
   return (String(text || '').match(/\S+/g) || []).length;
 }
 
 const REFS_HEAD = /^\s*(?:\d+\.?\s*)?(references|bibliography|literature cited|المراجع)\s*:?\s*$/im;
-const ABSTRACT_HEAD = /^\s*(?:\d+\.?\s*)?(abstract|summary|الملخص|المستخلص)\s*:?\s*$/im;
-// A structured abstract carries its own sub-headings (Background, Methods,
-// Results, Conclusions). Those are part of the abstract, not the end of it.
-const ABSTRACT_SUB = /^\s*(background|objectives?|aims?|purpose|methods?|materials and methods|patients and methods|subjects and methods|results?|findings|conclusions?|recommendations)\s*:?\s*$/i;
-// A sub-heading with its sentence on the same line ("Methods: 210 infants
-// were measured.") is still the abstract's own text.
-const SUB_INLINE = /^\s*(background|objectives?|aims?|purpose|methods?|materials and methods|patients and methods|subjects and methods|results?|findings|conclusions?|recommendations)\s*:/i;
-// The first real section heading after the abstract ends it.
-const ABSTRACT_END = /^\s*(?:\d+\.?\s*)?(keywords?|key\s?words|introduction|methods?|materials and methods|patients and methods|results?|discussion|conclusions?|acknowledge?ments?|funding|conflicts? of interest|author contributions?|data availability|chapter\s+\d+|الكلمات المفتاحية|المقدمة|المنهجية|النتائج|المناقشة|الخلاصة)\b/i;
+/** The abstract on its own, without a keywords line that sits inside it. */
+export function abstractBody(text) {
+  // A contents page also has a line that says "Abstract": the abstract is the one with the words.
+  const src = String(text || '').split('\n').filter((l) => !isDottedLine(l)).join('\n');
+  const span = sectionSpans(src).filter((x) => x.id === 'abstract').sort((a, b) => countWords(b.body) - countWords(a.body))[0];
+  if (!span) return '';
+  const lines = span.body.split('\n');
+  const kw = lines.findIndex((l) => /^\s*(key\s*words?|الكلمات المفتاحية)\s*[:：-]/i.test(l));
+  return (kw >= 0 ? lines.slice(0, kw) : lines).join('\n').trim();
+}
 
 /**
  * The document cut where the numbers need it: everything before the reference
  * list, the reference list itself, and the abstract on its own.
  */
 export function paperParts(text) {
-  const whole = String(text || '').replace(/\r/g, '');
+  // A page footer ("8 | P a g e") is the printer's, not the author's: it is in no count.
+  const whole = stripPageMarks(String(text || '').replace(/\r/g, ''));
   const lines = whole.split('\n');
-  let refAt = -1;
-  let absAt = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (refAt < 0 && REFS_HEAD.test(lines[i])) { refAt = i; continue; }
-    if (absAt < 0 && refAt < 0 && ABSTRACT_HEAD.test(lines[i])) { absAt = i; }
-  }
+  const refAt = lines.findIndex((l) => REFS_HEAD.test(l));
   const body = refAt >= 0 ? lines.slice(0, refAt).join('\n') : whole;
   const references = refAt >= 0 ? lines.slice(refAt).join('\n') : '';
-  let abstract = '';
-  if (absAt >= 0) {
-    const end = lines.findIndex((line, i) => i > absAt && (REFS_HEAD.test(line)
-      || (ABSTRACT_END.test(line) && !ABSTRACT_SUB.test(line) && !SUB_INLINE.test(line))));
-    const stop = end > absAt ? end : lines.length;
-    // A bare "Abstract" heading is a label, not a word of the abstract.
-    const from = /^\s*(?:\d+\.?\s*)?(abstract|summary|الملخص|المستخلص)\s*:?\s*$/i.test(lines[absAt]) ? absAt + 1 : absAt;
-    abstract = lines.slice(from, stop).join('\n');
-  }
+  // The abstract is the section every other screen calls the abstract (manuscript.js), so a
+  // thesis's Arabic abstract or a keywords line is never counted with it (24 Dec 2026).
+  const abstract = abstractBody(body);
   return { whole, body, references, abstract };
 }
 

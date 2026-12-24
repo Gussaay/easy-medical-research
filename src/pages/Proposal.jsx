@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  BookOpenCheck, Calculator, ClipboardCheck, FileDown, FileText, Gavel, Loader2, Play, Plus, Rocket,
+  BookOpenCheck, ClipboardCheck, FileDown, FileText, Gavel, Loader2, Play, Plus, Rocket,
   Download, Save, Sparkles, Trash2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
-  TEMPLATES, DEFAULT_PHASES, assembleDocument, buildTimeline, detectSections, litSectionOf,
-  sampleSizePrevalence, sampleSizeTwoMeans, sampleSizeTwoProportions, wordCount,
+  TEMPLATES, DEFAULT_PHASES, buildTimeline, detectSections, endMonth, litSectionOf,
+  wordCount,
 } from '../lib/proposal.js';
-import { sampleCorrelation, sampleDiagnostic, clusterInflate, sampleNonInferiority, sampleSurvival } from '../lib/samplesize2.js';
 import {
   critiqueProposal, enhanceProposal, gapFinder, hasKey, methodologyAdvice,
   proposalSection, refineQuestion, searchStrategy,
@@ -23,20 +22,48 @@ import { RunPlan } from '../components/ReadingParts.jsx';
 import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
 import { pauseItem } from '../lib/readingrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
-import { createProject, updateProject } from '../lib/projects.js';
+import { createProject, projectForPath, updateProject } from '../lib/projects.js';
 import { dropDoc, ensureDoc, textKey } from '../lib/manudoc.js';
 import { analyseManuscript } from '../lib/manuscript.js';
 import { startPanel } from '../lib/panelrunner.js';
+import SampleSize from '../components/SampleSize.jsx';
 import SixDayPlan from '../components/SixDayPlan.jsx';
+import ProposalSteps from '../components/ProposalSteps.jsx';
+import { chainState, fileName, newProposal as blankProposal, papersOf, proposalDocument, settle, withChain } from '../lib/proposalchain.js';
+import { studyOf } from '../lib/studies.js';
 
-// Proposal studio: build from a template with grounded AI drafting,
-// enhance an existing proposal under peer-reviewer critique, then
-// turn the finished proposal into a running research project.
+/** The project this page was opened for: the one it was opened from, else the one worked on last. */
+function projectHere(step) {
+  const from = projectForPath('/proposal', '')?.project;
+  const x = from || (step ? (getStore('projects', []) || []).find((y) => y?.id === getStore('activeProject', null)) : null);
+  return x && x.pathway === 'develop' && studyOf(x) !== 'case' ? x : null;
+}
+/** Fields edited in the sections that a step also holds, handed to the steps when they changed. */
+function fromSections(next, old) {
+  if (!old?.chain) return next;
+  const f = {};
+  if (next.title !== old.title) f.title = next.title;
+  for (const [k, part] of [['P', 'population'], ['I', 'intervention'], ['C', 'comparator'], ['O', 'outcome']]) if (next.pico?.[part] !== old.pico?.[part]) f[k] = next.pico?.[part] || '';
+  if (next.variables !== old.variables) {
+    const had = new Map((old.chain.f.vars || []).map((x) => [String(x.name).trim(), x]));
+    f.vars = String(next.variables || '').split('\n').map((x) => had.get(x.trim()) || { name: x, role: 'background', type: 'number', how: '' });
+  }
+  return Object.keys(f).length ? { ...next, chain: { ...next.chain, f: { ...next.chain.f, ...f } } } : next;
+}
+const proposalOf = (project, all) => (project && (Array.isArray(all) ? all : []).find((x) => x?.projectId === project.id)) || null;
+
+// Proposal studio: from an idea to a full proposal step by step (ProposalSteps), or section by
+// section; enhance an existing proposal under peer-reviewer critique; then turn the finished
+// proposal into a running research project. A project has one proposal, whichever way it is written.
 export default function Proposal() {
   const [proposals, setProposals] = useStore('proposals', []);
   const [library] = useStore('library', []);
-  const [mode, setMode] = useState('list'); // list | build | enhance
-  const [current, setCurrent] = useState(null);
+  const [projects] = useStore('projects', []);
+  const [params, setParams] = useSearchParams();
+  const at = params.get('step') || '';
+  const [mode, setMode] = useState(() => (projectHere(at) ? 'steps' : 'list')); // list | steps | build | enhance
+  const [currentId, setCurrentId] = useState(() => proposalOf(projectHere(at), proposals)?.id || null);
+  const current = (Array.isArray(proposals) ? proposals : []).find((x) => x?.id === currentId) || null;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [aiOut, setAiOut] = useState('');
@@ -45,20 +72,18 @@ export default function Proposal() {
   const paper = usePaper();
   useFill(paper, paste, setPaste, 'text');
   const [pasteTemplate, setPasteTemplate] = useState('thesis');
-  const [calc, setCalc] = useState({ kind: 'prevalence', p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: 20, icc: 0.05, marginNI: 5, hr: 0.7, eventProb: 30 });
   const [note, setNote] = useState('');
   const navigate = useNavigate();
   const [litStep, setLitStep] = useState('');
   const litLive = usePipelineLive(current ? `proposal:${current.id}` : '-');
 
   const template = TEMPLATES.find((t) => t.id === current?.templateId) || TEMPLATES[0];
-  const references = useMemo(
-    () => library.slice(0, 30).map((p) => formatReference(p, 'vancouver')),
-    [library],
-  );
-  const document_ = current ? assembleDocument(current, references) : '';
+  // The papers of this proposal's project, not everything saved in the app.
+  const papers = useMemo(() => (current?.chain || current?.projectId ? papersOf(current, library) : library).slice(0, 30), [library, current]);
+  const references = useMemo(() => papers.map((p) => formatReference(p, 'vancouver')), [papers]);
+  const document_ = current ? proposalDocument(current, references, { papers }) : '';
   const litSection = litSectionOf(template);
-  const fileBase = (current?.title || 'proposal').replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'proposal';
+  const fileBase = fileName(current?.title);
 
   /** The literature review from real papers only: found by the title in PubMed and Europe PMC, every sentence checked against its paper. */
   const draftFromPapers = async (section) => {
@@ -113,28 +138,34 @@ export default function Proposal() {
     navigate(`/project/${projectId}`);
   };
 
+  // The steps and the sections write one record. What is changed in the sections is carried into the
+  // steps by the same rule: the title, the four parts of the question and the variables are the same fields.
   const persist = (proposal) => {
-    setCurrent(proposal);
-    setProposals(proposals.some((p) => p.id === proposal.id)
-      ? proposals.map((p) => (p.id === proposal.id ? proposal : p))
-      : [proposal, ...proposals]);
+    const now = getStore('proposals', []) || [];
+    const kept = proposal.chain ? settle(fromSections(proposal, now.find((p) => p?.id === proposal.id)), papersOf(proposal, getStore('library', []) || [])) : proposal;
+    setProposals(now.some((p) => p?.id === proposal.id) ? now.map((p) => (p?.id === proposal.id ? kept : p)) : [kept, ...now]);
+    setCurrentId(proposal.id);
   };
 
+  const goStep = (step) => { setMode('steps'); setParams(step ? { step } : {}, { replace: true }); };
+  const openProposal = (p) => { setCurrentId(p.id); if (p.chain) goStep(''); else setMode('build'); };
+  const bySteps = () => { if (!current.chain) persist(withChain(current, projects.find((x) => x.id === current.projectId) || null)); goStep(''); };
+  // Opened from a project, its proposal opens at the step asked for; the first visit makes it.
+  useEffect(() => {
+    const project = projectHere(at);
+    if (!project || mode !== 'steps') return;
+    const mine = proposalOf(project, getStore('proposals', []) || []);
+    if (mine?.chain) { if (currentId !== mine.id && !current) setCurrentId(mine.id); return; }
+    if (current && current.id !== mine?.id) return;
+    persist(withChain(mine || blankProposal({ id: uid(), templateId: studyOf(project) === 'review' ? 'sr' : 'thesis', projectId: project.id }), project));
+  }, [mode, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const newProposal = (templateId) => {
-    const proposal = {
-      id: uid(),
-      templateId,
-      title: '',
-      sections: {},
-      pico: { population: '', intervention: '', comparator: '', outcome: '' },
-      variables: '',
-      timeline: buildTimeline(DEFAULT_PHASES).map((p) => ({ ...p, start: p.start.toISOString(), end: p.end.toISOString() })),
-      budget: [],
-      sampleSizeText: '',
-      createdAt: Date.now(),
-    };
-    persist(proposal);
-    setMode('build');
+    const project = projectForPath('/proposal', '')?.project || null;
+    // One project, one proposal: a second one started from the same project stands on its own.
+    const own = project && !proposalOf(project, proposals) ? project : null;
+    persist(withChain(blankProposal({ id: uid(), templateId, projectId: own?.id || null }), own));
+    goStep('idea');
   };
 
   const runAi = async (kind, fn, title) => {
@@ -151,59 +182,26 @@ export default function Proposal() {
       proposalTitle: current.title || 'Untitled proposal',
       pico: current.pico,
       existing: current.sections[section.id] || '',
-      papers: library.slice(0, 12),
+      papers: papers.slice(0, 12),
     });
     persist({ ...current, sections: { ...current.sections, [section.id]: text } });
     return text;
   }, `${section.name} — drafted into the section below`);
 
-  const calcResult = () => {
-    const dropout = (Number(calc.dropout) || 0) / 100;
-    if (calc.kind === 'prevalence') {
-      const r = sampleSizePrevalence({ p: calc.p / 100, margin: calc.margin / 100, dropout });
-      return { text: `Sample size: ${r.n} participants (${r.withDropout} allowing ${calc.dropout}% non-response). ${r.formula}, 95% confidence.`, headline: `${r.withDropout} participants` };
-    }
-    if (calc.kind === 'proportions') {
-      const r = sampleSizeTwoProportions({ p1: calc.p1 / 100, p2: calc.p2 / 100, dropout });
-      return { text: `Sample size: ${r.perGroup} per group, ${r.total} total (${r.withDropout} allowing ${calc.dropout}% dropout). ${r.formula}.`, headline: `${r.withDropout} total (${r.perGroup}/group)` };
-    }
-    if (calc.kind === 'correlation') {
-      const n = sampleCorrelation(Number(calc.r));
-      return { text: `Sample size: ${n} participants to detect correlation r = ${calc.r} (80% power, α = 0.05).`, headline: `${n} participants` };
-    }
-    if (calc.kind === 'diagnostic') {
-      const n = sampleDiagnostic({ sensitivity: calc.sens / 100, prevalence: calc.prev / 100 });
-      return { text: `Sample size: ${n} participants for sensitivity ${calc.sens}% ±10% at prevalence ${calc.prev}% (Buderer).`, headline: `${n} participants` };
-    }
-    if (calc.kind === 'cluster') {
-      const base = sampleSizePrevalence({ p: calc.p / 100, margin: calc.margin / 100, dropout: 0 });
-      const r = clusterInflate(base.n, Number(calc.clusterSize), Number(calc.icc));
-      return { text: `Sample size: ${r.n} participants in ${r.clusters} clusters (design effect ${r.deff.toFixed(2)}, cluster size ${calc.clusterSize}, ICC ${calc.icc}).`, headline: `${r.n} in ${r.clusters} clusters` };
-    }
-    if (calc.kind === 'noninferiority') {
-      const perGroup = sampleNonInferiority({ pControl: calc.p1 / 100, margin: calc.marginNI / 100 });
-      return { text: `Sample size: ${perGroup} per group (${perGroup * 2} total) for non-inferiority margin ${calc.marginNI}% (one-sided α = 0.025, 80% power).`, headline: `${perGroup * 2} total (${perGroup}/group)` };
-    }
-    if (calc.kind === 'survival') {
-      const r = sampleSurvival({ hazardRatio: Number(calc.hr), eventProbability: calc.eventProb / 100 });
-      return { text: `Sample size: ${r.events} events required; ${r.n} participants at ${calc.eventProb}% event probability (HR ${calc.hr}, Freedman).`, headline: `${r.n} participants, ${r.events} events` };
-    }
-    const r = sampleSizeTwoMeans({ delta: Number(calc.delta), sd: Number(calc.sd), dropout });
-    return { text: `Sample size: ${r.perGroup} per group, ${r.total} total (${r.withDropout} allowing ${calc.dropout}% dropout). ${r.formula}.`, headline: `${r.withDropout} total (${r.perGroup}/group)` };
-  };
-
   /** The proposal becomes a running project. */
   const startResearch = async () => {
     setBusy('start'); setError('');
     try {
-      const projects = getStore('projects', []);
+      const own = getStore('projects', []).find((p) => p.id === current.projectId);
       // The proposal is written, so the project joins the Develop pathway at its next step: the data form.
-      const project = { id: uid(), name: current.title || 'Research project', pathway: 'develop', createdAt: Date.now(), updated: Date.now(), guide: { start: 'proposal', index: 1, log: [{ step: 'proposal', kind: 'done' }], help: [] } };
-      setStore('projects', [...projects, project]);
+      // One proposal is one project: the project it was written in carries on, and no second one is made.
+      const project = own || { id: uid(), name: current.title || 'Research project', pathway: 'develop', createdAt: Date.now(), updated: Date.now(), guide: { start: 'proposal', index: 1, log: [{ step: 'proposal', kind: 'done' }], help: [] } };
+      if (own) updateProject(own.id, { guide: { ...(own.guide || {}), log: [...(own.guide?.log || []).filter((l) => l.step !== 'proposal'), { step: 'proposal', kind: 'done', at: Date.now() }] } });
+      else { setStore('projects', [...getStore('projects', []), project]); persist({ ...current, projectId: project.id }); }
       const tasks = (current.timeline || []).map((phase) => ({
         task: phase.name,
-        from: new Date(phase.start).toLocaleDateString(),
-        to: new Date(phase.end).toLocaleDateString(),
+        from: new Date(phase.start).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+        to: endMonth(phase)?.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) || '',
       }));
       let strategy = '';
       if (hasKey()) {
@@ -219,7 +217,7 @@ export default function Proposal() {
       const variables = (current.variables || '').split('\n').map((v) => v.trim()).filter(Boolean);
       setAiTitle('Research started 🚀');
       setAiOut([
-        `**Project created** in your Library: “${project.name}” — save papers into it as you find them.`,
+        own ? `**The project goes on**: “${project.name}”. Its proposal is marked done.` : `**Project created** in your Library: “${project.name}” — save papers into it as you find them.`,
         strategy ? `**Search strategy** (also added to Watched searches on Home):\n${strategy}` : '**Search strategy**: add your Gemini key to generate one automatically, or build it in Literature.',
         `**Task timeline**:\n${tasks.map((t) => `- ${t.task}: ${t.from} → ${t.to}`).join('\n')}`,
         variables.length
@@ -242,12 +240,12 @@ export default function Proposal() {
     : [];
 
   return (
-    <Page pick="paper" title="Proposal" subtitle="Build it, strengthen it, then start the research from it">
-      {!hasKey() && <NeedKeyNote />}
+    <Page pick={mode === 'steps' ? undefined : 'paper'} title="Proposal" subtitle="Build it, strengthen it, then start the research from it">
+      {!hasKey() && mode !== 'steps' && <NeedKeyNote />}
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {[['list', 'My proposals'], ['enhance', 'Enhance existing']].map(([id, label]) => (
           <button
             key={id}
@@ -257,8 +255,11 @@ export default function Proposal() {
             {label}
           </button>
         ))}
-        {mode === 'build' && <span className="chip bg-brand-700 text-white">Building</span>}
+        {current && (mode === 'steps' || mode === 'build') && [['steps', 'Step by step'], ['build', 'All sections']].map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={mode === id} className={`chip ${mode === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`} onClick={() => (id === 'steps' ? bySteps() : setMode('build'))}>{label}</button>
+        ))}
       </div>
+      {mode === 'steps' && current?.chain && <ProposalSteps id={current.id} at={at} onStep={goStep} onPanel={facePanel} />}
       {mode === 'list' && <SixDayPlan />}
       {mode === 'build' && <SixDayPlan title={current?.title || ''} />}
 
@@ -266,6 +267,7 @@ export default function Proposal() {
         <>
           <section className="card space-y-3">
             <h2 className="text-lg font-extrabold">New proposal</h2>
+            <p className="muted text-[14px]">Start from an idea. Each step fills in the next, and the last one is the full proposal in Word and PDF.</p>
             <div className="grid gap-2">
               {TEMPLATES.map((t) => (
                 <button key={t.id} className="btn-soft justify-between px-4" onClick={() => newProposal(t.id)}>
@@ -274,15 +276,15 @@ export default function Proposal() {
               ))}
             </div>
           </section>
-          {proposals.map((p) => (
+          {proposals.filter(Boolean).map((p) => (
             <section key={p.id} className="card flex items-center gap-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-extrabold">{p.title || 'Untitled proposal'}</p>
                 <p className="muted text-[13px] font-semibold">
-                  {TEMPLATES.find((t) => t.id === p.templateId)?.name} · {new Date(p.createdAt).toLocaleDateString()}
+                  {TEMPLATES.find((t) => t.id === p.templateId)?.name} · {p.chain ? (() => { const s = chainState(p, papersOf(p, library)); return `${s.done} of ${s.total} steps done`; })() : new Date(p.createdAt).toLocaleDateString()}
                 </p>
               </div>
-              <button className="btn-primary min-h-[42px] px-4" onClick={() => { setCurrent(p); setMode('build'); }}>
+              <button className="btn-primary min-h-[42px] px-4" onClick={() => openProposal(p)}>
                 Open
               </button>
               <button
@@ -355,6 +357,12 @@ export default function Proposal() {
               onChange={(e) => persist({ ...current, title: e.target.value })}
               placeholder="Working title — population, intervention, outcome"
             />
+            <label className="block text-[13px] font-semibold">Project
+              <select className="input mt-1" value={current.projectId || ''} onChange={(e) => persist({ ...current, projectId: e.target.value || null })}>
+                <option value="">In no project</option>
+                {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
             <div className="grid grid-cols-2 gap-2">
               {[['population', 'P — Population'], ['intervention', 'I/E — Intervention or exposure'], ['comparator', 'C — Comparator'], ['outcome', 'O — Primary outcome']].map(([key, label]) => (
                 <input
@@ -385,16 +393,16 @@ export default function Proposal() {
               </button>
               <button
                 className="btn-soft px-3 text-sm"
-                disabled={Boolean(busy) || library.length < 3}
-                onClick={() => runAi('gaps', () => gapFinder(current.title || 'this topic', library.slice(0, 12)), 'Research gaps in your library')}
+                disabled={Boolean(busy) || papers.length < 3}
+                onClick={() => runAi('gaps', () => gapFinder(current.title || 'this topic', papers.slice(0, 12)), 'Research gaps in your library')}
               >
                 {busy === 'gaps' ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                 Find the gap
               </button>
             </div>
-            {library.length < 3 && (
+            {papers.length < 3 && (
               <p className="muted text-[13px] font-semibold">
-                Save at least 3 papers in your Library and section drafting will cite them properly —
+                Save at least 3 papers for this proposal and section drafting will cite them properly —
                 otherwise drafts carry [cite] placeholders instead of invented references.
               </p>
             )}
@@ -473,73 +481,7 @@ export default function Proposal() {
             );
           })}
 
-          <section className="card space-y-3">
-            <h3 className="flex items-center gap-2 font-extrabold">
-              <Calculator size={18} className="text-brand-700" /> Sample size calculator
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {[['prevalence', 'Prevalence'], ['proportions', 'Two proportions'], ['means', 'Two means'], ['correlation', 'Correlation'], ['diagnostic', 'Diagnostic accuracy'], ['cluster', 'Cluster'], ['noninferiority', 'Non-inferiority'], ['survival', 'Survival']].map(([id, label]) => (
-                <button
-                  key={id}
-                  className={`chip ${calc.kind === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
-                  onClick={() => setCalc({ ...calc, kind: id })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {calc.kind === 'prevalence' && (
-                <>
-                  <label className="text-[13px] font-bold">Expected %<input type="number" className="input mt-1" value={calc.p} onChange={(e) => setCalc({ ...calc, p: e.target.value })} /></label>
-                  <label className="text-[13px] font-bold">Margin %<input type="number" className="input mt-1" value={calc.margin} onChange={(e) => setCalc({ ...calc, margin: e.target.value })} /></label>
-                </>
-              )}
-              {calc.kind === 'proportions' && (
-                <>
-                  <label className="text-[13px] font-bold">Group 1 %<input type="number" className="input mt-1" value={calc.p1} onChange={(e) => setCalc({ ...calc, p1: e.target.value })} /></label>
-                  <label className="text-[13px] font-bold">Group 2 %<input type="number" className="input mt-1" value={calc.p2} onChange={(e) => setCalc({ ...calc, p2: e.target.value })} /></label>
-                </>
-              )}
-              {calc.kind === 'means' && (
-                <>
-                  <label className="text-[13px] font-bold">Difference Δ<input type="number" className="input mt-1" value={calc.delta} onChange={(e) => setCalc({ ...calc, delta: e.target.value })} /></label>
-                  <label className="text-[13px] font-bold">SD σ<input type="number" className="input mt-1" value={calc.sd} onChange={(e) => setCalc({ ...calc, sd: e.target.value })} /></label>
-                </>
-              )}
-              {calc.kind === 'correlation' && (
-                <label className="text-[13px] font-bold">Expected r<input type="number" step="0.05" className="input mt-1" value={calc.r} onChange={(e) => setCalc({ ...calc, r: e.target.value })} /></label>
-              )}
-              {calc.kind === 'diagnostic' && (<>
-                <label className="text-[13px] font-bold">Sensitivity %<input type="number" className="input mt-1" value={calc.sens} onChange={(e) => setCalc({ ...calc, sens: e.target.value })} /></label>
-                <label className="text-[13px] font-bold">Prevalence %<input type="number" className="input mt-1" value={calc.prev} onChange={(e) => setCalc({ ...calc, prev: e.target.value })} /></label>
-              </>)}
-              {calc.kind === 'cluster' && (<>
-                <label className="text-[13px] font-bold">Expected %<input type="number" className="input mt-1" value={calc.p} onChange={(e) => setCalc({ ...calc, p: e.target.value })} /></label>
-                <label className="text-[13px] font-bold">Cluster size<input type="number" className="input mt-1" value={calc.clusterSize} onChange={(e) => setCalc({ ...calc, clusterSize: e.target.value })} /></label>
-                <label className="text-[13px] font-bold">ICC<input type="number" step="0.01" className="input mt-1" value={calc.icc} onChange={(e) => setCalc({ ...calc, icc: e.target.value })} /></label>
-              </>)}
-              {calc.kind === 'noninferiority' && (<>
-                <label className="text-[13px] font-bold">Control %<input type="number" className="input mt-1" value={calc.p1} onChange={(e) => setCalc({ ...calc, p1: e.target.value })} /></label>
-                <label className="text-[13px] font-bold">NI margin %<input type="number" className="input mt-1" value={calc.marginNI} onChange={(e) => setCalc({ ...calc, marginNI: e.target.value })} /></label>
-              </>)}
-              {calc.kind === 'survival' && (<>
-                <label className="text-[13px] font-bold">Hazard ratio<input type="number" step="0.05" className="input mt-1" value={calc.hr} onChange={(e) => setCalc({ ...calc, hr: e.target.value })} /></label>
-                <label className="text-[13px] font-bold">Event prob. %<input type="number" className="input mt-1" value={calc.eventProb} onChange={(e) => setCalc({ ...calc, eventProb: e.target.value })} /></label>
-              </>)}
-              <label className="text-[13px] font-bold">Dropout %<input type="number" className="input mt-1" value={calc.dropout} onChange={(e) => setCalc({ ...calc, dropout: e.target.value })} /></label>
-            </div>
-            <div className="flex items-center gap-3">
-              <p className="text-lg font-extrabold text-brand-800">{calcResult().headline}</p>
-              <button
-                className="btn-soft px-3 text-sm"
-                onClick={() => persist({ ...current, sampleSizeText: calcResult().text })}
-              >
-                Insert into proposal
-              </button>
-            </div>
-            {current.sampleSizeText && <p className="muted text-sm font-semibold">{current.sampleSizeText}</p>}
-          </section>
+          <SampleSize saved={current.sampleSizeText} onUse={(text) => persist({ ...current, sampleSizeText: text })} />
 
           <section className="card space-y-2">
             <h3 className="flex items-center gap-1 font-extrabold">Registration export (PROSPERO / PACTR)<Info title="Registration export (PROSPERO / PACTR)">Fields registries ask for, assembled from this proposal. Paste into the registry form.</Info></h3>
@@ -563,7 +505,7 @@ export default function Proposal() {
               <div key={phase.name} className="flex items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 font-semibold">{phase.name}</span>
                 <span className="muted shrink-0 text-[13px] font-semibold">
-                  {new Date(phase.start).toLocaleDateString()} → {new Date(phase.end).toLocaleDateString()}
+                  {new Date(phase.start).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })} → {endMonth(phase)?.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}
                 </span>
                 <input
                   type="number"
@@ -617,7 +559,7 @@ export default function Proposal() {
                 <Plus size={15} /> Add item
               </button>
               <p className="font-extrabold">
-                Total: {(current.budget || []).reduce((acc, b) => acc + (Number(b.qty) || 0) * (Number(b.cost) || 0), 0).toLocaleString()}
+                Total: {(current.budget || []).reduce((acc, b) => acc + (Number(b.qty) || 0) * (Number(b.cost) || 0), 0).toLocaleString()} {current.currency || ''}
               </p>
             </div>
           </section>
@@ -679,7 +621,7 @@ export default function Proposal() {
             <p className="muted text-[13px] font-semibold leading-relaxed">
               Creates the Library project, generates the search strategy and adds it to watched
               searches, dates your timeline tasks, and saves a data-collection sheet from your
-              variables. Then <Link className="font-bold text-brand-800 underline" to="/screening">screen</Link> what
+              variables. Then <Link className="font-bold text-brand-800 underline" to="/studies?at=screen">screen</Link> what
               the search finds.
             </p>
           </section>
@@ -694,12 +636,12 @@ export default function Proposal() {
             <CopyButton text={aiOut} label="Copy" />
             {aiTitle === 'Research gaps in your library' && (
               <button className="btn-soft px-3 text-sm" onClick={async () => {
-                const papers = library.slice(0, 12);
+                const from = papers.slice(0, 12);
                 const md = [
                   `# Proposal seed: ${current?.title || 'research gaps'}`, '',
                   'Gaps and candidate questions drawn from the papers in my library. Each needs checking against the papers before it goes into a proposal.', '',
                   aiOut, '', '## Papers these gaps were drawn from', '',
-                  ...papers.map((p, i) => `${i + 1}. ${formatReference(p, 'apa')}`),
+                  ...from.map((p, i) => `${i + 1}. ${formatReference(p, 'apa')}`),
                 ].join('\n');
                 try { setNote(await saveToDevice(markdownToDocx(md, 'Proposal seed'), 'proposal-seed.docx')); } catch (e) { setError(e.message); }
               }}><Download size={15} /> Save as a proposal seed (Word)</button>

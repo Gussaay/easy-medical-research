@@ -1,0 +1,80 @@
+// The result of the sample size calculator, as a headline and as the sentence for the methods.
+// Every calculator adds the people who will be lost. Pure, tested.
+import { sampleSizePrevalence, sampleSizeTwoMeans, sampleSizeTwoProportions } from './proposal.js';
+import { clusterSurvey, clusterTwoArm, sampleCorrelation, sampleDiagnostic, sampleNonInferiority, sampleSurvival, steppedWedge, withLoss } from './samplesize2.js';
+
+const n1 = (x) => Number(x).toLocaleString('en');
+
+/** calc: { kind, dropout, ... } with percentages as typed. units: what a cluster is, in the plural. */
+export function sampleSentence(calc, units = 'clusters') {
+  const dropout = (Number(calc.dropout) || 0) / 100;
+  const loss = `${Number(calc.dropout) || 0}%`;
+  const pct = (x) => Number(x) / 100;
+  const means = calc.measure === 'means';
+  switch (calc.kind) {
+    case 'prevalence': {
+      const r = sampleSizePrevalence({ p: pct(calc.p), margin: pct(calc.margin), dropout });
+      return { text: `Sample size: ${r.n} participants (${r.withDropout} allowing ${loss} non-response). ${r.formula}, 95% confidence.`, headline: `${r.withDropout} participants` };
+    }
+    case 'proportions': {
+      const r = sampleSizeTwoProportions({ p1: pct(calc.p1), p2: pct(calc.p2), dropout });
+      return { text: `Sample size: ${r.perGroup} per group, ${r.total} total (${r.withDropout} allowing ${loss} dropout). ${r.formula}.`, headline: `${r.withDropout} total (${r.perGroup}/group)` };
+    }
+    case 'correlation': {
+      const n = sampleCorrelation(Number(calc.r)); const all = withLoss(n, dropout);
+      return { text: `Sample size: ${n} participants to detect correlation r = ${calc.r} (80% power, α = 0.05), ${all} allowing ${loss} dropout.`, headline: `${all} participants` };
+    }
+    case 'diagnostic': {
+      const n = sampleDiagnostic({ sensitivity: pct(calc.sens), prevalence: pct(calc.prev) }); const all = withLoss(n, dropout);
+      return { text: `Sample size: ${n} participants for sensitivity ${calc.sens}% ±10% at prevalence ${calc.prev}% (Buderer), ${all} allowing ${loss} dropout.`, headline: `${all} participants` };
+    }
+    case 'cluster': {
+      const base = sampleSizePrevalence({ p: pct(calc.p), margin: pct(calc.margin), dropout: 0 });
+      const r = clusterSurvey({ n: base.n, clusterSize: Number(calc.clusterSize), icc: Number(calc.icc), dropout });
+      return { text: `Sample size: ${r.withDropout} participants in ${r.clusters} ${units}, allowing ${loss} non-response (${r.n} before it; ${base.n} for a simple random sample at ${calc.p}% ±${calc.margin}%, design effect ${r.deff.toFixed(2)}, cluster size ${calc.clusterSize}, ICC ${calc.icc}).`, headline: `${r.withDropout} in ${r.clusters} ${units}` };
+    }
+    case 'cluster2': {
+      const one = means ? sampleSizeTwoMeans({ delta: Number(calc.delta), sd: Number(calc.sd) }) : sampleSizeTwoProportions({ p1: pct(calc.p1), p2: pct(calc.p2) });
+      const r = clusterTwoArm({ perArm: one.perGroup, clusterSize: Number(calc.clusterSize), icc: Number(calc.icc), dropout });
+      const finds = means ? `a difference of ${calc.delta} (standard deviation ${calc.sd})` : `a change from ${calc.p1}% to ${calc.p2}%`;
+      return {
+        text: `Sample size: ${r.clustersPerArm} ${units} per arm (${r.clusters} ${units}) with ${calc.clusterSize} participants in each, ${n1(r.total)} participants in all. This finds ${finds} with 80% power at a two-sided 5% level. ${one.perGroup} participants per arm would be needed if people were allocated one by one; an intracluster correlation of ${calc.icc} gives a design effect of 1 + (${calc.clusterSize} - 1) x ${calc.icc} = ${r.deff.toFixed(2)}, which raises this to ${r.people} per arm, and ${loss} loss is added.`,
+        headline: `${r.clustersPerArm} ${units} per arm, ${n1(r.total)} participants`,
+      };
+    }
+    case 'stepped': {
+      const p = (pct(calc.p1) + pct(calc.p2)) / 2;
+      const r = steppedWedge({ difference: means ? Number(calc.delta) : pct(calc.p1) - pct(calc.p2), variance: means ? Number(calc.sd) ** 2 : p * (1 - p), clusterSize: Number(calc.clusterSize), icc: Number(calc.icc), steps: Number(calc.steps), dropout });
+      if (!r) return { text: '', headline: 'Too many clusters: check the numbers' };
+      const finds = means ? `a difference of ${calc.delta} (standard deviation ${calc.sd})` : `a change from ${calc.p1}% to ${calc.p2}%`;
+      return {
+        text: `Sample size: ${r.clusters} ${units}, ${r.perStep} starting at each of ${r.steps} steps, with ${calc.clusterSize} participants measured in each of them in each of ${r.periods} periods, ${n1(r.total)} participants in all. This finds ${finds} with 80% power at a two-sided 5% level, with an intracluster correlation of ${calc.icc} and ${loss} loss (Hussey and Hughes method, new participants in each period).`,
+        headline: `${r.clusters} ${units}, ${n1(r.total)} participants`,
+      };
+    }
+    case 'noninferiority': {
+      const per = sampleNonInferiority({ pControl: pct(calc.p1), margin: pct(calc.marginNI) }); const all = withLoss(per * 2, dropout);
+      return { text: `Sample size: ${per} per group, ${per * 2} total (${all} allowing ${loss} dropout) for non-inferiority margin ${calc.marginNI}% (one-sided α = 0.025, 80% power).`, headline: `${all} total (${per}/group)` };
+    }
+    case 'survival': {
+      const r = sampleSurvival({ hazardRatio: Number(calc.hr), eventProbability: pct(calc.eventProb) }); const all = withLoss(r.n, dropout);
+      return { text: `Sample size: ${r.n} participants (${all} allowing ${loss} dropout), to see ${r.events} events at ${calc.eventProb}% event probability (HR ${calc.hr}, Freedman).`, headline: `${all} participants, ${r.events} events` };
+    }
+    default: {
+      const r = sampleSizeTwoMeans({ delta: Number(calc.delta), sd: Number(calc.sd), dropout });
+      return { text: `Sample size: ${r.perGroup} per group, ${r.total} total (${r.withDropout} allowing ${loss} dropout). ${r.formula}.`, headline: `${r.withDropout} total (${r.perGroup}/group)` };
+    }
+  }
+}
+
+const UNIT = '(?:clusters?|cent(?:re|er)s?|hospitals?|wards?|clinics?|facilities|facility|schools?|villages?|units?|participants?|children|patients?|people|women|mothers|infants?|newborns?|workers?|nurses|doctors|students|households|interviews|observations|per (?:arm|group)|total|in all)';
+/** The numbers of a sample size paragraph, short enough for a summary: its sentence that gives the final count. */
+export function sampleHeadline(text) {
+  const t = String(text || '').replace(/^\s*Sample size:\s*/i, '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  const all = t.split(/(?<=[.!?])\s+(?=[A-Z0-9])/);
+  const score = (s) => (s.match(new RegExp(`\\d[\\d,]*\\s+(?:[a-z-]+\\s+){0,3}${UNIT}\\b`, 'gi')) || []).length
+    + (/\b(in all|in total|total|will be (?:enrolled|recruited|included|needed)|allowing)\b/i.test(s) ? 1 : 0) + (/\b(cent(?:re|er)s|clusters|per arm)\b/i.test(s) && /\d/.test(s) ? 0.5 : 0);
+  const best = all.map((s, i) => ({ s, k: score(s) + i * 0.01 })).filter((x) => x.k >= 1).sort((a, b) => b.k - a.k)[0]?.s || all.find((s) => /\d/.test(s)) || all[0];
+  return best.replace(/\s*\.$/, '');
+}

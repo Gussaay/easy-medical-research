@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { studyOf } from '../lib/studies.js';
 import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Panel, { PanelPart, PanelTools } from './Panel.jsx';
@@ -12,11 +13,11 @@ import ProjectData from './ProjectData.jsx';
 import { VerdictProvenance } from './Provenance.jsx';
 import PaperHealth from './PaperHealth.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
-import FullReview, { FinalDocument, ResultsWithData } from './FullReview.jsx';
+import FullReview, { FinalDocument, FreeAiAsk, ResultsWithData } from './FullReview.jsx';
 import { ResultsAnalyses } from './AnalysisView.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
-import { pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
-import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, undoByText, useDoc, useEntry } from '../lib/manudoc.js';
+import { markItem, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
+import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, undoById, undoByText, useDoc, useEntry } from '../lib/manudoc.js';
 import { projectDataset } from '../lib/projectdata.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
@@ -26,22 +27,26 @@ import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscr
 import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
+import { applySuggestion } from '../lib/fullreview.js';
 import { updateProject } from '../lib/projects.js';
 import { track, trackStep } from '../lib/analytics.js';
 import { pathwayById, routeFor } from '../lib/pathways.js';
 import { saveToDevice } from '../lib/saveFile.js';
-import { nextSteps, planFor } from '../lib/pathlist.js';
+import { nextSteps } from '../lib/pathlist.js';
 import { retryOriginality, useAnalysis } from '../lib/analysisrunner.js';
 import { chapterReady, keepCheck } from '../lib/enhance.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
-import WritingCheck from './WritingCheck.jsx';
+import DocumentCheck from './DocumentCheck.jsx';
+import SubmitPapers from './SubmitPapers.jsx';
+import { AiStatement } from './AiStatement.jsx';
+import { layersKey, leaveFinding, useOneCheck } from '../lib/useOneCheck.js';
 import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
 import { allIds } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
 import { originalityVerdict } from '../lib/originalityverdict.js';
 import { plural } from '../lib/coverage.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
-import { saveUserFile } from '../lib/filehome.js';
+import { keepHere, keepOriginal } from '../lib/originalfile.js';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -80,7 +85,7 @@ export function takeManuscript(project, name, text, L, figures = {}) {
   });
   track('paper_uploaded', { pathway: project.pathway, words: clean.split(/\s+/).length });
   const path = pathwayById(project.pathway);
-  const route = path && start ? routeFor(path, start) : [];
+  const route = path && start ? routeFor(path, start, studyOf({ ...project, manuscript: { analysis } })) : [];
   if (route[0]) {
     track('route_chosen', { pathway: project.pathway, start, steps: route.length, from: 'paper' });
     trackStep('step_reached', { pathway: project.pathway, start, step: route[0].id, index: 0, total: route.length });
@@ -113,8 +118,7 @@ export function ManuscriptUpload({ project, L, onOpen }) {
     // the paper being read, and it does not get saved somewhere else instead: it
     // says the copy was not saved, and why.
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const saved = await saveUserFile({ name: file.name, mime: file.type || 'application/octet-stream', bytes });
+      const saved = await keepOriginal(project.id, file);
       setCopy(saved.home === 'device'
         ? L('A copy of the file is kept on this device only.', 'نسخة من الملف محفوظة على هذا الجهاز فقط.')
         : L('A copy of the file is saved where your files live.', 'نسخة من الملف محفوظة حيث تحفظ ملفاتك.'));
@@ -123,7 +127,7 @@ export function ManuscriptUpload({ project, L, onOpen }) {
   };
   const onPaste = async () => {
     setBusy(true); setError('');
-    try { await take(L('Pasted text', 'نص ملصوق'), pasted); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+    try { await take(L('Pasted text', 'نص ملصوق'), pasted); await keepHere(project.id, '', null); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
 
   return (
@@ -173,7 +177,7 @@ const GAP_TITLES = { statement: 'Ready to paste', keywords: 'Keywords', checklis
 const GAP_TITLES_AR = { statement: 'جاهز للصق', keywords: 'الكلمات المفتاحية', checklist: 'قائمة التحقق', audit: 'مشكلات الاستشهاد', search: 'أدلة أحدث', uncited: 'ادعاءات بلا مصدر', ci: 'فترة الثقة', sample: 'حجم العينة', abstract: 'ملخص أقصر', open: 'الخطوة التالية' };
 
 /** What the document already answers, the gaps, and the references. */
-export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance', onPage = () => {}, onDone = null }) {
+export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance', send = false, onPage = () => {}, onDone = null }) {
   const ms = project.manuscript;
   const an = useAnalysis(project);
   const reviewLive = useReviewLive(project.id);
@@ -188,11 +192,12 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   usePanelOpen('references', () => openPanel('chapter-references'));
   usePanelOpen('results', () => openPanel('chapter-results'));
   usePanelOpen('methods', () => openPanel('chapter-methods'));
-  usePanelOpen('readiness', () => onPage('finish'));
+  // The list of findings is on the first page: asked for from the download page, go back to it.
+  usePanelOpen('readiness', () => { if (page === 'finish') { onPage('enhance'); setTimeout(() => openPanel('readiness'), 300); } });
+  const check = useOneCheck(project);
+  const [layers, saveLayers] = useStore(layersKey(project.id), null);
   const a = ms.analysis;
   const [sheet, setSheet] = useState('');
-  const [allGaps, setAllGaps] = useState(false);
-  const [showSide, setShowSide] = useState(false);
   const [checking, setChecking] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState('');
@@ -210,6 +215,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const [confirmFresh, setConfirmFresh] = useState(false);
   const [showFacts, setShowFacts] = useState(false);
   const doc = useDoc(project.id);
+  const lastPut = useRef({ f: null, steps: [] }); // what the check last put in, so Undo takes back all of it
   // The editable copy is saved from the start, so every step can be undone.
   useEffect(() => { ensureDoc(project.id, ms.name || ''); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const edits = changeCount(doc);
@@ -240,7 +246,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const current = getDoc(project.id, ms.name);
     if (!current) throw noText();
     const out = applyFix(current, change);
-    saveDoc(project.id, out.doc, { label: change.why || '' });
+    lastPut.current = { f: null, steps: [saveDoc(project.id, out.doc, { label: change.why || '' })?.id || ''] };
     setFocus(out.id);
     return out.where;
   };
@@ -503,7 +509,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       : L(`All ${done.length} now use the published details, as tracked changes.`, `كلها (${done.length}) تستخدم الآن التفاصيل المنشورة كتعديلات متتبَّعة.`));
   };
   const recheckUnclear = () => retryUnanswered(unclear.map((x) => x.idx));
-  const shownRefs = refFilter === 'problems' ? problems
+  const shownRefs = /^only:/.test(refFilter) ? refs.filter((r) => String(r.number) === refFilter.slice(5))
+    : refFilter === 'problems' ? problems
     : refFilter === 'scopus' ? dropped
     : refFilter ? refs.filter((r) => r.state === refFilter)
       : [...problems, ...refs.filter((r) => !problems.includes(r))];
@@ -569,19 +576,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     </div>
   );
   const publish = project.pathway === 'publish';
-  const plan = planFor(project.pathway, a.gaps);
-  const high = plan.main.filter((g) => g.severity === 'high').length;
-  const shown = allGaps ? plan.main : plan.main.slice(0, 5);
   const steps = nextSteps(project.pathway, a, a.gaps);
-  const gapRow = (g) => (
-    <li key={g.id} className="flex items-start gap-2 text-[14px] leading-5">
-      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${g.severity === 'high' ? 'bg-red-500' : g.severity === 'medium' ? 'bg-amber-500' : 'bg-slate-300'}`} aria-hidden="true" />
-      <span className="min-w-0 flex-1">{L(g.en, g.ar)}</span>
-      <button type="button" onClick={() => setFix(g)} className="btn-soft min-h-[36px] shrink-0 px-3 text-[13px] font-semibold">
-        {fixKind(g.id) === 'audit' || fixKind(g.id) === 'checklist' ? L('Show', 'اعرض') : fixKind(g.id) === 'open' ? L('Open', 'افتح') : L('Fix', 'أصلح')}
-      </button>
-    </li>
-  );
   const kindName = a.kind === 'proposal' ? L('Research proposal', 'مقترح بحثي') : L('Manuscript or thesis', 'مخطوطة أو رسالة');
   const facts = [
     [L('Document', 'المستند'), kindName],
@@ -636,7 +631,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     : reviewEntry.review.status === 'done'
       ? L(`All ${reviewUnits.length} parts read`, `قُرئت الأجزاء الـ${reviewUnits.length}`)
       : L(`${reviewRead} of ${reviewUnits.length} parts read`, `قُرئ ${reviewRead} من ${reviewUnits.length} أجزاء`);
-  const readinessCount = high;
 
   /** A new version of the paper: read again, and analysed again from the start. */
   // A new version shows its own progress and error right under its button, in the page and in the sheet,
@@ -655,6 +649,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(clean, { name: file.name }), checks: null, ai: '' } });
       ensureDoc(project.id, file.name);
       if (hasKey()) startReview(project.id, { fresh: true, name: file.name });
+      // The new file's own pages replace the old ones. A copy that cannot be saved to the account is still here.
+      await keepOriginal(project.id, file).catch(() => {});
       setVersion({ busy: false, error: '', done: L(`${file.name} is your paper now. The review starts again on it.`, `${file.name} هو ورقتك الآن، وتبدأ المراجعة عليه من جديد.`) });
       setSheet('');
     } catch (err) { setVersion({ busy: false, error: uploadError(err, L), done: '' }); }
@@ -668,60 +664,75 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   );
 
   // The readiness panel: gaps, then the reviewer's view of the whole paper. On the finish page.
-  const readinessPanel = (
-      <Panel id="readiness" icon={ClipboardCheck} title={publish ? L('Ready to submit', 'جاهز للتقديم') : L('Gaps and reviewer\'s view', 'الثغرات ورأي المراجع')}
-        status={plan.main.length
-          ? L(`${plan.main.length} ${plan.main.length === 1 ? 'gap' : 'gaps'}${high ? `, ${high} important` : ''}`, `${plan.main.length} ثغرات${high ? `، منها ${high} مهمة` : ''}`)
-          : L('No gaps found in the content', 'لا ثغرات في المحتوى')}
-        count={readinessCount} tone="bad" done={!plan.main.length}>
-        {plan.main.length > 0 && (
-          <PanelPart title={publish ? L('To get it ready to submit', 'لتجهيزه للتقديم') : L('To make the research stronger', 'لتقوية البحث')}>
-            <ul className="space-y-2">{shown.map(gapRow)}</ul>
-            {plan.main.length > 5 && (
-              <button type="button" onClick={() => setAllGaps((v) => !v)} className="mod-ink text-[13px] font-semibold">
-                {allGaps ? L('Show fewer', 'اعرض أقل') : L(`Show all ${plan.main.length}`, `اعرض كل الـ${plan.main.length}`)}
-              </button>
-            )}
-          </PanelPart>
-        )}
-        {plan.side.length > 0 && (
-          <div className="rounded-[14px] bg-surface-wash p-3">
-            <button type="button" onClick={() => setShowSide((v) => !v)} aria-expanded={showSide} className="flex min-h-[36px] w-full items-center gap-2 text-start text-[13px] font-semibold">
-              <span className="min-w-0 flex-1">
-                {publish
-                  ? L(`${plan.side.length} points a reviewer may raise`, `${plan.side.length} نقاط قد يثيرها المراجع`)
-                  : L(`${plan.side.length} things to add when you submit`, `${plan.side.length} أشياء تضيفها عند التقديم`)}
-              </span>
-              <ChevronRight size={16} className={`shrink-0 transition-transform ${showSide ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
-            </button>
-            {showSide && <ul className="mt-2 space-y-2">{plan.side.map(gapRow)}</ul>}
-          </div>
-        )}
-        {publish && steps.length > 0 && (
-          <PanelPart title={L('Then, to publish it', 'ثم، لنشره')}>
-            <ul className="divide-y divide-line">
-              {steps.map((st) => (
-                <li key={st.id}>
-                  <button type="button" onClick={() => onOpen(st.to)} className="flex min-h-[44px] w-full items-center gap-2 text-start text-[14px] leading-5">
-                    <span className="min-w-0 flex-1">{L(st.en, st.ar)}</span>
-                    <ChevronRight size={16} className="shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </PanelPart>
-        )}
-        <PanelPart title={L('Reviews of the whole paper', 'مراجعات للورقة كلها')}>
-          {hasKey() && (
-            <button type="button" onClick={() => (ms.ai ? setSheet('ai') : aiReview())} className="btn-soft inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-[14px]">
-              <Sparkles size={16} aria-hidden="true" /> {ms.ai ? L('Open the reviewer\'s report', 'افتح تقرير المراجع') : L('Get a reviewer\'s report with AI', 'احصل على تقرير مراجع بالذكاء الاصطناعي')}
-            </button>
-          )}
-          <ClaudeReview project={project} L={L} arabic={arabic} onShow={showDoc} />
-          <ExaminerPanel project={project} L={L} ar={arabic} onShow={showDoc} />
-        </PanelPart>
-      </Panel>
+  // The one check of the paper (lib/onecheck.js): every screen shows this list and this count.
+  const putFinding = (f, words) => {
+    if (f.kind !== 'review') { put({ ...f.fix, text: words ?? f.fix.text }); return; }
+    const current = getDoc(project.id, ms.name);
+    if (!current) throw noText();
+    const item = { ...f.item, edited: words };
+    let out;
+    try { out = applySuggestion(current, item, f.unitIds); } catch { throw new Error(L('Your text here has changed, so this no longer fits. Leave it, or read that part again.', 'تغيّر نصك هنا، فلم يعد هذا يناسبه. اتركه أو اقرأ ذلك الجزء مجددًا.')); }
+    const step = saveDoc(project.id, out.doc, { label: f.whyEn || f.en });
+    markItem(project.id, f.unitKey, f.itemId, { status: 'in', edited: words, paraId: out.id, step: step?.id || '' });
+    lastPut.current = { f, steps: [step?.id || ''] };
+  };
+  const undoPut = () => {
+    const { f, steps: ids } = lastPut.current;
+    for (const id of [...ids].reverse()) if (id) undoById(project.id, id);
+    if (f) markItem(project.id, f.unitKey, f.itemId, { status: 'open', paraId: '', step: '' });
+    lastPut.current = { f: null, steps: [] };
+  };
+  const leaveOne = (f, on) => {
+    if (f.kind === 'review' && on) markItem(project.id, f.unitKey, f.itemId, { status: 'skipped' });
+    leaveFinding(project.id, f.id, on);
+    if (f.kind === 'review' && !on) markItem(project.id, f.unitKey, f.itemId, { status: 'open' });
+  };
+  const actionFor = (f) => {
+    if (f.gap) return { en: 'Fix it', ar: 'أصلحه', run: () => setFix(f.gap) };
+    if (f.kind === 'reference') return { en: 'Open this reference', ar: 'افتح هذا المرجع', run: () => openRefs(f.number != null ? `only:${f.number}` : 'problems') };
+    if (f.kind === 'ai-statement') return { en: 'Write it', ar: 'اكتبه', run: () => setSheet('statement') };
+    if (f.kind === 'originality') return { en: 'See the matches', ar: 'اعرض المقاطع', run: () => openPanel('originality') };
+    if (f.kind === 'component') return { en: 'Open the methods', ar: 'افتح المنهجية', run: () => openPanel('chapter-methods') };
+    if (f.line === 'results' && f.to !== '/data') return { en: 'Open the results', ar: 'افتح النتائج', run: () => openPanel('chapter-results') };
+    if (f.to) return { en: 'Open it', ar: 'افتحه', run: () => onOpen(f.to) };
+    return { en: 'Edit it in the text', ar: 'عدّله في النص', run: () => showDoc(f.quote ? paraWith(f.quote) : '') };
+  };
+  const paraWith = (quote) => {
+    const q = String(quote).replace(/\s+/g, ' ').trim().slice(0, 80);
+    return (doc?.paras || []).find((p) => String(p.t === undefined ? p.o : p.t).replace(/\s+/g, ' ').includes(q))?.id || '';
+  };
+  const documentCheck = (
+    <DocumentCheck check={check} L={L} name={a.facts.title || project.name} doc={doc} paper={{ title: a.facts.title, design: a.design?.en }}
+      put={putFinding} putAll={(list) => { const out = putMany(list.map((f) => f.fix)); lastPut.current = { f: null, steps: out.steps }; return out; }} leave={leaveOne} show={showDoc} undo={undoPut} action={actionFor}
+      layers={layers} saveLayers={saveLayers} onOpen={onOpen}
+      lineExtra={{ references: refs.length > 0 && refSummary }} />
   );
+  const wholeReviews = (
+    <Panel id="whole-reviews" icon={ClipboardCheck} title={L('Reviews of the whole paper', 'مراجعات للورقة كلها')} status={L('How a reviewer or an examiner would see it', 'كيف يراها المراجع أو الممتحن')}>
+      {hasKey() && (
+        <button type="button" onClick={() => (ms.ai ? setSheet('ai') : aiReview())} className="btn-soft inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-[14px]">
+          <Sparkles size={16} aria-hidden="true" /> {ms.ai ? L('Open the reviewer\'s report', 'افتح تقرير المراجع') : L('Get a reviewer\'s report with AI', 'احصل على تقرير مراجع بالذكاء الاصطناعي')}
+        </button>
+      )}
+      <ClaudeReview project={project} L={L} arabic={arabic} onShow={showDoc} />
+      <ExaminerPanel project={project} L={L} ar={arabic} onShow={showDoc} />
+    </Panel>
+  );
+  const publishSteps = publish && steps.length > 0 && (
+    <Panel id="publish-steps" icon={ClipboardCheck} title={L('Then, to publish it', 'ثم، لنشره')} status={L(`${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`, `${steps.length} خطوات`)}>
+      <ul className="divide-y divide-line">
+        {steps.map((st) => (
+          <li key={st.id}>
+            <button type="button" onClick={() => onOpen(st.to)} className="flex min-h-[44px] w-full items-center gap-2 text-start text-[14px] leading-5">
+              <span className="min-w-0 flex-1">{L(st.en, st.ar)}</span>
+              <ChevronRight size={16} className="shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+  const submitPapers = <SubmitPapers project={project} body={check?.body || currentText} refText={check?.refText || ''} title={a.facts.title || project.name} scope={`project:${project.id}`} L={L} startOpen={send} />;
 
   // What each chapter of the paper holds besides its review: the app's own checks and tools for that part.
   const chapterMain = (node) => (
@@ -848,7 +859,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       {notReadLine && <p className="mt-1 text-[13px] leading-5 text-amber-900" data-testid="analysis-partial-unread">{notReadLine}</p>}
       <p className="mt-1 text-[13px] leading-5 text-amber-900">{whyPartial}</p>
       <p className="muted mt-1 text-[12px] leading-5">
-        {L('The chapters below fill in as each part is read, so no suggestion count is given for a paper that has not been read whole.', 'تمتلئ الفصول أدناه مع قراءة كل جزء، فلا يُذكر عدد اقتراحات لبحث لم يُقرأ كاملًا.')}
+        {L('The chapters below fill in as each part is read. The count above is what the checks have found so far, and it can grow.', 'تمتلئ الفصول أدناه مع قراءة كل جزء. العدد أعلاه هو ما وجدته الفحوص حتى الآن، وقد يزيد.')}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {an.needsKey ? (
@@ -959,6 +970,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         else if (parts.references && parts.references.done < parts.references.total) now = L(`Now checking references: ${parts.references.done + 1} of ${parts.references.total}`, `أراجع المراجع الآن: ${parts.references.done + 1} من ${parts.references.total}`);
         // Only while the check really runs, with what it is reading (review 1.0.55: it said this for ever).
         else if (an.originality === 'running') now = an.originalityStep ? L(`Now checking originality: ${an.originalityStep.en}`, `أفحص الأصالة الآن: ${an.originalityStep.ar}`) : L('Now checking originality', 'أفحص الأصالة الآن');
+        else if (an.review?.asking) now = L('Paused: your own AI key is not answering, and nothing else reads your paper without your yes.', 'متوقفة: مفتاحك لا يجيب، ولا يقرأ ورقتك شيء آخر من دون موافقتك.');
         else if (an.review?.status === 'paused') now = L('Paused. Nothing was lost.', 'متوقفة مؤقتًا. لم يضع شيء.');
         else if (an.review?.status === 'running' && !reviewLive) now = L('The section review is not moving. Try again to carry on from where it stopped.', 'مراجعة الأقسام متوقفة. اضغط حاول مجددًا لتتابع من حيث توقفت.');
         const stamps = an.units.map((u) => u.at).filter(Boolean).sort((a, b) => a - b);
@@ -983,7 +995,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
               {wait && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => tryNow(project.id)}>{L('Try now', 'حاول الآن')}</button>}
               {running && !stalled && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => pauseReview(project.id)}>{L('Pause the analysis', 'أوقف التحليل مؤقتًا')}</button>}
               {(stalled || keyStop) && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Try again', 'حاول مجددًا')}</button>}
-              {paused && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Carry on', 'تابع')}</button>}
+              {paused && !an.review?.asking && <button type="button" className="btn-soft min-h-[40px] px-3 text-[14px]" onClick={() => startReview(project.id, { name: ms?.name || '' })}>{L('Carry on', 'تابع')}</button>}
             </div>
             {reviewLive?.note && <p className="text-[13px] leading-5" dir="auto">{reviewLive.note}</p>}
           </div>
@@ -1018,11 +1030,23 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     <InsertedContext.Provider value={inserted}>
       {page === 'compact' && paperCard}
 
+      {page === 'check' && (
+        <>
+          {documentCheck}
+          <FreeAiAsk project={project} asking={an.review?.asking} L={L} />
+          {!cover.complete && analysisCard}
+          {submitPapers}
+          {wholeReviews}
+        </>
+      )}
+
       {page === 'enhance' && (
         <>
           {paperCard}
+          {documentCheck}
+          <FreeAiAsk project={project} asking={an.review?.asking} L={L} />
           {analysisCard}
-          <h2 className="px-1 pt-2 text-[17px] font-bold leading-6">{L('Improve it chapter by chapter', 'حسّنه فصلًا فصلًا')}</h2>
+          <h2 className="px-1 pt-2 text-[17px] font-bold leading-6">{L('Or go chapter by chapter', 'أو سر فصلًا فصلًا')}</h2>
           <FullReview project={project} L={L} onShow={showDoc} clean ready={isReady} main={chapterMain} hide={(n) => HIDDEN.includes(n.kind)} onTally={setChapterTotal} />
           <Panel id="originality" icon={ScanSearch} title={L('Originality', 'الأصالة')}
             status={origSaved ? (origSaved.refs != null && origSaved.judged != null
@@ -1052,15 +1076,12 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           <Panel id="health" icon={HeartPulse} title={L('Paper health report for your supervisor', 'تقرير صحة الورقة لمشرفك')} status={L('One page, in English or Arabic, to share as an image or PDF', 'صفحة واحدة بالعربية أو الإنجليزية، تشاركها صورةً أو PDF')}>
             <PaperHealth project={project} text={currentText} L={L} arabic={arabic} />
           </Panel>
-          {doc && (
-            <Panel id="writing" icon={PenLine} title={L('Last writing check', 'آخر فحص للكتابة')} status={L('Leftovers from chat tools, empty wording, and references that could not be found', 'بقايا أدوات المحادثة، والعبارات الفارغة، والمراجع التي لم يُعثر عليها')}>
-              <WritingCheck project={project} doc={doc} L={L} onShow={showDoc} />
-            </Panel>
-          )}
-          {readinessPanel}
+          {submitPapers}
+          {wholeReviews}
+          {publishSteps}
           {onDone && (
             <button type="button" onClick={onDone} className="mod-solid flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[15px] font-semibold">
-              <CheckCircle2 size={18} aria-hidden="true" /> {L('My research is ready: go to writing the paper', 'بحثي جاهز: انتقل إلى كتابة الورقة')}
+              <CheckCircle2 size={18} aria-hidden="true" /> {L('I have finished improving it: show the next step', 'انتهيت من تحسينه: اعرض الخطوة التالية')}
             </button>
           )}
         </>
@@ -1079,6 +1100,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           </label>
           {versionNote}
         </div>
+      </Sheet>
+      <Sheet open={sheet === 'statement'} onClose={() => setSheet('')} title={L('AI-use statement', 'بيان استخدام الذكاء الاصطناعي')}>
+        {sheet === 'statement' && <AiStatement project={project} L={L} />}
       </Sheet>
       <Sheet open={sheet === 'refs'} onClose={() => setSheet('')} title={L('References', 'المراجع')}>
         <div className="flex flex-wrap gap-2">

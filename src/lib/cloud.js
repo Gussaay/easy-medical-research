@@ -21,16 +21,19 @@ import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
 import { clearLibraryBackup } from './idb.js';
+import { clearOriginals } from './originalfile.js';
 import { isFileKeyDoc, syncableKeys } from './filehome.js';
 import { clearAnswers } from './steady.js';
+import { THESIS_SYNCED } from './thesisStore.js';
 
 // Everything a person would miss on their other device: projects, the paper's
 // editable copy and its first upload, proposals, figures, the thesis builder,
 // the library, reading lists and data files.
 export const SYNCED = [
-  'projects', 'library', 'manuscripts', 'reading', 'pipelines',
+  'projects', 'library', 'manuscripts', 'reading', 'pipelines', 'reviewWork',
   'datasets', 'proposals', 'figures', 'watches',
-  'thesisMeta', 'thesisAbstract', 'thesisChapters', 'thesisReferences',
+  // The thesis written before each project had its own.
+  ...THESIS_SYNCED, 'thesisEarlier',
   // Every tool's saved results (toolwork.js), so they follow the account and can be deleted anywhere.
   'toolWork',
   // Alerts follow the account like watched searches, so a saved alert is not lost on another device
@@ -50,7 +53,8 @@ export const SYNCED = [
 const WAIT = { readingDocs: 8000, refChecks: 5000 };
 // One value per project, named <prefix><project id>. The readings of a paper are one of
 // them, so a deleted project's readings go with it, here and in the account.
-export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:'];
+// So is each project's thesis (thesisStore.js).
+export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:', 'checkLeft:', 'writingLayers:', ...THESIS_SYNCED.map((part) => `${part}:`)];
 export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
 const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.id != null).flatMap((p) => PER_PROJECT.map((x) => `${x}${p.id}`));
 // The person's own file content follows the home they chose (lib/filehome.js):
@@ -318,6 +322,15 @@ export async function listFunnels() {
   try {
     const snap = await F.getDocs(F.collection(db, 'funnel'));
     return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** The last days of library search counts, for Admin > Search (one read per day listed). */
+export async function listSearchDays(days = 14) {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDocs(F.query(F.collection(db, 'agentUsage'), F.orderBy('day', 'desc'), F.limit(days)));
+    return snap.docs.map((d) => ({ day: d.id, ...d.data() }));
   } catch (e) { throw new Error(cloudMessage(e)); }
 }
 
@@ -896,6 +909,7 @@ function clearDeviceData() {
     setStore('settings', clean, { fromCloud: true });
   }
   clearLibraryBackup();
+  clearOriginals();
   for (const key of Object.keys(seen)) delete seen[key];
 }
 

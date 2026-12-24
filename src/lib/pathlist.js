@@ -42,7 +42,7 @@ export function nextSteps(pathway, analysis = {}, gaps = []) {
     { id: 'go-claims', to: '/evidence', en: 'Check each claim against its source', ar: 'طابق كل ادعاء مع مصدره' },
     proposal
       ? { id: 'go-critique', to: '/proposal', en: 'Get a reviewer\'s critique of the proposal', ar: 'احصل على نقد مراجع للمقترح' }
-      : { id: 'go-appraise', to: '/studio?tab=analysis', en: 'Appraise the methods as a reviewer would', ar: 'قيّم الطريقة كما يفعل المراجع' },
+      : { id: 'go-appraise', to: '/read?open=appraise', en: 'Appraise the methods as a reviewer would', ar: 'قيّم الطريقة كما يفعل المراجع' },
     { id: 'go-language', to: '/studio?tab=voice', en: 'Polish the language', ar: 'حسّن اللغة' },
     !has('originality') && { id: 'go-original', to: '/studio?tab=originality', en: 'Check originality', ar: 'افحص الأصالة' },
   ].filter(Boolean);

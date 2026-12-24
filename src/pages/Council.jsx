@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import ResearchTeam from '../components/ResearchTeam.jsx';
 import { Loader2, Users } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote } from '../components/ui.jsx';
@@ -35,8 +35,8 @@ const PERSONAS = [
   },
 ];
 
-function CouncilBoard() {
-  const [topic, setTopic] = useState('');
+function CouncilBoard({ start = '' }) {
+  const [topic, setTopic] = useState(start);
   const paper = usePaper();
   useFill(paper, topic, setTopic, 'title');
   const [useLibrary, setUseLibrary] = useState(true);
@@ -83,6 +83,7 @@ function CouncilBoard() {
       setSessions([{
         id: uid(),
         topic: topic.trim(),
+        projectId: folder?.id || null,
         date: new Date().toISOString().slice(0, 10),
         synthesis: final,
       }, ...sessions].slice(0, 20));
@@ -156,7 +157,10 @@ function CouncilBoard() {
         <section className="card space-y-2 bg-brand-50">
           <h3 className="text-lg font-extrabold">Council synthesis</h3>
           <AiText text={synthesis} save label="Synthesis" />
-          <CopyButton text={synthesis} label="Copy synthesis" />
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={synthesis} label="Copy synthesis" />
+            {folder && <Link to="/proposal?step=question" className="btn-soft min-h-[40px] px-3 text-sm">Back to my question</Link>}
+          </div>
         </section>
       )}
 
@@ -188,7 +192,7 @@ export default function Council() {
         <button type="button" role="radio" aria-checked={team} className={`chip flex-1 justify-center ${team ? 'chip-on' : ''}`} onClick={() => setTeam(true)}>Research team</button>
         <button type="button" role="radio" aria-checked={!team} className={`chip flex-1 justify-center ${!team ? 'chip-on' : ''}`} onClick={() => setTeam(false)}>Hypothesis council</button>
       </div>
-      {team ? <ResearchTeam start={params.get('q') || ''} /> : <CouncilBoard />}
+      {team ? <ResearchTeam start={params.get('q') || ''} /> : <CouncilBoard start={params.get('q') || ''} />}
     </Page>
   );
 }

@@ -12,6 +12,7 @@ import {
   assistantContext, assistantCounts, assistantPrompt, referenceCountAnswer, repairCounts,
 } from '../lib/assistant.js';
 import { projectDigest } from '../lib/digest.js';
+import { savedCount } from '../lib/checkcount.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import { STALL_DAYS, daysOn, isStalled, progressNudge } from '../lib/nudge.js';
 import { allowReminders, canRemind } from '../lib/reminders.js';
@@ -81,9 +82,12 @@ export default function ProjectAssistant({ project, path, start, route, index, p
 
   const put = (list) => setStore(KEY, { ...(getStore(KEY, {}) || {}), [project.id]: list.slice(-KEEP) });
   const step = route[index];
+  // The stage page and the assistant count the same steps: this stage's own.
+  const inStage = step ? route.filter((s) => s.stage === step.stage) : [];
   const ms = project.manuscript;
   const gaps = useMemo(() => (ms?.analysis ? planFor(project.pathway, ms.analysis.gaps || []).main : []), [project.pathway, ms?.analysis]);
-  const digest = projectDigest({ project, review: entry?.review || null, refJob, step, gaps });
+  const [counts] = useStore('checkCounts', {});
+  const digest = projectDigest({ project, review: entry?.review || null, refJob, step, gaps, count: savedCount(counts, project) });
   const bad = digest.find((d) => d.id === 'refs-bad');
   const chips = [
     days >= STALL_DAYS && step && L('I am stuck on this step. Where do I start?', 'توقفت عند هذه الخطوة. من أين أبدأ؟'),
@@ -192,7 +196,7 @@ export default function ProjectAssistant({ project, path, start, route, index, p
             <p className="text-[14px] leading-5">
               {route.length
                 ? step
-                  ? L(`Step ${index + 1} of ${route.length}, ${done} done. Stage ${STAGES.find((s) => s.id === step.stage)?.n}: ${STAGES.find((s) => s.id === step.stage)?.en}.`, `الخطوة ${index + 1} من ${route.length}، أنجزت ${done}. المرحلة ${STAGES.find((s) => s.id === step.stage)?.n}: ${STAGES.find((s) => s.id === step.stage)?.ar}.`)
+                  ? L(`Stage ${STAGES.find((s) => s.id === step.stage)?.n}: ${STAGES.find((s) => s.id === step.stage)?.en}, step ${inStage.indexOf(step) + 1} of ${inStage.length}. ${done} of all ${route.length} steps done.`, `المرحلة ${STAGES.find((s) => s.id === step.stage)?.n}: ${STAGES.find((s) => s.id === step.stage)?.ar}، الخطوة ${inStage.indexOf(step) + 1} من ${inStage.length}. أنجزت ${done} من كل الخطوات الـ${route.length}.`)
                   : L(`You covered all ${route.length} steps.`, `أنهيت الخطوات الـ${route.length} كلها.`)
                 : L('Pick where to start, and I can help from there.', 'اختر من أين تبدأ، وسأساعدك من هناك.')}
             </p>

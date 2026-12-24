@@ -4,10 +4,13 @@ import {
   MoreHorizontal, PenLine, Plus, Quote, Send, Trash2, X,
 } from 'lucide-react';
 import { uid } from '../lib/store.js';
+import ParagraphCheck from './ParagraphCheck.jsx';
 import { atQuery, insertCitation, matchPapers } from '../lib/citeInsert.js';
 import { parseReferenceList } from '../lib/thesisWriting.js';
 import { libraryMatch } from '../lib/citationHealth.js';
 import { quoteIn } from '../lib/cite.js';
+import { figureNumber, isFigure } from '../lib/figures.js';
+import { isTableRow, rowCells } from '../lib/tables.js';
 import {
   STATE_LABEL, blocksOf, citeTokens, highlightPieces, manuscriptRows, passageFor, referenceFor, replaceBlock,
 } from '../lib/writeTree.js';
@@ -258,6 +261,7 @@ export default function WritingWorkspace({
         <button type="button" onClick={stop} className="min-h-[34px] rounded-full px-3 text-[13px] text-slate-700 hover:bg-slate-100">Cancel</button>
         <span className="text-[11px] text-slate-500">Ctrl+Enter saves · Esc cancels · @ cites</span>
       </div>
+      {editing !== 'references' && <ParagraphCheck key={editing} text={draft} section={chapters.find((c) => c.id === chapterId)?.title || (chapterId === 'abstract' ? 'Abstract' : '')} onUse={setDraft} />}
     </div>
   );
 
@@ -270,6 +274,19 @@ export default function WritingWorkspace({
           className="mb-2 mt-5 cursor-text text-[16px] font-bold text-brand-900 hover:bg-slate-50" dir="auto">
           {chips(block.text.replace(/^#{1,3}\s+/, ''), chapterId)}
         </h3>
+      );
+    }
+    // A figure of the uploaded file: it stays where it is; the pages view edits it.
+    if (isFigure(block.text.trim())) {
+      return <p key={block.id} data-sec={block.id} className="mb-3 rounded-[8px] border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-[13px] text-slate-600">Figure {figureNumber(block.text.trim())}, kept as in your file. Open the pages view to see it.</p>;
+    }
+    if (block.kind === 'table' && block.text.split('\n').every(isTableRow)) {
+      return (
+        <div key={block.id} data-sec={block.id} onClick={() => startBlock(block)} role="presentation" title="Click to edit" className="mb-3 cursor-text overflow-x-auto">
+          <table className="w-full border-collapse text-[13px] leading-5"><tbody>
+            {block.text.split('\n').map((r, i) => <tr key={i} className={i ? '' : 'font-semibold'}>{rowCells(r).map((c, k) => <td key={k} dir="auto" className="border border-slate-300 px-2 py-1 align-top">{c}</td>)}</tr>)}
+          </tbody></table>
+        </div>
       );
     }
     if (block.kind === 'list') {

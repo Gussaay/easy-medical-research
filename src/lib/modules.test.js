@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PLACES, QUICK_JOBS, findTools, oldModuleTo, placeForPath, placesForStage } from './modules.js';
+import { PATHWAYS, STAGES } from './pathways.js';
+
+const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+const routes = ['/publishing', ...[...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1])]; // the Publishing addresses come from a list
+const hasRoute = (to) => {
+  const path = to.split('?')[0];
+  return routes.some((r) => r !== '*' && new RegExp(`^${r.replace(/:[^/]+/g, '[^/]+')}$`).test(path));
+};
+const all = PLACES.flatMap((p) => p.tools);
+
+test('one function, one place, one name', () => {
+  assert.equal(new Set(all.map((t) => t.to)).size, all.length, 'a function is listed in two places');
+  assert.equal(new Set(all.map((t) => t.title)).size, all.length, 'two functions share a name');
+});
+
+test('every function opens a page that exists', () => {
+  for (const t of all) assert.ok(hasRoute(t.to), `${t.title} opens ${t.to}`);
+  for (const p of PATHWAYS) for (const s of p.steps || []) for (const t of s.tools || []) assert.ok(hasRoute(t.to), `step ${s.id} opens ${t.to}`);
+});
+
+test('a quick job is one of the listed functions, under the same name', () => {
+  for (const q of QUICK_JOBS) assert.equal(all.find((t) => t.to === q.to)?.title, q.title);
+});
+
+test('every stage of a project has its tools', () => {
+  for (const st of STAGES) assert.ok(placesForStage(st.id).some((p) => p.tools.length), st.id);
+});
+
+test('every place is found from its own links', () => {
+  for (const p of PLACES) for (const t of p.tools) {
+    const [path, search] = t.to.split('?');
+    assert.ok(placeForPath(path, search ? `?${search}` : ''), t.to);
+  }
+});
+
+test('an old module link still opens something', () => {
+  for (const id of ['literature', 'proposal', 'data', 'writing', 'publishing', 'learn', 'unknown']) assert.ok(hasRoute(oldModuleTo(id)), id);
+});
+
+test('search finds a function by its name', () => {
+  assert.ok(findTools('sample size', false).some((t) => t.to.startsWith('/sample-size')));
+  assert.equal(findTools('zzzz', false).length, 0);
+});

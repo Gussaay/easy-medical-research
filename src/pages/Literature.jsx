@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { BellPlus, FlaskConical, HandCoins, Languages, Loader2, MapPin, Rocket, Search, Sparkles, TrendingUp, UserPlus } from 'lucide-react';
-import { Page, PaperCard, Spinner, ErrorNote, AiText, CopyButton, ListenButton, Feature, FeatureList, Info } from '../components/ui.jsx';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Bell, BellPlus, ChevronRight, FlaskConical, HandCoins, Languages, Loader2, MapPin, Network, Rocket, Search, Sparkles, TrendingUp, UserPlus } from 'lucide-react';
+import { Page, PaperCard, Spinner, ErrorNote, AiText, CopyButton, ListenButton, Feature, FeatureList } from '../components/ui.jsx';
 import { searchPubMed, searchSemanticScholar, localEvidence, searchTrials, topicTrend } from '../lib/sources.js';
 import { translateSearch } from '../lib/searchTranslate.js';
 import { dedupePapers } from '../lib/voice2.js';
@@ -15,6 +15,8 @@ import { FromPaper } from '../components/FromPaper.jsx';
 import { useArabic } from '../lib/lang.js';
 import { searchError } from '../lib/netError.js';
 import PreviousStudies from '../components/PreviousStudies.jsx';
+import FindTabs from '../components/FindTabs.jsx';
+import WatchedSearches from '../components/WatchedSearches.jsx';
 
 const SOURCES = [
   { id: 'pubmed', name: 'PubMed', note: ['Medicine, with full citation details', 'الطب، مع بيانات الاستشهاد كاملة'] },
@@ -145,25 +147,28 @@ export default function Literature() {
   );
 
   return (
-    <Page pick="paper" title={L('Literature', 'البحث في الأدبيات')} subtitle={L('Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.', 'أوراق حقيقية من PubMed وSemantic Scholar وOpenAlex وEurope PMC وDOAJ، لا تُختلق أبدًا. لا يوجد بحث كامل، لذلك تذكر كل نتيجة مصدرها.')}>
+    <Page pick="paper" title={L('Find', 'بحث')} subtitle={L('Real papers from PubMed, Semantic Scholar, OpenAlex, Europe PMC and DOAJ, never invented. No search is complete, so each result says where it came from.', 'أوراق حقيقية من PubMed وSemantic Scholar وOpenAlex وEurope PMC وDOAJ، لا تُختلق أبدًا. لا يوجد بحث كامل، لذلك تذكر كل نتيجة مصدرها.')}>
+      <FindTabs L={L} />
       <form onSubmit={run} className="card space-y-3">
-        <div className="flex items-center gap-2">
-          {SOURCES.map((s) => (
-            <button key={s.id} type="button" onClick={() => setSource(s.id)}
-              className={`chip ${source === s.id ? 'chip-on' : ''}`}>{s.name}</button>
-          ))}
-          <Info title={SOURCES.find((s) => s.id === source).name}>
-            {L(...SOURCES.find((s) => s.id === source).note)}. {L('PubMed understands field tags like', 'يفهم PubMed وسوم الحقول مثل')} <b dir="ltr">diarrhoea[ti] AND child*[tiab]</b>.
-          </Info>
-        </div>
         <div className="flex gap-2">
-          <input className="input flex-1" value={query} onChange={(e) => setQuery(e.target.value)}
+          <input className="input flex-1" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={L('What to search for', 'ما تبحث عنه')}
             placeholder={L('e.g. zinc supplementation childhood diarrhoea', 'مثلًا: zinc supplementation childhood diarrhoea')} enterKeyHint="search" />
           <button className="btn-primary shrink-0 px-4" disabled={busy || !query.trim()}>
             <Search size={19} /> {L('Search', 'ابحث')}
           </button>
         </div>
+        <details className="text-[13px]">
+          <summary className="cursor-pointer font-semibold text-brand-800">{L(`More: searching ${SOURCES.find((s) => s.id === source).name}`, `المزيد: البحث في ${SOURCES.find((s) => s.id === source).name}`)}</summary>
+          <div className="mt-2 flex items-center gap-2">
+            {SOURCES.map((s) => (
+              <button key={s.id} type="button" aria-pressed={source === s.id} onClick={() => setSource(s.id)}
+                className={`chip ${source === s.id ? 'chip-on' : ''}`}>{s.name}</button>
+            ))}
+          </div>
+          <p className="muted mt-1.5">{L(...SOURCES.find((s) => s.id === source).note)}. {L('PubMed understands field tags like', 'يفهم PubMed وسوم الحقول مثل')} <b dir="ltr">diarrhoea[ti] AND child*</b></p>
+        </details>
       </form>
+      <WatchedSearches L={L} />
       <PreviousStudies />
 
       <ErrorNote error={error} />
@@ -185,6 +190,8 @@ export default function Literature() {
       ))}
 
       <FeatureList title={L('More ways to search', 'طرق أخرى للبحث')}>
+        <WayRow to="/snowball" icon={Network} title={L('Start from a paper you trust: what it cites, what cites it', 'ابدأ من ورقة تثق بها: ما تستشهد به وما يستشهد بها')} />
+        <WayRow to="/alerts" icon={Bell} title={L('Alerts: new papers on your topics', 'التنبيهات: أوراق جديدة في مواضيعك')} />
         <Feature icon={Sparkles} title={L('Build my search strategy', 'ابنِ استراتيجية البحث')}
           info={L(`Describe the topic in plain words. You get a PubMed query with MeSH terms and synonyms, a Scholar query and keywords to try, and can apply either with one tap.${hasKey() ? '' : ' Needs the app AI or your own key.'}`, `صف الموضوع بكلمات بسيطة. تحصل على استعلام PubMed بمصطلحات MeSH ومرادفاتها، واستعلام Scholar، وكلمات مفتاحية للتجربة، ويمكنك تطبيق أيٍّ منها بلمسة واحدة.${hasKey() ? '' : ' يحتاج ذكاء التطبيق أو مفتاحك الخاص.'}`)}>
           {!aiReady && <AiLockedNote keepsEn="The plain search at the top still works." keepsAr="البحث العادي في أعلى الصفحة ما زال يعمل." />}
@@ -348,5 +355,16 @@ export default function Literature() {
         </Feature>
       </FeatureList>
     </Page>
+  );
+}
+
+/** A way to search that has its own page. */
+function WayRow({ to, icon: Icon, title }) {
+  return (
+    <Link to={to} className="feature-row flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-brand-100 text-brand-800"><Icon size={18} aria-hidden="true" /></span>
+      <span className="min-w-0 flex-1 text-[15px] font-semibold leading-6">{title}</span>
+      <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+    </Link>
   );
 }

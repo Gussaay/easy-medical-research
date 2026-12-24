@@ -3,6 +3,7 @@
 // English both come out right. Each page is a picture: open the Word file to
 // edit. Browser only.
 import { jpegPagesPdf } from './figureExport.js';
+import { columnShares, withTables } from './docx.js';
 
 const ARABIC = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/;
 const DPI = 150;
@@ -14,7 +15,10 @@ const FONT = '"Noto Naskh Arabic", "Segoe UI", "Times New Roman", serif';
 /** The blocks of a document: [{ kind: 'h1'|'h2'|'h3'|'li'|'p'|'gap', text }]. */
 export function blocksOf(markdown) {
   const out = [];
-  for (const raw of String(markdown || '').split('\n')) {
+  for (const item of withTables(markdown)) {
+    if (item.rows) { out.push({ kind: 'table', text: '', rows: item.rows.map((r) => r.map((c) => c.replace(/\*\*/g, ''))) }); continue; }
+    const raw = item.line;
+    if (raw.trim() === '[pagebreak]') { out.push({ kind: 'break', text: '' }); continue; }
     const line = raw.replace(/\*\*/g, '').trimEnd();
     if (!line.trim()) { if (out.length && out[out.length - 1].kind !== 'gap') out.push({ kind: 'gap', text: '' }); continue; }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
@@ -73,9 +77,39 @@ export async function markdownPdf(markdown) {
     pages.push(canvas);
     y = M;
   };
+  // Rows with a rule around every cell; the heading row comes again on each new page.
+  const drawTable = (rows) => {
+    const size = Math.round(15 * scale * 0.62); const lead = Math.round(size * 1.35); const pad = Math.round(size * 0.45);
+    const rtl = rows.some((r) => r.some((c) => ARABIC.test(c)));
+    const widths = columnShares(rows).map((x) => x * (W - 2 * M));
+    const draw = (r, head) => {
+      ctx.font = `${head ? 700 : 400} ${size}px ${FONT}`;
+      const cells = r.map((c, k) => (c ? wrap(ctx, c, widths[k] - 2 * pad) : ['']));
+      const h = Math.max(...cells.map((c) => c.length)) * lead + 2 * pad;
+      if (y + h > H - M && y > M) { newPage(); if (!head) draw(rows[0], true); ctx.font = `${head ? 700 : 400} ${size}px ${FONT}`; }
+      let left = rtl ? W - M : M;
+      cells.forEach((lines, k) => {
+        const x = rtl ? left - widths[k] : left;
+        if (head) { ctx.fillStyle = '#E8ECF5'; ctx.fillRect(x, y, widths[k], h); }
+        ctx.strokeStyle = '#A6A6A6'; ctx.lineWidth = 1; ctx.strokeRect(x, y, widths[k], h);
+        ctx.fillStyle = '#111';
+        lines.forEach((line, i) => {
+          const ar = ARABIC.test(line);
+          ctx.direction = ar ? 'rtl' : 'ltr'; ctx.textAlign = rtl || ar ? 'right' : 'left';
+          ctx.fillText(line, rtl || ar ? x + widths[k] - pad : x + pad, y + pad + i * lead);
+        });
+        left = rtl ? x : x + widths[k];
+      });
+      y += h;
+    };
+    rows.forEach((r, i) => draw(r, i === 0));
+    y += Math.round(10 * scale * 0.6);
+  };
   newPage();
   for (const b of blocksOf(markdown)) {
     if (b.kind === 'gap') { y += Math.round(6 * scale); continue; }
+    if (b.kind === 'break') { if (y > M) newPage(); continue; }
+    if (b.kind === 'table') { drawTable(b.rows); continue; }
     const st = STYLE[b.kind];
     const size = Math.round(st.size * scale * 0.62);
     const lead = Math.round(size * 1.45);
@@ -85,7 +119,7 @@ export async function markdownPdf(markdown) {
     const lines = wrap(ctx, b.text, W - 2 * M - indent);
     y += Math.round(st.before * scale * 0.6);
     // Keep a heading with the first lines that follow it.
-    if (b.kind.startsWith('h') && y + lead * 3 > H - M) newPage();
+    if (b.kind.startsWith('h') && y + lead * 3 > H - M) { newPage(); ctx.font = `${st.weight} ${size}px ${FONT}`; }
     lines.forEach((line, i) => {
       if (y + lead > H - M) { newPage(); ctx.font = `${st.weight} ${size}px ${FONT}`; }
       ctx.direction = rtl ? 'rtl' : 'ltr';

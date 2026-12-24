@@ -3,6 +3,8 @@
 // Only blocking issues are listed, each tied to the rule it breaks.
 // There is no score and no accept/reject guess.
 import { splitSections, paperWords } from './manuscript.js';
+import { abstractBody } from './wordcount.js';
+import { STATEMENT_TESTS as READ, bodyLines, paperTitle } from './papertext.js';
 import { parseReferenceList } from './verifier.js';
 
 export const EMPTY_RULES = {
@@ -14,12 +16,12 @@ const words = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
 const num = (v) => (String(v ?? '').trim() && Number(v) > 0 ? Number(v) : null);
 
 const STATEMENTS = [
-  ['ethics', 'Ethics approval statement', 'بيان الموافقة الأخلاقية', /ethic(s|al) (approval|committee|review board|clearance)|\birb\b|institutional review board|informed consent|لجنة الأخلاقيات|موافقة أخلاقية/i],
-  ['funding', 'Funding statement', 'بيان التمويل', /\bfund(ing|ed)\b|\bgrant\b|financial support|التمويل|منحة/i],
-  ['coi', 'Competing interests statement', 'بيان تضارب المصالح', /competing interests?|conflicts? of interest|declare no|تضارب المصالح/i],
-  ['dataAvailability', 'Data availability statement', 'بيان إتاحة البيانات', /data (availability|sharing|are available|is available)|available (from the|on reasonable)|إتاحة البيانات/i],
-  ['registration', 'Trial or protocol registration', 'تسجيل التجربة أو البروتوكول', /clinicaltrials\.gov|NCT\d{8}|ISRCTN|PACTR\d+|PROSPERO|CRD\d{6,}|registration (number|no)|registered (at|with|on)/i],
-  ['contributions', 'Author contributions', 'إسهامات المؤلفين', /author(s'?|'s)? contributions?|contributed to|CRediT|إسهامات المؤلفين/i],
+  ['ethics', 'Ethics approval statement', 'بيان الموافقة الأخلاقية', new RegExp(`${READ.ethics.source}|${READ.consent.source}`, 'i')],
+  ['funding', 'Funding statement', 'بيان التمويل', READ.funding],
+  ['coi', 'Competing interests statement', 'بيان تضارب المصالح', READ.conflicts],
+  ['dataAvailability', 'Data availability statement', 'بيان إتاحة البيانات', READ.data],
+  ['registration', 'Trial or protocol registration', 'تسجيل التجربة أو البروتوكول', READ.registration],
+  ['contributions', 'Author contributions', 'إسهامات المؤلفين', READ.contributions],
 ];
 
 /**
@@ -32,8 +34,9 @@ export function auditJournal(text = '', rules = {}, referencesText = '') {
   const sections = splitSections(t);
   const issues = [];
   const checked = [];
-  const abstract = sections.abstract || '';
-  const title = (t.trim().split('\n')[0] || '').trim();
+  const abstract = abstractBody(t);
+  const title = paperTitle(t);
+  const own = bodyLines(t);
 
   const limit = (key, en, ar, value) => {
     const max = num(r[key]);
@@ -69,7 +72,7 @@ export function auditJournal(text = '', rules = {}, referencesText = '') {
   for (const [key, en, ar, re] of STATEMENTS) {
     if (!r[key]) continue;
     checked.push(en);
-    if (!re.test(t)) issues.push({ rule: `${en} required`, ruleAr: `${ar} مطلوب`, found: 'Not found in the text', foundAr: 'غير موجود في النص' });
+    if (!re.test(own)) issues.push({ rule: `${en} required`, ruleAr: `${ar} مطلوب`, found: 'Not found in the text', foundAr: 'غير موجود في النص' });
   }
   return { issues, checked };
 }

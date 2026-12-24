@@ -58,22 +58,31 @@ export function keyReady(state = {}, id, now = Date.now(), { concurrency = 1 } =
 }
 
 /**
+ * Rule 1 (paid keys only for private material) is switched off for now. Dr Qusay, 23 Dec
+ * 2026: "For making AI paid only for thesis this now not applicable. Later on we can decide.
+ * Now we work in both free or paid depending on account." Each account's own keys decide:
+ * one free key if the account has one, then its paid keys. Set this to true to bring the
+ * rule back; the tests check both settings.
+ */
+export const PAID_ONLY_PRIVATE = false;
+
+/**
  * The keys a task may use, in the order to try them.
  * `task` is { provider, private }, `keys` the gateway keys.
- * Private: paid keys only. Public: at most one free key, then the paid keys.
+ * At most one free key, then the paid keys. With paidOnly, a private task gets paid keys only.
  */
-export function keyLine(task = {}, keys = []) {
+export function keyLine(task = {}, keys = [], { paidOnly = PAID_ONLY_PRIVATE } = {}) {
   const usable = keys.map(gatewayKey).filter(Boolean).filter((k) => !task.provider || k.provider === task.provider);
   const paid = usable.filter((k) => k.cls === 'paid');
-  if (task.private) return paid;
+  if (task.private && paidOnly) return paid;
   const free = usable.filter((k) => k.cls === 'free');
   return [...free.slice(0, 1), ...paid];
 }
 
 /** Why a task cannot go out at all, or '' when it can. */
-export function lineProblem(task = {}, keys = []) {
-  if (keyLine(task, keys).length) return '';
-  return task.private ? 'no-paid-key-for-private' : 'no-key';
+export function lineProblem(task = {}, keys = [], { paidOnly = PAID_ONLY_PRIVATE } = {}) {
+  if (keyLine(task, keys, { paidOnly }).length) return '';
+  return task.private && paidOnly ? 'no-paid-key-for-private' : 'no-key';
 }
 
 /** Reserve a key before the call. Returns { state, ok, why }. */
@@ -119,12 +128,12 @@ export function retryAfterMs(header, now = Date.now()) {
  * tasks. Returns { text, usage, key, tried } or throws the last error with
  * `tried` (which keys were asked and what each said).
  */
-export async function runThrough({ task, keys, call, box = { state: {} }, now = () => Date.now() }) {
-  const line = keyLine(task, keys);
+export async function runThrough({ task, keys, call, box = { state: {} }, now = () => Date.now(), paidOnly = PAID_ONLY_PRIVATE }) {
+  const line = keyLine(task, keys, { paidOnly });
   const tried = [];
   if (!line.length) {
     const err = new Error(task.private ? 'This task holds private material and no paid key is set, so it waits.' : 'No key can take this task.');
-    err.code = lineProblem(task, keys);
+    err.code = lineProblem(task, keys, { paidOnly });
     err.tried = tried;
     throw err;
   }

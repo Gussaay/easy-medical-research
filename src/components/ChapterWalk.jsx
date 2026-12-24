@@ -7,6 +7,7 @@ import Originality from './Originality.jsx';
 import { CHAPTERS, chapterChecks } from '../lib/chapters.js';
 import { checklistDraft, suggestKeywords, topicQuery } from '../lib/fixes.js';
 import { splitSections } from '../lib/manuscript.js';
+import { abstractLimit } from '../lib/abstractLimit.js';
 import { ask, hasKey } from '../lib/ai.js';
 
 const MODES = {
@@ -64,7 +65,8 @@ export default function ChapterWalk({ project, analysis, text, L, walk, onWalk, 
 }
 
 export function ChapterTools({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, refsPanel, bare = false }) {
-  const ch = useMemo(() => (['originality'].includes(id) ? null : chapterChecks(id, text, analysis)), [id, text, analysis]);
+  const max = abstractLimit(project?.id);
+  const ch = useMemo(() => (['originality'].includes(id) ? null : chapterChecks(id, text, analysis, { abstractMax: max.limit, journal: max.journal })), [id, text, analysis, max.limit, max.journal]);
   const [newer, setNewer] = useState(false);
   const inserted = useContext(InsertedContext);
   if (id === 'originality') {
@@ -148,7 +150,7 @@ export function ChapterTools({ id, chapter, project, analysis, text, L, onApply,
       )}
 
       {ch.present && (
-        <AiEdits passage={ch.text} modes={MODES[id]} onApplyMany={onApplyMany} L={L} label={L('Language and content', 'اللغة والمحتوى')} />
+        <AiEdits passage={ch.text} text={text} modes={MODES[id]} onApplyMany={onApplyMany} L={L} label={L('Language and content', 'اللغة والمحتوى')} />
       )}
     </section>
   );
@@ -156,7 +158,8 @@ export function ChapterTools({ id, chapter, project, analysis, text, L, onApply,
 
 /** Shorten or structure the abstract, as one tracked change. */
 function AbstractTools({ ch, L, onApply }) {
-  const long = ch.items.some((i) => i.id === 'length' && !i.ok && i.words > 300);
+  const long = ch.items.some((i) => i.id === 'length' && !i.ok && i.words > i.max);
+  const max = ch.items.find((i) => i.id === 'length')?.max || 300;
   const flat = ch.items.some((i) => i.id === 'structured' && !i.ok);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -165,7 +168,7 @@ function AbstractTools({ ch, L, onApply }) {
   const run = async () => {
     setBusy(true); setError('');
     try {
-      const want = [long && 'at most 250 words', flat && 'with the headings Background, Methods, Results and Conclusion, each on its own line'].filter(Boolean).join(', ');
+      const want = [long && `at most ${max} words`, flat && 'with the headings Background, Methods, Results and Conclusion, each on its own line'].filter(Boolean).join(', ');
       setOut((await ask(`Rewrite this abstract of a medical study ${want}. Keep every number and the main finding; add nothing that is not in it. Reply with the abstract only, as plain text.\n\n${ch.text.slice(0, 8000)}`)).trim().replace(/\*\*/g, ''));
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
@@ -174,7 +177,7 @@ function AbstractTools({ ch, L, onApply }) {
       {!out && (
         <button type="button" disabled={busy} onClick={run} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
           {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
-          {long && flat ? L('Shorten and structure it', 'اختصره ونظّمه') : long ? L('Shorten it to 250 words', 'اختصره إلى 250 كلمة') : L('Give it headings', 'أضف له عناوين')}
+          {long && flat ? L('Shorten and structure it', 'اختصره ونظّمه') : long ? L(`Shorten it to ${max} words`, `اختصره إلى ${max} كلمة`) : L('Give it headings', 'أضف له عناوين')}
         </button>
       )}
       <ErrorNote error={error} />

@@ -8,6 +8,9 @@
 // the badges. The sentence counted the review's items and the badges counted the
 // rows placed under each chapter; the two were never the same list.
 // Pure functions, tested.
+import { addedNames } from './fullreview.js';
+import { docText } from './tracked.js';
+import { guardContext, guardItem } from './suggestguard.js';
 import { flatten, topOf } from './outline.js';
 import { waitsForPerson } from './reviewcoverage.js';
 
@@ -58,12 +61,22 @@ export function placeOf(doc, unit, item) {
  * Every suggestion under the chapter that holds it, once: Map(chapterKey → rows),
  * each row { unit, item, paraId, state }. A suggestion whose paragraph is not in
  * the tree stays with its own section, so nothing is lost or counted twice.
+ *
+ * Every suggestion passes the guard first (suggestguard.js), so one kept from an older
+ * review is held to the same rules as a new one. corrections: what the data no longer
+ * support (dataCorrections).
  */
-export function placeReview(doc, units = [], tree = []) {
+export function placeReview(doc, units = [], tree = [], { corrections = [] } = {}) {
   const map = new Map();
   const seen = new Set();
+  const text = doc?.paras ? docText(doc) : '';
+  const { own = null, abbrs = null } = text ? guardContext(text, doc) : {};
   for (const unit of units || []) {
-    for (const item of unit.items || []) {
+    for (const kept of unit.items || []) {
+      let item = own === null ? kept : guardItem(kept, { own, corrections, passage: text });
+      if (!item) continue;
+      // A name flag from an older reading, for what is only a spelling fix, is let go.
+      if (item.flag === 'name' && item.kind === 'replace' && !addedNames(item.find, item.replace, abbrs).length) item = { ...item, flag: '' };
       const id = `${unit.key}:${item.id}`;
       if (seen.has(id)) continue;
       seen.add(id);
