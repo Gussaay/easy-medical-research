@@ -56,17 +56,17 @@ jobs:
             TAG=$(jq -r ".artifacts[$i].tag" agent/library-private-run.json)
             rm -rf art; mkdir art
             GH_TOKEN=$PUB_TOKEN gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D art
-            (cd art && zip -qr "../$NAME-$RUN.zip" .)
-            sha256sum "$NAME-$RUN.zip" > "$NAME-$RUN.zip.sha256"
+            (cd art && zip -qr "../$NAME.zip" .)
+            sha256sum "$NAME.zip" > "$NAME.zip.sha256"
             if ! GH_TOKEN=$PRIV_TOKEN gh release view "$TAG" -R $PRIV >/dev/null 2>&1; then
               GH_TOKEN=$PRIV_TOKEN gh release create "$TAG" -R $PRIV --title "Research library $TAG" --notes "Run artifacts copied from $GITHUB_REPOSITORY."
             fi
-            GH_TOKEN=$PRIV_TOKEN gh release upload "$TAG" -R $PRIV --clobber "$NAME-$RUN.zip" "$NAME-$RUN.zip.sha256"
+            GH_TOKEN=$PRIV_TOKEN gh release upload "$TAG" -R $PRIV --clobber "$NAME.zip" "$NAME.zip.sha256"
             rm -rf chk; mkdir chk
-            GH_TOKEN=$PRIV_TOKEN gh release download "$TAG" -R $PRIV -p "$NAME-$RUN.zip*" -D chk
-            (cd chk && sha256sum -c "$NAME-$RUN.zip.sha256")
-            echo "COPIED {\"artifact\":\"$NAME\",\"run\":$RUN,\"to\":\"$TAG\",\"bytes\":$(stat -c %s $NAME-$RUN.zip)}"
-            rm -rf art chk "$NAME-$RUN.zip"*
+            GH_TOKEN=$PRIV_TOKEN gh release download "$TAG" -R $PRIV -p "$NAME.zip*" -D chk
+            (cd chk && sha256sum -c "$NAME.zip.sha256")
+            echo "COPIED {\"artifact\":\"$NAME\",\"run\":$RUN,\"to\":\"$TAG\",\"bytes\":$(stat -c %s $NAME.zip)}"
+            rm -rf art chk "$NAME.zip"*
           done
       - name: What the private repo holds
         env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }

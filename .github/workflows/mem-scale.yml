@@ -1,0 +1,37 @@
+# How many passages fit in the 4 GB search function, measured (scripts/library/mem-scale.mjs).
+# Library = growth batch 2 (110,943 passages) from the private repo; no Firestore calls.
+name: Memory scale check
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/mem-scale-run.json]
+permissions:
+  contents: read
+jobs:
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: The library, from the private repo
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: scripts/library/private-store.sh get "$(jq -r '.tag' agent/mem-scale-run.json)" grow-batch out/library
+      - name: Build the index with text (offline, not for deploy)
+        env: { OFFLINE: '1', OUT: out/library, SHARDS_DIR: out/sh, DEST: agent-functions/data }
+        run: |
+          mkdir -p out/sh agent-functions/data && ln -s "$PWD/out/library" out/sh/s0
+          node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "BUILT"
+          cp out/library/papers.json out/library/bm25.json.gz agent-functions/data/
+      - working-directory: agent-functions
+        run: |
+          npm install --no-audit --no-fund
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - run: node scripts/library/fetch-model.mjs
+      - env: { EMBED_MODEL_DIR: "${{ github.workspace }}/agent-functions/model", SCALES: "${{ github.event.head_commit.message && '' }}" }
+        run: |
+          export SCALES=$(jq -r '.scales' agent/mem-scale-run.json)
+          free -m
+          node scripts/library/mem-scale.mjs 2>&1 | grep -v -i deprecat

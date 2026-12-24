@@ -1,0 +1,15 @@
+# Counts of paediatric papers in Europe PMC and PubMed (scripts/library/paed-counts.sh).
+name: Paediatric paper counts
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/paed-counts-run.json]
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/library/paed-counts.sh
