@@ -47,8 +47,9 @@ const stats = summarizeLibrary({
   library: LIBRARY, papers, passages, helpers, index, live,
   source: { corpusVersion: lib.corpusVersion || null, bundleRun: process.env.BUNDLE_RUN || null, indexRun: process.env.INDEX_RUN || null },
 });
-writeFileSync('library-stats.json', JSON.stringify(stats, null, 1));
-console.log(`STATS ${JSON.stringify(stats)}`);
+// QUIET=1 (CI in the public repo): totals only, never the breakdowns or the file.
+if (process.env.QUIET === '1') console.log(`TOTALS papers ${stats.totals.papers}, passages ${stats.totals.passages}, vectors ${stats.totals.vectors}`);
+else { writeFileSync('library-stats.json', JSON.stringify(stats, null, 1)); console.log(`STATS ${JSON.stringify(stats)}`); }
 
 if (WRITE) {
   // A whole-document write of this one stats document, on purpose: it is rebuilt each time.
