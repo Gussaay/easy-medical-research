@@ -12,6 +12,7 @@ import { DATA_START, attachData, unlinkedDatasets } from '../lib/projectdata.js'
 import ProjectData from '../components/ProjectData.jsx';
 import { beginningById, beginningOf, pathwayById, positionIn, routeFor, stageById, stageNamed, stagesFor, stagesOf } from '../lib/pathways.js';
 import { STUDY_KINDS, studyOf } from '../lib/studies.js';
+import { chainState, papersOf, withChain, newProposal } from '../lib/proposalchain.js';
 import { reopenStep } from '../lib/worksigns.js';
 import { EMPTY_GUIDE, setActiveProject, updateProject } from '../lib/projects.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -209,6 +210,9 @@ export default function Project() {
     <Guide>{L(path.hello, path.helloAr)}</Guide>
   );
 
+  // The idea, the question and the proposal are one chain of steps, each filled in from the one before it.
+  const stepsHere = path.id === 'develop' && study !== 'case' && ['question', 'known', 'proposal'].includes(step?.id);
+
   // Checking the references can't be skipped: the step counts as done once
   // every reference has been checked (a report with no index record is fine).
   const refJob = (verifyJobs || {})[`project:${id}`] || null;
@@ -373,7 +377,7 @@ export default function Project() {
                   <h2 className="mt-0.5 text-[18px] font-bold leading-7">{L(step.en, step.ar)}</h2>
                   {saidBy[step.id] && <p className="mod-ink mt-0.5 text-[14px] font-semibold leading-6 [overflow-wrap:anywhere]" dir="auto">{L(saidBy[step.id].en, saidBy[step.id].ar)}</p>}
                   <p className="mt-1 text-[15px] leading-6">{L(step.say, step.sayAr)}</p>
-                  {step.id === 'question' && <QuestionBox key={project.id} project={project} L={L} />}
+                  {stepsHere && <ProposalPath project={project} step={step.id} library={library} L={L} onOpen={open} />}
                   {!stepPanel && <StepFromPaper project={project} stepId={step.id} L={L} />}
                   {step.mustVerify && (
                     <p className={`mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[13px] leading-5 ${refsChecked ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' : 'bg-amber-50 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100'}`}>
@@ -416,8 +420,8 @@ export default function Project() {
                         {L(`Open ${PANEL_NAME[stepPanel]?.[0] || 'the tools'}`, `افتح ${PANEL_NAME[stepPanel]?.[1] || 'الأدوات'}`)} <ArrowDown size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {(stepPanel ? toolsOutside(step, stepPanel) : step.tools).filter((t, k) => !k || !inMoreTools(shown.id, t.to)).map((t, k) => (
-                      <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel || step.id === 'question' ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
+                    {(stepPanel ? toolsOutside(step, stepPanel) : step.tools).filter((t) => !(stepsHere && ['/proposal', '/literature', '/library'].includes(t.to))).filter((t, k) => (!k && !stepsHere) || !inMoreTools(shown.id, t.to)).map((t, k) => (
+                      <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel || stepsHere ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
                         {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
                       </button>
                     ))}
@@ -445,6 +449,8 @@ export default function Project() {
                         ? L(`You reach this stage after stage ${named(stageById(step.stage))?.n}.`, `تصل إلى هذه المرحلة بعد المرحلة ${named(stageById(step.stage))?.n}.`)
                         : finished ? L('You covered the whole route.', 'أنهيت المسار كله.') : ''}
                   </p>
+                  {stageDone && path.id === 'develop' && study !== 'case' && ['question', 'proposal'].includes(shown.id)
+                    && <ProposalPath project={project} step={shown.id === 'question' ? ['question', 'known'] : ['proposal']} library={library} L={L} onOpen={open} />}
                 </>
               )}
               <div className="mt-3">{stageList}</div>
@@ -527,19 +533,36 @@ export default function Project() {
   );
 }
 
-/** The research question, kept with the project. Saving it marks the step, and every tool that asks for a topic starts from it. */
-function QuestionBox({ project, L }) {
-  const [text, setText] = useState(project.question || '');
-  const same = text.trim() === (project.question || '').trim();
+/** The chain of steps from the idea to the proposal: what this stage holds, what each step handed on, and one button to carry on. */
+function ProposalPath({ project, step, library, L, onOpen }) {
+  const [proposals] = useStore('proposals', []);
+  const saved = (Array.isArray(proposals) ? proposals : []).find((x) => x?.projectId === project.id);
+  const p = withChain(saved || newProposal({ id: 'new', projectId: project.id, templateId: studyOf(project) === 'review' ? 'sr' : 'thesis' }), project);
+  const chain = chainState(p, papersOf(p, library));
+  const mine = chain.steps.filter((x) => [].concat(step).includes(x.stage));
+  // One to look at again, then the first open step of this stage; with none left, the first open one anywhere.
+  const to = mine.find((x) => x.state === 'check') || mine.find((x) => (x.state === 'now' || x.state === 'later') && x.id !== 'document') || chain.steps.find((x) => x.id === chain.next);
   return (
-    <div className="mt-3 space-y-2">
-      <label className="block text-[13px] font-semibold">{L('Your research question', 'سؤالك البحثي')}
-        <textarea className="input mt-1 w-full" rows={3} dir="auto" value={text} onChange={(e) => setText(e.target.value)} placeholder={L('In children under five with acute diarrhoea, does zinc shorten the illness?', 'عند الأطفال دون الخامسة المصابين بإسهال حاد، هل يقصّر الزنك مدة المرض؟')} />
-      </label>
-      <button type="button" className="mod-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold" disabled={!text.trim() || same}
-        onClick={() => updateProject(project.id, { question: text.trim(), guide: { ...project.guide, reopened: (project.guide?.reopened || []).filter((x) => x !== 'question') } })}>
-        <Check size={16} aria-hidden="true" /> {L('Save my question', 'احفظ سؤالي')}
-      </button>
+    <div className="mt-3 space-y-3" data-proposal-path={[].concat(step).join(' ')}>
+      <ol className="divide-y divide-line overflow-hidden rounded-[14px] border border-line">
+        {mine.map((x) => (
+          <li key={x.id}>
+            <button type="button" onClick={() => onOpen(`/proposal?step=${x.id}`)} className="flex min-h-[48px] w-full items-center gap-3 px-3 py-2 text-start hover:bg-surface-wash">
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-bold ${x.state === 'done' ? 'mod-solid' : x.state === 'check' ? 'bg-amber-100 text-amber-900' : 'mod-soft'}`}>{x.state === 'done' ? <Check size={13} aria-hidden="true" /> : x.state === 'check' ? '!' : chain.steps.indexOf(x) + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold leading-5">{L(x.en, x.ar)}</span>
+                {x.out && <span className="muted block text-[12px] leading-4 [overflow-wrap:anywhere]" dir="auto">{x.out}</span>}
+              </span>
+              <ChevronRight size={16} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ol>
+      {to && (
+        <button type="button" onClick={() => onOpen(`/proposal?step=${to.id}`)} className="mod-solid inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold">
+          {to.state === 'check' ? L(`Look again: ${to.en}`, `راجع: ${to.ar}`) : to.id === 'document' ? L('Open the full proposal', 'افتح المقترح الكامل') : chain.done || chain.steps[0].out ? L(`Carry on: ${to.en}`, `تابع: ${to.ar}`) : L('Start with your idea', 'ابدأ بفكرتك')} <ArrowRight size={17} className="flip-rtl" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

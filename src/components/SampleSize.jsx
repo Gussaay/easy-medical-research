@@ -6,8 +6,8 @@ import { sampleCorrelation, sampleDiagnostic, clusterInflate, sampleNonInferiori
 
 // The sample size calculator: inside a proposal (onUse puts the sentence into it) and
 // on its own page, where the sentence is copied.
-export default function SampleSize({ saved = '', onUse = null }) {
-  const [calc, setCalc] = useState({ kind: 'prevalence', p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: 20, icc: 0.05, marginNI: 5, hr: 0.7, eventProb: 30 });
+export default function SampleSize({ saved = '', onUse = null, start = 'prevalence' }) {
+  const [calc, setCalc] = useState({ kind: start, p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: 20, icc: 0.05, marginNI: 5, hr: 0.7, eventProb: 30 });
 
   const calcResult = () => {
     const dropout = (Number(calc.dropout) || 0) / 100;

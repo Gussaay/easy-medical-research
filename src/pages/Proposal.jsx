@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpenCheck, ClipboardCheck, FileDown, FileText, Gavel, Loader2, Play, Plus, Rocket,
   Download, Save, Sparkles, Trash2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
 import {
-  TEMPLATES, DEFAULT_PHASES, assembleDocument, buildTimeline, detectSections, litSectionOf,
+  TEMPLATES, DEFAULT_PHASES, buildTimeline, detectSections, litSectionOf,
   wordCount,
 } from '../lib/proposal.js';
 import {
@@ -28,16 +28,42 @@ import { analyseManuscript } from '../lib/manuscript.js';
 import { startPanel } from '../lib/panelrunner.js';
 import SampleSize from '../components/SampleSize.jsx';
 import SixDayPlan from '../components/SixDayPlan.jsx';
+import ProposalSteps from '../components/ProposalSteps.jsx';
+import { chainState, newProposal as blankProposal, papersOf, proposalDocument, settle, withChain } from '../lib/proposalchain.js';
+import { studyOf } from '../lib/studies.js';
 
-// Proposal studio: build from a template with grounded AI drafting,
-// enhance an existing proposal under peer-reviewer critique, then
-// turn the finished proposal into a running research project.
+/** The project this page was opened for: the one it was opened from, else the one worked on last. */
+function projectHere(step) {
+  const from = projectForPath('/proposal', '')?.project;
+  const x = from || (step ? (getStore('projects', []) || []).find((y) => y?.id === getStore('activeProject', null)) : null);
+  return x && x.pathway === 'develop' && studyOf(x) !== 'case' ? x : null;
+}
+/** Fields edited in the sections that a step also holds, handed to the steps when they changed. */
+function fromSections(next, old) {
+  if (!old?.chain) return next;
+  const f = {};
+  if (next.title !== old.title) f.title = next.title;
+  for (const [k, part] of [['P', 'population'], ['I', 'intervention'], ['C', 'comparator'], ['O', 'outcome']]) if (next.pico?.[part] !== old.pico?.[part]) f[k] = next.pico?.[part] || '';
+  if (next.variables !== old.variables) {
+    const had = new Map((old.chain.f.vars || []).map((x) => [String(x.name).trim(), x]));
+    f.vars = String(next.variables || '').split('\n').map((x) => had.get(x.trim()) || { name: x, role: 'background', type: 'number', how: '' });
+  }
+  return Object.keys(f).length ? { ...next, chain: { ...next.chain, f: { ...next.chain.f, ...f } } } : next;
+}
+const proposalOf = (project, all) => (project && (Array.isArray(all) ? all : []).find((x) => x?.projectId === project.id)) || null;
+
+// Proposal studio: from an idea to a full proposal step by step (ProposalSteps), or section by
+// section; enhance an existing proposal under peer-reviewer critique; then turn the finished
+// proposal into a running research project. A project has one proposal, whichever way it is written.
 export default function Proposal() {
   const [proposals, setProposals] = useStore('proposals', []);
   const [library] = useStore('library', []);
   const [projects] = useStore('projects', []);
-  const [mode, setMode] = useState('list'); // list | build | enhance
-  const [current, setCurrent] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const at = params.get('step') || '';
+  const [mode, setMode] = useState(() => (projectHere(at) ? 'steps' : 'list')); // list | steps | build | enhance
+  const [currentId, setCurrentId] = useState(() => proposalOf(projectHere(at), proposals)?.id || null);
+  const current = (Array.isArray(proposals) ? proposals : []).find((x) => x?.id === currentId) || null;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [aiOut, setAiOut] = useState('');
@@ -52,11 +78,10 @@ export default function Proposal() {
   const litLive = usePipelineLive(current ? `proposal:${current.id}` : '-');
 
   const template = TEMPLATES.find((t) => t.id === current?.templateId) || TEMPLATES[0];
-  const references = useMemo(
-    () => library.slice(0, 30).map((p) => formatReference(p, 'vancouver')),
-    [library],
-  );
-  const document_ = current ? assembleDocument(current, references) : '';
+  // The papers of this proposal's project, not everything saved in the app.
+  const papers = useMemo(() => (current?.chain || current?.projectId ? papersOf(current, library) : library).slice(0, 30), [library, current]);
+  const references = useMemo(() => papers.map((p) => formatReference(p, 'vancouver')), [papers]);
+  const document_ = current ? proposalDocument(current, references) : '';
   const litSection = litSectionOf(template);
   const fileBase = (current?.title || 'proposal').replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'proposal';
 
@@ -113,30 +138,34 @@ export default function Proposal() {
     navigate(`/project/${projectId}`);
   };
 
+  // The steps and the sections write one record. What is changed in the sections is carried into the
+  // steps by the same rule: the title, the four parts of the question and the variables are the same fields.
   const persist = (proposal) => {
-    setCurrent(proposal);
-    setProposals(proposals.some((p) => p.id === proposal.id)
-      ? proposals.map((p) => (p.id === proposal.id ? proposal : p))
-      : [proposal, ...proposals]);
+    const now = getStore('proposals', []) || [];
+    const kept = proposal.chain ? settle(fromSections(proposal, now.find((p) => p?.id === proposal.id)), papersOf(proposal, getStore('library', []) || [])) : proposal;
+    setProposals(now.some((p) => p?.id === proposal.id) ? now.map((p) => (p?.id === proposal.id ? kept : p)) : [kept, ...now]);
+    setCurrentId(proposal.id);
   };
+
+  const goStep = (step) => { setMode('steps'); setParams(step ? { step } : {}, { replace: true }); };
+  const openProposal = (p) => { setCurrentId(p.id); if (p.chain) goStep(''); else setMode('build'); };
+  const bySteps = () => { if (!current.chain) persist(withChain(current, projects.find((x) => x.id === current.projectId) || null)); goStep(''); };
+  // Opened from a project, its proposal opens at the step asked for; the first visit makes it.
+  useEffect(() => {
+    const project = projectHere(at);
+    if (!project || mode !== 'steps') return;
+    const mine = proposalOf(project, getStore('proposals', []) || []);
+    if (mine?.chain) { if (currentId !== mine.id && !current) setCurrentId(mine.id); return; }
+    if (current && current.id !== mine?.id) return;
+    persist(withChain(mine || blankProposal({ id: uid(), templateId: studyOf(project) === 'review' ? 'sr' : 'thesis', projectId: project.id }), project));
+  }, [mode, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newProposal = (templateId) => {
     const project = projectForPath('/proposal', '')?.project || null;
-    const proposal = {
-      id: uid(),
-      projectId: project?.id || null,
-      templateId,
-      title: '',
-      sections: project?.question ? { question: project.question } : {},
-      pico: { population: '', intervention: '', comparator: '', outcome: '' },
-      variables: '',
-      timeline: buildTimeline(DEFAULT_PHASES).map((p) => ({ ...p, start: p.start.toISOString(), end: p.end.toISOString() })),
-      budget: [],
-      sampleSizeText: '',
-      createdAt: Date.now(),
-    };
-    persist(proposal);
-    setMode('build');
+    // One project, one proposal: a second one started from the same project stands on its own.
+    const own = project && !proposalOf(project, proposals) ? project : null;
+    persist(withChain(blankProposal({ id: uid(), templateId, projectId: own?.id || null }), own));
+    goStep('idea');
   };
 
   const runAi = async (kind, fn, title) => {
@@ -153,7 +182,7 @@ export default function Proposal() {
       proposalTitle: current.title || 'Untitled proposal',
       pico: current.pico,
       existing: current.sections[section.id] || '',
-      papers: library.slice(0, 12),
+      papers: papers.slice(0, 12),
     });
     persist({ ...current, sections: { ...current.sections, [section.id]: text } });
     return text;
@@ -211,12 +240,12 @@ export default function Proposal() {
     : [];
 
   return (
-    <Page pick="paper" title="Proposal" subtitle="Build it, strengthen it, then start the research from it">
-      {!hasKey() && <NeedKeyNote />}
+    <Page pick={mode === 'steps' ? undefined : 'paper'} title="Proposal" subtitle="Build it, strengthen it, then start the research from it">
+      {!hasKey() && mode !== 'steps' && <NeedKeyNote />}
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {[['list', 'My proposals'], ['enhance', 'Enhance existing']].map(([id, label]) => (
           <button
             key={id}
@@ -226,8 +255,11 @@ export default function Proposal() {
             {label}
           </button>
         ))}
-        {mode === 'build' && <span className="chip bg-brand-700 text-white">Building</span>}
+        {current && (mode === 'steps' || mode === 'build') && [['steps', 'Step by step'], ['build', 'All sections']].map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={mode === id} className={`chip ${mode === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`} onClick={() => (id === 'steps' ? bySteps() : setMode('build'))}>{label}</button>
+        ))}
       </div>
+      {mode === 'steps' && current?.chain && <ProposalSteps id={current.id} at={at} onStep={goStep} onPanel={facePanel} />}
       {mode === 'list' && <SixDayPlan />}
       {mode === 'build' && <SixDayPlan title={current?.title || ''} />}
 
@@ -235,6 +267,7 @@ export default function Proposal() {
         <>
           <section className="card space-y-3">
             <h2 className="text-lg font-extrabold">New proposal</h2>
+            <p className="muted text-[14px]">Start from an idea. Each step fills in the next, and the last one is the full proposal in Word and PDF.</p>
             <div className="grid gap-2">
               {TEMPLATES.map((t) => (
                 <button key={t.id} className="btn-soft justify-between px-4" onClick={() => newProposal(t.id)}>
@@ -243,15 +276,15 @@ export default function Proposal() {
               ))}
             </div>
           </section>
-          {proposals.map((p) => (
+          {proposals.filter(Boolean).map((p) => (
             <section key={p.id} className="card flex items-center gap-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-extrabold">{p.title || 'Untitled proposal'}</p>
                 <p className="muted text-[13px] font-semibold">
-                  {TEMPLATES.find((t) => t.id === p.templateId)?.name} · {new Date(p.createdAt).toLocaleDateString()}
+                  {TEMPLATES.find((t) => t.id === p.templateId)?.name} · {p.chain ? (() => { const s = chainState(p, papersOf(p, library)); return `${s.done} of ${s.total} steps done`; })() : new Date(p.createdAt).toLocaleDateString()}
                 </p>
               </div>
-              <button className="btn-primary min-h-[42px] px-4" onClick={() => { setCurrent(p); setMode('build'); }}>
+              <button className="btn-primary min-h-[42px] px-4" onClick={() => openProposal(p)}>
                 Open
               </button>
               <button
@@ -360,16 +393,16 @@ export default function Proposal() {
               </button>
               <button
                 className="btn-soft px-3 text-sm"
-                disabled={Boolean(busy) || library.length < 3}
-                onClick={() => runAi('gaps', () => gapFinder(current.title || 'this topic', library.slice(0, 12)), 'Research gaps in your library')}
+                disabled={Boolean(busy) || papers.length < 3}
+                onClick={() => runAi('gaps', () => gapFinder(current.title || 'this topic', papers.slice(0, 12)), 'Research gaps in your library')}
               >
                 {busy === 'gaps' ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                 Find the gap
               </button>
             </div>
-            {library.length < 3 && (
+            {papers.length < 3 && (
               <p className="muted text-[13px] font-semibold">
-                Save at least 3 papers in your Library and section drafting will cite them properly —
+                Save at least 3 papers for this proposal and section drafting will cite them properly —
                 otherwise drafts carry [cite] placeholders instead of invented references.
               </p>
             )}
@@ -603,12 +636,12 @@ export default function Proposal() {
             <CopyButton text={aiOut} label="Copy" />
             {aiTitle === 'Research gaps in your library' && (
               <button className="btn-soft px-3 text-sm" onClick={async () => {
-                const papers = library.slice(0, 12);
+                const from = papers.slice(0, 12);
                 const md = [
                   `# Proposal seed: ${current?.title || 'research gaps'}`, '',
                   'Gaps and candidate questions drawn from the papers in my library. Each needs checking against the papers before it goes into a proposal.', '',
                   aiOut, '', '## Papers these gaps were drawn from', '',
-                  ...papers.map((p, i) => `${i + 1}. ${formatReference(p, 'apa')}`),
+                  ...from.map((p, i) => `${i + 1}. ${formatReference(p, 'apa')}`),
                 ].join('\n');
                 try { setNote(await saveToDevice(markdownToDocx(md, 'Proposal seed'), 'proposal-seed.docx')); } catch (e) { setError(e.message); }
               }}><Download size={15} /> Save as a proposal seed (Word)</button>

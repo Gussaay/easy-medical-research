@@ -117,3 +117,22 @@ test('A submission marks the Publish steps, and Home waits for the journal or as
   const sent = mark(x, { submissions: [{ projectId: 'p1', journal: 'BMJ', status: 'Submitted' }] });
   assert.deepEqual(doneOf(mark(sent, { submissions: [{ projectId: 'p1', journal: 'BMJ', status: 'Rejected' }] })), ['checks']);
 });
+
+test('On the steps, each stage is marked when its own steps are confirmed, not when a draft appears', async () => {
+  const { newProposal, withChain, openStep, setFields, confirmStep, settle, stepsOf } = await import('./proposalchain.js');
+  const library = [1, 2, 3].map((i) => ({ id: `r${i}`, projectId: 'p1', title: `T${i}` }));
+  let q = openStep(withChain(newProposal({ id: 'q', projectId: 'p1' })), 'idea', library);
+  q = confirmStep(setFields(q, { idea: 'Does zinc help?' }, library), 'idea', library);
+  q = setFields(openStep(q, 'question', library), { P: 'Children', I: 'Zinc', O: 'duration of diarrhoea in days' }, library);
+  assert.equal(workSigns(factsOf(project(), { proposals: [q], library })).question, undefined, 'a drafted question is not yet yours');
+  const own = { known: { known: 'k' }, gap: { gap: 'g' }, design: { setting: 'Kassala' } };
+  for (const s of stepsOf(q).slice(1, -1)) {
+    q = openStep(q, s.id, library);
+    if (own[s.id]) q = setFields(q, own[s.id], library);
+    if (s.id === 'sample') q = settle({ ...q, sampleSizeText: 'n = 10' }, library);
+    q = confirmStep(q, s.id, library);
+    if (s.id === 'known') assert.equal(workSigns(factsOf(project(), { proposals: [q], library })).known.done, null, 'the gap is still to be named');
+  }
+  const signs = workSigns(factsOf({ ...project(), question: q.chain.f.question }, { proposals: [q], library }));
+  assert.deepEqual([signs.question.done, signs.known.done, signs.proposal.done], [true, true, true]);
+});

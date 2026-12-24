@@ -7,7 +7,7 @@ import { useArabic } from '../../lib/lang.js';
 import { getStore, setStore, useStore } from '../../lib/store.js';
 import { saveToDevice } from '../../lib/saveFile.js';
 import { formatReference } from '../../lib/citations.js';
-import { assembleDocument } from '../../lib/proposal.js';
+import { proposalDocument } from '../../lib/proposalchain.js';
 import { pathwayById } from '../../lib/pathways.js';
 import { commentItems, responseListText, roundNumber, roundSummary } from '../../lib/commentRound.js';
 import { SIGN_OFF, buildFeedback, buildReviewPack, parseFeedback, parseReviewPack, signOffSummary } from '../../lib/review.js';
@@ -46,7 +46,7 @@ function SendPack({ L }) {
   const [projects] = useStore('projects', []);
   const [settings, setSettings] = useStore('settings', {});
   const [projectId, setProjectId] = useState(() => getStore('activeProject', null) || projects[0]?.id || '');
-  const [proposalId, setProposalId] = useState(() => getStore('proposals', [])[0]?.id || '');
+  const [proposalId, setProposalId] = useState(() => { const all = getStore('proposals', []) || []; return (all.find((x) => x?.projectId && x.projectId === getStore('activeProject', null)) || all[0])?.id || ''; });
   const [note, setNote] = useState('');
   const [done, setDone] = useState('');
   const proposals = getStore('proposals', []);
@@ -67,7 +67,7 @@ function SendPack({ L }) {
   const send = async () => {
     const pack = buildReviewPack({
       student: settings.myName || '', note, project, progress: progress(),
-      proposalText: proposal ? assembleDocument(proposal, []) : null,
+      proposalText: proposal ? proposalDocument(proposal, []) : null,
       papers, datasets, figures, formatRef: (p) => formatReference(p, 'vancouver'),
     });
     // Remembered, so your supervisor's approval of a proposal marks the project it was sent from.
