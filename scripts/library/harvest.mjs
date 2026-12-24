@@ -155,16 +155,20 @@ async function fromEuropePmc(q, max) {
   while (cursor && got < max) {
     if (stopNow()) break;
     const query = `(${q}) AND ${EPMC_FILTER}`;
-    const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&resultType=core&format=json&pageSize=${Math.min(500, max)}&cursorMark=${encodeURIComponent(cursor)}`);
+    // bulk: the list in the light form (ids, title, year), fast; licence and abstract come
+    // later in the 40-at-a-time pass, for this shard's papers only
+    const t0 = Date.now();
+    const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&resultType=${BULK ? 'lite' : 'core'}&format=json&pageSize=${Math.min(BULK ? 1000 : 500, max)}&cursorMark=${encodeURIComponent(cursor)}`);
+    if (BULK) console.log(`catalogue page: ${j?.resultList?.result?.length || 0} rows in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${got} so far`);
     const rows = j?.resultList?.result || [];
     if (!rows.length) break;
     for (const r of rows) {
       got += 1;
       const pmc = normPmc(r.pmcid);
       if (!pmc) continue;
-      const pubTypes = [r.pubTypeList?.pubType || []].flat().join(' ').toLowerCase();
+      const pubTypes = [r.pubTypeList?.pubType || r.pubType || []].flat().join(' ').toLowerCase();
       add({ id: r.doi ? `https://doi.org/${normDoi(r.doi)}` : `PMID:${r.pmid || ''}`, pmc, doi: normDoi(r.doi), title: r.title, year: Number(r.pubYear) || null, type: /review/.test(pubTypes) ? 'review' : 'article', cites: r.citedByCount }, q, got);
-      if (!meta.has(pmc)) meta.set(pmc, epmcFacts(r));
+      if (!BULK && !meta.has(pmc)) meta.set(pmc, epmcFacts(r));
       if (got >= max) break;
     }
     cursor = j.nextCursorMark && j.nextCursorMark !== cursor ? j.nextCursorMark : null;

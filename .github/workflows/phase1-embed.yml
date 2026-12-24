@@ -1,0 +1,135 @@
+# Phase 1 (Dr Qusay, 24 Dec 2026): embed the bulk harvest's new passages with local Gemma
+# across parallel runners, then build a trial in-memory index from the live vectors plus
+# the new ones and compare search before and after. No Firestore, no keys.
+# agent/phase1-embed-run.json: {run, bundleRun, shards, resumeRun?, release?}
+#   bundleRun  the phase1-harvest run whose phase1-bundle holds the merged library
+#   resumeRun  an earlier embed run whose vec-<i> checkpoints to continue from
+name: Phase 1 embed
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/phase1-embed-run.json]
+permissions:
+  contents: read
+concurrency:
+  group: phase1-embed
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      n: ${{ steps.p.outputs.n }}
+      bundle: ${{ steps.p.outputs.bundle }}
+      resume: ${{ steps.p.outputs.resume }}
+      release: ${{ steps.p.outputs.release }}
+      minutes: ${{ steps.p.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          f=agent/phase1-embed-run.json
+          echo "n=$(jq -r '.shards' $f)" >> "$GITHUB_OUTPUT"
+          echo "shards=$(jq -c '[range(0; .shards)]' $f)" >> "$GITHUB_OUTPUT"
+          echo "bundle=research-library-run-$(jq -r '.bundleRun' $f)" >> "$GITHUB_OUTPUT"
+          echo "resume=$(jq -r 'if .resumeRun then "research-library-run-\(.resumeRun)" else "" end' $f)" >> "$GITHUB_OUTPUT"
+          echo "release=$(jq -r '.release // "research-library-child-core-v1-20261224-b2"' $f)" >> "$GITHUB_OUTPUT"
+          echo "minutes=$(jq -r '.minutes // 320' $f)" >> "$GITHUB_OUTPUT"
+  embed:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The new passages (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          scripts/library/private-store.sh get "${{ needs.plan.outputs.bundle }}" phase1-bundle out/bundle
+          mkdir -p out/new
+          # only the rows merge-add appended (from startSeq on); the live ones have vectors
+          node --max-old-space-size=12000 -e "
+            const fs=require('fs'),z=require('zlib');
+            import('./agent-functions/core/jsonl.js').then(({parseJsonl,gzipJsonl})=>{
+              const start=JSON.parse(fs.readFileSync('out/bundle/report.json','utf8')).startSeq;
+              const rows=parseJsonl(z.gunzipSync(fs.readFileSync('out/bundle/passages.jsonl.gz'))).slice(start);
+              fs.writeFileSync('out/new/passages.jsonl.gz', gzipJsonl(rows));
+              console.log('new passages', rows.length, 'from row', start);
+            });"
+          cp out/bundle/papers.json out/new/
+          rm -rf out/bundle
+      - name: The checkpoint so far
+        if: needs.plan.outputs.resume != ''
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: scripts/library/private-store.sh get "${{ needs.plan.outputs.resume }}" "vec-${{ matrix.shard }}" out/new || echo "no checkpoint for this shard"
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - name: Embed this shard (local Gemma)
+        env:
+          OUT: out/new
+          LIBRARY_ID: child-core-v1
+          GEMMA_THREADS: '4'
+          GEMMA_SHARD: ${{ matrix.shard }}
+          GEMMA_SHARDS: ${{ needs.plan.outputs.n }}
+          GEMMA_MODEL_DIR: /tmp/embeddinggemma-300m
+          EMBED_MINUTES: ${{ needs.plan.outputs.minutes }}
+          BUDGET: '{"budget":{"embed":{"maxPassages":2000000,"maxSpendUsd":0}}}'
+        run: |
+          set -o pipefail
+          node --max-old-space-size=12000 scripts/library/embed-gemma.mjs 2>&1 | grep -v -i deprecat | awk 'NR<=5 || /EMBED_MINUTES|embedded|shard/ || NR%200==0'
+      - name: Keep the checkpoint (private repo)
+        if: always()
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" "vec-${{ matrix.shard }}" out/new gemma.ids.json gemma.f32
+  index:
+    needs: [plan, embed]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The bundle, the live vectors and every new checkpoint (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          scripts/library/private-store.sh get "${{ needs.plan.outputs.bundle }}" phase1-bundle out/library
+          scripts/library/private-store.sh files "${{ needs.plan.outputs.release }}" out/release 'papers.json' 'passages.jsonl.gz' 'bm25.json.gz' 'gemma.ids.json' 'gemma.f32.gz'
+          gunzip -f out/release/gemma.f32.gz
+          mkdir -p out/sh-before out/sh-after
+          ln -s "$PWD/out/release" out/sh-before/s0
+          ln -s "$PWD/out/release" out/sh-after/s0
+          for i in $(jq -r '.[]' <<< '${{ needs.plan.outputs.shards }}'); do
+            d=out/sh-after/v$(printf %02d $i)
+            scripts/library/private-store.sh get "research-library-run-${{ github.run_id }}" "vec-$i" "$d" || echo "vec $i missing"
+          done
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+          (cd agent-functions && npm install --no-audit --no-fund && npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2 && rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node)
+      - name: Trial indexes, before and after
+        env: { OFFLINE: '1', CI: 'true' }
+        run: |
+          set -o pipefail
+          OUT=out/release SHARDS_DIR=out/sh-before DEST=out/idx-before node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|BUILT"
+          OUT=out/library SHARDS_DIR=out/sh-after DEST=out/idx-after node --max-old-space-size=14000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|BUILT|SELFCHECK|missing"
+          ls -la out/idx-after
+      - name: Search before and after (no Firestore)
+        env:
+          BEFORE: out/idx-before
+          AFTER: out/idx-after
+          PAPERS: out/library/papers.json
+          EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
+        run: node --max-old-space-size=14000 scripts/library/offline-check.mjs 2>&1 | grep -v -i deprecat
+      - name: Keep the trial index (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" local-index-trial out/idx-after

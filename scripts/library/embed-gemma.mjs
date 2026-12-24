@@ -210,8 +210,11 @@ console.log(`${rows.length} passages, ${done.ids.length} already embedded, ${tod
 const started = Date.now();
 let written = 0;
 try {
+  // EMBED_MINUTES: stop cleanly before the job's time limit, keeping every whole batch
+  const deadline = Number(process.env.EMBED_MINUTES) > 0 ? started + Number(process.env.EMBED_MINUTES) * 60000 : Infinity;
   for (let i = 0; i < limit; i += BATCH) {
     checkStop();
+    if (Date.now() > deadline) { console.log(`EMBED_MINUTES reached: ${done.ids.length} of ${rows.length} kept, resume from this checkpoint`); break; }
     const chunk = todo.slice(i, Math.min(i + BATCH, limit));
     const fresh = new Float32Array(chunk.length * DIMS);
     for (let j = 0; j < chunk.length; j += 1) fresh.set(await embedOne(textOf(chunk[j])), j * DIMS);

@@ -1,1 +1,1 @@
-{"run":1,"shards":2,"limit":15,"minutes":20,"why":"phase 1 dry run (Dr Qusay 24 Dec: Start phase 1): 2 shards, 15 papers each, to prove the bulk query, the shards and the private parts. No Firestore."}
+{"run":2,"shards":2,"limit":15,"minutes":25,"why":"phase 1 dry run 2: list read in the light form (run 1 spent its 20 minutes reading 3,494 rows in the full form). No Firestore."}
