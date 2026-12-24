@@ -12,7 +12,9 @@ import { ask, proposalSection } from '../lib/ai.js';
 import { parseJsonReply } from '../lib/fixes.js';
 import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
 import { checkClaims } from '../lib/claimrun.js';
-import { claimFlags, withoutAbsenceCitations } from '../lib/proposalclaims.js';
+import { claimFlags, mergeKept, withoutAbsenceCitations } from '../lib/proposalclaims.js';
+import { readSection } from '../lib/proposalfill.js';
+import { isIdName } from '../lib/proposalpeople.js';
 import { isProduct, participantsOf } from '../lib/proposalpeople.js';
 import { searchEuropePmc, searchPubMed } from '../lib/sources.js';
 import { searchError } from '../lib/netError.js';
@@ -20,8 +22,8 @@ import { formatReference } from '../lib/citations.js';
 import { normDoi, normTitle } from '../lib/pipeline.js';
 import { CURRENCIES, DEFAULT_PHASES, TEMPLATES, buildTimeline, endMonth, money, wordCount } from '../lib/proposal.js';
 import {
-  CITING, DESIGNS, VAR_ROLES, VAR_TYPES, after, aimsPage, applySuggestion, budgetTotal, builtOn, calcFor, canAsk, chainState, claimSources, clusterWords, confirmStep, consentForm, dataForm, designById, fileName, followSteps, formName,
-  fullProposal, gapText, isCluster, isReview, isTrial, measureFor, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, setFields, settle, stepById, stepPrompt, suggestDesign, titleFrom, widerSearches,
+  CITING, DESIGNS, VAR_ROLES, VAR_TYPES, after, aimsPage, applySuggestion, budgetTotal, builtOn, calcFor, canAsk, chainState, claimSources, clusterWords, confirmStep, consentForm, coverLabels, dataForm, designById, fileName, followSteps, formName,
+  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, setFields, settle, shorterSteps, staleWords, stepById, stepPrompt, suggestDesign, titleFrom, widerSearches,
 } from '../lib/proposalchain.js';
 import { aimsText } from '../lib/specificAims.js';
 import { markdownToDocx } from '../lib/docx.js';
@@ -192,6 +194,13 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
   );
 }
 
+/** What a draft left out because only the researcher can say it. */
+const Missing = ({ items, L }) => (
+  <p className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100" data-missing="true">
+    <b>{L('Left out, because only you can say it: ', 'تُرك لأنك وحدك من يعرفه: ')}</b>{items.join('; ')}.
+  </p>
+);
+
 // ---------- asking the AI for one step ----------
 
 /** The AI's draft of this step, shown before anything is changed. */
@@ -210,9 +219,9 @@ function AskStep({ id, p, papers, change, L }) {
     } catch (e) { setError(e.message); }
     setBusy(false);
   };
-  const LABEL = { P: 'Who', I: 'Intervention or exposure', C: 'Compared with', O: 'Outcome', question: 'Question', title: 'Title', general: 'General objective', aims: 'Specific objectives', hypothesis: 'Hypothesis', benefit: 'Who will benefit', design: 'Design', unit: 'What is randomised', timeline: 'Timeline', budget: 'Budget lines (the costs are yours to fill in)', include: 'Who can take part', exclude: 'Who cannot', sampling: 'How they are chosen', collect: 'How data are collected', vars: 'Variables', analysis: 'Analysis', limits: 'Limits', strategy: 'Search words', rob: 'Risk of bias', ethics: 'Ethics' };
+  const LABEL = { P: 'Who', I: 'Intervention or exposure', C: 'Compared with', O: 'Outcome', question: 'Question', title: 'Title', general: 'General objective', aims: 'Specific objectives', hypothesis: 'Hypothesis', benefit: 'Who will benefit', design: 'Design', unit: 'What is randomised', timeline: 'Timeline', budget: 'Budget lines (the costs are yours to fill in)', include: 'Who can take part', exclude: 'Who cannot', sampling: 'How they are chosen', collect: 'How data are collected', vars: 'Variables', weak: 'Limitations', analysis: 'Analysis', limits: 'Limits', strategy: 'Search words', rob: 'Risk of bias', ethics: 'Ethics' };
   const show = (k, x) => (k === 'design' ? designById(x)?.en : k === 'vars' ? x.map((y) => y.name).join(', ') : k === 'timeline' ? x.map((y) => `${y.name}: ${y.months} ${y.months === 1 ? 'month' : 'months'}`).join('\n') : k === 'budget' ? x.map((y) => `${y.name}: ${y.qty}`).join('\n') : Array.isArray(x) ? x.map((y, i) => `${i + 1}. ${y}`).join('\n') : x);
-  const { because, options, ...fields } = got || {};
+  const { because, options, missing, ...fields } = got || {};
   const use = (some) => change((x, mine) => applySuggestion(x, some, mine));
   const doing = {
     gap: L(`Reading ${Math.min(12, papers.length)} abstracts for what they leave open.`, `أقرأ ${Math.min(12, papers.length)} ملخصًا بحثًا عما تركته.`), question: L('Turning your idea into a question.', 'أحوّل فكرتك إلى سؤال.'), aims: L('Writing objectives that answer the question.', 'أكتب أهدافًا تجيب عن السؤال.'),
@@ -232,6 +241,7 @@ function AskStep({ id, p, papers, change, L }) {
         <div className="space-y-2 rounded-[14px] border border-line bg-surface-wash p-3" data-suggestion={id}>
           <div className="flex items-center justify-between"><p className="text-[13px] font-semibold">{L('A suggestion. Nothing is changed until you use it.', 'اقتراح. لا يتغير شيء حتى تستخدمه.')}</p>
             <button type="button" onClick={() => setGot(null)} aria-label={L('Close', 'إغلاق')} className="grid h-9 w-9 place-items-center rounded-full"><X size={16} /></button></div>
+          {missing?.length > 0 && <Missing items={missing} L={L} />}
           {options?.map((o) => (
             <div key={o.text} className="rounded-[12px] bg-card p-3 text-[14px] leading-5">
               <p className="font-semibold" dir="auto">{o.text}</p>
@@ -244,7 +254,7 @@ function AskStep({ id, p, papers, change, L }) {
             <div key={k} className="rounded-[12px] bg-card p-3 text-[14px] leading-5">
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1"><p className="muted text-[12px] font-semibold">{LABEL[k] || k}</p><p className="whitespace-pre-line [overflow-wrap:anywhere]" dir="auto">{show(k, x)}</p>{k === 'design' && because && <p className="muted text-[13px]" dir="auto">{because}</p>}</div>
-                <button type="button" className="btn-soft min-h-[36px] shrink-0 px-3 text-[13px]" onClick={() => { use({ [k]: x }); setGot((g) => { const left = { ...g }; delete left[k]; return Object.keys(left).some((y) => y !== 'because') ? left : null; }); }}>{L('Use', 'استخدم')}</button>
+                <button type="button" className="btn-soft min-h-[36px] shrink-0 px-3 text-[13px]" onClick={() => { use({ [k]: x }); setGot((g) => { const left = { ...g }; delete left[k]; return Object.keys(left).some((y) => !['because', 'missing'].includes(y)) ? left : null; }); }}>{L('Use', 'استخدم')}</button>
               </div>
             </div>
           ))}
@@ -275,6 +285,7 @@ function Idea({ p, f, set, put, L }) {
 function Question({ p, f, set, L, project }) {
   const [sessions] = useStore('councilSessions', []);
   const mine = (Array.isArray(sessions) ? sessions : []).filter((x) => x && project && x.projectId === project.id).slice(0, 2);
+  const stale = staleWords(p);
   const part = (k, label, ph) => <Field label={label}><Line value={f[k]} onChange={(x) => set({ [k]: x })} placeholder={ph} /></Field>;
   return (
     <>
@@ -284,8 +295,15 @@ function Question({ p, f, set, L, project }) {
         {part('I', L('What is given, or what are they exposed to?', 'ما العلاج أو التعرض؟'), L('Zinc (leave empty if none)', 'الزنك (اتركه فارغًا إن لم يوجد)'))}
         {part('C', L('Compared with what?', 'بالمقارنة مع ماذا؟'), L('No zinc (leave empty if none)', 'بدون زنك (اتركه فارغًا إن لم يوجد)'))}
       </div>
-      <Field label={L('Your question', 'سؤالك')} hint={L('It writes itself from the parts above. Change it as you like.', 'يُكتب من الأجزاء أعلاه. عدّله كما تشاء.')}><Text rows={3} value={f.question} onChange={(question) => set({ question })} /></Field>
+      <Field label={L('Your question', 'سؤالك')} hint={L('It is written from the parts above until you accept it. After that it changes only when you say so.', 'يُكتب من الأجزاء أعلاه. عدّله كما تشاء.')}><Text rows={3} value={f.question} onChange={(question) => set({ question })} /></Field>
       <Field label={L('Working title', 'العنوان المبدئي')}><Text rows={2} value={f.title} onChange={(title) => set({ title })} placeholder={titleFrom(f)} /></Field>
+      {(stale.question || stale.title) && (
+        <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100" data-stale="true">
+          <p className="font-semibold">{L('You changed a part above. Your words were kept. From the parts they would read:', 'غيّرت جزءًا أعلاه. بقيت كلماتك كما هي. من الأجزاء ستكون:')}</p>
+          {Object.values(stale).map((x) => <p key={x} dir="auto">{x}</p>)}
+          <button type="button" className="btn-soft min-h-[44px] px-3 text-[14px]" onClick={() => set(stale)}><RefreshCw size={15} aria-hidden="true" /> {L('Update from the parts above', 'حدّثها من الأجزاء أعلاه')}</button>
+        </div>
+      )}
       {mine.map((x) => (
         <details key={x.id} className="rounded-[14px] bg-surface-wash p-3"><summary className="cursor-pointer text-[13px] font-semibold">{L(`What your research council said, ${x.date}`, `ما قاله مجلس البحث، ${x.date}`)}</summary><p className="mt-2 whitespace-pre-line text-[13px] leading-5" dir="auto">{String(x.synthesis || '').replace(/\*\*/g, '')}</p></details>
       ))}
@@ -306,7 +324,7 @@ function Known({ p, f, papers, set, change, L, project }) {
   const [editing, setEditing] = useState(false);
   const live = usePipelineLive(`proposal:${p.id}`);
   const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]); // eslint-disable-line react-hooks/exhaustive-deps
-  const keepClaims = (claims) => change((q, mine) => settle({ ...q, claims }, mine));
+  const keepClaims = (claims) => change((q, mine) => settle({ ...q, claims: mergeKept(q.claims, claims) }, mine));
   const have = new Set(papers.map(paperKey));
   const run = async () => {
     setBusy('search'); setError(''); setFound(null); setWide(null);
@@ -351,7 +369,7 @@ function Known({ p, f, papers, set, change, L, project }) {
       const claims = await checkClaims({ liveId: `proposal:${p.id}`, text: clean, sources: mySources, kept: p.claims }).catch(() => p.claims || null);
       setEditing(false);
       change((q, mine) => settle({
-        ...setFields(q, { known: clean }, mine), claims, litRefs: out.refLines,
+        ...setFields(q, { known: clean }, mine), claims: mergeKept(q.claims, claims), litRefs: out.refLines,
         litInfo: { found: out.found, rejected: out.rejected, papers: out.papers, cited: out.refLines.length, checked: out.checked, dropped: out.dropped, at: Date.now() },
       }, mine));
     } catch (e) {
@@ -415,7 +433,7 @@ function Known({ p, f, papers, set, change, L, project }) {
 function Gap({ p, f, papers, set, change, L }) {
   const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]); // eslint-disable-line react-hooks/exhaustive-deps
   const field = <Field label={L('What is still not known?', 'ما الذي لا يزال مجهولًا؟')} hint={L('One or two sentences: not studied here, not in this age, not with this outcome, or the results disagree.', 'جملة أو جملتان: لم يُدرس هنا، أو في هذا العمر، أو بهذه النتيجة، أو تختلف النتائج.')}><Text value={f.gap} onChange={(gap) => set({ gap })} /></Field>;
-  return <>{field}<ClaimCheck id={`${p.id}:gap`} text={f.gap || ''} sources={sources} kept={p.claims} onKept={(claims) => change((x, mine) => settle({ ...x, claims }, mine))} onText={(gap) => set({ gap })} L={L} /></>;
+  return <>{field}<ClaimCheck id={`${p.id}:gap`} text={f.gap || ''} sources={sources} kept={p.claims} onKept={(claims) => change((x, mine) => settle({ ...x, claims: mergeKept(x.claims, claims) }, mine))} onText={(gap) => set({ gap })} L={L} /></>;
 }
 
 function Aims({ p, f, set, L }) {
@@ -469,7 +487,7 @@ function Sample({ p, f, put, L }) {
   return (
     <>
       {d?.calc
-        ? <SampleSize key={`${calcFor(p.chain.f)}${measureFor(p.chain.f)}`} start={calcFor(p.chain.f)} measure={measureFor(p.chain.f)} units={clusterWords(p.chain.f)} saved={p.sampleSizeText} onUse={(sampleSizeText) => put({ sampleSizeText })} />
+        ? <SampleSize key={`${calcFor(p.chain.f)}${measureFor(p.chain.f)}`} start={calcFor(p.chain.f)} measure={measureFor(p.chain.f)} units={clusterWords(p.chain.f)} randomised={isRandomised(p.chain.f)} saved={p.sampleSizeText} onUse={(sampleSizeText) => put({ sampleSizeText })} />
         : <p className="text-[14px] leading-6">{L('This design has no formula. Say how many you expect to talk to, and that you will stop when new interviews add nothing new.', 'لا توجد معادلة لهذا التصميم. اذكر العدد المتوقع، وأنك ستتوقف عندما لا تضيف المقابلات جديدًا.')}</p>}
       <Field label={L('The sentence for your methods', 'الجملة الخاصة بالمنهجية')} hint={L('Add where the expected numbers came from.', 'أضف مصدر الأرقام المتوقعة.')}><Text rows={3} value={p.sampleSizeText} onChange={(sampleSizeText) => put({ sampleSizeText })} /></Field>
     </>
@@ -485,7 +503,7 @@ function Measures({ f, set, L }) {
         <p className="text-[13px] font-semibold">{L(`Variables (${vars.length})`, `المتغيرات (${vars.length})`)}</p>
         {vars.map((x, i) => (
           <div key={i} className="space-y-2 rounded-[14px] bg-surface-wash p-2">
-            <div className="flex gap-1"><Line value={x.name} aria-label={L('Name', 'الاسم')} onChange={(name) => edit(i, { name })} />
+            <div className="flex gap-1"><Line value={x.name} aria-label={L('Name', 'الاسم')} onChange={(name) => edit(i, { name, ...(x.role === 'background' && isIdName(name) ? { role: 'id', type: 'text' } : {}) })} />
               <button type="button" aria-label={L('Remove', 'احذف')} className="grid h-12 w-10 shrink-0 place-items-center text-slate-500" onClick={() => set({ vars: vars.filter((_, k) => k !== i) })}><Trash2 size={16} /></button></div>
             <div className="grid grid-cols-2 gap-2">
               <select className="input px-2 text-[14px]" aria-label={L('Role', 'الدور')} value={x.role} onChange={(e) => edit(i, { role: e.target.value })}>{VAR_ROLES.map(([id, en, ar]) => <option key={id} value={id}>{L(en, ar)}</option>)}</select>
@@ -498,6 +516,7 @@ function Measures({ f, set, L }) {
         <button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => set({ vars: [...vars, { name: '', role: 'background', type: 'number', how: '' }] })}><Plus size={15} aria-hidden="true" /> {L('Add a variable', 'أضف متغيرًا')}</button>
       </div>
       <Field label={L('Analysis plan', 'خطة التحليل')} hint={L('It follows the variables above until you change it.', 'تتبع المتغيرات أعلاه حتى تعدّلها.')}><Text rows={8} value={f.analysis} onChange={(analysis) => set({ analysis })} /></Field>
+      <Field label={L('Limitations', 'محددات الدراسة')} hint={L('What could mislead a reader: other causes (confounding), being watched (observer effect), who takes part (selection). Make each one fit your place.', 'ما قد يضلل القارئ: أسباب أخرى (التشويش)، أثر المراقبة، من يشارك (الاختيار). اجعل كل واحد مناسبًا لمكانك.')}><Text rows={5} value={f.weak} onChange={(weak) => set({ weak })} /></Field>
     </>
   );
 }
@@ -531,6 +550,8 @@ function Plan({ p, f, set, put, L }) {
   const begins = (() => { const t = new Date(phases[0]?.start || Date.now()); return Number.isNaN(t.getTime()) ? '' : t.toISOString().slice(0, 7); })();
   const month = (d) => (d && !Number.isNaN(new Date(d).getTime()) ? new Date(d).toLocaleDateString(L('en-GB', 'ar-EG-u-nu-latn'), { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
   const span = (x) => { const a = month(x.start); const b = month(endMonth(x)); return a === b ? a : L(`${a} to ${b}`, `${a} إلى ${b}`); };
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const shorter = shorterSteps(p);
   const bill = (i, x) => put({ budget: budget.map((y, k) => (k === i ? { ...y, ...x } : y)) });
   return (
     <>
@@ -538,7 +559,19 @@ function Plan({ p, f, set, put, L }) {
       {p.templateId === 'grant' && <Field label={L('The team, and why it can do this', 'الفريق ولماذا يستطيع')}><Text value={f.team} onChange={(team) => set({ team })} /></Field>}
       <div className="space-y-2">
         <div className="flex items-end justify-between gap-2"><p className="text-[13px] font-semibold">{L('Timeline, in months', 'الجدول الزمني بالأشهر')}</p>
-          <label className="text-[12px] font-semibold">{L('Starts', 'يبدأ')} <input type="month" className="input !min-h-[40px] !w-auto px-2 text-[14px]" value={begins} onChange={(e) => e.target.value && redate(phases, `${e.target.value}-01T12:00:00Z`)} /></label></div>
+          <label className="text-[12px] font-semibold">{L('Starts', 'يبدأ')} <input type="month" className="input !min-h-[40px] !w-auto px-2 text-[14px]" min={thisMonth} value={begins} onChange={(e) => e.target.value && redate(phases, `${e.target.value}-01T12:00:00Z`)} /></label></div>
+        {begins && begins < thisMonth && <p className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100">{L('This timeline starts in a month that has passed.', 'يبدأ هذا الجدول في شهر مضى.')} <button type="button" className="font-semibold underline" onClick={() => redate(phases, `${thisMonth}-01T12:00:00Z`)}>{L('Start it this month', 'ابدأه هذا الشهر')}</button></p>}
+        {shorter && (
+          <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100" data-shorter="true">
+            {shorter.late
+              ? <p className="font-semibold">{L('There is no time left to prepare before the months you gave for the field work. Choose later months in the design step.', 'لم يبق وقت للتحضير قبل أشهر العمل الميداني التي ذكرتها. اختر أشهرًا لاحقة في خطوة التصميم.')}</p>
+              : <>
+                <p className="font-semibold">{L(`The work before the field work must fit in ${shorter.months} ${shorter.months === 1 ? 'month' : 'months'}. It could be:`, `يجب أن يتسع ما قبل العمل الميداني في ${shorter.months} أشهر. يمكن أن يكون:`)}</p>
+                <p>{shorter.phases.filter((x, i) => Number(phases[i]?.months) !== x.months).map((x) => `${x.name}: ${x.months} ${x.months === 1 ? 'month' : 'months'}`).join('; ')}</p>
+                <button type="button" className="btn-soft min-h-[44px] px-3 text-[14px]" onClick={() => put({ timeline: shorter.timeline })}>{L('Use the shorter steps', 'استخدم الخطوات الأقصر')}</button>
+              </>}
+          </div>
+        )}
         {(phases.length ? phases : []).map((x, i) => (
           <div key={i}>
           <div className="flex items-center gap-1">
@@ -590,7 +623,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
   const text = useMemo(() => fullProposal(doc, refs, { papers }), [p, papers, settings.myName]); // eslint-disable-line react-hooks/exhaustive-deps
   const points = openPoints(doc, papers);
   const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]); // eslint-disable-line react-hooks/exhaustive-deps
-  const keepClaims = (claims) => change((x, mine) => settle({ ...x, claims }, mine));
+  const keepClaims = (claims) => change((x, mine) => settle({ ...x, claims: mergeKept(x.claims, claims) }, mine));
   const box = useRef(null);
   const own = ownSections(p);
   const t = TEMPLATES.find((x) => x.id === p.templateId) || TEMPLATES[0];
@@ -611,13 +644,14 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
   ];
   const expand = (x) => act(`sec-${x.id}`, async () => {
     const f = p.chain.f;
-    const said = [f.question && `Research question: ${f.question}`, f.gap && `Gap: ${f.gap}`, f.general && `Objective: ${f.general}`, f.setting && `Place: ${f.setting}`].filter(Boolean).join('\n');
+    const said = [f.O && `Main outcome: ${f.O}`, f.question && `Research question: ${f.question}`, f.gap && `Gap: ${f.gap}`, f.general && `Objective: ${f.general}`, f.setting && `Place: ${f.setting}`].filter(Boolean).join('\n');
     const out = await proposalSection({ sectionName: x.name, hint: x.hint, words: x.words, proposalTitle: p.title, pico: p.pico, existing: [p.sections?.[x.id], said].filter(Boolean).join('\n\n'), papers: papers.slice(0, 12) });
     // The draft is read against its papers before it can be used.
-    const clean = withoutAbsenceCitations(plainHeads(out), sources).text;
+    const whole = readSection(plainHeads(out), f);
+    const clean = withoutAbsenceCitations(whole.text, sources).text;
     const claims = await checkClaims({ liveId: `proposal:${p.id}`, text: clean, sources, kept: p.claims }).catch(() => null);
     if (claims) keepClaims(claims);
-    setDraft({ id: x.id, name: x.name, text: clean });
+    setDraft({ id: x.id, name: x.name, text: clean, missing: whole.missing });
   });
   return (
     <>
@@ -629,6 +663,9 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
       ) : <p className="flex items-center gap-2 rounded-[14px] bg-emerald-50 p-3 text-[14px] font-semibold text-emerald-900"><Check size={16} aria-hidden="true" /> {L('Every section is filled in.', 'كل الأقسام مكتملة.')}</p>}
 
       <div ref={box} className="grid scroll-mt-24 gap-3 sm:grid-cols-2">
+        <Field label={L('What the cover calls it', 'ما يسميه الغلاف')}>
+          <select className="input w-full text-[15px]" value={cover.label || coverLabels(p)[0]} onChange={(e) => setCover({ label: e.target.value })}>{coverLabels(p).map((x) => <option key={x}>{x}</option>)}</select>
+        </Field>
         <Field label={L('Researcher', 'الباحث')}><Line value={cover.author} onChange={(author) => setCover({ author })} /></Field>
         <Field label={L('Supervisor', 'المشرف')}><Line value={cover.supervisor} onChange={(supervisor) => setCover({ supervisor })} /></Field>
         <Field label={L('Institution', 'المؤسسة')}><Line value={cover.institution} onChange={(institution) => setCover({ institution })} /></Field>
@@ -651,6 +688,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
       {draft && (
         <div className="space-y-2 rounded-[14px] border border-line bg-surface-wash p-3">
           <p className="text-[13px] font-semibold">{L(`${draft.name}: a draft from your steps and papers. Check it before you use it.`, `${draft.name}: مسودة من خطواتك وأوراقك. راجعها قبل استخدامها.`)}</p>
+          {draft.missing?.length > 0 && <Missing items={draft.missing} L={L} />}
           <p className="max-h-72 overflow-y-auto whitespace-pre-line text-[14px] leading-6" dir="auto">{draft.text}</p>
           <ClaimCheck id={`${p.id}:draft`} text={draft.text} sources={sources} kept={p.claims} onKept={keepClaims} onText={(x) => setDraft({ ...draft, text: x })} L={L} />
           <div className="flex gap-2"><button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => { change((x, mine) => settle({ ...x, sections: { ...x.sections, [draft.id]: draft.text } }, mine)); setDraft(null); }}>{L('Use it', 'استخدمها')}</button><button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => setDraft(null)}>{L('Leave it', 'اتركها')}</button></div>

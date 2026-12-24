@@ -6,6 +6,8 @@ import {
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import { useStore, uid } from '../lib/store.js';
 import { usePaper, useFill, startWith } from '../lib/paper.js';
+import { dataCorrections } from '../lib/projectdata.js';
+import { splitSections } from '../lib/manuscript.js';
 import {
   CHECKED_ON, SEEDED_PROFILES, allProfiles, articleTypeOf, copySummaryLine, feeWords, fetchGuidelines, paperFacts,
   prepareForJournal, profileFromGuidelines, rankProfiles, submissionCopy, valueOf,
@@ -62,12 +64,22 @@ export default function JournalFit() {
     })
     : []), [profiles, facts, budget, freeOnly, wanted, type]);
 
-  const prepared = useMemo(() => (open && text ? prepareForJournal(text, open, { articleType: type, project: known }) : null), [open, text, type, known]);
+  const projectId = paper?.projectId || null;
+  // What the project's data no longer support: the abstract made here never calls it significant.
+  const [projects] = useStore('projects', []);
+  const [datasets] = useStore('datasets', []);
+  const [outcomes] = useStore('analysisOutcome', {});
+  const corrections = useMemo(() => {
+    const project = (projects || []).find((p) => p.id === projectId);
+    return project && text ? dataCorrections(project, text, splitSections(text).results || '') : [];
+  }, [projects, datasets, outcomes, projectId, text]);
+  // The abstract limits the author read on a journal's own page, by journal.
+  const [limits, setLimits] = useStore('journalAbstractLimits', {});
+  const prepared = useMemo(() => (open && text ? prepareForJournal(text, open, { articleType: type, project: known, corrections, ownLimit: limits?.[open.id] }) : null), [open, text, type, known, corrections, limits]);
   // The copy itself, so the panel states what the copy really changes and how
   // much of the paper it keeps, rather than what the journal's rules would ask
   // of a paper in the abstract.
-  const copyResult = useMemo(() => (open && text ? submissionCopy(text, open, { articleType: type, project: known }) : null), [open, text, type, known]);
-  const projectId = paper?.projectId || null;
+  const copyResult = useMemo(() => (open && text ? submissionCopy(text, open, { articleType: type, project: known, corrections, ownLimit: limits?.[open.id] }) : null), [open, text, type, known, corrections, limits]);
   const copies = useCopies(projectId);
   const keepCopy = () => {
     if (!open || !copyResult) return;
@@ -269,7 +281,7 @@ export default function JournalFit() {
               </div>
               {savedNote && <p className="mt-1.5 text-[12.5px] font-semibold text-emerald-700">{savedNote}</p>}
             </div>
-            <Prepared prepared={prepared} changes={copyResult?.changes} />
+            <Prepared prepared={prepared} changes={copyResult?.changes} ownLimit={limits?.[open.id] || ''} onLimit={(n) => setLimits((l) => ({ ...(l || {}), [open.id]: n }))} />
           </div>
         )}
       </Sheet>
@@ -365,7 +377,7 @@ export default function JournalFit() {
 }
 
 /** The journal-specific version of the paper, with every change it made named. */
-function Prepared({ prepared, changes: copyChanges = null }) {
+function Prepared({ prepared, changes: copyChanges = null, ownLimit = '', onLimit = null }) {
   const { profile, abstract, limits, statements, checklist, changes: preparedChanges, titlePage, keywords } = prepared;
   // What the copy itself changes, when the caller has built it: the same list
   // the kept copy carries, so the panel and the copy cannot disagree.
@@ -419,6 +431,17 @@ function Prepared({ prepared, changes: copyChanges = null }) {
           <span className="chip bg-slate-100 text-slate-700">{abstract.style}{abstract.limit ? ` · ${abstract.limit} words max` : ''}</span>
         </div>
         <p className="muted text-[12px]">Yours: {abstract.words} words{abstract.over ? ` (${abstract.over} over)` : ''}.</p>
+        {abstract.unread && (
+          <div className="space-y-2 rounded-[10px] bg-amber-50 p-2.5 text-[13px] leading-5 text-amber-900" data-testid="limit-unread">
+            <p><span className="font-semibold">This journal's abstract word limit was not found on the page the app checked.</span> {abstract.limit ? `The limit used here is yours: ${abstract.limit} words.` : 'So nothing was shortened.'} Confirm it {profile.guidelinesUrl ? <a className="underline" href={profile.guidelinesUrl} target="_blank" rel="noreferrer">on the journal's page</a> : "on the journal's page"} before you send it.</p>
+            {onLimit && (
+              <label className="flex flex-wrap items-center gap-2 font-semibold">Words allowed
+                <input type="number" inputMode="numeric" min="0" className="input min-h-[40px] w-28" value={ownLimit} onChange={(e) => onLimit(Number(e.target.value) || '')} />
+              </label>
+            )}
+          </div>
+        )}
+        {abstract.corrected?.length > 0 && <p className="rounded-[10px] bg-amber-50 p-2.5 text-[13px] font-semibold leading-5 text-amber-900" data-testid="abstract-corrected">One result is no longer called significant here, because your data do not hold it up after correction.</p>}
         <pre className="whitespace-pre-wrap rounded-[10px] bg-surface-wash/70 p-2.5 text-[12.5px] leading-5" dir="auto">{abstract.shaped}</pre>
         <CopyButton text={abstract.shaped} label="Copy this abstract" />
         {abstract.trimmed && (

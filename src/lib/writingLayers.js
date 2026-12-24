@@ -64,7 +64,7 @@ export const RULES = [
   // CI with a colon or "of": 95% CI: 1.2 -> 95% CI 1.2
   { id: 'ci-colon', re: /95% CI\s*[:=]\s*/g, to: () => '95% CI ', why: 'Write 95% CI 1.2–3.4' },
   // double spaces and a space before punctuation
-  { id: 'space-punct', re: /\s+([,.;:])(?=\s|$)/g, to: (m, p) => p, why: 'No space before punctuation' },
+  { id: 'space-punct', re: /\s+([,;:]|\.(?!\d))(?=(\p{L})?)/gu, to: (m, p, next) => `${p}${next ? ' ' : ''}`, why: 'No space before punctuation, one after it' },
   { id: 'double-space', re: / {2,}/g, to: () => ' ', why: 'One space between words' },
 ];
 

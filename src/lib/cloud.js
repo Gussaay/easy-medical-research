@@ -21,6 +21,7 @@ import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
 import { clearLibraryBackup } from './idb.js';
+import { clearProjectFiles } from './projectfiles.js';
 import { clearOriginals } from './originalfile.js';
 import { isFileKeyDoc, syncableKeys } from './filehome.js';
 import { clearAnswers } from './steady.js';
@@ -910,6 +911,7 @@ function clearDeviceData() {
   }
   clearLibraryBackup();
   clearOriginals();
+  clearProjectFiles();
   for (const key of Object.keys(seen)) delete seen[key];
 }
 

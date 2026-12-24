@@ -8,6 +8,7 @@
 // The first two need no AI. Pure, tested; the asking is in claimrun.js.
 import { sentencesOf, quoteIn } from './cite.js';
 import { citedIn, isCited, withoutMarks } from './proposalcites.js';
+import { strangerIn } from './synonyms.js';
 
 const str = (v) => String(v ?? '').trim();
 const flat = (s) => str(s).replace(/\s+/g, ' ');
@@ -32,6 +33,30 @@ export function strayNumbers(sentence, papers) {
   return numbersOf(sentence).filter((n) => !(n >= 1900 && n <= 2100) && !have.has(n) && !(WORD[n] && new RegExp(`\\b${WORD[n]}\\b`).test(source)) && !(Number.isInteger(n) && n <= 5));
 }
 
+// "No study has been published on this in Sudan." Only the papers that were kept were read, so
+// the text can say what they show, and not what the whole literature holds.
+const UNIVERSAL = [
+  new RegExp(`\\b(?:no|not a single|not one)\\s+(?:[a-z-]+\\s+){0,2}?(?:published|previous|prior|earlier|existing|known)\\s+(?:[a-z-]+\\s+){0,3}?(?:trials?|stud(?:y|ies)|research|evidence|data|papers?|reviews?|reports?|evaluations?|assessments?)\\b`, 'i'),
+  /\bno\s+(?:[a-z-]+\s+){0,3}?(?:trials?|study|studies|research|evaluations?|papers?)\b[^.;]{0,60}\b(?:has|have)\s+(?:yet\s+|ever\s+)?(?:been\s+(?:published|done|conducted|carried out|reported|undertaken|performed)|examined|evaluated|assessed|studied|tested|measured|compared|investigated|explored|reported)\b/i,
+  /\b(?:has|have)\s+never\s+(?:been\s+)?(?:studied|tested|compared|evaluated|examined|assessed|reported|measured|investigated|explored)\b/i,
+  /\bthis (?:will be|is) the first (?:study|trial|evaluation|research)\b/i,
+];
+const OF_THE_PAPERS = /\b(?:among|in|of|from|by) (?:the|these|our|my) (?:[a-z-]+ )?(?:papers|studies)(?: (?:found|kept|read|reviewed|searched))?\b|\b(?:our|my|this|the) search\b|\bwe (?:found|identified|did not find)\b|\bnone of (?:these|the|them)\b/i;
+/** Does this sentence say that nobody, anywhere, has studied something? */
+export const saysNoneAnywhere = (sentence) => UNIVERSAL.some((re) => re.test(withoutMarks(sentence))) && !OF_THE_PAPERS.test(withoutMarks(sentence));
+/** The same sentence, held to the papers that were read. */
+export const ofThePapers = (sentence) => {
+  const s = str(sentence);
+  const first = /^(?:No|Not|There|This|It|The|Few|Little|To|However)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+  return `Among the papers found for this proposal, ${first.replace(/^however,?\s+/i, '')}`;
+};
+/** From this many papers on one claim, some are there for company. */
+export const MANY_PAPERS = 4;
+
+/** Every sentence of a text, with a short cited one kept. */
+const sentences = (text) => str(text).split('\n').filter((l) => !/^\s*(#|\||>)/.test(l)).join('\n').split(/\n{2,}/)
+  .flatMap((para) => flat(para).split(/(?<=[.!?])\s+(?=[A-Z0-9(])/)).map((s) => s.trim()).filter((s) => s.length > 20);
+
 /** The cited sentences of a text, each with its papers: [{ text, papers }]. */
 export function citedClaims(text, sources) {
   const body = str(text).split('\n').filter((l) => !/^\s*(#|\||>)/.test(l)).join('\n');
@@ -51,8 +76,12 @@ export function ruleFlags(text, sources) {
     const readable = c.papers.filter((p) => str(p.abstract).length > 80);
     if (readable.length !== c.papers.length) continue;
     const stray = strayNumbers(c.text, readable);
-    if (stray.length) out.push({ kind: 'numbers', ...c, detail: stray.join(', ') });
+    if (stray.length) { out.push({ kind: 'numbers', ...c, detail: stray.join(', ') }); continue; }
+    const other = readable.length ? strangerIn(withoutMarks(c.text), readable.map((p) => `${str(p.title)} ${str(p.abstract)}`)) : '';
+    if (other) { out.push({ kind: 'subject', ...c, detail: other }); continue; }
+    if (c.papers.length >= MANY_PAPERS) out.push({ kind: 'many', ...c, detail: String(c.papers.length) });
   }
+  for (const s of sentences(text)) if (saysNoneAnywhere(s) && !out.some((f) => f.text === s)) out.push({ kind: 'nostudy', text: s, papers: [], detail: '' });
   return out;
 }
 
@@ -64,7 +93,7 @@ export function claimPrompt(claims) {
   const at = (p) => papers.indexOf(p) + 1;
   return `A health researcher cites papers in a research proposal. For each numbered sentence, read the abstracts it cites and say whether together they state it.
 "supports": the abstracts state the same thing. "partly": they back only part of it. "no": they do not say it. "opposite": they say the contrary.
-Judge only what the abstracts say, never what is true elsewhere. A paper from one country does not support a statement about another country. A paper that shows something works does not support a sentence saying it is missing.
+Judge only what the abstracts say, never what is true elsewhere. A paper from one country does not support a statement about another country. A paper that shows something works does not support a sentence saying it is missing. A paper on one way of working does not support a sentence about another: a refresher course is not mentorship.
 Copy into "quote" the exact words of the abstract your verdict rests on, letter for letter; for "no", leave it empty.
 
 Papers:
@@ -88,29 +117,37 @@ export function claimVerdicts(reply, claims) {
   });
 }
 
-const id = (text) => flat(withoutMarks(text)).toLowerCase();
+// The words of a sentence and nothing else, so a comma, a space or another citation number changes nothing.
+const id = (text) => withoutMarks(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Is this one of the sentences the researcher checked? A neighbour joined to it, or split from it, does not undo the mark. */
+const isOkd = (okd, text) => {
+  const t = id(text);
+  return okd.some((x) => x === t || (Math.min(x.length, t.length) >= 40 && (x.includes(t) || t.includes(x))));
+};
+/** What is saved now with what was just read: a mark made meanwhile is never lost. */
+export const mergeKept = (now, next) => (next ? { ...next, ok: [...new Set([...(now?.ok || []), ...(next.ok || [])])].slice(-400) } : now || null);
 /**
  * Everything to look at in one text: the rules, then the AI's kept verdicts for the sentences that
  * still stand in it. kept: { rows: [verdict], ok: [sentences the researcher checked] }.
  */
 export function claimFlags(text, sources, kept = null) {
-  const okd = new Set((kept?.ok || []).map(id));
+  const okd = (kept?.ok || []).map(id);
   const flags = ruleFlags(text, sources);
   const said = new Map((kept?.rows || []).map((r) => [id(r.text), r]));
   for (const c of citedClaims(text, sources)) {
     const r = said.get(id(c.text));
-    if (!r || !['no', 'opposite', 'partly'].includes(r.verdict) || flags.some((f) => f.kind === 'absence' && f.text === c.text)) continue;
+    if (!r || !['no', 'opposite', 'partly'].includes(r.verdict) || flags.some((f) => ['absence', 'nostudy'].includes(f.kind) && f.text === c.text)) continue;
     const old = flags.findIndex((f) => f.text === c.text);
     const row = { kind: 'source', ...c, verdict: r.verdict, quote: r.quote, detail: r.why };
     if (old >= 0) flags[old] = row; else flags.push(row);
   }
-  return flags.filter((f) => !okd.has(id(f.text)));
+  return flags.filter((f) => !isOkd(okd, f.text));
 }
 /** How many cited sentences no check has read yet. */
 export const uncheckedClaims = (text, sources, kept = null) => {
   const said = new Set((kept?.rows || []).filter((r) => r.verdict !== 'unread').map((r) => id(r.text)));
-  const okd = new Set((kept?.ok || []).map(id));
-  return claimsToAsk(text, sources).filter((c) => !said.has(id(c.text)) && !okd.has(id(c.text))).length;
+  const okd = (kept?.ok || []).map(id);
+  return claimsToAsk(text, sources).filter((c) => !said.has(id(c.text)) && !isOkd(okd, c.text)).length;
 };
 
 const swap = (text, from, to) => {
@@ -124,6 +161,8 @@ const tidy = (t) => t.replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n').replace(
 /** The text with this sentence's citation taken off, or with the sentence taken out. */
 export const takeCitationOff = (text, sentence) => tidy(swap(text, sentence, withoutMarks(sentence)));
 export const takeSentenceOut = (text, sentence) => tidy(swap(text, sentence, ''));
+/** The text with this sentence said of the papers that were read. */
+export const sayOfPapers = (text, sentence) => tidy(swap(text, sentence, ofThePapers(sentence)));
 /** A review as it comes from the AI, with no citation left on a statement that evidence is missing. */
 export function withoutAbsenceCitations(text, sources) {
   let out = str(text); let n = 0;

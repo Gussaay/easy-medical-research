@@ -19,8 +19,12 @@ export default function ProjectLanding({ project, stages, overall, finished, L, 
   const improving = (st) => hasPaper && st.steps.some((x) => x.improve && !(project.guide?.log || []).some((l) => l.step === x.id));
   const line = (st) => {
     if (st.state === 'done') return L(st.steps.length === 1 ? 'Done' : `All ${st.steps.length} steps done`, `أُنجزت كل الخطوات (${st.steps.length})`);
+    // A stage outside the route never says "not needed" while its own work says something is left there.
+    const left = !st.steps.length && (notes || {})[project?.id]?.aside?.[st.id];
+    if (left) return L(`Not a step for you, but worth a look: ${left.en}`, `ليست خطوة لك، لكنها تستحق نظرة: ${left.ar}`);
     if (st.state === 'before') return L('Not needed for what you started with', 'غير لازمة لما بدأت به');
     if (st.state === 'now') {
+      if (improving(st) && analysis?.review?.asking) return L('Waiting for your answer: may the free AI read this paper?', 'بانتظار جوابك: هل يقرأ الذكاء المجاني هذه الورقة؟');
       if (improving(st)) {
         // "Analysed" means every part read (reviewcoverage.js), not a counter that reached its total.
         const done = analysis?.coverage ? analysis.coverage.complete : analysis?.finished;

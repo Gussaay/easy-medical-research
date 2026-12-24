@@ -6,7 +6,9 @@ import { clusterSurvey, clusterTwoArm, sampleCorrelation, sampleDiagnostic, samp
 const n1 = (x) => Number(x).toLocaleString('en');
 
 /** calc: { kind, dropout, ... } with percentages as typed. units: what a cluster is, in the plural. */
-export function sampleSentence(calc, units = 'clusters') {
+export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) {
+  // Where nobody is allocated, people are compared in groups and not in arms.
+  const arm = trial ? 'arm' : 'group';
   const dropout = (Number(calc.dropout) || 0) / 100;
   const loss = `${Number(calc.dropout) || 0}%`;
   const pct = (x) => Number(x) / 100;
@@ -38,8 +40,8 @@ export function sampleSentence(calc, units = 'clusters') {
       const r = clusterTwoArm({ perArm: one.perGroup, clusterSize: Number(calc.clusterSize), icc: Number(calc.icc), dropout });
       const finds = means ? `a difference of ${calc.delta} (standard deviation ${calc.sd})` : `a change from ${calc.p1}% to ${calc.p2}%`;
       return {
-        text: `Sample size: ${r.clustersPerArm} ${units} per arm (${r.clusters} ${units}) with ${calc.clusterSize} participants in each, ${n1(r.total)} participants in all. This finds ${finds} with 80% power at a two-sided 5% level. ${one.perGroup} participants per arm would be needed if people were allocated one by one; an intracluster correlation of ${calc.icc} gives a design effect of 1 + (${calc.clusterSize} - 1) x ${calc.icc} = ${r.deff.toFixed(2)}, which raises this to ${r.people} per arm, and ${loss} loss is added.`,
-        headline: `${r.clustersPerArm} ${units} per arm, ${n1(r.total)} participants`,
+        text: `Sample size: ${r.clustersPerArm} ${units} per ${arm} (${r.clusters} ${units}) with ${calc.clusterSize} participants in each, ${n1(r.total)} participants in all. This finds ${finds} with 80% power at a two-sided 5% level. ${one.perGroup} participants per ${arm} would be needed if ${trial ? 'people were allocated one by one' : 'every person were independent of the others'}; an intracluster correlation of ${calc.icc} gives a design effect of 1 + (${calc.clusterSize} - 1) x ${calc.icc} = ${r.deff.toFixed(2)}, which raises this to ${r.people} per ${arm}, and ${loss} loss is added.`,
+        headline: `${r.clustersPerArm} ${units} per ${arm}, ${n1(r.total)} participants`,
       };
     }
     case 'stepped': {
@@ -74,7 +76,7 @@ export function sampleHeadline(text) {
   if (!t) return '';
   const all = t.split(/(?<=[.!?])\s+(?=[A-Z0-9])/);
   const score = (s) => (s.match(new RegExp(`\\d[\\d,]*\\s+(?:[a-z-]+\\s+){0,3}${UNIT}\\b`, 'gi')) || []).length
-    + (/\b(in all|in total|total|will be (?:enrolled|recruited|included|needed)|allowing)\b/i.test(s) ? 1 : 0) + (/\b(cent(?:re|er)s|clusters|per arm)\b/i.test(s) && /\d/.test(s) ? 0.5 : 0);
+    + (/\b(in all|in total|total|will be (?:enrolled|recruited|included|needed)|allowing)\b/i.test(s) ? 1 : 0) + (/\b(cent(?:re|er)s|clusters|per arm|per group)\b/i.test(s) && /\d/.test(s) ? 0.5 : 0);
   const best = all.map((s, i) => ({ s, k: score(s) + i * 0.01 })).filter((x) => x.k >= 1).sort((a, b) => b.k - a.k)[0]?.s || all.find((s) => /\d/.test(s)) || all[0];
   return best.replace(/\s*\.$/, '');
 }

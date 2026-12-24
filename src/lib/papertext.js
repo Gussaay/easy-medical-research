@@ -98,3 +98,26 @@ export function statementsIn(text) {
 
 /** Registration is asked of trials and systematic reviews; for any other design it does not apply. */
 export const needsRegistration = (designId) => ['rct', 'sr'].includes(designId);
+
+// ---------------------------------------------------------------- spacing
+
+const JOINERS = 'than|of|and|or|to|at|was|were|is|are|in|by|from|with|about|only|between|over|under|least|most|nearly|almost';
+
+/**
+ * One spacing rule for the whole app: one space between words, none before a comma or a full
+ * stop, one after it, and one between a word and the number it was typed against ("than10").
+ * A decimal (.05), a web address and an initial (J.K.) are left as they are.
+ */
+export function tidySpacing(text) {
+  return String(text || '')
+    .replace(/[ \t]{2,}/g, ' ')
+    // "stunting, .In the study" has one mark too many: the full stop ends the sentence.
+    .replace(/,\s*\.(?=\s|$|\p{L})/gu, '.')
+    .replace(/[ \t]+([,;:!?]+|\.(?!\d))(?=(\p{L})?)/gu, (m, mark, next) => `${mark}${next ? ' ' : ''}`)
+    .replace(/(\p{L}{2,}|\d%|[)\]])([,;])(?=\p{L})/gu, '$1$2 ')
+    .replace(/(?<![\w./@-])(\p{Ll}{2,})\.(?=\p{Lu}\p{Ll})/gu, '$1. ')
+    .replace(new RegExp(`\\b(${JOINERS})(?=\\d)`, 'gi'), '$1 ')
+    .replace(/[ \t]+([)\]])/g, '$1')
+    // One way to write a percentage in English: 10%.
+    .replace(/(\d)[ \t]+%/g, '$1%');
+}

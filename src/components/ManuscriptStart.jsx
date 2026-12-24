@@ -970,7 +970,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         else if (parts.references && parts.references.done < parts.references.total) now = L(`Now checking references: ${parts.references.done + 1} of ${parts.references.total}`, `أراجع المراجع الآن: ${parts.references.done + 1} من ${parts.references.total}`);
         // Only while the check really runs, with what it is reading (review 1.0.55: it said this for ever).
         else if (an.originality === 'running') now = an.originalityStep ? L(`Now checking originality: ${an.originalityStep.en}`, `أفحص الأصالة الآن: ${an.originalityStep.ar}`) : L('Now checking originality', 'أفحص الأصالة الآن');
-        else if (an.review?.asking) now = L('Paused: your own AI key is not answering, and nothing else reads your paper without your yes.', 'متوقفة: مفتاحك لا يجيب، ولا يقرأ ورقتك شيء آخر من دون موافقتك.');
+        else if (an.review?.asking) now = an.review.asking.from ? L('Paused: your own AI key is not answering, and nothing else reads your paper without your yes.', 'متوقفة: مفتاحك لا يجيب، ولا يقرأ ورقتك شيء آخر من دون موافقتك.') : L('Waiting for your yes: the free AI reads your paper only if you agree.', 'بانتظار موافقتك: لا يقرأ الذكاء المجاني ورقتك إلا إذا وافقت.');
         else if (an.review?.status === 'paused') now = L('Paused. Nothing was lost.', 'متوقفة مؤقتًا. لم يضع شيء.');
         else if (an.review?.status === 'running' && !reviewLive) now = L('The section review is not moving. Try again to carry on from where it stopped.', 'مراجعة الأقسام متوقفة. اضغط حاول مجددًا لتتابع من حيث توقفت.');
         const stamps = an.units.map((u) => u.at).filter(Boolean).sort((a, b) => a - b);

@@ -17,6 +17,14 @@ export function asksFirst(plan, next, freeOk = false) {
   return Boolean(next) && next.provider === 'shared' && plan?.provider !== 'shared' && !freeOk;
 }
 
+/**
+ * With no key of their own the review would start on the free AI at once: the same yes is asked for
+ * before the first part is sent. Once for a paper: a review it has already read a part of goes on.
+ */
+export function asksBeforeStart(plan, review = null) {
+  return plan?.provider === 'shared' && !review?.freeOk && !(review?.units || []).some((u) => u?.run?.pinned === 'shared');
+}
+
 /** Is the person's own key worth asking once more now? A limit that ends hours from now is not. */
 export function askOwnKeyAgain(plan, tries, { code = '', retryAt = 0 } = {}, now = Date.now(), patience = 180000) {
   if (!isOwnKey(plan) || tries >= OWN_KEY_TRIES || code === 'exhausted') return false;

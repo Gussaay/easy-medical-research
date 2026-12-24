@@ -18,6 +18,8 @@
 // its accepted text and the new text until the author accepts or rejects it.
 // Pure functions: no network, no storage, tested in fixengine.test.js.
 
+import { tidySpacing } from './papertext.js';
+import { holdsTableCells } from './suggestguard.js';
 import { newDoc } from './tracked.js';
 import { readinessScan } from './readiness.js';
 import { splitSections } from './manuscript.js';
@@ -161,12 +163,8 @@ export function rewriteParagraph(para, { spelling = [], usage = [] } = {}) {
   }
   // Spacing last, so the rules above are matched on the paper's own spacing.
   const before = text;
-  text = text
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/\s+([,;:.!?])/g, '$1')
-    .replace(/\s+([)\]])/g, '$1')
-    .trim();
-  if (text !== before) notes.push('spacing tidied (double spaces, space before punctuation)');
+  text = tidySpacing(text).trim();
+  if (text !== before) notes.push('spacing tidied (between words, and around punctuation)');
   return { text, notes };
 }
 
@@ -461,6 +459,7 @@ export function buildPlan(text, { refResults = [], expansions = {}, thesis = fal
   const usage = usageConflicts(paper);
   if (spelling.length || usage.length) {
     for (const para of paragraphsOf(paper)) {
+      if (holdsTableCells(para.text)) continue; // cells are not a sentence
       const { text: after, notes } = rewriteParagraph(para.text, { spelling, usage });
       if (after && after !== para.text) {
         changes.push({

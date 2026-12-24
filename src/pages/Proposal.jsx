@@ -1,3 +1,4 @@
+import { readSection } from '../lib/proposalfill.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -175,7 +176,7 @@ export default function Proposal() {
   };
 
   const draftSection = (section) => runAi(`sec-${section.id}`, async () => {
-    const text = await proposalSection({
+    const { text, missing } = readSection(await proposalSection({
       sectionName: section.name,
       hint: section.hint,
       words: section.words,
@@ -183,9 +184,9 @@ export default function Proposal() {
       pico: current.pico,
       existing: current.sections[section.id] || '',
       papers: papers.slice(0, 12),
-    });
-    persist({ ...current, sections: { ...current.sections, [section.id]: text } });
-    return text;
+    }), current.chain?.f || { P: current.pico?.population, I: current.pico?.intervention, C: current.pico?.comparator, O: current.pico?.outcome });
+    if (text) persist({ ...current, sections: { ...current.sections, [section.id]: text } });
+    return missing.length ? `${text}\n\nLeft out, because only you can say it: ${missing.join('; ')}.` : text;
   }, `${section.name} — drafted into the section below`);
 
   /** The proposal becomes a running project. */

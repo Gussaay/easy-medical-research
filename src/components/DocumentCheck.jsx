@@ -53,7 +53,8 @@ function Finding({ f, L, on, onDone }) {
         </details>
       )}
       {fill && <p className="text-[13px] leading-5 text-amber-800">{L('Fill in the words in brackets before you put it in.', 'املأ ما بين القوسين قبل إضافته.')}</p>}
-      {care && !fill && <p className="text-[13px] leading-5 text-amber-800">{L('It changes a number, a date or a name. Check it against your own records first.', 'يغيّر رقمًا أو تاريخًا أو اسمًا. راجعه مع سجلاتك أولًا.')}</p>}
+      {f.item?.renumbers && !fill && <p className="text-[13px] leading-5 text-amber-800">{L(`This gives a table or figure another number (${f.item.renumbers}). Look at its caption, the list of tables and every place that names it first.`, `هذا يغيّر رقم جدول أو شكل (${f.item.renumbers}). راجع عنوانه وقائمة الجداول وكل موضع يذكره أولًا.`)}</p>}
+      {care && !fill && !f.item?.renumbers && <p className="text-[13px] leading-5 text-amber-800">{L('It changes a number, a date or a name. Check it against your own records first.', 'يغيّر رقمًا أو تاريخًا أو اسمًا. راجعه مع سجلاتك أولًا.')}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {offered !== null && on.put && (
           <button type="button" disabled={fill || (!String(mine).trim() && Boolean(offered))} onClick={go} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50">

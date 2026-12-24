@@ -408,3 +408,28 @@ export function checklistFor(guideline = 'STROBE') {
 }
 
 export { count as countWords };
+
+/**
+ * The counts a paper reports with their percentage ("45 of 70 (64.3%)", "28/70"), each with the
+ * words around it, so a confidence interval says which figure it belongs to.
+ */
+export function countsIn(text, max = 6) {
+  const out = [];
+  const add = (x, n, sentence, at) => {
+    if (!(n >= 10 && x > 0 && x <= n) || out.some((o) => o.x === x && o.n === n)) return;
+    const from = Math.max(0, at - 90);
+    const said = sentence.slice(from, at + 90).replace(/\s+/g, ' ').trim();
+    out.push({ x, n, said: `${from ? '…' : ''}${said}${at + 90 < sentence.length ? '…' : ''}` });
+  };
+  const body = String(text || '').split(/^\s*(?:references|bibliography)\s*$/im)[0];
+  for (const s of body.split(/(?<=[^\d\s][.!?])\s+/)) {
+    for (const m of s.matchAll(/\b(\d{1,6})\s*(?:\/|(?:out )?of(?: the)?)\s*(\d{2,6})\b(?=[^.]{0,40}\d\s*%|\s*\()/gi)) add(Number(m[1]), Number(m[2]), s, m.index);
+    // "45 (64.3%)": the percentage, given to a decimal, says what it is a share of.
+    for (const m of s.matchAll(/(?<!\/\s?|of (?:the )?|\d)\b(\d{1,5})(?:\s+[a-z]+){0,3}\s*\(\s*(\d{1,2}\.\d{1,2})\s*%\s*\)/gi)) {
+      const x = Number(m[1]); const n = Math.round((100 * x) / Number(m[2]));
+      if (Math.abs((100 * x) / n - Number(m[2])) <= 0.06) add(x, n, s, m.index);
+    }
+    if (out.length >= max) break;
+  }
+  return out.slice(0, max);
+}

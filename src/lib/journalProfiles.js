@@ -19,6 +19,7 @@
 import { detectDesign, sectionSpans, splitSections, unmatchedHeadings } from './manuscript.js';
 import { STATEMENT_TESTS, bodyLines, figureCounts, needsRegistration, paperTitle, statementsIn, stripPageMarks } from './papertext.js';
 import { abstractBody, paperCounts } from './wordcount.js';
+import { correctText } from './suggestguard.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
 
@@ -308,13 +309,15 @@ const trimTo = (text, max) => {
  * is over the limit it offers a shorter version built from the paper's own
  * sentences, as a change the author sees before using it.
  */
-export function shapeAbstract(abstract, profile, articleType = 'research') {
+export function shapeAbstract(abstract, profile, articleType = 'research', { ownLimit = 0 } = {}) {
   const type = articleTypeOf(profile, articleType);
   const style = valueOf(type?.abstractStyle) || 'unstructured';
-  const limit = Number(valueOf(type?.abstractWords)) || null;
+  const stated = Number(valueOf(type?.abstractWords)) || null;
+  // The limit the author read on the journal's page counts when the app could not read one.
+  const limit = stated || Number(ownLimit) || null;
   const text = String(abstract || '').trim();
   const words = countWords(text);
-  const out = { style, limit, words, over: limit ? Math.max(0, words - limit) : 0, text, shaped: text, changes: [] };
+  const out = { style, limit, unread: !stated, words, over: limit ? Math.max(0, words - limit) : 0, text, shaped: text, changes: [] };
   if (!text) return out;
 
   // The paper's labels, whether each starts a line or sits inside a paragraph.
@@ -427,12 +430,16 @@ const ifTrue = (draft) => (/\[/.test(draft) ? `[Add if true] ${draft}` : `[Add i
  * that is a different fact and it is labelled as the copy's, beside the
  * document's own abstract count.
  */
-export function prepareForJournal(text, profile, { articleType = 'research', thesis = false, project = {} } = {}) {
+export function prepareForJournal(text, profile, { articleType = 'research', thesis = false, project = {}, corrections = [], ownLimit = 0 } = {}) {
   const t = stripPageMarks(String(text || '').replace(/\r/g, ''));
   const facts = paperFacts(t, project);
   const type = articleTypeOf(profile, articleType);
   const sections = splitSections(t);
-  const abstract = shapeAbstract(facts.abstract, profile, articleType);
+  // The abstract never says more than the corrected results do (24 Dec 2026).
+  const held = correctText(facts.abstract, corrections);
+  const abstract = shapeAbstract(held.text, profile, articleType, { ownLimit });
+  abstract.corrected = held.fixed;
+  if (held.fixed.length) abstract.changes.unshift({ what: 'A result that does not hold after correction', note: `The abstract called it significant. ${held.fixed.map((c) => c.sentence).join(' ')} The abstract below says so. Change the same sentence in your paper too.` });
   const required = (profile.statements || []).filter((s) => s.required);
   const statements = required.map((s) => {
     const present = Boolean(facts.statements[s.key]);
@@ -456,8 +463,8 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
     : `Keywords: ${suggestKeywords({ title: facts.title, abstract: facts.abstract, text: t }).join('; ')}`;
 
   const limits = [
-    { what: 'Main text', value: facts.words, limit: Number(valueOf(type?.words)) || null },
-    { what: 'Abstract', value: facts.abstractWords, limit: Number(valueOf(type?.abstractWords)) || null },
+    { what: 'Main text without the abstract', value: facts.mainWords, limit: Number(valueOf(type?.words)) || null },
+    { what: 'Abstract', value: facts.abstractWords, limit: abstract.limit },
     { what: 'References', value: facts.references, limit: Number(valueOf(type?.references)) || null },
     { what: 'Keywords', value: facts.keywords.length, limit: valueOf(type?.keywords)?.max || null, min: valueOf(type?.keywords)?.min || null },
     { what: 'Figures and tables', value: facts.figures + facts.tables, limit: Number(valueOf(type?.figures)) || null },
@@ -670,7 +677,7 @@ export async function fetchGuidelines(url, { timeout = 15000 } = {}) {
  * names anything of the author's that did not make it, so what the copy says
  * about itself can be checked rather than believed.
  */
-export function submissionCopy(canonicalText, profile, { articleType = 'research', thesis = false, generatedOn = null, project = {} } = {}) {
+export function submissionCopy(canonicalText, profile, { articleType = 'research', thesis = false, generatedOn = null, project = {}, corrections = [], ownLimit = 0 } = {}) {
   const canonical = stripPageMarks(String(canonicalText || '').replace(/\r/g, ''));
   const spans = sectionSpans(canonical);
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -704,7 +711,7 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   const keptBodyWords = paperCounts(kept.filter((s) => s.id !== 'references').map(keptText).join('\n\n')).withoutReferences;
   const keptWords = paperCounts(kept.map(keptText).join('\n\n')).whole;
   const paperWithoutReferences = paperCounts(canonical).withoutReferences;
-  const prepared = prepareForJournal(canonical, profile, { articleType, thesis, project });
+  const prepared = prepareForJournal(canonical, profile, { articleType, thesis, project, corrections, ownLimit });
   const sourceAbstract = (abstractSpan || {}).body || '';
   const sourceKeywords = ((keywordsSpan || {}).body || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
 
@@ -767,7 +774,7 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
 
   const changes = [
     ...prepared.changes,
-    { what: 'Title page', note: `Built from your paper's own title, with the author, affiliation and count lines the journal asks for. The count is this copy's own: ${keptBodyWords.toLocaleString()} words of main text.` },
+    { what: 'Title page', note: `Built from your paper's own title, with the author, affiliation and count lines the journal asks for. It says ${prepared.facts.mainWords.toLocaleString()} words of main text: your ${prepared.facts.words.toLocaleString()} words before the references, less the ${(prepared.facts.words - prepared.facts.mainWords).toLocaleString()} of the abstract.` },
   ];
   if (replaceAbstract && norm(prepared.abstract.shaped) !== norm(abstractOnly(sourceAbstract)) && !prepared.changes.some((c) => /^abstract/i.test(c.what))) {
     changes.push({ what: 'Abstract', note: 'The abstract was put in the shape this journal asks for, using your own sentences.' });
@@ -794,7 +801,7 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   }
   changes.push(dropped.length
     ? { what: 'Not in this copy', note: `This copy does not contain ${dropped.length} part${dropped.length === 1 ? '' : 's'} of your paper: ${dropped.slice(0, 6).join('; ')}. Do not send it before you find out why.` }
-    : { what: 'Everything else kept', note: `Every other part of your paper is in this copy word for word, in your own order: ${keptWords.toLocaleString()} words across ${kept.filter((s) => keptText(s).trim()).length} parts. Nothing was left out.` });
+    : { what: 'Everything else kept', note: `Every other part of your paper is in this copy word for word, in your own order, across ${kept.filter((s) => keptText(s).trim()).length} parts. Nothing was left out.` });
 
   return {
     journal: { id: profile.id, name: profile.name, checkedOn: profile.checkedOn, guidelinesUrl: profile.guidelinesUrl },
@@ -828,7 +835,7 @@ export function copySummaryLine(result) {
   const kept = result?.wordCheck?.keptFromPaper;
   // The same number the project header shows, with its definition, so 9,206 and
   // 11,560 can never be read as two answers to one question.
-  const keptLine = Number.isFinite(kept) ? ` It keeps your own text word for word: ${kept.toLocaleString()} words (every word before the reference list).` : '';
+  const keptLine = Number.isFinite(kept) ? ` It keeps the rest of your text word for word. Your paper is ${kept.toLocaleString()} words before its references, the abstract included.` : '';
   if (result?.dropped?.length) {
     return `This copy leaves out ${result.dropped.length} part${result.dropped.length === 1 ? '' : 's'} of your paper (${result.dropped.slice(0, 4).join('; ')}). Read the change list before you use it.`;
   }
