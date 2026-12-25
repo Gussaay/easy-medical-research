@@ -1,0 +1,4 @@
+{
+  "why": "Off-corpus test questions the library now answers on purpose. Phase 1 (25 Dec 2026) brought in 421 papers with only childbirth or childbearing in the title, which answer postpartum haemorrhage questions; Dr Qusay chose to keep them (25 Dec 2026, 18:54 Cairo). These are left out of the off-corpus checks.",
+  "ids": ["OUT-EN-35", "OUT-AR-35"]
+}

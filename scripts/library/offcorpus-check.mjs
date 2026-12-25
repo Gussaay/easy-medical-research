@@ -11,6 +11,8 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 
+// Questions the library now answers on purpose (agent/testset/now-in-scope.json)
+const NOW_IN_SCOPE = JSON.parse(readFileSync('agent/testset/now-in-scope.json', 'utf8')).ids;
 const require = createRequire(new URL('../../agent-functions/package.json', import.meta.url));
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
@@ -25,6 +27,7 @@ const sets = [
 ].map(([lang, f]) => {
   const spec = JSON.parse(readFileSync(f, 'utf8'));
   const off = new Set(spec.off_corpus || ENGLISH_OFF_CORPUS);
+  for (const id of NOW_IN_SCOPE) off.delete(id);
   return { lang, questions: spec.out_of_scope.filter((q) => off.has(q.id)) };
 });
 
