@@ -31,6 +31,7 @@ jobs:
       limit: ${{ steps.p.outputs.limit }}
       minutes: ${{ steps.p.outputs.minutes }}
       release: ${{ steps.p.outputs.release }}
+      parts: ${{ steps.p.outputs.parts }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -43,12 +44,15 @@ jobs:
           echo "limit=$(jq -r '.limit // empty' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
           echo "minutes=$(jq -r '.minutes // 330' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
           echo "release=$(jq -r '.release // "research-library-child-core-v1-20261224-b2"' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
+          # partsFromRun: skip the harvest and combine the parts an earlier run kept
+          echo "parts=$(jq -r '.partsFromRun // empty' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
       - name: How big the list is
         run: |
           q="$PAED AND PUB_YEAR:[2010 TO 2026] AND $CC AND ($TYPES OR $LMIC)"
           curl -s -G 'https://www.ebi.ac.uk/europepmc/webservices/rest/search' --data-urlencode "query=($q) AND OPEN_ACCESS:y AND HAS_FT:y AND IN_EPMC:y AND LANG:eng" -d format=json -d pageSize=1 | jq -c '{hitCount}'
   harvest:
     needs: plan
+    if: needs.plan.outputs.parts == ''
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -82,7 +86,7 @@ jobs:
           scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" "part-${{ matrix.shard.y }}-${{ matrix.shard.p }}" out/part papers.json passages.jsonl.gz report.json
   combine:
     needs: [plan, harvest]
-    if: always() && needs.plan.result == 'success'
+    if: always() && needs.plan.result == 'success' && needs.harvest.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -93,7 +97,7 @@ jobs:
         env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
         run: |
           for i in $(jq -r '.[] | "\(.y)-\(.p)"' <<< '${{ needs.plan.outputs.shards }}'); do
-            scripts/library/private-store.sh get "research-library-run-${{ github.run_id }}" "part-$i" "out/parts/p$i" || echo "part $i missing"
+            scripts/library/private-store.sh get "research-library-run-${{ needs.plan.outputs.parts || github.run_id }}" "part-$i" "out/parts/p$i" || echo "part $i missing"
           done
           mkdir -p out/library
           scripts/library/private-store.sh files "${{ needs.plan.outputs.release }}" out/library 'papers.json' 'passages.jsonl.gz' 'bm25.json.gz'

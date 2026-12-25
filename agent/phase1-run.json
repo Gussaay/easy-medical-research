@@ -1,1 +1,1 @@
-{"run":5,"shards":3,"from":2010,"to":2026,"minutes":320,"why":"phase 1 full harvest (Dr Qusay 24 Dec: Start phase 1): 17 years x 3 parts, CC BY/CC0 only. Dry run 4 (2024, 30 papers) passed. No Firestore."}
+{"run":6,"shards":3,"from":2010,"to":2026,"partsFromRun":51669582537,"why":"phase 1 combine again: run 51669582537 harvested 42,581 papers / 1,043,257 passages, but its status pass hit a Europe PMC 503. Status pass now retries and looks up by DOI. No Firestore."}
