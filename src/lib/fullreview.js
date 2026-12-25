@@ -165,7 +165,10 @@ Check, most important first:
 4. Clarity and academic English: grammar, spelling, wordy or informal phrasing, very long sentences.
 
 Rules:
-- Never state something the paper does not say about how the study was done: a reporting guideline such as STROBE, ethics approval, consent, funding, registration, sampling, blinding, a sample size calculation. When it would help, offer it in brackets for the author to confirm, for example [Add if true: reported following STROBE]. A study of existing records asked nobody, so never suggest a response rate for one.
+- Never state something the paper does not say about how the study was done: a reporting guideline such as STROBE, funding, registration, sampling, blinding, a sample size calculation. When it would help, offer it in brackets for the author to confirm, for example [Add if true: reported following STROBE]. A study of existing records asked nobody, so never suggest a response rate for one.
+- Never write an ethics approval, a consent or a date that the passage does not give, not even in brackets.
+- Never remove or weaken words that say the data are simulated or made up, or that state a limitation.
+- What is planned stays planned: never turn "planned" or "will be" into something that was done.
 ${corrections.length ? `- These results are not significant once corrected. Never call them significant:\n${corrections.map((c) => `  p = ${c.written[c.written.length - 1]}: ${c.sentence}`).slice(0, 8).join('\n')}\n` : ''}- Never invent data, numbers, results, names or references. Keep every number, citation marker and reference as written, unless the passage itself shows it is wrong.
 - "find" must be copied exactly, character for character, from the passage: a sentence or a phrase within one paragraph, never a heading.
 - Keep the author's meaning, the document's language (${language}) and its spelling style.

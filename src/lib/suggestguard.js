@@ -157,6 +157,44 @@ const ASKED = /\b(questionnaires?|(?:structured|household|telephone) interviews?
 /** Does this study read records and ask nobody? A response rate is a word for people who were asked. */
 export const readsRecords = (own) => RECORDS.test(own) && !ASKED.test(own);
 
+// ---------------------------------------------------------------- what is never suggested
+
+// Approval and consent are facts about people outside the paper. They are asked for by the check of
+// what is missing, in words that state nothing; no suggestion writes them for the author.
+const ETHICS = new Set(['ethics', 'written-consent', 'verbal-consent', 'consent', 'helsinki']);
+// What tells a reader how far to trust the paper.
+const CAVEATS = [
+  /\b(simulat\w+|synthetic data|made[- ]up|fictitious|fictional|hypothetical|dummy data|mock data|not real|test data|illustrative)\b/i,
+  /\blimitations?\b/i,
+  /\b(?:cannot|can not|could not|does not|do not|did not) (?:show|prove|establish|be generali[sz]ed|support causal)\b/i,
+];
+const PLANNED = /\b(planned|will (?:be|have)|is to be|are to be|to be (?:done|conducted|carried out|collected)|proposed|is expected|are expected)\b/i;
+const DONE = /\b(?:was|were|has been|have been) (?:\w+ly )?(?:conducted|carried out|done|performed|undertaken|collected|observed|recruited|enrolled|completed|interviewed|measured|obtained)\b|\bconducted (?:in|from|between|during|over|at)\b/i;
+const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const DATED = new RegExp(`\\b(${MONTHS})\\.?,? (?:\\d{1,2}(?:st|nd|rd|th)?,? )?((?:19|20)\\d{2})\\b`, 'gi');
+const monthsIn = (s) => [...String(s || '').matchAll(DATED)].map((m) => ({ key: `${m[1].slice(0, 3).toLowerCase()} ${m[2]}`, at: Number(m[2]) * 12 + 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[1].slice(0, 3).toLowerCase()) / 3 }));
+
+/**
+ * Why a suggestion must not be made at all, or '': 'ethics' (an approval or a consent the author's text does
+ * not state), 'caveat' (it takes away that data are simulated, or a limitation), 'planned' (it turns a
+ * plan, or a date still to come, into something done) or 'date' (a month the text does not give).
+ */
+export function neverSuggest(before, after, own = '', now = new Date()) {
+  const was = squash(before); const words = squash(after); const paper = `${own}\n${was}`;
+  const open = words.replace(/\[Add if true:?/gi, ' ').replace(/[[\]]/g, ' ');
+  if (CLAIMS.some((c) => ETHICS.has(c.id) && c.re.test(open) && !c.shown.test(paper))) return 'ethics';
+  if (was && CAVEATS.some((re) => re.test(was) && !re.test(words))) return 'caveat';
+  if (PLANNED.test(was) && !PLANNED.test(words) && DONE.test(words) && !DONE.test(was)) return 'planned';
+  if (DONE.test(words) && !DONE.test(was)) {
+    const thisMonth = now.getFullYear() * 12 + now.getMonth();
+    if (monthsIn(words).some((d) => d.at > thisMonth)) return 'planned';
+  }
+  const known = new Set(monthsIn(paper).map((d) => d.key));
+  // "April to June 2027" gives April 2027 too.
+  if (monthsIn(words).some((d) => !known.has(d.key) && !(paper.toLowerCase().includes(d.key.slice(0, 3)) && paper.includes(d.key.slice(4))))) return 'date';
+  return '';
+}
+
 /**
  * What an offer in brackets says once its author agrees: { words, whole } or null when it is no offer.
  * whole: a finished sentence, which can go in as it is; the rest is finished by the author first.
@@ -327,6 +365,7 @@ export function guardItem(item, { own = '', corrections = [], passage = '', brie
     if (sameToReader(item.find, item.replace)) return null;
     if (inTable(passage, item.find) || holdsTableCells(item.find)) return null;
   } else if (isTableText(item.text)) return null;
+  if (neverSuggest(item.kind === 'add' ? '' : item.find, item.kind === 'add' ? item.text : item.replace, own)) return null;
   // Nobody was asked, so there is no response rate to add.
   const added = squash(item.kind === 'add' ? item.text : item.replace);
   if (/\bresponse rate\b/i.test(added) && !/\bresponse rate\b/i.test(squash(item.find || '')) && readsRecords(own)) return null;

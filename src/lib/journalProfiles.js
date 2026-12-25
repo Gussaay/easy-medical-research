@@ -417,6 +417,11 @@ function replaceAbstractNote(abstract, facts) {
  * A statement the paper does not make is offered, never stated: the author confirms it.
  * The copy carries it in brackets until then (24 Dec 2026).
  */
+// An approval or a consent is never worded for the author: the copy asks for the facts.
+const ASKED_OF_AUTHOR = {
+  ethics: '[Name the ethics committee, the approval number and the date, or say why no approval was needed.]',
+  consent: '[Say who gave consent and how, or why none was asked.]',
+};
 const ifTrue = (draft) => (/\[/.test(draft) ? `[Add if true] ${draft}` : `[Add if true: ${draft}]`);
 
 /**
@@ -452,7 +457,7 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
       needed,
       present,
       note: s.note || '',
-      draft: drafts.length ? ifTrue(drafts[0][1]) : '',
+      draft: !drafts.length ? '' : ASKED_OF_AUTHOR[s.key] || ifTrue(drafts[0][1]),
       src: s.src,
     };
   });

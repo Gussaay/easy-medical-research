@@ -16,7 +16,8 @@ import { canRetry, checkReply } from './fullreview.js';
 import { stopWords } from './reviewrunner.js';
 import { anova, tTestIndependent } from './stats.js';
 import { significanceCorrections } from './resultscheck.js';
-import { correctSentence, correctText, guardItem, holdsTableCells, isTableText, offered, overclaims } from './suggestguard.js';
+import { correctSentence, correctText, guardItem, holdsTableCells, isTableText, neverSuggest, offered, overclaims } from './suggestguard.js';
+import { parseEdits } from './editAssist.js';
 import { tidySpacing } from './papertext.js';
 
 mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-25T12:00:00Z') });
@@ -187,4 +188,23 @@ test('E6: the cells of a table are never tidied, and a sentence after a citation
   assert.equal(isTableText('female 37 52.9 %'), true);
   assert.equal(holdsTableCells('In the first year 37 infants were female, and 52.9 % of them were under six months of age.'), false);
   assert.equal(tidySpacing('It is common [2].The rate was 10 % (12).In 2019 it fell.'), 'It is common [2]. The rate was 10% (12). In 2019 it fell.');
+});
+
+test('P10: no suggestion writes an approval, a consent or a date, removes a caution, or turns a plan into a deed', () => {
+  const own = 'The observations are planned for April to June 2027. This paper uses simulated data. Nurses were counted.';
+  const now = new Date('2026-12-25T12:00:00Z');
+  assert.equal(neverSuggest('', 'Ethical approval was obtained from the national committee.', own, now), 'ethics');
+  assert.equal(neverSuggest('', '[Add if true: Written informed consent was obtained from caregivers]', own, now), 'ethics');
+  assert.equal(neverSuggest('', 'Approval was granted by the ethics committee.', 'The ethics committee approved the study.', now), '');
+  assert.equal(neverSuggest('This paper uses simulated data from 36 centres.', 'This paper uses data from 36 centres.', own, now), 'caveat');
+  assert.equal(neverSuggest('This design cannot show cause.', 'This design shows an association.', own, now), 'caveat');
+  assert.equal(neverSuggest('The observations are planned for April to June 2027.', 'The observations were conducted in April to June 2027.', own, now), 'planned');
+  assert.equal(neverSuggest('A survey of nurses, April to June 2027.', 'A survey of nurses was conducted from April to June 2027.', own, now), 'planned');
+  assert.equal(neverSuggest('Nurses were counted.', 'Nurses were counted in March 2024.', own, now), 'date');
+  assert.equal(neverSuggest('Nurses was counted', 'Nurses were counted', own, now), '');
+  assert.equal(neverSuggest('The study have limitations.', 'The study has limitations.', own, now), '');
+  // Held on every road into the paper: the review, and the edits of the writing assistant.
+  assert.equal(guardItem({ kind: 'replace', find: 'This paper uses simulated data.', replace: 'This paper uses data.' }, { own, passage: own }), null);
+  assert.equal(guardItem({ kind: 'add', text: '[Add if true: The study was approved by the ethics committee]' }, { own }), null);
+  assert.equal(parseEdits('This paper uses simulated data. >>> This paper uses data. >>> shorter', own).ok.length, 0);
 });
