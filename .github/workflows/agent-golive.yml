@@ -17,7 +17,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +33,10 @@ jobs:
           # {"private": {"tag": "research-library-run-<id>", "vectors": "<library release>"}}
           echo "privTag=$(jq -r '.private.tag // empty' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
           echo "privVectors=$(jq -r '.private.vectors // empty' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+          # Past 2 GiB the vectors stay in checkpoint folders (phase 1, 25 Dec 2026):
+          # {"private": {..., "vecRun": <embed run id>, "shards": 40}} adds vec-0..N-1 to the release's vectors.
+          echo "privVecRun=$(jq -r '.private.vecRun // empty' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
+          echo "privShards=$(jq -r '.private.shards // 0' agent/golive-run.json)" >> "$GITHUB_OUTPUT"
       - name: The bundle and index, from the private repo
         if: steps.run.outputs.privTag != ''
         env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
@@ -40,7 +44,13 @@ jobs:
           scripts/library/private-store.sh get "${{ steps.run.outputs.privTag }}" library-grown out/library
           scripts/library/private-store.sh get "${{ steps.run.outputs.privTag }}" local-index out/localindex
           test -f out/localindex/localvec.json || { echo "no in-memory index: this go-live must not ship"; exit 1; }
-          if [ -n "${{ steps.run.outputs.privVectors }}" ]; then scripts/library/private-store.sh files "${{ steps.run.outputs.privVectors }}" out/vectors gemma.ids.json gemma.f32.gz; fi
+          if [ -n "${{ steps.run.outputs.privVecRun }}" ]; then
+            scripts/library/private-store.sh files "${{ steps.run.outputs.privVectors }}" out/vectors/s0 gemma.ids.json gemma.f32.gz
+            gunzip -f out/vectors/s0/gemma.f32.gz
+            for i in $(seq 0 $(( ${{ steps.run.outputs.privShards }} - 1 ))); do
+              scripts/library/private-store.sh get "research-library-run-${{ steps.run.outputs.privVecRun }}" "vec-$i" "out/vectors/v$(printf %02d $i)"
+            done
+          elif [ -n "${{ steps.run.outputs.privVectors }}" ]; then scripts/library/private-store.sh files "${{ steps.run.outputs.privVectors }}" out/vectors gemma.ids.json gemma.f32.gz; fi
       - if: steps.run.outputs.privTag == ''
         uses: actions/download-artifact@v4
         with:
@@ -59,7 +69,8 @@ jobs:
           path: out/localindex
           github-token: ${{ secrets.GITHUB_TOKEN }}
       # The guard again, right before the deploy (owner, 21 Dec): an index that no longer
-      # matches what Firestore serves stops the go-live here. About 3,900 reads.
+      # matches what Firestore serves stops the go-live here. About 3,900 reads (about
+      # 4,500 at phase 1 size: totals, a 1,000-paper sample, 100 passages).
       - name: The index still matches Firestore
         if: steps.run.outputs.localRun != '' || steps.run.outputs.privTag != ''
         env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
@@ -71,6 +82,7 @@ jobs:
           mkdir -p agent-functions/data
           cp out/library/papers.json out/library/bm25.json.gz agent-functions/data/
           if [ -d out/localindex ]; then cp out/localindex/* agent-functions/data/; fi
+          rm -rf out/vectors out/library/passages.jsonl.gz
           ls -la agent-functions/data | awk '{print $5, $9}'
       - name: Install
         working-directory: agent-functions
