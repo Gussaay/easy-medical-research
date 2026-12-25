@@ -13,6 +13,10 @@
 //      is signed with the same release key and has a higher versionCode.
 //
 // The web version never checks: it is always the latest on refresh.
+import { App } from '@capacitor/app';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { FileOpener } from '@capacitor-community/file-opener';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { APP_VERSION, IS_NATIVE, getInstalledApk } from './appVersion.js';
 
 export const SITE = 'https://easy-medical-research.web.app';
@@ -59,14 +63,15 @@ async function getJson(url) {
   }
 }
 
-async function updater() {
-  return (await import('@capgo/capacitor-updater')).CapacitorUpdater;
-}
+// Capacitor plugins are imported at the top, never returned from an async
+// function: a plugin object answers every property, including .then, so
+// awaiting it makes Android throw '"CapacitorUpdater.then()" is not
+// implemented on android'.
 
 /** Called once at start-up: tells Capgo this bundle started fine, so it is kept. */
 export async function markAppReady() {
   if (!IS_NATIVE) return;
-  try { await (await updater()).notifyAppReady(); } catch (e) { console.warn('[update] notifyAppReady failed', e); }
+  try { await CapacitorUpdater.notifyAppReady(); } catch (e) { console.warn('[update] notifyAppReady failed', e); }
 }
 
 export async function checkForUpdates({ manual = false } = {}) {
@@ -110,7 +115,6 @@ export async function checkForUpdates({ manual = false } = {}) {
       return state;
     }
 
-    const CapacitorUpdater = await updater();
     const { bundles = [] } = await CapacitorUpdater.list();
     let bundle = bundles.find((b) => b.version === latest.version && (b.status === 'pending' || b.status === 'success'));
     if (!bundle) {
@@ -141,7 +145,6 @@ export async function checkForUpdates({ manual = false } = {}) {
 
 async function cleanup(keep = []) {
   try {
-    const CapacitorUpdater = await updater();
     const { bundles = [] } = await CapacitorUpdater.list();
     const { bundle: current } = await CapacitorUpdater.current();
     const keepIds = new Set([current?.id, ...keep].filter(Boolean));
@@ -155,7 +158,7 @@ async function cleanup(keep = []) {
 export async function restartNow() {
   if (!pendingBundleId) return;
   try {
-    await (await updater()).set({ id: pendingBundleId });
+    await CapacitorUpdater.set({ id: pendingBundleId });
   } catch (e) {
     set({ status: 'error', error: e?.message || 'The update could not be installed.' });
   }
@@ -178,8 +181,6 @@ export async function downloadApk() {
   const url = state.apk?.apkUrl;
   if (!url) return;
   if (!IS_NATIVE) { window.open(url, '_blank'); return; }
-  const { Filesystem, Directory } = await import('@capacitor/filesystem');
-  const { FileOpener } = await import('@capacitor-community/file-opener');
   const path = `easy-research-${state.apk.latestNativeBuild || 'latest'}.apk`;
   set({ status: 'downloading', progress: 0, error: '' });
   let listener;
@@ -208,10 +209,8 @@ export function startUpdateChecks() {
   started = true;
   getInstalledApk().then((installed) => set({ installed }));
   setTimeout(() => checkForUpdates(), 3000);
-  import('@capacitor/app').then(({ App }) => {
-    App.addListener('appStateChange', ({ isActive }) => {
-      if (isActive && Date.now() - state.lastCheckedAt > RECHECK_MS) checkForUpdates();
-    });
+  App.addListener('appStateChange', ({ isActive }) => {
+    if (isActive && Date.now() - state.lastCheckedAt > RECHECK_MS) checkForUpdates();
   });
   window.addEventListener('online', () => { if (Date.now() - state.lastCheckedAt > 60_000) checkForUpdates(); });
 }

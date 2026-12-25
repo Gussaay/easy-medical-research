@@ -4,6 +4,7 @@
 // An over-the-air update replaces the web layer, so these describe the code
 // that is running now; getInstalledApk() describes the APK on the phone.
 import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 
 export const APP_VERSION = import.meta.env.VITE_APP_VERSION || 'dev';
 export const WEB_BUILD = Number(import.meta.env.VITE_BUILD) || 0;
@@ -13,7 +14,6 @@ export const IS_NATIVE = Capacitor.isNativePlatform();
 export async function getInstalledApk() {
   if (!IS_NATIVE) return null;
   try {
-    const { App } = await import('@capacitor/app');
     const info = await App.getInfo();
     return { build: parseInt(info.build, 10) || 0, version: info.version || '' };
   } catch {

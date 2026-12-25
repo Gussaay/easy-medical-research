@@ -16,6 +16,8 @@ import { clearAllExcept, clearStore, getStore, onStoreChange, setStore, shareAcr
 import { leftoverKeys, projectsToDrop } from './projectdelete.js';
 import { mergeRecords } from './shared.js';
 import { firebaseApp } from './firebase.js';
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { KEY_FIELDS, applyGone, chunk, cloudMessage, deletedIds, hasData, idsOf, keyFields, lostIds, mergeById, pieceId, removedIds, sigOf, syncPlan, unionGone } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
@@ -908,9 +910,45 @@ export async function resetPassword(email) {
   try { await A.sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw new Error(cloudMessage(e)); }
 }
 
+// The Web client of the easy-medical-research Firebase project (Firebase
+// console > Authentication > Google > Web SDK configuration). Android's
+// account picker returns an ID token for it, which Firebase then accepts.
+// Android also needs the release key's SHA-1 on the project's Android app
+// (com.easy.research), or the picker answers "developer console not set up".
+const GOOGLE_WEB_CLIENT_ID = '897655893337-1vme7g2roe86uqq5bbbpro49reo6cbh0.apps.googleusercontent.com';
+let socialReady = false;
+
 export async function signInWithGoogle() {
   const { A, auth } = await fb();
+  if (Capacitor.isNativePlatform()) {
+    // Firebase's Google window cannot open inside the app, so the phone's own
+    // Google account picker signs in and hands Firebase the ID token, as in
+    // the course monitor app. SocialLogin is never awaited or returned as a
+    // value (a plugin object answers .then, see nativePlugins.test.js).
+    let idToken = null;
+    try {
+      if (!socialReady) {
+        await SocialLogin.initialize({ google: { webClientId: GOOGLE_WEB_CLIENT_ID } });
+        socialReady = true;
+      }
+      const res = await SocialLogin.login({ provider: 'google', options: {} });
+      idToken = res?.result?.idToken || null;
+    } catch (e) {
+      const msg = String(e?.message || e || '');
+      if (/cancel/i.test(msg)) throw new Error('Google sign-in was cancelled.');
+      throw new Error(`Google sign-in did not finish on this phone (${msg || 'unknown error'}). Try again, or use email.`);
+    }
+    if (!idToken) throw new Error('Google did not return an account. Try again, or use email.');
+    try { await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(idToken)); } catch (e) { throw new Error(cloudMessage(e)); }
+    return;
+  }
   try { await A.signInWithPopup(auth, new A.GoogleAuthProvider(), A.browserPopupRedirectResolver); } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** Also signs out of the phone's Google account picker, so the next sign-in can pick another account. */
+export async function signOutOfGoogleOnPhone() {
+  if (!Capacitor.isNativePlatform() || !socialReady) return;
+  try { await SocialLogin.logout({ provider: 'google' }); } catch { /* not signed in with Google */ }
 }
 
 // What stays on a device when the account changes: the device's own settings
@@ -952,6 +990,7 @@ export async function signOutHere({ keepKeys = false } = {}) {
   ready = false;
   stopWatching();
   await A.signOut(auth);
+  await signOutOfGoogleOnPhone();
   if (saved) { clearDeviceData(); clearStore('dataOwner'); }
   if (!keepKeys) {
     const settings = { ...getStore('settings', {}) };
