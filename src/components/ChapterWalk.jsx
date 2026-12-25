@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronRight, CircleDashed, FilePenLine, Loader2, Search, Sparkles } from 'lucide-react';
 import { ErrorNote } from './ui.jsx';
-import { AiEdits, DraftList, InsertButton, InsertedContext, NewerPapers, SourceForClaim } from './FixKit.jsx';
+import { AiEdits, DraftList, InsertButton, InsertedContext, NewerPapers } from './FixKit.jsx';
 import { AuditFix } from './GapFix.jsx';
 import Originality from './Originality.jsx';
 import { CHAPTERS, chapterChecks } from '../lib/chapters.js';
@@ -9,6 +9,7 @@ import { checklistDraft, suggestKeywords, topicQuery } from '../lib/fixes.js';
 import { splitSections } from '../lib/manuscript.js';
 import { abstractLimit } from '../lib/abstractLimit.js';
 import { ask, hasKey } from '../lib/ai.js';
+import { openPanel } from '../lib/panels.js';
 
 const MODES = {
   abstract: ['language', 'claims'],
@@ -139,8 +140,7 @@ export function ChapterTools({ id, chapter, project, analysis, text, L, onApply,
           </p>
           {ch.claims.length > 0 && (
             <>
-              <p className="muted text-[13px]">{L(`${ch.claims.length} sentences make a claim with no source:`, `${ch.claims.length} جمل فيها ادعاء بلا مصدر:`)}</p>
-              {ch.claims.map((s) => <SourceForClaim key={s} sentence={s} onCite={onCite} L={L} />)}
+              <button type="button" onClick={() => openPanel('sources')} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-start text-[14px]"><Search size={15} aria-hidden="true" /> {L(`See sources for ${ch.claims.length} ${ch.claims.length === 1 ? 'sentence' : 'sentences'} here`, `اعرض مصادر لـ${ch.claims.length} جمل هنا`)}</button>
             </>
           )}
           {cites && (newer

@@ -5,6 +5,7 @@
 import { getStore, setStore, uid } from './store.js';
 import { asYesNo, inferField, normalizeDataset, saysYesNo, slugify, summarize } from './datacollection.js';
 import { parseSav } from './spss.js';
+import { dataKind } from './filetypes.js';
 import { updateProject } from './projects.js';
 import { guessOutcome } from './analysissuggest.js';
 import { runAll } from './analysisplus.js';
@@ -125,8 +126,10 @@ export const DATA_PRIVACY = 'Your data are saved on this device and, when you ar
 /** Reads an Excel, CSV or SPSS .sav file into a dataset. */
 export async function readDataFile(file) {
   const name = file.name.replace(/\.[^.]+$/, '');
-  if (/\.sav$/i.test(file.name)) {
-    const { variables, rows } = parseSav(await file.arrayBuffer());
+  const bytes = await file.arrayBuffer();
+  const kind = dataKind(file.name, bytes);
+  if (kind === 'sav' || kind === 'zsav') {
+    const { variables, rows } = parseSav(bytes);
     const fields = variables.map((v) => {
       const field = inferField(v.name, rows.map((r) => r[v.name]), v.valueLabels);
       return { ...field, name: slugify(v.name), label: v.label || v.name, type: v.isDate ? 'date' : field.type };
@@ -142,9 +145,9 @@ export async function readDataFile(file) {
     }));
     return normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
   }
-  if (!/\.(xlsx|xls|csv)$/i.test(file.name)) throw new Error('Choose an Excel, CSV or SPSS (.sav) file.');
+  if (!kind) throw new Error(`"${file.name}" is not a data file this app can read. Choose SPSS (.sav), Excel (.xlsx, .xls) or CSV.`);
   const XLSX = await import('xlsx');
-  const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  const workbook = XLSX.read(bytes, { type: 'array', cellDates: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   return datasetFromRows(name, XLSX.utils.sheet_to_json(sheet, { defval: null }));
 }
@@ -197,7 +200,8 @@ export const DATA_START = { enhance: 'both', publish: 'data' };
 /**
  * Keeps the dataset and links it to the project. When the guide is on a draft-only
  * route, it moves to the route with data steps; done steps stay done, because the
- * place on a route comes from the log.
+ * place on a route comes from the log. A project begun from its data keeps its own route,
+ * which writes the paper after the analysis.
  */
 export function attachData(project, dataset) {
   const list = getStore('datasets', []) || [];
@@ -206,7 +210,7 @@ export function attachData(project, dataset) {
   setStore('datasets', [kept, ...rest]);
   const start = DATA_START[project.pathway];
   const guide = project.guide || {};
-  const move = start && guide.start && guide.start !== start && !['proposal', 'submitted'].includes(guide.start);
+  const move = start && guide.start && guide.start !== start && !['proposal', 'submitted', 'data'].includes(guide.start);
   updateProject(project.id, { dataId: kept.id, ...(move ? { guide: { ...guide, start } } : {}) });
   return { dataset: kept, moved: Boolean(move) };
 }

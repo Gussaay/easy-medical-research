@@ -59,6 +59,21 @@ export function sentencesOf(text) {
     .filter((s) => s.length >= 40 && s.length <= 600 && /[.!?]$/.test(s) && !/^(table|figure|fig\.)\s*\d/i.test(s));
 }
 
+/**
+ * The words of a sentence that stand together in one paragraph, for a document read from a PDF whose
+ * line breaks cut the sentence into two: its longest ending found there, or the sentence itself.
+ */
+export function placeOf(paras, sentence) {
+  const flat = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+  const list = paras.map((p) => flat(p).toLowerCase());
+  const bits = flat(sentence).split(' ');
+  for (let k = 0; k <= bits.length - 3; k += 1) {
+    const tail = bits.slice(k).join(' ');
+    if (list.some((p) => (k ? p.startsWith(tail.toLowerCase()) : p.includes(tail.toLowerCase())))) return tail;
+  }
+  return sentence;
+}
+
 /** The sentences that best fit a new source, most likely first. */
 export function bestSentences(body, source, k = 3) {
   const want = words(source);

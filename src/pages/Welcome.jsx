@@ -1,3 +1,4 @@
+import { PAPER_ACCEPT } from '../lib/filetypes.js';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ClipboardPaste, FileUp, Lightbulb, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
@@ -132,7 +133,7 @@ export default function Welcome() {
               <p className="muted text-[15px] leading-6">{L('A proposal, a thesis or a manuscript. We read it and give you one score and one step to start with.', 'مقترح أو رسالة أو مخطوطة. نقرؤها ونعطيك درجة واحدة وخطوة واحدة تبدأ بها.')}</p>
             </div>
             <div className="rounded-[20px] border border-line bg-card p-4 shadow-card">
-              <input ref={input} type="file" accept=".pdf,.docx,.txt,.md,application/pdf" className="hidden"
+              <input ref={input} type="file" accept={PAPER_ACCEPT} className="hidden"
                 onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
               <button type="button" disabled={busy} onClick={() => input.current?.click()} className="btn-primary flex min-h-[60px] w-full items-center justify-center gap-2 text-[17px]">
                 {busy ? <Loader2 size={22} className="animate-spin" aria-hidden="true" /> : <FileUp size={22} aria-hidden="true" />}

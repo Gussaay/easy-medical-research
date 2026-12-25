@@ -317,7 +317,11 @@ export function applyFix(doc, fix) {
     // Every fix waiting on this paragraph, rebuilt from the text as it came in: two fixes to
     // the same paragraph become one change the author accepts or rejects once, and rejecting
     // it puts the paragraph back exactly as it was.
-    const ops = [...(p.chain || []), { find: fix.find, text: fix.text, whole: Boolean(fix.whole) }];
+    // A change made another way (typed in the editor, the numbers put in order) is not in that list:
+    // the paragraph as it reads now is then what the fix is put into, so nothing of it is lost.
+    const replay = () => { try { return (p.chain || []).reduce((acc, op) => applyOp(acc, op), p.o); } catch { return null; } };
+    const held = p.t === undefined || replay() === p.t ? p.chain || [] : [{ find: '', text: p.t, whole: true }];
+    const ops = [...held, { find: fix.find, text: fix.text, whole: Boolean(fix.whole) }];
     const text = ops.reduce((acc, op) => applyOp(acc, op), p.o);
     return { doc: editPara(doc, p.id, text, meta, { chain: ops }), id: p.id, where: 'replaced', merged: ops.length > 1 };
   }

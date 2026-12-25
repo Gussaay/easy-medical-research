@@ -499,6 +499,10 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
           {/* The Review ribbon */}
           <div className="sticky -top-4 z-10 border-b border-slate-300 bg-[#f3f3f3] px-2 py-1.5 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             {paged && view !== 'original' && writeBar}
+            <div className="mb-1 flex items-center gap-2 sm:hidden">
+              <span className="min-w-0 flex-1 truncate px-1.5 text-[12px] text-slate-500">{L('Saved as you go', 'يُحفظ أولًا بأول')}</span>
+              <button type="button" data-close-editor onClick={() => { pages.current?.commit(); onClose(); }} className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-teal-800 px-4 text-[14px] font-semibold text-white"><Check size={16} aria-hidden="true" /> {L('Done, close', 'تم، أغلق')}</button>
+            </div>
             <div className={`flex items-center gap-1 ${paged ? 'overflow-x-auto sm:flex-wrap' : 'flex-wrap'}`}>
               <span className="shrink-0 px-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{L('Review', 'مراجعة')}</span>
               <span className="mx-1 h-6 w-px shrink-0 bg-slate-300" />

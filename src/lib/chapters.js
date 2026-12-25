@@ -4,7 +4,7 @@
 import { bodyForChecklist, checklistFor, runChecklist } from './fixes.js';
 import { splitSections } from './manuscript.js';
 import { paperCounts } from './wordcount.js';
-import { claimsToCite } from './readiness.js';
+import { sentencesNeedingSource } from './claimneeds.js';
 
 export const CHAPTERS = [
   { id: 'abstract', en: 'Abstract', ar: 'الملخص' },
@@ -165,7 +165,7 @@ export function chapterChecks(id, text, analysis = {}, { now = new Date(), abstr
     checklist = runChecklist(guideline, text, splitSections);
   }
   const cites = chapterCitations(own, analysis.references, now);
-  const claims = ['introduction', 'discussion'].includes(id) ? claimsToCite(own).slice(0, 8) : [];
+  const claims = ['introduction', 'discussion'].includes(id) ? sentencesNeedingSource(own).map((x) => x.text).slice(0, 8) : [];
   const missing = items.filter((i) => !i.ok).length + checklist.filter((i) => !i.found).length;
   return { id, text: own, words: words(own), present: Boolean(own), items, guideline, checklist, cites, claims, missing };
 }

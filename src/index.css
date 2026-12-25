@@ -98,6 +98,11 @@ a.card:active, button.card:active { transform: scale(0.99); }
 .feature-row { @apply overflow-hidden rounded-[18px] border border-line bg-card; }
 .feature-list > .feature-row { @apply rounded-none border-0; }
 .feature-list > .feature-row + .feature-row { @apply border-t border-line; }
+/* A sheet stands in the middle of the screen whatever holds it: the spacing of a list around it
+   (space-y) used to take its margin and push it up under the phone's status bar. */
+.sheet { position: fixed; inset: 0; margin: auto !important; --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+.sheet-small { max-height: min(86dvh, calc(100dvh - 2 * max(var(--safe-top), var(--safe-bottom)) - 24px)); }
+@media (max-width: 639px) { .sheet-full { padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); } }
 .sheet { animation: sheet-up 0.22s cubic-bezier(0.2, 0, 0, 1); }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }

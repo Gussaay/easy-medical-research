@@ -4,10 +4,9 @@ import { ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { guardContext, guardItem, plainHyphens, putsBlankIn } from '../lib/suggestguard.js';
 import { searchRecent } from '../lib/sources.js';
-import { librarySourcesForClaim } from '../lib/agent.js';
 import { bestSentences, markedPieces, supportFromReply, supportPrompt, supportSentences } from '../lib/cite.js';
 import { findAbstract } from '../lib/panelrunner.js';
-import { claimQuery, parseJsonReply } from '../lib/fixes.js';
+import { parseJsonReply } from '../lib/fixes.js';
 import { DRAFT_SIZES, draftContext } from '../lib/draftcontext.js';
 import { wordDiff } from '../lib/tracked.js';
 
@@ -32,22 +31,32 @@ export const InsertedContext = createContext(null);
 export const PreviewContext = createContext(null);
 
 /** Before and after, word by word: removed words struck through in red, new words in green. */
+/** The words that stay, cut down to those beside a change: a whole paragraph hides the one word that moves. */
+function nearOnly(text, first, last) {
+  const w = String(text).split(/(?<=\s)/);
+  if (w.length < 40) return text;
+  if (first && last) return text;
+  if (first) return `… ${w.slice(-16).join('')}`;
+  if (last) return `${w.slice(0, 14).join('')}…`;
+  return `${w.slice(0, 14).join('')} … ${w.slice(-14).join('')}`;
+}
+
 export function ChangePreview({ changes, where, L }) {
   if (!changes?.length) return null;
   return (
     <div className="space-y-2 rounded-[12px] border border-amber-300 bg-amber-50/60 p-2.5 dark:bg-amber-900/10">
       <p className="text-[12px] font-semibold text-amber-800 dark:text-amber-200">
-        {where && where !== 'replaced' ? L(`This changes your ${where}:`, `هذا يغيّر ${where}:`) : L('This changes your document:', 'هذا يغيّر مستندك:')}
+        {where && where !== 'replaced' ? L(`This changes your ${String(where).replace(/^your /, '')}:`, `هذا يغيّر ${where}:`) : L('This changes your document:', 'هذا يغيّر مستندك:')}
       </p>
       <div className="max-h-[50vh] space-y-2 overflow-y-auto">
         {changes.map((c, i) => (
           <p key={i} className="break-words rounded-[8px] bg-white/70 p-2 text-[13px] leading-6 dark:bg-black/20" dir="auto">
             {!c.after && <span className="me-1 rounded bg-red-100 px-1 text-[11px] font-semibold text-red-700">{L('Removed', 'يُحذف')}</span>}
             {!c.before && <span className="me-1 rounded bg-emerald-100 px-1 text-[11px] font-semibold text-emerald-800">{L('Added', 'يُضاف')}</span>}
-            {wordDiff(c.before, c.after).map(([op, text], k) => (
+            {wordDiff(c.before, c.after).map(([op, text], k, all) => (
               op === '+' ? <ins key={k} className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-100">{text}</ins>
                 : op === '-' ? <del key={k} className="text-red-600 decoration-red-600">{text}</del>
-                  : <span key={k}>{text}</span>
+                  : <span key={k}>{nearOnly(text, k === 0, k === all.length - 1)}</span>
             ))}
           </p>
         ))}
@@ -514,55 +523,5 @@ export function NewerPapers({ query, since, body, section, onCite, L, auto = tru
         ? <ol className="divide-y divide-line rounded-[16px] border border-line">{results.map((p) => <CiteRow key={p.id} paper={p} body={body} onCite={onCite} section={section} L={L} />)}</ol>
         : <p className="muted text-[13px]">{L('Nothing found. Try fewer words.', 'لم يُعثر على شيء. جرّب كلمات أقل.')}</p>)}
     </section>
-  );
-}
-
-/** A source for one sentence that makes a claim with no citation. */
-export function SourceForClaim({ sentence, onCite, L }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [results, setResults] = useState(null);
-  const [q, setQ] = useState(claimQuery(sentence));
-  const [libResults, setLibResults] = useState(null);
-  const run = async (e) => {
-    e?.preventDefault();
-    setOpen(true); setBusy(true); setError('');
-    // The child health library is asked first; the web fills in while the library is still growing.
-    const [lib, web] = await Promise.allSettled([librarySourcesForClaim(sentence, []), searchRecent(q, 0, 4)]);
-    const fromLibrary = lib.status === 'fulfilled' ? lib.value.library : [];
-    const seen = new Set(fromLibrary.map((p) => String(p.doi || '').toLowerCase()).filter(Boolean));
-    const fromWeb = web.status === 'fulfilled' ? web.value.filter((p) => !p.doi || !seen.has(String(p.doi).toLowerCase())) : [];
-    setLibResults(fromLibrary);
-    setResults(fromWeb);
-    if (web.status === 'rejected' && !fromLibrary.length) setError(web.reason?.message || String(web.reason));
-    setBusy(false);
-  };
-  return (
-    <div className="space-y-2 rounded-[14px] border border-line p-3 text-[13px] leading-5">
-      <p dir="auto">{sentence}</p>
-      {!open ? (
-        <button type="button" onClick={run} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><Search size={14} aria-hidden="true" /> {L('Find a source and cite it', 'ابحث عن مصدر واستشهد به')}</button>
-      ) : (
-        <>
-          <form onSubmit={run} className="flex gap-2">
-            <input value={q} onChange={(e) => setQ(e.target.value)} className="input min-h-[40px] flex-1 text-[13px]" dir="ltr" aria-label={L('Search words', 'كلمات البحث')} />
-            <button type="submit" disabled={busy} className="btn-soft inline-flex min-h-[40px] items-center px-3">{busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Search size={14} aria-hidden="true" />}</button>
-          </form>
-          <ErrorNote error={error} />
-          {libResults && libResults.length > 0 && (
-            <>
-              <p className="eyebrow inline-flex items-center gap-1.5"><BookOpen size={14} aria-hidden="true" /> {L('From the child health library', 'من مكتبة صحة الطفل')}</p>
-              <ol className="divide-y divide-line rounded-[12px] border border-emerald-600">{libResults.map((p) => <CiteRow key={`lib-${p.doi || p.id}`} paper={p} body="" fixed={sentence} quote={p.libraryQuote} onCite={onCite} L={L} />)}</ol>
-            </>
-          )}
-          {libResults && !libResults.length && results && <p className="muted text-[12px]">{L('The library has no passage on this yet, so these come from the wider web.', 'المكتبة لا تحتوي فقرة عن هذا بعد، لذلك هذه النتائج من الإنترنت.')}</p>}
-          {results && results.length > 0 && libResults && libResults.length > 0 && <p className="eyebrow">{L('From the wider web', 'من الإنترنت')}</p>}
-          {results && (results.length
-            ? <ol className="divide-y divide-line rounded-[12px] border border-line">{results.map((p) => <CiteRow key={p.id} paper={p} body="" fixed={sentence} onCite={onCite} L={L} />)}</ol>
-            : !(libResults && libResults.length) && <p className="muted">{L('Nothing found. Try other words.', 'لم يُعثر على شيء. جرّب كلمات أخرى.')}</p>)}
-        </>
-      )}
-    </div>
   );
 }

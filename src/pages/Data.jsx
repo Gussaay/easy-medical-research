@@ -1,4 +1,5 @@
 
+import { DATA_ACCEPT } from '../lib/filetypes.js';
 import { useDataProject, usePickedDataProject } from '../components/ProjectPick.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { projectForPath } from '../lib/projects.js';
@@ -254,7 +255,7 @@ export default function Data() {
           <input
             ref={fileRef}
             type="file"
-            accept=".xlsx,.xls,.csv,.sav"
+            accept={DATA_ACCEPT}
             className="hidden"
             onChange={(e) => { importFile(e.target.files[0]); e.target.value = ''; }}
           />
@@ -319,7 +320,7 @@ export default function Data() {
           Fill this form from Excel / CSV / SPSS (.sav)
         </button>
       )}
-      <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.sav" className="hidden" onChange={(e) => { importFile(e.target.files[0]); e.target.value = ''; }} />
+      <input ref={fileRef} type="file" accept={DATA_ACCEPT} className="hidden" onChange={(e) => { importFile(e.target.files[0]); e.target.value = ''; }} />
 
       {tab === 'entry' && (
         <section className="card space-y-4">

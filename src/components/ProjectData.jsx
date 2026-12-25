@@ -4,6 +4,7 @@ import { BarChart3, Database, FileSpreadsheet, Loader2, RefreshCw, Trash2, X } f
 import { ErrorNote } from './ui.jsx';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { useStore } from '../lib/store.js';
+import { DATA_ACCEPT } from '../lib/filetypes.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { attachData, deleteDataset, detachData, emptyForm, fillForm, projectDataset, readDataFile, unlinkedDatasets } from '../lib/projectdata.js';
 
@@ -12,7 +13,7 @@ import { attachData, deleteDataset, detachData, emptyForm, fillForm, projectData
  * It can be added with the draft or later. With it, the analysis can be run
  * again from the start, and the review fills and checks the results from it.
  */
-export default function ProjectData({ project, L, onOpen, compact = false, slim = false }) {
+export default function ProjectData({ project, L, onOpen, compact = false, slim = false, bare = false }) {
   const [datasets] = useStore('datasets', []);
   const dataset = projectDataset(project, datasets);
   // A data file that is saved in the app but linked to no project: the person uploaded it and
@@ -74,7 +75,7 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
   );
 
   const picker = (
-    <input ref={input} type="file" accept=".xlsx,.xls,.csv,.sav" className="hidden"
+    <input ref={input} type="file" accept={DATA_ACCEPT} className="hidden"
       onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
   );
 
@@ -103,9 +104,9 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
 
   if (!dataset) {
     return (
-      <div className="rounded-[20px] border border-dashed border-line bg-card p-4">
+      <div className={bare ? '' : 'rounded-[20px] border border-dashed border-line bg-card p-4'}>
         {picker}
-        <div className="flex items-start gap-3">
+        {!bare && <div className="flex items-start gap-3">
           <span className="mod-soft grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><Database size={20} aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold leading-6">{compact ? L('Add the data too', 'أضف البيانات أيضًا') : L('Add your data file', 'أضف ملف بياناتك')}</p>
@@ -114,8 +115,8 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
                 'Excel أو CSV أو SPSS. مع بياناتك يمكن إعادة التحليل من البداية، وتُملأ النتائج وتُراجع على الأرقام الحقيقية.')}
             </p>
           </div>
-        </div>
-        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="btn-soft mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-[15px] font-semibold">
+        </div>}
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="mod-solid rounded-[16px] mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-[15px] font-semibold">
           {busy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={18} aria-hidden="true" />}
           {busy ? L('Reading your data…', 'أقرأ بياناتك…') : L('Choose the data file', 'اختر ملف البيانات')}
         </button>
