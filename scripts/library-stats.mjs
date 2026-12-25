@@ -7,8 +7,9 @@
 //
 //   BUNDLE=out/library INDEX=out/localindex/localvec.json RA=ra LIBRARY_ID=child-core-v1 \
 //   WRITE=1 node scripts/library-stats.mjs
-import { readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { readFileSync, existsSync, writeFileSync, createReadStream } from 'node:fs';
+import { createGunzip } from 'node:zlib';
+import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { summarizeLibrary } from '../src/lib/libraryStats.js';
@@ -21,7 +22,19 @@ const WRITE = process.env.WRITE === '1';
 
 const lib = JSON.parse(readFileSync(`${BUNDLE}/papers.json`, 'utf8'));
 const papers = lib.papers || [];
-const passages = gunzipSync(readFileSync(`${BUNDLE}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+// Streamed line by line, keeping only what the counts need: at phase 1 size (1.1M
+// passages) the unzipped file is far past V8's ~512 MB string limit, and the text
+// alone would not fit in memory either.
+const passages = [];
+const lines = createInterface({ input: createReadStream(`${BUNDLE}/passages.jsonl.gz`).pipe(createGunzip()), crlfDelay: Infinity });
+for await (const line of lines) {
+  if (!line) continue;
+  const r = JSON.parse(line);
+  passages.push({
+    paperId: r.paperId, sectionType: r.sectionType, section: r.sectionType ? undefined : r.section, servable: r.servable, topic: r.topic,
+    words: Number(r.words) || String(r.text || '').split(/\s+/).filter(Boolean).length,
+  });
+}
 const index = existsSync(INDEX) ? JSON.parse(readFileSync(INDEX, 'utf8')) : null;
 console.log(`bundle: ${papers.length} papers, ${passages.length} passages; index manifest: ${index ? `${index.count} vectors` : 'none'}`);
 
