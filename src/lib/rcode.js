@@ -33,10 +33,30 @@ export function csvFileName(dataset) {
   return `${String(dataset?.name || 'dataset').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'dataset'}.csv`;
 }
 
+// Records that come in groups: the GEE the app runs, and the multilevel model of the same question.
+function clusteredCode({ rows, left, preds, cluster, logistic }) {
+  const g = rName(cluster); const right = preds.join(' + ') || '1';
+  const use = [left, ...preds, g].map((n) => rString(n.replace(/`/g, ''))).join(', ');
+  return [
+    ...rows,
+    `d <- d[complete.cases(d[, c(${use})]), ]`,
+    `d <- d[order(d$${g}), ]`,
+    '# install.packages(c("geepack", "lme4"))  # once',
+    'library(geepack)',
+    `fit <- geeglm(${left} ~ ${right}, id = as.integer(factor(${g})), data = d, family = ${logistic ? 'binomial' : 'gaussian'}, corstr = "exchangeable")`,
+    'summary(fit)  # the app also corrects the standard errors for a small number of groups (Mancl-DeRouen) and uses t tests, so its intervals are a little wider',
+    ...(logistic ? ['exp(coef(fit))  # odds ratios'] : []),
+    '',
+    '# The multilevel model of the same question, with a random effect for each group:',
+    'library(lme4)',
+    logistic ? `summary(glmer(${left} ~ ${right} + (1 | ${g}), data = d, family = binomial))` : `summary(lmer(${left} ~ ${right} + (1 | ${g}), data = d))`,
+  ];
+}
+
 // spec: { test, ran, varA, varB, predictors: [], levels: [ref, event], diag: {tp,fp,fn,tn}, file }
 // test is the app's tab id; ran is the name of the test the app chose (result.test).
 export function rCodeFor(spec, dialect = 'base') {
-  const { test, ran = '', varA, varB, predictors = [], levels = [], diag = {}, file = 'dataset.csv' } = spec;
+  const { test, ran = '', varA, varB, predictors = [], levels = [], diag = {}, file = 'dataset.csv', cluster = '' } = spec;
   const lines = [];
   const intro = [
     `# Repeats the ${ran || test} run in Easy Research Assistant.`,
@@ -54,7 +74,7 @@ export function rCodeFor(spec, dialect = 'base') {
   const isWelch = /welch/i.test(ran);
   const isRank = /mann|wilcoxon|kruskal|spearman/i.test(ran);
 
-  if (dialect === 'jmv' && jmvSupported(test)) {
+  if (dialect === 'jmv' && jmvSupported(test) && !(cluster && ['linear', 'logistic'].includes(test))) {
     lines.push(...jmvCode({ test, ran, varA, varB, predictors, levels, isRank, isWelch }));
     return lines.join('\n');
   }
@@ -88,9 +108,11 @@ export function rCodeFor(spec, dialect = 'base') {
       lines.push(`cor.test(${A}, ${B}, method = ${rString(/spearman/i.test(ran) ? 'spearman' : 'pearson')})`);
       break;
     case 'linear':
+      if (cluster) { lines.push(...clusteredCode({ rows: [], left: rName(varA), preds, cluster, logistic: false })); break; }
       lines.push(`fit <- lm(${rName(varA)} ~ ${preds.join(' + ') || '1'}, data = d)`, 'summary(fit)', 'confint(fit)');
       break;
     case 'logistic':
+      if (cluster) { lines.push(...clusteredCode({ rows: [`d$outcome <- as.integer(as.character(${A}) == ${rString(levels[1] ?? '')})  # 1 = ${levels[1] ?? 'event'}`], left: 'outcome', preds, cluster, logistic: true })); break; }
       lines.push(
         `d$outcome <- as.integer(as.character(${A}) == ${rString(levels[1] ?? '')})  # 1 = ${levels[1] ?? 'event'}`,
         `fit <- glm(outcome ~ ${preds.join(' + ') || '1'}, data = d, family = binomial)`,

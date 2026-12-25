@@ -7,7 +7,7 @@ import { projectForPath } from '../lib/projects.js';
 import { getDoc, saveDoc, textKey } from '../lib/manudoc.js';
 import { applyFix, docText, findSection, sectionEnd } from '../lib/tracked.js';
 import { runAll } from '../lib/analysisplus.js';
-import { guessOutcome } from '../lib/analysissuggest.js';
+import { useRoles } from '../lib/useRoles.js';
 import { guardContext, guardItem, plainHyphens, putsBlankIn } from '../lib/suggestguard.js';
 import { compareResults, crossPercents, dataFacts, enhancePrompt, pValueFlags, runSuggestion, sentenceFor, significanceCorrections } from '../lib/resultscheck.js';
 import { ask, hasKey } from '../lib/ai.js';
@@ -50,12 +50,12 @@ export default function ResultsCheck({ dataset, plan }) {
   const pflags = useMemo(() => pValueFlags(results, dataset.fields, dataset.records, plan), [results, dataset, plan]);
   // Results that stop being significant once corrected, as the analysis cards say.
   const text = useMemo(() => (doc ? docText(doc) : ''), [doc]);
-  const [outcomes] = useStore('analysisOutcome', {});
+  const [roles] = useRoles(dataset, text);
   const corrections = useMemo(() => {
-    const outcome = (outcomes || {})[dataset.id] || guessOutcome(dataset, text);
+    const { outcome } = roles;
     if (!outcome) return [];
-    try { return significanceCorrections(runAll(dataset, outcome).rows, pflags, dataset, outcome); } catch { return []; }
-  }, [dataset, text, outcomes, pflags]);
+    try { return significanceCorrections(runAll(dataset, outcome, roles).rows, pflags, dataset, outcome); } catch { return []; }
+  }, [dataset, roles, pflags]);
   const correctionOf = (f) => corrections.find((c) => c.vars.some((v) => (f.vars || []).includes(v)));
   const tests = useMemo(() => {
     const flagged = pflags.map((f) => `${f.step}: ${f.line}${correctionOf(f) ? ` ${correctionOf(f).sentence}` : ''}`);

@@ -4,7 +4,8 @@ import { BarChart3, Database, FileSpreadsheet, Loader2, RefreshCw, Trash2, X } f
 import { ErrorNote } from './ui.jsx';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { useStore } from '../lib/store.js';
-import { attachData, deleteDataset, detachData, projectDataset, readDataFile, unlinkedDatasets } from '../lib/projectdata.js';
+import { normalizeDataset } from '../lib/datacollection.js';
+import { attachData, deleteDataset, detachData, emptyForm, fillForm, projectDataset, readDataFile, unlinkedDatasets } from '../lib/projectdata.js';
 
 /**
  * The data file that goes with the draft, for Enhance and Publish projects.
@@ -29,7 +30,10 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
     try {
       const read = await withLimit(readDataFile(file));
       if (!read.records.length) throw new Error(L('That file has no rows of data.', 'لا يحتوي الملف على صفوف بيانات.'));
-      const { moved } = attachData(project, read);
+      // The form made from the proposal is still empty: the file fills it, and keeps its names and choices.
+      const form = emptyForm(project.id);
+      const into = form ? fillForm(normalizeDataset(form), read) : null;
+      const { moved } = attachData(project, into ? into.dataset : read);
       setNote(moved
         ? L('Your data is in. I added two steps to your route: check the data, then rerun the analysis.', 'أُضيفت بياناتك. أضفت خطوتين إلى مسارك: فحص البيانات، ثم إعادة التحليل.')
         : L('Your data is in.', 'أُضيفت بياناتك.'));

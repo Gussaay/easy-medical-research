@@ -1,4 +1,4 @@
-import { usePickedDataProject } from '../components/ProjectPick.jsx';
+import { useDataProject, usePickedDataProject } from '../components/ProjectPick.jsx';
 import SureButton from '../components/SureButton.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -16,7 +16,10 @@ import { CLEAN_OPS, auditData, cleanData, rankPlan, suggestPlan } from '../lib/q
 import GuidedOutliers from '../components/GuidedOutliers.jsx';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
 import { normalizeDataset, summarize } from '../lib/datacollection.js';
-import { deleteDataset } from '../lib/projectdata.js';
+import { deleteDataset, filesFor, openFirst } from '../lib/projectdata.js';
+import { useRoles } from '../lib/useRoles.js';
+import { clusterColumns } from '../lib/studyroles.js';
+import DataFiles from '../components/DataFiles.jsx';
 import { setStore, useStore } from '../lib/store.js';
 import { csvFileName, datasetCsv, jmvSupported, rCodeFor } from '../lib/rcode.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -26,7 +29,6 @@ import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
 import { levelsOf, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
 import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
-import { guessOutcome } from '../lib/analysissuggest.js';
 
 // Tests that run through the checked engine: group tables, direction in words, weight and outlier checks.
 const CHECKED = new Set(['compare', 'paired', 'categorical', 'correlation', 'linear', 'logistic']);
@@ -58,6 +60,7 @@ function resultLines(result) {
     }
   }
   if (result.r2 !== undefined) lines.push(`R² = ${fmt(result.r2)}, adjusted R² = ${fmt(result.adjR2)}, model F ${fmtP(result.fP)}, n = ${result.n}`);
+  if (result.clusters !== undefined) lines.push(`${result.clusters} groups of records, correlation inside a group ${fmt(result.icc)}, n = ${result.n}`);
   if (result.pseudoR2 !== undefined) lines.push(`Pseudo-R² = ${fmt(result.pseudoR2)}, AUC = ${fmt(result.auc)}, n = ${result.n}`);
   if (result.alpha !== undefined) lines.push(`α = ${fmt(result.alpha)} (${result.items} items, n = ${result.n})`);
   if (result.auc !== undefined && result.nPos !== undefined) lines.push(`AUC = ${fmt(result.auc)} (${result.nPos} positive, ${result.nNeg} negative)`);
@@ -99,14 +102,20 @@ export default function Analysis() {
   const [diag, setDiag] = useState({ tp: '', fp: '', fn: '', tn: '' });
   const [pending, setPending] = useState(0);
   const [event, setEvent] = useState('');
-  const [outcomes, setOutcomes] = useStore('analysisOutcome', {});
+  // The column that groups the records in the test on this page: the study's own until it is changed here.
+  const [grouped, setGrouped] = useState(null);
   const [histories, setHistories] = useStore('analysisHistory', {});
   // "Pick from your project": the picked project's data file opens here.
   const pickedData = usePickedDataProject();
   useEffect(() => { if (pickedData?.dataId) { setActiveId(pickedData.dataId); setResult(null); } }, [pickedData?.id, pickedData?.dataId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
-  const storedSet = list.find((d) => d.id === activeId) || list[0] || null;
+  const home = useDataProject();
+  const [projects] = useStore('projects', []);
+  const files = useMemo(() => filesFor(home?.id || '', datasets, projects), [home?.id, datasets, projects]);
+  // The one chosen, or the first of the project that has records: never an empty form beside a full file.
+  const [byHand, setByHand] = useState(false);
+  const every = [...files.mine, ...files.others];
+  const storedSet = (byHand && every.find((d) => d.id === activeId)) || openFirst(files.mine.some((d) => d.id === activeId) || !activeId ? files.mine : every, activeId);
   const dataset = useMemo(() => normalizeDataset(storedSet), [storedSet]);
   const numericFields = dataset?.fields.filter((f) => f.type === 'number' || f.type === 'scale') || [];
   const catFields = dataset?.fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type)) || [];
@@ -116,14 +125,16 @@ export default function Analysis() {
     [dataset],
   );
   const column = (name) => dataset.records.map((r) => r.values[name]);
-  // The main outcome the person chose, or else the one the data suggest, so the plan is there without asking.
-  const outcome = (dataset && outcomes && outcomes[dataset.id]) || (dataset ? guessOutcome(dataset, '') : '');
+  // The outcome and the exposure the person chose, else the proposal's, else what the data suggest, so
+  // the plan is there without asking. The place or person whose records are alike goes with them.
+  const [roles, setRole, outcomeChosen] = useRoles(dataset);
+  const outcome = roles.outcome;
+  const cluster = grouped ?? roles.cluster;
   // The model in the plan is of the main outcome, so the plan changes with it.
   const plan = useMemo(
-    () => (dataset ? suggestPlan(dataset.fields, dataset.records, outcome) : []),
-    [dataset, outcome],
+    () => (dataset ? suggestPlan(dataset.fields, dataset.records, outcome, roles) : []),
+    [dataset, outcome, roles],
   );
-  const setOutcome = (name) => setOutcomes({ ...(outcomes || {}), [dataset.id]: name });
   const history = (dataset && histories && Array.isArray(histories[dataset.id]) ? histories[dataset.id] : []);
   const setHistory = (items) => setHistories({ ...(histories || {}), [dataset.id]: items.slice(0, 30) });
   const extraIssues = useMemo(() => {
@@ -143,13 +154,14 @@ export default function Analysis() {
     return [...groups.entries()];
   };
 
+  const usesGroups = Boolean(cluster) && ['compare', 'categorical', 'linear', 'logistic'].includes(test) && ![varA, varB, ...predictors].includes(cluster);
   const run = () => {
     setError(''); setResult(null);
     try {
       let out = null;
       if (CHECKED.has(test)) {
         if (!varA || (['compare', 'paired', 'categorical', 'correlation'].includes(test) && !varB)) throw new Error('Pick both variables first.');
-        out = runAnalysis(dataset, { test, varA, varB, predictors: [...predictors], event });
+        out = runAnalysis(dataset, { test, varA, varB, predictors: [...predictors], event, ...(usesGroups ? { cluster, outcome } : {}) });
       } else if (test === 'compare') {
         const groups = groupsOf(varA, varB);
         if (groups.length < 2) throw new Error('Pick a numeric outcome and a grouping variable with at least two groups.');
@@ -232,7 +244,7 @@ export default function Analysis() {
       out = {
         ...out,
         _spec: {
-          test, ran: out.test || '', varA, varB, predictors: [...predictors], diag, event,
+          test, ran: out.test || '', varA, varB, predictors: [...predictors], diag, event, ...(usesGroups ? { cluster } : {}),
           // [reference, event], so the R code models the same event as the app.
           levels: test === 'logistic' && out.event ? [out.reference, out.event] : test === 'logistic' || test === 'roc' ? levelList(varA) : [],
         },
@@ -244,12 +256,12 @@ export default function Analysis() {
       if (test !== 'diagnostic') {
         const label = (name) => dataset.fields.find((f) => f.name === name)?.label || name;
         const name = [label(varA), varB && label(varB), [...predictors].map(label).join(', ')].filter(Boolean).join(test === 'compare' ? ' by ' : ' × ');
-        const key = JSON.stringify([test, varA, varB, [...predictors].sort(), event]);
-        const brief = `${out.test || test}, ${out.p === undefined ? '' : fmtP(out.p)}`;
-        setHistory([{ id: key, name, summary: brief, spec: { test, varA, varB, predictors: [...predictors], event }, at: Date.now() }, ...history.filter((h) => h.id !== key)]);
+        const key = JSON.stringify([test, varA, varB, [...predictors].sort(), event, ...(usesGroups ? [cluster] : [])]);
+        const brief = out.view?.cluster?.p !== undefined ? `${out.view.cluster.test}, ${fmtP(out.view.cluster.p)}` : `${out.test || test}${out.p === undefined ? '' : `, ${fmtP(out.p)}`}`;
+        setHistory([{ id: key, name, summary: brief, spec: { test, varA, varB, predictors: [...predictors], event, ...(usesGroups ? { cluster } : {}) }, at: Date.now() }, ...history.filter((h) => h.id !== key)]);
       }
       // The graphical abstract builder offers this as the key result.
-      const summary = resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
+      const summary = out.view?.cluster?.direction || resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
       setStore('lastResult', { line: summary, test: out.test || test, dataset: dataset?.name || '', at: Date.now() });
     } catch (e) {
       setError(e.message);
@@ -259,7 +271,7 @@ export default function Analysis() {
   // A suggestion from the plan sets the test and its variables, then runs it.
   const runSuggested = (r) => {
     setTest(r.test); setVarA(r.a ?? r.varA ?? ''); setVarB(r.b ?? r.varB ?? ''); setPredictors(new Set(r.predictors || []));
-    setEvent(r.event || ''); setTab('analyse');
+    setEvent(r.event || ''); setGrouped(r.cluster ?? null); setTab('analyse');
     setResult(null); setPending((x) => x + 1);
   };
   useEffect(() => { if (pending) run(); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -296,7 +308,7 @@ export default function Analysis() {
   const suggestions = (() => {
     if (outcome) {
       try {
-        return outcomePlan(dataset, outcome).plan.map(({ field, spec }) => ({
+        return outcomePlan(dataset, outcome, roles).plan.sort((a, b) => Number(b.field.name === roles.exposure) - Number(a.field.name === roles.exposure)).map(({ field, spec }) => ({
           step: field.label, detail: spec.test === 'categorical' ? 'Cross-table with the outcome' : spec.test === 'compare' ? 'Compare the outcome groups' : 'Correlation with the outcome',
           run: { test: spec.test, a: spec.varA, b: spec.varB },
         }));
@@ -325,20 +337,26 @@ export default function Analysis() {
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 
       <div className="flex items-center gap-2">
-        {datasets.length > 1 ? (
-          <select className="input min-w-0 flex-1" value={dataset.id} onChange={(e) => setActiveId(e.target.value)}>
-            {list.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.records?.length || 0})</option>)}
-          </select>
+        {files.mine.length > 1 || files.others.length ? (
+          <DataFiles files={files} value={dataset.id} onChange={(id) => { setActiveId(id); setByHand(true); setResult(null); setGrouped(null); }} />
         ) : <p className="min-w-0 flex-1 truncate text-sm font-semibold">{dataset.name}</p>}
         {/* A data file can be deleted from here too (1.0.65 report). */}
         <SureButton className="btn-ghost inline-flex min-h-[42px] shrink-0 items-center gap-1.5 px-3 text-[13px] text-red-600"
           question={`Delete the data file ${dataset.name} for good? It goes from Data too, and from any project that uses it.`} yes="Delete"
-          onYes={() => { deleteDataset(dataset.id); setActiveId(null); setResult(null); }}>
+          onYes={() => { deleteDataset(dataset.id); setActiveId(null); setByHand(false); setResult(null); }}>
           <Trash2 size={15} aria-hidden="true" /> Delete file
         </SureButton>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {!dataset.records.length && (
+        <section className="card space-y-3" data-testid="no-data-yet">
+          <p className="text-[15px] font-bold leading-relaxed">There is no data in {dataset.name || 'this form'} yet.</p>
+          <p className="muted text-[14px] leading-relaxed">The form is ready, but no record has been entered. Enter your records or import your file, and the analysis plan will be here.</p>
+          <Link to="/data" className="btn-primary min-h-[48px] w-full">Enter or import the data</Link>
+        </section>
+      )}
+
+      {dataset.records.length > 0 && <div className="flex flex-wrap gap-2">
         {[['plan', 'Analysis plan'], ['compare', 'Compare with my results'], ['quality', 'Data quality'], ['clean', 'Clean data'], ['analyse', 'Add new analysis'], ['tables', 'Tables & figures']].map(([id, label]) => (
           <button
             key={id}
@@ -348,13 +366,13 @@ export default function Analysis() {
             {label}
           </button>
         ))}
-      </div>
+      </div>}
 
-      {tab === 'plan' && (
-        <OutcomePlanSection dataset={dataset} outcome={outcome} setOutcome={setOutcome} onOpen={runSuggested} />
+      {tab === 'plan' && dataset.records.length > 0 && (
+        <OutcomePlanSection dataset={dataset} roles={roles} setRole={setRole} chosen={outcomeChosen} onOpen={runSuggested} />
       )}
 
-      {tab === 'plan' && (
+      {tab === 'plan' && dataset.records.length > 0 && (
         <section className="card space-y-3">
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
             <ClipboardList size={20} className="text-brand-700" /> Suggested analysis plan
@@ -595,6 +613,15 @@ export default function Analysis() {
               </div>
             </div>
           )}
+          {['compare', 'categorical', 'linear', 'logistic'].includes(test) && clusterColumns(dataset).length > 0 && (
+            <label className="block text-[13px] font-bold">Records that belong together
+              <select className="input mt-1" value={cluster} onChange={(e) => { setGrouped(e.target.value); setResult(null); }}>
+                <option value="">Every record is separate</option>
+                {clusterColumns(dataset).map(({ field, groups }) => <option key={field.name} value={field.name}>{`${field.label} (${groups} groups)`}</option>)}
+              </select>
+              <span className="muted mt-1 block font-normal leading-5">Patients of one centre, or visits of one worker, are alike. The model takes it into account.</span>
+            </label>
+          )}
           {test === 'diagnostic' && (
             <div className="grid grid-cols-4 gap-2">
               {[['tp', 'True +'], ['fp', 'False +'], ['fn', 'False −'], ['tn', 'True −']].map(([key, label]) => (
@@ -697,7 +724,7 @@ export default function Analysis() {
           <div className="mt-2"><CopyButton text={aiOut} label="Copy" /></div>
         </section>
       )}
-          <AdvancedModelsSection dataset={dataset} />
+          {dataset.records.length > 0 && <AdvancedModelsSection dataset={dataset} />}
     </Page>
   );
 }

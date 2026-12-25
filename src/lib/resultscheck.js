@@ -3,7 +3,7 @@
 // other figures, which it leaves out, which figures have no match in the data,
 // and which [placeholders] are still waiting for a number.
 import { summarize, rowValues } from './datacollection.js';
-import { crossTab, groupsOf, runAnalysis } from './analysisplus.js';
+import { crossTab, groupsOf, placesOf, runAnalysis } from './analysisplus.js';
 import { anova, chiSquare, kruskalWallis, mannWhitney, tTestIndependent } from './stats.js';
 
 /**
@@ -332,23 +332,28 @@ function otherPs(dataset, field, outcome) {
  */
 export function significanceCorrections(rows = [], flags = [], dataset = null, outcome = '') {
   const out = [];
-  const tests = rows.filter((r) => Number.isFinite(r.p)).length;
+  // Holm corrects the exploratory tests among themselves; the main one keeps its own p value.
+  const tests = rows.filter((r) => Number.isFinite(r.p) && !r.primary).length;
   for (const r of rows) {
     if (!Number.isFinite(r.p)) continue;
     const field = r.field?.name;
     const flag = flags.find((f) => (f.vars || []).includes(field));
-    const raw = flag ? Math.min(r.p, flag.chiP ?? r.p) : r.p;
+    // `simpleP`: the test that treats every record as separate, where they come in groups.
+    const grouped = Number.isFinite(r.simpleP);
+    const raw = Math.min(r.p, grouped ? r.simpleP : 1, flag?.chiP ?? 1);
     if (!(raw < 0.05)) continue;
     const adjusted = adjustedResult(r.adjusted);
-    const holmOut = Number.isFinite(r.holmP) && r.holmP >= 0.05;
+    const groupsOut = grouped && r.p >= 0.05;
+    const holmOut = !groupsOut && !r.primary && Number.isFinite(r.holmP) && r.holmP >= 0.05;
     const adjustedOut = Boolean(adjusted && adjusted.p >= 0.05);
-    if (!holmOut && !adjustedOut) continue;
+    if (!holmOut && !adjustedOut && !groupsOut) continue;
     const others = otherPs(dataset, field, outcome);
-    const ps = [r.p, ...others.all, ...(flag ? [flag.chiP, Number(flag.written)] : [])].filter(Number.isFinite);
+    const ps = [...(groupsOut ? [r.simpleP] : [r.p]), ...others.all, ...(flag ? [flag.chiP, Number(flag.written)] : [])].filter(Number.isFinite);
     const written = [...new Set(ps.flatMap((p) => [2, 3, 4, 5].map((d) => Number(p.toFixed(d)))).filter((p) => p > 0).map(String))]
       // Two decimals fit many results; they count only when that is all the paper gives.
       .filter((p) => p.replace(/^0\./, '').length > 2 || flag?.written === p);
     const parts = [
+      groupsOut ? `once the analysis takes into account that the records come from ${placesOf(dataset, r.spec?.cluster, r.clusters)} (${showP(r.p)})` : '',
       holmOut ? `after Holm correction for ${tests} tests (${showP(r.holmP)})` : '',
       adjustedOut ? `after adjustment for ${adjusted.for} (${adjusted.kind === 'odds ratio' ? 'odds ratio' : 'difference'} ${adjusted.value}, 95% CI ${adjusted.low} to ${adjusted.high}, ${adjusted.pText})` : '',
     ].filter(Boolean);
@@ -357,7 +362,7 @@ export function significanceCorrections(rows = [], flags = [], dataset = null, o
     const swap = Number.isFinite(chiP) && /fisher/i.test(named) && chiP.toFixed(3) !== r.p.toFixed(3)
       ? { from: [...new Set([2, 3, 4].map((d) => String(Number(chiP.toFixed(d)))))].filter((x) => x.length > 4 || x === flag?.written), to: showP(r.p).replace(/^p (= )?/, ''), test: named.replace(/^Fisher's exact$/i, "Fisher's exact test") } : null;
     out.push({
-      written, swap, words: factWords(r.field?.label || '', ''), p: r.p, holmP: r.holmP, tests, holmOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
+      written, swap, words: factWords(r.field?.label || '', ''), p: r.p, holmP: r.holmP, tests, holmOut, groupsOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
       sentence: `This result was not statistically significant ${parts.join(' or ')}.`,
       why: 'Your data: significant on its own, not after correction',
     });

@@ -71,6 +71,8 @@ export default function Project() {
   const [datasets] = useStore('datasets', []);
   // Data files saved in the app that no project has taken yet, and the notice that offers them.
   const looseData = unlinkedDatasets(datasets);
+  // What this study is about, for the tools that only some designs need.
+  const aboutStudy = [project?.name, project?.title, ...(getStore('proposals', []) || []).filter((p) => p && p.projectId === project?.id).map((p) => `${p.title || ''} ${p.chain?.f?.question || ''} ${p.chain?.f?.O || ''} ${(p.chain?.f?.vars || []).map((v) => v?.name).join(' ')}`)].filter(Boolean).join(' ');
   const [dataAsk, setDataAsk] = useState(false);
   const [dataMsg, setDataMsg] = useState('');
   const L = (en, ar) => (arabic ? ar : en);
@@ -426,7 +428,7 @@ export default function Project() {
                         {L(`Open ${PANEL_NAME[stepPanel]?.[0] || 'the tools'}`, `افتح ${PANEL_NAME[stepPanel]?.[1] || 'الأدوات'}`)} <ArrowDown size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {(stepPanel ? toolsOutside(step, stepPanel) : step.tools).filter((t) => !(stepsHere && ['/proposal', '/literature', '/library'].includes(t.to))).filter((t, k) => (!k && !stepsHere) || !inMoreTools(shown.id, t.to)).map((t, k) => (
+                    {(stepPanel ? toolsOutside(step, stepPanel) : step.tools).filter((t) => !(stepsHere && ['/proposal', '/literature', '/library'].includes(t.to))).filter((t, k) => (!k && !stepsHere) || !inMoreTools(shown.id, t.to)).filter((t) => !t.when || t.when.test(aboutStudy)).map((t, k) => (
                       <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel || stepsHere ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
                         {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
                       </button>

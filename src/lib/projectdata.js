@@ -3,12 +3,13 @@
 // percentages) that the review can use to fill and check the results.
 // Only these summaries are ever put in a prompt, never the rows themselves.
 import { getStore, setStore, uid } from './store.js';
-import { inferField, normalizeDataset, slugify, summarize } from './datacollection.js';
+import { asYesNo, inferField, normalizeDataset, saysYesNo, slugify, summarize } from './datacollection.js';
 import { parseSav } from './spss.js';
 import { updateProject } from './projects.js';
 import { guessOutcome } from './analysissuggest.js';
 import { runAll } from './analysisplus.js';
 import { suggestPlan } from './quality.js';
+import { matchColumns, studyRoles } from './studyroles.js';
 import { pValueFlags, significanceCorrections } from './resultscheck.js';
 
 /** Fields and records from a file's raw rows, in the shape the Data page keeps. */
@@ -22,11 +23,104 @@ export function datasetFromRows(name, rows) {
     values: Object.fromEntries(headers.map((h, i) => {
       let value = row[h];
       if (value instanceof Date) value = value.toISOString().slice(0, 10);
+      if (fields[i].type === 'yesno') value = asYesNo(value);
       return [fields[i].name, value];
     })),
   }));
   return normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
 }
+
+const answered = (records, name) => records.map((r) => r.values[name]).filter((v) => v !== null && v !== undefined && v !== '');
+
+/** The choices a proposal lists for a variable: its options, or the list in how it is measured. */
+export function choicesOf(x) {
+  const own = String(x?.options || '').split(/\s*[,;\n]\s*/).map((o) => o.trim()).filter(Boolean);
+  if (own.length || x?.type !== 'choice') return own;
+  const how = String(x?.how || '');
+  // "One of: Khartoum, Gezira, Kassala" or "Nurse / Doctor / Medical assistant"; a sentence is no list.
+  const said = how.replace(/^[^:]{0,40}:\s*/, '').replace(/\.$/, '');
+  const parts = said.split(/\s*(?:[,;/|]|\bor\b)\s*/).map((o) => o.trim()).filter(Boolean);
+  return parts.length >= 2 && parts.every((o) => o.length <= 40 && o.split(' ').length <= 4) ? parts : [];
+}
+
+/**
+ * Puts the rows of a file into a form that is still empty, such as the one made from the proposal:
+ * each question takes the column that speaks of it, with the form's own name and kind of answer, and
+ * the file's other columns come after them. Returns { dataset, filled, empty, added }, or null when
+ * the file does not belong to the form (fewer than two questions, or a third of them, found).
+ */
+export function fillForm(form, file) {
+  const questions = form.fields.filter((f) => f.label);
+  const found = matchColumns(questions.map((f) => ({ name: f.label, type: f.type, role: f.role })), file);
+  if (found.size < Math.min(2, questions.length) || found.size < questions.length / 3) return null;
+  const from = new Map(questions.filter((q) => found.has(q.label)).map((q) => [q.name, found.get(q.label)]));
+  const used = new Set([...from.values()].map((f) => f.name));
+  const fields = []; const turn = new Map();
+  for (const q of form.fields) {
+    const col = from.get(q.name);
+    if (!col) { fields.push(q); continue; }
+    const seen = answered(file.records, col.name);
+    let field = { ...q };
+    if (['number', 'scale'].includes(q.type) && seen.some((v) => Number.isNaN(Number(v)))) field = { ...q, type: col.type, options: col.options };
+    else if (q.type === 'yesno') {
+      if (saysYesNo(seen)) turn.set(q.name, asYesNo);
+      else if (seen.every((v) => ['0', '1'].includes(String(v)))) turn.set(q.name, (v) => (String(v) === '1' ? 'Yes' : String(v) === '0' ? 'No' : v));
+      else field = { ...q, type: col.type === 'text' ? 'choice' : col.type, options: [...new Set(seen.map(String))].slice(0, 30) };
+    } else if (q.type === 'choice') {
+      const options = [...(q.options || [])];
+      const same = (v) => options.find((o) => o.toLowerCase() === String(v).trim().toLowerCase());
+      for (const v of seen) if (!same(v)) options.push(String(v).trim());
+      field = { ...q, options };
+      turn.set(q.name, (v) => (v === null || v === undefined || v === '' ? v : same(v) ?? v));
+    }
+    if (['number', 'scale'].includes(field.type)) turn.set(q.name, (v) => (v === null || v === undefined || v === '' ? null : Number(v)));
+    fields.push(field);
+  }
+  const names = new Set(fields.map((f) => f.name));
+  const extra = file.fields.filter((f) => !used.has(f.name)).map((f) => { let name = f.name; while (names.has(name)) name = `${name}_2`; names.add(name); return { from: f.name, field: { ...f, name } }; });
+  const records = file.records.map((r) => ({
+    ...r,
+    values: Object.fromEntries([
+      ...fields.map((f) => { const col = from.get(f.name); const v = col ? r.values[col.name] ?? null : null; const to = turn.get(f.name); return [f.name, to ? to(v) : v]; }),
+      ...extra.map((x) => [x.field.name, r.values[x.from] ?? null]),
+    ]),
+  }));
+  return {
+    dataset: normalizeDataset({ ...form, fields: [...fields, ...extra.map((x) => x.field)], records }),
+    filled: from.size, empty: form.fields.filter((f) => !from.has(f.name)).map((f) => f.label), added: extra.length,
+  };
+}
+
+/** The project's empty form that a file can fill, or null. */
+export function emptyForm(projectId, datasets = getStore('datasets', []), projects = getStore('projects', [])) {
+  if (!projectId) return null;
+  const linked = (projects || []).find((p) => p && p.id === projectId)?.dataId;
+  return (datasets || []).find((d) => d && !(d.records || []).length && (d.fields || []).length > 1 && (d.id === linked || d.projectId === projectId)) || null;
+}
+
+/** The data files of one project, and those of the others: { mine, others }. A file no project has taken is in `mine`. */
+export function filesFor(projectId, datasets = getStore('datasets', []), projects = getStore('projects', [])) {
+  const list = (Array.isArray(datasets) ? datasets : []).filter((d) => d && d.id);
+  if (!projectId) return { mine: list, others: [] };
+  const known = (Array.isArray(projects) ? projects : []).filter(Boolean);
+  const linked = known.find((p) => p.id === projectId)?.dataId;
+  const taken = (d) => known.some((p) => p.id !== projectId && (p.dataId === d.id || p.id === d.projectId));
+  const mine = list.filter((d) => d.id === linked || d.projectId === projectId || !taken(d));
+  mine.sort((a, b) => Number(b.id === linked || b.projectId === projectId) - Number(a.id === linked || a.projectId === projectId));
+  return { mine, others: list.filter((d) => !mine.includes(d)) };
+}
+/** The file to open first: the one asked for, unless it is an empty form and another of the same files has records. */
+export function openFirst(list, wanted = '') {
+  const has = (d) => (d?.records?.length || 0) > 0;
+  const asked = list.find((d) => d.id === wanted);
+  if (has(asked)) return asked;
+  // Another project's file is never opened in place of an empty form of this one.
+  const near = asked ? list.filter((d) => d.projectId && d.projectId === asked.projectId) : list;
+  return near.find(has) || asked || list[0] || null;
+}
+
+/** One line on where the data are, the same wherever data go in. */
+export const DATA_PRIVACY = 'Your data are saved on this device and, when you are signed in, privately in your account, so your other devices have them. Remove names, phone numbers and hospital numbers first, and use study IDs.';
 
 /** Reads an Excel, CSV or SPSS .sav file into a dataset. */
 export async function readDataFile(file) {
@@ -53,6 +147,28 @@ export async function readDataFile(file) {
   const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   return datasetFromRows(name, XLSX.utils.sheet_to_json(sheet, { defval: null }));
+}
+
+/** The proposal of the project a data file belongs to, or null. */
+export function proposalFor(dataset, projects = getStore('projects', []), proposals = getStore('proposals', [])) {
+  if (!dataset) return null;
+  const all = (Array.isArray(proposals) ? proposals : []).filter(Boolean);
+  if (dataset.proposalId) { const own = all.find((p) => p.id === dataset.proposalId); if (own) return own; }
+  const id = (Array.isArray(projects) ? projects : []).find((p) => p && p.dataId === dataset.id)?.id || dataset.projectId;
+  return id ? all.find((p) => p.projectId === id) || null : null;
+}
+
+/**
+ * What each column is in the study (studyroles.js): what the person picked in Analysis, else what the
+ * proposal says, else, for the outcome, what the text and the names suggest. Every page that analyses
+ * the data asks this one, so they all test the same outcome in the same way.
+ */
+export function rolesFor(dataset, text = '') {
+  if (!dataset) return studyRoles(null);
+  const outcome = (getStore('analysisOutcome', {}) || {})[dataset.id];
+  const roles = studyRoles(dataset, proposalFor(dataset), { ...((getStore('analysisRoles', {}) || {})[dataset.id] || {}), ...(outcome ? { outcome } : {}) });
+  if (roles.outcome) return roles;
+  return { ...roles, outcome: guessOutcome(dataset, text, [roles.exposure, roles.cluster, ...roles.sameAsExposure, ...roles.adjust].filter(Boolean)) };
 }
 
 /** The project's own data file, if one is attached and still on the device. */
@@ -154,14 +270,14 @@ export function dataCorrections(project, text = '', resultsText = '') {
   if (!stored) return [];
   const dataset = normalizeDataset(stored);
   if (!dataset?.fields?.length || !dataset?.records?.length) return [];
-  const outcome = (getStore('analysisOutcome', {}) || {})[dataset.id] || '';
-  const key = `${outcome}|${text.length}|${resultsText.length}`;
+  const roles = rolesFor(dataset, text);
+  const main = roles.outcome;
+  const key = `${JSON.stringify([main, roles.exposure, roles.cluster, roles.adjust])}|${text.length}|${resultsText.length}`;
   const old = kept.get(stored);
   if (old?.key === key) return old.value;
   let value = [];
   try {
-    const main = outcome || guessOutcome(dataset, text);
-    if (main) value = significanceCorrections(runAll(dataset, main).rows, pValueFlags(resultsText, dataset.fields, dataset.records, suggestPlan(dataset.fields, dataset.records)), dataset, main);
+    if (main) value = significanceCorrections(runAll(dataset, main, roles).rows, pValueFlags(resultsText, dataset.fields, dataset.records, suggestPlan(dataset.fields, dataset.records)), dataset, main);
   } catch { value = []; } // a file that cannot be analysed corrects nothing
   kept.set(stored, { key, value });
   return value;

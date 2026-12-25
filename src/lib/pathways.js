@@ -8,6 +8,8 @@
 import { FlaskConical, PenLine, Send } from 'lucide-react';
 import { ENGLISH_ONLY } from './store.js';
 
+// The growth tool belongs to a study that weighs or measures children, not to every one.
+export const MEASURES_GROWTH = /\b(growth|nutrition\w*|malnutrition|stunt\w*|wast(?:ing|ed)|underweight|overweight|obes\w+|anthropomet\w*|birth ?weight|weight|height|failure to thrive|muac|z-?scores?)\b|نمو|تغذية|تقزم|هزال|وزن/i;
 const tool = (to, en, ar) => ({ to, en, ar });
 
 // Steps more than one pathway shares. Each step carries the stage it belongs to.
@@ -182,11 +184,11 @@ export const PATHWAYS = [
       },
       {
         id: 'collect', stage: 'data', en: 'Collect and check the data', ar: 'اجمع البيانات وراجعها',
-        say: 'Collect your records. For children, the growth tool gives WHO z-scores as you measure.',
-        sayAr: 'اجمع سجلاتك. وللأطفال، تعطيك أداة النمو مؤشرات WHO أثناء القياس.',
+        say: 'Collect your records and check them as they come in.',
+        sayAr: 'اجمع سجلاتك وراجعها أولًا بأول.',
         tips: ['Check a few records each day.', 'Import from Excel or SPSS if you collected on paper or another app.'],
         tipsAr: ['راجع بعض السجلات كل يوم.', 'استورد من Excel أو SPSS إن جمعت البيانات ورقيًا أو بتطبيق آخر.'],
-        tools: [tool('/data', 'Forms & data entry', 'النماذج وإدخال البيانات'), tool('/child-health', 'Child measurements', 'قياسات الطفل')],
+        tools: [tool('/data', 'Forms & data entry', 'النماذج وإدخال البيانات'), { ...tool('/child-health', 'Child measurements', 'قياسات الطفل'), when: MEASURES_GROWTH }],
       },
       {
         id: 'analyse', stage: 'data', en: 'Analyse the results', ar: 'حلّل النتائج',

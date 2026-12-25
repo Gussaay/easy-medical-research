@@ -28,7 +28,8 @@ const needsCheck = (item, abbrs = null) => item?.flag === 'numbers' || Boolean(i
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 /** The ones a bulk button can take: the others need the researcher first. */
 const canTake = (rows, abbrs) => rows.filter((r) => !needsCheck(r.item, abbrs));
-import { dataCorrections, withDataFacts } from '../lib/projectdata.js';
+import { dataCorrections, filesFor, openFirst, withDataFacts } from '../lib/projectdata.js';
+import DataFiles from './DataFiles.jsx';
 import { guardContext, honestSummary, offered, putsBlankIn } from '../lib/suggestguard.js';
 import { dayAndTime } from '../lib/whybusy.js';
 import { splitSections } from '../lib/manuscript.js';
@@ -800,21 +801,20 @@ function Suggestion({ row }) {
 /** The data compared with the results chapter, without leaving the page. */
 export function ResultsWithData({ prefer } = {}) {
   const [datasets] = useStore('datasets', []);
-  const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
+  const [projects] = useStore('projects', []);
+  // The files of this paper's project, not every file in the app.
+  const files = useMemo(() => filesFor((projects || []).find((p) => p && prefer && p.dataId === prefer)?.id || (datasets || []).find((d) => d && d.id === prefer)?.projectId || '', datasets, projects), [datasets, projects, prefer]);
+  const list = [...files.mine, ...files.others];
   const [id, setId] = useState('');
   const [settings] = useStore('settings', {});
   const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
-  const stored = list.find((d) => d.id === id) || list.find((d) => d.id === prefer) || list[0] || null;
+  const stored = list.find((d) => d.id === id) || openFirst(files.mine, prefer);
   const dataset = useMemo(() => normalizeDataset(stored), [stored]);
   const plan = useMemo(() => (dataset ? suggestPlan(dataset.fields, dataset.records) : []), [dataset]);
   if (!dataset) return <p className="muted text-[13px] leading-5">{L('Import your data in Data to compare this chapter with it.', 'استورد بياناتك في البيانات لتقارن هذا الفصل بها.')}</p>;
   return (
     <div className="space-y-2">
-      {list.length > 1 && (
-        <select value={stored?.id || ''} onChange={(e) => setId(e.target.value)} className="input min-h-[40px] w-full text-[13px]" aria-label={L('Data', 'البيانات')}>
-          {list.map((d) => <option key={d.id} value={d.id}>{d.name || d.title || d.id}</option>)}
-        </select>
-      )}
+      <DataFiles files={files} value={stored?.id || ''} onChange={setId} label={L('Data', 'البيانات')} />
       <ResultsCheck dataset={dataset} plan={plan} />
     </div>
   );
