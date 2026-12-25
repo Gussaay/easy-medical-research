@@ -161,7 +161,7 @@ What this part should do: ${focus}
 Check, most important first:
 1. Accuracy and consistency: numbers that disagree within the passage, percentages that do not match their counts, the same thing named in different ways, wrong tense.
 2. Content this part should have: where something is missing, add one short sentence written in full, using the facts in this passage or in the list of facts from the rest of the document below (copy numbers exactly). Put a [square-bracket placeholder], for example [number] or [name of hospital], only for a fact that is in neither.
-3. Claims: overstatement, causal words for an association, statements of fact with no source (add [citation needed] rather than a source).
+3. Claims: overstatement, causal words for an association, statements of fact with no source (add [citation needed] rather than a source, and never to a sentence that cites one already).
 4. Clarity and academic English: grammar, spelling, wordy or informal phrasing, very long sentences.
 
 Rules:

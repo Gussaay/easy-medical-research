@@ -11,6 +11,7 @@
 import { isTableRow } from './tables.js';
 import { bodyLines, stripPageMarks } from './papertext.js';
 import { definedAbbreviations } from './paperBrief.js';
+import { CITED, citationsInside } from './claimStrength.js';
 
 const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
@@ -352,6 +353,41 @@ export function guardSignificance(item, corrections = [], { before = '', brief =
   return { ...item, [key]: words, type: 'accuracy', flag: 'numbers', why: hit.why, fromData: true };
 }
 
+// ---------------------------------------------------------------- blanks for what is already there
+
+const WANTS_SOURCE = /\s*\[(?:citation|reference|source|ref|cite)s?(?: (?:is )?(?:needed|required|missing|here))?\]/gi;
+const wantsSource = (s) => new RegExp(WANTS_SOURCE.source, 'i').test(s);
+/** "[citation needed]" left out of every sentence that cites a source already. `before` is the text it follows. */
+export function dropNeedlessCitationNeeded(text, before = '') {
+  if (!wantsSource(text)) return String(text || '');
+  const last = sentences(citationsInside(before)).pop() || '';
+  return String(text).split('\n').map((line) => citationsInside(line).split(/(?<=[.!?\]])\s+(?=[A-Z])/).map((s, i) => {
+    if (!wantsSource(s)) return s;
+    const rest = s.replace(WANTS_SOURCE, '');
+    // On its own it speaks of the sentence it stands after.
+    const about = /\p{L}/u.test(rest) ? rest : i ? '' : last;
+    return CITED.test(about) ? rest : s;
+  }).filter((s) => /[\p{L}\d]/u.test(s)).join(' ')).join('\n').trim();
+}
+
+const NAMES_GUIDELINE = new RegExp(`\\b(${GUIDELINES.join('|')})\\b`);
+/** Is this blank for something the paper says already: a guideline it names, an approval it reports? */
+export function blankAlreadySaid(blank, own = '') {
+  const words = String(blank).replace(/^\[|\]$/g, '');
+  const named = words.match(NAMES_GUIDELINE);
+  if (named) return new RegExp(`\\b${named[1]}\\b`).test(own);
+  if (/\breporting (guideline|checklist)\b/i.test(words)) return NAMES_GUIDELINE.test(own);
+  return false;
+}
+/** The words with the sentences left out whose blank asks for what the paper says already. */
+export function dropSaidBlanks(text, own = '') {
+  if (!/\[/.test(text)) return String(text || '');
+  const again = (s) => (s.match(/\[[^\][]+\]/g) || []).some((b) => blankAlreadySaid(b, own))
+    // "The study was reported following [STROBE / CONSORT]", "… according to STROBE [reference]".
+    || (/\breport(ed|ing)?\b/i.test(s) && hasBlank(s) && NAMES_GUIDELINE.test(s) && blankAlreadySaid(s, own));
+  return String(text).split('\n').map((l) => l.split(/(?<=[.!?\]])\s+(?=[A-Z[])/).filter((s) => !again(s)).join(' ')).join('\n').trim();
+}
+
 // ---------------------------------------------------------------- everything, for one item
 
 /**
@@ -361,6 +397,13 @@ export function guardSignificance(item, corrections = [], { before = '', brief =
 export function guardItem(item, { own = '', corrections = [], passage = '', brief = false } = {}) {
   if (!item) return null;
   if ((item.status && item.status !== 'open') || item.edited !== undefined) return item;
+  const key = item.kind === 'add' ? 'text' : 'replace';
+  const from = item.kind === 'add' ? String(item.after || '') : '';
+  const lean = dropSaidBlanks(dropNeedlessCitationNeeded(item[key], from), item.kind === 'add' ? own : `${own}\n${item.find || ''}`);
+  if (lean !== String(item[key] || '')) {
+    if (!lean) return null;
+    item = { ...item, [key]: lean };
+  }
   if (item.kind === 'replace') {
     if (sameToReader(item.find, item.replace)) return null;
     if (inTable(passage, item.find) || holdsTableCells(item.find)) return null;

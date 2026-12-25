@@ -616,9 +616,42 @@ export function modelPredictors(dataset, outcome, roles = {}, others = []) {
   const terms = (n) => designOf(dataset, [n]).names.length;
   let used = terms(roles.exposure);
   const kept = [roles.exposure]; const left = [];
-  for (const n of wanted) { if (used + terms(n) <= room) { kept.push(n); used += terms(n); } else left.push(n); }
-  kept.left = left;
+  // A variable that the others already determine (every place of one region is in the same group)
+  // cannot be told apart from them: it is left out by name, and the model is still made.
+  const tied = [];
+  for (const n of wanted) {
+    if (used + terms(n) > room) left.push(n);
+    else if (!independent(dataset, [...kept, n])) tied.push(n);
+    else { kept.push(n); used += terms(n); }
+  }
+  kept.left = left; kept.tied = tied;
   return kept;
+}
+
+/** Do these variables each bring something of their own to a model? */
+function independent(dataset, names) {
+  const { X } = designOf(dataset, names);
+  const rows = dataset.records.map((_, i) => X.map((c) => c[i])).filter((r) => r.every(Number.isFinite));
+  if (rows.length < 3) return true;
+  const k = X.length;
+  // Each column in units of its own spread, with the constant beside them.
+  const Z = [Array(rows.length).fill(1)];
+  for (let j = 0; j < k; j += 1) {
+    const c = rows.map((r) => r[j]); const m = c.reduce((a, b) => a + b, 0) / c.length;
+    const sd = Math.sqrt(c.reduce((a, b) => a + (b - m) ** 2, 0) / c.length);
+    if (!sd) return false;
+    Z.push(c.map((v) => (v - m) / sd));
+  }
+  // What is left of each column after those before it.
+  const base = [];
+  for (const z of Z) {
+    let v = [...z];
+    for (const b of base) { const d = v.reduce((a, x, i) => a + x * b[i], 0); v = v.map((x, i) => x - d * b[i]); }
+    const len = Math.sqrt(v.reduce((a, x) => a + x * x, 0));
+    if (len / Math.sqrt(v.length) < 1e-6) return false;
+    base.push(v.map((x) => x / len));
+  }
+  return true;
 }
 
 function adjustedModel(dataset, outcome, roles) {
@@ -635,7 +668,7 @@ function adjustedModel(dataset, outcome, roles) {
     const and = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}` : others[0];
     const effects = mine.map((t) => `${mine.length > 1 ? `${t.name}: ` : ''}${test === 'logistic' ? `odds ratio ${nice(t.oddsRatio)}` : `difference ${nice(t.coef)}`}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}, ${pText(t.p)}`).join('; ');
     return {
-      spec, test: r.test, terms: mine, p: mine.length === 1 ? mine[0].p : undefined, left: predictors.left.map((n) => labelOf(dataset, n)),
+      spec, test: r.test, terms: mine, p: mine.length === 1 ? mine[0].p : undefined, left: predictors.left.map((n) => labelOf(dataset, n)), tied: predictors.tied.map((n) => labelOf(dataset, n)),
       direction: `Adjusted for ${and}${roles.cluster ? `, and allowing for the ${placesOf(dataset, roles.cluster, r.clusters)},` : ','} the result for ${said(labelOf(dataset, roles.exposure))} is: ${effects}.`,
     };
   } catch (e) { return { spec, error: e.message }; }

@@ -181,6 +181,7 @@ export function OutcomePlanSection({ dataset, roles, setRole, chosen = false, on
               {r.primary && all.model?.direction && (
                 <div className="mt-2 rounded-xl bg-white p-2.5" data-testid="main-model">
                   <p className="text-[13px] font-semibold leading-relaxed">{all.model.direction}</p>
+                  {all.model.tied?.length > 0 && <p className="muted mt-1 text-[12px] leading-5">Not in the model: {all.model.tied.join(', ')}. The other variables already determine {all.model.tied.length === 1 ? 'it' : 'them'} in these data, so {all.model.tied.length === 1 ? 'its effect' : 'their effects'} cannot be told apart.</p>}
                   {all.model.left?.length > 0 && <p className="muted mt-1 text-[12px] leading-5">Left out of the model because the data are too few for them: {all.model.left.join(', ')}.</p>}
                   <button className="btn-soft mt-2 !min-h-[36px] px-3 text-xs" onClick={() => onOpen(all.model.spec)}>Open the model</button>
                 </div>

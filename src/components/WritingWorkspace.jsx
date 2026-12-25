@@ -10,7 +10,8 @@ import { parseReferenceList } from '../lib/thesisWriting.js';
 import { libraryMatch } from '../lib/citationHealth.js';
 import { quoteIn } from '../lib/cite.js';
 import { figureNumber, isFigure } from '../lib/figures.js';
-import { isTableRow, rowCells } from '../lib/tables.js';
+import { boldPieces, isTableRow, isTableRule, rowCells } from '../lib/tables.js';
+import { renumberChapters } from '../lib/paperseed.js';
 import {
   STATE_LABEL, blocksOf, citeTokens, highlightPieces, manuscriptRows, passageFor, referenceFor, replaceBlock,
 } from '../lib/writeTree.js';
@@ -154,7 +155,7 @@ function SourcePanel({ chip, onClose }) {
  */
 export default function WritingWorkspace({
   abstract, setAbstract, chapters, setChapters, references, setReferences,
-  library = [], approvals = {}, setApprovals, support = {}, setSupport,
+  library = [], approvals = {}, setApprovals, support = {}, setSupport, article = false,
 }) {
   const [selected, setSelected] = useState('');
   const [chip, setChip] = useState(null);
@@ -220,7 +221,7 @@ export default function WritingWorkspace({
   }, [chip]);
 
   const chips = (text, chapterId) => citeTokens(text).map((t, i) => {
-    if (t.type === 'text') return <span key={i}>{t.text}</span>;
+    if (t.type === 'text') return <span key={i}>{boldPieces(t.text).map((p, k) => (p.bold ? <strong key={k}>{p.text}</strong> : p.text))}</span>;
     const reference = referenceFor(t, refs);
     const paper = reference ? libraryMatch(reference, library) : null;
     const tone = !reference ? 'bg-red-50 text-red-700 ring-red-200' : paper ? 'bg-brand-50 text-brand-900 ring-brand-200' : 'bg-amber-50 text-amber-900 ring-amber-200';
@@ -284,7 +285,7 @@ export default function WritingWorkspace({
       return (
         <div key={block.id} data-sec={block.id} onClick={() => startBlock(block)} role="presentation" title="Click to edit" className="mb-3 cursor-text overflow-x-auto">
           <table className="w-full border-collapse text-[13px] leading-5"><tbody>
-            {block.text.split('\n').map((r, i) => <tr key={i} className={i ? '' : 'font-semibold'}>{rowCells(r).map((c, k) => <td key={k} dir="auto" className="border border-slate-300 px-2 py-1 align-top">{c}</td>)}</tr>)}
+            {block.text.split('\n').filter((r) => !isTableRule(r)).map((r, i) => <tr key={i} className={i ? '' : 'font-semibold'}>{rowCells(r).map((c, k) => <td key={k} dir="auto" className="border border-slate-300 px-2 py-1 align-top [overflow-wrap:break-word] [word-break:normal]">{chips(c, chapterId)}</td>)}</tr>)}
           </tbody></table>
         </div>
       );
@@ -339,9 +340,9 @@ export default function WritingWorkspace({
             <TreeRow key={row.id} row={row} selected={selected} onGo={goTo} onApprove={approve}
               openMenu={openMenu} setOpenMenu={setOpenMenu} approvals={approvals} />
           ))}
-          <button type="button" onClick={() => setChapters([...chapters, { id: uid(), title: `Chapter ${chapters.length + 1}`, body: '' }])}
+          <button type="button" onClick={() => setChapters(renumberChapters([...chapters, { id: uid(), title: article ? 'New section' : `Chapter ${chapters.length + 1}`, body: '' }]))}
             className="mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] font-semibold text-brand-800 hover:bg-brand-50">
-            <Plus size={13} aria-hidden="true" /> Add a chapter
+            <Plus size={13} aria-hidden="true" /> {article ? 'Add a part' : 'Add a chapter'}
           </button>
           </div>
         </div>
@@ -389,7 +390,7 @@ export default function WritingWorkspace({
                 <div className="flex shrink-0 items-center gap-1.5 pt-1">
                   <StateMark state={row.state} />
                   <span className="text-[11px] text-slate-500">{STATE_LABEL[row.state]}</span>
-                  <button type="button" onClick={() => setChapters(chapters.filter((c) => c.id !== chapter.id))} aria-label={`Remove ${chapter.title}`} className="rounded p-0.5 text-slate-300 hover:text-red-600">
+                  <button type="button" onClick={() => setChapters(renumberChapters(chapters.filter((c) => c.id !== chapter.id)))} aria-label={`Remove ${chapter.title}`} className="rounded p-0.5 text-slate-300 hover:text-red-600">
                     <Trash2 size={13} aria-hidden="true" />
                   </button>
                 </div>

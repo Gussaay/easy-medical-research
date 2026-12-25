@@ -9,6 +9,8 @@
 // from universityTheses.js (a guide that was read) or from a document the
 // person uploaded (thesisRead.js).
 import { zipSync, strToU8 } from 'fflate';
+import { wordTable } from './docx.js';
+import { isTableRow, isTableRule, rowCells } from './tables.js';
 
 const escapeXml = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -128,8 +130,15 @@ export function bodyParagraphs(body) {
   return String(body || '')
     .split(/\n+/)
     .map((line) => line.trim())
-    .filter(Boolean)
+    .filter((line) => line && !isTableRule(line))
+    // The rows of one table make one item, so it goes into Word as a table.
+    .reduce((out, line) => {
+      const last = out[out.length - 1];
+      if (isTableRow(line)) { if (Array.isArray(last)) last.push(rowCells(line)); else out.push([rowCells(line)]); } else out.push(line);
+      return out;
+    }, [])
     .map((line) => {
+      if (Array.isArray(line)) { const wide = Math.max(...line.map((r) => r.length)); return { kind: 'table', rows: line.map((r) => Array.from({ length: wide }, (_, i) => r[i] || '')), text: '' }; }
       const heading = line.match(/^(#{2,3})\s+(.*)$/);
       if (heading) return { kind: 'sub', level: heading[1].length, text: heading[2] };
       if (CAPTION.test(line)) return { kind: 'caption', text: line };
@@ -237,6 +246,8 @@ export function buildThesisDocx({ meta = {}, abstract = '', abstractAr = '', cha
         lastLevel = p.level;
         const number = subNumber(chapterNo, p.level, subCount, scheme);
         main.push(para(number ? `${number} ${p.text}` : p.text, { style: p.level === 2 ? 'Heading2' : 'Heading3', keepNext: true }));
+      } else if (p.kind === 'table') {
+        main.push(wordTable(p.rows));
       } else if (p.kind === 'caption') {
         main.push(para(p.text, { size: capSize, bold: f.captions?.bold ?? true, font: bodyFont, align: 'center', before: 120, after: 120 }));
       } else {

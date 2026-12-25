@@ -95,7 +95,7 @@ export function columnShares(rows) {
   const wanted = more.reduce((a, b) => a + b, 0);
   return least.map((x, k) => x + (1 - need) * (wanted ? more[k] / wanted : 1 / w.length));
 }
-function wordTable(rows) {
+export function wordTable(rows) {
   const rtl = rows.some((r) => r.some((c) => ARABIC.test(c)));
   const widths = columnShares(rows).map((x) => Math.round(x * 9026));
   const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="A6A6A6"/>`).join('');

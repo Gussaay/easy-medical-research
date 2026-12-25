@@ -8,7 +8,7 @@
 // A new paragraph has o = ''. A deleted paragraph has t = ''.
 
 import { uid } from './store.js';
-import { isTableRow } from './tables.js';
+import { isTableRow, isTableRule } from './tables.js';
 import { isFigure } from './figures.js';
 
 const SENTENCE_END = /[.!?:;)\]"”]$/;
@@ -30,7 +30,9 @@ export function isHeading(line) {
 const KEYWORDS_LINE = /^key\s?words?\s*[:：]/i;
 
 export function toParagraphs(text, { lines = false } = {}) {
-  const raw = String(text || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim());
+  const raw = String(text || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim())
+    // The dashes that draw a line under the heading of a Markdown table are not a row of it.
+    .filter((l) => !isTableRule(l));
   if (lines) return raw.filter(Boolean);
   const out = [];
   let cur = '';
