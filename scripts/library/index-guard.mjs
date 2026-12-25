@@ -24,7 +24,7 @@
 //     is a sample, not every passage (all 84,827 would be 84,827 reads, above a day's
 //     free tier).
 // Total about 3,900 reads a run. Nothing is written.
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { call, PROJECT, docId } from './gcp.mjs';
@@ -34,14 +34,41 @@ import { parseJsonl } from '../../agent-functions/core/jsonl.js';
 const DIMS = 768;
 const eq = (field, value) => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value } });
 
-/** The durable vectors in `dir` (gemma.ids.json + gemma.f32 or gemma.f32.gz), or null. */
+/**
+ * The durable vectors in `dir`, or null: either one store (gemma.ids.json + gemma.f32 or
+ * gemma.f32.gz) or, past 2 GiB (phase 1, 25 Dec 2026), checkpoint folders each holding
+ * gemma.ids.json + gemma.f32, read one vector at a time. -> { get(id) -> Float32Array | undefined }
+ */
 export function loadVectorStore(dir) {
   if (!dir) return null;
-  const ids = JSON.parse(readFileSync(join(dir, 'gemma.ids.json'), 'utf8')).ids;
-  const raw = existsSync(join(dir, 'gemma.f32')) ? readFileSync(join(dir, 'gemma.f32')) : gunzipSync(readFileSync(join(dir, 'gemma.f32.gz')));
-  const vec = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
-  const whole = Math.min(ids.length, Math.floor(vec.length / DIMS)); // a checkpoint may hold fewer vectors than ids
-  return { pos: new Map(ids.slice(0, whole).map((id, i) => [id, i])), vec };
+  if (existsSync(join(dir, 'gemma.ids.json'))) {
+    const ids = JSON.parse(readFileSync(join(dir, 'gemma.ids.json'), 'utf8')).ids;
+    const raw = existsSync(join(dir, 'gemma.f32')) ? readFileSync(join(dir, 'gemma.f32')) : gunzipSync(readFileSync(join(dir, 'gemma.f32.gz')));
+    const vec = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+    const whole = Math.min(ids.length, Math.floor(vec.length / DIMS)); // a checkpoint may hold fewer vectors than ids
+    const pos = new Map(ids.slice(0, whole).map((id, i) => [id, i]));
+    return { get: (id) => { const at = pos.get(id); return at === undefined ? undefined : vec.subarray(at * DIMS, (at + 1) * DIMS); } };
+  }
+  const where = new Map();
+  for (const d of readdirSync(dir).sort()) {
+    const idsFile = join(dir, d, 'gemma.ids.json');
+    const f32 = join(dir, d, 'gemma.f32');
+    if (!existsSync(idsFile) || !existsSync(f32)) continue;
+    const ids = JSON.parse(readFileSync(idsFile, 'utf8')).ids;
+    const whole = Math.min(ids.length, Math.floor(statSync(f32).size / (DIMS * 4)));
+    for (let i = 0; i < whole; i += 1) if (!where.has(ids[i])) where.set(ids[i], [f32, i]);
+  }
+  if (!where.size) throw new Error(`no vector store in ${dir}`);
+  return {
+    get: (id) => {
+      const w = where.get(id);
+      if (!w) return undefined;
+      const buf = Buffer.alloc(DIMS * 4);
+      const fd = openSync(w[0], 'r');
+      try { readSync(fd, buf, 0, buf.length, w[1] * DIMS * 4); } finally { closeSync(fd); }
+      return new Float32Array(buf.buffer, buf.byteOffset, DIMS);
+    },
+  };
 }
 
 /** The index files in `dir`, as the function loads them. */
@@ -78,7 +105,12 @@ export async function guard(idx, { sample = Number(process.env.GUARD_SAMPLE || 1
   // Per paper, both directions.
   const perPaper = new Map();
   for (const r of rows) perPaper.set(paperOf(r), (perPaper.get(paperOf(r)) || 0) + 1);
-  const papers = [...perPaper.keys()];
+  // Every paper up to 5,000; past that (phase 1, 46k papers: one read each, above a day's
+  // free reads) an even sample of GUARD_PAPERS (default 1,000). The totals above still
+  // cover every passage; the sample is what catches an add and a removal that cancel out.
+  const allPapers = [...perPaper.keys()].sort();
+  const PAPERS = Number(process.env.GUARD_PAPERS || (allPapers.length <= 5000 ? allPapers.length : 1000));
+  const papers = PAPERS >= allPapers.length ? allPapers : Array.from({ length: PAPERS }, (_, t) => allPapers[Math.floor(((t + 0.5) * allPapers.length) / PAPERS)]);
   const diff = [];
   let failed = 0;
   for (let i = 0; i < papers.length; i += concurrency) {
@@ -89,7 +121,7 @@ export async function guard(idx, { sample = Number(process.env.GUARD_SAMPLE || 1
       else if (g.n !== perPaper.get(part[k])) diff.push({ paper: part[k], firestore: g.n, index: perPaper.get(part[k]) });
     });
   }
-  add({ name: 'per paper', ok: failed === 0 && diff.length === 0, papers: papers.length, differ: diff.length, unanswered: failed, first: diff.slice(0, 5) });
+  add({ name: 'per paper', ok: failed === 0 && diff.length === 0, papers: papers.length, ofPapers: allPapers.length, differ: diff.length, unanswered: failed, first: diff.slice(0, 5) });
 
   // Content sample, spread evenly over the index.
   const S = Math.min(sample, N);
@@ -118,9 +150,9 @@ export async function guard(idx, { sample = Number(process.env.GUARD_SAMPLE || 1
       const fsArr = (f.embeddingGemma?.mapValue?.fields?.value?.arrayValue?.values || []).map((v) => Number(v.doubleValue ?? v.integerValue ?? 0));
       if (fsArr.length) { truths.push(['firestore', fsArr]); fromFirestore += 1; }
       if (store) {
-        const at = store.pos.get(r.id);
-        if (at === undefined) why.push('not in the vector store');
-        else { truths.push(['store', store.vec.subarray(at * DIMS, (at + 1) * DIMS)]); fromStore += 1; }
+        const v = store.get(r.id);
+        if (v === undefined) why.push('not in the vector store');
+        else { truths.push(['store', v]); fromStore += 1; }
       }
       if (!truths.length) why.push('no true vector (none in Firestore, no GUARD_VECTORS)');
       for (const [where, arr] of truths) {
