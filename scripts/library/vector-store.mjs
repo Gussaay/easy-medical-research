@@ -7,13 +7,14 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
+import { parseJsonl, gzipJsonl } from '../../agent-functions/core/jsonl.js';
 
 const OUT = process.env.OUT || 'out/library';
 const SHARDS = process.env.SHARDS_DIR || 'out/shards';
 const DEST = process.env.DEST || 'out/store';
 const DIMS = 768;
 const MODEL = 'embeddinggemma-300m';
-const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const rows = parseJsonl(gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)));
 const vec = new Map();
 let meta0 = null;
 const dirs = readdirSync(SHARDS).sort((a, b) => (a[0] === 's' ? 0 : 1) - (b[0] === 's' ? 0 : 1) || a.localeCompare(b)).map((d) => join(SHARDS, d));

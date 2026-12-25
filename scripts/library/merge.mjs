@@ -18,7 +18,7 @@
 import { readdirSync, readFileSync, writeFileSync, createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { gzipSync, gunzipSync, createGzip } from 'node:zlib';
 import { finished } from 'node:stream/promises';
-import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
+import { buildIndex, serialize, serializeIndex } from '../../agent-functions/core/bm25.js';
 import { licenceMode, servableFor, pendingLicence } from '../../agent-functions/core/licence.js';
 import { LIBRARY, QUERIES, TOPICS, ON_TOPIC_BY, IMNCI_TITLE } from './topic.mjs';
 import { budgetFromEnv } from './v2/budget.mjs';
@@ -150,7 +150,7 @@ for (const p of papers) {
   p.rank = rankInputs(p, ON_TOPIC_BY[p.topic]);
   papersOut.push(p);
 }
-writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(buildIndex(allForIndex))));
+writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serializeIndex(buildIndex(allForIndex))));
 writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, licenceMode: LICENCE, built: new Date().toISOString(), papers: papersOut }, null, 0));
 
 const sum = (k) => parts.reduce((a, p) => { for (const [x, n] of Object.entries(p[k] || {})) a[x] = (a[x] || 0) + n; return a; }, {});

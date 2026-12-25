@@ -16,6 +16,8 @@ import { topK } from '../../agent-functions/core/localindex.js';
 import { fitFilter } from '../../agent-functions/core/fit.js';
 import { embedQueryGemma } from '../../agent-functions/core/queryembed.js';
 
+// Questions the library now answers on purpose (agent/testset/now-in-scope.json)
+const NOW_IN_SCOPE = JSON.parse(readFileSync('agent/testset/now-in-scope.json', 'utf8')).ids;
 const isArabic = (s) => /[\u0600-\u06FF]/.test(s);
 const floorOf = (q) => (isArabic(q) ? 0.55 : 0.60);
 const papers = Object.fromEntries(JSON.parse(readFileSync(process.env.PAPERS || 'out/library/papers.json', 'utf8')).papers.map((p) => [p.id, p]));
@@ -26,6 +28,7 @@ const off = [];
 for (const f of ['agent/ab/papers-floor-questions.json', 'agent/ab/papers-floor-questions-ar.json']) {
   const s = JSON.parse(readFileSync(f, 'utf8'));
   const ids = new Set(s.off_corpus || ENGLISH_OFF);
+  for (const id of NOW_IN_SCOPE) ids.delete(id);
   off.push(...s.out_of_scope.filter((q) => ids.has(q.id)));
 }
 const thesis = [...JSON.parse(readFileSync('agent/testset/thesis-ftt.json', 'utf8')).questions, ...JSON.parse(readFileSync('agent/testset/thesis-ftt-extra.json', 'utf8')).questions];

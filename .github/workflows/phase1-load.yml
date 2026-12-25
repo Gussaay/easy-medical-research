@@ -1,0 +1,46 @@
+# Phase 1 step 4: write the new papers and passages into Firestore on the paid tier, in
+# one run (scripts/library/load-grow.mjs with PAID=1). Only with Dr Qusay's yes, shown
+# the numbers first. No vectors are written (they stay in the private release); nothing
+# users see changes until the go-live.
+# agent/phase1-load-run.json: {run, bundleRun, vecRun, shards, release?, pool?}
+name: Phase 1 load (paid tier)
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/phase1-load-run.json]
+permissions:
+  contents: read
+concurrency:
+  group: phase1-load
+  cancel-in-progress: false
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The bundle, the live ids and the new vector ids (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          f=agent/phase1-load-run.json
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .bundleRun $f)" phase1-bundle out/library
+          scripts/library/private-store.sh files "$(jq -r '.release // "research-library-child-core-v1-20261224-b2"' $f)" out/sh/s0 gemma.ids.json
+          for i in $(jq -r '[range(0; .shards)] | .[]' $f); do
+            d=out/sh/v$(printf %02d $i)
+            scripts/library/private-store.sh get "research-library-run-$(jq -r .vecRun $f)" "vec-$i" "$d"
+            rm -f "$d/gemma.f32"
+          done
+      - name: Write the new papers and passages (paid tier)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OUT: out/library
+          LIVE_IDS: out/sh/s0/gemma.ids.json
+          SHARDS_DIR: out/sh
+          BATCH: phase1
+          PAID: '1'
+          FS_TIMEOUT_MS: '180000'
+        run: |
+          export WRITE_POOL=$(jq -r '.pool // 8' agent/phase1-load-run.json)
+          node --max-old-space-size=14000 scripts/library/load-grow.mjs

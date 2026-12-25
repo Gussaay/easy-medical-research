@@ -34,7 +34,7 @@ if (ROLE === 'parent') {
 
 const { embedQueryGemma } = await import('../../agent-functions/core/queryembed.js');
 const { topK, DIMS } = await import('../../agent-functions/core/localindex.js');
-const { deserialize, search } = await import('../../agent-functions/core/bm25.js');
+const { deserialize, readIndexBuffer, search } = await import('../../agent-functions/core/bm25.js');
 const { keywordTerms } = await import('../../agent-functions/core/query.js').catch(() => ({}));
 const kw = (q) => (keywordTerms ? keywordTerms(q) : q.toLowerCase().split(/\s+/));
 const gc = () => { if (global.gc) { global.gc(); global.gc(); } };
@@ -49,7 +49,7 @@ const N = base.rows.length;
 if (ROLE === 'reads') {
   const vecs = new Int8Array(vb.buffer, vb.byteOffset, vb.byteLength);
   const scale = new Float32Array(sb.buffer.slice(sb.byteOffset, sb.byteOffset + sb.byteLength));
-  const bm = deserialize(JSON.parse(gunzipSync(readFileSync(new URL('bm25.json.gz', D))).toString('utf8')));
+  const bm = readIndexBuffer(gunzipSync(readFileSync(new URL('bm25.json.gz', D))));
   const byId = new Map(base.rows.map((r, i) => [r.id, i]));
   const qs = [];
   const thesis = JSON.parse(readFileSync('agent/testset/thesis-ftt.json', 'utf8')).questions.map((q) => ({ set: 'thesis', q: q.question }));
@@ -83,7 +83,7 @@ await embedQueryGemma('warm the model');
 gc(); out.model = mb();
 const papers = JSON.parse(readFileSync(new URL('papers.json', D), 'utf8'));
 // The keyword index, tiled K times: every posting list repeated with its doc numbers shifted.
-const b0 = deserialize(JSON.parse(gunzipSync(readFileSync(new URL('bm25.json.gz', D))).toString('utf8')));
+const b0 = readIndexBuffer(gunzipSync(readFileSync(new URL('bm25.json.gz', D))));
 const total = b0.docs.length;
 const docs = new Uint32Array(total * K); const tfs = new Uint16Array(total * K);
 const offsets = new Uint32Array(b0.offsets.length);

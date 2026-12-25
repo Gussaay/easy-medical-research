@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { call, fsValue, fromFs, docId } from './gcp.mjs';
-import { deserialize } from '../../agent-functions/core/bm25.js';
+import { deserialize, readIndexBuffer } from '../../agent-functions/core/bm25.js';
 import { answer } from '../../agent-functions/core/agent.js';
 import { gemini, groq, ask, embedQuery, Busy, PINNED } from '../../agent-functions/core/llm.js';
 import { REFUSAL_TEXT } from '../../agent-functions/core/honesty.js';
@@ -94,7 +94,7 @@ function readCalibration() {
 
 const lib = JSON.parse(readFileSync(`${OUT}/papers.json`, 'utf8'));
 const papers = Object.fromEntries(lib.papers.map((p) => [p.id, p]));
-const index = existsSync(`${OUT}/bm25.json.gz`) ? deserialize(JSON.parse(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`)).toString('utf8'))) : null;
+const index = existsSync(`${OUT}/bm25.json.gz`) ? readIndexBuffer(gunzipSync(readFileSync(`${OUT}/bm25.json.gz`))) : null;
 // TESTSET picks another question file (the owner's thesis check); RESULT names the output.
 // Which collections the eval reads. A v2 corpus lives in its own collections until
 // it is promoted, so the eval names them rather than assuming the app's.

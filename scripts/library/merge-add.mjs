@@ -17,11 +17,12 @@
 import { readFileSync, writeFileSync, existsSync, createWriteStream } from 'node:fs';
 import { gzipSync, gunzipSync, createGzip } from 'node:zlib';
 import { finished } from 'node:stream/promises';
-import { buildIndex, serialize } from '../../agent-functions/core/bm25.js';
+import { buildIndex, serialize, serializeIndex } from '../../agent-functions/core/bm25.js';
 import { LIBRARY, TOPICS, QUERIES, ON_TOPIC_BY } from './topic.mjs';
 import { applyCap, rankInputs } from './v2/rank.mjs';
-import { applyStatuses, fetchStatuses, fetchRetractions } from './v2/status.mjs';
+import { applyStatuses, fetchStatusRecords } from './v2/status.mjs';
 import { recordBatch } from './v2/ledger.mjs';
+import { parseJsonl, gzipJsonl } from '../../agent-functions/core/jsonl.js';
 
 const PART = process.env.PART || '';
 const OUT = process.env.OUT || 'out/library';
@@ -31,7 +32,7 @@ if (!ALLOC) { console.log('ALLOCATION is not set: a shard with no allocation has
 
 const readCorpus = (dir) => {
   const papers = existsSync(`${dir}/papers.json`) ? JSON.parse(readFileSync(`${dir}/papers.json`, 'utf8')).papers : [];
-  const rows = existsSync(`${dir}/passages.jsonl.gz`) ? gunzipSync(readFileSync(`${dir}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const rows = existsSync(`${dir}/passages.jsonl.gz`) ? parseJsonl(gunzipSync(readFileSync(`${dir}/passages.jsonl.gz`))) : [];
   return { papers, rows };
 };
 const existing = readCorpus(OUT);
@@ -60,8 +61,12 @@ let statusError = null;
 if (process.env.SKIP_STATUS === '1') statusError = 'status pass skipped by SKIP_STATUS=1';
 else {
   try {
-    statuses = await fetchStatuses(fresh.map((p) => p.id));
-    retractions = await fetchRetractions(fresh.map((p) => p.id));
+    // one pass, by DOI or PMCID (the bare id is a URL Europe PMC cannot look up)
+    const recs = await fetchStatusRecords(fresh.map((p) => ({ id: p.id, doi: p.doi || null, pmid: p.pmid || null, pmcid: p.pmcid || p.aliases?.pmcid?.[0] || null })));
+    for (const [id, r] of recs) {
+      statuses.set(id, { updateType: r.updateType, publishedId: r.publishedId });
+      retractions.set(id, { retracted: r.retracted, noticeId: r.noticeId, noticeType: r.noticeType, checkedAt: r.checkedAt, source: r.sourceOfVerdict });
+    }
   } catch (e) { statusError = String(e?.message || e).slice(0, 200); }
 }
 if (statusError && process.env.ALLOW_UNCHECKED_STATUS !== '1') {
@@ -104,14 +109,14 @@ writeFileSync(`${OUT}/papers.json`, JSON.stringify({ library: LIBRARY, built: ne
 const gz = createGzip();
 const out = createWriteStream(`${OUT}/passages.jsonl.gz`);
 gz.pipe(out);
-for (const r of allRows) gz.write(`${JSON.stringify(r)}\n`);
+for (const r of allRows) if (!gz.write(`${JSON.stringify(r)}\n`)) await new Promise((ok) => gz.once('drain', ok));
 gz.end();
 await finished(out);
 
 // 5. The keyword index over the whole corpus, because the smoke and the fallback
 //    search read it as one index.
 const allForIndex = allRows.map((r) => ({ id: r.id, section: r.section, text: r.text }));
-writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serialize(buildIndex(allForIndex))));
+writeFileSync(`${OUT}/bm25.json.gz`, gzipSync(serializeIndex(buildIndex(allForIndex))));
 
 const report = {
   library: LIBRARY, part: PART, allocation: ALLOC, at: new Date().toISOString(),

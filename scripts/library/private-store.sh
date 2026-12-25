@@ -14,7 +14,8 @@ case "$cmd" in
     tag=$1 name=$2 dir=$3; shift 3
     tmp=$(mktemp -d); if [ $# -eq 0 ]; then set -- .; fi
     (cd "$dir" && zip -qr "$tmp/$name.zip" "$@"); (cd "$tmp" && sha256sum "$name.zip" > "$name.zip.sha256")
-    gh release view "$tag" -R "$PRIV" >/dev/null 2>&1 || gh release create "$tag" -R "$PRIV" --title "Research library $tag" --notes "Run data from the public code repo's workflows."
+    gh release view "$tag" -R "$PRIV" >/dev/null 2>&1 || gh release create "$tag" -R "$PRIV" --title "Research library $tag" --notes "Run data from the public code repo's workflows." \
+      || { sleep $((RANDOM % 10 + 5)); gh release view "$tag" -R "$PRIV" >/dev/null; }  # parallel jobs: another job may have made it first
     gh release upload "$tag" -R "$PRIV" --clobber "$tmp/$name.zip" "$tmp/$name.zip.sha256"
     mkdir "$tmp/chk"; gh release download "$tag" -R "$PRIV" -p "$name.zip*" -D "$tmp/chk"; (cd "$tmp/chk" && sha256sum -c "$name.zip.sha256")
     echo "PRIVATE {\"put\":\"$name\",\"tag\":\"$tag\",\"bytes\":$(stat -c %s "$tmp/$name.zip")}"; rm -rf "$tmp" ;;

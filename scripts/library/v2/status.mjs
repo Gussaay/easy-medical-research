@@ -62,15 +62,37 @@ const SEARCH = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search';
  * Returns a Map keyed by the caller's paper id ->
  * { updateType, publishedId, retracted, noticeId, preprint, peerReview, checkedAt, source }.
  */
-export async function fetchStatusRecords(records, { fetchImpl = fetch, batch = 40, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), at = new Date().toISOString() } = {}) {
+export async function fetchStatusRecords(records, { fetchImpl = fetch, batch = 40, pool = Number(process.env.STATUS_POOL) || 1, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), at = new Date().toISOString() } = {}) {
   const out = new Map();
   const list = records.map((r) => (typeof r === 'string' ? { id: r } : r));
-  for (let i = 0; i < list.length; i += batch) {
+  const starts = [];
+  for (let i = 0; i < list.length; i += batch) starts.push(i);
+  let next = 0;
+  let done = 0;
+  const t0 = Date.now();
+  // a few batches at once: one at a time took over 4 hours for 41k papers
+  const worker = async () => {
+    while (next < starts.length) {
+      const i = starts[next++];
+      await oneBatch(i);
+      done += 1;
+      if (pool > 1 && done % 50 === 0) console.log(`status pass: ${done}/${starts.length} batches in ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  };
+  const oneBatch = async (i) => {
     const part = list.slice(i, i + batch);
     const query = part.map((r) => (r.doi ? `DOI:"${r.doi}"` : r.pmid ? `EXT_ID:${r.pmid}` : r.title ? `TITLE:"${String(r.title).replace(/["\\]/g, ' ').slice(0, 120)}"` : `PMCID:${String(r.pmcid || r.id).replace(/^PMC/i, '')}`)).join(' OR ');
     const url = `${SEARCH}?query=${encodeURIComponent(`(${query})`)}&resultType=core&format=json&pageSize=100`;
-    const r = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'EasyResearchAssistant-library-build/2.0' }, signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error(`status ${r.status} at batch ${i / batch + 1}`);
+    // Europe PMC answers 503 or stalls now and then on a long run: retry with backoff
+    let r = null;
+    for (let t = 0; t < 6; t += 1) {
+      try {
+        r = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'EasyResearchAssistant-library-build/2.0' }, signal: AbortSignal.timeout(60000) });
+        if (r.ok || (r.status !== 429 && r.status < 500)) break;
+      } catch (e) { if (t === 5) throw e; r = null; }
+      await sleep(2000 * 2 ** t);
+    }
+    if (!r || !r.ok) throw new Error(`status ${r ? r.status : 'timeout'} at batch ${i / batch + 1}`);
     const j = await r.json().catch(() => null);
     for (const rec of j?.resultList?.result || []) {
       const owner = part.find((x) => (x.doi && keyOf(x.doi) === keyOf(rec.doi)) || (x.pmid && String(x.pmid) === String(rec.pmid)) || (x.pmcid && String(x.pmcid).toUpperCase() === String(rec.pmcid || '').toUpperCase()) || (x.title && keyOf(x.title) === keyOf(rec.title)));
@@ -90,7 +112,8 @@ export async function fetchStatusRecords(records, { fetchImpl = fetch, batch = 4
       });
     }
     await sleep(150);
-  }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, pool) }, worker));
   return out;
 }
 

@@ -1,0 +1,55 @@
+# Phase 1 step 6 (25 Dec 2026): what the search function would hold with the phase 1
+# library, measured the way the function loads it. No Firestore, no keys.
+# agent/phase1-mem-run.json: {run, bundleRun, indexRun, n?}
+name: Phase 1 memory check
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/phase1-mem-run.json]
+permissions:
+  contents: read
+jobs:
+  mem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: The library and the trial index (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          f=agent/phase1-mem-run.json
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .bundleRun $f)" phase1-bundle out/library
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .indexRun $f)" local-index-trial out/idx
+          mkdir -p agent-functions/data
+          cp out/library/papers.json out/library/bm25.json.gz out/idx/* agent-functions/data/
+          if [ "$(jq -r '.textless // false' $f)" = true ]; then
+            # the index as WITH_TEXT=0 builds it: rows carry id, servable and topic; text is read from Firestore
+            node -e "
+              const fs=require('fs'),z=require('zlib');
+              import('./agent-functions/core/jsonl.js').then(({parseJsonl,gzipJsonl})=>{
+                const d='agent-functions/data/';
+                const rows=parseJsonl(z.gunzipSync(fs.readFileSync(d+'localvec.rows.jsonl.gz')));
+                fs.writeFileSync(d+'localvec.rows.jsonl.gz', gzipJsonl(rows.map(r=>JSON.stringify({id:r.id,servable:r.servable!==false,topic:r.topic||null}))));
+                const m=JSON.parse(fs.readFileSync(d+'localvec.json','utf8')); m.text=false; fs.writeFileSync(d+'localvec.json', JSON.stringify(m));
+                console.log('text-less rows', rows.length);
+              });"
+          fi
+          rm -rf out
+          ls -la agent-functions/data | awk '{print $5, $9}'
+      - working-directory: agent-functions
+        run: |
+          npm install --no-audit --no-fund
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+      - run: node scripts/library/fetch-model.mjs
+      - name: What the deployment would weigh
+        run: |
+          du -sh agent-functions agent-functions/data agent-functions/model agent-functions/node_modules | sort -h
+          (cd agent-functions && zip -qr -1 /tmp/fn.zip . -x 'node_modules/*' && ls -la /tmp/fn.zip | awk '{print "zipped without node_modules:", $5}')
+      - name: Memory over many searches
+        env: { EMBED_MODEL_DIR: "${{ github.workspace }}/agent-functions/model" }
+        run: |
+          export N=$(jq -r '.n // 300' agent/phase1-mem-run.json)
+          /usr/bin/time -v node --expose-gc scripts/library/mem-check.mjs 2>&1 | grep -v -i deprecat | tail -40

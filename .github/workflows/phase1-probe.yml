@@ -1,0 +1,44 @@
+# Phase 1 (25 Dec 2026): measure off-corpus gates on the trial index. No Firestore, no keys.
+# agent/phase1-probe-run.json: {run, bundleRun, indexRun, release?}
+name: Phase 1 gate probe
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/phase1-probe-run.json]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The trial index, the live library and the papers (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          f=agent/phase1-probe-run.json
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .bundleRun $f)" phase1-bundle out/library
+          rm -f out/library/passages.jsonl.gz out/library/bm25.json.gz
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .indexRun $f)" local-index-trial out/idx-after
+          scripts/library/private-store.sh files "$(jq -r '.release // "research-library-child-core-v1-20261224-b2"' $f)" out/release 'passages.jsonl.gz' 'gemma.ids.json' 'gemma.f32.gz'
+          gunzip -f out/release/gemma.f32.gz
+          mkdir -p out/sh-before && ln -s "$PWD/out/release" out/sh-before/s0
+      - name: Install the embedding runtime
+        run: |
+          npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2
+          rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node
+          (cd agent-functions && npm install --no-audit --no-fund && npm i --no-save onnxruntime-node@1.20.1 @huggingface/transformers@3.0.2 && rm -rf node_modules/@huggingface/transformers/node_modules/onnxruntime-node)
+      - name: The index before
+        env: { OFFLINE: '1', CI: 'true', OUT: out/release, SHARDS_DIR: out/sh-before, DEST: out/idx-before }
+        run: node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|BUILT"
+      - name: The Gemma model for the question vectors
+        env: { GEMMA_FETCH_ONLY: '1', GEMMA_MODEL_DIR: /tmp/embeddinggemma-300m, BUDGET: '{"budget":{"embed":{"maxPassages":0,"maxSpendUsd":0}}}' }
+        run: node scripts/library/embed-gemma.mjs
+      - name: Gates on the library before (111k)
+        env: { AFTER: out/idx-before, PAPERS: out/library/papers.json, EMBED_MODEL_DIR: /tmp/embeddinggemma-300m }
+        run: node --max-old-space-size=6000 scripts/library/phase1-gate-probe.mjs 2>&1 | grep -E "^(GATE|COUNTS|SECTIONS|RESEARCH|CHILDBIRTH)"
+      - name: Gates on the trial index (1.13M)
+        env: { AFTER: out/idx-after, PAPERS: out/library/papers.json, EMBED_MODEL_DIR: /tmp/embeddinggemma-300m }
+        run: node --max-old-space-size=14000 scripts/library/phase1-gate-probe.mjs 2>&1 | grep -v -i deprecat

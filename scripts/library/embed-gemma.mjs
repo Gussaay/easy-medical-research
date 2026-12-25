@@ -30,6 +30,7 @@ import { gunzipSync } from 'node:zlib';
 import { budgetFromEnv } from './v2/budget.mjs';
 import { checkStop, Stopped } from './v2/stop.mjs';
 import { recordBatch } from './v2/ledger.mjs';
+import { parseJsonl, gzipJsonl } from '../../agent-functions/core/jsonl.js';
 
 const OUT = process.env.OUT || 'out/library';
 const LIBRARY = process.env.LIBRARY_ID || 'child-core-v2';
@@ -98,7 +99,9 @@ const CAP = Number(BUDGET.maxPassages) || 0;
 
 const idsPath = `${OUT}/gemma.ids.json`;
 const vecPath = `${OUT}/gemma.f32`;
-const rows = gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`)).toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => inShard(r.id));
+// GEMMA_FETCH_ONLY=1: only put the model files in GEMMA_MODEL_DIR (a job that searches but embeds nothing)
+if (process.env.GEMMA_FETCH_ONLY === '1') { await ensureModel(); console.log(`model ready in ${DIR}`); process.exit(0); }
+const rows = parseJsonl(gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`))).filter((r) => inShard(r.id));
 if (SHARDS > 1) console.log(`shard ${SHARD} of ${SHARDS}: ${rows.length} passages by id hash`);
 // The titles live in papers.json, written by the merge. Without it every passage gets
 // the "title: none" prefix, which is what the guideline chunks get and is still valid.
@@ -209,8 +212,11 @@ console.log(`${rows.length} passages, ${done.ids.length} already embedded, ${tod
 const started = Date.now();
 let written = 0;
 try {
+  // EMBED_MINUTES: stop cleanly before the job's time limit, keeping every whole batch
+  const deadline = Number(process.env.EMBED_MINUTES) > 0 ? started + Number(process.env.EMBED_MINUTES) * 60000 : Infinity;
   for (let i = 0; i < limit; i += BATCH) {
     checkStop();
+    if (Date.now() > deadline) { console.log(`EMBED_MINUTES reached: ${done.ids.length} of ${rows.length} kept, resume from this checkpoint`); break; }
     const chunk = todo.slice(i, Math.min(i + BATCH, limit));
     const fresh = new Float32Array(chunk.length * DIMS);
     for (let j = 0; j < chunk.length; j += 1) fresh.set(await embedOne(textOf(chunk[j])), j * DIMS);

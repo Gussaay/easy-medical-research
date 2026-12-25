@@ -1,0 +1,116 @@
+# Phase 1 of the fast growth (Dr Qusay, 24 Dec 2026: "Start phase 1").
+# One Europe PMC list instead of topic queries: every CC BY/CC0 paediatric review,
+# guideline, trial and meta-analysis since 2010, plus CC BY/CC0 paediatric studies from
+# Africa and low- and middle-income countries (about 48,000 papers by the 23 Dec counts).
+# The list is split across parallel jobs by PMC number; each job puts its part in the
+# private repo (release research-library-run-<run id>, part-<i>.zip). Then one job puts
+# the parts together and adds them to the live library (only papers it lacks), and keeps
+# that bundle privately as phase1-bundle. No Firestore, no keys, no embedding here.
+name: Phase 1 harvest
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/phase1-run.json]
+permissions:
+  contents: read
+concurrency:
+  group: phase1-harvest
+  cancel-in-progress: false
+env:
+  # title words for the child population, the commercial-use licences, and the two lists
+  PAED: '(TITLE:child* OR TITLE:infant* OR TITLE:neonat* OR TITLE:newborn* OR TITLE:paediatric* OR TITLE:pediatric* OR TITLE:adolescen*)'
+  CC: '(LICENSE:"cc by" OR LICENSE:"cc0")'
+  TYPES: '(PUB_TYPE:"review" OR PUB_TYPE:"systematic review" OR PUB_TYPE:"practice guideline" OR PUB_TYPE:"guideline" OR PUB_TYPE:"randomized controlled trial" OR PUB_TYPE:"meta-analysis")'
+  LMIC: '(ABSTRACT:Africa OR ABSTRACT:Sudan OR ABSTRACT:"low-income" OR ABSTRACT:"middle-income" OR ABSTRACT:LMIC)'
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      n: ${{ steps.p.outputs.n }}
+      limit: ${{ steps.p.outputs.limit }}
+      minutes: ${{ steps.p.outputs.minutes }}
+      release: ${{ steps.p.outputs.release }}
+      parts: ${{ steps.p.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          n=$(jq -r '.shards' agent/phase1-run.json)
+          echo "n=$n" >> "$GITHUB_OUTPUT"
+          # one job per publication year and part: Europe PMC pages a long list slowly
+          # (about 45 s per 1,000 rows), so each job reads only its own year
+          echo "shards=$(jq -c '[range(.from // 2010; (.to // 2026) + 1) as $y | range(0; .shards) as $p | {y: $y, p: $p}]' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
+          echo "limit=$(jq -r '.limit // empty' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
+          echo "minutes=$(jq -r '.minutes // 330' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
+          echo "release=$(jq -r '.release // "research-library-child-core-v1-20261224-b2"' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
+          # partsFromRun: skip the harvest and combine the parts an earlier run kept
+          echo "parts=$(jq -r '.partsFromRun // empty' agent/phase1-run.json)" >> "$GITHUB_OUTPUT"
+      - name: How big the list is
+        run: |
+          q="$PAED AND PUB_YEAR:[2010 TO 2026] AND $CC AND ($TYPES OR $LMIC)"
+          curl -s -G 'https://www.ebi.ac.uk/europepmc/webservices/rest/search' --data-urlencode "query=($q) AND OPEN_ACCESS:y AND HAS_FT:y AND IN_EPMC:y AND LANG:eng" -d format=json -d pageSize=1 | jq -c '{hitCount}'
+  harvest:
+    needs: plan
+    if: needs.plan.outputs.parts == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Harvest one part of the list
+        env:
+          OUT: out/part
+          SHARD: ${{ matrix.shard.p }}/${{ needs.plan.outputs.n }}
+          LIMIT: ${{ needs.plan.outputs.limit }}
+          HARVEST_MINUTES: ${{ needs.plan.outputs.minutes }}
+          LIBRARY_LICENCE_MODE: 'open'
+          HARVEST_POOL: '12'
+          LIBRARY_ID: child-core-v1
+          BUDGET: '{"budget":{"harvest":{"shards":${{ needs.plan.outputs.n }},"jobMinutes":${{ needs.plan.outputs.minutes }}}}}'
+        run: |
+          mkdir -p out/part
+          export BULK_QUERY="$PAED AND PUB_YEAR:${{ matrix.shard.y }} AND $CC AND ($TYPES OR $LMIC)"
+          node --max-old-space-size=12000 scripts/library/harvest.mjs
+      - name: Keep the part (private repo)
+        if: always()
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          [ -f out/part/papers.json ] || { echo "no part written"; exit 1; }
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" "part-${{ matrix.shard.y }}-${{ matrix.shard.p }}" out/part papers.json passages.jsonl.gz report.json
+  combine:
+    needs: [plan, harvest]
+    if: always() && needs.plan.result == 'success' && needs.harvest.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The parts and the live library (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          for i in $(jq -r '.[] | "\(.y)-\(.p)"' <<< '${{ needs.plan.outputs.shards }}'); do
+            scripts/library/private-store.sh get "research-library-run-${{ needs.plan.outputs.parts || github.run_id }}" "part-$i" "out/parts/p$i" || echo "part $i missing"
+          done
+          mkdir -p out/library
+          scripts/library/private-store.sh files "${{ needs.plan.outputs.release }}" out/library 'papers.json' 'passages.jsonl.gz' 'bm25.json.gz'
+      - name: Put the parts together
+        env: { PARTS_DIR: out/parts, OUT: out/combined }
+        run: node --max-old-space-size=12000 scripts/library/phase1-combine.mjs
+      - name: Add only what the live library lacks
+        env: { PART: out/combined, OUT: out/library, ALLOCATION: '100000', STATUS_POOL: '8' }
+        run: |
+          node --max-old-space-size=14000 scripts/library/merge-add.mjs
+          jq -c '{partPapers, duplicates, newPapers, cut, papers, newPassages, passages, byTopic, licences}' out/library/report.json
+      - name: Keep the bundle (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          cp out/combined/report.json out/library/combine-report.json
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" phase1-bundle out/library papers.json passages.jsonl.gz bm25.json.gz report.json combine-report.json
