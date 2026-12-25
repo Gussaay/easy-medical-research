@@ -1,3 +1,4 @@
+import { DATA_ACCEPT } from '../lib/filetypes.js';
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
@@ -88,7 +89,7 @@ export default function WritingTest() {
         </label>
         {paper && <p className="muted text-xs">{paper.name}: {paper.text.length.toLocaleString('en')} characters</p>}
         <label className="block text-sm font-semibold">Data file (SPSS, Excel or CSV)
-          <input type="file" accept=".sav,.xlsx,.xls,.csv" className="mt-1 block" onChange={(e) => e.target.files[0] && pickData(e.target.files[0])} />
+          <input type="file" accept={DATA_ACCEPT} className="mt-1 block" onChange={(e) => e.target.files[0] && pickData(e.target.files[0])} />
         </label>
         {data && (
           <label className="block text-sm font-semibold">Main outcome

@@ -11,6 +11,7 @@ import { ToolRow } from './Tools.jsx';
 import { placesForStage } from '../lib/modules.js';
 import { DATA_START, attachData, unlinkedDatasets } from '../lib/projectdata.js';
 import ProjectData from '../components/ProjectData.jsx';
+import StartFiles, { DraftData, startNeeds } from '../components/StartFiles.jsx';
 import { beginningById, beginningOf, pathwayById, positionIn, routeFor, stageById, stageNamed, stagesFor, stagesOf } from '../lib/pathways.js';
 import { STUDY_KINDS, studyOf } from '../lib/studies.js';
 import { chainState, papersOf, withChain, newProposal } from '../lib/proposalchain.js';
@@ -26,7 +27,7 @@ import { DeleteProjectRow } from '../components/DeleteProject.jsx';
 import { track, trackStep } from '../lib/analytics.js';
 import UsageMeter from '../components/UsageMeter.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
-import { ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
+import { CHECK_PAGES, ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
 import { SignInNudge, SyncNote } from '../components/SyncStatus.jsx';
 
 const Verify = lazy(() => import('./Verify.jsx'));
@@ -50,7 +51,7 @@ function routeStage(project, path) {
 // step to do now, and every other function of that stage folded under "More tools".
 // Progress is kept with the project, on the device.
 // The panels that sit on the paper's page, not on the landing page.
-const PAPER_PANELS = ['review', 'references', 'results', 'methods', 'readiness', 'originality', 'health', 'writing'];
+const PAPER_PANELS = ['review', 'references', 'sources', 'results', 'methods', 'readiness', 'originality', 'health', 'writing'];
 
 export default function Project() {
   const { id } = useParams();
@@ -203,6 +204,11 @@ export default function Project() {
     save({ log: [...state.log, ...leftToImprove.map((s) => ({ step: s.id, kind: 'done', at: Date.now() }))] });
     setParams({ stage: 'write' });
   };
+  // One check of the document fills the page by itself: the stage around it waits on the page before.
+  const onCheck = enhancing && CHECK_PAGES.includes(params.get('page'));
+  // The files the project starts from are asked for first, and nothing else shows until they are in or said to be missing.
+  const askFiles = startNeeds(project, datasets);
+  const askData = !askFiles && project.asksData && project.manuscript?.analysis && !project.dataId;
   const intro = needsUpload(project) ? (
     <ManuscriptUpload project={project} L={L} onOpen={(to) => open(to)} />
   ) : project.manuscript?.analysis ? (
@@ -319,7 +325,7 @@ export default function Project() {
 
   return (
     <div className={`mod-${path.tone}`}>
-      <Page title={project.name} back={onStage ? `/project/${id}` : '/'}>
+      <Page title={project.name} back={onCheck ? `/project/${id}?stage=write` : onStage ? `/project/${id}` : '/'}>
         <div ref={top} className="space-y-3 scroll-mt-24" aria-live="polite">
           {!state.start && (
             <>
@@ -337,12 +343,14 @@ export default function Project() {
             </>
           )}
 
-          {state.start && !onStage && (
+          {!onStage && askFiles && <StartFiles project={project} L={L} />}
+          {!onStage && askData && <DraftData project={project} L={L} />}
+          {state.start && !onStage && !askFiles && !askData && (
             <ProjectLanding project={project} stages={stages} overall={overall} finished={finished} L={L} onPick={pick}
               hasPaper={hasPaper} analysis={an} />
           )}
 
-          {onStage && shown && (
+          {onStage && shown && !onCheck && (
             // The stage's own page: where it stands, and its work.
             <section className="flex items-center gap-3 px-1">
               <span className="mod-solid grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-bold">{shown.n}</span>
@@ -358,7 +366,7 @@ export default function Project() {
           {/* The data step, on every stage page of a paper project, until the data is linked or
               said not to belong here: it used to exist only on the upload screen, which the flow
               left the moment the PDF was accepted (developer review, 17 Dec 2026). */}
-          {onStage && hasPaper && !project.dataId && study === 'data' && (
+          {onStage && !onCheck && hasPaper && !project.dataId && !project.dataDeclined && study === 'data' && (
             <ProjectData project={project} L={L} onOpen={open} slim />
           )}
 
@@ -374,7 +382,7 @@ export default function Project() {
           )}
 
           {/* On the document's page the card waits until the improving is done, then names what comes next. */}
-          {onStage && start && shown && shownStage?.state !== 'before' && !(enhancing && (leftToImprove.length > 0 || !onStepPage || params.get('page') === 'finish')) && (
+          {onStage && start && shown && shownStage?.state !== 'before' && !(enhancing && (leftToImprove.length > 0 || !onStepPage || params.get('page') === 'finish' || onCheck)) && (
             // One card for where you are: the step, what it needs, and how to move on.
             <section className="rounded-[20px] border-2 border-[rgb(var(--mod-solid)/0.35)] bg-card p-4 shadow-card">
               {step && onStepPage ? (
@@ -467,12 +475,12 @@ export default function Project() {
 
           {onStage && enhancing && (
             <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)}
-              page={params.get('page') === 'finish' ? 'finish' : 'enhance'}
-              onPage={(pg) => setParams(pg === 'finish' ? { stage: shown.id, page: 'finish' } : { stage: shown.id })}
+              page={params.get('page') === 'finish' || onCheck ? params.get('page') : 'enhance'}
+              onPage={(pg) => setParams(pg === 'finish' || CHECK_PAGES.includes(pg) ? { stage: shown.id, page: pg } : { stage: shown.id })}
               onDone={leftToImprove.length ? researchDone : null} />
           )}
 
-          {onStage && shown && !(enhancing && params.get('page') === 'finish') && (
+          {onStage && shown && !onCheck && !(enhancing && params.get('page') === 'finish') && (
             <MoreTools key={shown.id} stage={shown.id} study={study} L={L} onOpen={open} startOpen={!enhancing && (shownStage?.state === 'before' || stageAhead)} />
           )}
 
@@ -495,7 +503,7 @@ export default function Project() {
           )}
 
 
-          {onStage && start && pages.length > 1 && pages.some((x) => x.id === shown?.id) && !(enhancing && params.get('page') === 'finish') && (
+          {onStage && start && pages.length > 1 && pages.some((x) => x.id === shown?.id) && !onCheck && !(enhancing && params.get('page') === 'finish') && (
             <nav className="flex gap-2 pt-1" aria-label={L('Stage pages', 'صفحات المراحل')}>
               <button type="button" disabled={pageAt === 0} onClick={() => pick(pages[pageAt - 1]?.id)}
                 className="btn-soft inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 px-3 text-[14px] disabled:opacity-40">
@@ -519,7 +527,7 @@ export default function Project() {
           )}
         </Sheet>
 
-        {!onStage && <div className="space-y-2 pt-2">
+        {!onStage && !askFiles && !askData && <div className="space-y-2 pt-2">
           <Link to="/library" onClick={() => setActiveProject(id)} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border border-line bg-card px-4 py-2.5 hover:bg-surface-wash">
             <BookMarked size={20} className="mod-ink shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">

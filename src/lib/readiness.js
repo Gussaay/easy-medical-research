@@ -55,10 +55,4 @@ export function uncitedClaims(text) {
   return sentences.filter((s) => claimSignals.test(s) && !cited.test(s) && !CITED.test(s)).slice(0, 12);
 }
 
-/** Claims worth a source: drops the study's own aims, table captions and any heading line stuck in front. */
-export function claimsToCite(text) {
-  return uncitedClaims(text)
-    .filter((x) => !/\b(objectives?|aims?|aimed|this study|the present study|we|our)\b/i.test(x) && !/^(table|figure)/i.test(x.trim()))
-    .map((x) => x.replace(/^[\s\S]*\n/, '').trim())
-    .filter((x) => x.split(/\s+/).length >= 8);
-}
+

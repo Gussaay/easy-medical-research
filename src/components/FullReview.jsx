@@ -197,7 +197,7 @@ export function FreeAiAsk({ project, asking, L }) {
  * subsections. Every suggestion goes in as a tracked change with one tap,
  * and the last 10 steps of each section can be undone.
  */
-export default function FullReview({ project, L, onShow, tools, clean = false, ready = null, main = null, hide = null, onTally = null }) {
+export default function FullReview({ project, L, onShow, tools, clean = false, ready = null, main = null, hide = null, onTally = null, only = null }) {
   const entry = useEntry(project.id);
   const doc = entry?.doc || null;
   const review = entry?.review || null;
@@ -384,6 +384,18 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   // counted once, here, from the same rows (tester, 18 Dec 2026: 15 above against 22 below).
   const tally = chapterTally(placed, shownTree, null);
   useEffect(() => { if (clean && onTally) onTally(tally.total); }, [clean, onTally, tally.total]);
+  if (only === 'none') return null; // the reading runs, and shows elsewhere
+  if (only) {
+    // One chapter's own tools: its suggestions stand in the one list above (DocumentCheck).
+    const node = tree.find((n) => n.key === only);
+    return node ? (
+      <ReviewCtx.Provider value={{ project, L, doc, entry, tree, shown: shownTree, reveal, units, placed, open: new Set([only]), toggle, putIn, undo, undoOne, onShow, tools, clean, ready: null, main, tally, abbrs, bare: true }}>
+        {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
+        <ErrorNote error={error} />
+        <SectionCard node={node} depth={0} />
+      </ReviewCtx.Provider>
+    ) : null;
+  }
   if (clean) {
     // The enhance page: only the chapters, in the paper's own order. The
     // analysis counter above them says how far the review has gone.
@@ -419,14 +431,14 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
             if (!out.started) setError(out.reason);
           }} />
         <EarlierReview project={project} before={entry?.reviewBefore || null} review={review} L={L} />
-        <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
+        {only === null && <p className="px-1 text-[13px] font-semibold" data-testid="review-count">
           {tally.total === 0
             ? L('No suggestion is waiting in the chapters.', 'لا اقتراح ينتظر في الفصول.')
             : L('The language and content suggestions of the check above, in the order of your document.', 'اقتراحات اللغة والمحتوى من الفحص أعلاه، بترتيب مستندك.')}
-        </p>
-        <div className="space-y-2">
+        </p>}
+        {only === null && <div className="space-y-2">
           {shownTree.map((node) => <SectionCard key={node.key} node={node} depth={0} />)}
-        </div>
+        </div>}
       </ReviewCtx.Provider>
     );
   }
@@ -519,7 +531,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
 const ReviewCtx = createContext(null);
 
 function SectionCard({ node, depth }) {
-  const { project, L, doc, entry, tree, shown, reveal, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main, tally, abbrs } = useContext(ReviewCtx);
+  const { project, L, doc, entry, tree, shown, reveal, units, placed, open, toggle, putIn, undo, onShow, tools, clean, ready, main, tally, abbrs, bare } = useContext(ReviewCtx);
     // Numbered among the chapters on screen, so a hidden title page doesn't make the first one 2.
     const order = Math.max(0, (shown || tree).findIndex((t) => t.key === node.key));
     const isOpen = open.has(node.key);
@@ -561,9 +573,9 @@ function SectionCard({ node, depth }) {
       );
     }
     return (
-      <section ref={here} data-review-key={top ? node.key : undefined} className={top ? 'st-blk scroll-mt-24' : 'border-s-2 border-line ps-3'}>
+      <section ref={here} data-review-key={top ? node.key : undefined} className={bare ? '' : top ? 'st-blk scroll-mt-24' : 'border-s-2 border-line ps-3'}>
         {/* A chapter is a band as on the lecture pages of Easy Science of MCH: number, heading, folds away. */}
-        <button type="button" onClick={() => toggle(node.key)} aria-expanded={isOpen}
+        {!bare && <button type="button" onClick={() => toggle(node.key)} aria-expanded={isOpen}
           className={top ? 'st-bh' : 'flex min-h-[40px] w-full items-start gap-2 py-1.5 text-start'}
           style={top ? { background: pastel(order) } : undefined}>
           {top
@@ -576,9 +588,9 @@ function SectionCard({ node, depth }) {
           {openCount > 0 && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">{openCount}</span>}
           {top && stateOf === 'done' && !openCount && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-800" aria-label={L('Done', 'تم')} />}
           {top && <ChevronDown size={18} className={`st-chev ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />}
-        </button>
+        </button>}
         {isOpen && (
-          <div className={`space-y-3 ${top ? 'st-bb' : 'pb-2'}`}>
+          <div className={`space-y-3 ${bare ? '' : top ? 'st-bb' : 'pb-2'}`}>
             {top && parts.map((u) => (
               <div key={u.key} className="space-y-1">
                 {u.parts > 1 && <p className="muted text-[12px] font-semibold">{L(`Part ${u.part} of ${u.parts}`, `الجزء ${u.part} من ${u.parts}`)}</p>}
@@ -590,15 +602,15 @@ function SectionCard({ node, depth }) {
                 {u.state === 'done' && !(u.items || []).length && <p className="muted text-[13px]">{L('Nothing to change here.', 'لا شيء يحتاج تغييرًا هنا.')}</p>}
               </div>
             ))}
-            {mine.length > 0 && !(clean && node.children?.length) && <ul className="space-y-2">{mine.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>}
-            {mine.some((r) => r.item.status === 'skipped') && (
+            {!bare && mine.length > 0 && !(clean && node.children?.length) && <ul className="space-y-2">{mine.map((r) => <Suggestion key={r.item.id} row={r} />)}</ul>}
+            {!bare && mine.some((r) => r.item.status === 'skipped') && (
               <p className="muted flex flex-wrap items-center gap-2 text-[12px]" data-testid="skipped-here">
                 {L(`${mine.filter((r) => r.item.status === 'skipped').length} skipped here.`, `تخطيت ${mine.filter((r) => r.item.status === 'skipped').length} هنا.`)}
                 <button type="button" onClick={() => mine.filter((r) => r.item.status === 'skipped').forEach((r) => markItem(project.id, r.unit.key, r.item.id, { status: 'open' }))}
                   className="btn-ghost min-h-[34px] px-2 text-[12px]" data-testid="bring-back-all">{L('Bring them back', 'أعدها')}</button>
               </p>
             )}
-            {mine.length > 0 && clean && node.children?.length > 0 && (
+            {!bare && mine.length > 0 && clean && node.children?.length > 0 && (
               // Grouped under the paper's own subsections (2.1, 2.2 …), in their order.
               [{ key: '', title: '' }, ...node.children].map((sub) => {
                 const ids = sub.key ? new Set(allIds(sub)) : null;

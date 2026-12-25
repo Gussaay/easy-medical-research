@@ -167,7 +167,7 @@ export function compareReference(entry, record) {
 const people = (list) => (list || []).slice(0, 30).map((a) => ({ given: a.given || '', family: a.family || a.name || '' })).filter((a) => a.family);
 
 /** Version of the checking method; checks made by an older one are run again in the background. */
-export const VERIFIER_VERSION = 2;
+export const VERIFIER_VERSION = 3;
 
 let wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 /** Tests make the waits instant. */
@@ -295,7 +295,10 @@ async function openAlex(entry) {
   if (words(t).length < 2) return null;
   const data = await getJson(`https://api.openalex.org/works?search=${encodeURIComponent(t)}&per-page=5&select=title,publication_year,type,authorships,doi,biblio,primary_location`);
   const hit = (data?.results || []).find((w) => fits(w.title, entry));
-  if (!hit) return null;
+  return hit ? fromOpenAlex(hit) : null;
+}
+
+function fromOpenAlex(hit) {
   const b = hit.biblio || {};
   return {
     title: hit.title || '',
@@ -373,13 +376,64 @@ async function checkLink(url) {
   return { ok: false };
 }
 
+/** The indexes that decide whether a paper exists. Google Books and a link only add to them. */
+const DECIDING = ['Crossref', 'PubMed', 'OpenAlex'];
+const notSettled = (r) => r.state === 'no-index-record' || (r.state !== 'verified' && r.state !== 'could-not-check' && !r.record?.titleMatched);
+
 /**
- * Verify one parsed reference. Never throws: failure is a state.
+ * Verify one parsed reference. "Not found" is said only after a second look a moment later,
+ * and only when every deciding index answered in one of the two: a busy index used to read as
+ * "not found", and the next check by hand then found the paper (Dr Qusay, 25 Dec 2026).
+ */
+export async function verifyReference(entry) {
+  const one = await verifyOnce(entry);
+  if (!notSettled(one)) return one;
+  await wait(2500);
+  const two = await verifyOnce(entry);
+  if (!notSettled(two)) return two;
+  const answered = new Set([...(one.searched || []), ...(two.searched || [])]);
+  const last = two.state === 'could-not-check' ? one : two;
+  const quiet = DECIDING.filter((n) => !answered.has(n));
+  // A record that settled nothing is kept, so its details can still be read.
+  return quiet.length ? { ...last, state: 'could-not-check', fields: [], unanswered: quiet, error: 'no answer' } : { ...last, searched: [...answered], unanswered: [] };
+}
+
+/**
+ * Published papers that look like this reference, best first: for one that was not found, or
+ * whose nearest record is another paper. Each is a full record, so it can take the reference's place.
+ */
+export async function similarReferences(entry, max = 3) {
+  const t = titleGuess(entry.raw);
+  const w = words(t);
+  if (w.length < 2) return [];
+  const q = encodeURIComponent(w.slice(0, 10).join(' '));
+  const got = await Promise.allSettled([
+    getJson(`https://api.crossref.org/works?query.bibliographic=${encodeURIComponent(t.slice(0, 250))}&rows=6&mailto=easy-research@example.com`, { tries: 2 })
+      .then((d) => (d?.message?.items || []).map((x) => ({ ...fromCrossref(x), index: 'Crossref' }))),
+    getJson(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${q}&format=json&resultType=core&pageSize=6`, { tries: 2 })
+      .then((d) => (d?.resultList?.result || []).map((x) => ({ ...fromEuropePmc(x), index: 'PubMed' }))),
+    getJson(`https://api.openalex.org/works?search=${q}&per-page=6&select=title,publication_year,type,authorships,doi,biblio,primary_location`, { tries: 2 })
+      .then((d) => (d?.results || []).map(fromOpenAlex)),
+  ]);
+  if (got.every((g) => g.status === 'rejected')) throw new Error('No search service answered. Try again in a moment.');
+  const year = entry.year || null;
+  const seen = new Set();
+  return got.flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
+    .map((r) => ({ ...r, fit: titleFit(r.title, entry.raw, t) + (year && r.year === year ? 0.1 : 0) }))
+    .filter((r) => r.title && r.fit >= 0.34)
+    .sort((a, b) => b.fit - a.fit)
+    .filter((r) => { const k = normalise(r.title).slice(0, 80); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, max)
+    .map((r) => ({ ...r, titleMatched: true }));
+}
+
+/**
+ * One look at the indexes. Never throws: failure is a state.
  * Crossref first; when it has nothing, did not answer, or its details
  * differ, PubMed (Europe PMC), OpenAlex and Google Books are asked too,
  * and for a website or report its own link is tried.
  */
-export async function verifyReference(entry) {
+async function verifyOnce(entry) {
   const checkedAt = new Date().toISOString();
   const searched = [];
   const unanswered = [];
@@ -388,7 +442,7 @@ export async function verifyReference(entry) {
   };
   const judge = (record) => compareReference({ ...entry, titleGuess: record.titleMatched ? record.title : '' }, record);
   const done = (record, verdict, extra = {}) => ({
-    ...entry, ...verdict, record, checkedAt, index: record?.index || '', searched, v: VERIFIER_VERSION, ...extra,
+    ...entry, ...verdict, record, checkedAt, index: record?.index || '', searched, ...(unanswered.length ? { unanswered } : {}), v: VERIFIER_VERSION, ...extra,
   });
 
   const cross = await ask('Crossref', () => (entry.doi ? crossrefByDoi(entry.doi) : crossrefSearch(entry)));

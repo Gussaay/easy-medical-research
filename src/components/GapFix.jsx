@@ -3,7 +3,11 @@ import { Check, CheckCircle2, ExternalLink, FilePenLine, Loader2, Quote, Search,
 import { AiText, CopyButton, ErrorNote } from './ui.jsx';
 import { ask, hasKey } from '../lib/ai.js';
 import { searchRecent } from '../lib/sources.js';
-import { DraftList, InsertButton, NewerPapers, SourceForClaim } from './FixKit.jsx';
+import { DraftList, InsertButton, NewerPapers } from './FixKit.jsx';
+import { FixOrder, RemoveRef } from './RefActions.jsx';
+import SourcesPage from './SourcesPage.jsx';
+import { firstCited } from '../lib/renumber.js';
+import { paperNeeds, sentencesNeedingSource } from '../lib/claimneeds.js';
 import Originality from './Originality.jsx';
 import { bestSentences, citeMarker, citeStyle, refEntry, withCitation } from '../lib/cite.js';
 import { splitSections } from '../lib/manuscript.js';
@@ -34,11 +38,11 @@ export function fixKind(gapId) {
 }
 
 /** The fix for one gap, worked on the uploaded document, shown inside a pop-up. */
-export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply, onApplyMany, onCite, onShow }) {
+export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply, onApplyMany, onCite, onShow, onOrder = null, onRemove = null }) {
   const kind = fixKind(gap.id);
   const sections = useMemo(() => splitSections(text || ''), [text]);
   const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
-  const props = { gap, analysis, text, sections, thesis, L, project, onApply, onApplyMany, onCite, onShow };
+  const props = { gap, analysis, text, sections, thesis, L, project, onApply, onApplyMany, onCite, onShow, onOrder, onRemove };
   return (
     <div className="space-y-3">
       <p className="text-[14px] leading-5">{L(gap.en, gap.ar)}</p>
@@ -193,9 +197,16 @@ export function ChecklistFix({ analysis, text, L, onApply, onApplyMany }) {
 /** Cite an existing reference number after a sentence. */
 const citeNumberFix = (text, sentence, n) => ({ kind: 'replace', find: sentence, text: withCitation(sentence, citeMarker(citeStyle(text), n)), why: `Cites reference ${n}` });
 
-function ListedNotCited({ n, raw, body, text, L, onApply }) {
+/** Where an uncited source may belong: first among the sentences that need one, then among those that are not the study's own words. */
+function placesFor(body, raw) {
+  const need = bestSentences(sentencesNeedingSource(body).map((x) => x.text).join('\n'), raw, 3);
+  if (need.length) return need;
+  return bestSentences(body, raw, 12).filter((s) => !/\b(?:recommend|should|further research|future research|this study|our|we)\b|^(?:conduct|provide|ensure|improve|establish|implement|increase|develop|encourage|promote|train|strengthen)\b/i.test(s)).slice(0, 3);
+}
+
+function ListedNotCited({ n, raw, body, text, L, onApply, onRemove }) {
   const [open, setOpen] = useState(false);
-  const spots = useMemo(() => (open ? bestSentences(body, raw, 3) : []), [open, body, raw]);
+  const spots = useMemo(() => (open ? placesFor(body, raw) : []), [open, body, raw]);
   const [pick, setPick] = useState(0);
   return (
     <li className="space-y-2 py-2.5 text-[13px] leading-5">
@@ -212,7 +223,7 @@ function ListedNotCited({ n, raw, body, text, L, onApply }) {
         ) : <p className="muted text-[12px]">{L('No sentence in your text matches this paper well. You can remove it from the list.', 'لا توجد جملة في نصك تناسب هذه الورقة جيدًا. يمكنك حذفها من القائمة.')}</p>)}
         <div className="flex flex-wrap gap-2">
           {!open && <button type="button" onClick={() => setOpen(true)} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><Quote size={14} aria-hidden="true" /> {L('Find where to cite it', 'ابحث أين تستشهد به')}</button>}
-          <InsertButton small fix={{ kind: 'reference', number: n, raw, text: '', remove: true, why: `Reference ${n}: removed, never cited` }} onApply={onApply} L={L} label={L('Remove from the list', 'احذفه من القائمة')} />
+          {onRemove ? <RemoveRef number={n} L={L} onRemove={onRemove} /> : <InsertButton small fix={{ kind: 'reference', number: n, raw, text: '', remove: true, why: `Reference ${n}: removed, never cited` }} onApply={onApply} L={L} label={L('Remove from the list', 'احذفه من القائمة')} />}
         </div>
       </div>
     </li>
@@ -269,7 +280,7 @@ function CitedNotListed({ f, context, text, L, onApply }) {
   );
 }
 
-export function AuditFix({ analysis, sections, text, L, onApply }) {
+export function AuditFix({ analysis, sections, text, L, onApply, onOrder = null, onRemove = null }) {
   const groups = useMemo(() => {
     const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
     return groupAudit(citationAudit(body, sections.references || '').findings);
@@ -285,14 +296,14 @@ export function AuditFix({ analysis, sections, text, L, onApply }) {
   if (!groups.length) return <p className="text-[14px]">{L('No citation problems found in this version.', 'لا توجد مشكلات استشهاد في هذه النسخة.')}</p>;
   return (
     <>
-      {groups.map((g) => (
+      {groups.map((g) => (g.kind === 'order' && onOrder ? <FixOrder key="order" met={firstCited(bodyText)} L={L} onOrder={onOrder} /> : (
         <section key={g.kind} className="space-y-1 rounded-[16px] border border-line p-3">
           <p className="text-[14px] font-semibold">{g.title} <span className="muted font-normal">({g.items.length})</span></p>
           <p className="text-[13px] leading-5">{g.fix}</p>
           <ul className="divide-y divide-line">
             {g.items.slice(0, 40).map((f, i) => (
               g.kind === 'listed-not-cited'
-                ? <ListedNotCited key={i} n={f.n} raw={refBy(f.n) || f.detail} body={bodyText} text={text} L={L} onApply={onApply} />
+                ? <ListedNotCited key={i} n={f.n} raw={refBy(f.n) || f.detail} body={bodyText} text={text} L={L} onApply={onApply} onRemove={onRemove} />
                 : g.kind === 'cited-not-listed'
                   ? <CitedNotListed key={i} f={f} context={f.n != null ? citationContext(bodyText, f.n) : authorContext(f.detail)} text={text} L={L} onApply={onApply} />
                   : (
@@ -305,7 +316,7 @@ export function AuditFix({ analysis, sections, text, L, onApply }) {
           </ul>
           {g.items.length > 40 && <p className="muted text-[12px]">{L(`and ${g.items.length - 40} more`, `و${g.items.length - 40} أخرى`)}</p>}
         </section>
-      ))}
+      )))}
     </>
   );
 }
@@ -322,14 +333,10 @@ function SearchFix({ analysis, sections, L, onCite }) {
   );
 }
 
-function UncitedFix({ analysis, L, onCite }) {
-  return (
-    <div className="space-y-2">
-      {(analysis.uncited || []).map((s, i) => <SourceForClaim key={i} sentence={s} onCite={onCite} L={L} />)}
-    </div>
-  );
+function UncitedFix({ text, project, L, onCite }) {
+  const items = useMemo(() => paperNeeds(text), [text]);
+  return <SourcesPage scope={project?.id || 'paste'} items={items} L={L} onCite={onCite} />;
 }
-
 
 function CiFix({ analysis, text = '', L }) {
   const [x, setX] = useState('');

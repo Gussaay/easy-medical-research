@@ -120,6 +120,85 @@ export function renumberDoc(doc, opts = {}) {
   return { ...plan, doc: out, paragraphs, references };
 }
 
+/**
+ * Takes entry n out of the numbered list, as tracked changes: its citations go to entry `into`
+ * (a duplicate), or are taken out of the text when `into` is null, and the entries after it move
+ * up by one, in the text and in the list. Returns { ok, doc, cited } with how many paragraphs cited it.
+ */
+export function removeReference(doc, n, { into = null } = {}) {
+  const { head, entries } = referenceEntries(doc);
+  if (head < 0) return { ok: false, reason: 'no-list', doc };
+  // Of two entries with one number, the later one is the copy.
+  const at = entries.map((e) => e.number).lastIndexOf(n);
+  if (at < 0) return { ok: false, reason: 'not-found', doc };
+  const twin = entries.findIndex((e) => e.number === n) !== at;
+  const body = doc.paras.slice(0, head).map(current).join('\n');
+  const { paren } = citedNumbers(body, Math.max(...entries.map((e) => e.number)));
+  const rest = entries.filter((_, i) => i !== at);
+  const map = new Map(rest.map((e) => [e.number, e.number > n && !twin ? e.number - 1 : e.number]));
+  if (!twin) map.set(n, into == null ? null : map.get(into) ?? null);
+  const why = into == null ? `Reference ${n} removed` : `Reference ${n} was the same as ${into}`;
+  const meta = { by: 'Easy Research', why };
+  let out = doc;
+  let cited = 0;
+  for (let k = 0; k < head; k += 1) {
+    const p = out.paras[k];
+    const before = current(p);
+    const after = mapCitations(before, map, { paren });
+    if (after === before) continue;
+    if (citesNumber(before, n, paren)) cited += 1;
+    out = editPara(out, p.id, after, meta);
+  }
+  for (const id of entries[at].ids) out = editPara(out, id, '', meta);
+  for (const e of rest) {
+    const to = map.get(e.number);
+    if (to === e.number) continue;
+    const p = out.paras.find((x) => x.id === e.ids[0]);
+    out = editPara(out, p.id, current(p).replace(/\d{1,3}/, String(to)), meta);
+  }
+  return { ok: true, doc: out, cited };
+}
+
+/** The numbers as a reader first meets them in the text. */
+export const firstCited = (body, maxListed = 0) => [...new Set(citedNumbers(body, maxListed).order)];
+
+/** The numbers first cited after a larger one: [{ n, after }], in the order they appear. [] when all are in turn. */
+export function outOfTurn(body, maxListed = 0) {
+  const seen = new Set();
+  const out = [];
+  let top = 0;
+  for (const n of citedNumbers(body, maxListed).order) {
+    if (seen.has(n)) continue;
+    seen.add(n);
+    if (n < top) out.push({ n, after: top }); else top = n;
+  }
+  return out;
+}
+
+/** How many paragraphs of a passage cite number n. */
+export function citedIn(body, n, maxListed = 0) {
+  const { paren } = citedNumbers(body, maxListed);
+  return String(body).split('\n').filter((p) => citesNumber(p, n, paren)).length;
+}
+
+const citesNumber = (text, n, paren) => [...text.matchAll(BRACKET_CITE), ...(paren ? text.matchAll(PAREN_CITE) : [])]
+  .some((m) => !isCount(text, m.index, m[0].length) && groupNumbers(m[1]).includes(n));
+
+/** Like renumberText, for a map that can also take a number out (null): an emptied bracket goes with the space before it. */
+function mapCitations(text, map, { paren = false } = {}) {
+  const swap = (all, inner, at, whole) => {
+    if (isCount(whole, at, all.length)) return all;
+    const nums = groupNumbers(inner);
+    if (!nums.length || nums.every((x) => !map.has(x) || map.get(x) === x)) return all;
+    const kept = nums.map((x) => (map.has(x) ? map.get(x) : x)).filter((x) => x != null);
+    if (!kept.length) return '\u0000';
+    return all.replace(inner, compress(kept, { sep: /,\s/.test(inner) || !/,/.test(inner) ? ', ' : ',', dash: /–/.test(inner) ? '–' : '-' }));
+  };
+  let out = String(text).replace(BRACKET_CITE, swap);
+  if (paren) out = out.replace(PAREN_CITE, swap);
+  return out.replace(/[ \t]*\u0000/g, '');
+}
+
 /** For pasted text: the renumbered text and list, to copy. */
 export function renumberPasted(body, listText, opts = {}) {
   const entries = [];

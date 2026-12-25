@@ -142,7 +142,7 @@ export function resultsDraft(dataset, roles) {
 export function seedPaper({ proposal = null, dataset = null, roles = null, papers = [], layout = 'article' } = {}) {
   const f = proposal?.chain?.f || {};
   const review = proposal ? isReview(proposal) : false;
-  const sec = proposal ? (proposal.chain ? sectionsFrom({ ...proposal, templateId: 'thesis' }) : { ...(proposal.sections || {}) }) : {};
+  const sec = proposal ? (proposal.chain && !proposal.fromFile ? sectionsFrom({ ...proposal, templateId: 'thesis' }) : { ...(proposal.sections || {}) }) : {};
   const r = resultsDraft(dataset, roles);
   // The headings of the proposal are one step deeper than those of a chapter.
   const raise = (s) => str(s).replace(/^###\s/gm, '## ');

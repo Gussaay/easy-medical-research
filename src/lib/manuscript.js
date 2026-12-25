@@ -6,7 +6,8 @@
 import { figureMarker, readDocxFigures } from './figures.js';
 import { paperCounts } from './wordcount.js';
 import { isDottedLine, stripPageMarks } from './papertext.js';
-import { claimsToCite, readinessScan } from './readiness.js';
+import { readinessScan } from './readiness.js';
+import { paperNeeds } from './claimneeds.js';
 import { bodyForChecklist } from './fixes.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
 import { makeRow } from './tables.js';
@@ -530,9 +531,7 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
   const audit = references.length ? citationAudit(body, referenceText) : { citationGroups: 0, entries: 0, findings: [] };
   const readiness = readinessScan(clean);
-  const argued = splitSections(bodyForChecklist(clean));
-  const claimText = ['introduction', 'problem', 'rationale', 'discussion', 'limitations'].map((k) => argued[k] || '').join('\n');
-  const claims = claimsToCite(claimText.trim() ? claimText : body);
+  const claims = paperNeeds(clean).map((x) => x.text);
   const year = now.getFullYear();
   const years = references.map((r) => r.year).filter(Boolean);
   const recent = years.filter((y) => y >= year - 5).length;

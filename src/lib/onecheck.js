@@ -30,10 +30,12 @@ import { allIds, mostlyArabic, outline } from './outline.js';
 import { placeReview } from './reviewchapters.js';
 import { reviewableParts, partIsRead, waitsForPerson } from './reviewcoverage.js';
 import { countWords } from './checkcount.js';
+import { needById, paperNeeds } from './claimneeds.js';
 import { originalityVerdict, thinCoverage } from './originalityverdict.js';
 
 export const LINES = [
   { id: 'references', en: 'References', ar: 'المراجع' },
+  { id: 'sources', en: 'Sentences without a source', ar: 'جمل بلا مصدر' },
   { id: 'writing', en: 'Writing', ar: 'الكتابة' },
   { id: 'results', en: 'Results against data', ar: 'النتائج مقابل البيانات' },
   { id: 'methods', en: 'Methods and reporting', ar: 'المنهجية والإبلاغ' },
@@ -70,19 +72,19 @@ const REF_WHY = {
 function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, papers }) {
   const refs = analysis.references || [];
   const byNumber = new Map();
-  const say = (number, raw, level, en, ar) => {
+  const say = (number, raw, level, en, ar, match = false) => {
     const k = number ?? wordsKey(raw);
-    if (!byNumber.has(k)) byNumber.set(k, { number, raw, level, whys: [] });
+    if (!byNumber.has(k)) byNumber.set(k, { number, raw, level, whys: [], sameAs: null });
     const row = byNumber.get(k);
     if (level === 'fix') row.level = 'fix';
-    if (!row.whys.some((w) => w[0] === en)) row.whys.push([en, ar]);
+    if (!row.whys.some((w) => w[0] === en)) row.whys.push([en, ar, match]);
   };
   refs.forEach((r, i) => {
     const c = checks?.[i];
     const why = REF_WHY[c?.state];
     if (why) {
       const fields = (c.fields || []).map((f) => f?.name || f?.field || f).filter((f) => typeof f === 'string').join(', ');
-      say(r.number, r.raw, why[0], fields && c.state !== 'no-index-record' ? `${why[1]} (${fields})` : why[1], fields && c.state !== 'no-index-record' ? `${why[2]} (${fields})` : why[2]);
+      say(r.number, r.raw, why[0], fields && c.state !== 'no-index-record' ? `${why[1]} (${fields})` : why[1], fields && c.state !== 'no-index-record' ? `${why[2]} (${fields})` : why[2], true);
     }
     const doi = r.doi || (String(r.raw).match(/\b10\.\S+/) || [])[0];
     if (doi && !validDoi(doi)) say(r.number, r.raw, 'fix', `The DOI "${doi}" is not in a valid form`, `معرّف DOI "${doi}" ليس بصيغة صحيحة`);
@@ -95,14 +97,16 @@ function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, p
   const numberAt = (index) => listed.find((r) => r.index === index)?.number;
   for (const f of flaws) {
     const n = numberAt(f.index);
-    if (f.kind === 'duplicate') say(n, f.raw, 'fix', `The same as reference ${numberAt(f.other) ?? f.other}`, `مطابق للمرجع ${numberAt(f.other) ?? f.other}`);
+    if (f.kind === 'duplicate') { say(n, f.raw, 'fix', `The same as reference ${numberAt(f.other) ?? f.other}`, `مطابق للمرجع ${numberAt(f.other) ?? f.other}`); byNumber.get(n ?? wordsKey(f.raw)).sameAs = numberAt(f.other) ?? null; }
     if (f.kind === 'numbering') say(n, f.raw, 'fix', `Its number is out of sequence (${f.got}, expected ${f.expected})`, `رقمه خارج التسلسل (${f.got} والمتوقع ${f.expected})`);
     if (f.kind === 'noYear') say(n, f.raw, 'look', 'It has no year', 'بلا سنة');
     if (f.kind === 'short') say(n, f.raw, 'look', 'It is too short for a reader to find', 'أقصر من أن يجده القارئ');
   }
   const out = [...byNumber.values()].map((r) => ({
-    id: `ref:${r.number ?? ''}:${wordsKey(r.raw)}`, line: 'references', level: r.level, kind: 'reference', number: r.number ?? null,
-    en: `Reference ${r.number ?? ''}`.trim(), ar: `المرجع ${r.number ?? ''}`.trim(), whyEn: r.whys.map((w) => w[0]).join('. '), whyAr: r.whys.map((w) => w[1]).join('. '), quote: r.raw,
+    id: `ref:${r.number ?? ''}:${wordsKey(r.raw)}`, line: 'references', level: r.level, kind: 'reference', number: r.number ?? null, sameAs: r.sameAs,
+    en: `Reference ${r.number ?? ''}`.trim(), ar: `المرجع ${r.number ?? ''}`.trim(), whyEn: r.whys.map((w) => w[0]).join('. '), whyAr: r.whys.map((w) => w[1]).join('. '),
+    // Beside the match with the published record, which the reference's own card explains.
+    moreEn: r.whys.filter((w) => !w[2]).map((w) => w[0]).join('. '), moreAr: r.whys.filter((w) => !w[2]).map((w) => w[1]).join('. '), quote: r.raw,
   }));
   // The papers saved to the project: retracted ones, and those OpenAlex marks as something to look at.
   for (const p of (papers || []).filter((x) => x.retracted === true)) {
@@ -261,7 +265,7 @@ function resultFindings({ text, sections, dataset, plan, corrections = [] }) {
 
 // --------------------------------------------------------------------- methods
 
-const TO_REFERENCES = new Set(['no-refs', 'few-refs', 'old-refs', 'uncited', 'ready-references']);
+const TO_REFERENCES = new Set(['no-refs', 'few-refs', 'old-refs', 'ready-references']);
 const COVERED = { ethics: ['ready-ethics', 'ready-consent'], limitations: ['ready-limitations'], sample: ['sample'], analysis: ['analysis-plan'], design: ['design'] };
 
 function gapFindings({ gaps, text, analysis }) {
@@ -271,7 +275,7 @@ function gapFindings({ gaps, text, analysis }) {
   const left = (ch.checklist || []).filter((i) => !i.found);
   for (const g of gaps) {
     if (g.id === 'guideline' && left.length) continue; // said once, with the items themselves, below
-    if (g.id === 'originality' || g.id === 'cite-audit') continue; // their own line, and the citation finding
+    if (g.id === 'originality' || g.id === 'cite-audit' || g.id === 'uncited') continue; // their own line, the citation finding, and one finding for each sentence
     if (g.id === 'ready-references' && ids.has('no-refs')) continue; // the same thing said twice
     const line = TO_REFERENCES.has(g.id) ? 'references' : /^results-/.test(g.id) ? 'results' : 'methods';
     out.push({ id: `gap:${g.id}`, line, level: g.severity === 'high' ? 'fix' : 'look', kind: 'gap', gap: g, en: g.en, ar: g.ar, whyEn: '', whyAr: '' });
@@ -287,6 +291,16 @@ function gapFindings({ gaps, text, analysis }) {
       en: `${left.length} of ${ch.checklist.length} ${ch.guideline} items not found`, ar: `${left.length} من ${ch.checklist.length} من بنود ${ch.guideline} غير موجودة`, whyEn: `A reviewer looks for each of these.${ids.has('guideline') ? ` Say in the methods that you followed ${ch.guideline}.` : ''}`, whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
   }
   return out;
+}
+
+// --------------------------------------------------------------------- sources
+
+/** One finding for each sentence that needs a source, with the rule it falls under. */
+function sourceFindings(text) {
+  return paperNeeds(text).map(({ text: s, need }) => {
+    const n = needById(need);
+    return { id: `claim:${wordsKey(s)}`, line: 'sources', level: 'look', kind: 'claim', need, en: 'A sentence with no source', ar: 'جملة بلا مصدر', whyEn: n.en, whyAr: n.ar, quote: s };
+  });
 }
 
 // ----------------------------------------------------------------- the one list
@@ -317,6 +331,7 @@ export function oneCheck({
 
   const all = [
     ...referenceFindings({ analysis: a, checks, refText, body, gaps: fresh.gaps, scopusHit, papers }),
+    ...sourceFindings(words),
     ...writingFindings({ text: body, doc: d, tree, analysis: a, checks, refText, review, extra: layers, corrections }),
     ...resultFindings({ text: body, sections, dataset, plan, corrections }),
     ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a }),
@@ -350,6 +365,7 @@ export function oneCheck({
   const readParts = parts.filter(partIsRead).length;
   const state = {
     references: !refs ? 'none' : checked >= refs ? 'done' : refsRunning ? 'running' : checked ? 'partly' : 'waiting',
+    sources: 'done',
     writing: parts.length && readParts === parts.length ? 'done' : reading ? 'running' : !hasKey ? 'rules' : readParts ? 'partly' : 'rules',
     results: dataset ? (sections.results ? 'done' : 'none') : 'no-data',
     methods: 'done',
@@ -375,6 +391,7 @@ function lineNote(id, s, { refs, checked, parts, readParts, originality, section
       : s === 'done' ? { noteEn: `All ${refs} checked`, noteAr: `فُحصت كلها (${refs})` }
         : { noteEn: `${checked} of ${refs} checked`, noteAr: `فُحص ${checked} من ${refs}` };
   }
+  if (id === 'sources') return { noteEn: 'Read in the introduction, literature review and discussion', noteAr: 'تُقرأ في المقدمة والدراسات السابقة والمناقشة' };
   if (id === 'writing') {
     return s === 'done' ? { noteEn: `Rules, and all ${parts} parts read`, noteAr: `القواعد، وقُرئت كل الأجزاء (${parts})` }
       : parts ? { noteEn: `Rules, and ${readParts} of ${parts} parts read`, noteAr: `القواعد، وقُرئ ${readParts} من ${parts} أجزاء` }

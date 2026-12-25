@@ -540,7 +540,7 @@ export function withChain(p, project = null) {
   const f = {
     P: str(pico.population), I: str(pico.intervention), C: str(pico.comparator), O: str(pico.outcome),
     question: str(project?.question), title: str(p.title), gap: str(p.sections?.gap),
-    ...(p.variables ? { vars: str(p.variables).split('\n').map(str).filter(Boolean).map((name) => v(name, 'background', typeOf(name) === 'number' ? 'number' : 'text')) } : {}),
+    ...(list(p.named).length ? { vars: p.named.map((x) => v(x.name, x.role, typeOf(x.name) === 'number' ? 'number' : 'text')) } : p.variables ? { vars: str(p.variables).split('\n').map(str).filter(Boolean).map((name) => v(name, 'background', typeOf(name) === 'number' ? 'number' : 'text')) } : {}),
   };
   const kept = Object.fromEntries(Object.entries(f).filter(([, x]) => (Array.isArray(x) ? x.length : x)));
   // "Zinc in diarrhoea (test 2)" is the project's name; the idea is what stands before the brackets.

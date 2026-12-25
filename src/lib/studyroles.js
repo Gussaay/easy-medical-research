@@ -94,7 +94,7 @@ export const isIdColumn = (f) => isIdName(labelOf(f)) || isIdName(f.name);
 /** The variables a proposal names, from its steps or from the older lists. */
 export function proposalVars(proposal) {
   const f = proposal?.chain?.f || {};
-  const vars = list(f.vars).filter((x) => str(x.name)).map((x) => ({ ...x, name: str(x.name) }));
+  const vars = (list(f.vars).length ? list(f.vars) : list(proposal?.named)).filter((x) => str(x.name)).map((x) => ({ ...x, name: str(x.name) }));
   const O = str(f.O) || str(proposal?.pico?.outcome); const I = str(f.I) || str(proposal?.pico?.intervention);
   if (O && !vars.some((x) => x.role === 'outcome')) vars.unshift({ name: O, role: 'outcome' });
   if (I && !vars.some((x) => x.role === 'exposure')) vars.push({ name: I, role: 'exposure' });
