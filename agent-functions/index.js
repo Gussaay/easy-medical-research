@@ -84,7 +84,11 @@ const OPTS = {
 // 4 GiB for the functions that search (owner, 21 Dec 2026): the Gemma model and the
 // library already take about 2 GB, and the in-memory index with its text adds about 0.5 GB
 // (measured: 2.48 GB peak over 200 searches). The other functions keep 2 GiB.
-const SEARCH_OPTS = { ...OPTS, memory: '4GiB' };
+// 8 GiB and 2 CPUs (phase 1, 25 Dec 2026, Dr Qusay's go-live): 46,318 papers and
+// 1,130,022 passages. Measured with a text-less index (text read from Firestore for the
+// passages returned): 4.1 GB peak over 300 searches, 1.1 s a search. With the text in
+// memory it was 9.8 GB, so the index ships without it. Cloud Run needs 2 CPUs above 4 GiB.
+const SEARCH_OPTS = { ...OPTS, memory: '8GiB', cpu: 2 };
 
 // Library files bundled at deploy time (built by scripts/library/harvest.mjs).
 let LIB = null;
@@ -188,7 +192,10 @@ async function vectorSearch(vector, k, topic = null, lm = null, info = {}) {
       const top = topK(q, idx.vecs, idx.scale, limit, (i) => idx.rows[i].servable !== false && (!withTopic || idx.rows[i].topic === topic));
       return readPassages(top.map(({ i }) => idx.rows[i].id), lm, top.map((t) => t.similarity));
     };
-    const { docs, searched } = await searchWithFallback({ topic, filtered: () => run(Boolean(topic)), unfiltered: () => run(false) });
+    // No topic narrowing in memory (phase 1): most of the library is filed under the broad
+    // topic paed-core, so narrowing to a named topic would hide it; the scan is the same
+    // cost either way, and the fit checks still judge every passage.
+    const { docs, searched } = await searchWithFallback({ topic: null, filtered: () => run(false), unfiltered: () => run(false) });
     Object.assign(info, { searched, topic: topic || null, returned: docs.length, where: 'memory' });
     return docs;
   }

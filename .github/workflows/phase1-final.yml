@@ -1,0 +1,48 @@
+# Phase 1 step 5 (25 Dec 2026): the index that ships. Built text-less (WITH_TEXT=0: the
+# 8 GiB search function reads the returned passages' text from Firestore), with the guard
+# against Firestore (totals, a 1,000-paper sample, 100 passages checked against the vector
+# checkpoints; about 4,500 reads, nothing written). Kept in the private repo as
+# local-index + library-grown in research-library-run-<this run>, the form go-live reads.
+# agent/phase1-final-run.json: {run, bundleRun, vecRun, shards, release?}
+name: Phase 1 final index
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/phase1-final-run.json]
+permissions:
+  contents: read
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The bundle and every vector checkpoint (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          f=agent/phase1-final-run.json
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .bundleRun $f)" phase1-bundle out/library
+          scripts/library/private-store.sh files "$(jq -r '.release // "research-library-child-core-v1-20261224-b2"' $f)" out/sh/s0 gemma.ids.json gemma.f32.gz
+          gunzip -f out/sh/s0/gemma.f32.gz
+          for i in $(jq -r '[range(0; .shards)] | .[]' $f); do
+            scripts/library/private-store.sh get "research-library-run-$(jq -r .vecRun $f)" "vec-$i" "out/sh/v$(printf %02d $i)"
+          done
+      - name: Build the index, text-less, and guard it against Firestore
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OUT: out/library
+          SHARDS_DIR: out/sh
+          DEST: out/localindex
+          WITH_TEXT: '0'
+          GUARD_VECTORS: out/sh
+          CI: 'true'
+        run: |
+          set -o pipefail
+          node --max-old-space-size=14000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|SELFCHECK|BUILT|GUARD"
+      - name: Keep the index and the library (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" local-index out/localindex
+          scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" library-grown out/library papers.json passages.jsonl.gz bm25.json.gz
