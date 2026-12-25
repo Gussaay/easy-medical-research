@@ -8,11 +8,12 @@ import { ENGLISH_ONLY, useStore } from '../lib/store.js';
 import { useArabic } from '../lib/lang.js';
 import { resetPassword, signIn, signInWithGoogle, signUp, startCloud } from '../lib/cloud.js';
 
-// Google's window works only on the app's own web address; inside the phone
-// app or a preview it is hidden, and email works everywhere.
+// Google works on the app's own web address (Firebase's window) and in the
+// Android app (the phone's account picker, lib/cloud.js). In a preview it is
+// hidden, and email works everywhere.
 const googleWorks = () => {
   if (typeof window === 'undefined') return false;
-  if (window.Capacitor?.isNativePlatform?.()) return false;
+  if (window.Capacitor?.isNativePlatform?.()) return true;
   if (window.self !== window.top) return false;
   return /^(easy-medical-research\.(web\.app|firebaseapp\.com)|localhost)$/.test(window.location.hostname);
 };
