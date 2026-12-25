@@ -1,1 +1,1 @@
-{"run":1,"bundleRun":51726270251,"shards":40,"minutes":320,"why":"phase 1 embed of 1,019,079 new passages"}
+{"run":2,"bundleRun":51726270251,"shards":40,"vecRun":51737799435,"why":"phase 1: build and check only; the index build now streams (run 1 ran the runner out of memory)"}

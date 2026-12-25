@@ -4,6 +4,7 @@
 # agent/phase1-embed-run.json: {run, bundleRun, shards, resumeRun?, release?}
 #   bundleRun  the phase1-harvest run whose phase1-bundle holds the merged library
 #   resumeRun  an earlier embed run whose vec-<i> checkpoints to continue from
+#   vecRun     an earlier embed run whose vec-<i> are complete: skip embedding, only build and check
 name: Phase 1 embed
 on:
   push:
@@ -24,6 +25,7 @@ jobs:
       resume: ${{ steps.p.outputs.resume }}
       release: ${{ steps.p.outputs.release }}
       minutes: ${{ steps.p.outputs.minutes }}
+      vecrun: ${{ steps.p.outputs.vecrun }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -35,8 +37,10 @@ jobs:
           echo "resume=$(jq -r 'if .resumeRun then "research-library-run-\(.resumeRun)" else "" end' $f)" >> "$GITHUB_OUTPUT"
           echo "release=$(jq -r '.release // "research-library-child-core-v1-20261224-b2"' $f)" >> "$GITHUB_OUTPUT"
           echo "minutes=$(jq -r '.minutes // 320' $f)" >> "$GITHUB_OUTPUT"
+          echo "vecrun=$(jq -r '.vecRun // ""' $f)" >> "$GITHUB_OUTPUT"
   embed:
     needs: plan
+    if: needs.plan.outputs.vecrun == ''
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
@@ -91,7 +95,7 @@ jobs:
         run: scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" "vec-${{ matrix.shard }}" out/new gemma.ids.json gemma.f32
   index:
     needs: [plan, embed]
-    if: always() && needs.plan.result == 'success'
+    if: always() && needs.plan.result == 'success' && needs.embed.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -109,7 +113,7 @@ jobs:
           ln -s "$PWD/out/release" out/sh-after/s0
           for i in $(jq -r '.[]' <<< '${{ needs.plan.outputs.shards }}'); do
             d=out/sh-after/v$(printf %02d $i)
-            scripts/library/private-store.sh get "research-library-run-${{ github.run_id }}" "vec-$i" "$d" || echo "vec $i missing"
+            scripts/library/private-store.sh get "research-library-run-${{ needs.plan.outputs.vecrun || github.run_id }}" "vec-$i" "$d" || echo "vec $i missing"
           done
       - name: Install the embedding runtime
         run: |
