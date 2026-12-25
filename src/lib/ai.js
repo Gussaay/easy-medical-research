@@ -22,7 +22,7 @@ import { instructionsNote } from './reviewBuilder.js';
 import { ONE_GO_LIMIT, coverageOf, notesPrompt, partPrompt, wholePrompt } from './editorreview.js';
 import { AI_SEED, AI_TEMPERATURE, answerKey, keepAnswer, keptAnswer } from './steady.js';
 import { rewriteThrough } from './textEngine.js';
-import { Busy, askPinned as pinnedRequest } from './pinned.js';
+import { Busy, askPinned as pinnedRequest, busyStatus, refusal } from './pinned.js';
 import { CAPABILITIES, firstModel, inferCapability } from './aiRouter.js';
 import { logAcceptance, recordCall } from './aiCallLog.js';
 
@@ -159,6 +159,10 @@ class KeyError extends Error {}
 let lastModel = '';
 let lastProvider = '';
 
+/** Of two refusals of one key, the one that is over first: another model may still have requests left. */
+const spent = (e) => e?.code === 'exhausted' || e?.code === 'no-allowance';
+const soonest = (was, now) => (was?.busy && !spent(was) && spent(now) ? was : now);
+
 async function askGemini(prompt, key, preferred) {
   let lastError = null;
   const line = preferred ? [preferred, ...MODELS.filter((m) => m !== preferred)] : MODELS;
@@ -190,6 +194,8 @@ async function askGemini(prompt, key, preferred) {
         lastError = new Error(`Gemini refused the request (400): ${String(said).replace(/\s+/g, ' ').slice(0, 200) || 'no reason given'}`);
         continue;
       }
+      // Why it refused, in Google's own terms; a wait that ends soon is said before one that ends tomorrow.
+      if (busyStatus(res.status)) { lastError = soonest(lastError, await refusal('gemini', res, model)); continue; }
       if (!res.ok) { lastError = new Error(`Gemini error ${res.status}.`); continue; }
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
@@ -228,8 +234,10 @@ async function askGroq(prompt, key, preferred) {
       if (res.status === 429) {
         // Groq's free tier counts words per minute for each model: wait a little once, else try the next model.
         const wait = Math.min(Number(res.headers.get('retry-after')) || 8, 20);
+        // Minutes or hours away: the next model is asked now, not after a pause.
+        if (Number(res.headers.get('retry-after')) > 60) tried429.add(model);
         if (!tried429.has(model)) { tried429.add(model); await new Promise((r) => setTimeout(r, wait * 1000)); models.splice(models.indexOf(model) + 1, 0, model); }
-        lastError = new Error('Groq is busy for a moment. Try again in a minute.');
+        lastError = soonest(lastError, await refusal('groq', res, model));
         continue;
       }
       if (!res.ok) { lastError = new Error(`Groq error ${res.status}.`); continue; }
@@ -590,8 +598,11 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, model
         break;
       } catch (e) {
         const providerSide = e instanceof Busy && (e.status >= 500 || e.status === 429 || e.status === 408 || e.timeout);
-        if (providerSide && model !== line[line.length - 1]) { lastBusy = e; continue; }
-        throw e;
+        if (providerSide) lastBusy = soonest(lastBusy, e);
+        if (providerSide && model !== line[line.length - 1]) continue;
+        // Every model of the key was asked: the reason is the key's, not one model's.
+        if (providerSide && line.length > 1 && spent(lastBusy)) lastBusy.message = lastBusy.message.replace(/ on (?!\w+day at )\S+(?=\. )/, '');
+        throw providerSide ? lastBusy : e;
       }
     }
     if (!out) {

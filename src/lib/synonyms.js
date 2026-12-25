@@ -5,7 +5,7 @@
 // The first name in each row is the one people type; the next ones are what to search as well.
 const ROWS = [
   [/\bIMNCI\b|\bIMCI\b|integrated management of (?:neonatal|newborn|childhood)[^.,;]*illness(?:es)?/i, ['IMNCI', 'IMCI', 'integrated management of childhood illness']],
-  [/\bmentor\w*|\bcoach\w*|\bsupportive supervision\b/i, ['mentorship', 'mentoring', 'supportive supervision']],
+  [/\bmentor\w*|\bcoach\w*|\bsupportive supervision\b/i, ['mentorship', 'mentoring', 'mentors', 'supportive supervision']],
   [/\bsupervis\w*/i, ['supervision', 'supportive supervision', 'mentoring']],
   [/\brefresher\b|\bin-service training\b/i, ['refresher training', 'in-service training']],
   [/\bhealth\s*(?:care\s*)?(?:workers?|providers?|professionals?|staff)\b/i, ['health workers', 'health personnel', 'healthcare providers']],
@@ -30,6 +30,12 @@ const ROWS = [
 export function subjectOf(term) {
   const hit = ROWS.find(([re]) => re.test(String(term || '')));
   return hit ? { re: hit[0], names: hit[1] } : null;
+}
+
+/** A search concept with all its names: "IMNCI" as IMNCI, IMCI, integrated management of childhood illness. */
+export function namesOf(term) {
+  const own = String(term || '').trim();
+  return [own, ...(subjectOf(own)?.names || [])].filter((x, i, a) => x && a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
 }
 
 const quoted = (x) => (/\s/.test(x) && !/^"/.test(x) ? `"${x}"` : x);

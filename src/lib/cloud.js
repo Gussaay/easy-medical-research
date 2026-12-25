@@ -12,11 +12,11 @@
 //   config/permissions          the role × permission table (super users edit it)
 //   config/limits               free vs paid limits: mode and numbers (super users edit it)
 //   funnel/{uid}                the shape of each project's progress, for Admin > Drop-off
-import { clearAllExcept, clearStore, getStore, onStoreChange, setStore, storedKeys } from './store.js';
+import { clearAllExcept, clearStore, getStore, onStoreChange, setStore, shareAcrossWindows, storedKeys } from './store.js';
 import { leftoverKeys, projectsToDrop } from './projectdelete.js';
 import { mergeRecords } from './shared.js';
 import { firebaseApp } from './firebase.js';
-import { KEY_FIELDS, applyGone, chunk, cloudMessage, hasData, idsOf, keyFields, mergeById, pieceId, removedIds, sigOf, syncPlan, unionGone } from './syncmerge.js';
+import { KEY_FIELDS, applyGone, chunk, cloudMessage, deletedIds, hasData, idsOf, keyFields, lostIds, mergeById, pieceId, removedIds, sigOf, syncPlan, unionGone } from './syncmerge.js';
 import { permissionsFor } from './permissions.js';
 import { funnelSummary } from './funnel.js';
 import { METERS } from './limits.js';
@@ -61,6 +61,9 @@ const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.
 // The person's own file content follows the home they chose (lib/filehome.js):
 // on "this device only" or Drive, none of it goes to the account.
 const allKeys = () => syncableKeys([...SYNCED, ...projectKeys()]);
+
+// The same work is kept level between two windows of one browser (store.js).
+shareAcrossWindows((key) => isSynced(key) || ['syncState', 'syncGone', 'droppedProjects', 'droppedProjectsDone'].includes(key));
 
 let ctx = null;
 let started = null;
@@ -488,13 +491,29 @@ async function readValue(key) {
   throw Object.assign(new Error('Your account copy was being saved by another device. Try again in a moment.'), { code: 'unavailable' });
 }
 
+/** Say which projects another device deleted, so nobody wonders where they went. */
+function sayGone(key, before, after) {
+  if (key !== 'projects') return;
+  const left = new Set(idsOf(after));
+  const gone = (Array.isArray(before) ? before : []).filter((p) => p?.id != null && !left.has(String(p.id)));
+  if (gone.length) setStore('projectGone', { id: gone[0].id, name: gone.map((p) => p.name || '').filter(Boolean).join(', '), at: Date.now(), elsewhere: true });
+}
+
+/** Before an item missing from one side is taken as deleted or as lost, the account's delete notes are read. */
+async function learnDeletes(key, ids, value) {
+  if (!lostIds(key, ids, value, goneFor(key)).length) return;
+  setStore('syncGone', unionGone(await readGone(), getStore('syncGone', {}) || {}), { fromCloud: true });
+}
+
 /** Take the account's copy, unless this device changed the value meanwhile. */
 function pull(key, cloud) {
   if (stateOf(key).dirty) return false;
+  // An item this device has and the account lost, with no delete noted: join the two instead.
+  if (lostIds(key, idsOf(getStore(key, null)), cloud.value, goneFor(key)).length) { setState(key, { dirty: true }); return false; }
   // Items deleted on another device are left out, even when an older copy of
   // the app saved them back; the account copy is then saved again without them.
   const kept = applyGone(cloud.value, goneFor(key));
-  if (kept.value != null) setStore(key, kept.value, { fromCloud: true });
+  if (kept.value != null) { const had = getStore(key, null); setStore(key, kept.value, { fromCloud: true }); sayGone(key, had, kept.value); }
   setState(key, { base: cloud.at, ids: idsOf(cloud.value), sig: sigOf(cloud.value), dirty: kept.dropped > 0 });
   if (kept.dropped) later(key, () => push(key));
   return true;
@@ -506,10 +525,10 @@ function pull(key, cloud) {
  * newer copy of a record winning, so neither device loses a check or a reading. Any other
  * value keeps this device's copy.
  */
-function mergeValue(local, cloud, st = {}) {
+function mergeValue(local, cloud, st = {}, key = '') {
   const isMap = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   if (isMap(local) && isMap(cloud)) return mergeRecords(local, cloud);
-  return mergeById(local, cloud, st.legacy ? null : st.ids, st.legacy ? null : st.sig);
+  return mergeById(local, cloud, st.legacy ? null : deletedIds(key, st.ids, goneFor(key)), st.legacy ? null : st.sig);
 }
 
 /** Save this device's value, first folding in anything another device saved since we last looked. */
@@ -521,11 +540,13 @@ function push(key) {
     const meta = await readMeta(key);
     const cloudAt = meta ? meta.at : null;
     const st = stateOf(key);
-    if (cloudAt != null && cloudAt !== st.base) {
+    if (cloudAt != null && (cloudAt !== st.base || lostIds(key, st.ids, getStore(key, null), goneFor(key)).length)) {
       const cloud = await readValue(key);
+      await learnDeletes(key, st.ids, cloud.value);
+      await learnDeletes(key, st.ids, getStore(key, null));
       const now = stateOf(key);
       // Done in one step with no waiting in between, so a change made right now is not lost.
-      setStore(key, mergeValue(getStore(key, null), cloud.value, now), { fromCloud: true });
+      setStore(key, mergeValue(getStore(key, null), cloud.value, now, key), { fromCloud: true });
     }
     dropGone(key);
     const rev = revs[key] || 0;
@@ -545,7 +566,7 @@ function push(key) {
         F.deleteDoc(F.doc(db, 'users', uid, 'store', `${key}~${i}`)).catch(() => {});
       }
     }
-    const changedSince = (revs[key] || 0) !== rev;
+    const changedSince = (revs[key] || 0) !== rev || getStore(key, null) !== value; // here, or in another window
     setState(key, { base: at, ids: idsOf(value), sig: sigOf(value), dirty: changedSince });
     if (changedSince) later(key, () => push(key));
   }));
@@ -565,6 +586,7 @@ async function syncValue(key) {
     await push(key);
   } else if (plan === 'pull') {
     const cloud = await serial(key, () => readValue(key));
+    await learnDeletes(key, idsOf(local), cloud.value);
     if (!pull(key, cloud)) await push(key);
   }
 }
@@ -597,7 +619,6 @@ function dropLocal(id) {
     if (watching[key]) { watching[key](); delete watching[key]; }
     clearTimeout(timers[key]);
     delete pending[key];
-    delete seen[key];
   }
   if (changed) setStore('syncState', all, { fromCloud: true });
 }
@@ -649,7 +670,6 @@ async function dropDeletedPapers() {
 // its delete stays. Notes are forgotten after 120 days.
 
 const GONE_DOC = '~gone';
-const seen = {};
 const goneFor = (key) => (getStore('syncGone', {}) || {})[key] || {};
 
 function noteGone(key, ids) {
@@ -661,8 +681,9 @@ function noteGone(key, ids) {
 
 /** Leave this device's noted deletes out of one value. Returns how many were left out. */
 function dropGone(key) {
-  const kept = applyGone(getStore(key, null), goneFor(key));
-  if (kept.dropped) setStore(key, kept.value, { fromCloud: true });
+  const had = getStore(key, null);
+  const kept = applyGone(had, goneFor(key));
+  if (kept.dropped) { setStore(key, kept.value, { fromCloud: true }); sayGone(key, had, kept.value); }
   return kept.dropped;
 }
 
@@ -814,11 +835,11 @@ if (typeof document !== 'undefined') {
   window.addEventListener('offline', () => status({ offline: true }));
 }
 
-function localChange(key, value, meta) {
-  if (isSynced(key)) {
-    const before = seen[key] || stateOf(key).ids || [];
-    seen[key] = idsOf(value);
-    if (!meta?.fromCloud && getStore('account', null)) noteGone(key, removedIds(before, seen[key]));
+function localChange(key, value, meta, was) {
+  // What this save took out is what the value held a moment before it, never what the account
+  // once held: a list that came up short on opening is not a list of deletes.
+  if (isSynced(key) && !meta?.fromCloud && getStore('account', null)) {
+    noteGone(key, key === 'projects' ? (meta?.removed != null ? [String(meta.removed)] : []) : removedIds(was, value));
   }
   if (meta?.fromCloud || !getStore('account', null)) return;
   if (key === 'settings') {
@@ -912,7 +933,6 @@ function clearDeviceData() {
   clearLibraryBackup();
   clearOriginals();
   clearProjectFiles();
-  for (const key of Object.keys(seen)) delete seen[key];
 }
 
 /** Sign out. The AI keys, projects and library leave this device too, so a shared phone keeps nothing of yours. */

@@ -161,7 +161,7 @@ export function dataCorrections(project, text = '', resultsText = '') {
   let value = [];
   try {
     const main = outcome || guessOutcome(dataset, text);
-    if (main) value = significanceCorrections(runAll(dataset, main).rows, pValueFlags(resultsText, dataset.fields, dataset.records, suggestPlan(dataset.fields, dataset.records)));
+    if (main) value = significanceCorrections(runAll(dataset, main).rows, pValueFlags(resultsText, dataset.fields, dataset.records, suggestPlan(dataset.fields, dataset.records)), dataset, main);
   } catch { value = []; } // a file that cannot be analysed corrects nothing
   kept.set(stored, { key, value });
   return value;

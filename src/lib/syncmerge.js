@@ -86,6 +86,17 @@ export function mergeById(local = [], cloud = [], baseIds = null, baseSig = null
 }
 
 /**
+ * The ids both sides agreed on, for lists that hold a person's own work, are used as the sign of
+ * a delete only where a delete was noted. A project that is missing from one side with no note
+ * was lost by an older or a half save, and stays (developer report, 25 Dec 2026).
+ */
+export const KEPT_LISTS = ['projects', 'manuscripts', 'proposals', 'datasets'];
+export const deletedIds = (key, ids, gone = {}) => (KEPT_LISTS.includes(key) && Array.isArray(ids) ? ids.filter((id) => gone[String(id)]) : ids);
+/** Ids that should be in a list and are not, with no delete noted for them. */
+export const lostIds = (key, ids, value, gone = {}) => (KEPT_LISTS.includes(key) && Array.isArray(ids) && Array.isArray(value)
+  ? ids.map(String).filter((id) => !gone[id] && !idsOf(value).includes(id)) : []);
+
+/**
  * A paper's entry holds the document and things that change without it (the
  * review's progress). The newer entry wins, but the document, its history and
  * its step record come from the side whose document changed last, so a device

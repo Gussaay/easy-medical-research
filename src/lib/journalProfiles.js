@@ -439,7 +439,7 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
   const held = correctText(facts.abstract, corrections);
   const abstract = shapeAbstract(held.text, profile, articleType, { ownLimit });
   abstract.corrected = held.fixed;
-  if (held.fixed.length) abstract.changes.unshift({ what: 'A result that does not hold after correction', note: `The abstract called it significant. ${held.fixed.map((c) => c.sentence).join(' ')} The abstract below says so. Change the same sentence in your paper too.` });
+  if (held.fixed.length) abstract.changes.unshift({ what: 'A result that does not hold after correction', note: `The abstract called it significant. ${held.fixed.map((c) => `${c.sentence}${c.swap ? ` The p value to report is that of ${c.swap.test} (${c.swap.to}).` : ''}`).join(' ')} The abstract below says so in the same place, so it does not grow. Change the same sentence in your paper too.` });
   const required = (profile.statements || []).filter((s) => s.required);
   const statements = required.map((s) => {
     const present = Boolean(facts.statements[s.key]);

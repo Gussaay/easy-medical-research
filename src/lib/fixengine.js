@@ -19,7 +19,7 @@
 // Pure functions: no network, no storage, tested in fixengine.test.js.
 
 import { tidySpacing } from './papertext.js';
-import { holdsTableCells } from './suggestguard.js';
+import { holdsTableCells, isTableText } from './suggestguard.js';
 import { newDoc } from './tracked.js';
 import { readinessScan } from './readiness.js';
 import { splitSections } from './manuscript.js';
@@ -459,7 +459,7 @@ export function buildPlan(text, { refResults = [], expansions = {}, thesis = fal
   const usage = usageConflicts(paper);
   if (spelling.length || usage.length) {
     for (const para of paragraphsOf(paper)) {
-      if (holdsTableCells(para.text)) continue; // cells are not a sentence
+      if (holdsTableCells(para.text) || isTableText(para.text)) continue; // cells are not a sentence
       const { text: after, notes } = rewriteParagraph(para.text, { spelling, usage });
       if (after && after !== para.text) {
         changes.push({

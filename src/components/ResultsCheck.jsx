@@ -54,7 +54,7 @@ export default function ResultsCheck({ dataset, plan }) {
   const corrections = useMemo(() => {
     const outcome = (outcomes || {})[dataset.id] || guessOutcome(dataset, text);
     if (!outcome) return [];
-    try { return significanceCorrections(runAll(dataset, outcome).rows, pflags); } catch { return []; }
+    try { return significanceCorrections(runAll(dataset, outcome).rows, pflags, dataset, outcome); } catch { return []; }
   }, [dataset, text, outcomes, pflags]);
   const correctionOf = (f) => corrections.find((c) => c.vars.some((v) => (f.vars || []).includes(v)));
   const tests = useMemo(() => {

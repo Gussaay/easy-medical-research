@@ -3,8 +3,8 @@
 // other figures, which it leaves out, which figures have no match in the data,
 // and which [placeholders] are still waiting for a number.
 import { summarize, rowValues } from './datacollection.js';
-import { crossTab, runAnalysis } from './analysisplus.js';
-import { chiSquare } from './stats.js';
+import { crossTab, groupsOf, runAnalysis } from './analysisplus.js';
+import { anova, chiSquare, kruskalWallis, mannWhitney, tTestIndependent } from './stats.js';
 
 /**
  * The chapter's text with what a PDF adds between sentences taken out: page
@@ -302,13 +302,35 @@ export function adjustedResult(message) {
 
 const showP = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
 
+/** The p values of the other tests a paper may report for the same two variables: { all, chi }. */
+function otherPs(dataset, field, outcome) {
+  if (!dataset || !outcome || !field) return { all: [], chi: undefined };
+  const numeric = (name) => ['number', 'scale'].includes(dataset.fields.find((f) => f.name === name)?.type);
+  const run = (fn) => { try { const p = fn()?.p; return Number.isFinite(p) ? p : null; } catch { return null; } };
+  const [a, b] = numeric(field) ? [field, outcome] : [outcome, field];
+  let all; let chi;
+  if (numeric(a) && !numeric(b)) {
+    const groups = groupsOf(dataset, a, b).map(([, v]) => v);
+    if (groups.length < 2) return { all: [], chi };
+    all = [run(() => anova(groups)), run(() => kruskalWallis(groups))];
+    if (groups.length === 2) all.push(run(() => tTestIndependent(...groups, true)), run(() => tTestIndependent(...groups, false)), run(() => mannWhitney(...groups)));
+  } else if (!numeric(a) && !numeric(b)) {
+    chi = run(() => chiSquare(crossTab(dataset, a, b).table)) ?? undefined;
+    all = [chi];
+  } else all = [];
+  return { all: all.filter(Number.isFinite), chi };
+}
+
 /**
  * Results that are significant on their own and not once corrected: for the number of tests
  * (Holm) or for weight. `rows` are the analyses of the Data page (runAll), so Compare and the
  * review say what the analysis cards say. Returns [{ written, p, holmP, tests, adjusted, vars, sentence, why }],
- * `written` holding every p value the paper may give for that comparison.
+ * `written` holding every p value the paper may give for that comparison: with the `dataset`, that of
+ * every test a paper may run on the same two variables (ANOVA, t, Mann-Whitney, chi-square), so one
+ * variable is not corrected in one sentence and called significant in the next (25 Dec 2026).
+ * `swap` is the chi-square p to be replaced by the exact test's, where Compare recommends that one.
  */
-export function significanceCorrections(rows = [], flags = []) {
+export function significanceCorrections(rows = [], flags = [], dataset = null, outcome = '') {
   const out = [];
   const tests = rows.filter((r) => Number.isFinite(r.p)).length;
   for (const r of rows) {
@@ -321,7 +343,8 @@ export function significanceCorrections(rows = [], flags = []) {
     const holmOut = Number.isFinite(r.holmP) && r.holmP >= 0.05;
     const adjustedOut = Boolean(adjusted && adjusted.p >= 0.05);
     if (!holmOut && !adjustedOut) continue;
-    const ps = [r.p, ...(flag ? [flag.chiP, Number(flag.written)] : [])].filter(Number.isFinite);
+    const others = otherPs(dataset, field, outcome);
+    const ps = [r.p, ...others.all, ...(flag ? [flag.chiP, Number(flag.written)] : [])].filter(Number.isFinite);
     const written = [...new Set(ps.flatMap((p) => [2, 3, 4, 5].map((d) => Number(p.toFixed(d)))).filter((p) => p > 0).map(String))]
       // Two decimals fit many results; they count only when that is all the paper gives.
       .filter((p) => p.replace(/^0\./, '').length > 2 || flag?.written === p);
@@ -329,8 +352,12 @@ export function significanceCorrections(rows = [], flags = []) {
       holmOut ? `after Holm correction for ${tests} tests (${showP(r.holmP)})` : '',
       adjustedOut ? `after adjustment for ${adjusted.for} (${adjusted.kind === 'odds ratio' ? 'odds ratio' : 'difference'} ${adjusted.value}, 95% CI ${adjusted.low} to ${adjusted.high}, ${adjusted.pText})` : '',
     ].filter(Boolean);
+    const chiP = flag?.chiP ?? others.chi;
+    const named = String(flag?.test || r.test || '');
+    const swap = Number.isFinite(chiP) && /fisher/i.test(named) && chiP.toFixed(3) !== r.p.toFixed(3)
+      ? { from: [...new Set([2, 3, 4].map((d) => String(Number(chiP.toFixed(d)))))].filter((x) => x.length > 4 || x === flag?.written), to: showP(r.p).replace(/^p (= )?/, ''), test: named.replace(/^Fisher's exact$/i, "Fisher's exact test") } : null;
     out.push({
-      written, p: r.p, holmP: r.holmP, tests, holmOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
+      written, swap, words: factWords(r.field?.label || '', ''), p: r.p, holmP: r.holmP, tests, holmOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
       sentence: `This result was not statistically significant ${parts.join(' or ')}.`,
       why: 'Your data: significant on its own, not after correction',
     });

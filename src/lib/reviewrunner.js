@@ -18,7 +18,7 @@ import { splitSections } from './manuscript.js';
 import { abstractLimit } from './abstractLimit.js';
 import { canRetry, checkReply, isInterruption, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { nextPlan } from './ai.js';
-import { askOwnKeyAgain, asksBeforeStart, asksFirst } from './aiconsent.js';
+import { askOwnKeyAgain, asksBeforeStart, asksFirst, isOwnKey } from './aiconsent.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
 import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
@@ -33,13 +33,15 @@ export const REVIEW_VERSION = 2;
  * own AI exists but is switched off, and it never calls an outage a quota
  * (tester, 19 Dec 2026).
  */
-export function stopWords({ name, spent = false, down = false, status = 0, others = 0, appAi = 'on' }) {
+export function stopWords({ name, spent = false, down = false, status = 0, others = 0, appAi = 'on', said = '' }) {
   if (others) return `${name} refused, and the next AI in your order did not answer either. Try again later.`;
   const wayOut = appAi === 'off'
     ? 'The app’s own AI is switched off in this build: switch it on in Settings, or add your own Gemini or Groq key.'
     : appAi === 'signed-out'
       ? 'Sign in to use the app’s own AI, or add your own Gemini or Groq key in Settings.'
       : 'Add your own Gemini or Groq key in Settings.';
+  // The provider's own reason, when it gave one (whybusy.js), says more than ours.
+  if (said) return `${said} Nothing is lost, the review carries on from this section. ${wayOut} Or try again in a few minutes.`;
   if (down) {
     return `${name} is not answering right now: the provider returned ${status || 'no reply'}. Nothing is lost, the review carries on from this section when the provider is back. ${wayOut}`;
   }
@@ -426,8 +428,32 @@ export function markItem(projectId, key, itemId, change) {
   patchUnit(projectId, key, (u) => ({ items: u.items.map((it) => (it.id === itemId ? { ...it, ...change } : it)) }));
 }
 
+/** Let the review finish by itself on the same key once its requests are back, or take that back. */
+export function finishLater(projectId, on = true) {
+  const where = askingWhere(projectId);
+  if (!where) return;
+  // A minute after the stated time, so the provider's clock and this one need not agree.
+  write(projectId, (r) => ({ ...r, asking: { ...r.asking, later: on && r.asking.until ? r.asking.until + 60000 : 0 } }), where);
+}
+
+/** Start every review whose time has come: { started: [project ids] }. */
+export function finishDue(now = Date.now()) {
+  const started = [];
+  for (const entry of getStore('manuscripts', []) || []) {
+    const where = askingWhere(entry?.id);
+    const later = where && read(entry.id, where)?.asking?.later;
+    if (!later || later > now) continue;
+    answerFreeAi(entry.id, false);
+    started.push(entry.id);
+  }
+  return started;
+}
+let dueTimer = null;
+
 /** Carry on with every review that was running when the app closed. */
 export function resumeReviews() {
+  finishDue();
+  if (!dueTimer) { dueTimer = setInterval(() => finishDue(), 60000); dueTimer?.unref?.(); }
   for (const entry of getStore('manuscripts', []) || []) {
     if (entry?.review?.status === 'running') run(entry.id, 'review');
     else if (entry?.reading?.status === 'running') run(entry.id, 'reading');
@@ -456,7 +482,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
   // What the whole paper says, and what the data no longer support, hold every suggestion.
   const paper = docText(doc);
   const corrections = dataCorrections(project, paper, splitSections(paper).results || '');
-  const rules = { paper, corrections };
+  const rules = { paper, corrections, brief: unit.kind === 'abstract' };
   const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known, corrections, abstractMax: abstractLimit(projectId).limit }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' }, where);
   const print = fingerprint(text);
@@ -587,12 +613,24 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
           await sleep(projectId, ms);
           continue;
         }
-        if (next && asksFirst(plan, next, Boolean(read(projectId, where)?.freeOk))) {
+        // The day's requests on their own key are used up: the review waits, says until when, and
+        // can finish by itself then, on the same key (v1.0.213 report, 25 Dec 2026).
+        const usedUp = isOwnKey(plan) && e?.code === 'exhausted';
+        const agreed = Boolean(read(projectId, where)?.freeOk);
+        if (usedUp && (!next || asksFirst(plan, next, agreed))) {
+          patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
+          write(projectId, (r) => (r ? {
+            ...r, status: 'paused', error: '',
+            asking: { from: AI_NAMES[plan.provider] || plan.provider, part: unit.title || '', reason: String(reason || '').slice(0, 240), at: Date.now(), usedUp: true, until: Number(e?.retryAt) || 0, only: !next },
+          } : r), where);
+          return 'stop';
+        }
+        if (next && asksFirst(plan, next, agreed)) {
           // The free AI may read an unpublished paper only when its author says so.
           patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
           write(projectId, (r) => (r ? {
             ...r, status: 'paused', error: '',
-            asking: { from: AI_NAMES[plan.provider] || plan.provider, part: unit.title || '', reason: String(reason || '').slice(0, 160), at: Date.now() },
+            asking: { from: AI_NAMES[plan.provider] || plan.provider, part: unit.title || '', reason: String(reason || '').slice(0, 240), at: Date.now() },
           } : r), where);
           return 'stop';
         }
@@ -636,6 +674,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
           spent: e?.code === 'exhausted',
           down: Number(e?.status) >= 500 || e?.timeout === true,
           status: Number(e?.status) || 0,
+          said: isOwnKey(plan) && e?.code ? reason : '',
           others: others.length,
           appAi: appAiStanding(),
         });

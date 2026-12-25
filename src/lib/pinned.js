@@ -11,6 +11,8 @@
 // No React, no storage, and the network call is passed in, so this can be
 // tested on its own.
 
+import { whyRefused } from './whybusy.js';
+
 /** What a busy or out-of-quota AI says: the words the person sees, and what the review waits for. */
 export const BUSY = 'The AI is busy. Try again later.';
 
@@ -26,6 +28,9 @@ export class Busy extends Error {
     // the provider is down, 429 means rate-limited, 0 means no reply at all.
     this.status = Number(info.status) || 0;
     this.timeout = Boolean(info.timeout);
+    // The reason in the provider's own terms, and when it ends (whybusy.js).
+    if (info.code) this.code = info.code;
+    if (info.retryAt) this.retryAt = info.retryAt;
   }
 }
 
@@ -41,7 +46,7 @@ export class KeyRejected extends Error {
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GROQ = 'https://api.groq.com/openai/v1';
 
-const busyStatus = (status) => status === 429 || status === 408 || status >= 500;
+export const busyStatus = (status) => status === 429 || status === 408 || status >= 500;
 
 /** What the provider actually said, for a failure that is not a refused key. */
 async function bodyText(res) {
@@ -65,6 +70,12 @@ function sayWhatCame(body) {
 const KEY_REFUSED = 'Gemini refused your key. It may have expired or been switched off. Check it in Settings, or make a new one in Google AI Studio.';
 /** Google's own words for a key problem, which is the only 400 that is about the key. */
 const KEY_PROBLEM = /API_KEY_INVALID|API key not valid|API key expired|apiKeyInvalid|API key is invalid/i;
+/** The refusal as an error that names its reason. */
+export async function refusal(provider, res, model = '') {
+  const after = Number(res?.headers?.get?.('retry-after')) || 0;
+  const why = whyRefused({ provider, model, status: res.status, body: await bodyText(res), retryAfter: after });
+  return new Busy(why.message, { retryAfter: retryAfter(res), status: res.status, code: why.code, retryAt: why.retryAt });
+}
 const retryAfter = (res) => Math.min(Number(res?.headers?.get?.('retry-after')) || 0, 120);
 
 /**
@@ -122,7 +133,7 @@ async function geminiOnce({ model, prompt, key, fetchImpl, temperature, seed, si
     if (KEY_PROBLEM.test(body)) throw new KeyRejected(KEY_REFUSED);
     throw new Error(`Gemini refused the request (400): ${sayWhatCame(body)}`);
   }
-  if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res), status: res.status });
+  if (busyStatus(res.status)) throw await refusal('gemini', res, model);
   if (res.status === 404) throw new Error(`The model ${model} is not available on this key. Choose another model in Settings.`);
   if (!res.ok) throw new Error(`Gemini error ${res.status}.`);
   const data = await res.json();
@@ -150,7 +161,7 @@ async function groqOnce({ model, prompt, key, fetchImpl, temperature, seed, sign
     throw new KeyRejected('Groq rejected the key. Check it in Settings (it should start with "gsk_").');
   }
   if (res.status === 413) throw new Error('That is too long for Groq in one go. Try a shorter text, or use Gemini.');
-  if (busyStatus(res.status)) throw new Busy(BUSY, { retryAfter: retryAfter(res), status: res.status });
+  if (busyStatus(res.status)) throw await refusal('groq', res, model);
   if (res.status === 404) throw new Error(`The model ${model} is not available on this key. Choose another model in Settings.`);
   if (res.status === 400) throw new Error(`Groq refused the request (400): ${sayWhatCame(await bodyText(res))}`);
   if (!res.ok) throw new Error(`Groq error ${res.status}.`);

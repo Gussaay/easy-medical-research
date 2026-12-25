@@ -37,7 +37,8 @@ export function isTableText(line) {
   if (isTableRow(t) || /\s\|\s/.test(t)) return true;
   if (/^table\s*\(?\d+/i.test(t) && !TELLS.test(t)) return true;
   const words = t.split(' ');
-  const figures = words.filter((w) => /^[([<>=±~-]*\d[\d.,/%)\]:–-]*$/.test(w)).length;
+  // A percent sign set apart from its number ("52.9 %") is part of the figure.
+  const figures = words.filter((w) => w === '%' || /^[([<>=±~-]*\d[\d.,/%)\]:–-]*$/.test(w)).length;
   return words.length >= 4 && figures / words.length > 0.5;
 }
 
@@ -48,8 +49,10 @@ export function isTableText(line) {
 export function holdsTableCells(para) {
   const t = squash(stripPageMarks(para));
   if (/\|/.test(t) || (/^table\s*\(?\d+/i.test(t) && !TELLS.test(t))) return true;
+  // The heads of two columns and then the cells: "Frequency Percent female 37 52.9 %".
+  if (/\b(frequency|number|count|n)\s+\(?(valid )?(percent(age)?|%)\)?\s+(?:[^\s.;,]+\s+){0,4}\d/i.test(t)) return true;
   const words = t.split(' ');
-  const figure = (w) => /^[([<>=±~-]*\d[\d./%)\]:–-]*$/.test(w);
+  const figure = (w) => w === '%' || /^[([<>=±~-]*\d[\d./%)\]:–-]*$/.test(w);
   for (let i = 0; i + 8 <= words.length; i += 1) {
     const eight = words.slice(i, i + 8);
     if (eight.filter(figure).length >= 5 && !eight.some((w) => /[,;]$|\w\.$|^(and|or|of|to|versus|vs\.?)$/i.test(w))) return true;
@@ -148,20 +151,40 @@ export const hasBlank = (s) => /\[(?![\d\s,;–-]+\])[^\][]{2,}\]/.test(String(s
 /** Would these words put a [blank] in the paper that the old words did not have? They never go in as they are. */
 export const putsBlankIn = (words, before = '') => hasBlank(words) && !hasBlank(before);
 
+const RECORDS = /\b(secondary data|medical records?|hospital records?|patients? (?:files?|records?)|case (?:notes|files|records)|(?:record|chart|file)s? review|review of (?:the )?(?:records|files|charts)|retrospective(?:ly)?|registry|registers?)\b/i;
+// Focus groups beside the records have no response rate either.
+const ASKED = /\b(questionnaires?|(?:structured|household|telephone) interviews?|respondents?|self-administered)\b/i;
+/** Does this study read records and ask nobody? A response rate is a word for people who were asked. */
+export const readsRecords = (own) => RECORDS.test(own) && !ASKED.test(own);
+
+/**
+ * What an offer in brackets says once its author agrees: { words, whole } or null when it is no offer.
+ * whole: a finished sentence, which can go in as it is; the rest is finished by the author first.
+ */
+export function offered(item) {
+  const raw = squash(item?.kind === 'add' ? item?.text : item?.replace);
+  if (!/\[Add if true/i.test(raw)) return null;
+  let words = squash(raw.replace(/\[Add if true\s*:?\s*\]/gi, '').replace(/\[Add if true:?\s*((?:[^\][]|\[[^\][]*\])*)\]/gi, '$1'));
+  const whole = !hasBlank(words) && /^\p{Lu}/u.test(words) && words.split(' ').length > 4 && /\b(was|were|is|are|had|has|have|did|\p{L}+ed)\b/u.test(words);
+  if (whole && !/[.!?]$/.test(words)) words = `${words}.`;
+  return { words, whole };
+}
+
 /** One suggestion, made honest about claims. The item comes back as it was when it makes none. */
 export function guardClaims(item, own) {
+  // Every offer is the same kind of item, whoever wrote its brackets: the same buttons stand under it.
+  const offer1 = offered(item);
+  if (offer1) return { ...item, flag: 'fill', ifTrue: item.ifTrue || ['offered'], ...(offer1.whole ? { plainText: offer1.words } : {}) };
   if (item.kind === 'add') {
-    if (/^\[Add if true/i.test(item.text)) return item;
     const claims = unsupportedClaims(item.text, own);
     if (!claims.length) return item;
     return { ...item, text: offer(item.text), plainText: squash(item.text), flag: 'fill', ifTrue: claims.map((c) => c.id) };
   }
-  if (/\[Add if true/i.test(item.replace)) return item;
   const claims = unsupportedClaims(item.replace, own, item.find);
   if (!claims.length) return item;
   // The author's sentence stays as it is; what the AI added is offered on its own, never hung on
   // the end of a sentence about something else.
-  const label = claims.map((c) => c.label.replace(/\s*\[[^\]]*\](, number)?|,?\s*number\b/g, '').replace(/\s+(from|at|with)$/, '').trim()).join('; ');
+  const label = claims.map((c) => (c.id === 'response-rate' && readsRecords(own) ? 'all eligible records were included' : c.label).replace(/\s*\[[^\]]*\](, number)?|,?\s*number\b/g, '').replace(/\s+(from|at|with)$/, '').trim()).join('; ');
   return { ...item, kind: 'add', find: '', replace: '', after: '', text: `[Add if true: ${label}]`, type: 'content', flag: 'fill', ifTrue: claims.map((c) => c.id) };
 }
 
@@ -171,15 +194,34 @@ const P_WRITTEN = /\bp(?:[\s-]*values?)?\s*[=:(<≤]*\s*\(?\s*(0?\.\d+)/gi;
 const YES = /\bsignifican(t|tly|ce)\b/i;
 const NO = /\b(no|not|non|nor|neither|without|lack of|lost|isn't|wasn't)\b[^.;]{0,40}\bsignifican|\bnon-?significan|\binsignifican/i;
 
+const pIn = (s) => [...String(s || '').matchAll(P_WRITTEN)].map((m) => String(Number(m[1])));
 /** Does this sentence call the result with this p value significant? */
 export function callsSignificant(sentence, correction) {
   if (!YES.test(sentence) || NO.test(sentence)) return false;
-  return [...String(sentence).matchAll(P_WRITTEN)].some((m) => correction.written.includes(String(Number(m[1]))));
+  return pIn(sentence).some((p) => correction.written.includes(p));
+}
+
+/**
+ * The correction a sentence needs, or undefined. A sentence that gives no p value of its own speaks of the
+ * one just before it, as the words under a table do; it counts when it names the same variable. When two
+ * results share a p value, the one the sentence names is meant.
+ */
+export function correctionFor(sentence, corrections = [], before = '') {
+  const s = squash(sentence);
+  const low = s.toLowerCase();
+  const named = (c) => (c.words || []).filter((w) => w.length > 3 && low.includes(w.toLowerCase().slice(0, 5))).length;
+  const best = (list) => [...list].sort((a, b) => named(b) - named(a))[0];
+  const own = corrections.filter((c) => callsSignificant(s, c));
+  if (own.length || pIn(s).length || !YES.test(s) || NO.test(s)) return best(own);
+  const last = pIn(squash(before).slice(-400)).pop();
+  return last ? best(corrections.filter((c) => c.written.includes(last) && named(c))) : undefined;
 }
 
 /** The sentence with "significant" taken out of it. */
 export function unadjusted(sentence) {
   return sentence
+    // "there is significant association", written without its article.
+    .replace(/\bthere (was|were|is|are) (?:statistically |statically )?significant (?:statistically |statistical |statically )?([a-z])/gi, (m, v, c) => `there ${v} ${/ar|er/i.test(v) ? '' : `a${/[aeiou]/i.test(c) ? 'n' : ''} `}${c}`)
     .replace(/\b(was|were|is|are)\s+(statistically\s+|statically\s+)?significant\b/gi, '$1 seen before correction')
     .replace(/\b(a|an)\s+(?:statistically\s+|statically\s+)?significant(?:\s+(?:statistically|statistical|statically))?\s+(\w)/gi,
       (m, a, c) => `${/^A/.test(a) ? 'A' : 'a'}${/[aeiou]/i.test(c) ? 'n' : ''} ${c}`)
@@ -187,24 +229,50 @@ export function unadjusted(sentence) {
     .replace(/\s+/g, ' ').trim();
 }
 
+/** The sentence with the chi-square p replaced by the exact test's, where that is the test to report. */
+const swapP = (sentence, swap, label) => (swap && !pIn(sentence).includes(String(Number(swap.to))) ? sentence.replace(P_WRITTEN, (m, p) => (swap.from.includes(String(Number(p))) ? m.replace(p, `${swap.to}${label ? `, ${label}` : ''}`) : m)) : sentence);
+
 /** The sentence as the corrected result allows it to be written. */
 export function correctSentence(sentence, correction) {
-  const plain = unadjusted(squash(sentence));
+  const plain = swapP(unadjusted(squash(sentence)), correction.swap, correction.swap?.test);
   return `${plain}${/[.!?]$/.test(plain) ? '' : '.'} ${correction.sentence}`;
 }
 const split = (s) => String(s || '').split(/(?<=[^\d\s][.!?])\s+/);
 
-/** Every sentence of a text that calls a result significant when the data no longer do: [{ sentence, correction }]. */
-export function overclaims(text, corrections = []) {
-  if (!corrections.length) return [];
-  return split(text).map((s) => ({ sentence: s.trim(), correction: corrections.find((c) => callsSignificant(squash(s), c)) })).filter((x) => x.correction);
+/**
+ * The same in as many words as the author used, for an abstract with a word limit: the claim is
+ * replaced, and nothing is added after it. The p value is the one of the test to report, before correction.
+ */
+export function correctBriefly(sentence, correction) {
+  // "However" set this result against the ones before it that were not significant: it no longer does.
+  const s = swapP(squash(sentence), correction.swap, '').replace(/^(however|but|nevertheless|in contrast|conversely),? /i, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+  const lower = (w) => w.charAt(0).toLowerCase() + w.slice(1);
+  const marked = (t) => t.replace(P_WRITTEN, (m, p) => (/^p/i.test(m) ? `uncorrected p=${p}` : m));
+  const THING = '(association|difference|relationship|relation|correlation|link|effect|increase|decrease|reduction)s?';
+  const SIG = '(?:statistically |statically )?significant (?:statistically |statistical |statically )?';
+  const found = s.match(new RegExp(`^(.*?[,;:] |)(?:an? |the )?${SIG}${THING} (?:was|were) (?:also )?(?:identified|found|observed|seen|noted|noticed|detected|reported|shown) `, 'i'));
+  if (found) return marked(`${found[1]}${found[1] ? 'no' : 'No'} significant ${lower(found[2])} remained after correction ${s.slice(found[0].length)}`);
+  const there = s.match(new RegExp(`^(.*?)\\bthere (was|is|were|are) (?:an? |the )?${SIG}${THING} `, 'i'));
+  if (there) return marked(`${there[1]}${there[1] ? 'no' : 'No'} significant ${lower(there[3])} remained after correction ${s.slice(there[0].length)}`);
+  return unadjusted(s).replace(/seen before correction/, 'not significant after correction').replace(P_WRITTEN, (m, p) => (correction.written.includes(String(Number(p))) || correction.swap?.to === p ? `${m}, not after correction` : m));
 }
 
-/** A text (an abstract, for one) with those sentences put right: { text, fixed: [corrections] }. */
+/** Every sentence of a text that calls a result significant when the data no longer do: [{ sentence, correction }]. */
+export function overclaims(text, corrections = [], before = '') {
+  if (!corrections.length) return [];
+  let seen = String(before || '');
+  return split(text).map((s) => {
+    const correction = correctionFor(s, corrections, seen);
+    seen = `${seen} ${s}`;
+    return { sentence: s.trim(), correction };
+  }).filter((x) => x.correction);
+}
+
+/** An abstract with those sentences put right in as many words: { text, fixed: [corrections] }. */
 export function correctText(text, corrections = []) {
   let out = String(text || '');
   const hits = overclaims(out, corrections);
-  for (const h of hits) out = out.replace(h.sentence, () => correctSentence(h.sentence, h.correction));
+  for (const h of hits) out = out.replace(h.sentence, () => correctBriefly(h.sentence, h.correction));
   return { text: out, fixed: hits.map((h) => h.correction) };
 }
 
@@ -230,15 +298,17 @@ export function honestSummary(summary) {
 }
 
 /** A suggestion that keeps calling a result significant when the data no longer do. */
-export function guardSignificance(item, corrections = []) {
+export function guardSignificance(item, corrections = [], { before = '', brief = false } = {}) {
   if (!corrections.length) return item;
   const key = item.kind === 'add' ? 'text' : 'replace';
   let hit = null;
+  let seen = before;
   const words = squash(item[key]).split(/(?<=[^\d][.!?])\s+/).map((s) => {
-    const c = corrections.find((x) => callsSignificant(s, x));
+    const c = correctionFor(s, corrections, seen);
+    seen = `${seen} ${s}`;
     if (!c) return s;
     hit = c;
-    return correctSentence(s, c);
+    return brief ? correctBriefly(s, c) : correctSentence(s, c);
   }).join(' ');
   if (!hit) return item;
   return { ...item, [key]: words, type: 'accuracy', flag: 'numbers', why: hit.why, fromData: true };
@@ -250,14 +320,20 @@ export function guardSignificance(item, corrections = []) {
  * A suggestion as it may be shown, or null when it should not be.
  * One the author has already put in, skipped or reworded is theirs and is left alone.
  */
-export function guardItem(item, { own = '', corrections = [], passage = '' } = {}) {
+export function guardItem(item, { own = '', corrections = [], passage = '', brief = false } = {}) {
   if (!item) return null;
   if ((item.status && item.status !== 'open') || item.edited !== undefined) return item;
   if (item.kind === 'replace') {
     if (sameToReader(item.find, item.replace)) return null;
     if (inTable(passage, item.find) || holdsTableCells(item.find)) return null;
   } else if (isTableText(item.text)) return null;
-  const out = guardSignificance(guardClaims(item, own), corrections);
+  // Nobody was asked, so there is no response rate to add.
+  const added = squash(item.kind === 'add' ? item.text : item.replace);
+  if (/\bresponse rate\b/i.test(added) && !/\bresponse rate\b/i.test(squash(item.find || '')) && readsRecords(own)) return null;
+  const anchor = item.kind === 'add' ? item.after : item.find;
+  const at = anchor ? String(passage).indexOf(anchor) : -1;
+  const before = at < 0 ? '' : String(passage).slice(0, item.kind === 'add' ? at + anchor.length : at);
+  const out = guardSignificance(guardClaims(item, own), corrections, { before, brief });
   const moved = out.kind === 'replace' ? renumbering(out.find, out.replace) : '';
   return moved ? { ...out, renumbers: moved, flag: 'numbers' } : out;
 }

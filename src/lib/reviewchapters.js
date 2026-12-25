@@ -73,7 +73,7 @@ export function placeReview(doc, units = [], tree = [], { corrections = [] } = {
   const { own = null, abbrs = null } = text ? guardContext(text, doc) : {};
   for (const unit of units || []) {
     for (const kept of unit.items || []) {
-      let item = own === null ? kept : guardItem(kept, { own, corrections, passage: text });
+      let item = own === null ? kept : guardItem(kept, { own, corrections, passage: text, brief: unit.kind === 'abstract' });
       if (!item) continue;
       // A name flag from an older reading, for what is only a spelling fix, is let go.
       if (item.flag === 'name' && item.kind === 'replace' && !addedNames(item.find, item.replace, abbrs).length) item = { ...item, flag: '' };

@@ -2,13 +2,13 @@
 // The literature review comes with numbers of its own, and the other sections name papers as
 // (Author, Year). Both are read here, so a paper cited anywhere is in the numbered list. Pure, tested.
 const str = (v) => String(v ?? '').trim();
-const plain = (s) => str(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’‘`´]/g, "'");
+const plain = (s) => str(s).replace(/^(al|el)-(?=\p{L})/iu, '$1 ').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’‘`´]/g, "'");
 const doiOf = (s) => str(s).match(/10\.\d{4,9}\/[^\s\]]+/)?.[0]?.replace(/[.,;)]+$/, '').toLowerCase() || '';
 const words = (s) => plain(s).replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
 
 export const NUMBERS = /\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/g;
 // (Izudi et al., 2017; Pandya, 2018) and Izudi et al. (2017), with the letters names really use.
-const NAME = "(?:(?:Al|El|Abu|Ibn|Bin|van|von|de|der|den|del|da|dos|di|la|le|ten|ter)[ -]){0,3}\\p{Lu}[\\p{L}'’.-]*(?:[ -]\\p{Lu}[\\p{L}'’.-]*){0,2}";
+const NAME = "(?:(?:Al|El|Abu|Ibn|al|el|abu|ibn|bin|bint|Bin|van|von|de|der|den|del|da|dos|di|la|le|ten|ter)[ -]){0,3}\\p{Lu}[\\p{L}'’.-]*(?:[ -]\\p{Lu}[\\p{L}'’.-]*){0,2}";
 const WHO = `${NAME}(?:\\s+(?:et al\\.?|and others)|(?:,?\\s*(?:and|&)\\s*|,\\s*)${NAME})?`;
 const ONE = new RegExp(`^(?:see\\s+|e\\.g\\.,?\\s*)?(${WHO}),?\\s+((?:19|20)\\d{2})[a-z]?$`, 'u');
 const PAREN = /\(([^()]*?(?:19|20)\d{2}[a-z]?)\)/g;

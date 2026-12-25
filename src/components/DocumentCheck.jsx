@@ -4,6 +4,7 @@ import { CopyButton, ErrorNote } from './ui.jsx';
 import { ChangePreview } from './FixKit.jsx';
 import { LAYERS, checkText, countWords, layerParagraphs } from '../lib/onecheck.js';
 import { needsOwnCheck } from '../lib/fullreview.js';
+import { offered as offerOf } from '../lib/suggestguard.js';
 import { readLayers } from '../lib/layerrun.js';
 import { waitingWords } from '../lib/writingCall.js';
 import { usePanelOpen } from '../lib/panels.js';
@@ -26,6 +27,8 @@ function Finding({ f, L, on, onDone }) {
   const mine = editing ? words : offered;
   const fill = inBrackets(mine) && !inBrackets(f.quote); // brackets already in the text are its own finding
   const care = f.kind === 'review' && (f.item?.flag === 'numbers' || f.item?.flag === 'name' || f.item?.ifTrue || f.care || (f.quote && editing && needsOwnCheck(f.quote, words)));
+  // An offer in brackets waits for its author's yes.
+  const ask = Boolean(f.item?.ifTrue) && !f.item.edited && !editing;
   const go = () => {
     setError('');
     try { on.put(f, mine); onDone(L('Put in as a tracked change.', 'أُضيف كتعديل متتبَّع.')); } catch (e) { setError(e.message || String(e)); }
@@ -52,11 +55,21 @@ function Finding({ f, L, on, onDone }) {
           <ul className="mt-1 list-disc space-y-1 ps-5">{f.rows.map((r, i) => <li key={i} dir="auto">{r}</li>)}</ul>
         </details>
       )}
-      {fill && <p className="text-[13px] leading-5 text-amber-800">{L('Fill in the words in brackets before you put it in.', 'املأ ما بين القوسين قبل إضافته.')}</p>}
+      {ask && <p className="text-[13px] leading-5 text-amber-800">{L('Your paper does not say this. If it is true, say so and it goes in without the brackets. If not, leave it.', 'ورقتك لا تقول هذا. إن كان صحيحًا فأكّده ليُضاف من دون الأقواس، وإلا فاتركه.')}</p>}
+      {fill && !ask && <p className="text-[13px] leading-5 text-amber-800">{L('Fill in the words in brackets before you put it in.', 'املأ ما بين القوسين قبل إضافته.')}</p>}
       {f.item?.renumbers && !fill && <p className="text-[13px] leading-5 text-amber-800">{L(`This gives a table or figure another number (${f.item.renumbers}). Look at its caption, the list of tables and every place that names it first.`, `هذا يغيّر رقم جدول أو شكل (${f.item.renumbers}). راجع عنوانه وقائمة الجداول وكل موضع يذكره أولًا.`)}</p>}
-      {care && !fill && !f.item?.renumbers && <p className="text-[13px] leading-5 text-amber-800">{L('It changes a number, a date or a name. Check it against your own records first.', 'يغيّر رقمًا أو تاريخًا أو اسمًا. راجعه مع سجلاتك أولًا.')}</p>}
+      {care && !ask && !fill && !f.item?.renumbers && <p className="text-[13px] leading-5 text-amber-800">{L('It changes a number, a date or a name. Check it against your own records first.', 'يغيّر رقمًا أو تاريخًا أو اسمًا. راجعه مع سجلاتك أولًا.')}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {offered !== null && on.put && (
+        {ask && on.put && (
+          <button type="button" data-testid="yes-true" onClick={() => {
+            if (!f.item.plainText || inBrackets(f.item.plainText)) { setWords(offerOf(f.item)?.words || offered); setEditing(true); return; }
+            setError('');
+            try { on.put(f, f.item.plainText); onDone(L('Put in as a tracked change.', 'أُضيف كتعديل متتبَّع.')); } catch (e) { setError(e.message || String(e)); }
+          }} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold">
+            {f.item.plainText && !inBrackets(f.item.plainText) ? L('Yes, this is true. Put it in', 'نعم، هذا صحيح. أضفه') : L('Yes, this is true. Finish it', 'نعم، هذا صحيح. أكمله')}
+          </button>
+        )}
+        {offered !== null && on.put && !ask && (
           <button type="button" disabled={fill || (!String(mine).trim() && Boolean(offered))} onClick={go} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50">
             <Wand2 size={14} aria-hidden="true" /> {offered ? L('Put it in', 'أضفه') : L('Take it out', 'احذفه')}
           </button>
