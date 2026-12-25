@@ -36,7 +36,10 @@ jobs:
         id: run
         run: |
           own=agent/library-stats-run.json
-          tag=$( [ -f $own ] && jq -r '.private.tag // empty' $own || true )
+          # A pinned tag counts only for a push of the run file; after a go-live, or by
+          # hand, the release is always the one golive-run.json says is live.
+          tag=""
+          if [ '${{ github.event_name }}' = 'push' ] && [ -f $own ]; then tag=$(jq -r '.private.tag // empty' $own); fi
           if [ -z "$tag" ]; then tag=$(jq -r '.private.tag // empty' ra/agent/golive-run.json); fi
           test -n "$tag" || { echo "no private release named in golive-run.json"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
