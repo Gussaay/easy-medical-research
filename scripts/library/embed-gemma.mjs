@@ -99,6 +99,8 @@ const CAP = Number(BUDGET.maxPassages) || 0;
 
 const idsPath = `${OUT}/gemma.ids.json`;
 const vecPath = `${OUT}/gemma.f32`;
+// GEMMA_FETCH_ONLY=1: only put the model files in GEMMA_MODEL_DIR (a job that searches but embeds nothing)
+if (process.env.GEMMA_FETCH_ONLY === '1') { await ensureModel(); console.log(`model ready in ${DIR}`); process.exit(0); }
 const rows = parseJsonl(gunzipSync(readFileSync(`${OUT}/passages.jsonl.gz`))).filter((r) => inShard(r.id));
 if (SHARDS > 1) console.log(`shard ${SHARD} of ${SHARDS}: ${rows.length} passages by id hash`);
 // The titles live in papers.json, written by the merge. Without it every passage gets

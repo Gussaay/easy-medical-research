@@ -127,13 +127,18 @@ jobs:
           OUT=out/release SHARDS_DIR=out/sh-before DEST=out/idx-before node --max-old-space-size=6000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|BUILT"
           OUT=out/library SHARDS_DIR=out/sh-after DEST=out/idx-after node --max-old-space-size=14000 scripts/library/build-local-index.mjs | grep -E "COVERAGE|BUILT|SELFCHECK|missing"
           ls -la out/idx-after
+      - name: The Gemma model for the question vectors
+        env: { GEMMA_FETCH_ONLY: '1', GEMMA_MODEL_DIR: /tmp/embeddinggemma-300m, BUDGET: '{"budget":{"embed":{"maxPassages":0,"maxSpendUsd":0}}}' }
+        run: node scripts/library/embed-gemma.mjs
       - name: Search before and after (no Firestore)
         env:
           BEFORE: out/idx-before
           AFTER: out/idx-after
           PAPERS: out/library/papers.json
           EMBED_MODEL_DIR: /tmp/embeddinggemma-300m
-        run: node --max-old-space-size=14000 scripts/library/offline-check.mjs 2>&1 | grep -v -i deprecat
+        run: |
+          set -o pipefail
+          node --max-old-space-size=14000 scripts/library/offline-check.mjs 2>&1 | grep -v -i deprecat
       - name: Keep the trial index (private repo)
         env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
         run: scripts/library/private-store.sh put "research-library-run-${{ github.run_id }}" local-index-trial out/idx-after
