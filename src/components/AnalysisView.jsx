@@ -3,9 +3,10 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, FlaskConical, History, ListChecks, Plus, Trash2 } from 'lucide-react';
 import { nice, outcomePlan, pText, runAll } from '../lib/analysisplus.js';
 import { CopyButton } from './ui.jsx';
-import { useStore } from '../lib/store.js';
 import { normalizeDataset } from '../lib/datacollection.js';
-import { guessOutcome, suggestFromText } from '../lib/analysissuggest.js';
+import { suggestFromText } from '../lib/analysissuggest.js';
+import { clusterColumns } from '../lib/studyroles.js';
+import { useRoles } from '../lib/useRoles.js';
 
 const pct = (part, whole) => (whole ? `${nice((part / whole) * 100, 1)}%` : '–');
 
@@ -92,24 +93,62 @@ export function ResultDetails({ view }) {
 }
 
 /** Plan around one main outcome: what will be tested against it, then all of it at once with Holm-adjusted p values. */
-export function OutcomePlanSection({ dataset, outcome, setOutcome, onOpen, initialAll = null }) {
+/** The p value of a row, with what it stands for: the main test on its own, the others after Holm. */
+export function RowP({ r }) {
+  const good = r.holmP < 0.05;
+  return (
+    <>
+      {r.test || r.error} · {pText(r.p)} ·{' '}
+      {r.primary
+        ? <span className={good ? 'font-bold text-green-800' : 'font-bold'}>main test, planned, so not corrected</span>
+        : <span className={good ? 'font-bold text-green-800' : ''}>Holm {pText(r.holmP)}</span>}
+    </>
+  );
+}
+const SimpleP = ({ r }) => (Number.isFinite(r.simpleP) && Number.isFinite(r.p)
+  ? <p className="muted mt-1 text-[12px] leading-5">{`${r.simpleTest} gives ${pText(r.simpleP)}, but it counts every record as separate.${(r.simpleP < 0.05) !== (r.p < 0.05) ? ' Report the result above, not this one.' : ''}`}</p> : null);
+const Warned = ({ r }) => (r.warning && r.spec?.cluster ? <p className="mt-1 text-[13px] font-semibold leading-relaxed text-amber-800">{r.warning}</p> : null);
+const rowText = (r) => `${r.field.label}: ${r.test || r.error}, ${pText(r.p)}, ${r.primary ? 'main test' : `Holm ${pText(r.holmP)}`}${r.direction ? `. ${r.direction}` : ''}${r.adjusted ? ` ${r.adjusted}` : ''}`;
+
+export function OutcomePlanSection({ dataset, roles, setRole, chosen = false, onOpen, initialAll = null }) {
+  const outcome = roles.outcome;
   const [all, setAll] = useState(initialAll);
   const candidates = dataset.fields.filter((f) => ['choice', 'yesno', 'number', 'scale'].includes(f.type));
   const planned = useMemo(() => {
     if (!outcome) return null;
-    try { return outcomePlan(dataset, outcome); } catch { return null; }
-  }, [dataset, outcome]);
+    try { return outcomePlan(dataset, outcome, roles); } catch { return null; }
+  }, [dataset, outcome, roles]);
+  const places = useMemo(() => clusterColumns(dataset), [dataset]);
+  const pick = (part, name) => { setRole(part, name); setAll(null); };
   const copyText = all ? [
     `Main outcome: ${all.outcome.label} (n = ${all.n})`,
-    ...all.rows.map((r) => `${r.field.label}: ${r.test || r.error}, ${pText(r.p)}, Holm ${pText(r.holmP)}${r.direction ? `. ${r.direction}` : ''}${r.adjusted ? ` ${r.adjusted}` : ''}`),
+    ...all.rows.flatMap((r) => [rowText(r), ...(r.primary && all.model?.direction ? [all.model.direction] : [])]),
   ].join('\n') : '';
   return (
     <section className="card space-y-3">
       <h2 className="flex items-center gap-2 text-lg font-extrabold"><ListChecks size={20} className="text-brand-700" /> Plan around your main outcome</h2>
-      <select className="input" value={outcome} onChange={(e) => { setOutcome(e.target.value); setAll(null); }}>
-        <option value="">Choose the main outcome of the study</option>
-        {candidates.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
-      </select>
+      {roles.fromProposal && !chosen && <p className="text-[13px] font-semibold text-brand-800" data-testid="roles-from">Taken from your proposal. Change them if they are not right.</p>}
+      {roles.named && !roles.outcome && <p className="text-[13px] font-semibold text-amber-800">Your proposal's outcome is “{roles.named}”. Choose the column that holds it.</p>}
+      <label className="block text-[13px] font-semibold">Main outcome
+        <select className="input mt-1" value={outcome} onChange={(e) => pick('outcome', e.target.value)}>
+          <option value="">Choose the main outcome of the study</option>
+          {candidates.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
+        </select>
+      </label>
+      <label className="block text-[13px] font-semibold">What you study: the main exposure or the groups you compare
+        <select className="input mt-1" value={roles.exposure} onChange={(e) => pick('exposure', e.target.value)}>
+          <option value="">None: all the tests explore</option>
+          {candidates.filter((f) => f.name !== outcome).map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
+        </select>
+      </label>
+      {places.length > 0 && (
+        <label className="block text-[13px] font-semibold">Records that belong together
+          <select className="input mt-1" value={roles.cluster} onChange={(e) => pick('cluster', e.target.value)}>
+            <option value="">Every record is separate</option>
+            {places.map(({ field, groups }) => <option key={field.name} value={field.name}>{`${field.label} (${groups} groups)`}</option>)}
+          </select>
+        </label>
+      )}
       {planned && (
         <>
           <p className="muted text-[13px] leading-relaxed">
@@ -122,7 +161,7 @@ export function OutcomePlanSection({ dataset, outcome, setOutcome, onOpen, initi
               {planned.skipped.map((s) => <p key={s.field.name} className="mt-1">• {s.field.label}: {s.why}</p>)}
             </details>
           )}
-          <button className="btn-primary w-full" onClick={() => setAll(runAll(dataset, outcome))}>
+          <button className="btn-primary w-full" onClick={() => setAll(runAll(dataset, outcome, roles))}>
             <FlaskConical size={18} /> Run all {planned.plan.length} analyses
           </button>
         </>
@@ -135,11 +174,18 @@ export function OutcomePlanSection({ dataset, outcome, setOutcome, onOpen, initi
                 <p className="min-w-0 flex-1 text-sm font-bold leading-snug">{r.field.label}</p>
                 <button className="btn-soft !min-h-[32px] shrink-0 px-3 text-xs" onClick={() => onOpen(r.spec)}>Open</button>
               </div>
-              <p className="mt-1 text-[13px]">
-                {r.test || r.error} · {pText(r.p)} ·{' '}
-                <span className={r.holmP < 0.05 ? 'font-bold text-green-800' : ''}>Holm {pText(r.holmP)}</span>
-              </p>
+              <p className="mt-1 text-[13px]"><RowP r={r} /></p>
               {r.direction && <p className="muted mt-1 text-[13px] leading-relaxed">{r.direction}</p>}
+              <SimpleP r={r} />
+              <Warned r={r} />
+              {r.primary && all.model?.direction && (
+                <div className="mt-2 rounded-xl bg-white p-2.5" data-testid="main-model">
+                  <p className="text-[13px] font-semibold leading-relaxed">{all.model.direction}</p>
+                  {all.model.tied?.length > 0 && <p className="muted mt-1 text-[12px] leading-5">Not in the model: {all.model.tied.join(', ')}. The other variables already determine {all.model.tied.length === 1 ? 'it' : 'them'} in these data, so {all.model.tied.length === 1 ? 'its effect' : 'their effects'} cannot be told apart.</p>}
+                  {all.model.left?.length > 0 && <p className="muted mt-1 text-[12px] leading-5">Left out of the model because the data are too few for them: {all.model.left.join(', ')}.</p>}
+                  <button className="btn-soft mt-2 !min-h-[36px] px-3 text-xs" onClick={() => onOpen(all.model.spec)}>Open the model</button>
+                </div>
+              )}
               {r.adjusted && <p className="mt-1 text-[13px] font-semibold leading-relaxed text-amber-800">⚖ {r.adjusted}</p>}
               {r.sensitivity && !r.sensitivity.same && <p className="mt-1 text-[13px] font-semibold text-amber-800">The conclusion changes without the flagged values.</p>}
             </div>
@@ -147,7 +193,7 @@ export function OutcomePlanSection({ dataset, outcome, setOutcome, onOpen, initi
           {all.missing.some((m) => m.missing) ? (
             <p className="muted text-[13px]">Missing values: {all.missing.filter((m) => m.missing).map((m) => `${m.label} ${m.missing}`).join(', ')}.</p>
           ) : <p className="muted text-[13px]">No missing values in any variable (n = {all.n}).</p>}
-          <p className="muted text-[12px]">Holm p corrects for running {all.rows.length} tests on one outcome.</p>
+          <p className="muted text-[12px]">Holm p corrects for running {all.rows.filter((r) => !r.primary).length} exploratory tests on one outcome.{all.rows.some((r) => r.primary) ? ' The main test was planned before the data were seen, so it is not one of them.' : ''}</p>
           <CopyButton text={copyText} label="Copy all results" />
         </div>
       )}
@@ -183,21 +229,20 @@ export function ResultsHistory({ items, onOpen, onRemove }) {
  */
 export function ResultsAnalyses({ text, data, L, onApply, onOpen }) {
   const dataset = useMemo(() => (data ? normalizeDataset(data) : null), [data]);
-  const [outcomes, setOutcomes] = useStore('analysisOutcome', {});
+  const [roles, setRole, chosen] = useRoles(dataset, text || '');
+  const outcome = roles.outcome;
   const [added, setAdded] = useState({});
   const [error, setError] = useState('');
   const fromText = useMemo(() => suggestFromText(text || ''), [text]);
-  const chosen = (dataset && outcomes && outcomes[dataset.id]) || '';
-  const outcome = useMemo(() => (dataset ? chosen || guessOutcome(dataset, text || '') : ''), [dataset, chosen, text]);
   const all = useMemo(() => {
     if (!dataset || !outcome) return null;
-    try { return runAll(dataset, outcome); } catch { return null; }
-  }, [dataset, outcome]);
+    try { return runAll(dataset, outcome, roles); } catch { return null; }
+  }, [dataset, outcome, roles]);
   const binary = dataset ? dataset.fields.filter((f) => ['choice', 'yesno', 'number', 'scale'].includes(f.type)) : [];
   const add = (row) => {
     setError('');
     try {
-      onApply({ kind: 'append', section: 'results', text: [row.direction, row.adjusted].filter(Boolean).join(' '), why: `Analysis: ${row.field.label}` });
+      onApply({ kind: 'append', section: 'results', text: [row.direction, row.adjusted, row.primary && all?.model?.direction].filter(Boolean).join(' '), why: `Analysis: ${row.field.label}` });
       setAdded((a) => ({ ...a, [row.field.name]: true }));
     } catch (e) { setError(e.message || String(e)); }
   };
@@ -206,12 +251,12 @@ export function ResultsAnalyses({ text, data, L, onApply, onOpen }) {
       {dataset ? (
         <>
           <label className="block text-[13px] font-semibold">{L('Main outcome of the study', 'النتيجة الرئيسية للدراسة')}
-            <select className="input mt-1 min-h-[40px] text-[14px]" value={outcome} onChange={(e) => setOutcomes({ ...(outcomes || {}), [dataset.id]: e.target.value })}>
+            <select className="input mt-1 min-h-[40px] text-[14px]" value={outcome} onChange={(e) => setRole('outcome', e.target.value)}>
               <option value="">{L('Choose the main outcome', 'اختر النتيجة الرئيسية')}</option>
               {binary.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
             </select>
           </label>
-          {!chosen && outcome && <p className="muted text-[12px]">{L('Chosen from your title and objectives; change it if it is not the main outcome.', 'اخترتها من العنوان والأهداف؛ غيّرها إن لم تكن النتيجة الرئيسية.')}</p>}
+          {!chosen && outcome && <p className="muted text-[12px]">{L(roles.fromProposal ? 'Taken from your proposal; change it if it is not the main outcome.' : 'Chosen from your title and objectives; change it if it is not the main outcome.', 'اخترتها من العنوان والأهداف؛ غيّرها إن لم تكن النتيجة الرئيسية.')}</p>}
           {all && (
             <>
               <p className="text-[13px] leading-5">
@@ -221,8 +266,11 @@ export function ResultsAnalyses({ text, data, L, onApply, onOpen }) {
               {all.rows.map((r) => (
                 <div key={r.field.name} className="rounded-2xl bg-slate-50 p-3">
                   <p className="text-sm font-bold leading-snug">{r.field.label}</p>
-                  <p className="mt-0.5 text-[12px]">{r.test || r.error} · {pText(r.p)} · <span className={r.holmP < 0.05 ? 'font-bold text-green-800' : ''}>Holm {pText(r.holmP)}</span></p>
+                  <p className="mt-0.5 text-[12px]"><RowP r={r} /></p>
                   {r.direction && <p className="mt-1 text-[13px] leading-relaxed" dir="ltr">{r.direction}</p>}
+                  <SimpleP r={r} />
+                  <Warned r={r} />
+                  {r.primary && all.model?.direction && <p className="mt-1 text-[13px] font-semibold leading-relaxed" dir="ltr">{all.model.direction}</p>}
                   {r.adjusted && <p className="mt-1 text-[12px] font-semibold leading-relaxed text-amber-800" dir="ltr">⚖ {r.adjusted}</p>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {r.direction && (added[r.field.name]

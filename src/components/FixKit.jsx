@@ -239,7 +239,7 @@ const MODES = {
   },
   claims: {
     en: 'Check the claims', ar: 'افحص الادعاءات',
-    ask: 'Find sentences that claim more than the data or the cited sources can support, state a fact with no citation, or overgeneralise. Rewrite each one with fitting caution; where a citation is needed, end it with [citation needed].',
+    ask: 'Find sentences that claim more than the data or the cited sources can support, state a fact with no citation, or overgeneralise. Rewrite each one with fitting caution; where a sentence that cites nothing needs a source, end it with [citation needed].',
   },
   methods: {
     en: 'Appraise as a reviewer', ar: 'قيّم كما يفعل المراجع',

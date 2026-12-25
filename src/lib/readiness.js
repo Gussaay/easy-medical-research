@@ -1,6 +1,7 @@
 // Submission-readiness scan (Paperpal/Penelope/Manusights style):
 // rule-based checks editors desk-reject on, plus DOI extraction for
 // reference verification. Pure functions — tested.
+import { CITED, citationsInside } from './claimStrength.js';
 
 const CHECKS = [
   { id: 'abstract', name: 'Abstract present', test: (t) => /\babstract\b/i.test(t), fix: 'Add an abstract — most journals desk-reject without one.' },
@@ -47,11 +48,11 @@ export function extractDois(text) {
 
 /** Sentences making factual claims with no citation marker (Writefull Cite idea). */
 export function uncitedClaims(text) {
-  const body = text.split(/\breferences\b/i)[0];
+  const body = citationsInside(text.split(/\breferences\b/i)[0]);
   const sentences = body.split(/(?<=[.!?])\s+/).filter((s) => s.split(/\s+/).length >= 8);
   const claimSignals = /\b(studies|research|evidence|reported|shown|found|associated|increases?|reduces?|prevalence|mortality|risk of)\b/i;
   const cited = /\(\w+[^)]*\d{4}\)|\[\d[\d,\s\-–]*\]|et al/i;
-  return sentences.filter((s) => claimSignals.test(s) && !cited.test(s)).slice(0, 12);
+  return sentences.filter((s) => claimSignals.test(s) && !cited.test(s) && !CITED.test(s)).slice(0, 12);
 }
 
 /** Claims worth a source: drops the study's own aims, table captions and any heading line stuck in front. */

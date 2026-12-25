@@ -1,4 +1,5 @@
-import { usePickedDataProject } from '../components/ProjectPick.jsx';
+
+import { useDataProject, usePickedDataProject } from '../components/ProjectPick.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { projectForPath } from '../lib/projects.js';
 import { studyOf } from '../lib/studies.js';
@@ -11,7 +12,7 @@ import {
   FIELD_TYPES, normalizeDataset, rowValues, slugify, summarize, toCsv,
   toSpssSyntax, validateRecord,
 } from '../lib/datacollection.js';
-import { readDataFile, attachData } from '../lib/projectdata.js';
+import { DATA_PRIVACY, attachData, choicesOf, fillForm, filesFor, readDataFile } from '../lib/projectdata.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { getStore, useStore, uid } from '../lib/store.js';
 import { KoboDeidSection } from '../components/round2.jsx';
@@ -37,9 +38,14 @@ export default function Data() {
 
   const stored = (Array.isArray(datasets) ? datasets : []).find((d) => d && d.id === activeId) || null;
   const dataset = useMemo(() => normalizeDataset(stored), [stored]);
-  const open = projectForPath('/data', '')?.project?.id;
+  const home = useDataProject();
+  const [projects] = useStore('projects', []);
+  const open = home?.id;
+  // The files of the project you came from; the others are one tap away.
+  const files = useMemo(() => filesFor(open || '', datasets, projects), [open, datasets, projects]);
+  const [others, setOthers] = useState(false);
   // The proposal of the project you came from is offered first.
-  const proposals = [...(getStore('proposals', []) || [])].filter(Boolean).sort((a, b) => Number(Boolean(open) && b.projectId === open) - Number(Boolean(open) && a.projectId === open));
+  const proposals = [...(getStore('proposals', []) || [])].filter((p) => p && (!open || p.projectId === open || !p.projectId)).sort((a, b) => Number(Boolean(open) && b.projectId === open) - Number(Boolean(open) && a.projectId === open));
 
   const persist = (updated) => {
     setDatasets(datasets.some((d) => d.id === updated.id)
@@ -47,13 +53,15 @@ export default function Data() {
       : [updated, ...datasets]);
   };
 
-  const newDataset = (name, fields, records = []) => {
-    const created = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
+  const newDataset = (name, fields, records = [], more = {}) => {
+    const created = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now(), ...(open ? { projectId: open } : {}), ...more });
     persist(created);
     setActiveId(created.id);
     // Opened from a project with no data yet: the file belongs to it, and its data stage knows.
     const project = projectForPath('/data', '')?.project;
-    if (project && !project.dataId && !project.dataDeclined && studyOf(project) === 'data') {
+    // An empty form gives its place in the project to the file that has the records.
+    const linked = project?.dataId && datasets.find((d) => d.id === project.dataId);
+    if (project && (!project.dataId || (linked && !linked.records?.length && created.records.length)) && !project.dataDeclined && studyOf(project) === 'data') {
       attachData(project, created);
       setNote(`Kept in your project “${project.name}”.`);
     }
@@ -66,9 +74,14 @@ export default function Data() {
     if (!variables.length) { setError('That proposal has no variables listed yet — add them in the Proposal builder.'); return; }
     // The type chosen for each variable in the proposal comes with it; one with no type yet is a number.
     const typed = new Map((proposal.chain?.f?.vars || []).map((x) => [String(x.name || '').trim(), x]));
-    newDataset(proposal.title || 'Study data', variables.map((v) => ({
-      name: slugify(v), label: v, type: typed.get(v)?.type || 'number', required: false, options: /^sex$/i.test(v) && typed.get(v)?.type === 'choice' ? ['Male', 'Female'] : [], min: '', max: '',
-    })));
+    // Made once already and still empty: that form is opened, not a second one beside it.
+    const before = datasets.find((d) => d?.proposalId === proposal.id && !d.records?.length);
+    const form = variables.map((v) => {
+      const x = typed.get(v); const choices = choicesOf(x);
+      return { name: slugify(v), label: v, type: x?.type || 'number', role: x?.role || '', required: false, options: choices.length ? choices : /^sex$/i.test(v) && x?.type === 'choice' ? ['Male', 'Female'] : [], min: '', max: '' };
+    });
+    if (before) { persist({ ...before, fields: form }); setActiveId(before.id); setTab('form'); return; }
+    newDataset(proposal.title || 'Study data', form, [], { proposalId: proposal.id, ...(proposal.projectId ? { projectId: proposal.projectId } : {}) });
   };
 
   const importFile = async (file) => {
@@ -76,6 +89,17 @@ export default function Data() {
     setBusy('import'); setError(''); setNote('');
     try {
       const created = await readDataFile(file);
+      // The form made from the proposal is still empty: the file fills it, with the form's own names and choices.
+      const form = dataset && !dataset.records.length ? dataset : files.mine.find((d) => d.proposalId && !(d.records || []).length && (!open || d.projectId === open));
+      const into = form ? fillForm(normalizeDataset(form), created) : null;
+      if (into) {
+        persist(into.dataset); setActiveId(into.dataset.id); setTab('records');
+        const project = (projects || []).find((p) => p && p.id === into.dataset.projectId);
+        if (project && project.dataId !== into.dataset.id && !datasets.find((d) => d.id === project.dataId)?.records?.length) attachData(project, into.dataset);
+        setNote(`${created.records.length} records went into your form “${into.dataset.name}”: ${into.filled} of its ${form.fields.length} questions were found in ${file.name}${into.added ? `, and the file's other ${into.added} columns were added after them` : ''}.${into.empty.length ? ` Not found, so still empty: ${into.empty.join(', ')}.` : ''}`);
+        setBusy('');
+        return;
+      }
       newDataset(created.name, created.fields, created.records);
       setNote(/\.sav$/i.test(file.name)
         ? `Imported ${created.records.length} records and ${created.fields.length} variables from SPSS, value labels kept as choices.`
@@ -209,9 +233,7 @@ export default function Data() {
     return (
       <Page pick="data" title="Data collection" subtitle="Survey forms, data entry, Excel & SPSS migration">
         <p className="card bg-amber-50 text-sm font-semibold leading-relaxed text-amber-900">
-          Privacy: remove patient identifiers (names, phone numbers, hospital numbers)
-          before importing or entering data. Use study IDs instead. Data stays on this
-          device in this version.
+          Privacy: {DATA_PRIVACY}
         </p>
         <ErrorNote error={error} />
         {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
@@ -238,8 +260,7 @@ export default function Data() {
           />
           <p className="muted text-[13px] font-semibold leading-relaxed">
             SPSS value labels become choice options; Excel columns get their types inferred.
-            Saved on this device and, when you are signed in, privately in your account.
-            Keep names and phone numbers out; use study IDs.
+            A file imported beside an empty form from your proposal fills that form.
           </p>
           {proposals.filter((p) => p.variables?.trim()).map((p) => (
             <button key={p.id} className="btn-soft w-full justify-between px-4" onClick={() => fromProposal(p)}>
@@ -249,7 +270,8 @@ export default function Data() {
           ))}
         </section>
 
-        {(Array.isArray(datasets) ? datasets : []).filter(Boolean).map((d) => (
+        {files.others.length > 0 && <button type="button" className="min-h-[40px] text-[13px] font-semibold text-brand-800 underline" onClick={() => setOthers(!others)}>{others ? 'Hide files of other projects' : `Show files of other projects (${files.others.length})`}</button>}
+        {[...files.mine, ...(others ? files.others : [])].map((d) => (
           <section key={d.id} className="card flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <p className="truncate font-extrabold">{d.name}</p>
@@ -290,6 +312,14 @@ export default function Data() {
           </button>
         ))}
       </div>
+
+      {!dataset.records.length && (
+        <button className="btn-soft w-full" disabled={busy === 'import'} onClick={() => fileRef.current?.click()}>
+          {busy === 'import' ? <Loader2 size={18} className="animate-spin" /> : <FileUp size={18} />}
+          Fill this form from Excel / CSV / SPSS (.sav)
+        </button>
+      )}
+      <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.sav" className="hidden" onChange={(e) => { importFile(e.target.files[0]); e.target.value = ''; }} />
 
       {tab === 'entry' && (
         <section className="card space-y-4">

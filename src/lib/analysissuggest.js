@@ -114,7 +114,7 @@ const initials = (s) => wordsOf(s).filter((w) => !['the', 'and', 'for', 'with'].
  * labelled "overall diagnosis of FTT"), else the first two-level variable
  * named like an outcome. Returns a field name or ''.
  */
-export function guessOutcome(dataset, text) {
+export function guessOutcome(dataset, text, not = []) {
   if (!dataset) return '';
   const sections = splitSections(text);
   const about = `${(text || '').split('\n').slice(0, 5).join(' ')} ${objectivesOf(text).join(' ')} ${sections.abstract || ''}`.toLowerCase();
@@ -129,7 +129,7 @@ export function guessOutcome(dataset, text) {
       if (phrase) spelled.set(m[1], phrase[0]);
     }
   }
-  const binary = dataset.fields.filter((f) => ['choice', 'yesno'].includes(f.type) && levelsOf(dataset, f.name).levels.length === 2);
+  const binary = dataset.fields.filter((f) => !not.includes(f.name) && ['choice', 'yesno'].includes(f.type) && levelsOf(dataset, f.name).levels.length === 2);
   let best = ''; let top = 0;
   binary.forEach((f, i) => {
     const words = wordsOf(`${f.label} ${(f.options || []).join(' ')}`);

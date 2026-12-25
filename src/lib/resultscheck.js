@@ -2,8 +2,9 @@
 // which variables the chapter reports as the data say, which it reports with
 // other figures, which it leaves out, which figures have no match in the data,
 // and which [placeholders] are still waiting for a number.
+import { isTableRow, isTableRule, rowCells } from './tables.js';
 import { summarize, rowValues } from './datacollection.js';
-import { crossTab, groupsOf, runAnalysis } from './analysisplus.js';
+import { crossTab, groupsOf, placesOf, runAnalysis } from './analysisplus.js';
 import { anova, chiSquare, kruskalWallis, mannWhitney, tTestIndependent } from './stats.js';
 
 /**
@@ -109,11 +110,71 @@ const statNumbers = (s) => [...String(s).matchAll(/\b(?:mean|median|average)\b((
     .replace(/\b(visit|day|week|month|year|time|group|table|figure|stage|point|wave)s?\s+\d+/gi, '')));
 
 /**
+ * Is a figure as written the rounded form of the true one? The number of decimals written decides:
+ * 11.5 stands for 11.46 and not for 11.4, 2.13 for 2.128.
+ */
+export const roundsTo = (written, exact) => {
+  const d = (String(written).split('.')[1] || '').length;
+  return Math.abs(Number(written) - exact) <= 0.5 * 10 ** -d + 1e-9 * Math.max(1, Math.abs(exact));
+};
+
+/** The text without its table rows, and the rows, each with the caption and the heading over it. */
+export function splitTables(text) {
+  const prose = []; const rows = [];
+  let caption = ''; let head = null; let lastLine = ''; let open = false;
+  for (const line of String(text || '').split('\n')) {
+    const t = line.trim();
+    if (isTableRule(t)) continue;
+    if (isTableRow(t)) {
+      if (!open) { caption = /^(\*\*)?table\b/i.test(lastLine) ? lastLine : ''; head = rowCells(t); open = true; } else rows.push({ caption, head, cells: rowCells(t), line: rowCells(t).filter(Boolean).join(' | ') });
+      continue;
+    }
+    prose.push(line);
+    if (t) { open = false; lastLine = t; }
+  }
+  return { prose: prose.join('\n'), rows };
+}
+
+const NOT_A_SUMMARY = /\b(p[- ]?values?|odds|ratio|regression|coefficient|adjusted|model|exploratory|association|correlat\w*|test)\b/i;
+/**
+ * What the rows of the summary tables say of each number: the row named after the variable, in a
+ * table that gives one mean or median for everyone. A table of tests, or of groups side by side, is not one.
+ */
+function tableFigures(rows, facts) {
+  const out = new Map();
+  for (const r of rows) {
+    if (NOT_A_SUMMARY.test(`${r.caption} ${r.head.join(' ')}`)) continue;
+    const label = r.cells[0] || '';
+    const kind = /\bmedian\b/i.test(`${label} ${r.head.join(' ')}`) && !/\bmean\b/i.test(label) ? 'median' : /\bmean\b/i.test(`${label} ${r.head.join(' ')}`) ? 'mean' : '';
+    if (!kind) continue;
+    // The column for everyone, or the only one that holds figures of the variable.
+    const all = r.head.findIndex((h, i) => i > 0 && /^(all|total|overall|everyone)\b/i.test(h));
+    const holding = r.cells.map((c, i) => i).filter((i) => i > 0 && /\d/.test(r.cells[i]) && !/^(missing|n|number|p)\b/i.test(r.head[i] || ''));
+    const at = all > 0 ? all : holding.length === 1 || /^(mean|median)\b/i.test(r.head[holding[0]] || '') ? holding[0] : -1;
+    const written = at > 0 ? (String(r.cells[at] || '').match(/-?\d+(?:\.\d+)?/) || [])[0] : undefined;
+    if (written === undefined) continue;
+    const said = wordsOf(label.replace(/\b(sd|iqr|mean|median|range|years?|months?|days?)\b/gi, (w) => (/^(sd|iqr|mean|median|range)$/i.test(w) ? ' ' : w)));
+    // The variable whose words are all in the label, with the fewest words of the label left over.
+    const fits = facts.filter((f) => f.kind === 'number' && f.words.length && f.words.every((w) => said.some((t) => oneOff(t, w))))
+      .sort((a, b) => b.words.length - a.words.length);
+    if (!fits.length || (fits[1] && fits[1].words.length === fits[0].words.length)) continue;
+    if (!out.has(fits[0].name)) out.set(fits[0].name, { ok: roundsTo(written, fits[0][kind]), sentence: r.line, written, kind });
+  }
+  return out;
+}
+
+/**
  * Compare the results chapter with the facts. Returns
  * { rows: [{ fact, status: 'matches'|'differs'|'missing', sentence }], unmatched: [{ value, sentence }], placeholders: [sentence] }.
  */
 export function compareResults(text, facts, crossPcts = []) {
-  const sentences = sentencesOf(cleanResultsText(text));
+  // The rows of a table are read as rows, against the variable each is named after. Run into the
+  // sentences around them, a row of one table would be taken for the words of another.
+  const { prose, rows: tableRows } = splitTables(text);
+  const inTables = tableFigures(tableRows, facts);
+  const levelNames = facts.flatMap((f) => (f.levels || []).map((l) => String(l.value).toLowerCase())).filter((v) => v.length >= 3);
+  const tableSays = tableRows.filter((r) => !NOT_A_SUMMARY.test(`${r.caption} ${r.head.join(' ')}`)).map((r) => r.line);
+  const sentences = sentencesOf(cleanResultsText(prose));
   const lower = sentences.map((s) => s.toLowerCase());
   const allPcts = facts.flatMap((f) => (f.levels || []).map((l) => l.pct)).concat(crossPcts);
   const allNums = facts.flatMap((f) => [f.mean, f.median, f.sd].filter(Number.isFinite));
@@ -134,11 +195,24 @@ export function compareResults(text, facts, crossPcts = []) {
     if (fact.kind === 'categorical') {
       const ok = mentions.find((s) => [...s.matchAll(PCT)].some((m) => fact.levels.some((l) => near(Number(m[1]), l.pct, 0.15))));
       if (ok) return { fact, status: 'matches', sentence: ok };
+      const row = tableSays.find((r) => { const t = wordsOf(r); return (fact.words.some((w) => t.includes(w)) || (fact.levelWords || []).some((w) => t.includes(w))) && [...r.matchAll(PCT)].some((m) => fact.levels.some((l) => near(Number(m[1]), l.pct, 0.15))); });
+      if (row) return { fact, status: 'matches', sentence: row };
       // Only a percentage that matches nothing in the data counts against it.
       const off = about.find((s) => [...s.matchAll(PCT)].some((m) => !allPcts.some((p) => near(Number(m[1]), p, 0.15))));
       return off ? { fact, status: 'differs', sentence: off } : { fact, status: 'missing' };
     }
     const want = [fact.mean, fact.median].filter(Number.isFinite);
+    const cell = inTables.get(fact.name);
+    if (cell && !cell.ok) return { fact, status: 'differs', sentence: cell.sentence };
+    // A mean of everyone that is almost right (11.4 for 11.5) is a slip of the pen, not a match.
+    const slip = about.find((s) => /\b(mean|average)\b/i.test(s) && !/\b(median|versus|vs|compared|than|respectively|between|group|groups|those|visit|week|day)\b/i.test(s)
+      && !levelNames.some((v) => new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(s|es)?\\b`, 'i').test(s))
+      && (() => {
+        const w = (s.match(/\b(?:mean|average)\b[^\d]{0,60}?(\d+(?:\.\d+)?)/i) || [])[1];
+        return w && /\./.test(w) && !want.some((x) => roundsTo(w, x)) && Math.abs(Number(w) - fact.mean) <= Math.abs(fact.mean) * 0.05;
+      })());
+    if (slip) return { fact, status: 'differs', sentence: slip };
+    if (cell) return { fact, status: 'matches', sentence: cell.sentence };
     const ok = mentions.find((s) => numbersIn(s).some((x) => want.some((w) => near(x, w, Math.max(0.051, Math.abs(w) * 0.005)))));
     if (ok) return { fact, status: 'matches', sentence: ok };
     // Only a number that could be this variable's mean or median counts against it:
@@ -332,23 +406,28 @@ function otherPs(dataset, field, outcome) {
  */
 export function significanceCorrections(rows = [], flags = [], dataset = null, outcome = '') {
   const out = [];
-  const tests = rows.filter((r) => Number.isFinite(r.p)).length;
+  // Holm corrects the exploratory tests among themselves; the main one keeps its own p value.
+  const tests = rows.filter((r) => Number.isFinite(r.p) && !r.primary).length;
   for (const r of rows) {
     if (!Number.isFinite(r.p)) continue;
     const field = r.field?.name;
     const flag = flags.find((f) => (f.vars || []).includes(field));
-    const raw = flag ? Math.min(r.p, flag.chiP ?? r.p) : r.p;
+    // `simpleP`: the test that treats every record as separate, where they come in groups.
+    const grouped = Number.isFinite(r.simpleP);
+    const raw = Math.min(r.p, grouped ? r.simpleP : 1, flag?.chiP ?? 1);
     if (!(raw < 0.05)) continue;
     const adjusted = adjustedResult(r.adjusted);
-    const holmOut = Number.isFinite(r.holmP) && r.holmP >= 0.05;
+    const groupsOut = grouped && r.p >= 0.05;
+    const holmOut = !groupsOut && !r.primary && Number.isFinite(r.holmP) && r.holmP >= 0.05;
     const adjustedOut = Boolean(adjusted && adjusted.p >= 0.05);
-    if (!holmOut && !adjustedOut) continue;
+    if (!holmOut && !adjustedOut && !groupsOut) continue;
     const others = otherPs(dataset, field, outcome);
-    const ps = [r.p, ...others.all, ...(flag ? [flag.chiP, Number(flag.written)] : [])].filter(Number.isFinite);
+    const ps = [...(groupsOut ? [r.simpleP] : [r.p]), ...others.all, ...(flag ? [flag.chiP, Number(flag.written)] : [])].filter(Number.isFinite);
     const written = [...new Set(ps.flatMap((p) => [2, 3, 4, 5].map((d) => Number(p.toFixed(d)))).filter((p) => p > 0).map(String))]
       // Two decimals fit many results; they count only when that is all the paper gives.
       .filter((p) => p.replace(/^0\./, '').length > 2 || flag?.written === p);
     const parts = [
+      groupsOut ? `once the analysis takes into account that the records come from ${placesOf(dataset, r.spec?.cluster, r.clusters)} (${showP(r.p)})` : '',
       holmOut ? `after Holm correction for ${tests} tests (${showP(r.holmP)})` : '',
       adjustedOut ? `after adjustment for ${adjusted.for} (${adjusted.kind === 'odds ratio' ? 'odds ratio' : 'difference'} ${adjusted.value}, 95% CI ${adjusted.low} to ${adjusted.high}, ${adjusted.pText})` : '',
     ].filter(Boolean);
@@ -357,7 +436,7 @@ export function significanceCorrections(rows = [], flags = [], dataset = null, o
     const swap = Number.isFinite(chiP) && /fisher/i.test(named) && chiP.toFixed(3) !== r.p.toFixed(3)
       ? { from: [...new Set([2, 3, 4].map((d) => String(Number(chiP.toFixed(d)))))].filter((x) => x.length > 4 || x === flag?.written), to: showP(r.p).replace(/^p (= )?/, ''), test: named.replace(/^Fisher's exact$/i, "Fisher's exact test") } : null;
     out.push({
-      written, swap, words: factWords(r.field?.label || '', ''), p: r.p, holmP: r.holmP, tests, holmOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
+      written, swap, words: factWords(r.field?.label || '', ''), p: r.p, holmP: r.holmP, tests, holmOut, groupsOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
       sentence: `This result was not statistically significant ${parts.join(' or ')}.`,
       why: 'Your data: significant on its own, not after correction',
     });

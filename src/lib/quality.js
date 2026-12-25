@@ -1,7 +1,8 @@
 // Data quality audit, cleaning operations, and a rule-based
 // suggested analysis plan. Pure functions over a dataset.
 import { describe } from './stats.js';
-import { outcomePlan, runAnalysis, stemOf } from './analysisplus.js';
+import { modelPredictors, outcomePlan, placesOf, runAnalysis, stemOf } from './analysisplus.js';
+import { isIdColumn } from './studyroles.js';
 
 const isEmpty = (v) => v === null || v === undefined || v === ''
   || (Array.isArray(v) && !v.length);
@@ -213,9 +214,13 @@ export function cleanData(fields, records, opId) {
  * Rule-based suggested analysis plan from variable types, with
  * normality checks choosing parametric vs non-parametric routes.
  */
-export function suggestPlan(fields, records, outcome = '') {
-  const numeric = fields.filter((f) => f.type === 'number' || f.type === 'scale');
-  const categorical = fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type));
+export function suggestPlan(fields, records, outcome = '', roles = {}) {
+  // Nothing is planned from an empty form: there is nothing to look at yet.
+  if (!records.length) return [];
+  const apart = (f) => f.name === roles.cluster || (isIdColumn(f) && new Set(records.map((r) => String(r.values[f.name] ?? ''))).size > 10);
+  const usable = fields.filter((f) => !apart(f));
+  const numeric = usable.filter((f) => f.type === 'number' || f.type === 'scale');
+  const categorical = usable.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type));
   const binary = categorical.filter((f) => {
     const values = new Set(records.map((r) => String(r.values[f.name] ?? '')).filter(Boolean));
     return values.size === 2;
@@ -246,8 +251,13 @@ export function suggestPlan(fields, records, outcome = '') {
     }
   }
 
+  // One part of the outcome is not tested against the whole: it is in it by definition.
+  let parts = new Set();
+  if (outcome) try { parts = new Set(outcomePlan({ fields, records }, outcome, roles).skipped.filter((s) => /one of the parts that make up the outcome/.test(s.why)).map((s) => s.field.name)); } catch { /* none known */ }
   for (let i = 0; i < categorical.length; i += 1) {
     for (let j = i + 1; j < categorical.length; j += 1) {
+      const pair = [categorical[i].name, categorical[j].name];
+      if (pair.includes(outcome) && pair.some((n) => parts.has(n))) continue;
       plan.push({
         step: `${categorical[i].label || categorical[i].name} × ${categorical[j].label || categorical[j].name}`,
         run: { test: 'categorical', a: categorical[i].name, b: categorical[j].name },
@@ -274,7 +284,7 @@ export function suggestPlan(fields, records, outcome = '') {
     // the outcome (the same test the outcome plan runs), field order breaking ties.
     try {
       const ds = { fields, records };
-      kept = outcomePlan(ds, outcome).plan.filter((s) => numeric.includes(s.field)).map((s, i) => {
+      kept = outcomePlan(ds, outcome, roles).plan.filter((s) => numeric.includes(s.field)).map((s, i) => {
         let pv = 1;
         try { const r = runAnalysis(ds, s.spec); if (Number.isFinite(r.p)) pv = r.p; } catch { /* stays last */ }
         return { f: s.field, pv, i };
@@ -283,7 +293,17 @@ export function suggestPlan(fields, records, outcome = '') {
         .filter((f, i, all) => all.findIndex((g) => stemOf(g.name) === stemOf(f.name)) === i);
     } catch { kept = []; }
     const isBinary = binary.includes(main);
-    if (isBinary && kept.length) {
+    const own = modelPredictors({ fields, records }, outcome, roles, roles.adjust?.length ? [] : kept.map((f) => f.name));
+    if (own.length && (isBinary || numeric.includes(main))) {
+      // The study is about one exposure: it is in the model whatever its own p value, and the model knows the groups.
+      const label = (n) => fields.find((f) => f.name === n)?.label || n;
+      const groups = roles.cluster ? new Set(records.map((r) => String(r.values[roles.cluster] ?? '')).filter(Boolean)).size : 0;
+      plan.push({
+        step: `Main model: ${main.label} by ${label(roles.exposure)}`,
+        run: { test: isBinary ? 'logistic' : 'linear', a: main.name, predictors: [...own], ...(roles.cluster ? { cluster: roles.cluster } : {}) },
+        detail: `${isBinary ? 'Logistic' : 'Linear'} regression of ${main.label} on ${label(roles.exposure)}${own.length > 1 ? `, adjusted for ${own.slice(1).map(label).join(', ')}` : ''}.${roles.cluster ? ` The records come from ${placesOf({ fields }, roles.cluster, groups)}, so the model is one for clustered records (GEE, which answers the same question as a multilevel model); an ordinary regression would give a p value that is too small.` : ''}${own.left?.length ? ` Left out because there are too few ${isBinary ? 'events' : 'records'}${roles.cluster ? ' or places' : ''} for them: ${own.left.map(label).join(', ')}.` : ''} Report the ${isBinary ? 'adjusted odds ratio' : 'adjusted difference'} with its 95% CI.`,
+      });
+    } else if (isBinary && kept.length) {
       const counts = new Map();
       for (const r of records) { const v = String(r.values[main.name] ?? ''); if (v) counts.set(v, (counts.get(v) || 0) + 1); }
       const events = Math.min(...counts.values());

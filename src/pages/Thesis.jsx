@@ -30,6 +30,11 @@ import { isFigure } from '../lib/figures.js';
 import { countWords } from '../lib/checkcount.js';
 import { useOneCheck } from '../lib/useOneCheck.js';
 import WritingWorkspace from '../components/WritingWorkspace.jsx';
+import { LAYOUTS, changeLayout, fillEmpty, seedPaper } from '../lib/paperseed.js';
+import { papersOf } from '../lib/proposalchain.js';
+import { filesFor, openFirst } from '../lib/projectdata.js';
+import { normalizeDataset } from '../lib/datacollection.js';
+import { useRoles } from '../lib/useRoles.js';
 
 // The project's document, chapter by chapter: one page for the whole text, the outline beside
 // it, and a chip on every citation that opens the sentence of the paper behind it. When the
@@ -128,7 +133,7 @@ function KeptChapters({ project, doc }) {
   return (
     <section className="rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100" role="note" data-kept-chapters={kept.missingWords}>
       {more
-        ? <p><b>This project had two texts.</b> The uploaded file is now the document. You also wrote {kept.missingWords.toLocaleString()} words here that are not in it, in: {kept.missing.map((m) => m.title || 'Untitled chapter').join('; ')}.</p>
+        ? <p><b>This project had two texts.</b> {project.manuscript.inApp ? 'The text that was checked is now the document.' : 'The uploaded file is now the document.'} You also wrote {kept.missingWords.toLocaleString()} words here that are not in it, in: {kept.missing.map((m) => m.title || 'Untitled chapter').join('; ')}.</p>
         : <p>All the text you wrote here before is in the document. An older copy ({kept.words.toLocaleString()} words) is still kept.</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         {more > 0 && <button type="button" className="btn-primary min-h-[44px] px-4 text-[14px]" onClick={() => saveDoc(project.id, addKept(getDoc(project.id, project.manuscript.name), kept.missing), { label: 'Added the chapters written in the app' })}>Add it to the document</button>}
@@ -141,10 +146,58 @@ function KeptChapters({ project, doc }) {
   );
 }
 
+/**
+ * A document with nothing in it yet, in a project that has a proposal or data: the draft is made from
+ * them in one tap. Only empty parts are filled, and what only the author knows is left in [brackets].
+ */
+function StartFrom({ project, layout, setLayout, now, onFill }) {
+  const [proposals] = useStore('proposals', []);
+  const [datasets] = useStore('datasets', []);
+  const [projects] = useStore('projects', []);
+  const [library] = useStore('library', []);
+  const proposal = useMemo(() => (proposals || []).find((p) => p && p.projectId === project.id && (p.chain || Object.values(p.sections || {}).some((x) => String(x || '').trim()))) || null, [proposals, project.id]);
+  const dataset = useMemo(() => {
+    const mine = filesFor(project.id, datasets, projects).mine.filter((d) => d.id === project.dataId || d.projectId === project.id);
+    const d = openFirst(mine, project.dataId || '');
+    return d?.records?.length ? normalizeDataset(d) : null;
+  }, [datasets, projects, project.id, project.dataId]);
+  const [roles] = useRoles(dataset);
+  const [done, setDone] = useState(null);
+  const empty = now.chapters.filter((c) => !String(c.body || '').trim()).length;
+  if (done) {
+    return (
+      <section className="card space-y-1.5" role="status" data-seeded="true">
+        <p className="text-[14px] font-bold">Your first draft is below: {done.join(', ')}.</p>
+        <p className="muted text-[13px] leading-5">The background and methods are your proposal's own words, so they still say what “will be” done. Change them to what you did. The results are written from your data. Fill what is in [brackets].</p>
+      </section>
+    );
+  }
+  if ((!proposal && !(dataset && roles.outcome)) || !empty) return null;
+  const has = [proposal && 'the background, methods and references of your proposal', dataset && roles.outcome && `the results of your data (${dataset.records.length} records)`].filter(Boolean);
+  return (
+    <section className="card space-y-3" data-start-from="true">
+      <h2 className="text-[16px] font-bold">Start from what this project has</h2>
+      <p className="text-[14px] leading-6">The {empty === now.chapters.length ? 'empty document' : `${empty} empty ${empty === 1 ? 'part' : 'parts'}`} can be filled with {has.join(' and ')}. Nothing you wrote is changed, and no AI is used.</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Shape of the document">
+        {Object.entries(LAYOUTS).map(([id, l]) => (
+          <button key={id} type="button" aria-pressed={layout === id} onClick={() => setLayout(id)} className={`chip min-h-[40px] ${layout === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{l.name}</button>
+        ))}
+      </div>
+      <button type="button" className="btn-primary min-h-[48px] w-full" onClick={() => {
+        const seed = seedPaper({ proposal, dataset, roles, papers: proposal ? papersOf(proposal, library) : [], layout });
+        setDone(onFill(seed));
+      }}>Make the first draft</button>
+    </section>
+  );
+}
+
 function ThesisPage({ project, projects }) {
   const navigate = useNavigate();
   const [savedMeta, setMeta] = useThesisPart('thesisMeta', META_DEFAULTS);
   const [savedAbstract, setOwnAbstract] = useThesisPart('thesisAbstract', '');
+  // A paper or a thesis: as chosen here; until then the chapters of a thesis, as before.
+  const layout = LAYOUTS[savedMeta?.layout] ? savedMeta.layout : 'thesis';
+  const article = layout === 'article';
   const [savedChapters, setOwnChapters] = useThesisPart('thesisChapters', defaultChapters());
   const [savedReferences, setOwnReferences] = useThesisPart('thesisReferences', '');
   // One document per project: with a paper in the project, that paper is what this page shows and edits.
@@ -193,8 +246,25 @@ function ThesisPage({ project, projects }) {
     } catch (e) { setCheckError(e.message || String(e)); }
   };
 
+  const setLayout = (id) => {
+    if (id === layout) return;
+    setMeta({ ...meta, layout: id });
+    // The document of an uploaded paper keeps its own parts; only its title page and rules follow.
+    if (!fromDoc) setOwnChapters(changeLayout(id, chapters));
+  };
+  const fill = (seed) => {
+    const next = fillEmpty({ abstract, chapters, references, title: meta.title }, seed);
+    setOwnAbstract(next.abstract); setOwnChapters(next.chapters); setOwnReferences(next.references);
+    if (next.title && !meta.title) setMeta({ ...meta, layout, title: next.title });
+    return next.filled;
+  };
+
   const documentText = useMemo(() => {
     if (fromDoc) return docText(doc);
+    if (article) {
+      return [`# ${title || '[Title of the paper]'}`, '', meta.author || '[Authors]', meta.faculty || meta.university ? [meta.faculty, meta.university].filter(Boolean).join(', ') : '[Where the authors work]', '',
+        '# Abstract', '', abstract || '[Abstract]', '', ...chapters.flatMap((c) => [`# ${c.title}`, '', c.body || '[Text]', '']), '# References', '', references || '[Reference list]'].join('\n');
+    }
     const parts = [
       `# ${meta.university || '[University]'}`,
       `## ${meta.faculty || '[Faculty]'}`,
@@ -220,7 +290,7 @@ function ThesisPage({ project, projects }) {
     }
     parts.push('[pagebreak]', '# References', references || '[Reference list]');
     return parts.join('\n');
-  }, [meta, title, abstract, chapters, references, fromDoc, doc]);
+  }, [meta, title, abstract, chapters, references, fromDoc, doc, article]);
   const fullText = useMemo(() => chapters.map((c) => `# ${c.title}\n${c.body || ''}`).join('\n\n'), [chapters]);
   const gate = useGate('export', project ? `thesis:${project.id}` : 'thesis', textPrint(`${fullText}\n${references}`));
   const hints = useMemo(() => gateHints({ health: citationHealth(chapters, references, library), fullText, ...framePieces(fullText) }), [chapters, references, library, fullText]);
@@ -240,10 +310,10 @@ function ThesisPage({ project, projects }) {
     if (fromDoc && !thesisFormat) {
       const name = String(project.manuscript.name || project.name || 'document').replace(/\.(pdf|docx|txt|md)$/i, '');
       docFile(project.id, doc, { clean: true, title: name }).then((blob) => saveToDevice(blob, `${name} clean.docx`));
-    } else if (thesisFormat) {
+    } else if (thesisFormat && !(article && !fromDoc)) {
       downloadThesisDocx({ meta: title === meta.title ? meta : { ...meta, title }, abstract, chapters: noFigures, references, format: thesisFormat, title: title || 'Thesis' }, 'thesis');
     } else {
-      downloadDocx(documentText, 'thesis', meta.title || 'Thesis');
+      downloadDocx(documentText, article ? 'paper' : 'thesis', meta.title || (article ? 'Paper' : 'Thesis'));
     }
   };
 
@@ -275,7 +345,10 @@ function ThesisPage({ project, projects }) {
           </div>
         )}
 
+        {project && !fromDoc && <StartFrom key={`from-${project.id}`} project={project} layout={layout} setLayout={setLayout} now={{ chapters }} onFill={fill} />}
+
         <WritingWorkspace
+          article={article}
           abstract={abstract} setAbstract={setAbstract}
           chapters={chapters} setChapters={setChapters}
           references={references} setReferences={setReferences}
@@ -295,22 +368,28 @@ function ThesisPage({ project, projects }) {
           </section>
         )}
 
-        <Fold title="Title page and format" summary={thesisFormat ? (thesisFormat.kind === 'uploaded' ? `format from ${thesisFormat.en}` : `${thesisFormat.en} rules`) : fromDoc ? 'as in your file' : 'A4, default format'}>
-          <ThesisFormat format={thesisFormat} setFormat={(f) => {
+        <Fold title="Title page and format" summary={article && !fromDoc ? 'journal article' : thesisFormat ? (thesisFormat.kind === 'uploaded' ? `format from ${thesisFormat.en}` : `${thesisFormat.en} rules`) : fromDoc ? 'as in your file' : 'A4, default format'}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Paper or thesis">
+            {Object.entries(LAYOUTS).map(([id, l]) => (
+              <button key={id} type="button" aria-pressed={layout === id} onClick={() => setLayout(id)} className={`chip min-h-[40px] ${layout === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{l.name}</button>
+            ))}
+          </div>
+          {article && <p className="muted text-[13px] leading-5">A journal has its own rules. Choose the journal in Publish, and its limits and headings are checked there.</p>}
+          {!article && <ThesisFormat format={thesisFormat} setFormat={(f) => {
             setThesisFormat(f);
             // The university the rules came from fills the cover, unless the person already named one.
             if (f?.kind === 'university' && !meta.university) setMeta({ ...meta, university: f.en });
-          }} />
-          <Journey id={project ? `thesis:${project.id}` : 'thesis'} title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
-            templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />
+          }} />}
+          {!article && <Journey id={project ? `thesis:${project.id}` : 'thesis'} title="Thesis journey: step by step" titleAr="رحلة الرسالة خطوة بخطوة" steps={THESIS_STEPS}
+            templates={THESIS_TEMPLATES} onTemplate={(t) => setChapters(applyThesisTemplate(t, chapters))} />}
           <div className="grid grid-cols-2 gap-3">
             {field('University', 'university')}
             {field('Faculty / institute', 'faculty')}
-            {field('Degree (MSc, MD, PhD…)', 'degree')}
-            {field('Year', 'year')}
-            <div className="col-span-2">{field('Thesis title', 'title')}</div>
-            {field('Author', 'author')}
-            {field('Supervisor', 'supervisor')}
+            {!article && field('Degree (MSc, MD, PhD…)', 'degree')}
+            {!article && field('Year', 'year')}
+            <div className="col-span-2">{field(article ? 'Title of the paper' : 'Thesis title', 'title')}</div>
+            {field(article ? 'Authors, in order' : 'Author', 'author')}
+            {!article && field('Supervisor', 'supervisor')}
           </div>
         </Fold>
 
@@ -349,7 +428,7 @@ function ThesisPage({ project, projects }) {
             </pre>
           )}
           <p className="muted text-[13px] leading-relaxed">
-            {thesisFormat
+            {article && !fromDoc ? 'Formatting: A4, styled headings, real tables, the reference list at the end.' : thesisFormat
               ? `Formatting: ${thesisFormat.kind === 'uploaded' ? `the format read from ${thesisFormat.en}` : `${thesisFormat.en} rules`} — ${appliedSummary(thesisFormat).join('; ')}.`
               : fromDoc ? 'Formatting: as in the file you uploaded. Choose your university above to put its rules on the text instead.' : 'Formatting: A4, justified text, styled headings, contents page. Choose your university above to apply its own rules, or upload an accepted thesis to copy its format.'}
           </p>

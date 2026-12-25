@@ -111,6 +111,15 @@ export function validateRecord(fields, values) {
 }
 
 /** Infer a form field from imported column values. */
+const YES_NO = { yes: 'Yes', no: 'No', y: 'Yes', n: 'No', true: 'Yes', false: 'No' };
+/** Is every answer a yes or a no, in any of the ways a file writes them? */
+export const saysYesNo = (values) => { const u = new Set(values.filter((v) => v !== null && v !== undefined && v !== '').map((v) => String(v).trim().toLowerCase())); return u.size > 0 && u.size <= 2 && [...u].every((v) => v in YES_NO); };
+export const asYesNo = (v) => YES_NO[String(v ?? '').trim().toLowerCase()] ?? v;
+// Names of what is counted or measured: few different values do not make them categories.
+const COUNTED = /\b(?:number|numbers|count|counts|visits?|times|sessions?|episodes?|parity|gravida|years?|months?|weeks?|days?|hours?|minutes?|age|score|total)\b/i;
+const GROUPED = /\b(?:group|groups|category|categories|class|level|grade|type|code|band|quarter|status|season)\b/i;
+const countName = (name) => { const t = String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' '); return COUNTED.test(t) && !GROUPED.test(t); };
+
 export function inferField(name, values, valueLabels = []) {
   const present = values.filter((v) => v !== null && v !== undefined && v !== '');
   const unique = [...new Set(present.map(String))];
@@ -119,7 +128,7 @@ export function inferField(name, values, valueLabels = []) {
     return { ...base, type: 'choice', options: valueLabels.map((v) => v.label), valueLabels };
   }
   if (present.length && present.every((v) => !Number.isNaN(Number(v)))) {
-    if (unique.length <= 8 && present.length >= 12) {
+    if (unique.length <= 8 && present.length >= 12 && !(unique.length > 2 && countName(name))) {
       return { ...base, type: 'choice', options: unique.sort((a, b) => Number(a) - Number(b)) };
     }
     return { ...base, type: 'number' };
@@ -127,6 +136,7 @@ export function inferField(name, values, valueLabels = []) {
   if (present.length && present.every((v) => /^\d{4}-\d{2}-\d{2}/.test(String(v)))) {
     return { ...base, type: 'date' };
   }
+  if (present.length >= 12 && saysYesNo(present)) return { ...base, type: 'yesno' };
   if (unique.length <= 10 && present.length >= 12) {
     return { ...base, type: 'choice', options: unique.sort() };
   }

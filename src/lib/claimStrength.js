@@ -15,19 +15,36 @@ const CERTAIN_EN = [
     demonstrates: 'indicates', demonstrated: 'indicated', demonstrate: 'indicate', shows: 'suggests', showed: 'suggested', shown: 'suggested', show: 'suggest',
     proves: 'suggests', proved: 'suggested', prove: 'suggest', establishes: 'suggests', established: 'suggested', establish: 'suggest',
   }[m[1].toLowerCase()])],
+  [/\b(proved) to be\b/i, () => 'appeared to be'],
+  [/\b(has|have|had) proved\b/i, (m) => `${m[1]} shown`],
   [/\bprove(s|d)?\b/i, (m) => ({ s: 'suggests', d: 'showed' }[m[1]] || 'suggest')],
-  [/\bproven\b/i, () => 'shown'],
-  [/\bconfirm(s|ed)?\b/i, (m) => `support${m[1] || ''}`],
+  // "A proven treatment" is a description, "it is proven that" a claim.
+  [/(?<=\b(?:is|are|was|were|been|has|have|had|not) )proven\b|\bproven(?= (?:to|that)\b)/i, () => 'shown'],
+  // "Confirmed cases" and "confirmed by culture" speak of a test, not of what a study found.
+  [/(?<!(?:\b(?:is|are|was|were|be|been|being|of|with|had|or|and) |-))\bconfirm(s|ed)?\b(?= (?:that|the|these|this|those|our|their|its|a|an|previous|earlier)\b)/i, (m) => `support${m[1] || ''}`],
   [/\b(definitively|conclusively|undoubtedly|unequivocally|indisputably)\s+/i, () => ''],
   [/\bbeyond (any )?doubt\b/i, () => ''],
   [/\bit is (now )?(well[- ])?established that\b/i, () => 'evidence suggests that'],
 ];
+// "The leading causes of death" and "similar results in Kenya" are nouns: they claim nothing.
+const NOUN_BEFORE = "(?:the|these|those|this|that|a|an|our|their|its|his|her|such|other|similar|same|main|major|leading|common|commonest|chief|top|important|frequent|preventable|treatable|avoidable|underlying|known|unknown|possible|likely|infectious|specific|different|several|many|some|all|most|both|no|any|two|three|four|five|ten|comparable|better|worse|poor|good|mixed|promising|positive|negative|of|by|and|or|for|on)";
+const VERB = `(?<!(?:^|[.;:(]\\s*|\\b${NOUN_BEFORE}\\s+))`;
+const verb = (words, after = '') => new RegExp(`${VERB}\\b${words}\\b${after}`, 'i');
 const CAUSE_EN = [
-  [/\bcause(s|d)\b/i, (m) => (m[1] === 'd' ? 'was associated with' : 'is associated with')],
-  [/\blead(s)? to\b/i, () => 'is associated with'],
+  // The words before the verb decide its form: may lead to, has led to, is caused by.
+  [/\b(is|are|was|were|be|been|being) (?:mainly |mostly |largely |often )?caused by\b/i, (m) => `${m[1]} associated with`],
+  [/\bcaused by\b/i, () => 'associated with'],
+  [/\b(may|might|can|could|will|would|should|must|to|not) (?:cause|lead to|result in)\b/i, (m) => `${m[1]} be associated with`],
+  [/\b(has|have|had) (?:caused|led to|resulted in)\b/i, (m) => `${m[1]} been associated with`],
+  [verb('cause(s|d)', '(?!\\s+(?:of|for|and|or|in|among|were|was|are|is|include[sd]?|by|such)\\b|\\s*[,.;:)]|$)'), (m) => (m[1] === 'd' ? 'was associated with' : 'is associated with')],
+  [/\bleads to\b/i, () => 'is associated with'],
+  [/\blead to\b/i, () => 'are associated with'],
   [/\bled to\b/i, () => 'was associated with'],
-  [/\bresult(s|ed)? in\b/i, (m) => (m[1] === 'ed' ? 'was associated with' : 'is associated with')],
+  [/\bresulted in\b/i, () => 'was associated with'],
+  [verb('results in'), () => 'is associated with'],
 ];
+// An edited sentence that does not read as English is not offered.
+const BROKEN = /\bassociated with (?:of|by|in|to|for|from|that|and|or|with|is|are|was|were)\b|\b(?:is|are|was|were|be|been|may|can|could|will|would) (?:is|are|was|were)\b|\b(?:have|has|had) (?:is|are|was|were|suggests?|supports?|indicates?)\b|\b(?:leading|main|common|major|the|a|an|of) (?:is|are|was|were) associated\b/i;
 const CERTAIN_AR = [
   [/(أثبتت|أثبت|يثبت|تثبت)((?:\s+[^\s،.]+){0,3}?)\s+أن(?=\s)/, (m) => `${{ أثبتت: 'أشارت', أثبت: 'أشار', يثبت: 'يشير', تثبت: 'تشير' }[m[1]]}${m[2]} إلى أن`],
   [/(أثبتت|أثبت|يثبت|تثبت)/, (m) => ({ أثبتت: 'أظهرت', أثبت: 'أظهر', يثبت: 'يُظهر', تثبت: 'تُظهر' }[m[1]])],
@@ -40,6 +57,9 @@ const CAUSE_AR = [
 
 const ARABIC = /[؀-ۿ]/;
 export const CITED = /\[\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\]|\([^()]{0,120}?(?:19|20)\d{2}[a-z]?\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]|\(\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\)/;
+
+/** Text with a citation that stands after the full stop ("… of death. [3] Next") moved into its sentence. */
+export const citationsInside = (text) => String(text || '').replace(/([.!?])[ \t]*(\[\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\])(?=\s|$)/g, ' $2$1');
 
 /** Replace the first match of each rule, never touching the citation marks. */
 function soften(sentence, rules) {
@@ -58,6 +78,7 @@ function soften(sentence, rules) {
   if (!hit) return null;
   s = s.replace(/\s{2,}/g, ' ').replace(/^\s+/, '').replace(/^./, (c) => c.toUpperCase());
   s = s.replace(/⟦(\d+)⟧/g, (all, i) => kept[Number(i)]);
+  if (BROKEN.test(s) && !BROKEN.test(sentence)) return null;
   return { phrase: hit, text: s };
 }
 

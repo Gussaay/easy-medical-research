@@ -28,6 +28,16 @@ export function usePickedDataProject() {
   return list.find((p) => p.id === from?.id) || null;
 }
 
+/** The project a data page was opened from or that is picked there, whether or not it has data yet. */
+export function useDataProject() {
+  const { pathname, search } = useLocation();
+  const [projects] = useStore('projects', []);
+  const pick = usePick();
+  if (pick === '') return null;
+  const id = pick || projectForPath(pathname, search)?.project?.id;
+  return (projects || []).find((p) => p && p.id === id) || null;
+}
+
 export default function ProjectPick({ kind = 'paper' }) {
   const { pathname, search } = useLocation();
   const [projects] = useStore('projects', []);

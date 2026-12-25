@@ -49,8 +49,8 @@ export function analysisTables(dataset, outcome, rows) {
  * Everything the writing is held to, from the data alone.
  * `outcome` is the variable that defines the condition studied.
  */
-export function studyFacts(dataset, outcome) {
-  const all = runAll(dataset, outcome);
+export function studyFacts(dataset, outcome, roles = {}) {
+  const all = runAll(dataset, outcome, roles);
   const { levels } = levelsOf(dataset, outcome);
   const yes = levels[levels.length - 1];
   const k = dataset.records.filter((r) => String(r.values[outcome]) === yes).length;
@@ -59,13 +59,13 @@ export function studyFacts(dataset, outcome) {
   const prevalence = { label: yes, k, n, pct: pct(k, n), low: ci ? Number(ci.low.toFixed(1)) : null, high: ci ? Number(ci.high.toFixed(1)) : null };
   const descriptive = [];
   for (const f of dataset.fields) {
-    if (f.name === outcome || !/choice|category|binary/.test(f.type) || !(f.options || []).length) continue;
+    if (f.name === outcome || !/choice|category|binary|yesno/.test(f.type) || !(f.type === 'yesno' || (f.options || []).length)) continue;
     const { levels: lv } = levelsOf(dataset, f.name);
     const counts = lv.map((l) => ({ level: l, k: dataset.records.filter((r) => String(r.values[f.name]) === l).length }));
     descriptive.push({ field: f.label, counts: counts.map((c) => ({ ...c, pct: pct(c.k, n) })) });
   }
   const tables = analysisTables(dataset, outcome, all.rows);
-  const sentences = resultsSentences({ prevalence, descriptive, rows: all.rows, n });
+  const sentences = resultsSentences({ prevalence, descriptive, rows: all.rows.map((r) => (r.primary && all.model?.direction ? { ...r, model: all.model.direction } : r)), n });
   const text = [sentences.join(' '), tables].join('\n\n');
   return { n, outcome: all.outcome.label, prevalence, descriptive, rows: all.rows, skipped: all.skipped, tables, sentences, text, allowed: allowedFrom(text) };
 }
@@ -85,6 +85,7 @@ export function resultsSentences({ prevalence, descriptive = [], rows = [], n })
     // writing cannot keep a finding that adjustment changes (before test, 22 Dec 2026: the AI
     // interpretation kept a finding the adjusted result on the same card no longer supported).
     if (r.adjusted) out.push(String(r.adjusted).replace(/^\W+/, '').replace(/\s+/g, ' ').trim());
+    if (r.model) out.push(r.model);
   }
   return out;
 }

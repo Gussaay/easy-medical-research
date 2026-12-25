@@ -5,6 +5,7 @@
 // runs) and sentences that state a figure or a finding with no citation.
 // Each line names what is wrong and one fix. It is something to look at,
 // never a verdict on a paper. Pure: no network and no storage here.
+import { CITED as IS_CITED, citationsInside } from './claimStrength.js';
 import { referenceFlaws } from './submitCheck.js';
 import { refsPerPart } from './thesisWriting.js';
 import { sentencesOf } from './cite.js';
@@ -37,7 +38,7 @@ const OWN_RESULTS = /\b(results?|findings)\b|النتائج/i;
 /** Sentences in a chapter that state a figure or a finding and cite nothing. */
 export function uncitedClaims(chapter) {
   if (OWN_RESULTS.test(String(chapter?.title || ''))) return [];
-  return sentencesOf(chapter?.body).filter((s) => CLAIM.test(s) && !CITED.test(s));
+  return sentencesOf(citationsInside(chapter?.body)).filter((s) => CLAIM.test(s) && !CITED.test(s) && !IS_CITED.test(s));
 }
 
 /**

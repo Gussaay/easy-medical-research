@@ -6,7 +6,7 @@
 // the document. The copy left behind is kept until the author deletes it.
 // The first half is pure and tested in onedoc.test.js.
 import { allIds, flatten, headingLevel, nodeTitle, outline, sectionKind } from './outline.js';
-import { isTableRow } from './tables.js';
+import { isTableRow, isTableRule, withoutBold } from './tables.js';
 import { docText, editPara, insertAfter } from './tracked.js';
 import { getStore, setStore } from './store.js';
 import { analyseManuscript } from './manuscript.js';
@@ -17,8 +17,9 @@ import { thesisKey, thesisWords } from './thesisStore.js';
 
 const now = (p) => (p.t === undefined ? p.o : p.t);
 const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-const bare = (line) => squash(line).replace(/^#{1,3}\s+/, '');
-const linesOf = (text) => String(text || '').split(/\n+/).map(squash).filter(Boolean);
+// The document keeps words, not marks: a heading loses its #, and **bold** its stars.
+const bare = (line) => withoutBold(squash(line).replace(/^#{1,3}\s+/, ''));
+const linesOf = (text) => String(text || '').split(/\n+/).map(squash).filter((l) => l && !isTableRule(l));
 
 /** Lines as the chapter page writes them: a blank line between paragraphs, none between table rows. */
 function join(lines) {

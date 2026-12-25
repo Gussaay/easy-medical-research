@@ -11,6 +11,8 @@ import {
   linearRegression, logisticRegression, mannWhitney, oddsRiskRatios, rocAuc, tTestIndependent,
   tTestPaired, wilcoxon,
 } from './stats.js';
+import { geeRegression, jointP } from './gee.js';
+import { isIdColumn, nameWords } from './studyroles.js';
 
 const isEmpty = (v) => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
 const num = (v) => (isEmpty(v) ? NaN : Number(v));
@@ -290,15 +292,17 @@ export function runAnalysis(dataset, spec, options = {}) {
   } else if (test === 'linear' || test === 'logistic') {
     if (!predictors.length) throw new Error('Tick at least one predictor.');
     const { X, names } = designOf(ds, predictors);
+    // Records that come in groups (patients of one centre) get the model that knows the groups.
+    const groups = spec.cluster ? column(spec.cluster) : null;
     if (test === 'linear') {
-      out = linearRegression(column(varA), X, names);
+      out = groups ? geeRegression(column(varA).map(num), X, names, groups) : linearRegression(column(varA), X, names);
     } else {
       const { levels } = levelsOf(ds, varA);
       if (levels.length !== 2) throw new Error('Logistic outcome must have exactly two levels.');
       const event = spec.event && levels.includes(spec.event) ? spec.event : levels[1];
       const other = levels.find((l) => l !== event);
       const y = column(varA).map((v) => (String(v) === event ? 1 : String(v) === other ? 0 : NaN));
-      out = logisticRegression(y, X, names);
+      out = groups ? geeRegression(y, X, names, groups, { logistic: true }) : logisticRegression(y, X, names);
       out = { ...out, event, reference: other };
       view.notes.push(`Outcome modelled: ${labelOf(ds, varA)} = "${event}" (vs "${other}"). Odds ratios above 1 mean higher odds of "${event}".`);
       const events = y.filter((v) => v === 1).length; const nonEvents = y.filter((v) => v === 0).length;
@@ -306,17 +310,27 @@ export function runAnalysis(dataset, spec, options = {}) {
       if (epv < 10) view.notes.push(`Only ${nice(epv, 1)} events per predictor (fewer than 10): the model may be unstable; keep predictors few.`);
       const sig = out.terms.filter((t) => t.name !== '(Intercept)' && t.p < 0.05);
       view.direction = sig.length
-        ? sig.map((t) => `Each one-unit increase in ${t.name} ${t.oddsRatio > 1 ? 'raises' : 'lowers'} the odds of "${event}" (OR ${nice(t.oddsRatio)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}).`).join(' ')
+        ? sig.map((t) => (isLevel(t.name) ? `${t.name} goes with ${t.oddsRatio > 1 ? 'higher' : 'lower'} odds of "${event}" (OR ${nice(t.oddsRatio)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}).` : `Each one-unit increase in ${t.name} ${t.oddsRatio > 1 ? 'raises' : 'lowers'} the odds of "${event}" (OR ${nice(t.oddsRatio)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}).`)).join(' ')
         : `None of the predictors is clearly linked to "${event}".`;
     }
     if (test === 'linear') {
       const sig = out.terms.filter((t) => t.name !== '(Intercept)' && t.p < 0.05);
       view.direction = sig.length
-        ? sig.map((t) => `Each one-unit increase in ${t.name} goes with a ${t.coef > 0 ? 'rise' : 'fall'} of ${nice(Math.abs(t.coef))} in ${lower1(labelOf(ds, varA))}, other predictors held equal.`).join(' ')
+        ? sig.map((t) => (isLevel(t.name) ? `${upper1(labelOf(ds, varA))} was ${nice(Math.abs(t.coef))} ${t.coef > 0 ? 'higher' : 'lower'} in ${t.name}, other predictors held equal.` : `Each one-unit increase in ${t.name} goes with a ${t.coef > 0 ? 'rise' : 'fall'} of ${nice(Math.abs(t.coef))} in ${lower1(labelOf(ds, varA))}, other predictors held equal.`)).join(' ')
         : `None of the predictors is clearly linked to ${lower1(labelOf(ds, varA))}.`;
     }
+    if (groups) view.notes.push(clusterNote(ds, spec.cluster, out));
   } else {
     throw new Error('This test runs on the Analysis page.');
+  }
+  // A comparison of two variables whose records come in groups: the p value that respects them goes first.
+  if (spec.cluster && !options.inner && ['compare', 'categorical'].includes(test)) {
+    const outcome = spec.outcome === varA || (test === 'compare' && spec.outcome !== varB) ? varA : varB;
+    const field = outcome === varA ? varB : varA;
+    const c = clusterTest(ds, field, outcome, spec.cluster);
+    view.cluster = c;
+    if (c.direction) { view.simple = view.direction; view.direction = c.direction; }
+    view.notes.unshift(c.p === undefined ? c.note : `${c.note} The ${out.test} below (${pText(out.p)}) treats every record as separate, so do not report it as the result.`);
   }
 
   // A per-kg measure compared across groups that differ in weight: show the weight-adjusted model.
@@ -340,6 +354,57 @@ export function runAnalysis(dataset, spec, options = {}) {
     }
   }
   return { ...out, view, _spec: { ...spec, predictors } };
+}
+
+// A predictor that is one level of a category ("Sex: Male (vs Female)"), not a number.
+const isLevel = (name) => / \(vs .*\)$/.test(name);
+
+/** What the groups are, for a sentence: "facility_id" with 36 groups is "36 facilities". */
+export function placesOf(dataset, cluster, n) {
+  const bare = labelOf(dataset, cluster).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase().replace(/\b(?:id|identifier|code|serial|number|no\.?|name)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!bare) return `${n} groups`;
+  return `${n} ${/[^aeiou]y$/.test(bare) ? bare.replace(/y$/, 'ies') : /s$/.test(bare) ? bare : `${bare}s`}`;
+}
+const clusterNote = (dataset, cluster, out) => `The ${out.n} records come from ${placesOf(dataset, cluster, out.clusters)}, ${out.clusterSizes[0]} to ${out.clusterSizes[1]} records each, and records of the same one are alike (correlation ${nice(out.icc)}). The model takes this into account: GEE with an exchangeable correlation, and robust standard errors corrected for a small number of groups.${out.clusters < 10 ? ' With fewer than 10 groups even this result is uncertain.' : ''} It answers the same question as a multilevel model, for the average of the groups. Name in your methods the one you used.`;
+const said = (x) => lower1(String(x).replace(/_/g, ' '));
+
+/**
+ * One variable against the outcome when the records come in groups: { p, n, clusters, effect, direction,
+ * note }, or { note } alone when the model cannot be made for these data.
+ */
+export function clusterTest(dataset, field, outcome, cluster) {
+  const f = fieldOf(dataset, field); const o = fieldOf(dataset, outcome);
+  const isNum = (x) => ['number', 'scale'].includes(x.type);
+  const cannot = (why) => ({ note: `The records come in groups (${said(labelOf(dataset, cluster))}), and ${why}, so this p value treats every record as separate and is probably too small.` });
+  const levels = isNum(o) ? [] : levelsOf(dataset, outcome).levels;
+  if (!isNum(o) && levels.length !== 2) return cannot('an outcome with more than two levels has no such model here');
+  const y = dataset.records.map((r) => (isNum(o) ? num(r.values[outcome]) : isEmpty(r.values[outcome]) ? NaN : Number(String(r.values[outcome]) === levels[1])));
+  const { X, names } = designOf(dataset, [field]);
+  let m;
+  try { m = geeRegression(y, X, names, dataset.records.map((r) => r.values[cluster]), { logistic: !isNum(o) }); } catch { return cannot('the model for them could not be made on these numbers'); }
+  const p = jointP(m, 1, m.terms.length - 1);
+  const t = m.terms[1];
+  const single = m.terms.length === 2;
+  const [name, value] = isNum(o) ? ['mean difference', t.coef] : ['odds ratio', t.oddsRatio];
+  const effect = single ? `${name} ${nice(value)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}, ${pText(p)}` : pText(p);
+  const label = said(f.label || field); const of = said(o.label || outcome);
+  const after = `after allowing for the ${placesOf(dataset, cluster, m.clusters)} the records come from`;
+  let seen;
+  if (isNum(f)) seen = isNum(o) ? `${upper1(of)} against ${label}.` : `${upper1(of)} ("${levels[1]}") against ${label}.`;
+  else {
+    const parts = levelsOf(dataset, field).levels.map((l) => {
+      const ys = y.filter((v, i) => Number.isFinite(v) && String(dataset.records[i].values[field]) === l);
+      const mean = ys.reduce((a, b) => a + b, 0) / ys.length;
+      return isNum(o) ? `${nice(mean)} in the "${l}" group` : `${nice(mean * 100, 1)}% of the "${l}" group`;
+    });
+    const all = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+    seen = `${isNum(o) ? `The mean ${of} was ${all}` : `${upper1(of)} was "${levels[1]}" in ${all}`} of ${label}.`;
+  }
+  const what = isNum(f) ? 'association' : 'difference';
+  const direction = p < 0.05
+    ? `${seen} The ${what} is statistically significant ${after} (${effect}).`
+    : `${seen} There is no clear ${what} ${after} (${effect}).`;
+  return { p, n: m.n, clusters: m.clusters, icc: m.icc, model: m, effect, direction, note: clusterNote(dataset, cluster, m), test: `${isNum(o) ? 'Linear' : 'Logistic'} GEE` };
 }
 
 /** Predictor columns, with categorical ones as 0/1 columns against their first level. */
@@ -435,9 +500,10 @@ export function holm(ps) {
 /**
  * The plan for one main outcome: the outcome against each other variable,
  * leaving out variables that repeat or define the outcome (the visit
- * diagnoses that make up overall FTT) and exact duplicates.
+ * diagnoses that make up overall FTT) and exact duplicates. `roles` (studyroles.js) says which
+ * column is the exposure, which one groups the records, and what the proposal calls the outcome.
  */
-export function outcomePlan(dataset, outcome) {
+export function outcomePlan(dataset, outcome, roles = {}) {
   const of = fieldOf(dataset, outcome);
   const outcomeIsCat = !['number', 'scale'].includes(of.type);
   const plan = []; const skipped = [];
@@ -445,6 +511,10 @@ export function outcomePlan(dataset, outcome) {
   const definers = new Set();
   for (const f of dataset.fields) {
     if (f.name === outcome || f.type === 'date' || f.type === 'text') continue;
+    // A number that only tells records or places apart is not a finding.
+    if (f.name === roles.cluster) { skipped.push({ field: f, why: 'it says which records belong together, and the analysis uses it for that' }); continue; }
+    if (isIdColumn(f) && new Set(dataset.records.map((r) => String(r.values[f.name] ?? ''))).size > 10) { skipped.push({ field: f, why: 'it only tells the records apart' }); continue; }
+    if ((roles.otherOutcomes || []).includes(f.name)) { skipped.push({ field: f, why: 'your proposal names it as another outcome, so it is not a cause to test against the main one' }); continue; }
     const key = dataset.records.map((r) => String(r.values[f.name] ?? '')).join('|');
     if (seenColumns.has(key)) { skipped.push({ field: f, why: `same values as ${seenColumns.get(key)}` }); continue; }
     seenColumns.set(key, f.label);
@@ -462,6 +532,11 @@ export function outcomePlan(dataset, outcome) {
         const ct = crossTab(dataset, spec.varA, spec.varB);
         if (ct.rows.length === 2 && ct.cols.length === 2 && ct.table.flat().includes(0) && chi.cramersV >= 0.5) {
           skipped.push({ field: f, why: `every "${ct.cols[1]}" record falls in one of its groups, so it is part of the outcome's definition` }); continue;
+        }
+        // Weaker agreement, but nobody has the outcome without it, and it speaks of the same thing as the
+        // outcome ("correct assessment" of "correct assessment and treatment"): one of its parts.
+        if (f.name !== roles.exposure && partOf(ct, f, of, roles.about)) {
+          skipped.push({ field: f, why: `nobody in one of its groups has the outcome "${ct.cols[1]}", so it is one of the parts that make up the outcome` }); continue;
         }
       } else if (spec.test === 'compare' && outcomeIsCat) {
         const { levels } = levelsOf(dataset, outcome);
@@ -483,24 +558,124 @@ export function outcomePlan(dataset, outcome) {
   return { outcome: of, plan: keep, skipped };
 }
 
-/** Runs every step of the outcome plan, with Holm-adjusted p values. */
-export function runAll(dataset, outcome) {
-  const { plan, skipped, outcome: of } = outcomePlan(dataset, outcome);
+/** Is this 2 x 2 table that of an outcome (columns) and one of its own parts (rows)? */
+function partOf(ct, field, outcome, about = '') {
+  const rows = ct.table.map(([, yes], i) => ({ yes, n: ct.rowTotals[i] }));
+  const empty = rows.find((r) => r.yes === 0);
+  if (!empty || (empty.n * ct.colTotals[1]) / ct.total < 5) return false;
+  const theirs = new Set([...nameWords(outcome.label), ...nameWords(outcome.name), ...nameWords(about)]);
+  return [...nameWords(field.label), ...nameWords(field.name)].some((w) => theirs.has(w));
+}
+
+/**
+ * Runs every step of the outcome plan. The exposure the study is about is the main test and keeps its
+ * own p value; Holm corrects the others among themselves, because they only explore (report of
+ * 25 Dec 2026, P4). With a grouping column every p value is from the model that knows the groups.
+ * The main exposure also gets its model adjusted for what may confuse it: `model`.
+ */
+export function runAll(dataset, outcome, roles = {}) {
+  const { plan, skipped, outcome: of } = outcomePlan(dataset, outcome, roles);
+  const main = plan.some((s) => s.field.name === roles.exposure) ? roles.exposure : '';
+  if (main) plan.sort((a, b) => Number(b.field.name === main) - Number(a.field.name === main));
   const rows = plan.map(({ field, spec }) => {
+    const primary = field.name === main;
     try {
       const r = runAnalysis(dataset, spec);
-      return { field, spec, test: r.test, p: r.p, direction: r.view.direction, warning: r.warning || '', adjusted: r.view.adjusted?.message || '', sensitivity: r.view.sensitivity || null };
-    } catch (e) { return { field, spec, error: e.message, p: NaN }; }
+      if (roles.cluster) {
+        const c = clusterTest(dataset, field.name, outcome, roles.cluster);
+        const own = { ...spec, cluster: roles.cluster, outcome };
+        // No p value that respects the groups: the simple one is shown as what it is, and proves nothing.
+        if (c.p === undefined) return { field, spec: own, primary, test: r.test, p: NaN, simpleP: r.p, simpleTest: r.test, direction: '', warning: c.note, adjusted: '', sensitivity: null };
+        return { field, spec: own, primary, test: c.test, p: c.p, simpleP: r.p, simpleTest: r.test, clusters: c.clusters, place: labelOf(dataset, roles.cluster), direction: c.direction, warning: '', adjusted: '', sensitivity: null };
+      }
+      return { ...(primary ? { primary } : {}), field, spec, test: r.test, p: r.p, direction: r.view.direction, warning: r.warning || '', adjusted: r.view.adjusted?.message || '', sensitivity: r.view.sensitivity || null };
+    } catch (e) { return { field, spec, ...(primary ? { primary } : {}), error: e.message, p: NaN }; }
   });
-  const ps = rows.map((r) => (Number.isFinite(r.p) ? r.p : 1));
-  const adj = holm(ps);
-  rows.forEach((r, i) => { r.holmP = Number.isFinite(r.p) ? adj[i] : NaN; });
+  const explored = rows.filter((r) => !r.primary);
+  const adj = holm(explored.map((r) => (Number.isFinite(r.p) ? r.p : 1)));
+  explored.forEach((r, i) => { r.holmP = Number.isFinite(r.p) ? adj[i] : NaN; });
+  rows.filter((r) => r.primary).forEach((r) => { r.holmP = r.p; });
+  const model = main ? adjustedModel(dataset, outcome, roles) : null;
   const missing = dataset.fields.map((f) => ({ label: f.label, missing: dataset.records.filter((r) => isEmpty(r.values[f.name])).length }));
-  return { outcome: of, rows, skipped, missing, n: dataset.records.length };
+  return { outcome: of, rows, skipped, missing, n: dataset.records.length, ...(model ? { model } : {}) };
+}
+
+/** The columns of the main model: the exposure first and always, then what may confuse it, as far as the events allow. */
+export function modelPredictors(dataset, outcome, roles = {}, others = []) {
+  if (!roles.exposure) return [];
+  const same = new Set([roles.exposure, outcome, roles.cluster, ...(roles.sameAsExposure || []), ...(roles.otherOutcomes || [])]);
+  const wanted = [...new Set([...(roles.adjust || []), ...others])].filter((n) => !same.has(n));
+  const o = fieldOf(dataset, outcome);
+  let room = Math.floor(dataset.records.length / 10);
+  if (!['number', 'scale'].includes(o.type)) {
+    const { levels } = levelsOf(dataset, outcome);
+    const count = levels.map((l) => dataset.records.filter((r) => String(r.values[outcome]) === l).length);
+    room = Math.floor(Math.min(...count) / 10);
+  }
+  if (roles.cluster) room = Math.min(room, Math.floor(new Set(dataset.records.map((r) => String(r.values[roles.cluster] ?? ''))).size / 3));
+  const terms = (n) => designOf(dataset, [n]).names.length;
+  let used = terms(roles.exposure);
+  const kept = [roles.exposure]; const left = [];
+  // A variable that the others already determine (every place of one region is in the same group)
+  // cannot be told apart from them: it is left out by name, and the model is still made.
+  const tied = [];
+  for (const n of wanted) {
+    if (used + terms(n) > room) left.push(n);
+    else if (!independent(dataset, [...kept, n])) tied.push(n);
+    else { kept.push(n); used += terms(n); }
+  }
+  kept.left = left; kept.tied = tied;
+  return kept;
+}
+
+/** Do these variables each bring something of their own to a model? */
+function independent(dataset, names) {
+  const { X } = designOf(dataset, names);
+  const rows = dataset.records.map((_, i) => X.map((c) => c[i])).filter((r) => r.every(Number.isFinite));
+  if (rows.length < 3) return true;
+  const k = X.length;
+  // Each column in units of its own spread, with the constant beside them.
+  const Z = [Array(rows.length).fill(1)];
+  for (let j = 0; j < k; j += 1) {
+    const c = rows.map((r) => r[j]); const m = c.reduce((a, b) => a + b, 0) / c.length;
+    const sd = Math.sqrt(c.reduce((a, b) => a + (b - m) ** 2, 0) / c.length);
+    if (!sd) return false;
+    Z.push(c.map((v) => (v - m) / sd));
+  }
+  // What is left of each column after those before it.
+  const base = [];
+  for (const z of Z) {
+    let v = [...z];
+    for (const b of base) { const d = v.reduce((a, x, i) => a + x * b[i], 0); v = v.map((x, i) => x - d * b[i]); }
+    const len = Math.sqrt(v.reduce((a, x) => a + x * x, 0));
+    if (len / Math.sqrt(v.length) < 1e-6) return false;
+    base.push(v.map((x) => x / len));
+  }
+  return true;
+}
+
+function adjustedModel(dataset, outcome, roles) {
+  const predictors = modelPredictors(dataset, outcome, roles);
+  if (predictors.length < 2) return null;
+  const o = fieldOf(dataset, outcome);
+  const test = ['number', 'scale'].includes(o.type) ? 'linear' : 'logistic';
+  if (test === 'logistic' && levelsOf(dataset, outcome).levels.length !== 2) return null;
+  const spec = { test, varA: outcome, varB: '', predictors, event: '', ...(roles.cluster ? { cluster: roles.cluster } : {}) };
+  try {
+    const r = runAnalysis(dataset, spec);
+    const mine = r.terms.slice(1, 1 + designOf(dataset, [roles.exposure]).names.length);
+    const others = predictors.slice(1).map((n) => said(labelOf(dataset, n)));
+    const and = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}` : others[0];
+    const effects = mine.map((t) => `${mine.length > 1 ? `${t.name}: ` : ''}${test === 'logistic' ? `odds ratio ${nice(t.oddsRatio)}` : `difference ${nice(t.coef)}`}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}, ${pText(t.p)}`).join('; ');
+    return {
+      spec, test: r.test, terms: mine, p: mine.length === 1 ? mine[0].p : undefined, left: predictors.left.map((n) => labelOf(dataset, n)), tied: predictors.tied.map((n) => labelOf(dataset, n)),
+      direction: `Adjusted for ${and}${roles.cluster ? `, and allowing for the ${placesOf(dataset, roles.cluster, r.clusters)},` : ','} the result for ${said(labelOf(dataset, roles.exposure))} is: ${effects}.`,
+    };
+  } catch (e) { return { spec, error: e.message }; }
 }
 
 /** Version of the statistics methods; raise it when a test, a rule or a rounding changes. */
-export const STATS_VERSION = 2;
+export const STATS_VERSION = 3;
 /** The fixed seed of the exact test that is simulated for tables larger than 2 x 2. */
 export const STATS_SEED = 20261216;
 
@@ -517,10 +692,10 @@ const hash36 = (text) => {
  * devices or two people can tell at a glance whether they got the same result.
  */
 export function resultFingerprint(dataset, spec = {}, out = {}) {
-  const used = [spec.varA, spec.varB, ...(spec.predictors || []), spec.diag].filter(Boolean);
+  const used = [spec.varA, spec.varB, ...(spec.predictors || []), spec.cluster, spec.diag].filter(Boolean);
   const records = dataset?.records || [];
   const data = records.map((r) => used.map((n) => String(r.values?.[n] ?? '')).join('\u0001')).join('\u0002');
-  const input = hash36(JSON.stringify([STATS_VERSION, spec.test || '', spec.varA || '', spec.varB || '', spec.predictors || [], spec.event || '', spec.diag || '', hash36(data)]));
+  const input = hash36(JSON.stringify([STATS_VERSION, spec.test || '', spec.varA || '', spec.varB || '', spec.predictors || [], spec.event || '', spec.diag || '', ...(spec.cluster ? [spec.cluster] : []), hash36(data)]));
   const clean = (v) => (typeof v === 'number' ? (Number.isFinite(v) ? Number(v.toPrecision(10)) : String(v)) : v);
   const kept = Object.fromEntries(Object.entries(out || {}).filter(([k]) => !k.startsWith('_')).sort(([a], [b]) => a.localeCompare(b)));
   const result = hash36(JSON.stringify(kept, (_, v) => clean(v)));

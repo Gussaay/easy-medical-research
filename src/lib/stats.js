@@ -518,7 +518,7 @@ export function correlation(x, y, method = 'pearson') {
 
 /* ---------- regression ---------- */
 
-function invertMatrix(matrix) {
+export function invertMatrix(matrix) {
   const n = matrix.length;
   const aug = matrix.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
   for (let col = 0; col < n; col += 1) {

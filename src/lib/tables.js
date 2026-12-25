@@ -6,6 +6,15 @@
 /** Is this line a table row? */
 export const isTableRow = (line) => /^\|.*\|$/.test(String(line || '').trim()) && String(line).trim().length > 2;
 
+/** The row of dashes under the heading of a Markdown table: it draws a line and holds no words. */
+export const isTableRule = (line) => /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(String(line || '').trim()) && String(line).includes('|');
+
+/** Text with its **bold** marks: [{ text, bold }]. */
+export const boldPieces = (text) => String(text ?? '').split(/(\*\*(?=\S)[^*\n]*?\S\*\*|\*\*\S\*\*)/g).filter(Boolean)
+  .map((t) => (/^\*\*[^*]+\*\*$/.test(t) ? { text: t.slice(2, -2), bold: true } : { text: t, bold: false }));
+/** The same without the marks, for a text that keeps none. */
+export const withoutBold = (text) => boldPieces(text).map((p) => p.text).join('');
+
 /** The cells of a row, trimmed. */
 export function rowCells(line) {
   const s = String(line || '').trim();
