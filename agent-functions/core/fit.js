@@ -187,10 +187,19 @@ export function passageFits(facts, passage, paper = {}, floor = FLOOR_START) {
   return { ok: true, why: '' };
 }
 
+// A question about how to do research, naming no condition and no age group, is not
+// answered from papers that merely used the method (phase 1, 25 Dec 2026: at 1.13M
+// passages, PRISMA, sample-size and ethics questions matched papers' methods sections).
+const RESEARCH_METHOD = /\b(prisma|strobe|consort|stard|reporting guideline|systematic review|meta-?analys[ie]s|random[- ]effects?|fixed[- ]effects?|sample size|power calculation|ethic(s|al)|irb|informed consent|questionnaire|cronbach|regression|p-?value|confidence interval|study design|prospero|reference style|citation)\b|المراجعة المنهجية|التحليل التجميعي|التأثيرات العشوائية|التأثيرات الثابتة|حجم العينة|الموافقة الأخلاقية|الاستبيان|القيمة الاحتمالية|فترة الثقة/i;
+export function researchMethodOnly(question, facts = questionFacts(question)) {
+  return RESEARCH_METHOD.test(String(question || '')) && !facts.conditions.length && !facts.ages.length;
+}
+
 /** The passages to show, and how many each check hid. */
 export function fitFilter(question, passages, papers = {}, floor = FLOOR_START) {
   const facts = questionFacts(question);
   const hidden = { floor: 0, condition: 0, age: 0 };
+  if (researchMethodOnly(question, facts)) return { shown: [], hidden: { ...hidden, research: passages.length }, facts };
   const shown = [];
   for (const p of passages) {
     const r = passageFits(facts, p, papers[p.paperId] || {}, floor);

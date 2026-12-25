@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { questionFacts, passageFits, fitFilter, FLOOR_START } from '../../agent-functions/core/fit.js';
+import { questionFacts, passageFits, fitFilter, FLOOR_START, researchMethodOnly } from '../../agent-functions/core/fit.js';
 
 test('the condition is read from English and Arabic questions', () => {
   assert.deepEqual(questionFacts('Is amoxicillin enough for pneumonia in children under five?').conditions, ['pneumonia']);
@@ -61,4 +61,15 @@ test('a passage found by keyword gets its closeness from its stored vector, and 
   const { shown, hidden } = fitFilter('Amoxicillin for pneumonia in children under five?', [far], {}, 0.74);
   assert.equal(shown.length, 0);
   assert.equal(hidden.floor, 1);
+});
+
+test('a research-method question naming no condition or age is not answered from papers (phase 1)', () => {
+  assert.equal(researchMethodOnly('What are the steps of a systematic review according to PRISMA 2020?'), true);
+  assert.equal(researchMethodOnly('كيف أحصل على الموافقة الأخلاقية لإجراء بحث في السودان؟'), true);
+  assert.equal(researchMethodOnly('What does a meta-analysis show about zinc for diarrhoea in children?'), false);
+  assert.equal(researchMethodOnly('How is pneumonia treated in children under five?'), false);
+  const p = { id: 'x#1', paperId: 'x', text: 'We followed PRISMA 2020.', similarity: 0.9 };
+  const r = fitFilter('What are the steps of a systematic review according to PRISMA 2020?', [p], {}, 0.6);
+  assert.equal(r.shown.length, 0);
+  assert.equal(r.hidden.research, 1);
 });
