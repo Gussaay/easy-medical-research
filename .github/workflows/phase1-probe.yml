@@ -38,7 +38,7 @@ jobs:
         run: node scripts/library/embed-gemma.mjs
       - name: Gates on the library before (111k)
         env: { AFTER: out/idx-before, PAPERS: out/library/papers.json, EMBED_MODEL_DIR: /tmp/embeddinggemma-300m }
-        run: node --max-old-space-size=6000 scripts/library/phase1-gate-probe.mjs 2>&1 | grep -E "^(GATE|COUNTS|SECTIONS)"
+        run: node --max-old-space-size=6000 scripts/library/phase1-gate-probe.mjs 2>&1 | grep -E "^(GATE|COUNTS|SECTIONS|RESEARCH|CHILDBIRTH)"
       - name: Gates on the trial index (1.13M)
         env: { AFTER: out/idx-after, PAPERS: out/library/papers.json, EMBED_MODEL_DIR: /tmp/embeddinggemma-300m }
         run: node --max-old-space-size=14000 scripts/library/phase1-gate-probe.mjs 2>&1 | grep -v -i deprecat

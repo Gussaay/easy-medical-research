@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { loadIndex } from './index-guard.mjs';
 import { topK } from '../../agent-functions/core/localindex.js';
-import { fitFilter } from '../../agent-functions/core/fit.js';
+import { fitFilter, questionFacts } from '../../agent-functions/core/fit.js';
 import { keywordTerms } from '../../agent-functions/core/query.js';
 import { embedQueryGemma } from '../../agent-functions/core/queryembed.js';
 
@@ -33,6 +33,10 @@ const overlap = (qTerms, p) => {
   return qTerms.filter((t) => have.has(t)).length / qTerms.length;
 };
 
+// A question about how to do research (not about a condition or an age group) is not
+// answered from papers that merely used the method.
+const RESEARCH = /\b(prisma|strobe|consort|stard|reporting guideline|systematic review|meta-?analys|random[- ]effects?|fixed[- ]effects?|sample size|power calculation|ethic(s|al)|irb|informed consent|questionnaire|cronbach|regression|p-?value|confidence interval|study design|prospero|reference style|citation)\b|المراجعة المنهجية|التحليل التجميعي|التأثيرات العشوائية|التأثيرات الثابتة|حجم العينة|الموافقة الأخلاقية|الاستبيان|القيمة الاحتمالية|فترة الثقة/i;
+const researchOnly = (q) => { const f = questionFacts(q); return RESEARCH.test(q) && !f.conditions.length && !f.ages.length; };
 const GATES = {
   base: { en: 0.60, ar: 0.55 },
   noProcess: { en: 0.60, ar: 0.55, process: true },
@@ -41,6 +45,8 @@ const GATES = {
   overlap50: { en: 0.60, ar: 0.55, minOverlap: 0.5 },
   noProcessOverlap34: { en: 0.60, ar: 0.55, process: true, minOverlap: 0.34 },
   noProcessOverlap25: { en: 0.60, ar: 0.55, process: true, minOverlap: 0.25 },
+  noProcessResearch: { en: 0.60, ar: 0.55, process: true, research: true },
+  research: { en: 0.60, ar: 0.55, research: true },
 };
 const score = Object.fromEntries(Object.keys(GATES).map((g) => [g, { off: 0, in: 0, inEn: 0, inAr: 0, thesis: 0 }]));
 const sectionHist = {};
@@ -53,6 +59,7 @@ for (const [set, qs] of Object.entries(sets)) {
       .map(({ i, similarity }) => ({ ...ix.rows[i], paperId: ix.rows[i].paperId || String(ix.rows[i].id).split('#')[0], similarity }));
     const res = {};
     for (const [g, c] of Object.entries(GATES)) {
+      if (c.research && researchOnly(q.question)) { res[g] = 0; continue; }
       let pool = c.process ? top.filter((p) => !isProcess(p)) : top;
       pool = pool.slice(0, 8);
       let shown = fitFilter(q.question, pool, papers, isArabic(q.question) ? c.ar : c.en).shown;
@@ -68,6 +75,11 @@ for (const [set, qs] of Object.entries(sets)) {
     console.log(`Q ${JSON.stringify({ set, id: q.id, ...res, terms: qTerms.length, best: base.map((p) => ({ s: +p.similarity.toFixed(3), sec: String(p.sectionType || '') + '|' + String(p.section || '').slice(0, 30), ov: +overlap(qTerms, p).toFixed(2), proc: isProcess(p), t: String(papers[p.paperId]?.title || '').slice(0, 50) })).slice(0, 3) })}`);
   }
 }
+const PAED_TITLE = /child(?!birth|bearing)|infant|neonat|newborn|paediatric|pediatric|adolescen/i;
+const allPapers = Object.values(papers);
+const birthOnly = allPapers.filter((p) => /childbirth|childbearing/i.test(p.title || '') && !PAED_TITLE.test(p.title || ''));
+console.log(`CHILDBIRTH_ONLY_TITLES ${JSON.stringify({ papers: allPapers.length, childbirthOnly: birthOnly.length, sample: birthOnly.slice(0, 8).map((p) => String(p.title).slice(0, 70)) })}`);
+console.log(`RESEARCH_ONLY ${JSON.stringify(Object.values(sets).flat().filter((q) => researchOnly(q.question)).map((q) => q.id))}`);
 console.log(`SECTIONS ${JSON.stringify(Object.entries(sectionHist).sort((a, b) => b[1] - a[1]).slice(0, 40))}`);
 console.log(`COUNTS ${JSON.stringify({ off: sets.off.length, in: sets.in.length, thesis: sets.thesis.length })}`);
 for (const [g, s] of Object.entries(score)) console.log(`GATE ${g} ${JSON.stringify(s)}`);
