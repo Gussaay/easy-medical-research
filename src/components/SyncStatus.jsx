@@ -4,8 +4,9 @@
 // when work exists only on this device.
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Cloud, CloudOff, HardDrive, Loader2, TriangleAlert, X } from 'lucide-react';
+import { CircleCheck, CloudOff, HardDrive, TriangleAlert, X } from 'lucide-react';
 import { setStore, useStore } from '../lib/store.js';
+import { syncKind } from '../lib/syncKind.js';
 
 const L2 = (arabic) => (en, ar) => (arabic ? ar : en);
 
@@ -27,22 +28,15 @@ function useTick(ms = 30_000) {
   useEffect(() => { const t = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(t); }, [ms]);
 }
 
-/** kind: 'local' | 'saving' | 'saved' | 'offline' | 'error' */
 export function useSyncStatus() {
   const [account] = useStore('account', null);
   const [cloud] = useStore('cloud', {});
   const [syncState] = useStore('syncState', {});
+  const [trouble] = useStore('saveTrouble', null);
   const online = useOnline();
   useTick();
   const waiting = Object.values(syncState || {}).filter((s) => s?.dirty).length;
-  let kind;
-  if (!account?.uid) kind = 'local';
-  else if (!online || cloud.offline) kind = 'offline';
-  else if (cloud.error || cloud.note) kind = 'error';
-  else if (cloud.state === 'loading' || cloud.busy || waiting) kind = 'saving';
-  else if (cloud.lastSync) kind = 'saved';
-  else kind = 'saving';
-  return { kind, waiting, lastSync: cloud.lastSync, error: cloud.error || cloud.note || '' };
+  return { kind: syncKind({ account, cloud: cloud || {}, waiting, online, trouble }), waiting, lastSync: cloud?.lastSync, error: cloud?.error || cloud?.note || '' };
 }
 
 function ago(t, L) {
@@ -55,20 +49,23 @@ function ago(t, L) {
   return new Date(t).toLocaleDateString();
 }
 
+const SAVED = { Icon: CircleCheck, cls: 'bg-emerald-50 text-emerald-800 ring-emerald-200', en: 'Saved', ar: 'محفوظ' };
 const LOOK = {
   local: { Icon: HardDrive, cls: 'bg-amber-50 text-amber-900 ring-amber-200', en: 'This device only', ar: 'على هذا الجهاز فقط', short: 'Device only', shortAr: 'الجهاز فقط' },
-  saving: { Icon: Loader2, cls: 'bg-brand-50 text-brand-800 ring-brand-100', en: 'Saving…', ar: 'جارٍ الحفظ…', short: 'Saving', shortAr: 'يحفظ', spin: true },
-  saved: { Icon: Cloud, cls: 'bg-emerald-50 text-emerald-800 ring-emerald-200', en: 'Saved', ar: 'محفوظ' },
-  offline: { Icon: CloudOff, cls: 'bg-slate-100 text-slate-700 ring-slate-200', en: 'Offline', ar: 'غير متصل' },
-  error: { Icon: TriangleAlert, cls: 'bg-amber-50 text-amber-900 ring-amber-200', en: 'Not synced', ar: 'لم تتم المزامنة' },
+  saved: SAVED,
+  both: SAVED,
+  offline: { Icon: CloudOff, cls: 'bg-slate-100 text-slate-700 ring-slate-200', en: 'Saved, offline', ar: 'محفوظ، غير متصل' },
+  error: { Icon: TriangleAlert, cls: 'bg-amber-50 text-amber-900 ring-amber-200', en: 'Not in your account', ar: 'ليس في حسابك' },
+  full: { Icon: TriangleAlert, cls: 'bg-red-50 text-red-800 ring-red-200', en: 'Storage is full', ar: 'الذاكرة ممتلئة' },
 };
 
 /** The full sentence for a status, used as the pill's tooltip and under the paper. */
 export function syncSentence({ kind, lastSync, error }, L) {
   switch (kind) {
     case 'local': return L('Saved on this device only. Sign in to keep it in your account and open it on your other devices.', 'محفوظ على هذا الجهاز فقط. سجّل الدخول لحفظه في حسابك وفتحه على أجهزتك الأخرى.');
-    case 'saving': return L('Saved on this device. Saving to your account…', 'محفوظ على هذا الجهاز. جارٍ الحفظ في حسابك…');
-    case 'saved': return L(`Saved on this device and in your account (${ago(lastSync, L)}). Your other devices get it too.`, `محفوظ على هذا الجهاز وفي حسابك (${ago(lastSync, L)}). يصل إلى أجهزتك الأخرى أيضًا.`);
+    case 'full': return L('This device has no space left, so your last change could not be saved. Free some space, then make the change again.', 'لا مساحة متبقية على هذا الجهاز، فلم يُحفظ آخر تعديل. أخلِ بعض المساحة ثم أعد التعديل.');
+    case 'saved': return L('Saved on this device. It goes to your account by itself every half minute.', 'محفوظ على هذا الجهاز، ويُرفع إلى حسابك تلقائيًا كل نصف دقيقة.');
+    case 'both': return L(`Saved on this device and in your account (${ago(lastSync, L)}).`, `محفوظ على هذا الجهاز وفي حسابك (${ago(lastSync, L)}).`);
     case 'offline': return L('Offline. Your work is saved on this device and goes to your account when you are back online.', 'غير متصل. عملك محفوظ على هذا الجهاز ويُرفع إلى حسابك عند عودة الاتصال.');
     default: return L(`Saved on this device, but not in your account yet. ${error}`, `محفوظ على هذا الجهاز، لكن ليس في حسابك بعد. ${error}`);
   }
@@ -89,7 +86,7 @@ export function SyncPill({ className = '', compact = false }) {
       aria-label={sentence}
       className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold leading-4 ring-1 ${look.cls} ${className}`}
     >
-      <Icon size={14} className={look.spin ? 'animate-spin' : ''} aria-hidden="true" />
+      <Icon size={14} aria-hidden="true" />
       {/* Always a word beside the icon: a bare yellow triangle said nothing on a phone (owner's test, 2026-12-16). */}
       <span className="whitespace-nowrap">{compact ? L(look.short || look.en, look.shortAr || look.ar) : L(look.en, look.ar)}</span>
     </Link>
@@ -103,8 +100,8 @@ export function SyncNote({ className = '' }) {
   const status = useSyncStatus();
   const { Icon } = LOOK[status.kind];
   return (
-    <p className={`muted flex items-start gap-1.5 text-[12px] leading-4 ${className}`} role="status">
-      <Icon size={13} className={`mt-[1px] shrink-0 ${LOOK[status.kind].spin ? 'animate-spin' : ''}`} aria-hidden="true" />
+    <p className={`muted flex items-start gap-1.5 text-[12px] leading-4 ${className}`}>
+      <Icon size={13} className="mt-[1px] shrink-0" aria-hidden="true" />
       <span>
         {syncSentence(status, L)}
         {status.kind === 'local' && <> <Link to="/signin" className="font-semibold text-brand-800 underline">{L('Sign in', 'سجّل الدخول')}</Link></>}

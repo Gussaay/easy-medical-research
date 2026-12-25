@@ -9,7 +9,6 @@ import { dataCorrections, projectDataset } from './projectdata.js';
 import { splitSections } from './manuscript.js';
 import { normalizeDataset } from './datacollection.js';
 import { suggestPlan } from './quality.js';
-import { originalityKey, originalityRunning, savedOriginality, useOriginalityStep } from './originalityrunner.js';
 import { hasKey } from './ai.js';
 import { loadIndex } from './scopus.js';
 import { scopusHit } from '../components/ScopusWarning.jsx';
@@ -41,6 +40,10 @@ function useLater(make, deps, first) {
   return value;
 }
 
+const again = new Map();
+/** The same check on the document as it would read after some changes, before they are saved. */
+export const checkAgain = (projectId, doc) => again.get(projectId)?.(doc) || null;
+
 export function useOneCheck(project) {
   const id = project?.id || '';
   const ms = project?.manuscript;
@@ -54,8 +57,6 @@ export function useOneCheck(project) {
   const [outcomes] = useStore('analysisOutcome', {});
   const [left] = useStore(leftKey(id), {});
   const [layers] = useStore(layersKey(id), null);
-  const [origStore] = useStore(originalityKey(id), null);
-  const origStep = useOriginalityStep(id);
   const scopus = useScopusReady();
   const text = useMemo(() => (on ? (doc ? docText(doc) : getManuscriptText(id)) : ''), [on, id, doc, ms?.at]);
   const dataset = useMemo(() => (on ? normalizeDataset(projectDataset(project, datasets)) : null), [on, project, datasets]);
@@ -68,20 +69,22 @@ export function useOneCheck(project) {
   const check = useLater(() => {
     if (!on || !text.trim()) return null;
     if (!scopus.ready) return undefined;
-    const c = oneCheck({
-      text, doc, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
+    const read = (d, words) => oneCheck({
+      text: words, doc: d, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
       scopusHit: scopus.index ? (r) => scopusHit(scopus.index, r) : null,
-      reading: review?.status === 'running', hasKey: hasKey(), originality: savedOriginality(project), originalityRunning: originalityRunning(id),
-      corrections: dataCorrections(project, text, splitSections(text).results || ''),
+      reading: review?.status === 'running', hasKey: hasKey(),
+      corrections: dataCorrections(project, words, splitSections(words).results || ''),
       aiUses, layers, left: left || {}, name: ms.name || '',
     });
+    again.set(id, (d) => read(d, docText(d)));
+    const c = read(doc, text);
     kept.set(id, c);
     const all = getStore('checkCounts', {}) || {};
     const next = { open: c.open, fix: c.fix, complete: c.complete, paperAt: ms.at || 0 };
     const was = all[id];
     if (!was || Object.keys(next).some((k) => was[k] !== next[k])) setStore('checkCounts', { ...all, [id]: { ...next, at: Date.now() } });
     return c;
-  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, origStore, origStep, aiUses, layers, left, outcomes], kept.get(id) || null);
+  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, aiUses, layers, left, outcomes], kept.get(id) || null);
   return on ? check : null;
 }
 

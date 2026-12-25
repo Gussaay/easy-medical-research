@@ -18,6 +18,7 @@ import {
   checklistDraft, checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion,
   countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI,
 } from '../lib/fixes.js';
+import { withInterval } from '../lib/quickfix.js';
 
 const STATEMENTS = ['funding', 'ethics', 'consent', 'conflicts', 'data', 'contributions', 'acknowledgements', 'registration', 'limitations', 'design'];
 
@@ -38,14 +39,14 @@ export function fixKind(gapId) {
 }
 
 /** The fix for one gap, worked on the uploaded document, shown inside a pop-up. */
-export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply, onApplyMany, onCite, onShow, onOrder = null, onRemove = null }) {
+export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply, onApplyMany, onCite, onShow, onOrder = null, onRemove = null, bare = false }) {
   const kind = fixKind(gap.id);
   const sections = useMemo(() => splitSections(text || ''), [text]);
   const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
   const props = { gap, analysis, text, sections, thesis, L, project, onApply, onApplyMany, onCite, onShow, onOrder, onRemove };
   return (
     <div className="space-y-3">
-      <p className="text-[14px] leading-5">{L(gap.en, gap.ar)}</p>
+      {!bare && <p className="text-[14px] leading-5">{L(gap.en, gap.ar)}</p>}
       {kind === 'statement' && <StatementFix {...props} />}
       {kind === 'keywords' && <KeywordsFix {...props} />}
       {kind === 'checklist' && <ChecklistFix {...props} />}
@@ -70,7 +71,7 @@ const HEADINGS = { funding: 'Funding', ethics: 'Ethical approval', consent: 'Inf
 
 /** Puts the fix into the document as a tracked change, and says where; a replacement is shown first. */
 function ApplyButton({ fix, onApply, L, disabled }) {
-  return <InsertButton fix={fix} onApply={onApply} L={L} disabled={disabled} label={L('Put it in my document', 'أضفه إلى مستندي')} />;
+  return <InsertButton fix={fix} onApply={onApply} L={L} disabled={disabled} label={L('Add', 'أضف')} />;
 }
 
 function Chips({ options, value, onPick }) {
@@ -280,11 +281,12 @@ function CitedNotListed({ f, context, text, L, onApply }) {
   );
 }
 
-export function AuditFix({ analysis, sections, text, L, onApply, onOrder = null, onRemove = null }) {
+/** noNumbers: the numbers are put in order elsewhere on the page, so only what is missing is listed here. */
+export function AuditFix({ analysis, sections, text, L, onApply, onOrder = null, onRemove = null, noNumbers = false }) {
   const groups = useMemo(() => {
     const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
-    return groupAudit(citationAudit(body, sections.references || '').findings);
-  }, [sections]);
+    return groupAudit(citationAudit(body, sections.references || '').findings).filter((g) => !noNumbers || !['order', 'gap', 'duplicate-number'].includes(g.kind));
+  }, [sections, noNumbers]);
   const refBy = (n) => (analysis.references || []).find((r) => r.number === n)?.raw || '';
   const bodyText = useMemo(() => Object.entries(sections).filter(([id]) => !['references', 'appendix', 'front'].includes(id)).map(([, v]) => v).join('\n'), [sections]);
   const authorContext = (detail) => {
@@ -338,13 +340,14 @@ function UncitedFix({ text, project, L, onCite }) {
   return <SourcesPage scope={project?.id || 'paste'} items={items} L={L} onCite={onCite} />;
 }
 
-function CiFix({ analysis, text = '', L }) {
+function CiFix({ analysis, text = '', L, onApply }) {
   const [x, setX] = useState('');
   const [n, setN] = useState(String(analysis.facts.sample?.count || ''));
   const found = countsIn(text);
   const picked = found.find((c) => String(c.x) === x && String(c.n) === n);
-  const ci = wilsonCI(x, n);
+  const ci = String(x).trim() ? wilsonCI(x, n) : null;
   const line = ci ? `${ci.p}% (95% CI ${ci.low}% to ${ci.high}%)` : '';
+  const inText = ci && withInterval(splitSections(text).references ? text.split(splitSections(text).references)[0] : text, { a: Number(x), n: Number(n), low: Number(ci.low), high: Number(ci.high) }, true);
   return (
     <>
       <p className="muted text-[13px] leading-5">{L('Work out the 95% CI for any percentage in your results.', 'احسب فترة الثقة 95٪ لأي نسبة في نتائجك.')}</p>
@@ -362,7 +365,7 @@ function CiFix({ analysis, text = '', L }) {
         </div>
       )}
       {line && picked && <p className="text-[13px] leading-5" dir="auto">{L('This interval is for: ', 'هذه الفترة لـ: ')}“{picked.said}”</p>}
-      {line && <><p className="rounded-[12px] bg-surface-wash p-3 text-[15px] font-semibold" dir="ltr">{line}</p><CopyButton text={line} label={L('Copy', 'نسخ')} /></>}
+      {line && <><p className="rounded-[12px] bg-surface-wash p-3 text-[15px] font-semibold" dir="ltr">{line}</p>{inText && <ApplyButton fix={{ kind: 'replace', ...inText, why: 'Confidence interval' }} onApply={onApply} L={L} />}<CopyButton text={line} label={L('Copy', 'نسخ')} /></>}
     </>
   );
 }

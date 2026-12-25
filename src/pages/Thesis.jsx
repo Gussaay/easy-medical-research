@@ -360,7 +360,7 @@ function ThesisPage({ project, projects }) {
         {project && !uploaded && words > 0 && (
           <section className="card space-y-2" data-check-document="true">
             <h2 className="flex items-center gap-2 text-[16px] font-bold"><ListChecks size={18} className="text-brand-800" aria-hidden="true" /> Check my document</h2>
-            <p className="text-[14px] leading-6">References, language, results and originality, chapter by chapter. You keep writing in this same document, and every fix is shown before it goes in.</p>
+            <p className="text-[14px] leading-6">References, language and results, chapter by chapter. You keep writing in this same document, and every fix is shown before it goes in.</p>
             <button type="button" onClick={checkIt} disabled={words < MIN_TO_CHECK} className="btn-primary min-h-[48px] w-full disabled:opacity-50">
               {words < MIN_TO_CHECK ? `Write ${MIN_TO_CHECK - words} more words to check it` : 'Check my document'}
             </button>

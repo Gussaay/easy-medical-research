@@ -12,6 +12,7 @@ import { projectSubmitInput, referenceFlaws, citationMatch } from './submitCheck
 import { buildPlan } from './fixengine.js';
 import { compareResults, dataFacts } from './resultscheck.js';
 import { applyFix, docText, newDoc } from './tracked.js';
+import { blanksOf } from './quickfix.js';
 
 const DRAFT = `Exclusive breastfeeding and diarrhoea among infants attending three health centres: a cross-sectional study
 
@@ -67,7 +68,7 @@ for (const [name, text] of [['a draft', DRAFT], ['a proposal', PROPOSAL]]) {
 
   test(`${name}: every gap and every readiness check is in the one list`, () => {
     for (const g of analysis.gaps) {
-      if (g.id === 'originality') { assert.equal(c.lines.find((l) => l.id === 'originality').state, 'waiting'); continue; }
+      if (g.id === 'originality') continue; // before publishing, not among the faults of the text
       assert.ok(c.findings.some((f) => f.gap?.id === g.id || (g.id === 'ready-references' && f.gap?.id === 'no-refs')), g.id);
     }
     for (const r of readinessScan(text).checks.filter((x) => !x.pass && analysis.gaps.some((g) => g.id === `ready-${x.id}`))) assert.ok(c.findings.some((f) => f.gap?.id === `ready-${r.id}`), r.id);
@@ -93,7 +94,9 @@ for (const [name, text] of [['a draft', DRAFT], ['a proposal', PROPOSAL]]) {
 
   test(`${name}: every reference and citation problem of "Before you submit"`, () => {
     const input = projectSubmitInput({ id: 'x' }, { text });
-    for (const f of referenceFlaws(input.referencesText).flaws) assert.ok(c.findings.some((x) => x.kind === 'reference' && x.quote.includes(f.raw.slice(0, 20))), `${f.kind} ${f.raw}`);
+    const flaws = referenceFlaws(input.referencesText).flaws;
+    assert.equal(c.findings.filter((x) => x.id === 'refs-order').length, flaws.some((f) => f.kind === 'numbering') ? 1 : 0);
+    for (const f of flaws.filter((x) => x.kind !== 'numbering')) assert.ok(c.findings.some((x) => x.kind === 'reference' && x.quote.includes(f.raw.slice(0, 20))), `${f.kind} ${f.raw}`);
     const m = citationMatch(input.body, input.referencesText);
     if (m.missing.length || m.uncited.length || m.outOfOrder) {
       const rows = c.findings.find((f) => f.id === 'gap:cite-audit').rows.join('\n');
@@ -133,7 +136,7 @@ test('the results are read against the data when there is a data file', () => {
 test('a check that did not run is never a pass', () => {
   const c = run('A short clean text. '.repeat(30));
   assert.equal(c.complete, false);
-  assert.ok(c.notRun.includes('originality') && c.notRun.includes('writing'));
+  assert.ok(c.notRun.includes('writing'));
   const empty = { open: 0, complete: false };
   assert.equal(countWords(empty).en, 'Nothing left in the checks that ran');
   assert.equal(countWords({ open: 0, complete: true }).en, 'Nothing left to look at');
@@ -151,7 +154,7 @@ test('leaving a finding takes it off the count and keeps it in the list', () => 
 test('a fix put in the document takes its finding off the list', () => {
   let doc = newDoc(DRAFT);
   const c = oneCheck({ text: docText(doc), doc });
-  const fixable = c.findings.filter((f) => f.fix);
+  const fixable = c.findings.filter((f) => f.fix && !blanksOf(f.fix.text).length);
   assert.ok(fixable.length >= 5);
   for (const f of fixable) {
     const out = applyFix(doc, f.fix);

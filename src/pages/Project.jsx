@@ -205,7 +205,8 @@ export default function Project() {
     setParams({ stage: 'write' });
   };
   // One check of the document fills the page by itself: the stage around it waits on the page before.
-  const onCheck = enhancing && CHECK_PAGES.includes(params.get('page'));
+  const pageNow = params.get('page') === 'originality' ? 'finish' : params.get('page'); // originality moved to the last step (25 Dec 2026)
+  const onCheck = enhancing && CHECK_PAGES.includes(pageNow);
   // The files the project starts from are asked for first, and nothing else shows until they are in or said to be missing.
   const askFiles = startNeeds(project, datasets);
   const askData = !askFiles && project.asksData && project.manuscript?.analysis && !project.dataId;
@@ -382,7 +383,7 @@ export default function Project() {
           )}
 
           {/* On the document's page the card waits until the improving is done, then names what comes next. */}
-          {onStage && start && shown && shownStage?.state !== 'before' && !(enhancing && (leftToImprove.length > 0 || !onStepPage || params.get('page') === 'finish' || onCheck)) && (
+          {onStage && start && shown && shownStage?.state !== 'before' && !(enhancing && (leftToImprove.length > 0 || !onStepPage || pageNow === 'finish' || onCheck)) && (
             // One card for where you are: the step, what it needs, and how to move on.
             <section className="rounded-[20px] border-2 border-[rgb(var(--mod-solid)/0.35)] bg-card p-4 shadow-card">
               {step && onStepPage ? (
@@ -475,12 +476,12 @@ export default function Project() {
 
           {onStage && enhancing && (
             <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)}
-              page={params.get('page') === 'finish' || onCheck ? params.get('page') : 'enhance'}
+              page={pageNow === 'finish' || onCheck ? pageNow : 'enhance'}
               onPage={(pg) => setParams(pg === 'finish' || CHECK_PAGES.includes(pg) ? { stage: shown.id, page: pg } : { stage: shown.id })}
               onDone={leftToImprove.length ? researchDone : null} />
           )}
 
-          {onStage && shown && !onCheck && !(enhancing && params.get('page') === 'finish') && (
+          {onStage && shown && !onCheck && !(enhancing && pageNow === 'finish') && (
             <MoreTools key={shown.id} stage={shown.id} study={study} L={L} onOpen={open} startOpen={!enhancing && (shownStage?.state === 'before' || stageAhead)} />
           )}
 
@@ -503,7 +504,7 @@ export default function Project() {
           )}
 
 
-          {onStage && start && pages.length > 1 && pages.some((x) => x.id === shown?.id) && !onCheck && !(enhancing && params.get('page') === 'finish') && (
+          {onStage && start && pages.length > 1 && pages.some((x) => x.id === shown?.id) && !onCheck && !(enhancing && pageNow === 'finish') && (
             <nav className="flex gap-2 pt-1" aria-label={L('Stage pages', 'صفحات المراحل')}>
               <button type="button" disabled={pageAt === 0} onClick={() => pick(pages[pageAt - 1]?.id)}
                 className="btn-soft inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 px-3 text-[14px] disabled:opacity-40">

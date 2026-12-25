@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import DocButton from './components/DocButton.jsx';
 import NewVersionBar from './components/NewVersionBar.jsx';
 import ErrorPopup from './components/ErrorPopup.jsx';
+import WorkingSign from './components/WorkingSign.jsx';
 import AppUpdate from './components/AppUpdate.jsx';
 import { getStore, setStore, useStore } from './lib/store.js';
 import Logo from './components/Logo.jsx';
@@ -304,6 +305,7 @@ export default function App() {
       <DocButton />
       <NewVersionBar />
       <ErrorPopup />
+      <WorkingSign />
       <AiNotice />
       <SavedFile />
       <AppUpdate />

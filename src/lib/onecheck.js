@@ -16,7 +16,7 @@ import { citationAudit } from './verifier.js';
 import { parseReferenceList } from './thesisWriting.js';
 import { validDoi, validIsbn, writingQuality } from './writingQuality.js';
 import { consistencyCheck } from './consistency.js';
-import { abbreviationUses, abbreviationRewrite, findExpansion, rewriteParagraph, spellingConflicts, usageConflicts } from './fixengine.js';
+import { abbreviationUses, listedTerm, rewriteParagraph, spellingConflicts, spells, sureTerm, usageConflicts } from './fixengine.js';
 import { layerA, layerOfSuggestion } from './writingLayers.js';
 import { chapterChecks } from './chapters.js';
 import { statCheck } from './publishing2.js';
@@ -31,7 +31,10 @@ import { placeReview } from './reviewchapters.js';
 import { reviewableParts, partIsRead, waitsForPerson } from './reviewcoverage.js';
 import { countWords } from './checkcount.js';
 import { needById, paperNeeds } from './claimneeds.js';
-import { originalityVerdict, thinCoverage } from './originalityverdict.js';
+import { closestPassage, alike } from './closest.js';
+import { orderNeeded } from './renumber.js';
+import { definedAbbreviations, KNOWN } from './paperBrief.js';
+import { quickFix } from './quickfix.js';
 
 export const LINES = [
   { id: 'references', en: 'References', ar: 'المراجع' },
@@ -39,7 +42,6 @@ export const LINES = [
   { id: 'writing', en: 'Writing', ar: 'الكتابة' },
   { id: 'results', en: 'Results against data', ar: 'النتائج مقابل البيانات' },
   { id: 'methods', en: 'Methods and reporting', ar: 'المنهجية والإبلاغ' },
-  { id: 'originality', en: 'Originality', ar: 'الأصالة' },
 ];
 
 /** The three writing layers, named in plain words. They stay separate checks (owner, 21 Dec 2026). */
@@ -69,7 +71,7 @@ const REF_WHY = {
   'partially-verified': ['look', 'Found, with some details to confirm', 'وُجد، مع بيانات تحتاج تأكيدًا'],
 };
 
-function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, papers }) {
+function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, papers, doc }) {
   const refs = analysis.references || [];
   const byNumber = new Map();
   const say = (number, raw, level, en, ar, match = false) => {
@@ -98,7 +100,6 @@ function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, p
   for (const f of flaws) {
     const n = numberAt(f.index);
     if (f.kind === 'duplicate') { say(n, f.raw, 'fix', `The same as reference ${numberAt(f.other) ?? f.other}`, `مطابق للمرجع ${numberAt(f.other) ?? f.other}`); byNumber.get(n ?? wordsKey(f.raw)).sameAs = numberAt(f.other) ?? null; }
-    if (f.kind === 'numbering') say(n, f.raw, 'fix', `Its number is out of sequence (${f.got}, expected ${f.expected})`, `رقمه خارج التسلسل (${f.got} والمتوقع ${f.expected})`);
     if (f.kind === 'noYear') say(n, f.raw, 'look', 'It has no year', 'بلا سنة');
     if (f.kind === 'short') say(n, f.raw, 'look', 'It is too short for a reader to find', 'أقصر من أن يجده القارئ');
   }
@@ -108,6 +109,12 @@ function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, p
     // Beside the match with the published record, which the reference's own card explains.
     moreEn: r.whys.filter((w) => !w[2]).map((w) => w[0]).join('. '), moreAr: r.whys.filter((w) => !w[2]).map((w) => w[1]).join('. '), quote: r.raw,
   }));
+  // The numbers are one thing to put right, for the whole paper at once, never a fault of each reference (phone test, 25 Dec 2026).
+  const order = orderNeeded(doc);
+  if (order || (order === null && flaws.some((f) => f.kind === 'numbering'))) {
+    out.unshift({ id: 'refs-order', line: 'references', level: 'fix', kind: 'order', byApp: order === true, en: 'The reference numbers are out of order', ar: 'أرقام المراجع غير مرتبة',
+      whyEn: order ? 'One tap numbers the list and every citation in the order they are first cited.' : 'The list could not be read as a numbered list, so number it by hand.', whyAr: order ? 'ضغطة واحدة ترقّم القائمة وكل استشهاد بترتيب أول ذكر.' : 'تعذّرت قراءة القائمة كقائمة مرقمة، فرقّمها يدويًا.' });
+  }
   // The papers saved to the project: retracted ones, and those OpenAlex marks as something to look at.
   for (const p of (papers || []).filter((x) => x.retracted === true)) {
     out.unshift({ id: `retracted:${wordsKey(p.doi || p.title)}`, line: 'references', level: 'fix', kind: 'retracted', en: 'A retracted paper is among your references', ar: 'ورقة مسحوبة بين مراجعك',
@@ -120,7 +127,7 @@ function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, p
   }
   // Citations in the text against the list, as one finding that opens every case.
   if (refs.length && body) {
-    const audit = citationAudit(body, refText).findings;
+    const audit = citationAudit(body, refText).findings.filter((f) => !(order && ['order', 'gap', 'duplicate-number'].includes(f.kind)));
     const m = citationMatch(body, refText);
     const rows = audit.map((f) => f.detail);
     const have = new Set(rows.join(' ').match(/\d+/g) || []);
@@ -130,7 +137,7 @@ function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, p
     if (rows.length) {
       const hard = audit.some((f) => f.kind === 'cited-not-listed' || f.kind === 'duplicate-number') || m.missing.length > 0 || m.style === 'none';
       out.unshift({ id: 'gap:cite-audit', line: 'references', level: hard ? 'fix' : 'look', kind: 'gap', gap: gaps.find((g) => g.id === 'cite-audit') || { id: 'cite-audit', severity: 'medium', en: 'Citations and the reference list do not match.', ar: 'الاستشهادات وقائمة المراجع لا تتطابق.' },
-        en: `${rows.length} ${plural(rows.length, 'problem')} between the citations and the list`, ar: `${rows.length} مشكلات بين الاستشهادات والقائمة`, whyEn: 'Cited with no entry, listed but never cited, or numbered out of order.', whyAr: 'استشهاد بلا مرجع، أو مرجع لم يُستشهد به، أو ترقيم خارج الترتيب.', rows });
+        en: `${rows.length} ${plural(rows.length, 'problem')} between the citations and the list`, ar: `${rows.length} مشكلات بين الاستشهادات والقائمة`, whyEn: 'Cited with no entry, or listed but never cited.', whyAr: 'استشهاد بلا مرجع، أو مرجع لم يُستشهد به، أو ترقيم خارج الترتيب.', rows });
     }
   }
   return out;
@@ -155,6 +162,77 @@ function readable(doc, tree) {
   });
 }
 
+/** The sentence of a paragraph that holds these words. */
+function sentenceWith(text, words) {
+  const at = String(text).indexOf(words);
+  const parts = String(text).match(/[^.!?]*(?:[.!?](?!\s)[^.!?]*)*[.!?]*\s*/g) || [];
+  let k = 0;
+  for (const p of parts) { if (at >= k && at < k + p.length) return p.trim().includes(words) ? p.trim() : String(text); k += p.length; }
+  return String(text);
+}
+
+/** A capital P before a sign written small, everywhere, as one fix. */
+function smallP(paras) {
+  const list = paras.map((p) => [p, cur(p).replace(/\bP(?=\s*[<=>≤]\s*0?\.\d)/g, 'p')]).filter(([p, t]) => t !== cur(p)).map(([p, t]) => ({ kind: 'replace', find: cur(p), text: t, whole: true, ids: [p.id] }));
+  return list.length ? { fix: { kind: 'many', list, why: 'One form for p values' } } : {};
+}
+
+/** The fix for what the parts of the paper say differently, when it is only a matter of writing it once. */
+function acrossFix(f, doc, tree, paras) {
+  if (f.kind === 'abstract') {
+    const n = String(f.detail).split(',')[0];
+    const p = paras.find((x) => new RegExp(`(^|[^\\d.])${n.replace(/\./g, '\\.')}($|[^\\d])`).test(cur(x)));
+    return p ? { quote: sentenceWith(cur(p), n) } : null;
+  }
+  if (f.kind !== 'abbreviation') return null;
+  const abbr = f.detail || (f.why[0].match(/^([A-Z][A-Za-z0-9]+) is /) || [])[1];
+  if (!abbr) return null;
+  const abstract = new Set(tree.filter((n) => /^\W*abstract\b/i.test(n.title || '')).flatMap((n) => allIds(n)));
+  const text = new Map(paras.map((p) => [p.id, cur(p)]));
+  const re = new RegExp(`((?:[A-Za-z][\\w'-]*[\\s-]+){0,6}?[A-Za-z][\\w'-]*)\\s*\\(${abbr}s?\\)`, 'g');
+  const long = definedAbbreviations(paras.map(cur).join('\n')).filter((d) => d.abbr === abbr).map((d) => d.full).find((x) => spells(x, abbr)) || '';
+  let list = [];
+  for (const zone of [paras.filter((p) => abstract.has(p.id)), paras.filter((p) => !abstract.has(p.id))]) {
+    let defined = false;
+    for (const p of zone) {
+      let t = text.get(p.id);
+      if (!defined && long) {
+        // Used before it is written out: the full term goes to the first use.
+        const first = t.search(new RegExp(`\\b${abbr}\\b`));
+        const here = t.search(new RegExp(`\\(${abbr}s?\\)`));
+        if (first >= 0 && (here < 0 || first < here)) { t = t.replace(new RegExp(`\\b${abbr}\\b`), `${long} (${abbr})`); defined = true; }
+      }
+      let keep = !defined || t !== text.get(p.id) ? 1 : 0;
+      t = t.replace(re, (all, words) => {
+        if (keep) { keep -= 1; defined = true; return all; }
+        // The full words are there again: the short form is enough. Other words before it stay.
+        const w = words.split(/\s+/);
+        for (let n = 1; n <= w.length; n += 1) if (spells(w.slice(-n).join(' '), abbr)) return [...w.slice(0, -n), abbr].join(' ');
+        return words;
+      });
+      if (t !== text.get(p.id)) list.push({ kind: 'replace', find: cur(p), text: t, whole: true, ids: [p.id] });
+    }
+  }
+  return list.length ? { fix: { kind: 'many', list, why: `${abbr} written out once` } } : null;
+}
+
+/** A suggestion with the words it changes as they read today; null when that sentence is already rewritten. */
+function asItReads(r, byId, doc) {
+  const { item } = r;
+  const has = (t) => squash(t).toLowerCase().includes(squash(item.find).toLowerCase());
+  const own = (r.unit.ids || []).map((id) => byId.get(id)).filter(Boolean);
+  if ([byId.get(r.paraId), ...own, ...doc.paras].some((p) => p && has(cur(p)))) return item;
+  const to = item.edited ?? item.replace;
+  for (const p of own.length ? own : doc.paras) {
+    const now = closestPassage(cur(p), item.find, 0.75);
+    if (!now) continue;
+    if (alike(now, to) >= alike(now, item.find) || squash(now) === squash(to)) return null;
+    r.paraId = p.id;
+    return { ...item, find: now };
+  }
+  return null;
+}
+
 function writingFindings({ text, doc, tree, analysis, checks, refText, review, extra, corrections }) {
   const out = [];
   const paras = readable(doc, tree);
@@ -172,19 +250,23 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
     if (!notes.length) notes.push('Spacing');
     const whys = [...new Set(notes)];
     out.push({ id: `rule:${wordsKey(before)}`, line: 'writing', layer: 'a', level: 'look', kind: 'rule', en: 'Usage and spelling', ar: 'الاستخدام والإملاء', whyEn: whys.join('. '), whyAr: whys.join('. '),
-      quote: before, paraId: p.id, fix: { kind: 'replace', find: before, text: two.text, whole: true, why: whys[0].slice(0, 140) } });
+      quote: before, paraId: p.id, fix: { kind: 'replace', find: before, text: two.text, whole: true, ids: [p.id], why: whys[0].slice(0, 140) } });
   }
   // Consistency the rules above cannot settle by themselves.
   for (const c of consistencyCheck(plain)) {
     if (['spelling', 'spacing', 'figure', 'number'].includes(c.type) || /0\.000/.test(c.detail) || c.type === 'abbreviation') continue;
-    out.push({ id: `use:${wordsKey(c.detail)}`, line: 'writing', layer: 'a', level: 'look', kind: 'use', en: 'One form throughout', ar: 'صيغة واحدة في كل النص', whyEn: c.detail, whyAr: c.detail });
+    out.push({ id: `use:${wordsKey(c.detail)}`, line: 'writing', layer: 'a', level: 'look', kind: 'use', en: 'One form throughout', ar: 'صيغة واحدة في كل النص', whyEn: c.detail, whyAr: c.detail, ...(c.type === 'pvalue' ? smallP(paras) : {}) });
   }
   for (const { abbr, count } of abbreviationUses(plain)) {
-    const term = findExpansion(plain, abbr)?.term || '';
-    const r = term ? abbreviationRewrite(plain, abbr, term) : null;
+    if (KNOWN.has(abbr)) continue; // a reader knows SPSS and WHO without the words
+    // Written in only when the paper itself gives the term beyond doubt; otherwise the author is asked for it.
+    const term = listedTerm(plain, abbr) || sureTerm(plain, abbr);
+    const home = term ? paras.find((p) => cur(p).includes(term) && !cur(p).includes(`${abbr}:`)) : null;
+    const use = paras.find((p) => new RegExp(`\\b${abbr}\\b`).test(cur(p)) && !new RegExp(`\\b${abbr}\\s*[:=]`).test(cur(p)));
     out.push({ id: `abbr:${abbr}`, line: 'writing', layer: 'a', level: 'look', kind: 'abbreviation', abbr, en: `"${abbr}" is never written out`, ar: `لم يُكتب "${abbr}" كاملًا`,
-      whyEn: `Used ${count} times. Write the full term at its first use${term ? `; your text already has "${term}"` : ''}.`, whyAr: `استُخدم ${count} مرات. اكتب المصطلح كاملًا عند أول ذكر.`,
-      ...(r ? { quote: r.before, fix: { kind: 'replace', find: r.before, text: r.after, whole: true, why: `Define ${abbr}` } } : {}) });
+      whyEn: `Used ${count} times. Write the full term at its first use.`, whyAr: `استُخدم ${count} مرات. اكتب المصطلح كاملًا عند أول ذكر.`,
+      ...(home ? { quote: sentenceWith(cur(home), term), paraId: home.id, fix: { kind: 'replace', find: sentenceWith(cur(home), term), text: sentenceWith(cur(home), term).replace(term, `${term} (${abbr})`), ids: [home.id], why: `Define ${abbr}` } }
+        : use ? { quote: sentenceWith(cur(use), abbr), paraId: use.id, blank: { en: `What does ${abbr} stand for?`, ar: `ماذا يعني ${abbr}؟`, abbr, ids: [use.id] } } : {}) });
   }
   // Wording, claims, chat leftovers, and parts that disagree.
   const byId = new Map(doc.paras.map((p) => [p.id, p]));
@@ -201,14 +283,18 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
       if (twin) { twin.whyEn = `${twin.whyEn.replace(/\.$/, '')}. ${f.why[0]}`; twin.whyAr = `${twin.whyAr.replace(/\.$/, '')}. ${f.why[1]}`; continue; }
     }
     const name = FLAG_NAME[f.group] || FLAG_NAME.style;
+    const whole = f.group === 'across' ? acrossFix(f, doc, tree, paras) : null;
     out.push({ id: `word:${f.kind}:${wordsKey(f.quote || f.section || f.why[0])}`, line: 'writing', layer: 'a', level: f.group === 'leftover' || f.group === 'across' ? 'fix' : 'look', kind: f.group, en: name[0], ar: name[1],
-      whyEn: f.why[0], whyAr: f.why[1], quote: f.quote || '', ...(f.fix ? { fix: { kind: 'replace', find: f.fix.find, text: f.fix.text, why: f.why[0].slice(0, 140) } } : {}) });
+      whyEn: f.why[0], whyAr: f.why[1], quote: f.quote || whole?.quote || '', ...(whole?.fix ? { fix: whole.fix } : f.fix ? { fix: { kind: 'replace', find: f.fix.find, text: f.fix.text, why: f.why[0].slice(0, 140) } } : {}) });
   }
   const { abbrs } = guardContext(docText(doc), doc);
   // The language and content reading of every chapter: its own list, kept with the document.
   for (const [chapter, rows] of placeReview(doc, review?.units || [], tree, { corrections })) {
     for (const r of rows) {
       if (!waitsForPerson(r.item)) continue; // the same rule as the chapter badges (reviewchapters.js)
+      const now = r.item.kind === 'replace' ? asItReads(r, byId, doc) : r.item;
+      if (!now) continue; // the sentence was rewritten since, so there is nothing left to change
+      r.item = now;
       const name = REVIEW_TYPE[r.item.type] || REVIEW_TYPE.language;
       out.push({ id: `review:${r.unit.key}:${r.item.id}`, line: 'writing', layer: layerOfSuggestion({ from: r.item.find, to: r.item.replace || r.item.text, why: r.item.why }), level: r.item.type === 'accuracy' ? 'fix' : 'look', kind: 'review', en: name[0], ar: name[1],
         whyEn: r.item.why || '', whyAr: r.item.why || '', quote: r.item.kind === 'add' ? '' : r.item.find, add: r.item.kind === 'add' ? (r.item.edited ?? r.item.text) : '', after: r.item.edited ?? r.item.replace, state: r.state,
@@ -268,26 +354,31 @@ function resultFindings({ text, sections, dataset, plan, corrections = [] }) {
 const TO_REFERENCES = new Set(['no-refs', 'few-refs', 'old-refs', 'ready-references']);
 const COVERED = { ethics: ['ready-ethics', 'ready-consent'], limitations: ['ready-limitations'], sample: ['sample'], analysis: ['analysis-plan'], design: ['design'] };
 
-function gapFindings({ gaps, text, analysis }) {
+function gapFindings({ gaps, text, analysis, body, sections }) {
   const out = [];
   const ids = new Set(gaps.map((g) => g.id));
   const ch = chapterChecks('methods', text, analysis);
   const left = (ch.checklist || []).filter((i) => !i.found);
+  const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
+  const words = (g) => {
+    const q = quickFix(g, { analysis, sections, body, thesis });
+    return !q ? {} : q.fix ? { fix: q.fix, quote: q.fix.kind === 'replace' ? q.fix.find : '' } : q.quote ? { quote: q.quote } : q.options?.length ? { options: q.options, ask: q.ask } : q.tool ? { tool: true, as: q.as || '' } : {};
+  };
   for (const g of gaps) {
     if (g.id === 'guideline' && left.length) continue; // said once, with the items themselves, below
-    if (g.id === 'originality' || g.id === 'cite-audit' || g.id === 'uncited') continue; // their own line, the citation finding, and one finding for each sentence
+    if (g.id === 'originality' || g.id === 'cite-audit' || g.id === 'uncited') continue; // checked before publishing, the citation finding, and one finding for each sentence
     if (g.id === 'ready-references' && ids.has('no-refs')) continue; // the same thing said twice
     const line = TO_REFERENCES.has(g.id) ? 'references' : /^results-/.test(g.id) ? 'results' : 'methods';
-    out.push({ id: `gap:${g.id}`, line, level: g.severity === 'high' ? 'fix' : 'look', kind: 'gap', gap: g, en: g.en, ar: g.ar, whyEn: '', whyAr: '' });
+    out.push({ id: `gap:${g.id}`, line, level: g.severity === 'high' ? 'fix' : 'look', kind: 'gap', gap: g, en: g.en, ar: g.ar, whyEn: '', whyAr: '', ...words(g) });
   }
   if (ch.present) {
     for (const i of ch.items.filter((x) => !x.ok)) {
       if ((COVERED[i.id] || []).some((id) => ids.has(id))) continue;
-      out.push({ id: `methods:${i.id}`, line: 'methods', level: 'look', kind: 'component', en: `Not found in your methods: ${i.en}`, ar: `غير موجود في منهجيتك: ${i.ar}`, whyEn: i.draft ? `For example: ${i.draft}` : '', whyAr: i.draft ? `مثلًا: ${i.draft}` : '' });
+      out.push({ id: `methods:${i.id}`, line: 'methods', level: 'look', kind: 'component', en: `Not found in your methods: ${i.en}`, ar: `غير موجود في منهجيتك: ${i.ar}`, whyEn: '', whyAr: '', ...(i.draft ? { fix: { kind: 'append', section: 'methods', text: i.draft, why: i.en } } : {}) });
     }
   }
   if (left.length) {
-    out.push({ id: `checklist:${ch.guideline}`, line: 'methods', level: 'look', kind: 'gap', gap: { id: 'guideline', severity: 'medium', en: `${ch.guideline} reporting items to look at.`, ar: `بنود ${ch.guideline} التي تحتاج مراجعة.` },
+    out.push({ id: `checklist:${ch.guideline}`, line: 'methods', level: 'look', kind: 'gap', tool: true, gap: { id: 'guideline', severity: 'medium', en: `${ch.guideline} reporting items to look at.`, ar: `بنود ${ch.guideline} التي تحتاج مراجعة.` },
       en: `${left.length} of ${ch.checklist.length} ${ch.guideline} items not found`, ar: `${left.length} من ${ch.checklist.length} من بنود ${ch.guideline} غير موجودة`, whyEn: `A reviewer looks for each of these.${ids.has('guideline') ? ` Say in the methods that you followed ${ch.guideline}.` : ''}`, whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
   }
   return out;
@@ -316,7 +407,7 @@ const ORDER = { fix: 0, look: 1 };
  */
 export function oneCheck({
   text = '', doc = null, analysis = null, checks = null, refsRunning = false, scopusHit = null, papers = [],
-  dataset = null, plan = [], review = null, reading = false, hasKey = true, originality = null, originalityRunning = false,
+  dataset = null, plan = [], review = null, reading = false, hasKey = true,
   corrections = [], aiUses = undefined, layers = null, left = {}, name = '', now = new Date(),
 } = {}) {
   const words = String(text || '').trim();
@@ -330,11 +421,11 @@ export function oneCheck({
   const tree = outline(d);
 
   const all = [
-    ...referenceFindings({ analysis: a, checks, refText, body, gaps: fresh.gaps, scopusHit, papers }),
+    ...referenceFindings({ analysis: a, checks, refText, body, gaps: fresh.gaps, scopusHit, papers, doc: d }),
     ...sourceFindings(words),
     ...writingFindings({ text: body, doc: d, tree, analysis: a, checks, refText, review, extra: layers, corrections }),
     ...resultFindings({ text: body, sections, dataset, plan, corrections }),
-    ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a }),
+    ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a, body, sections }),
   ];
   if (aiUses === null) {
     all.push({ id: 'statement:ai', line: 'methods', level: 'look', kind: 'ai-statement', en: 'The AI-use statement is not written', ar: 'بيان استخدام الذكاء الاصطناعي غير مكتوب', whyEn: 'Most journals ask how AI was used. Tick what applied and it is written for you.', whyAr: 'تطلب معظم المجلات بيان استخدام الذكاء الاصطناعي. حدد ما ينطبق فيُكتب لك.' });
@@ -346,11 +437,6 @@ export function oneCheck({
     cites.en = `${cites.rows.length} ${plural(cites.rows.length, 'problem')} between the citations and the list`;
     cites.ar = `${cites.rows.length} مشكلات بين الاستشهادات والقائمة`;
   }
-  const thin = originality ? thinCoverage(originality.coverage) : false;
-  if (originality && !thin && originality.index > 15) {
-    all.push({ id: `originality:${originality.index}`, line: 'originality', level: originality.index > 25 ? 'fix' : 'look', kind: 'originality', en: `${originality.index}% of your text matches the sources read`, ar: `${originality.index}% من نصك يطابق المصادر المقروءة`, whyEn: 'Reword the longest matches or put them in quotation marks. This is not a plagiarism verdict.', whyAr: 'أعد صياغة أطول المقاطع أو ضعها بين علامتي تنصيص. هذا ليس حكمًا بالانتحال.' });
-  }
-
   // One finding once: the same id twice is the same thing said twice.
   const seen = new Set();
   const findings = all.filter((f) => { if (seen.has(f.id)) return false; seen.add(f.id); return true; })
@@ -369,12 +455,11 @@ export function oneCheck({
     writing: parts.length && readParts === parts.length ? 'done' : reading ? 'running' : !hasKey ? 'rules' : readParts ? 'partly' : 'rules',
     results: dataset ? (sections.results ? 'done' : 'none') : 'no-data',
     methods: 'done',
-    originality: originalityRunning ? 'running' : !originality ? 'waiting' : thin ? 'partly' : 'done',
   };
   const lines = LINES.map((l) => {
     const mine = findings.filter((f) => f.line === l.id);
     const wait = mine.filter((f) => !f.left);
-    return { ...l, state: state[l.id], findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, state[l.id], { refs, checked, parts: parts.length, readParts, originality, sections }) };
+    return { ...l, state: state[l.id], findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, state[l.id], { refs, checked, parts: parts.length, readParts, sections }) };
   });
   const running = lines.some((l) => l.state === 'running');
   const missing = lines.filter((l) => ['waiting', 'partly', 'rules'].includes(l.state));
@@ -385,7 +470,7 @@ export function oneCheck({
 }
 
 /** What a line says beside its count: what was read, or what has not run. Never "passed" for a check that did not run. */
-function lineNote(id, s, { refs, checked, parts, readParts, originality, sections }) {
+function lineNote(id, s, { refs, checked, parts, readParts, sections }) {
   if (id === 'references') {
     return s === 'none' ? { noteEn: 'No reference list found', noteAr: 'لا توجد قائمة مراجع' }
       : s === 'done' ? { noteEn: `All ${refs} checked`, noteAr: `فُحصت كلها (${refs})` }
@@ -400,12 +485,6 @@ function lineNote(id, s, { refs, checked, parts, readParts, originality, section
   if (id === 'results') {
     return s === 'no-data' ? { noteEn: 'No data file added, so only the wording was checked', noteAr: 'لا يوجد ملف بيانات، ففُحصت الصياغة فقط' }
       : !sections.results ? { noteEn: 'No results chapter found', noteAr: 'لا يوجد فصل للنتائج' } : { noteEn: 'Compared with your data file', noteAr: 'قورنت بملف بياناتك' };
-  }
-  if (id === 'originality') {
-    if (s === 'running') return { noteEn: 'Reading your sources', noteAr: 'أقرأ مصادرك' };
-    if (!originality) return { noteEn: 'Not run yet', noteAr: 'لم يُجرَ بعد' };
-    const v = originalityVerdict(originality);
-    return { noteEn: v.shortEn, noteAr: v.shortAr };
   }
   return { noteEn: 'Methods, statements and what a journal asks for', noteAr: 'المنهجية والبيانات وما تطلبه المجلة' };
 }

@@ -51,7 +51,9 @@ export const SYNCED = [
 ];
 // Values that change many times in a row (a literature search downloading PDFs one by one)
 // wait longer before going to the account, so a run of changes is saved once.
-const WAIT = { readingDocs: 8000, refChecks: 5000 };
+// Everything is on the device the moment it changes (store.js). What changed goes up together, at
+// most once in this time, and at once when the app is left (phone test, 25 Dec 2026).
+const UPLOAD_EVERY = 30_000;
 // One value per project, named <prefix><project id>. The readings of a paper are one of
 // them, so a deleted project's readings go with it, here and in the account.
 // So is each project's thesis (thesisStore.js).
@@ -91,7 +93,11 @@ async function fb() {
   return ctx;
 }
 
-const status = (change) => setStore('cloud', { ...getStore('cloud', {}), ...change });
+// errorAt is when the trouble began, so a failure that passes by itself is never shown as one.
+const status = (change) => {
+  const was = getStore('cloud', {});
+  setStore('cloud', { ...was, ...change, ...('error' in change ? { errorAt: change.error ? was.errorAt || Date.now() : 0 } : {}) });
+};
 const can = (perm) => permissionsFor(getStore('account', null), getStore('permTable', null))[perm];
 
 /** Start listening for the signed-in person. Safe to call many times. */
@@ -851,7 +857,7 @@ function localChange(key, value, meta, was) {
   } else if (isSynced(key)) {
     revs[key] = (revs[key] || 0) + 1;
     if (!stateOf(key).dirty) setState(key, { dirty: true });
-    if (ready) later(key, () => push(key), WAIT[key]);
+    if (ready && !pending[key]) later(key, () => push(key), UPLOAD_EVERY);
     if (key === 'projects' && ready) watchAccount(); // a new project's paper is watched too
   } else if (key === 'aiUsage') {
     countAiUse(value?.last);

@@ -8,7 +8,7 @@ import { directionAgainstTables } from './direction.js';
 import { US_UK } from './consistency.js';
 
 // Abbreviations every reader knows, never asked to be defined.
-const KNOWN = new Set(['WHO', 'UNICEF', 'SPSS', 'USA', 'UK', 'HIV', 'AIDS', 'CI', 'OR', 'SD', 'IQR', 'BMI', 'DNA', 'RNA', 'ICU', 'NICU', 'PICU', 'COVID', 'MD', 'MBBS', 'PHD', 'MSC', 'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII', 'AM', 'PM', 'ID', 'NO', 'OK', 'TABLE', 'FIGURE', 'CHAPTER', 'APA', 'STROBE', 'CONSORT', 'PRISMA', 'MOH', 'FMOH', 'MS', 'PDF', 'URL', 'DOI', 'PMID', 'ISBN', 'ISSN', 'SE', 'RR', 'AOR', 'COR', 'P', 'N']);
+export const KNOWN = new Set(['ANOVA', 'WHO', 'UNICEF', 'SPSS', 'USA', 'UK', 'HIV', 'AIDS', 'CI', 'OR', 'SD', 'IQR', 'BMI', 'DNA', 'RNA', 'ICU', 'NICU', 'PICU', 'COVID', 'MD', 'MBBS', 'PHD', 'MSC', 'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII', 'AM', 'PM', 'ID', 'NO', 'OK', 'TABLE', 'FIGURE', 'CHAPTER', 'APA', 'STROBE', 'CONSORT', 'PRISMA', 'MOH', 'FMOH', 'MS', 'PDF', 'URL', 'DOI', 'PMID', 'ISBN', 'ISSN', 'SE', 'RR', 'AOR', 'COR', 'P', 'N']);
 
 // One list of UK and US spellings for the whole app (consistency.js), reused here.
 const WORD_PAIRS = US_UK.map(([us, uk]) => [uk, us]);
@@ -31,6 +31,9 @@ export function definedAbbreviations(text) {
   }
   return out;
 }
+
+/** Ordinary words written in capitals in a heading or for weight. */
+export const PLAIN_WORDS = new Set(['AND', 'NOT', 'BUT', 'THE', 'FOR', 'ALL', 'ANY', 'NO', 'YES', 'WITH', 'FROM', 'BY', 'IN', 'ON', 'OF', 'TO', 'AT', 'IS', 'MALE', 'FEMALE', 'AGE', 'TOTAL', 'TABLE']);
 
 /** The brief every part is read against. */
 export function briefOf(text) {
@@ -73,9 +76,10 @@ export function crossPartChecks(input = [], { tables = '', references = 0 } = {}
   let listed = false;
   const parts = input.map((p) => {
     if (listed) return { ...p, text: '' };
-    const lines = String(p.text || '').split('\n');
+    // Index terms are spelled the index's way (Anemia, Diarrhea), whatever the paper's own spelling.
+    const lines = String(p.text || '').split('\n').map((l) => (/^\s*key\s*words?\s*:/i.test(l) ? '' : l));
     const at = lines.findIndex((l) => /^\s*(\d+(\.\d+)*\.?\s*)?(references?|bibliography|المراجع)\s*:?\s*$/i.test(l));
-    if (at === -1) return p;
+    if (at === -1) return { ...p, text: lines.join('\n') };
     listed = true;
     return { ...p, text: lines.slice(0, at).join('\n') };
   });
@@ -89,6 +93,11 @@ export function crossPartChecks(input = [], { tables = '', references = 0 } = {}
     times.set(d.abbr, (times.get(d.abbr) || 0) + 1);
     if (!seen.has(d.abbr)) seen.set(d.abbr, d);
   }
+  // Written out once in the abstract and once in the text is how journals ask for it, so the abstract is counted apart.
+  const inAbstract = parts.find((p) => p.kind === 'abstract')?.text || '';
+  const absAt = inAbstract ? all.indexOf(inAbstract) : -1;
+  const absEnd = absAt + inAbstract.length;
+  for (const [a] of times) times.set(a, Math.max(...[true, false].map((x) => defs.filter((d) => d.abbr === a && (absAt >= 0 && d.at >= absAt && d.at < absEnd) === x).length)));
   for (const [a, n] of times) {
     if (n > 1) issues.push({ kind: 'abbreviation', where: whereOf(parts, seen.get(a).at), text: `${a} is defined ${n} times; define it once, at first use.`, ar: `عُرّف ${a} ${n} مرات؛ عرّفه مرة واحدة عند أول استخدام.`, detail: a });
   }
@@ -103,7 +112,7 @@ export function crossPartChecks(input = [], { tables = '', references = 0 } = {}
   let m;
   while ((m = re.exec(all))) {
     const a = m[1];
-    if (KNOWN.has(a) || /^\d/.test(a) || (shouty.has(a) && !seen.has(a) && !/\(([A-Z]{2,})\)/.test(a))) continue;
+    if (PLAIN_WORDS.has(a) || (a.length > 4 && new RegExp(`\\b${a.toLowerCase()}\\b`).test(all)) || KNOWN.has(a) || /^\d/.test(a) || (shouty.has(a) && !seen.has(a) && !/\(([A-Z]{2,})\)/.test(a))) continue;
     if (!uses.has(a)) uses.set(a, { first: m.index, n: 0 });
     uses.get(a).n += 1;
   }

@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, ShieldCheck } from 'lucide-react';
-import { ErrorNote, Page, Sheet } from '../components/ui.jsx';
+import { ErrorNote, Page } from '../components/ui.jsx';
 import DocumentCheck from '../components/DocumentCheck.jsx';
 import DeepChecks from '../components/DeepChecks.jsx';
 import GapFix from '../components/GapFix.jsx';
 import SubmitPapers from '../components/SubmitPapers.jsx';
-import { AiStatement } from '../components/AiStatement.jsx';
+import { AiStatementAdd } from '../components/AiStatement.jsx';
 import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
+import { oneCheck } from '../lib/onecheck.js';
 import { useTextCheck } from '../lib/useOneCheck.js';
 import { applyFix, docText, newDoc } from '../lib/tracked.js';
+import { addAllThrough, addOne } from '../lib/addfinding.js';
+import { renumberDoc } from '../lib/renumber.js';
 import { verifyReference } from '../lib/verifier.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
 import { extractDois } from '../lib/readiness.js';
@@ -29,7 +32,7 @@ export default function Check() {
   const project = params.get('text') ? null : withPaper.find((p) => p.id === want) || (withPaper.length && !(projects || []).some((p) => p.id === want) ? withPaper[0] : null);
   const pick = (id) => setParams(id ? { project: id } : { text: '1' });
   return (
-    <div className="mod-writing"><Page title={L('Check my document', 'افحص مستندي')} subtitle={L('References, writing, results, methods and originality, as one list with one count', 'المراجع والكتابة والنتائج والمنهجية والأصالة في قائمة واحدة وعدد واحد')}>
+    <div className="mod-writing"><Page title={L('Check my document', 'افحص مستندي')} subtitle={L('References, writing, results and methods, as one list with one count', 'المراجع والكتابة والنتائج والمنهجية في قائمة واحدة وعدد واحد')}>
       {withPaper.length > 0 && (
         <label className="block text-[14px] font-semibold">{L('What to check', 'ماذا أفحص')}
           <select className="input mt-1" value={project?.id || ''} onChange={(e) => pick(e.target.value)}>
@@ -64,8 +67,6 @@ function TextCheck({ L, active, open, onOpen }) {
   const [error, setError] = useState('');
   const [left, setLeft] = useState({});
   const [layers, saveLayers] = useState(null);
-  const [gap, setGap] = useState(null);
-  const [statement, setStatement] = useState(false);
   const [trust] = useStore('trust', {});
   const own = useMemo(() => chaptersText(active), [active]);
   const doc = useMemo(() => (text.trim() ? newDoc(text) : null), [text]);
@@ -103,10 +104,19 @@ function TextCheck({ L, active, open, onOpen }) {
     } catch (e) { setError(e.message || String(e)); }
     setBusy('');
   };
-  const actionFor = (f) => {
-    if (f.gap) return { en: 'Fix it', ar: 'أصلحه', run: () => setGap(f.gap) };
-    if (f.kind === 'ai-statement') return { en: 'Write it', ar: 'اكتبه', run: () => setStatement(true) };
-    return null;
+  const settle = (d) => change(docText(d));
+  const putFinding = (f, how) => { const out = addOne(doc, f, how); settle(out.doc); return out.where; };
+  const putFindings = (list, whole = false) => { const lines = new Set(list.map((f) => f.line)); const out = addAllThrough(doc, list, whole ? (d) => oneCheck({ text: docText(d), doc: d, ...more }).findings.filter((f) => lines.has(f.line)) : null); if (out.done.length) settle(out.doc); return { ok: out.done.length, failed: out.failed.length, ids: out.done.map((r) => r.f.id) }; };
+  const order = () => {
+    const out = renumberDoc(doc);
+    if (!out.ok) throw new Error(L('I could not read a numbered list in your text, so the numbers stay as they are.', 'لم أتمكن من قراءة قائمة مرقمة في نصك، فتبقى الأرقام كما هي.'));
+    settle(out.doc);
+    return L('Every reference number is in order now.', 'كل أرقام المراجع مرتبة الآن.');
+  };
+  const toolFor = (f) => {
+    if (f.kind === 'ai-statement') return { en: 'Write it here', ar: 'اكتبه هنا', body: () => <AiStatementAdd L={L} onAdd={(words) => apply([{ kind: 'statement', heading: 'Use of artificial intelligence', text: words, why: 'AI-use statement' }])} /> };
+    if (!f.gap) return null;
+    return { en: 'Fix it here', ar: 'أصلحه هنا', body: () => <GapFix bare gap={f.as ? { ...f.gap, id: f.as } : f.gap} analysis={check.analysis} text={text} L={L} project={null} onApply={(c) => apply([c]).where} onApplyMany={apply} onOpen={onOpen} /> };
   };
   const verify = refs.length > 0 && (
     <div className="space-y-2">
@@ -130,18 +140,16 @@ function TextCheck({ L, active, open, onOpen }) {
         </div>
       </section>
       {text.trim().split(/\s+/).length >= 30 && (
-        <DocumentCheck check={check} L={L} doc={doc} put={(f, words) => apply([{ ...f.fix, text: words ?? f.fix.text }])} putAll={(list) => apply(list.map((f) => f.fix))}
+        <DocumentCheck check={check} L={L} doc={doc} scope="paste" put={putFinding} putAll={putFindings} order={order} tool={toolFor}
           leave={(f, on) => setLeft((x) => { const n = { ...x }; if (on) n[f.id] = Date.now(); else delete n[f.id]; return n; })}
           undo={history.length ? () => { setText(history[history.length - 1]); setHistory((h) => h.slice(0, -1)); } : null}
-          action={actionFor} layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify,
-            originality: <button type="button" onClick={() => onOpen('/studio?tab=originality')} className="btn-soft min-h-[44px] px-4 text-[14px]">{L('Open the originality check', 'افتح فحص الأصالة')}</button> }} />
+          layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify }} />
       )}
       {text.trim() && <DeepChecks text={text} guideline={check?.analysis.design?.guideline} L={L} />}
       <SubmitPapers body={check?.body || ''} refText={check?.refText || ''} scope="paste" L={L} startOpen={open === 'send'} />
-      <Sheet open={Boolean(gap)} onClose={() => setGap(null)} title={gap ? L(gap.en, gap.ar) : ''}>
-        {gap && check && <GapFix gap={gap} analysis={check.analysis} text={text} L={L} project={null} onApply={(c) => apply([c]).where} onApplyMany={apply} onOpen={(to) => { setGap(null); onOpen(to); }} />}
-      </Sheet>
-      <Sheet open={statement} onClose={() => setStatement(false)} title={L('AI-use statement', 'بيان استخدام الذكاء الاصطناعي')}>{statement && <AiStatement L={L} />}</Sheet>
+      {text.trim() && (
+        <button type="button" onClick={() => onOpen('/studio?tab=originality')} className="btn-soft min-h-[46px] w-full px-4 text-[14px]">{L('Before you submit: see if your wording matches other papers', 'قبل الإرسال: انظر هل تطابق صياغتك أوراقًا أخرى')}</button>
+      )}
     </>
   );
 }

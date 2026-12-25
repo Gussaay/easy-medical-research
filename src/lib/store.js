@@ -138,33 +138,99 @@ function idb() {
   }
   return idbOpen;
 }
-function idbPut(key, value) {
-  idb().then((db) => { db.transaction('kv', 'readwrite').objectStore('kv').put(value, key); }).catch(() => {});
+
+// ---------- safe when the phone goes off ----------
+//
+// The small store is written at once but reaches the phone's memory some seconds later, so a phone
+// that shut down suddenly could lose the last steps (phone test, 25 Dec 2026). Every change is
+// therefore also written to the larger database, asked to be on the phone before it answers, a
+// moment after it is made. At the next start the newer of the two copies is used.
+const TIME = (key) => `era:@t:${key}`;
+const META = (key) => `@m:${key}`;
+const NOT_KEPT = new Set(['cloud', 'checkCounts', 'saveTrouble']);
+const GONE = Symbol('gone');
+const owner = () => { const a = cache.has('account') ? cache.get('account') : onDisk('account'); return a?.uid || ''; };
+const toKeep = new Map(); // key -> { value, at, uid, big }
+let keepTimer = null;
+let writing = Promise.resolve();
+let lastTime = 0;
+
+function keepSafe(key, value, big = false) {
+  if (NOT_KEPT.has(key)) return; // and saying that nothing can be saved is never itself a thing to save
+  lastTime = Math.max(Date.now(), lastTime + 1);
+  toKeep.set(key, { value, at: lastTime, uid: owner(), big });
+  if (value !== GONE) try { localStorage.setItem(TIME(key), String(lastTime)); } catch { /* full: the database copy counts as the newer one */ }
+  if (!keepTimer) keepTimer = setTimeout(writeSafe, 20);
 }
+
+/** Write what is waiting to the larger database now. Resolves when it is on the phone. */
+export function writeSafe() {
+  clearTimeout(keepTimer);
+  keepTimer = null;
+  if (!toKeep.size) return writing;
+  const batch = [...toKeep];
+  toKeep.clear();
+  const bigOnes = batch.filter(([, x]) => x.big);
+  writing = writing.catch(() => {}).then(idb).then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite', { durability: 'strict' });
+    const kv = tx.objectStore('kv');
+    for (const [key, x] of batch) {
+      if (x.value === GONE) { kv.delete(key); kv.delete(META(key)); } else { kv.put(x.value, key); kv.put({ at: x.at, uid: x.uid }, META(key)); }
+    }
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('not written'));
+  })).then(() => {
+    // Only now that the long value is safe does its older small copy make room.
+    for (const [key] of bigOnes) if (!toKeep.has(key) || toKeep.get(key).big) try { localStorage.removeItem(`era:${key}`); localStorage.setItem(BIG(key), '1'); } catch { /* blocked */ }
+    if (bigOnes.length && cache.get('saveTrouble')) setStore('saveTrouble', null);
+  }).catch(() => {
+    // A value the small store could not hold and the database refused is not on the phone: say so.
+    if (bigOnes.length) setStore('saveTrouble', { at: Date.now() });
+  });
+  return writing;
+}
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') writeSafe(); });
+
 const isBig = (key) => { try { return Boolean(localStorage.getItem(BIG(key))); } catch { return false; } };
 const idbGet = (key) => idb().then((db) => new Promise((resolve, reject) => {
   const req = db.transaction('kv', 'readonly').objectStore('kv').get(key);
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);
 }));
-function idbDelete(key) {
-  idb().then((db) => { db.transaction('kv', 'readwrite').objectStore('kv').delete(key); }).catch(() => {});
-}
 
-/** Read back the values that were too big for the small store. Call once before the app starts. */
+/**
+ * Read back, before the app starts, the values too big for the small store, and any change that
+ * reached the larger database but not the small store before the phone went off.
+ */
 export async function preloadStore() {
-  let keys = [];
-  try { keys = Object.keys(localStorage).filter((k) => k.startsWith('era:@big:')).map((k) => k.slice(9)); } catch { return; }
-  if (!keys.length) return;
+  let big = [];
+  try { big = Object.keys(localStorage).filter((k) => k.startsWith('era:@big:')).map((k) => k.slice(9)); } catch { return; }
   try {
     const db = await idb();
-    await Promise.all(keys.map((key) => new Promise((resolve) => {
-      const req = db.transaction('kv', 'readonly').objectStore('kv').get(key);
-      req.onsuccess = () => { if (req.result !== undefined && !cache.has(key)) cache.set(key, req.result); resolve(); };
-      req.onerror = () => resolve();
-    })));
+    const ask = (make) => new Promise((resolve) => { try { const req = make(db.transaction('kv', 'readonly').objectStore('kv')); req.onsuccess = () => resolve(req.result); req.onerror = () => resolve(undefined); } catch { resolve(undefined); } });
+    const metas = (await ask((kv) => kv.getAllKeys()) || []).filter((k) => String(k).startsWith('@m:')).map((k) => String(k).slice(3));
+    const uid = owner();
+    const newer = [];
+    await Promise.all(metas.filter((key) => !big.includes(key)).map(async (key) => {
+      const m = await ask((kv) => kv.get(META(key)));
+      if (!m || (m.uid || '') !== uid) return; // another account's copy is never brought back
+      let at = 0;
+      try { at = Number(localStorage.getItem(TIME(key))) || 0; } catch { /* blocked */ }
+      if (m.at > at) newer.push(key);
+    }));
+    await Promise.all([...big, ...newer].map(async (key) => {
+      const value = await ask((kv) => kv.get(key));
+      if (value === undefined || (toKeep.has(key) || (cache.has(key) && !newer.includes(key)))) return;
+      cache.set(key, value);
+      if (newer.includes(key)) { try { localStorage.setItem(`era:${key}`, JSON.stringify(value)); localStorage.setItem(TIME(key), String(Date.now())); } catch { /* the database keeps it */ } }
+      (listeners.get(key) || []).forEach((fn) => fn(value)); // read late: whatever is on the screen takes it
+    }));
   } catch { /* the small store's copy, if any, is used */ }
 }
+
+/** Whether some saved work is only in the larger database, so the app waits for it before it opens. */
+export const hasBig = () => { try { return Object.keys(localStorage).some((k) => k.startsWith('era:@big:')); } catch { return false; } };
 
 export function setStore(key, given, meta = {}) {
   let value = english(key, given);
@@ -186,10 +252,10 @@ export function setStore(key, given, meta = {}) {
   try {
     localStorage.setItem(`era:${key}`, JSON.stringify(value));
     if (localStorage.getItem(BIG(key))) localStorage.removeItem(BIG(key));
+    keepSafe(key, value);
   } catch {
-    // Full: keep it in the larger database and mark where it is.
-    try { localStorage.removeItem(`era:${key}`); localStorage.setItem(BIG(key), '1'); } catch { /* blocked */ }
-    idbPut(key, value);
+    // Full: it goes to the larger database, and only then does the older copy leave the small store.
+    keepSafe(key, value, true);
   }
   if (shared(key)) { const m = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; own.set(key, m); try { localStorage.setItem(MARK(key), m); } catch { /* full or blocked */ } }
   tell(key, value, meta, before);
@@ -202,9 +268,8 @@ export function clearStore(key) {
   try { localStorage.removeItem(MARK(key)); } catch { /* blocked */ }
   // A value too big for the small store sits in the larger database: remove it there too,
   // or it is read back on the next start (a long thesis left for the next account).
-  let big = false;
-  try { localStorage.removeItem(`era:${key}`); big = Boolean(localStorage.getItem(BIG(key))); localStorage.removeItem(BIG(key)); } catch { /* blocked */ }
-  if (big) idbDelete(key);
+  try { localStorage.removeItem(`era:${key}`); localStorage.removeItem(BIG(key)); localStorage.removeItem(TIME(key)); } catch { /* blocked */ }
+  keepSafe(key, GONE);
   (listeners.get(key) || []).forEach((fn) => fn(undefined));
 }
 
@@ -213,7 +278,7 @@ export function storedKeys() {
   const out = new Set(cache.keys());
   try {
     for (const k of Object.keys(localStorage)) {
-      if (k.startsWith('era:@v:')) continue;
+      if (k.startsWith('era:@v:') || k.startsWith('era:@t:')) continue;
       if (k.startsWith('era:@big:')) out.add(k.slice(9));
       else if (k.startsWith('era:')) out.add(k.slice(4));
     }
@@ -229,6 +294,13 @@ export function storedKeys() {
 export function clearAllExcept(keep = []) {
   const kept = new Set(keep);
   for (const key of storedKeys()) if (!kept.has(key)) clearStore(key);
+  // And whatever only the larger database still holds.
+  writing = writeSafe().then(idb).then((db) => new Promise((resolve) => {
+    const kv = db.transaction('kv', 'readwrite').objectStore('kv');
+    const req = kv.getAllKeys();
+    req.onsuccess = () => { for (const k of req.result || []) if (!kept.has(String(k).replace(/^@m:/, '')) && !cache.has(String(k).replace(/^@m:/, ''))) kv.delete(k); resolve(); };
+    req.onerror = () => resolve();
+  })).catch(() => {});
 }
 
 export function useStore(key, fallback) {

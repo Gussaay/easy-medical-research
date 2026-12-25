@@ -24,6 +24,7 @@ import { newDoc } from './tracked.js';
 import { readinessScan } from './readiness.js';
 import { splitSections } from './manuscript.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
+import { PLAIN_WORDS } from './paperBrief.js';
 
 // ---------------------------------------------------------------- vocabulary
 
@@ -49,6 +50,7 @@ export const SPELLING_PAIRS = [
 
 /** Statistical and unit abbreviations a reader is not owed a definition of. */
 const STANDARD_ABBREVIATIONS = new Set([
+  ...PLAIN_WORDS,
   'SD', 'CI', 'OR', 'RR', 'HR', 'IRR', 'IQR', 'SE', 'SEM', 'IQ', 'P', 'N', 'A', 'I',
   'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII',
   'KG', 'CM', 'MM', 'ML', 'MG', 'DL', 'GM', 'M2', 'BP', 'TEMP',
@@ -182,7 +184,7 @@ export function abbreviationUses(text) {
     counts.set(m[1], (counts.get(m[1]) || 0) + 1);
   }
   return [...counts.entries()]
-    .filter(([abbr, n]) => n >= 2 && !defined.has(abbr) && !STANDARD_ABBREVIATIONS.has(abbr))
+    .filter(([abbr, n]) => n >= 2 && !defined.has(abbr) && !STANDARD_ABBREVIATIONS.has(abbr) && !listedTerm(t, abbr) && !new RegExp(`\\b${esc(abbr)}:\\s+[A-Z][a-z]`).test(t))
     .map(([abbr, n]) => ({ abbr, count: n, defined: false }));
 }
 
@@ -237,6 +239,48 @@ export function findExpansion(text, abbr) {
     }
   }
   return best ? { term: best.term, at: best.at } : null;
+}
+
+const LITTLE = new Set(['of', 'for', 'and', 'the', 'in', 'to', 'with', 'a', 'an', 'on', 'by', 'at', 'from']);
+
+/** Whether the words of a term spell the abbreviation with their first letters, in order, little words left out or not. */
+export function spells(term, abbr) {
+  const parts = String(term || '').split(/[\s-]+/).filter(Boolean);
+  const want = String(abbr || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (!parts.length || !want || LITTLE.has(parts[0].toLowerCase()) || LITTLE.has(parts[parts.length - 1].toLowerCase())) return false;
+  if (parts.some((w) => /^[A-Z]{2,}$/.test(w) || !/^[A-Za-z]/.test(w))) return false;
+  const first = (list) => list.map((w) => w[0].toUpperCase()).join('');
+  return first(parts) === want || first(parts.filter((w) => !LITTLE.has(w.toLowerCase()))) === want;
+}
+
+/** The full term a list of abbreviations gives for it ("WHO: World Health Organization"), or ''. */
+export function listedTerm(text, abbr) {
+  for (const m of String(text || '').matchAll(new RegExp(`\\b${esc(abbr)}\\s*[:=]\\s*((?:[A-Za-z][\\w'-]*[ -]){1,7}[A-Za-z][\\w'-]*)`, 'g'))) {
+    const words = m[1].split(' ');
+    for (let n = 1; n <= words.length; n += 1) if (spells(words.slice(0, n).join(' '), abbr)) return words.slice(0, n).join(' ');
+  }
+  return '';
+}
+
+/**
+ * The full term the paper itself writes for an abbreviation, only when it is beyond doubt: three letters
+ * or more, spelled by the words in a row, with the abbreviation written right beside it. Anything less is asked of the author, never guessed.
+ */
+export function sureTerm(text, abbr) {
+  const t = String(text || '');
+  const n = String(abbr).replace(/[^A-Za-z]/g, '').length;
+  if (n < 3 || n !== String(abbr).length) return '';
+  const words = [...t.matchAll(/[A-Za-z][A-Za-z'-]*/g)];
+  for (let i = 0; i < words.length; i += 1) {
+    if (words[i][0][0].toUpperCase() !== abbr[0]) continue;
+    for (let k = 1; k <= n + 2 && i + k < words.length; k += 1) {
+      const to = words[i + k].index + words[i + k][0].length;
+      const term = t.slice(words[i].index, to);
+      if (!/^[A-Za-z' -]+$/.test(term)) break;
+      if (spells(term, abbr) && t.slice(to, to + abbr.length + 6).includes(abbr)) return term;
+    }
+  }
+  return '';
 }
 
 /** The sentence around a position, so a finding can show where it happens. */

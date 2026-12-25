@@ -5,6 +5,10 @@ import { BRACKET_CITE, PAREN_CITE, citedNumbers, groupNumbers, isCount } from '.
 import { editPara, findSection } from './tracked.js';
 
 const ENTRY = /^\s*\[?(\d{1,3})[\].)]\s+/;
+// A number alone on its line, with the reference on the next.
+const BARE = /^\s*\[?(\d{1,3})[\].)]\s*$/;
+// A second number inside the entry ("3. [5. Cogill B").
+const INNER = /^\[?\d{1,3}[\].)]\s+(?=\p{Lu})/u;
 const current = (p) => (p.t === undefined ? p.o : p.t);
 
 /** "1, 2, 3, 5" back to "1-3, 5", in the style the text used. */
@@ -25,11 +29,11 @@ export function compress(nums, { sep = ', ', dash = '-' } = {}) {
  * The new number for each old one. entries: [{ number, text }] in list order.
  * Returns { map: Map(old -> new), order: [old numbers in new order], uncited, missing, duplicate }.
  */
-export function renumberMap(body, entries, { dropUncited = false } = {}) {
+export function renumberMap(body, entries, { dropUncited = false, max = 0 } = {}) {
   const numbers = entries.map((e) => e.number);
   const duplicate = numbers.find((n, i) => numbers.indexOf(n) !== i) ?? null;
   const listed = new Set(numbers);
-  const { order: cited, paren } = citedNumbers(body, numbers.length ? Math.max(...numbers) : 0);
+  const { order: cited, paren } = citedNumbers(body, max || (numbers.length ? Math.max(...numbers) : 0));
   const first = [];
   for (const n of cited) if (!first.includes(n)) first.push(n);
   const inList = first.filter((n) => listed.has(n));
@@ -64,7 +68,9 @@ export function referenceEntries(doc) {
   for (let k = head + 1; k < doc.paras.length; k += 1) {
     const t = current(doc.paras[k]);
     if (!t.trim()) continue;
-    const m = t.match(ENTRY);
+    const last0 = entries[entries.length - 1];
+    if (last0 && !last0.text) { last0.text = t.trim(); last0.ids.push(doc.paras[k].id); continue; }
+    const m = t.match(ENTRY) || t.match(BARE);
     if (m) entries.push({ number: Number(m[1]), text: t.slice(m[0].length).trim(), ids: [doc.paras[k].id] });
     else if (entries.length) {
       const last = entries[entries.length - 1];
@@ -80,10 +86,30 @@ export function planRenumber(doc, opts = {}) {
   const { head, entries } = referenceEntries(doc);
   if (head < 0 || entries.length < 2) return { ok: false, reason: 'no-list' };
   const body = doc.paras.slice(0, head).map(current).join('\n');
-  const plan = renumberMap(body, entries, opts);
-  if (plan.duplicate != null) return { ok: false, reason: 'duplicate', ...plan };
+  // Of two references with one number, the citations go with the first; the other gets a number of its own.
+  const max = Math.max(...entries.map((e) => e.number));
+  let free = Math.max(max, ...citedNumbers(body, max).order) + 1;
+  const met = new Set();
+  const twins = [];
+  const own = entries.map((e) => {
+    const text = e.text.replace(INNER, '');
+    if (!met.has(e.number)) { met.add(e.number); return { ...e, text }; }
+    twins.push(e.number);
+    free += 1;
+    return { ...e, text, number: free - 1 };
+  });
+  const plan = renumberMap(body, own, { ...opts, max });
   if (!plan.map.size) return { ok: false, reason: 'no-citations', ...plan };
-  return { ok: true, head, entries, ...plan };
+  // A citation of a number the list does not hold must not land on another paper once the list is counted again.
+  let next = plan.order.length;
+  for (const n of plan.missing) if (n <= plan.order.length) { next += 1; while (plan.missing.includes(next)) next += 1; plan.map.set(n, next); }
+  const listWrong = entries.some((e, i) => e.number !== i + 1 || e.text !== own[i].text);
+  return { ok: true, head, entries: own, ...plan, twins, needed: listWrong || plan.changes > 0 };
+}
+
+/** Whether the numbers of the paper need putting in order, as one yes or no; null when it has no numbered list to order. */
+export function orderNeeded(doc) {
+  try { const p = planRenumber(doc); return p.ok ? p.needed : null; } catch { return null; }
 }
 
 /**
@@ -111,6 +137,9 @@ export function renumberDoc(doc, opts = {}) {
     const old = plan.order[i];
     const entry = old != null ? byOld.get(old) : null;
     const text = entry ? `${i + 1}. ${entry.text}` : '';
+    // An entry that stays where it is, over the same lines, is left as it is written.
+    const same = entry === slot && slot.ids.map((id) => current(out.paras.find((x) => x.id === id)).trim()).filter(Boolean).join(' ') === text;
+    if (same) return;
     slot.ids.forEach((id, j) => {
       const p = out.paras.find((x) => x.id === id);
       const want = j === 0 ? text : '';

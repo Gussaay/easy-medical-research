@@ -92,10 +92,19 @@ const LayoutPages = forwardRef(function LayoutPages({ bytes, doc, view, figures,
     return e.ids.reduce((x, id, k) => set(x, id, texts[k] || ''), d);
   };
 
+  /** What is being typed goes to the device with every key, before "Done" is ever pressed. */
+  const keep = () => {
+    if (!live.current) return;
+    const { doc: d } = props.current;
+    const next = typed();
+    props.current.onTyping?.(live.current.ids.map((id) => ({ id, base: nowOf(d.paras.find((p) => p.id === id) || {}), text: nowOf(next.paras.find((p) => p.id === id) || {}) })).filter((x) => x.text !== x.base));
+  };
+
   const release = () => {
     const e = live.current;
     if (!e) return;
     live.current = null;
+    props.current.onTyping?.(null);
     last.current = { id: e.id, cell: e.cell, ids: e.ids };
     e.el.contentEditable = 'inherit';
     e.el.removeAttribute('contenteditable');
@@ -305,7 +314,7 @@ const LayoutPages = forwardRef(function LayoutPages({ bytes, doc, view, figures,
       {!ready && <p className="flex items-center justify-center gap-2 py-16 text-[14px] text-slate-600"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {L('Opening your pages…', 'أفتح صفحاتك…')}</p>}
       <div className={`overflow-x-auto ${ready ? '' : 'invisible h-0 overflow-hidden'}`} dir="ltr">
         <div ref={host} style={{ zoom: scale }} data-view={view} data-numerals="latin" role="presentation"
-          onClick={onClick} onKeyDown={onKeyDown} onPaste={onPaste} onKeyUp={() => live.current && tell()}
+          onClick={onClick} onKeyDown={onKeyDown} onPaste={onPaste} onInput={keep} onKeyUp={() => live.current && tell()}
           onBlur={(ev) => { if (live.current && ev.target === live.current.el && !ev.relatedTarget?.closest?.('[data-keep-edit]')) setTimeout(() => { if (live.current && document.activeElement !== live.current.el && document.hasFocus()) commit(); }, 0); }} />
       </div>
     </div>
