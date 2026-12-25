@@ -105,7 +105,7 @@ jobs:
         env: { PARTS_DIR: out/parts, OUT: out/combined }
         run: node --max-old-space-size=12000 scripts/library/phase1-combine.mjs
       - name: Add only what the live library lacks
-        env: { PART: out/combined, OUT: out/library, ALLOCATION: '100000' }
+        env: { PART: out/combined, OUT: out/library, ALLOCATION: '100000', STATUS_POOL: '8' }
         run: |
           node --max-old-space-size=14000 scripts/library/merge-add.mjs
           jq -c '{partPapers, duplicates, newPapers, cut, papers, newPassages, passages, byTopic, licences}' out/library/report.json

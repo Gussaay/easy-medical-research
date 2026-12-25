@@ -1,1 +1,1 @@
-{"run":6,"shards":3,"from":2010,"to":2026,"partsFromRun":51669582537,"why":"phase 1 combine again: run 51669582537 harvested 42,581 papers / 1,043,257 passages, but its status pass hit a Europe PMC 503. Status pass now retries and looks up by DOI. No Firestore."}
+{"run": 7, "shards": 3, "from": 2010, "to": 2026, "partsFromRun": 51669582537, "why": "phase 1 combine again: status pass 8 at a time (one at a time ran past 4 hours)"}
