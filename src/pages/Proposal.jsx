@@ -30,7 +30,7 @@ import { startPanel } from '../lib/panelrunner.js';
 import SampleSize from '../components/SampleSize.jsx';
 import SixDayPlan from '../components/SixDayPlan.jsx';
 import ProposalSteps from '../components/ProposalSteps.jsx';
-import { chainState, fileName, newProposal as blankProposal, papersOf, proposalDocument, settle, withChain } from '../lib/proposalchain.js';
+import { chainState, fileName, newProposal as blankProposal, papersOf, proposalDocument, settle, templateOf, withChain } from '../lib/proposalchain.js';
 import { studyOf } from '../lib/studies.js';
 
 /** The project this page was opened for: the one it was opened from, else the one worked on last. */
@@ -78,7 +78,7 @@ export default function Proposal() {
   const [litStep, setLitStep] = useState('');
   const litLive = usePipelineLive(current ? `proposal:${current.id}` : '-');
 
-  const template = TEMPLATES.find((t) => t.id === current?.templateId) || TEMPLATES[0];
+  const template = templateOf(current);
   // The papers of this proposal's project, not everything saved in the app.
   const papers = useMemo(() => (current?.chain || current?.projectId ? papersOf(current, library) : library).slice(0, 30), [library, current]);
   const references = useMemo(() => papers.map((p) => formatReference(p, 'vancouver')), [papers]);

@@ -29,10 +29,11 @@ const needsCheck = (item, abbrs = null) => item?.flag === 'numbers' || Boolean(i
 /** The ones a bulk button can take: the others need the researcher first. */
 const canTake = (rows, abbrs) => rows.filter((r) => !needsCheck(r.item, abbrs));
 import { dataCorrections, withDataFacts } from '../lib/projectdata.js';
-import { guardContext, honestSummary, putsBlankIn } from '../lib/suggestguard.js';
+import { guardContext, honestSummary, offered, putsBlankIn } from '../lib/suggestguard.js';
+import { dayAndTime } from '../lib/whybusy.js';
 import { splitSections } from '../lib/manuscript.js';
 import { PRIORITIES } from '../lib/reviewPlan.js';
-import { REVIEW_VERSION, againUnit, answerFreeAi, discardReading, factsOf, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, setReviewPriority, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
+import { REVIEW_VERSION, againUnit, answerFreeAi, discardReading, factsOf, finishLater, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, setReviewPriority, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
 import { suggestPlan } from '../lib/quality.js';
 import { saveToDevice, shareFile } from '../lib/saveFile.js';
@@ -151,6 +152,25 @@ export function FreeAiAsk({ project, asking, L }) {
           {hasOwnKey()
             ? <button type="button" onClick={() => answerFreeAi(project.id, false)} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('Use my own key', 'استخدم مفتاحي')}</button>
             : <Link to="/settings" className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('Add my own key first', 'أضف مفتاحي أولًا')}</Link>}
+        </div>
+      </section>
+    );
+  }
+  if (asking.usedUp) {
+    // The day's requests are used up: when they are back, and the review can finish then by itself.
+    const at = asking.until ? dayAndTime(asking.until) : '';
+    return (
+      <section className="rounded-[18px] border-2 border-amber-400 bg-card p-4" role="alert" data-testid="free-ai-ask" data-free-ai-ask="used-up">
+        <h3 className="text-[16px] font-semibold leading-6">{asking.later ? `The review finishes by itself ${at}` : "Today's requests on your key are used up"}</h3>
+        <p className="mt-1 text-[14px] leading-6" dir="auto">{asking.reason}</p>
+        <p className="mt-1 text-[14px] leading-6">{asking.later
+          ? 'It carries on with the same key from where it stopped. The app has to be open then. If it is closed, the review carries on the next time you open it.'
+          : `What was read is kept${asking.part ? `, and ${asking.part} is next` : ''}.${asking.only ? '' : ' Nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent.'}`}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {at && !asking.later && <button type="button" onClick={() => finishLater(project.id)} data-testid="finish-later" className="mod-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] font-semibold">{`Finish by itself ${at}`}</button>}
+          {asking.later ? <button type="button" onClick={() => finishLater(project.id, false)} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">Do not finish by itself</button> : null}
+          <button type="button" onClick={() => answerFreeAi(project.id, false)} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">Try my key now</button>
+          {!asking.only && <button type="button" onClick={() => answerFreeAi(project.id, true)} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">Let the free AI read the rest</button>}
         </div>
       </section>
     );
@@ -345,9 +365,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     if (live?.wait) {
       // A busy or over-quota AI says so in its own words, so the person knows to come
       // back later rather than reading a different model's numbers (developer review, 17 Dec 2026).
-      const busy = /busy|try again later/i.test(String(live.wait.reason || ''));
+      const busy = /[.!?]$/.test(String(live.wait.reason || '').trim());
       if (busy) {
-        return L(`The AI is busy. Try again later: I'll try ${working?.title || 'this part'} again in ${secs} s (try ${(live.wait.attempt || 0) + 1}).`,
+        return L(`${String(live.wait.reason).trim()} I'll ask for ${working?.title || 'this part'} again in ${secs} s (try ${(live.wait.attempt || 0) + 1}).`,
           `الذكاء الاصطناعي مشغول. حاول لاحقًا: سأعيد محاولة ${working?.title || 'هذا الجزء'} بعد ${secs} ث (المحاولة ${(live.wait.attempt || 0) + 1}).`);
       }
       return live.wait.attempt
@@ -564,7 +584,7 @@ function SectionCard({ node, depth }) {
                 {u.state === 'skipped' && <p className="muted text-[13px] leading-5">{u.skip === 'short' ? L('Too short to review.', 'أقصر من أن يُراجع.') : L(SKIP[u.skip] || '', SKIP_AR[u.skip] || '')}</p>}
                 {u.state === 'waiting' && <p className="muted text-[13px]">{L('Waiting its turn.', 'ينتظر دوره.')}</p>}
                 {u.state === 'working' && <p className="muted text-[13px]">{L('Reading it now…', 'أقرؤه الآن…')}</p>}
-                {u.state === 'failed' && <p className="text-[13px] text-amber-700">{L('The AI stayed busy here. I will try this part again by itself.', 'ظل الذكاء الاصطناعي مشغولًا هنا. سأعيد هذا الجزء تلقائيًا.')}</p>}
+                {u.state === 'failed' && <p className="text-[13px] text-amber-700">{u.error || L('The AI stayed busy here. I will try this part again by itself.', 'ظل الذكاء الاصطناعي مشغولًا هنا. سأعيد هذا الجزء تلقائيًا.')}</p>}
                 {u.state === 'done' && honestSummary(u.summary) && <p className="rounded-[12px] bg-slate-50 p-2.5 text-[13px] leading-5 dark:bg-slate-800/60" dir="auto"><Sparkles size={13} className="me-1 inline text-brand-700" aria-hidden="true" />{u.summary}</p>}
                 {u.state === 'done' && !(u.items || []).length && <p className="muted text-[13px]">{L('Nothing to change here.', 'لا شيء يحتاج تغييرًا هنا.')}</p>}
               </div>
@@ -710,8 +730,12 @@ function Suggestion({ row }) {
         {item.flag === 'numbers' && !item.fromData && !item.renumbers && state === 'open' && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A number or date changes here. Check it against your data before you put it in.', 'يتغير رقم أو تاريخ هنا. راجعه مع بياناتك قبل إضافته.')}</p>}
         {item.ifTrue && state === 'open' && !item.edited && (
           <div className="space-y-1.5 rounded-xl bg-amber-50 p-2" data-testid="if-true">
-            <p className="text-[13px] font-semibold text-amber-800">{L('Your paper does not say this. If it is true, press Edit and write it in your own words without the brackets. If not, skip it.', 'ورقتك لا تقول هذا. إن كان صحيحًا فاضغط «عدّل» واكتبه بكلماتك من دون الأقواس، وإلا فتخطَّه.')}</p>
-            {item.plainText && !putsBlankIn(item.plainText) && <button type="button" onClick={() => putIn([{ ...row, item: { ...item, edited: item.plainText } }])} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><CheckCircle2 size={14} aria-hidden="true" /> {L('Yes, this is true. Put it in', 'نعم، هذا صحيح. أضفه')}</button>}
+            <p className="text-[13px] font-semibold text-amber-800">{L('Your paper does not say this. If it is true, say so and it goes in without the brackets. If not, skip it.', 'ورقتك لا تقول هذا. إن كان صحيحًا فاضغط «عدّل» واكتبه بكلماتك من دون الأقواس، وإلا فتخطَّه.')}</p>
+            {!editing && <button type="button" onClick={() => {
+              // A finished sentence goes in; one with a blank, or a few words only, is finished first.
+              if (item.plainText && !putsBlankIn(item.plainText)) { putIn([{ ...row, item: { ...item, edited: item.plainText } }]); return; }
+              setWords(offered(item)?.words || after); setEditing(true);
+            }} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><CheckCircle2 size={14} aria-hidden="true" /> {item.plainText && !putsBlankIn(item.plainText) ? L('Yes, this is true. Put it in', 'نعم، هذا صحيح. أضفه') : L('Yes, this is true. Finish it', 'نعم، هذا صحيح. أكمله')}</button>}
           </div>
         )}
         {item.kind === 'replace' && state === 'open' && changesName(item.find, item.replace, abbrs) && <p className="rounded-xl bg-amber-50 p-2 text-[13px] font-semibold text-amber-800">{L('A name changes here (a place, hospital or person). Keep the spelling your data and sources use; the AI can be wrong about names.', 'يتغير اسم هنا (مكان أو مستشفى أو شخص). احتفظ بالتهجئة التي تستخدمها بياناتك ومصادرك، فالذكاء الاصطناعي قد يخطئ في الأسماء.')}</p>}

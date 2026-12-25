@@ -107,6 +107,8 @@ const stem = (w) => w.toLowerCase().replace(/(?:ing|ship|ed|ors?|ees?|s)+$/i, ''
 const keys = (x) => new Set(words(x).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !STOP.test(w)).map(stem).filter((w) => w.length >= 3));
 /** Is this variable another measure of the exposure? "Number of mentorship visits" is mentorship: a model never adjusts for it. */
 export function measuresExposure(name, f = {}) {
-  const about = [f.I, ...(Array.isArray(f.vars) ? f.vars : []).filter((x) => x?.role === 'exposure').map((x) => x.name)].flatMap((x) => [...keys(x)]);
+  // The subject both share is not the exposure: "time since IMNCI training" does not measure IMNCI mentorship.
+  const withoutTopic = (x) => { const bare = words(x).replace(/\b[A-Z][A-Z0-9-]{1,7}\b/g, ' '); return keys(bare).size ? bare : x; };
+  const about = [f.I, ...(Array.isArray(f.vars) ? f.vars : []).filter((x) => x?.role === 'exposure').map((x) => x.name)].flatMap((x) => [...keys(withoutTopic(x))]);
   return [...keys(name)].some((w) => about.includes(w));
 }

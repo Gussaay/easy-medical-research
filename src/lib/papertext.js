@@ -116,6 +116,8 @@ export function tidySpacing(text) {
     .replace(/[ \t]+([,;:!?]+|\.(?!\d))(?=(\p{L})?)/gu, (m, mark, next) => `${mark}${next ? ' ' : ''}`)
     .replace(/(\p{L}{2,}|\d%|[)\]])([,;])(?=\p{L})/gu, '$1$2 ')
     .replace(/(?<![\w./@-])(\p{Ll}{2,})\.(?=\p{Lu}\p{Ll})/gu, '$1. ')
+    // After a citation or a bracket too: "[2].The".
+    .replace(/([)\]])\.(?=\p{Lu}\p{Ll})/gu, '$1. ')
     .replace(new RegExp(`\\b(${JOINERS})(?=\\d)`, 'gi'), '$1 ')
     .replace(/[ \t]+([)\]])/g, '$1')
     // One way to write a percentage in English: 10%.

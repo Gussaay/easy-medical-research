@@ -417,6 +417,11 @@ function replaceAbstractNote(abstract, facts) {
  * A statement the paper does not make is offered, never stated: the author confirms it.
  * The copy carries it in brackets until then (24 Dec 2026).
  */
+// An approval or a consent is never worded for the author: the copy asks for the facts.
+const ASKED_OF_AUTHOR = {
+  ethics: '[Name the ethics committee, the approval number and the date, or say why no approval was needed.]',
+  consent: '[Say who gave consent and how, or why none was asked.]',
+};
 const ifTrue = (draft) => (/\[/.test(draft) ? `[Add if true] ${draft}` : `[Add if true: ${draft}]`);
 
 /**
@@ -439,7 +444,7 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
   const held = correctText(facts.abstract, corrections);
   const abstract = shapeAbstract(held.text, profile, articleType, { ownLimit });
   abstract.corrected = held.fixed;
-  if (held.fixed.length) abstract.changes.unshift({ what: 'A result that does not hold after correction', note: `The abstract called it significant. ${held.fixed.map((c) => c.sentence).join(' ')} The abstract below says so. Change the same sentence in your paper too.` });
+  if (held.fixed.length) abstract.changes.unshift({ what: 'A result that does not hold after correction', note: `The abstract called it significant. ${held.fixed.map((c) => `${c.sentence}${c.swap ? ` The p value to report is that of ${c.swap.test} (${c.swap.to}).` : ''}`).join(' ')} The abstract below says so in the same place, so it does not grow. Change the same sentence in your paper too.` });
   const required = (profile.statements || []).filter((s) => s.required);
   const statements = required.map((s) => {
     const present = Boolean(facts.statements[s.key]);
@@ -452,7 +457,7 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
       needed,
       present,
       note: s.note || '',
-      draft: drafts.length ? ifTrue(drafts[0][1]) : '',
+      draft: !drafts.length ? '' : ASKED_OF_AUTHOR[s.key] || ifTrue(drafts[0][1]),
       src: s.src,
     };
   });

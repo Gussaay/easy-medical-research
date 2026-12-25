@@ -91,7 +91,7 @@ test('the same paper uploaded again reuses the copies it left in the library', a
   // The first project is deleted and its papers are kept, twice over.
   const unfiled = getStore('library', []).map((p) => (p.projectId === 'one' ? { ...p, projectId: null, note: p.refNumber === 1 ? 'mine' : '' } : p));
   setStore('library', [...unfiled, { ...unfiled.find((p) => p.id === 'ref:one:1'), id: 'ref:older:1', note: 'older' }]);
-  setStore('projects', [{ id: 'live' }, { id: 'two' }]);
+  setStore('projects', [{ id: 'live' }, { id: 'two' }], { removed: 'one' });
   captureReferences('two', list);
   const lib = getStore('library', []);
   assert.equal(lib.length, 4, 'two for the live project, two for this one, none left over');

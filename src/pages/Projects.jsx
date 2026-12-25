@@ -17,10 +17,11 @@ export default function Projects() {
   // The words clear by themselves after a while, and an old message is never shown again.
   const [lastGone] = useStore('projectGone', null);
   const goneFor = lastGone ? Date.now() - (Number(lastGone.at) || 0) : 0;
-  const gone = lastGone && goneFor < GONE_MS ? lastGone : null;
+  const stays = lastGone?.elsewhere ? 86_400_000 : GONE_MS;
+  const gone = lastGone && goneFor < stays ? lastGone : null;
   useEffect(() => {
     if (!lastGone) return undefined;
-    const t = setTimeout(() => setStore('projectGone', null), Math.max(0, GONE_MS - (Date.now() - (Number(lastGone.at) || 0))));
+    const t = setTimeout(() => setStore('projectGone', null), Math.max(0, stays - (Date.now() - (Number(lastGone.at) || 0))));
     return () => clearTimeout(t);
   }, [lastGone?.id, lastGone?.at]);
   const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
@@ -35,7 +36,7 @@ export default function Projects() {
           <div role="status" data-project-gone="true" className="flex items-start gap-2 rounded-[14px] border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[14px] leading-6 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-100">
             <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              {L(`“${gone.name}” is deleted, and everything kept for it is gone.`, `حُذف «${gone.name}»، ومعه كل ما حُفظ له.`)}
+              {gone.elsewhere ? L(`“${gone.name}” was deleted on another device, so it is gone here too.`, `حُذف «${gone.name}» على جهاز آخر، فاختفى من هنا أيضًا.`) : L(`“${gone.name}” is deleted, and everything kept for it is gone.`, `حُذف «${gone.name}»، ومعه كل ما حُفظ له.`)}
             </span>
             <button type="button" onClick={() => setStore('projectGone', null)} aria-label={L('Dismiss', 'إغلاق')}
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-800/40">

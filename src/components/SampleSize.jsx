@@ -5,12 +5,14 @@ import { sampleSentence } from '../lib/samplesentence.js';
 
 // The sample size calculator: inside a proposal (onUse puts the sentence into it) and
 // on its own page, where the sentence is copied.
-export default function SampleSize({ saved = '', onUse = null, start = 'prevalence', measure = 'proportions', units = '', randomised = true }) {
+export default function SampleSize({ saved = '', onUse = null, start = 'prevalence', measure = 'proportions', units = '', onUnits = null, randomised = true }) {
   // A cluster trial compares two groups of clusters; its cluster is a health centre, a ward or a school.
   const trial = start === 'cluster2' || start === 'stepped';
   const [calc, setCalc] = useState({ kind: start, p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: trial ? 10 : 20, icc: 0.05, steps: 4, measure, marginNI: 5, hr: 0.7, eventProb: 30 });
 
-  const calcResult = () => sampleSentence(calc, units || undefined, { trial: randomised });
+  // What one cluster is. A health worker seen many times is a cluster of consultations.
+  const [name, setName] = useState(units);
+  const calcResult = () => sampleSentence(calc, String(name).trim() || undefined, { trial: randomised });
   const field = (label, key, step) => <label key={key} className="text-[13px] font-bold">{label}<input type="number" step={step} className="input mt-1" value={calc[key]} onChange={(e) => setCalc({ ...calc, [key]: e.target.value })} /></label>;
 
   return (
@@ -34,6 +36,7 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What is compared">
               {[['proportions', 'Two percentages'], ['means', 'Two means']].map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={calc.measure === id} className={`chip ${calc.measure === id ? 'chip-on' : ''}`} onClick={() => setCalc({ ...calc, measure: id })}>{label}</button>)}
             </div>
+            <label className="block text-[13px] font-bold">What one cluster is, in the plural<input className="input mt-1" value={name} placeholder="health centres, wards, health workers" onChange={(e) => { setName(e.target.value); onUnits?.(e.target.value); }} /></label>
             <p className="muted text-[13px] leading-5">The ICC says how alike people in one cluster are. Take it from a study like yours. It is often below 0.05 for what happens to patients, and 0.05 to 0.15 or more for what health workers do.</p>
           </>
         )}
@@ -66,7 +69,7 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
           {calc.kind === 'cluster' && [field('Expected %', 'p'), field('Margin %', 'margin'), field('Cluster size', 'clusterSize'), field('ICC', 'icc', '0.01')]}
           {(calc.kind === 'cluster2' || calc.kind === 'stepped') && [
             ...(calc.measure === 'means' ? [field('Difference Δ', 'delta'), field('SD σ', 'sd')] : [field(randomised ? 'Without it %' : 'Group 1 %', 'p1'), field(randomised ? 'With it %' : 'Group 2 %', 'p2')]),
-            field(calc.kind === 'stepped' ? 'People in each, each period' : 'People in each cluster', 'clusterSize'), field('ICC', 'icc', '0.01'),
+            field(calc.kind === 'stepped' ? 'People in each, each period' : /worker|nurse|doctor|staff/i.test(name) ? 'Consultations of each' : 'People in each cluster', 'clusterSize'), field('ICC', 'icc', '0.01'),
             ...(calc.kind === 'stepped' ? [field('Steps', 'steps')] : []),
           ]}
           {calc.kind === 'noninferiority' && (<>

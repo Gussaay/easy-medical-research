@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claimFlags, claimPrompt, claimVerdicts, citedClaims, ruleFlags, saysNothingKnown, takeCitationOff, takeSentenceOut, uncheckedClaims, withoutAbsenceCitations } from './proposalclaims.js';
+import { claimFlags, claimPrompt, claimVerdicts, citedClaims, ruleFlags, saysNothingKnown, takeCitationOff, takeSentenceOut, uncheckedClaims, unreadClaims, withoutAbsenceCitations } from './proposalclaims.js';
 
 const papers = [
   { id: 'a', title: 'Coaching of nurses in Northland', year: 2017, authors: [{ family: 'Izu' }], abstract: 'Only 23 of 232 health workers (9.9%) followed all nine steps in Northland. Guideline difficulty and drug shortages were linked to poor adherence in the clinics we visited.' },
@@ -30,7 +30,8 @@ test('a verdict counts only with the abstract\'s own words, and shows while the 
   assert.deepEqual(rows.map((r) => r.verdict), ['opposite', 'unread']);
   const flags = claimFlags(text, src, { rows });
   assert.equal(flags.length, 1); assert.equal(flags[0].verdict, 'opposite');
-  assert.equal(uncheckedClaims(text, src, { rows }), 1);
+  // The one that could not be compared was asked about: it is said so, and the button does not stay for it (25 Dec 2026).
+  assert.equal(uncheckedClaims(text, src, { rows }), 0); assert.equal(unreadClaims(text, src, { rows }), 1);
   assert.equal(claimFlags(text, src, { rows, ok: [claims[0].text] }).length, 0);
   assert.equal(claimFlags(takeSentenceOut(text, claims[0].text), src, { rows }).length, 0);
   assert.match(takeCitationOff(text, claims[0].text), /health worker\. Guideline/);

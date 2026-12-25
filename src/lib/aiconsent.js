@@ -27,6 +27,6 @@ export function asksBeforeStart(plan, review = null) {
 
 /** Is the person's own key worth asking once more now? A limit that ends hours from now is not. */
 export function askOwnKeyAgain(plan, tries, { code = '', retryAt = 0 } = {}, now = Date.now(), patience = 180000) {
-  if (!isOwnKey(plan) || tries >= OWN_KEY_TRIES || code === 'exhausted') return false;
+  if (!isOwnKey(plan) || tries >= OWN_KEY_TRIES || code === 'exhausted' || code === 'no-allowance') return false;
   return !(Number(retryAt) && Number(retryAt) - now > patience);
 }

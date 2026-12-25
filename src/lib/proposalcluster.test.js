@@ -152,7 +152,7 @@ test('search words are short concepts, and a wider search is ready', () => {
   assert.equal(searchFrom(parts), 'IMCI AND mentorship');
   assert.equal(searchFrom({ P: 'pregnant women', O: 'prevalence of anaemia' }), 'anaemia AND pregnant women');
   // The same subjects by their other names first, then fewer words.
-  const ment = '(mentorship OR mentoring OR "supportive supervision")'; const imci = '(IMCI OR IMNCI OR "integrated management of childhood illness")';
+  const ment = '(mentorship OR mentoring OR mentors OR "supportive supervision")'; const imci = '(IMCI OR IMNCI OR "integrated management of childhood illness")';
   assert.deepEqual(widerSearches('IMCI AND mentorship AND quality'), [`${imci} AND ${ment} AND quality`, `${imci} AND ${ment}`, imci]);
   assert.match(widerSearches('IMNCI AND mentorship')[0], /^\(IMNCI OR IMCI OR .*AND \(mentorship OR mentoring/);
   assert.deepEqual(widerSearches('zinc AND weight gain'), ['zinc']);

@@ -66,7 +66,7 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
     .flatMap((p) => (p.manuscript?.analysis?.references || []).map((r) => r?.raw || ''))
     .filter(Boolean);
   const next = storesAfterDelete({ ...stores, project }, id, { withPapers });
-  for (const [key, value] of Object.entries(next)) setStore(key, value);
+  for (const [key, value] of Object.entries(next)) setStore(key, value, key === 'projects' ? { removed: id } : {});
   // A review's screening goes with the project, and so do the numbers typed into it.
   dropWork((stores.pipelines || []).filter((x) => x && x.projectId === id).map((x) => x.id));
   dropProjectFiles(id);

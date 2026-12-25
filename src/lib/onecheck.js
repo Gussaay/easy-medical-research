@@ -24,7 +24,7 @@ import { compareResults, crossPercents, dataFacts, pValueFlags } from './results
 import { dataCompleteness } from './trustReport.js';
 import { flagsFor } from './refFlags.js';
 import { needsOwnCheck } from './fullreview.js';
-import { guardContext, holdsTableCells } from './suggestguard.js';
+import { guardContext, holdsTableCells, isTableText } from './suggestguard.js';
 import { docText, isContentsLine, isHeading, newDoc } from './tracked.js';
 import { allIds, mostlyArabic, outline } from './outline.js';
 import { placeReview } from './reviewchapters.js';
@@ -160,7 +160,7 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
   const usage = usageConflicts(plain);
   for (const p of paras) {
     const before = cur(p);
-    if (holdsTableCells(before)) continue; // cells are not a sentence
+    if (holdsTableCells(before) || isTableText(before)) continue; // cells are not a sentence
     const one = rewriteParagraph(before, { spelling, usage });
     const two = layerA(one.text || before);
     if (!two.text || squash(two.text) === '' || two.text === before) continue;

@@ -2,6 +2,8 @@
 // only those that quote the text exactly and keep every number and citation the
 // same (none added, none dropped). The user accepts each change one by one.
 
+import { neverSuggest } from './suggestguard.js';
+
 export function editPrompt(text) {
   return 'You are a careful academic copy editor for a medical thesis written in English by a non-native writer. '
     + 'Edit ONLY for grammar, spelling, punctuation, clarity, concision and formal academic tone. Keep the meaning exactly. '
@@ -30,6 +32,7 @@ export function parseEdits(reply = '', text = '') {
     if (!text.includes(from)) { dropped.push({ from, to, why: 'not found in your text' }); continue; }
     if (NUMS(from) !== NUMS(to)) { dropped.push({ from, to, why: 'it changed a number' }); continue; }
     if (CITES(from) !== CITES(to)) { dropped.push({ from, to, why: 'it changed a citation' }); continue; }
+    if (neverSuggest(from, to, text)) { dropped.push({ from, to, why: 'it stated something your text does not say, or took a caution away' }); continue; }
     if (to.length > from.length * 1.6 + 20) { dropped.push({ from, to, why: 'it added too much new wording' }); continue; }
     ok.push({ id: `e${ok.length + 1}`, from, to, why });
   }

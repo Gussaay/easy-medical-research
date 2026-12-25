@@ -17,6 +17,7 @@
 // different rule (no passage, no sentence: agent-functions/core/checks.js
 // anchorAnswer). The two are never one setting.
 import { splitSentences } from './sentenceSplit.js';
+import { neverSuggest } from './suggestguard.js';
 
 // ------------------------------------------------------------------ layer a
 
@@ -206,6 +207,7 @@ export async function runLayers(paragraphs, deps = {}) {
         if (edit && edit !== 'KEEP' && edit !== r.afterA) {
           // the same guard as the editing assistant: no number or citation may change
           if (NUMS(edit) !== NUMS(r.afterA) || CITES(edit) !== CITES(r.afterA)) { r.open = r.design.length ? 'c' : null; continue; }
+          if (neverSuggest(r.afterA, edit, r.afterA)) { r.open = r.design.length ? 'c' : null; continue; }
           r.fixes.push({ layer: 'b', rule: r.style.join('+'), from: r.afterA, to: edit, why: String(item.why || '') });
           r.layer = 'b';
         }

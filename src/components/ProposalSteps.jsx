@@ -23,7 +23,7 @@ import { normDoi, normTitle } from '../lib/pipeline.js';
 import { CURRENCIES, DEFAULT_PHASES, TEMPLATES, buildTimeline, endMonth, money, wordCount } from '../lib/proposal.js';
 import {
   CITING, DESIGNS, VAR_ROLES, VAR_TYPES, after, aimsPage, applySuggestion, budgetTotal, builtOn, calcFor, canAsk, chainState, claimSources, clusterWords, confirmStep, consentForm, coverLabels, dataForm, designById, fileName, followSteps, formName,
-  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, setFields, settle, shorterSteps, staleWords, stepById, stepPrompt, suggestDesign, titleFrom, widerSearches,
+  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, nearestFirst, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, searchPlan, setFields, settle, shorterSteps, staleWords, stepById, stepPrompt, suggestDesign, templateOf, titleFrom, widerSearches,
 } from '../lib/proposalchain.js';
 import { aimsText } from '../lib/specificAims.js';
 import { markdownToDocx } from '../lib/docx.js';
@@ -267,11 +267,13 @@ function AskStep({ id, p, papers, change, L }) {
 
 // ---------- the steps ----------
 
-function Idea({ p, f, set, put, L }) {
+function Idea({ p, f, papers, set, put, change, L }) {
+  const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <Field label={L('What do you want to find out?', 'ماذا تريد أن تعرف؟')}><Text value={f.idea} onChange={(idea) => set({ idea })} placeholder={L('Many of our children with diarrhoea are not given zinc. I want to know if it helps them.', 'كثير من أطفالنا المصابين بالإسهال لا يُعطون الزنك. أريد أن أعرف هل يفيدهم.')} /></Field>
       <Field label={L('Why does it matter here?', 'لماذا يهم هنا؟')} hint={L('The size of the problem, with its source. This opens your background.', 'حجم المشكلة مع مصدره. يفتتح هذا خلفية المقترح.')}><Text value={f.why} onChange={(why) => set({ why })} /></Field>
+      <ClaimCheck bare id={`${p.id}:why`} text={f.why || ''} sources={sources} kept={p.claims} onKept={(claims) => change((x, mine) => settle({ ...x, claims: mergeKept(x.claims, claims) }, mine))} onText={(why) => set({ why })} L={L} />
       <div>
         <p className="text-[13px] font-semibold">{L('What are you writing?', 'ماذا تكتب؟')}</p>
         <div className="mt-1 flex flex-wrap gap-2" role="radiogroup">
@@ -321,26 +323,28 @@ function Known({ p, f, papers, set, change, L, project }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [wide, setWide] = useState(null);
+  const [asked, setAsked] = useState(null);
   const [editing, setEditing] = useState(false);
   const live = usePipelineLive(`proposal:${p.id}`);
   const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepClaims = (claims) => change((q, mine) => settle({ ...q, claims: mergeKept(q.claims, claims) }, mine));
   const have = new Set(papers.map(paperKey));
   const run = async () => {
-    setBusy('search'); setError(''); setFound(null); setWide(null);
+    setBusy('search'); setError(''); setFound(null); setWide(null); setAsked(null);
     try {
-      const look = async (words) => {
+      const look = async (words, plan = searchPlan(words)) => {
         let bad = null; let failed = 0;
-        const lists = await Promise.all([searchPubMed, searchEuropePmc].map((go) => go(words, 15).catch((e) => { bad = e; failed += 1; return []; })));
+        const lists = await Promise.all([[searchPubMed, plan.pubmed], [searchEuropePmc, plan.epmc]].map(([go, q]) => go(q, 15).catch((e) => { bad = e; failed += 1; return []; })));
         if (failed === 2) throw bad;
         const seen = new Set();
-        return lists.flat().filter((x) => { const k = paperKey(x); if (!x.title || seen.has(k)) return false; seen.add(k); return true; });
+        return nearestFirst(lists.flat().filter((x) => { const k = paperKey(x); if (!x.title || seen.has(k)) return false; seen.add(k); return true; }), plan.names);
       };
       let got = await look(f.search);
+      setAsked(searchPlan(f.search));
       // Nothing with these words: fewer of them are tried, and the page says which.
       for (const words of got.length ? [] : widerSearches(f.search)) {
         got = await look(words);
-        if (got.length) { setWide({ from: f.search, to: words }); break; }
+        if (got.length) { setWide({ from: f.search, to: words }); setAsked(null); break; }
       }
       setFound(got);
     } catch (e) { setError(searchError(e, L('The database', 'قاعدة البيانات'), '', arabic)); }
@@ -396,6 +400,7 @@ function Known({ p, f, papers, set, change, L, project }) {
       <ErrorNote error={error} />
       {busy === 'search' && <Waiting what={L('Searching PubMed and Europe PMC.', 'أبحث في PubMed وEurope PMC.')} L={L} />}
       {wide && <p className="rounded-[12px] bg-surface-wash px-3 py-2 text-[13px] leading-5" data-wider="true">{L(`Nothing was found for “${wide.from}”, so I searched for “${wide.to}”.`, `لم يوجد شيء عن «${wide.from}»، فبحثت عن «${wide.to}».`)}</p>}
+      {found && asked && <p className="rounded-[12px] bg-surface-wash px-3 py-2 text-[13px] leading-5" data-asked="true" dir="auto">{asked.typed ? L(`Searched as you typed it: ${asked.pubmed}`, `بحثت كما كتبت: ${asked.pubmed}`) : L(`Searched titles and abstracts for ${asked.names.map((n) => n.join(' or ')).join('; and ')}.`, `بحثت في العناوين والملخصات عن ${asked.names.map((n) => n.join(' أو ')).join('؛ و')}.`)}</p>}
       {found && (
         <div>
           <p className="text-[13px] font-semibold">{found.length ? L(`${found.length} papers found. Keep the ones that bear on your question.`, `وُجدت ${found.length} ورقة. احتفظ بما يخص سؤالك.`) : L('Nothing found. Try fewer words.', 'لم يوجد شيء. جرّب كلمات أقل.')}</p>
@@ -472,7 +477,7 @@ function Design({ p, f, set, L }) {
       </div>
       {isCluster(f) && <Field label={L('What is randomised?', 'ما الذي يُوزَّع عشوائيًا؟')} hint={L('In the plural: health centres, wards, schools. The sample size, the analysis and the consent forms use this word.', 'بالجمع: health centres أو wards أو schools. يُستخدم في حجم العينة والتحليل ونماذج الموافقة.')}><Line value={f.unit} onChange={(unit) => set({ unit })} /></Field>}
       <Field label={L('Where, and when?', 'أين ومتى؟')} hint={L('The hospital or area, and the months.', 'المستشفى أو المنطقة، والأشهر.')}><Line value={f.setting} onChange={(setting) => set({ setting })} placeholder={L('Kassala Teaching Hospital, March to August 2027', 'مستشفى كسلا التعليمي، مارس إلى أغسطس 2027')} /></Field>
-      {(isTrial(f) || p.templateId === 'clinical') && <Field label={L('What is given: amount, how often, how long', 'ما يُعطى: المقدار والتكرار والمدة')}><Text rows={2} value={f.given} onChange={(given) => set({ given })} /></Field>}
+      {(isTrial(f) || (p.templateId === 'clinical' && !d)) && <Field label={L('What is given: amount, how often, how long', 'ما يُعطى: المقدار والتكرار والمدة')}><Text rows={2} value={f.given} onChange={(given) => set({ given })} /></Field>}
       {isTrial(f) && isProduct(f) && <Field label={L('Known side effects', 'الآثار الجانبية المعروفة')} hint={L('These go into the consent form.', 'تُكتب في نموذج الموافقة.')}><Text rows={2} value={f.harms} onChange={(harms) => set({ harms })} /></Field>}
       <Field label={L('Who can take part', 'من يمكنه المشاركة')}><Text rows={2} value={f.include} onChange={(include) => set({ include })} /></Field>
       <Field label={L('Who cannot', 'من لا يمكنه')}><Text rows={2} value={f.exclude} onChange={(exclude) => set({ exclude })} /></Field>
@@ -487,7 +492,7 @@ function Sample({ p, f, put, L }) {
   return (
     <>
       {d?.calc
-        ? <SampleSize key={`${calcFor(p.chain.f)}${measureFor(p.chain.f)}`} start={calcFor(p.chain.f)} measure={measureFor(p.chain.f)} units={clusterWords(p.chain.f)} randomised={isRandomised(p.chain.f)} saved={p.sampleSizeText} onUse={(sampleSizeText) => put({ sampleSizeText })} />
+        ? <SampleSize key={`${calcFor(p.chain.f)}${measureFor(p.chain.f)}`} start={calcFor(p.chain.f)} measure={measureFor(p.chain.f)} units={p.sampleUnit || clusterWords(p.chain.f)} onUnits={(sampleUnit) => put({ sampleUnit })} randomised={isRandomised(p.chain.f)} saved={p.sampleSizeText} onUse={(sampleSizeText) => put({ sampleSizeText })} />
         : <p className="text-[14px] leading-6">{L('This design has no formula. Say how many you expect to talk to, and that you will stop when new interviews add nothing new.', 'لا توجد معادلة لهذا التصميم. اذكر العدد المتوقع، وأنك ستتوقف عندما لا تضيف المقابلات جديدًا.')}</p>}
       <Field label={L('The sentence for your methods', 'الجملة الخاصة بالمنهجية')} hint={L('Add where the expected numbers came from.', 'أضف مصدر الأرقام المتوقعة.')}><Text rows={3} value={p.sampleSizeText} onChange={(sampleSizeText) => put({ sampleSizeText })} /></Field>
     </>
@@ -626,7 +631,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
   const keepClaims = (claims) => change((x, mine) => settle({ ...x, claims: mergeKept(x.claims, claims) }, mine));
   const box = useRef(null);
   const own = ownSections(p);
-  const t = TEMPLATES.find((x) => x.id === p.templateId) || TEMPLATES[0];
+  const t = templateOf(p);
   const thin = t.sections.filter((x) => PROSE.includes(x.id) && wordCount(p.sections?.[x.id]) < x.words / 2);
   const base = fileName(p.title);
   const act = async (name, fn) => { setBusy(name); setError(''); setNote(''); try { setNote(await fn() || ''); } catch (e) { setError(e.message); } setBusy(''); };
@@ -664,7 +669,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
 
       <div ref={box} className="grid scroll-mt-24 gap-3 sm:grid-cols-2">
         <Field label={L('What the cover calls it', 'ما يسميه الغلاف')}>
-          <select className="input w-full text-[15px]" value={cover.label || coverLabels(p)[0]} onChange={(e) => setCover({ label: e.target.value })}>{coverLabels(p).map((x) => <option key={x}>{x}</option>)}</select>
+          <select className="input w-full text-[15px]" value={coverLabels(p).includes(cover.label) ? cover.label : coverLabels(p)[0]} onChange={(e) => setCover({ label: e.target.value })}>{coverLabels(p).map((x) => <option key={x}>{x}</option>)}</select>
         </Field>
         <Field label={L('Researcher', 'الباحث')}><Line value={cover.author} onChange={(author) => setCover({ author })} /></Field>
         <Field label={L('Supervisor', 'المشرف')}><Line value={cover.supervisor} onChange={(supervisor) => setCover({ supervisor })} /></Field>

@@ -6,7 +6,7 @@
 import { applyFix, insertAfter, isHeading } from './tracked.js';
 import { allIds, flatten, outline, sectionKind } from './outline.js';
 import { parseJsonReply } from './fixes.js';
-import { correctSentence, guardContext, guardItem, honestSummary, overclaims, plainHyphens, sameToReader } from './suggestguard.js';
+import { correctBriefly, correctSentence, guardContext, guardItem, honestSummary, overclaims, plainHyphens, sameToReader } from './suggestguard.js';
 import { figureForReview, figureNumber, isFigure } from './figures.js';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
@@ -165,7 +165,10 @@ Check, most important first:
 4. Clarity and academic English: grammar, spelling, wordy or informal phrasing, very long sentences.
 
 Rules:
-- Never state something the paper does not say about how the study was done: a reporting guideline such as STROBE, ethics approval, consent, funding, registration, sampling, blinding, a sample size calculation. When it would help, offer it in brackets for the author to confirm, for example [Add if true: reported following STROBE].
+- Never state something the paper does not say about how the study was done: a reporting guideline such as STROBE, funding, registration, sampling, blinding, a sample size calculation. When it would help, offer it in brackets for the author to confirm, for example [Add if true: reported following STROBE]. A study of existing records asked nobody, so never suggest a response rate for one.
+- Never write an ethics approval, a consent or a date that the passage does not give, not even in brackets.
+- Never remove or weaken words that say the data are simulated or made up, or that state a limitation.
+- What is planned stays planned: never turn "planned" or "will be" into something that was done.
 ${corrections.length ? `- These results are not significant once corrected. Never call them significant:\n${corrections.map((c) => `  p = ${c.written[c.written.length - 1]}: ${c.sentence}`).slice(0, 8).join('\n')}\n` : ''}- Never invent data, numbers, results, names or references. Keep every number, citation marker and reference as written, unless the passage itself shows it is wrong.
 - "find" must be copied exactly, character for character, from the passage: a sentence or a phrase within one paragraph, never a heading.
 - Keep the author's meaning, the document's language (${language}) and its spelling style.
@@ -267,7 +270,7 @@ function locate(passage, find) {
  * that are safe to show: { summary, items: [...], dropped }.
  * An item: { id, kind: 'replace'|'add', find, replace, after, text, type, why, flag }
  */
-export function checkReply(reply, passage, unitKey = '', known = '', { paper = '', corrections = [] } = {}) {
+export function checkReply(reply, passage, unitKey = '', known = '', { paper = '', corrections = [], brief = false } = {}) {
   const json = typeof reply === 'string' ? parseJsonReply(reply) : reply;
   if (!json || (typeof json !== 'object')) return null;
   const passageNumbers = new Set(numbersIn(passage));
@@ -279,7 +282,7 @@ export function checkReply(reply, passage, unitKey = '', known = '', { paper = '
   const lines = String(passage).split('\n').map((l) => l.trim());
   // What the whole paper says, so a sentence is never added that states something it does not.
   const { own, abbrs } = guardContext(`${paper || passage}`);
-  const allowed = (item) => guardItem(item, { own: `${own}\n${passage}`, corrections, passage });
+  const allowed = (item) => guardItem(item, { own: `${own}\n${passage}`, corrections, passage, brief });
   (Array.isArray(json.fixes) ? json.fixes : []).forEach((f) => {
     const find = squash(f?.find);
     const replace = plainHyphens(squash(f?.replace));
@@ -315,13 +318,16 @@ export function checkReply(reply, passage, unitKey = '', known = '', { paper = '
   });
   // A result the data do not hold up is put right even when the AI did not touch its sentence.
   let put = 0;
+  let above = '';
   for (const line of lines) {
-    for (const { sentence, correction } of overclaims(line, corrections)) {
+    const before = above;
+    above = `${above} ${line}`.slice(-600);
+    for (const { sentence, correction } of overclaims(line, corrections, before)) {
       const has = plain(sentence);
       if (items.some((x) => x.kind === 'replace' && (has.includes(plain(x.find)) || plain(x.find).includes(has)) && x.fromData)) continue;
       // An edit of the same words that leaves the claim standing gives way to this one.
       for (let i = items.length - 1; i >= 0; i -= 1) if (items[i].kind === 'replace' && (has.includes(plain(items[i].find)) || plain(items[i].find).includes(has))) items.splice(i, 1);
-      items.push({ id: `${unitKey}#data${put}`, kind: 'replace', find: squash(sentence), replace: correctSentence(sentence, correction), type: 'accuracy', why: correction.why, flag: 'numbers', fromData: true });
+      items.push({ id: `${unitKey}#data${put}`, kind: 'replace', find: squash(sentence), replace: brief ? correctBriefly(sentence, correction) : correctSentence(sentence, correction), type: 'accuracy', why: correction.why, flag: 'numbers', fromData: true });
       put += 1;
     }
   }
@@ -403,7 +409,8 @@ export function isInterruption(error) {
 export function canRetry(error) {
   // A flagged error says what it is: busy or out of quota waits, a refused key needs Settings.
   // The message is only read for errors that carry no flag.
-  if (error?.busy) return true;
+  // The day's requests used up is over tomorrow, not in a minute: asking again changes nothing.
+  if (error?.busy) return error.code !== 'exhausted' && error.code !== 'no-allowance';
   if (error?.rejected) return false;
   const m = String(error?.message || error || '');
   if (/key|Settings|switched on|rejected|permission/i.test(m)) return false;

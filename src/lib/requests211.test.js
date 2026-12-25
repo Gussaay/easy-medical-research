@@ -27,7 +27,7 @@ test('E1: the abstract and the summary never call a result significant that the 
   const hits = overclaims(`Sixty infants were weighed. ${CLAIM}`, corrections);
   assert.equal(hits.length, 1);
   const put = correctText(`Sixty infants were weighed. ${CLAIM} Screening is advised.`, corrections);
-  assert.match(put.text, /not statistically significant after Holm/); assert.equal(overclaims(put.text, corrections).length, 0);
+  assert.match(put.text, /No significant association remained after correction between growth and feeding \(uncorrected p=0\.012\)\./); assert.equal(overclaims(put.text, corrections).length, 0);
   assert.match(put.text, /^Sixty infants were weighed\./); assert.match(put.text, /Screening is advised\.$/);
   // The AI left the sentence alone: the correction is made by the app.
   const out = checkReply(JSON.stringify({ summary: 'The abstract is clear. The edits add the Holm correction.', edits: [] }), CLAIM, 'k', '', { paper: CLAIM, corrections });
@@ -75,14 +75,14 @@ const profile = SEEDED_PROFILES[0];
 
 test('E1, E7, E15: the abstract for a journal is corrected, counts agree, and an unread limit is said', () => {
   const p = prepareForJournal(PAPER, profile, { corrections });
-  assert.match(p.abstract.shaped, /after Holm/); assert.equal(p.abstract.corrected.length, 1);
+  assert.match(p.abstract.shaped, /significant association remained after correction/); assert.equal(p.abstract.corrected.length, 1);
   assert.equal(prepareForJournal(PAPER, profile).abstract.corrected.length, 0);
   const n = paperCounts(PAPER);
   const copy = submissionCopy(PAPER, profile, { corrections });
   assert.ok(copySummaryLine(copy).includes(n.withoutReferences.toLocaleString()));
   const page = copy.changes.map((c) => c.note).join(' ');
   assert.ok(page.includes(`${n.mainText.toLocaleString()} words of main text`), page.slice(0, 300));
-  assert.match(copy.copy, /after Holm/);
+  assert.match(copy.copy, /remained after correction/);
   const unread = { ...profile, articleTypes: (profile.articleTypes || []).map((t) => ({ ...t, abstractWords: null })) };
   const a = shapeAbstract('One two three four. Five six seven.', unread);
   assert.equal(a.unread, true); assert.equal(a.limit, null);
@@ -151,12 +151,12 @@ test('E8: an accepted question stays put, and is offered again from its parts', 
 test('E10: no timeline starts before today, and shorter steps are offered', () => {
   const phases = [{ name: 'Protocol', months: 3 }, { name: 'Ethics approval', months: 3 }, { name: 'Data collection', months: 3 }, { name: 'Writing', months: 2 }];
   const t = timelineFrom(F, phases);
-  assert.equal(t[0].start.slice(0, 7), '2026-12');
+  assert.equal(t[0].start.slice(0, 7), '2027-01');
   const p = settle({ ...setFields(withChain(newProposal({ id: 't' })), F), timeline: t });
   const s = shorterSteps(p);
-  assert.equal(s.months, 4); assert.deepEqual(s.phases.map((x) => x.months), [2, 2, 3, 2]); assert.equal(s.timeline[2].start.slice(0, 7), '2027-04');
+  assert.equal(s.months, 3); assert.deepEqual(s.phases.map((x) => x.months), [1, 2, 3, 2]); assert.equal(s.timeline[2].start.slice(0, 7), '2027-04');
   assert.equal(shorterSteps({ ...p, timeline: s.timeline }), null);
-  const ai = applySuggestion(p, { timeline: phases }); assert.equal(ai.timeline[0].start.slice(0, 7), '2026-12');
+  const ai = applySuggestion(p, { timeline: phases }); assert.equal(ai.timeline[0].start.slice(0, 7), '2027-01');
 });
 
 test('E12: other names are tried before fewer words', () => {

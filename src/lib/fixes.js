@@ -85,12 +85,13 @@ export function statementDrafts(id, { thesis = false } = {}) {
       ['Self-funded', `This study was funded by the author${thesis ? ' as part of the requirements of the clinical MD degree' : 's'}. No external funding was received.`],
       ['Funded', `This study was funded by [name of funder] (grant number [number]). The funder had no role in the study design, data collection, analysis, interpretation, or the decision to publish.`],
     ],
+    // Each one waits for the author's facts: none can go in as it stands (25 Dec 2026).
     ethics: [
       ['Approved', `Ethical approval for ${work} was obtained from the [name of ethics committee] (approval number [number], dated [date]). Permission was also obtained from the administration of [study site].`],
       ['Not required', `Ethical approval was not required for ${work} because [reason, for example it used anonymised routine data], as confirmed by [name of committee].`],
     ],
     consent: [
-      ['Written consent', 'Written informed consent was obtained from the parents or legal guardians of all participants before enrolment. Participation was voluntary, and data were kept confidential.'],
+      ['Consent given', '[Written or verbal] informed consent was obtained from [who gave it] before [enrolment or data collection].'],
       ['Guardian of institution', 'For children without parents, consent was obtained from the legal guardian appointed by [institution], in line with national regulations.'],
       ['Waived', 'The need for informed consent was waived by [name of committee] because [reason].'],
     ],

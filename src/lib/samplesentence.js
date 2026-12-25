@@ -9,6 +9,8 @@ const n1 = (x) => Number(x).toLocaleString('en');
 export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) {
   // Where nobody is allocated, people are compared in groups and not in arms.
   const arm = trial ? 'arm' : 'group';
+  // A cluster that is one person holds that person's consultations.
+  const people = /\b(?:workers?|nurses?|doctors?|midwives|staff|providers?)\b/i.test(units) && !/\bcent|\bfacilit|\bhospital|\bclinic/i.test(units) ? 'consultations' : 'participants';
   const dropout = (Number(calc.dropout) || 0) / 100;
   const loss = `${Number(calc.dropout) || 0}%`;
   const pct = (x) => Number(x) / 100;
@@ -40,8 +42,8 @@ export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) 
       const r = clusterTwoArm({ perArm: one.perGroup, clusterSize: Number(calc.clusterSize), icc: Number(calc.icc), dropout });
       const finds = means ? `a difference of ${calc.delta} (standard deviation ${calc.sd})` : `a change from ${calc.p1}% to ${calc.p2}%`;
       return {
-        text: `Sample size: ${r.clustersPerArm} ${units} per ${arm} (${r.clusters} ${units}) with ${calc.clusterSize} participants in each, ${n1(r.total)} participants in all. This finds ${finds} with 80% power at a two-sided 5% level. ${one.perGroup} participants per ${arm} would be needed if ${trial ? 'people were allocated one by one' : 'every person were independent of the others'}; an intracluster correlation of ${calc.icc} gives a design effect of 1 + (${calc.clusterSize} - 1) x ${calc.icc} = ${r.deff.toFixed(2)}, which raises this to ${r.people} per ${arm}, and ${loss} loss is added.`,
-        headline: `${r.clustersPerArm} ${units} per ${arm}, ${n1(r.total)} participants`,
+        text: `Sample size: ${r.clustersPerArm} ${units} per ${arm} (${r.clusters} ${units}) with ${calc.clusterSize} ${people} in each, ${n1(r.total)} ${people} in all. This finds ${finds} with 80% power at a two-sided 5% level. ${one.perGroup} ${people} per ${arm} would be needed if ${trial ? 'people were allocated one by one' : people === 'participants' ? 'every person were independent of the others' : 'every consultation were independent of the others'}; an intracluster correlation of ${calc.icc} gives a design effect of 1 + (${calc.clusterSize} - 1) x ${calc.icc} = ${r.deff.toFixed(2)}, which raises this to ${r.people} per ${arm}, and ${loss} loss is added.`,
+        headline: `${r.clustersPerArm} ${units} per ${arm}, ${n1(r.total)} ${people}`,
       };
     }
     case 'stepped': {
@@ -69,14 +71,22 @@ export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) 
   }
 }
 
-const UNIT = '(?:clusters?|cent(?:re|er)s?|hospitals?|wards?|clinics?|facilities|facility|schools?|villages?|units?|participants?|children|patients?|people|women|mothers|infants?|newborns?|workers?|nurses|doctors|students|households|interviews|observations|per (?:arm|group)|total|in all)';
+const UNIT = '(?:clusters?|cent(?:re|er)s?|hospitals?|wards?|clinics?|facilities|facility|schools?|villages?|units?|participants?|children|patients?|people|women|mothers|infants?|newborns?|workers?|nurses|doctors|students|households|interviews|observations|consultations|visits|records|per (?:arm|group)|total|in all)';
 /** The numbers of a sample size paragraph, short enough for a summary: its sentence that gives the final count. */
 export function sampleHeadline(text) {
   const t = String(text || '').replace(/^\s*Sample size:\s*/i, '').replace(/\s+/g, ' ').trim();
   if (!t) return '';
-  const all = t.split(/(?<=[.!?])\s+(?=[A-Z0-9])/);
+  // "45% vs. 60%" and "approx. 37" do not end a sentence.
+  const all = t.replace(/\b(vs|approx|e\.g|i\.e|cf|no|ca|resp|al)\.\s+/gi, '$1.\u0001').split(/(?<=[.!?])\s+(?=[A-Z0-9])/).map((x) => x.replace(/\u0001/g, ' '));
   const score = (s) => (s.match(new RegExp(`\\d[\\d,]*\\s+(?:[a-z-]+\\s+){0,3}${UNIT}\\b`, 'gi')) || []).length
     + (/\b(in all|in total|total|will be (?:enrolled|recruited|included|needed)|allowing)\b/i.test(s) ? 1 : 0) + (/\b(cent(?:re|er)s|clusters|per arm|per group)\b/i.test(s) && /\d/.test(s) ? 0.5 : 0);
   const best = all.map((s, i) => ({ s, k: score(s) + i * 0.01 })).filter((x) => x.k >= 1).sort((a, b) => b.k - a.k)[0]?.s || all.find((s) => /\d/.test(s)) || all[0];
-  return best.replace(/\s*\.$/, '');
+  const whole = best.replace(/\s*\.$/, '');
+  if (whole.length <= 140 && /^[A-Z0-9]/.test(whole)) return whole;
+  // Too long for a table cell: its counts alone, each with what it counts.
+  const counts = [...whole.matchAll(new RegExp(`(?<![\\d.]|\\d,|[=x×%] ?)\\b(\\d[\\d,]*)\\s+((?:[a-z-]+\\s+){0,3}?${UNIT})(\\s*\\(\\d[^()]{0,40}\\))?`, 'gi'))]
+    .filter((m) => !/^\s*(?:in|per|from|at|for) each\b/i.test(whole.slice(m.index + m[0].length)))
+    .map((m) => m[0].replace(/\s+/g, ' ').trim());
+  const said = [...new Set(counts)].slice(0, 4).join(', ');
+  return said || `${whole.slice(0, 140).replace(/\s+\S*$/, '')}…`;
 }

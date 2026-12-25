@@ -100,7 +100,7 @@ const COMPONENTS = {
   ],
   methods: [
     C('ethics', 'Ethical approval and consent', 'الموافقة الأخلاقية والموافقة المستنيرة', /ethic(al|s)? (approval|clearance|committee|review)|review board|\birb\b|approval (was|were) obtained/i,
-      'Ethical approval was obtained from [the ethics committee], and written informed consent was obtained from [caregivers or the guardian institution] before data collection.'),
+      '[Name the committee that approved the study, with the number and the date, or say why no approval was needed. Say who gave consent and how, or why none was asked.]'),
   ],
   results: [
     C('tables', 'Tables or figures cited in the text', 'الجداول أو الأشكال مذكورة في النص', /\b(table|figure|fig\.?)\s*\(?\d/i,

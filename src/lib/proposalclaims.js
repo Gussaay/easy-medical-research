@@ -21,8 +21,10 @@ const ABSENCE = [
   /\b(?:is|are|remains?)\s+(?:still\s+|largely\s+)?(?:not known|unknown|unclear|uncertain|unstudied|untested|unexplored|under-?studied)\b/i,
   /\b(?:little|not much|less) is known\b|\black of (?:evidence|data|studies|trials|research)\b|\b(?:evidence|research|knowledge) gap\b|\bgap (?:in|remains)\b|\b(?:none|neither) of (?:these|the|them)\b[^.;]{0,60}\b(?:compared|tested|measured|studied|examined|assessed)\b/i,
 ];
+// Evidence said to be missing, whether or not a paper is named for it.
+const LACKS = [ABSENCE[0], ABSENCE[1], new RegExp(`\\b(?:lack|absence|scarcity|paucity|dearth|shortage) of\\s+(?:[a-z-]+\\s+){0,3}?${THING}\\b`, 'i')];
 /** Does this sentence say that something has not been studied? */
-export const saysNothingKnown = (sentence) => ABSENCE.some((re) => re.test(withoutMarks(sentence)));
+export const saysNothingKnown = (sentence) => [...ABSENCE, LACKS[2]].some((re) => re.test(withoutMarks(sentence)));
 
 const numbersOf = (s) => [...new Set((withoutMarks(s).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || []).map(Number))];
 const WORD = { 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'eleven', 12: 'twelve' };
@@ -69,7 +71,7 @@ export function citedClaims(text, sources) {
 }
 
 /** What the rules find, with no AI: [{ kind, text, papers, detail }]. */
-export function ruleFlags(text, sources) {
+export function ruleFlags(text, sources, { bare = false } = {}) {
   const out = [];
   for (const c of citedClaims(text, sources)) {
     if (saysNothingKnown(c.text)) { out.push({ kind: 'absence', ...c, detail: '' }); continue; }
@@ -82,6 +84,10 @@ export function ruleFlags(text, sources) {
     if (c.papers.length >= MANY_PAPERS) out.push({ kind: 'many', ...c, detail: String(c.papers.length) });
   }
   for (const s of sentences(text)) if (saysNoneAnywhere(s) && !out.some((f) => f.text === s)) out.push({ kind: 'nostudy', text: s, papers: [], detail: '' });
+  // With no paper named, a sentence that says evidence is missing speaks for more than the papers that were read.
+  for (const s of sentences(text)) if (!isCited(s) && LACKS.some((re) => re.test(s)) && !OF_THE_PAPERS.test(s) && !out.some((f) => f.text === s)) out.push({ kind: 'nostudy', text: s, papers: [], detail: 'lack' });
+  // The opening paragraph gives the size of the problem: a number there needs its source.
+  if (bare) for (const s of sentences(text)) if (!isCited(s) && /\d+(?:\.\d+)?\s*(?:%|per (?:cent|1[ ,]?000|100[ ,]?000))|\b\d{1,3}(?:,\d{3})+\b|\b(?:one|two|three|\d+) (?:in|out of) (?:every )?(?:\d+|three|four|five|ten)\b/i.test(s) && !out.some((f) => f.text === s)) out.push({ kind: 'bare', text: s, papers: [], detail: '' });
   return out;
 }
 
@@ -130,9 +136,9 @@ export const mergeKept = (now, next) => (next ? { ...next, ok: [...new Set([...(
  * Everything to look at in one text: the rules, then the AI's kept verdicts for the sentences that
  * still stand in it. kept: { rows: [verdict], ok: [sentences the researcher checked] }.
  */
-export function claimFlags(text, sources, kept = null) {
+export function claimFlags(text, sources, kept = null, options = {}) {
   const okd = (kept?.ok || []).map(id);
-  const flags = ruleFlags(text, sources);
+  const flags = ruleFlags(text, sources, options);
   const said = new Map((kept?.rows || []).map((r) => [id(r.text), r]));
   for (const c of citedClaims(text, sources)) {
     const r = said.get(id(c.text));
@@ -143,9 +149,15 @@ export function claimFlags(text, sources, kept = null) {
   }
   return flags.filter((f) => !isOkd(okd, f.text));
 }
+/** Cited sentences the AI was asked about and could not compare with their papers. */
+export const unreadClaims = (text, sources, kept = null) => {
+  const failed = new Set((kept?.rows || []).filter((r) => r.verdict === 'unread').map((r) => id(r.text)));
+  const okd = (kept?.ok || []).map(id);
+  return claimsToAsk(text, sources).filter((c) => failed.has(id(c.text)) && !isOkd(okd, c.text)).length;
+};
 /** How many cited sentences no check has read yet. */
 export const uncheckedClaims = (text, sources, kept = null) => {
-  const said = new Set((kept?.rows || []).filter((r) => r.verdict !== 'unread').map((r) => id(r.text)));
+  const said = new Set((kept?.rows || []).map((r) => id(r.text)));
   const okd = (kept?.ok || []).map(id);
   return claimsToAsk(text, sources).filter((c) => !said.has(id(c.text)) && !isOkd(okd, c.text)).length;
 };
