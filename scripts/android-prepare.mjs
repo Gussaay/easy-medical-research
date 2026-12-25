@@ -27,6 +27,13 @@ if (!gradle.includes(`versionCode ${build}`) || !gradle.includes(`versionName "$
   console.error(`Could not set the version in ${gradlePath}.`);
   process.exit(1);
 }
+// Google sign-in (@capgo/capacitor-social-login) asks for androidx.browser
+// 1.9.0, which needs compileSdk 36 and a newer Android Gradle plugin than
+// Capacitor 7 ships, so the APK build failed. 1.8.0 is what the course
+// monitor app forces too, and it works with everything the plugin uses.
+if (!gradle.includes("force 'androidx.browser:browser:1.8.0'")) {
+  gradle += `\nconfigurations.all {\n    resolutionStrategy {\n        force 'androidx.browser:browser:1.8.0'\n    }\n}\n`;
+}
 if (gradle !== before) writeFileSync(gradlePath, gradle);
 
 const manifestPath = 'android/app/src/main/AndroidManifest.xml';
