@@ -428,6 +428,14 @@ export function markItem(projectId, key, itemId, change) {
   patchUnit(projectId, key, (u) => ({ items: u.items.map((it) => (it.id === itemId ? { ...it, ...change } : it)) }));
 }
 
+/** Change several suggestions in one write: [{ key, id, change }]. */
+export function markItems(projectId, rows) {
+  if (!rows.length) return;
+  const by = new Map(rows.map((r) => [`${r.key}|${r.id}`, r.change]));
+  write(projectId, (r) => (r ? { ...r, units: r.units.map((u) => (rows.some((x) => x.key === u.key)
+    ? { ...u, items: (u.items || []).map((it) => (by.has(`${u.key}|${it.id}`) ? { ...it, ...by.get(`${u.key}|${it.id}`) } : it)) } : u)) } : r));
+}
+
 /** Let the review finish by itself on the same key once its requests are back, or take that back. */
 export function finishLater(projectId, on = true) {
   const where = askingWhere(projectId);

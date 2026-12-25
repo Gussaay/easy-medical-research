@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles, Undo2 } from 'lucide-react';
-import { ErrorNote } from './ui.jsx';
+import { CalmNote, ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { guardContext, guardItem, plainHyphens, putsBlankIn } from '../lib/suggestguard.js';
 import { searchRecent } from '../lib/sources.js';
@@ -107,7 +107,7 @@ export function InsertButton({ fix, onApply, L, label, disabled, small }) {
         </button>
       )}
       {blank && !disabled && <span className="text-[13px] leading-5 text-amber-800">{L('Fill in what stands in [brackets] first.', 'املأ ما بين [الأقواس] أولًا.')}</span>}
-      <ErrorNote error={error} />
+      <CalmNote>{error}</CalmNote>
     </span>
   );
 }

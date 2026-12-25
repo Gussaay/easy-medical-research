@@ -259,7 +259,7 @@ export function writingQuality({ text = '', sections = [], references = [], chec
   // The same terms, spelling and numbers in every part (paperBrief.js, 23 Dec 2026).
   const parts = sections.map((s) => ({ name: s.title || '', kind: sectionKind(s.title || ''), text: s.text || '' }));
   for (const c of crossPartChecks(parts, { references: references.length || 0 }).slice(0, 20)) {
-    flags.push({ group: 'across', kind: c.kind, section: c.where, quote: c.quote || '', why: [c.text, c.ar || c.text] });
+    flags.push({ group: 'across', kind: c.kind, section: c.where, quote: c.quote || '', detail: c.detail || '', why: [c.text, c.ar || c.text] });
   }
   const counts = flags.reduce((c, f) => ({ ...c, [f.group]: (c[f.group] || 0) + 1 }), {});
   return { flags, counts, words };

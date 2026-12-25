@@ -3,12 +3,13 @@
 // projects and library). The first upload's plain text stays under
 // manuscriptText:<id> on the device as the starting point.
 import { getStore, setStore, useStore, uid } from './store.js';
-import { changed, docChanges, docText, isHeading, newDoc, paraDiff, wordDiff } from './tracked.js';
+import { changed, docChanges, docText, editPara, isHeading, newDoc, paraDiff, wordDiff } from './tracked.js';
 import { isTableRow, rowCells } from './tables.js';
 import { figureNumber, isFigure } from './figures.js';
 import { MAX_DRAFTS, fingerprint, logEntry, pruneLog } from './writingHistory.js';
 import { outline, topOf } from './outline.js';
 import { trackedDocx } from './docx.js';
+import { keepTyping, typedWords, typingInDoc } from './typing.js';
 
 export const textKey = (id) => `manuscriptText:${id}`;
 
@@ -204,6 +205,24 @@ export function undoById(projectId, stepId) {
   return list[k];
 }
 
+/** Undo several steps at once, newest first, in one write. Throws, changing nothing, when a later change stands on one of them.
+ * before, after: the document around those steps, put back whole when nothing was changed since. */
+export function undoMany(projectId, ids, { before = null, after = null } = {}) {
+  const entry = getEntry(projectId);
+  const want = new Set(ids.filter(Boolean));
+  const steps = (entry?.history || []).filter((h) => want.has(h.id));
+  if (!entry?.doc) return 0;
+  let doc = entry.doc;
+  if (before && after && after.at === doc.at) doc = { ...before, at: Date.now() };
+  else {
+    // Only the newest steps of a section are kept, so a long list may no longer be all here.
+    if (steps.length < want.size) throw new Error('The document has changed since. Undo it in the editor.');
+    for (const step of [...steps].reverse()) doc = undoStep(doc, step);
+  }
+  putEntry(projectId, { doc, history: entry.history.filter((h) => !want.has(h.id)) });
+  return want.size;
+}
+
 const probeOf = (s) => String(s || '').replace(/\s+/g, ' ').toLowerCase().trim().slice(0, 60);
 
 /** The newest step that put these words in, or null. */
@@ -233,6 +252,43 @@ export function saveDoc(projectId, doc, { label = '', keep = true, by = '' } = {
     try { logStep(projectId, entry.doc, doc, label, by); } catch { /* the record never stops a save */ }
   }
   return step;
+}
+
+/**
+ * Save several changes at once, each as its own undo step: steps [{ doc, label }], in the order they
+ * were made. One write instead of one for each, so putting in forty suggestions does not hang the phone.
+ * Returns the id of each step ('' where nothing changed).
+ */
+export function saveSteps(projectId, steps, { by = '' } = {}) {
+  if (!steps.length) return [];
+  const entry = getEntry(projectId);
+  let before = entry?.doc;
+  const made = steps.map(({ doc, label }) => { const h = historyStep(before, doc, label || ''); before = doc; return h; });
+  const doc = steps[steps.length - 1].doc;
+  putEntry(projectId, { doc, history: pruneHistory([...(entry?.history || []), ...made.filter(Boolean)]) });
+  if (entry?.doc) {
+    if (!entry.log?.length) startLog(projectId, entry.doc);
+    try { logStep(projectId, entry.doc, doc, steps.length === 1 ? steps[0].label : `${steps.length} suggestions put in`, by); } catch { /* the record never stops a save */ }
+  }
+  return made.map((h) => h?.id || '');
+}
+
+/** Put back words typed in the document that a sudden shutdown kept from being saved. Returns how many paragraphs. */
+export function recoverTyping(projectId) {
+  const kept = typedWords(typingInDoc(projectId));
+  if (!kept) return 0;
+  keepTyping(typingInDoc(projectId), undefined);
+  let doc = getEntry(projectId)?.doc;
+  let n = 0;
+  for (const p of Array.isArray(kept) ? kept : []) {
+    const now = doc?.paras.find((x) => x.id === p.id);
+    // Only over the very words they were typed on, so nothing newer is lost.
+    if (!now || (now.t ?? now.o) !== p.base || p.text === p.base) continue;
+    doc = editPara(doc, p.id, p.text, { by: 'You', why: 'Your edit' });
+    n += 1;
+  }
+  if (n) saveDoc(projectId, doc, { label: 'Your typing, kept when the app closed' });
+  return n;
 }
 
 export function dropDoc(projectId) {

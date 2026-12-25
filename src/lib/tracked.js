@@ -10,6 +10,7 @@
 import { uid } from './store.js';
 import { isTableRow, isTableRule } from './tables.js';
 import { isFigure } from './figures.js';
+import { closestPassage } from './closest.js';
 
 const SENTENCE_END = /[.!?:;)\]"”]$/;
 const LIST_START = /^(\[?\d{1,3}[.)\]]\s|[-•▪●]\s)/;
@@ -135,6 +136,29 @@ export function editPara(doc, id, text, meta = {}, extra = {}) {
     ...doc,
     paras: doc.paras.map((p) => (p.id === id ? { ...p, t: text, by: meta.by || 'You', why: meta.why || p.why || '', at: Date.now(), ...extra } : p)),
   });
+}
+
+/** What turns `base` into `next`, as cuts of the base: [{ from, to, put }]. */
+function cuts(base, next) {
+  const out = [];
+  let at = 0;
+  let open = null;
+  for (const [op, text] of wordDiff(base, next)) {
+    if (op === '=') { at += text.length; open = null; continue; }
+    if (!open) { open = { from: at, to: at, put: '' }; out.push(open); }
+    if (op === '-') { at += text.length; open.to = at; } else open.put += text;
+  }
+  return out;
+}
+
+/** Two changes made to the same words, as one text; null when they touch the same place. */
+export function mergeWords(base, mine, theirs) {
+  const a = cuts(base, mine);
+  const b = cuts(base, theirs).filter((x) => !a.some((y) => y.from === x.from && y.to === x.to && y.put === x.put));
+  if (b.some((x) => a.some((y) => x.from < y.to && y.from < x.to || x.from === y.from))) return null;
+  let out = base;
+  for (const c of [...a, ...b].sort((x, y) => y.from - x.from || y.to - x.to)) out = out.slice(0, c.from) + c.put + out.slice(c.to);
+  return out;
 }
 
 /** One replacement on its own, used to rebuild a paragraph from its original text. */
@@ -305,6 +329,13 @@ export function sectionEnd(doc, name) {
 export function applyFix(doc, fix) {
   const meta = { by: fix.by || 'Easy Research', why: fix.why || '' };
   const at = (i) => (i >= 0 ? doc.paras[i].id : null);
+  // Several changes that make one fix (one spelling in every place): all of them, or none.
+  if (fix.kind === 'many') {
+    let d = doc;
+    let first = null;
+    for (const f of fix.list) { const out = applyFix(d, { ...f, why: f.why || fix.why, by: fix.by }); d = out.doc; first = first || out.id; }
+    return { doc: d, id: first, where: 'replaced' };
+  }
   if (fix.kind === 'replace') {
     const needle = norm(fix.find);
     // A review of one section names its paragraphs, so the same words elsewhere are left alone.
@@ -312,8 +343,22 @@ export function applyFix(doc, fix) {
     // second fix to the same paragraph still finds the sentence it was written about.
     const hit = (x) => norm(current(x)).includes(needle.slice(0, 120)) || norm(x.o).includes(needle.slice(0, 120));
     const pool = fix.ids?.length ? doc.paras.filter((x) => fix.ids.includes(x.id)) : doc.paras;
-    const p = pool.find(hit) || (fix.ids?.length ? doc.paras.find(hit) : null);
-    if (!p) throw new Error('That passage was not found in the document.');
+    // The place that reads this way now comes before one that only did once: a caption stands in the list of figures too.
+    const reads = (x) => norm(current(x)).includes(needle.slice(0, 120));
+    const best = (list) => (fix.whole && list.find((x) => norm(current(x)) === needle)) || list.find(reads) || list.find(hit);
+    const p = best(pool) || (fix.ids?.length ? best(doc.paras) : null);
+    const say = () => { throw new Error('That passage was not found in the document.'); };
+    const nearest = () => {
+      // Something else in the sentence was changed since: put the fix into the sentence as it reads now.
+      if (!fix.exact && !fix.whole) {
+        for (const x of p ? [p, ...pool.filter((y) => y !== p)] : pool) {
+          const now = closestPassage(current(x), fix.find, 0.85);
+          if (now) return applyFix(doc, { ...fix, find: now, ids: [x.id], exact: true });
+        }
+      }
+      return say();
+    };
+    if (!p) return nearest();
     // Every fix waiting on this paragraph, rebuilt from the text as it came in: two fixes to
     // the same paragraph become one change the author accepts or rejects once, and rejecting
     // it puts the paragraph back exactly as it was.
@@ -321,8 +366,15 @@ export function applyFix(doc, fix) {
     // the paragraph as it reads now is then what the fix is put into, so nothing of it is lost.
     const replay = () => { try { return (p.chain || []).reduce((acc, op) => applyOp(acc, op), p.o); } catch { return null; } };
     const held = p.t === undefined || replay() === p.t ? p.chain || [] : [{ find: '', text: p.t, whole: true }];
-    const ops = [...held, { find: fix.find, text: fix.text, whole: Boolean(fix.whole) }];
-    const text = ops.reduce((acc, op) => applyOp(acc, op), p.o);
+    // A whole paragraph put in after another change to it: both changes stay, or the fix is refused.
+    let words = fix.text;
+    if (fix.whole && norm(current(p)) !== needle) {
+      words = mergeWords(String(fix.find), current(p), fix.text);
+      if (words === null) return say();
+    }
+    const ops = [...held, { find: fix.find, text: words, whole: Boolean(fix.whole) }];
+    let text;
+    try { text = ops.reduce((acc, op) => applyOp(acc, op), p.o); } catch { return nearest(); }
     return { doc: editPara(doc, p.id, text, meta, { chain: ops }), id: p.id, where: 'replaced', merged: ops.length > 1 };
   }
   if (fix.kind === 'reference') {

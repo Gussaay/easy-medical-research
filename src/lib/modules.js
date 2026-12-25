@@ -46,7 +46,7 @@ export const PLACES = [
     id: 'write', stage: 'write', tone: 'writing', icon: PenLine, title: 'Write', ar: 'الكتابة',
     tools: [
       f('/thesis', GraduationCap, 'My document', 'مستندي', 'Your thesis or paper, every chapter on one page, in a university or journal format', 'رسالتك أو ورقتك، كل الفصول في صفحة واحدة، بتنسيق الجامعة أو المجلة'),
-      f('/check', ListChecks, 'Check my document', 'افحص مستندي', 'References, writing, results, methods and originality, one list and one count', 'المراجع والكتابة والنتائج والمنهجية والأصالة، قائمة واحدة وعدد واحد'),
+      f('/check', ListChecks, 'Check my document', 'افحص مستندي', 'References, writing, results and methods, one list and one count', 'المراجع والكتابة والنتائج والمنهجية، قائمة واحدة وعدد واحد'),
       f('/case-report', FileText, 'Case report', 'تقرير حالة', 'A guided CARE draft', 'مسودة موجهة وفق CARE'),
       f('/studio?tab=voice', Wand2, 'Human voice', 'الصياغة الطبيعية', 'Improve a paragraph in natural academic English', 'حسّن فقرة بإنجليزية أكاديمية طبيعية'),
       f('/verify', ShieldCheck, 'Verify references', 'التحقق من المراجع', 'Every reference in a list checked against the index', 'فحص كل مرجع في القائمة في قواعد البيانات'),

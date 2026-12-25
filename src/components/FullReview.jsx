@@ -311,7 +311,7 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     const done = [];
     let failed = 0;
     for (const r of rows) {
-      if (blankLeft(r.item)) { setError(L('Fill in what stands in [brackets] first.', 'املأ ما بين [الأقواس] أولًا.')); return; }
+      if (blankLeft(r.item)) { setMsg(L('Fill in what stands in [brackets] first.', 'املأ ما بين [الأقواس] أولًا.')); return; }
       try {
         const out = applySuggestion(d, r.item, r.unit.ids);
         d = out.doc;
@@ -320,9 +320,9 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
         markItem(project.id, r.unit.key, r.item.id, { status: 'in', edited: r.item.edited ?? (r.item.kind === 'add' ? r.item.text : r.item.replace), paraId: out.id, step: step?.id || '' });
       } catch { failed += 1; markItem(project.id, r.unit.key, r.item.id, { status: 'gone' }); }
     }
-    if (!done.length) { setError(L('Your text here has changed, so these no longer fit.', 'تغيّر نصك هنا، فلم تعد هذه تناسبه.') + heldNote); return; }
+    if (!done.length) { setMsg(L('Those sentences have been rewritten since, so these suggestions were taken off the list.', 'أُعيدت كتابة هذه الجمل، فحُذفت هذه الاقتراحات من القائمة.') + heldNote); return; }
     setMsg((failed
-      ? L(`${done.length} put in as tracked changes. ${failed} no longer fit your text.`, `أُضيف ${done.length} كتعديلات متتبَّعة. ${failed} لم تعد تناسب نصك.`)
+      ? L(`${done.length} put in as tracked changes. ${failed} taken off the list, because those sentences were rewritten since.`, `أُضيف ${done.length} كتعديلات متتبَّعة. ${failed} لم تعد تناسب نصك.`)
       : L(done.length === 1 ? 'Put in as a tracked change.' : `${done.length} put in as tracked changes.`, done.length === 1 ? 'أُضيف كتعديل متتبَّع.' : `أُضيف ${done.length} كتعديلات متتبَّعة.`)) + heldNote);
   };
 

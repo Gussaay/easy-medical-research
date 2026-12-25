@@ -110,3 +110,7 @@ a.card:active, button.card:active { transform: scale(0.99); }
 /* Find in the paper editor: every match, and the current one more strongly. */
 ::highlight(era-find) { background-color: rgb(254 240 138); color: inherit; }
 ::highlight(era-find-now) { background-color: rgb(249 115 22); color: #fff; }
+
+/* Every button answers the finger at once, before anything else happens (phone test, 25 Dec 2026). */
+button:not(:disabled):active, a[class*="btn"]:active, [role="button"]:active, label[class*="btn"]:active { opacity: 0.6; }
+button[aria-busy="true"] { cursor: progress; }

@@ -127,6 +127,33 @@ export function ErrorNote({ error }) {
   );
 }
 
+/** Something to know that is not a fault of the app: it never opens the pop-up and is never reported. */
+export function CalmNote({ children }) {
+  if (!children) return null;
+  return <p role="status" className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-900" data-calm-note>{children}</p>;
+}
+
+/** Lets the screen show what was just set before heavy work holds it. */
+export const painted = () => new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)); });
+
+/** A button that shows at once that it is working, also when the work itself holds the screen. */
+export function BusyButton({ onClick, busyLabel = '', icon: Icon = null, size = 14, children, disabled, className = '', ...rest }) {
+  const [busy, setBusy] = useState(false);
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const run = async () => {
+    if (busy) return;
+    setBusy(true);
+    await painted();
+    try { await onClick(); } finally { if (here.current) setBusy(false); }
+  };
+  return (
+    <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy} onClick={run} className={className}>
+      {busy ? <Loader2 size={size} className="shrink-0 animate-spin" aria-hidden="true" /> : Icon && <Icon size={size} className="shrink-0" aria-hidden="true" />} {busy && busyLabel ? busyLabel : children}
+    </button>
+  );
+}
+
 /** Pops up and reports an error a page shows in its own way (renders nothing itself). */
 export function ErrorReport({ error }) {
   useEffect(() => { if (error) showError(error); }, [error]);

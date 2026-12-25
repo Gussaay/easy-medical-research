@@ -9,7 +9,7 @@ import { citeMarker, citeStyle, withCitation } from '../lib/cite.js';
 import { useStore } from '../lib/store.js';
 import { DEFAULT_FILTERS, checkOriginality, compareOriginality, heldSources, originalityBody, originalityKey, useOriginalityFailure, useOriginalityStep } from '../lib/originalityrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
-import { originalityVerdict, thinCoverage } from '../lib/originalityverdict.js';
+import { originalityPlain, originalityVerdict, thinCoverage } from '../lib/originalityverdict.js';
 import { coverageWords, plural, readOf } from '../lib/coverage.js';
 import { BANDS } from '../lib/similarityReport.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -108,22 +108,15 @@ export function ReportHead({ result, L }) {
   const by = result.byFrom || {};
   const thin = thinCoverage(c);
   const verdict = originalityVerdict(result);
+  const plain = originalityPlain(result);
   const color = thin ? '#64748B' : verdict.color;
   return (
     <section className="overflow-hidden rounded-[16px] border border-line bg-white" aria-label={L('Similarity report', 'تقرير التشابه')}>
-      {thin && (
-        <div className="st-ans m-3 mb-0" role="status">
-          <p className="text-[15px] font-bold leading-6">{L(verdict.en, verdict.ar)}.</p>
-          <p className="text-[13px] leading-5">{L('The figure in the report covers only what was read. ', 'الرقم في التقرير يغطي ما قُرئ فقط. ')}{thinWords(c, L)}</p>
-        </div>
-      )}
       <div className="px-3 pt-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[30px] font-bold leading-9" style={{ color }}>
-              {thin ? L('Not judged', 'لا يُحكم بعد') : L(verdict.en, verdict.ar)}
-            </p>
-            <p className="mt-0.5 text-[12px] leading-4 text-slate-700">{L(verdict.detailEn, verdict.detailAr)}</p>
+            <p className="text-[19px] font-bold leading-7" style={{ color }} data-originality-plain>{L(plain.en, plain.ar)}</p>
+            <p className="mt-0.5 text-[14px] leading-6 text-slate-700">{L(plain.moreEn, plain.moreAr)}</p>
           </div>
           {/* Three steps, low to high: where the paper sits, at a glance. */}
           {!thin && verdict.step != null && (
@@ -134,9 +127,6 @@ export function ReportHead({ result, L }) {
             </div>
           )}
         </div>
-        <p className="mt-1.5 text-[10px] font-semibold uppercase leading-3 tracking-wide text-slate-700">
-          {thin ? L('Overlap in what was read', 'التشابه فيما قُرئ') : L('Similarity in checked sources', 'التشابه في المصادر المفحوصة')}
-        </p>
       </div>
 
       {/* The number, on demand: what it is, and what makes it up. */}

@@ -8,7 +8,8 @@ import { accept, acceptExcept, changeCount, changed, docText, editPara, isHeadin
 import { needsOwnCheck } from '../lib/fullreview.js';
 import { guardContext } from '../lib/suggestguard.js';
 import { paperWords } from '../lib/manuscript.js';
-import { getDoc, saveDoc, undoLast, useDoc } from '../lib/manudoc.js';
+import { getDoc, recoverTyping, saveDoc, undoLast, useDoc } from '../lib/manudoc.js';
+import { keepTyping, typingInDoc } from '../lib/typing.js';
 import { isTableRow, makeRow, rowCells, tableRuns } from '../lib/tables.js';
 import { docFile } from '../lib/figurefiles.js';
 import { findRanges, paintMatches, stepMatch } from '../lib/findtext.js';
@@ -69,6 +70,19 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [draft, setDraft] = useState('');
   const [cellDraft, setCellDraft] = useState([]);
   const [picked, setPicked] = useState(null);
+  // A phone that went off in the middle of a sentence: those words go in now, as a tracked change.
+  useEffect(() => { try { recoverTyping(project.id); } catch { /* the paper as it was saved stands */ } }, [project.id]);
+  // Words being typed are kept on the device with every key press, before Done.
+  const typing = useRef(false);
+  useEffect(() => {
+    if (!editing) { if (typing.current) keepTyping(typingInDoc(project.id), undefined); typing.current = false; return; }
+    const p = doc?.paras.find((x) => x.id === editing);
+    if (!p) return;
+    const base = p.t ?? p.o;
+    const text = isTableRow(base) ? makeRow(cellDraft) : draft;
+    typing.current = true;
+    keepTyping(typingInDoc(project.id), text === base ? undefined : [{ id: p.id, base, text }]);
+  }, [editing, draft, cellDraft]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reworded, setReworded] = useState(null);
   const [rewordBusy, setRewordBusy] = useState(false);
   const [rewordError, setRewordError] = useState('');
@@ -573,7 +587,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
                 ))}
               </nav>
               <LayoutPages ref={pages} bytes={own} doc={doc} view={view} figures={figures || {}} zoom={zoom} author={account?.name} L={L}
-                onSave={save} onPick={setPicked} onState={setAt} onFail={noPages}
+                onSave={save} onTyping={(list) => keepTyping(typingInDoc(project.id), list?.length ? list : undefined)} onPick={setPicked} onState={setAt} onFail={noPages}
                 onOpen={(id) => { const p = doc.paras.find((x) => x.id === id); if (p) { startEdit(p); if (changed(p)) setPicked(id); } }} />
               {n > 0 && view === 'all' && (
                 <aside aria-label={L('Changes', 'التعديلات')} className="sticky top-[110px] hidden max-h-[62vh] w-[250px] shrink-0 space-y-2 overflow-auto xl:block">

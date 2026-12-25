@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
-import { CopyButton, ErrorNote } from './ui.jsx';
+import { BusyButton, CalmNote, CopyButton, ErrorNote } from './ui.jsx';
 import { getStore, useStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
-import { AI_USES, transparencyPack, trustReport } from '../lib/trustReport.js';
+import { AI_USES, aiDisclosure, transparencyPack, trustReport } from '../lib/trustReport.js';
 import { getEntry } from '../lib/manudoc.js';
 import { logTotals } from '../lib/writingHistory.js';
 import { markdownToDocx } from '../lib/docx.js';
@@ -28,6 +28,25 @@ function useTrust(project) {
     });
   }, [project, library, datasets, trust]); // eslint-disable-line react-hooks/exhaustive-deps
   return { mine, setMine, report };
+}
+
+/** The same, on the finding itself: ticked here, then added to the document in one tap. */
+export function AiStatementAdd({ project = null, L, onAdd }) {
+  const { setMine } = useTrust(project);
+  const [uses, setUses] = useState(null);
+  const [note, setNote] = useState('');
+  const text = uses ? aiDisclosure(uses) : '';
+  const box = (on, label, flip) => <label key={label} className="flex min-h-[44px] items-center gap-2.5 text-[14px] leading-5"><input type="checkbox" className="h-5 w-5 shrink-0" checked={on} onChange={flip} /> {label}</label>;
+  return (
+    <div className="space-y-2" data-ai-statement="true">
+      <p className="text-[13px] font-semibold leading-5">{L('Tick what applied:', 'ضع علامة على ما ينطبق:')}</p>
+      {AI_USES.map((u) => box((uses || []).includes(u.id), L(u.en, u.ar), () => setUses((x) => { const next = (x || []).includes(u.id) ? x.filter((y) => y !== u.id) : [...(x || []), u.id]; return next.length ? next : null; })))}
+      {box(Array.isArray(uses) && !uses.length, L('No AI was used', 'لم يُستخدم الذكاء الاصطناعي'), () => setUses((x) => (Array.isArray(x) && !x.length ? null : [])))}
+      {text && <p className="rounded-[12px] bg-surface-wash p-3 text-[14px] leading-6" dir="ltr" lang="en">{text}</p>}
+      <BusyButton disabled={!text} onClick={() => { try { onAdd(text); setMine({ aiUses: uses }); } catch (e) { setNote(e.message || String(e)); } }} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50">{L('Add', 'أضف')}</BusyButton>
+      <CalmNote>{note}</CalmNote>
+    </div>
+  );
 }
 
 /** The AI-use statement a journal asks for: tick what applied, and it writes itself. */

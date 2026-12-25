@@ -3,6 +3,7 @@ import { CheckCircle2, ChevronRight, CircleDashed, FilePenLine, Loader2, Search,
 import { ErrorNote } from './ui.jsx';
 import { AiEdits, DraftList, InsertButton, InsertedContext, NewerPapers } from './FixKit.jsx';
 import { AuditFix } from './GapFix.jsx';
+import { ORIGINALITY_WHY } from '../lib/originalityverdict.js';
 import Originality from './Originality.jsx';
 import { CHAPTERS, chapterChecks } from '../lib/chapters.js';
 import { checklistDraft, suggestKeywords, topicQuery } from '../lib/fixes.js';
@@ -72,11 +73,10 @@ export function ChapterTools({ id, chapter, project, analysis, text, L, onApply,
   const inserted = useContext(InsertedContext);
   if (id === 'originality') {
     return (
-      <section className="space-y-2 rounded-[16px] border border-line p-3">
-        <p className="text-[15px] font-semibold">{L('Originality', 'الأصالة')}</p>
-        <p className="muted text-[13px] leading-5">{L('Your text compared with the papers in your reference list first, then with similar papers on your topic.', 'نصك مقارنًا بأوراق قائمة مراجعك أولًا، ثم بأوراق مشابهة في موضوعك.')}</p>
+      <div className="space-y-3">
+        <p className="text-[14px] leading-6">{L(...ORIGINALITY_WHY)}</p>
         <Originality project={project} analysis={analysis} text={text} L={L} onApply={onApply} onCite={onCite} />
-      </section>
+      </div>
     );
   }
   if (id === 'references') {

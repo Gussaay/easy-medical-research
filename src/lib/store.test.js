@@ -44,3 +44,19 @@ test('clearing for another account removes every saved work, big values included
   assert.deepEqual(getStore('settings', {}), { lang: 'en' });
   delete globalThis.localStorage;
 });
+
+test('with no storage at all, saying so once is the end of it', async () => {
+  const { setStore, getStore, writeSafe } = await import('./store.js');
+  const kept = globalThis.localStorage;
+  globalThis.localStorage = undefined;
+  let times = 0;
+  try {
+    const { onStoreChange } = await import('./store.js');
+    const off = onStoreChange((key) => { if (key === 'saveTrouble') times += 1; });
+    setStore('projects', [{ id: 'x' }]);
+    for (let k = 0; k < 5; k += 1) { await writeSafe(); await new Promise((r) => setTimeout(r, 30)); }
+    off?.();
+  } finally { globalThis.localStorage = kept; }
+  assert.equal(getStore('projects', [])[0].id, 'x', 'the work stays on the screen');
+  assert.equal(times, 1);
+});

@@ -70,3 +70,29 @@ export function originalityVerdict(result) {
     shortAr: `${bandAr} · قُرئ ${read} من ${refs}`,
   };
 }
+
+/**
+ * The same result as anyone would say it: what was compared with what, what was found, and why the
+ * number of references read is smaller than the list ("What is meant by originality low, and why only
+ * 53 of 69", phone test, 25 Dec 2026). { en, ar, moreEn, moreAr }.
+ */
+export function originalityPlain(result) {
+  const v = originalityVerdict(result);
+  const { read, refs } = v;
+  const rest = Math.max(0, refs - read);
+  const similar = result?.coverage?.similar || 0;
+  const head = !v.judged ? ['Not enough could be read to say', 'لم يُقرأ ما يكفي للحكم']
+    : v.none ? ['No passage matches the papers it was compared with', 'لا مقطع يطابق الأوراق التي قورن بها']
+      : [['Few', 'مقاطع قليلة تطابق'], ['Some', 'بعض المقاطع تطابق'], ['Many', 'مقاطع كثيرة تطابق']].map(([en, ar]) => [`${en} passages match other papers`, `${ar} أوراقًا أخرى`])[v.step];
+  return {
+    en: head[0], ar: head[1],
+    moreEn: !refs ? 'Your reference list could not be read, so your paper was not compared with it.'
+      : `Your wording was compared with ${read} of your ${refs} references${similar ? ` and ${similar} similar ${plural(similar, 'paper', 'papers')}` : ''}.${rest ? ` The other ${rest} ${plural(rest, 'has', 'have')} no abstract or full text online to compare with, such as books, reports and web pages.` : ''}`,
+    moreAr: !refs ? 'تعذّرت قراءة قائمة مراجعك، فلم تُقارن بها ورقتك.'
+      : `قورنت صياغتك بـ${read} من مراجعك الـ${refs}${similar ? ` و${similar} أوراق مشابهة` : ''}.${rest ? ` أما الباقي (${rest}) فلا ملخص له ولا نص كامل على الإنترنت يُقارن به، مثل الكتب والتقارير وصفحات الويب.` : ''}`,
+  };
+}
+
+/** What the check is for, in one breath. */
+export const ORIGINALITY_WHY = ['It looks for wording that is close to papers already published, so you can reword it or cite it before a journal or your university runs its own check. It never says that anything was copied.',
+  'يبحث عن صياغة قريبة من أوراق منشورة، لتعيد صياغتها أو تستشهد بها قبل أن تُجري المجلة أو جامعتك فحصها. ولا يقول أبدًا إن شيئًا نُسخ.'];

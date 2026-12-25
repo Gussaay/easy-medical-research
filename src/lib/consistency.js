@@ -42,9 +42,9 @@ export function consistencyCheck(text) {
 
   // P-value formats
   const pStyles = new Set();
-  if (/\bp\s*<\s*0?\.\d+/i.test(text)) pStyles.add('p < 0.05');
-  if (/\bP\s*=\s*0?\.\d+/.test(text)) pStyles.add('P = 0.03');
-  if (/\bp-value/i.test(text)) pStyles.add('p-value');
+  // A small p in one place and a capital P in another; "p-value" in a sentence is not a second style.
+  if (/\bp\s*[<=>≤]\s*0?\.\d+/.test(text)) pStyles.add('p = 0.03');
+  if (/\bP\s*[<=>≤]\s*0?\.\d+/.test(text)) pStyles.add('P = 0.03');
   if (pStyles.size > 1) {
     issues.push({ type: 'pvalue', detail: `P-values written more than one way: ${[...pStyles].join(', ')}.` });
   }
