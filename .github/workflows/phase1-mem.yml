@@ -24,6 +24,18 @@ jobs:
           scripts/library/private-store.sh get "research-library-run-$(jq -r .indexRun $f)" local-index-trial out/idx
           mkdir -p agent-functions/data
           cp out/library/papers.json out/library/bm25.json.gz out/idx/* agent-functions/data/
+          if [ "$(jq -r '.textless // false' $f)" = true ]; then
+            # the index as WITH_TEXT=0 builds it: rows carry id, servable and topic; text is read from Firestore
+            node -e "
+              const fs=require('fs'),z=require('zlib');
+              import('./agent-functions/core/jsonl.js').then(({parseJsonl,gzipJsonl})=>{
+                const d='agent-functions/data/';
+                const rows=parseJsonl(z.gunzipSync(fs.readFileSync(d+'localvec.rows.jsonl.gz')));
+                fs.writeFileSync(d+'localvec.rows.jsonl.gz', gzipJsonl(rows.map(r=>JSON.stringify({id:r.id,servable:r.servable!==false,topic:r.topic||null}))));
+                const m=JSON.parse(fs.readFileSync(d+'localvec.json','utf8')); m.text=false; fs.writeFileSync(d+'localvec.json', JSON.stringify(m));
+                console.log('text-less rows', rows.length);
+              });"
+          fi
           rm -rf out
           ls -la agent-functions/data | awk '{print $5, $9}'
       - working-directory: agent-functions
