@@ -175,12 +175,12 @@ export const PATHWAYS = [
         tools: [tool('/proposal', 'Proposal builder', 'بناء المقترح'), tool('/learn?tab=checklists', 'Proposal checklist', 'قائمة تحقق المقترح'), tool('/comments', 'Comments', 'الملاحظات')],
       },
       {
-        id: 'form', stage: 'data', en: 'Build your data form', ar: 'صمّم نموذج البيانات',
-        say: 'With the proposal approved, build the form you will collect data with. Your proposal variables can become its fields.',
-        sayAr: 'بعد اعتماد المقترح، صمّم النموذج الذي ستجمع به البيانات. يمكن أن تصبح متغيرات المقترح حقوله.',
+        id: 'form', stage: 'data', en: 'Make your questionnaire', ar: 'أنشئ استبيانك',
+        say: 'With the proposal approved, make the questionnaire. Each thing your proposal measures becomes a question, to print, to send to KoboToolbox or to fill here.',
+        sayAr: 'بعد اعتماد المقترح، أنشئ الاستبيان. كل ما يقيسه مقترحك يصبح سؤالًا، للطباعة أو لإرساله إلى KoboToolbox أو لملئه هنا.',
         tips: ['Use study IDs, never names or phone numbers.', 'Set ranges so typing mistakes are caught.', 'Test the form on two or three cases first.'],
         tipsAr: ['استخدم أرقامًا تعريفية للدراسة، لا الأسماء ولا أرقام الهواتف.', 'ضع نطاقات للقيم حتى تُكتشف أخطاء الإدخال.', 'جرّب النموذج على حالتين أو ثلاث أولًا.'],
-        tools: [tool('/data', 'Forms & data entry', 'النماذج وإدخال البيانات')],
+        tools: [tool('/questionnaire', 'Questionnaire', 'الاستبيان'), tool('/data', 'Forms & data entry', 'النماذج وإدخال البيانات')],
       },
       {
         id: 'collect', stage: 'data', en: 'Collect and check the data', ar: 'اجمع البيانات وراجعها',
@@ -362,15 +362,18 @@ export const stageById = (id) => STAGES.find((x) => x.id === (OLD_STAGES[id] || 
 /** The stages a route passes through, in order. */
 export const stagesOf = (route) => STAGES.filter((x) => route.some((s) => s.stage === x.id));
 
+// hidden: no longer offered, kept for the projects and links that have it (26 Dec 2026: a draft and a proposal with data are one start).
 /** What a new project starts from: one question, "What do you have?", in place of the pathways' names. */
 export const BEGINNINGS = [
-  { id: 'idea', pathway: 'develop', start: 'topic', en: 'An idea or a question', ar: 'فكرة أو سؤال', say: 'Shape it, plan it, collect the data', sayAr: 'صغها وخطط لها واجمع البيانات' },
-  { id: 'data', pathway: 'enhance', start: 'data', en: 'Data and its proposal', ar: 'بيانات ومقترحها', say: 'Upload both, clean and analyse, then write', sayAr: 'ارفعهما ثم نظّف وحلل واكتب' },
-  { id: 'draft', pathway: 'enhance', start: null, en: 'A draft or a thesis, with its data', ar: 'مسودة أو رسالة مع بياناتها', say: 'Upload both, check it and improve it', sayAr: 'ارفعهما وافحصها وحسّنها' },
+  { id: 'idea', pathway: 'develop', start: 'topic', en: 'An idea or a question', ar: 'فكرة أو سؤال', say: 'Proposal, questionnaire, data collection', sayAr: 'المقترح والاستبيان وجمع البيانات' },
+  { id: 'data', hidden: true, pathway: 'enhance', start: 'data', en: 'Data and its proposal', ar: 'بيانات ومقترحها', say: 'Upload both, clean and analyse, then write', sayAr: 'ارفعهما ثم نظّف وحلل واكتب' },
+  { id: 'draft', pathway: 'enhance', start: null, en: 'Research or a proposal, with its data', ar: 'بحث أو مقترح، مع بياناته', say: 'Check and improve a draft, or analyse the data and write', sayAr: 'افحص المسودة وحسّنها، أو حلل البيانات واكتب' },
   { id: 'finished', pathway: 'publish', start: null, en: 'A finished paper to publish', ar: 'ورقة مكتملة للنشر', say: 'Choose the journal and prepare the submission', sayAr: 'اختر المجلة وجهّز التقديم' },
   { id: 'review', pathway: 'develop', start: 'review', study: 'review', en: 'A systematic review', ar: 'مراجعة منهجية', say: 'Gather studies, screen them, combine the results', sayAr: 'اجمع الدراسات وافرزها وادمج النتائج' },
   { id: 'case', pathway: 'develop', start: 'case', study: 'case', en: 'A case to report', ar: 'حالة لتقريرها', say: 'One patient, written with the CARE headings', sayAr: 'مريض واحد، بعناوين CARE' },
 ];
+/** The ones a person is offered. */
+export const beginningsShown = (value = '') => BEGINNINGS.filter((b) => !b.hidden || b.id === value);
 export const beginningById = (id) => BEGINNINGS.find((b) => b.id === id);
 /** Which beginning a project had. Old links name a pathway (?path=enhance), so they are understood too. */
 export function beginningOf(pathway, start = null) {

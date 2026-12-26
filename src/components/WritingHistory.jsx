@@ -117,7 +117,7 @@ export default function WritingHistory({ open, onClose, project, L }) {
             {steps.map((e) => (
               <li key={`${e.at}-${e.hash}`} className="flex flex-wrap gap-x-2 border-b border-line pb-1">
                 <span className="muted">{time(e.at)}</span>
-                <span className={`font-semibold ${e.who === 'app' && e.stage !== 'start' ? 'text-teal-700' : ''}`}>
+                <span className={`font-semibold ${e.who === 'app' && e.stage !== 'start' ? 'text-brand-700' : ''}`}>
                   {e.stage === 'start' ? L('Start', 'البداية') : e.who === 'you' ? L('You', 'أنت') : L('App suggestion', 'اقتراح التطبيق')}
                 </span>
                 {e.label && <span dir="auto" className="min-w-0">{e.label}</span>}

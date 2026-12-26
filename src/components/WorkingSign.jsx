@@ -12,7 +12,7 @@ export default function WorkingSign() {
   useEffect(() => { const t = setTimeout(() => setShow(on), on ? 450 : 350); return () => clearTimeout(t); }, [on]);
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9.75rem+env(safe-area-inset-bottom))] z-[60] flex justify-center" role="status" data-working>
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-[60] flex justify-center" role="status" data-working>
       <span className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-slate-900 px-4 text-[14px] font-semibold text-white shadow-lg">
         <Loader2 size={16} className="animate-spin" aria-hidden="true" /> {arabic ? 'أعمل…' : 'Working…'}
       </span>

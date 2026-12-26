@@ -61,7 +61,7 @@ export function AddedRow({ row, record, L, fresh = false, sight = false, onUndon
               : row.words ? <Change before={row.before} after={row.words} L={L} /> : row.before && <p className="break-words rounded-[10px] bg-card p-2 text-[13px] leading-5" dir="auto">{row.before}</p>}
             {!there && <p className="text-[13px] leading-5 text-amber-800">{L('These words were changed or taken out of your document after they were added.', 'غُيّرت هذه الكلمات أو أُزيلت من مستندك بعد إضافتها.')}</p>}
             {said && (
-              <div role="status" data-checked={said.found.length} className={`rounded-[12px] px-3 py-2 text-[13px] leading-5 ${said.found.length || !said.stands ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-900'}`}>
+              <div role="status" data-checked={said.found.length} className={`rounded-[12px] px-3 py-2 text-[13px] leading-5 ${said.found.length || !said.stands ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-900'}`}>
                 <p className="font-semibold">{said.found.length
                   ? L(`Checked again: ${said.found.length} ${said.found.length === 1 ? 'thing' : 'things'} to look at in it now. ${said.found.length === 1 ? 'It is' : 'They are'} in the list.`, `فُحص مجددًا: ${said.found.length} للمراجعة فيه الآن، وهي في القائمة.`)
                   : said.stands ? L('Checked again: nothing to correct in it.', 'فُحص مجددًا: لا شيء يحتاج تصحيحًا فيه.')

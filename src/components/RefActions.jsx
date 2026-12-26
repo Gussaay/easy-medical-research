@@ -47,7 +47,7 @@ export function RemoveRef({ number, into = null, cited = 0, L, onRemove }) {
   const name = into != null ? L(`Keep ${into}, remove ${number}`, `أبقِ ${into} واحذف ${number}`) : L('Remove it', 'احذفه');
   if (!sure) return <><button type="button" onClick={() => setSure(true)} className={`${into != null ? 'mod-solid rounded-full font-semibold' : 'btn-soft'} inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]`}><Trash2 size={14} aria-hidden="true" /> {name}</button><ErrorNote error={error} /></>;
   return (
-    <div className="w-full space-y-2 rounded-[14px] bg-amber-50 p-3 text-[13px] leading-5 text-amber-950">
+    <div className="w-full space-y-2 rounded-[14px] bg-amber-50 p-3 text-[13px] leading-5 text-amber-900">
       <p>{into != null
         ? L(`Reference ${number} leaves the list${cited ? `, and its ${cited === 1 ? 'citation' : `citations in ${cited} paragraphs`} will point to ${into}` : ''}. The numbers after it move up by one. Every change is tracked.`, `يُحذف المرجع ${number} من القائمة${cited ? ` وتشير استشهاداته (${cited}) إلى ${into}` : ''}. تنقص الأرقام بعده واحدًا. كل تعديل متتبَّع.`)
         : L(`Reference ${number} leaves the list${cited ? `, and its number leaves the text in ${cited} ${cited === 1 ? 'paragraph' : 'paragraphs'}, so look at those sentences for another source` : ''}. The numbers after it move up by one. Every change is tracked.`, `يُحذف المرجع ${number} من القائمة${cited ? ` ويُزال رقمه من ${cited} فقرات، فراجع مصادرها` : ''}. تنقص الأرقام بعده واحدًا. كل تعديل متتبَّع.`)}</p>
@@ -70,7 +70,7 @@ export function OrderHere({ gone = '', show, met, L, onOrder }) {
 export function FixOrder({ met, L, onOrder }) {
   const [error, setError] = useState('');
   return (
-    <div className="space-y-2 rounded-[16px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-950" data-fix-order>
+    <div className="space-y-2 rounded-[16px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-900" data-fix-order>
       <p className="font-semibold">{L('The reference numbers are out of order', 'أرقام المراجع غير مرتبة')}</p>
       {met.length > 0 && <p className="text-[13px] leading-5">{L('A reader meets them in this order:', 'يلقاها القارئ بهذا الترتيب:')} <b dir="ltr">{met.slice(0, 12).join(', ')}{met.length > 12 ? ' …' : ''}</b></p>}
       <BusyButton onClick={() => { setError(''); try { onOrder(); } catch (e) { setError(e.message || String(e)); } }} icon={ListOrdered} size={16} busyLabel={L('Putting them in order…', 'أرتّبها…')} className="mod-solid inline-flex min-h-[46px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">{L('Put the numbers in order', 'رتّب الأرقام')}</BusyButton>

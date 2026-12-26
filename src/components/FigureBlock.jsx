@@ -85,7 +85,7 @@ export default function FigureBlock({ p, doc, project, view, L, onSave }) {
 
   const btn = 'inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[13px] text-slate-700 hover:bg-slate-100';
   return (
-    <figure data-id={p.id} className={`my-4 rounded-[6px] border ${removed ? 'border-red-300 opacity-60' : p.o === '' ? 'border-teal-500' : 'border-slate-200'} p-3`}>
+    <figure data-id={p.id} className={`my-4 rounded-[6px] border ${removed ? 'border-red-300 opacity-60' : p.o === '' ? 'border-brand-500' : 'border-slate-200'} p-3`}>
       <div className="flex justify-center">
         {!fig || fig.kind === 'missing' ? (
           <p className="py-6 text-center text-[13px] text-slate-500">{L(`Figure ${n}: it could not be read from the file. It stays here so its place is kept.`, `الشكل ${n}: تعذّرت قراءته من الملف. يبقى مكانه محفوظًا.`)}</p>
@@ -102,7 +102,7 @@ export default function FigureBlock({ p, doc, project, view, L, onSave }) {
         <figcaption className="mt-2 border-t border-slate-100 pt-2">
           <div className="flex flex-wrap items-center gap-1">
             <span className="px-1 text-[12px] font-semibold text-slate-500">{fig?.kind === 'chart' ? L(`Chart ${n}`, `الرسم ${n}`) : L(`Figure ${n}`, `الشكل ${n}`)}</span>
-            {fig?.edited && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">{L('Edited', 'معدَّل')}</span>}
+            {fig?.edited && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800">{L('Edited', 'معدَّل')}</span>}
             <span className="flex-1" />
             {fig?.kind === 'chart' && !removed && (
               <button type="button" className={btn} onClick={() => { setRows(chartRows(fig)); setEditing((v) => !v); }}><Pencil size={14} aria-hidden="true" /> {L('Edit data', 'عدّل البيانات')}</button>
@@ -114,7 +114,7 @@ export default function FigureBlock({ p, doc, project, view, L, onSave }) {
               </>
             )}
             {hasKey() && !removed && fig && fig.kind !== 'missing' && (
-              <button type="button" className={`${btn} text-teal-800`} disabled={busy} onClick={improve}>
+              <button type="button" className={`${btn} text-brand-800`} disabled={busy} onClick={improve}>
                 {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />} {L('Improve with AI', 'حسّنه بالذكاء الاصطناعي')}
               </button>
             )}
@@ -165,7 +165,7 @@ export default function FigureBlock({ p, doc, project, view, L, onSave }) {
           )}
 
           {advice && (
-            <div className="mt-2 space-y-2 rounded-[6px] border border-teal-200 bg-teal-50/60 p-2 text-[13px] leading-5">
+            <div className="mt-2 space-y-2 rounded-[6px] border border-brand-200 bg-brand-50/60 p-2 text-[13px] leading-5">
               {advice.why && <p className="text-slate-600">{advice.why}</p>}
               {fig?.kind === 'chart' && (advice.title !== fig.title || advice.type !== fig.type) && (
                 <div className="flex flex-wrap items-center gap-2">

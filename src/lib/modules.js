@@ -3,7 +3,7 @@
 // The places are the project's five stages and the four tabs, so there is one map, not two.
 // A project's stage page offers its place's functions; the Tools tab finds any of them.
 import {
-  Activity, Award, BarChart3, Bell, BookCopy, BookMarked, BookOpenCheck, Calculator, ClipboardList, Compass,
+  Activity, Award, BarChart3, Bell, BookCopy, BookMarked, BookOpenCheck, Calculator, ClipboardList, ClipboardPen, Compass,
   CreditCard, EyeOff, FileSearch, FileText, GraduationCap, Image, Languages, Lightbulb, ListChecks, MessageSquareText,
   MonitorPlay, Network, Palette, PenLine, Podcast, Quote, Scale, ScanSearch, ScrollText, Send, Settings, Shapes,
   ShieldCheck, Sigma, Target, Terminal, Timer, Users, Wand2, Workflow,
@@ -30,6 +30,7 @@ export const PLACES = [
   {
     id: 'data', stage: 'data', tone: 'data', icon: ClipboardList, title: 'Data and results', ar: 'البيانات والنتائج',
     tools: [
+      f('/questionnaire', ClipboardPen, 'Questionnaire', 'الاستبيان', 'Questions made from what you measure, for paper, Kobo or this app', 'أسئلة مما تقيسه دراستك، للورق أو Kobo أو هذا التطبيق'),
       f('/data', ClipboardList, 'Forms & data entry', 'النماذج وإدخال البيانات', 'Build a form, enter records, or import Excel, CSV or SPSS', 'صمم نموذجًا وأدخل السجلات أو استورد Excel أو CSV أو SPSS'),
       f('/analysis', Sigma, 'Statistical analysis', 'التحليل الإحصائي', 'Plan, check quality, clean, test, tables', 'الخطة والجودة والتنظيف والاختبارات والجداول'),
       f('/child-health', Activity, 'Child measurements', 'قياسات الطفل', 'WHO growth z-scores, and maternal and child health rates', 'مؤشرات النمو من WHO، ومعدلات صحة الأم والطفل'),
@@ -121,6 +122,7 @@ export const QUICK_JOBS = [
   ['/verify', 'Check a list of references', 'افحص قائمة مراجع'],
   ['/citation', 'Cite a DOI or PMID', 'استشهد من DOI أو PMID'],
   ['/sample-size', 'Work out a sample size', 'احسب حجم العينة'],
+  ['/questionnaire', 'Make a questionnaire', 'أنشئ استبيانًا'],
   ['/studio?tab=originality', 'Check pasted text is original', 'افحص أصالة نص'],
   ['/studio?tab=voice', 'Improve a paragraph', 'حسّن فقرة'],
   ['/child-health', 'Child growth z-scores', 'مؤشرات نمو الطفل'],

@@ -177,7 +177,7 @@ export function FreeAiAsk({ project, asking, L }) {
     );
   }
   return (
-    <section className="rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100" role="alert" data-testid="free-ai-ask">
+    <section className="rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100" role="alert" data-testid="free-ai-ask">
       <p className="text-[14px] font-bold leading-6">{L("May the app's free AI read the rest of your paper?", 'هل يقرأ ذكاء التطبيق المجاني بقية ورقتك؟')}</p>
       <p className="mt-1 text-[13px] leading-5">
         {L(`${asking.from} did not answer${asking.part ? ` at ${asking.part}` : ''}, even after I asked it again. Your paper is not published, so nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent.`,

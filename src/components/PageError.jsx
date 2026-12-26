@@ -31,7 +31,7 @@ class Catch extends Component {
     const stale = OLD_BUILD.test(String(error?.message || error));
     return (
       <main className="mx-auto max-w-lg px-4 py-12">
-        <div role="alert" className="space-y-3 rounded-[20px] border border-amber-200 bg-amber-50 p-5 text-amber-950">
+        <div role="alert" className="space-y-3 rounded-[20px] border border-amber-200 bg-amber-50 p-5 text-amber-900">
           <p className="flex items-center gap-2 text-[17px] font-bold"><TriangleAlert size={20} aria-hidden="true" /> This page stopped with an error</p>
           <p className="text-[14px] leading-6">
             {stale
@@ -46,7 +46,7 @@ class Catch extends Component {
               </button>
             )}
             <button type="button" className={`${stale || tries >= 2 ? 'btn-primary' : 'rounded-full border border-amber-300 bg-white'} min-h-[44px] px-4 text-[14px]`} onClick={() => window.location.reload()}>Reload the app</button>
-            <a href="#/" onClick={() => this.setState({ error: null })} className="inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] text-amber-950 underline">Go to the start</a>
+            <a href="#/" onClick={() => this.setState({ error: null })} className="inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] text-amber-900 underline">Go to the start</a>
           </div>
         </div>
       </main>

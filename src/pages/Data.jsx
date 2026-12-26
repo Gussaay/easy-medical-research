@@ -2,6 +2,7 @@
 import { DATA_ACCEPT } from '../lib/filetypes.js';
 import { useDataProject, usePickedDataProject } from '../components/ProjectPick.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { projectForPath } from '../lib/projects.js';
 import { studyOf } from '../lib/studies.js';
 import {
@@ -23,7 +24,8 @@ import { KoboDeidSection } from '../components/round2.jsx';
 // and export back out (CSV, Excel, SPSS syntax + CSV).
 export default function Data() {
   const [datasets, setDatasets] = useStore('datasets', []);
-  const [activeId, setActiveId] = useState(null);
+  const [params] = useSearchParams();
+  const [activeId, setActiveId] = useState(() => params.get('form') || null); // ?form= opens one form, from the questionnaire
   const [tab, setTab] = useState('entry'); // entry | records | form | summary
   const [values, setValues] = useState({});
   const [editingId, setEditingId] = useState(null);
@@ -330,6 +332,7 @@ export default function Data() {
               <p className="text-sm font-extrabold">
                 {field.label}{field.required && <span className="text-red-500"> *</span>}
               </p>
+              {field.ask && field.ask !== field.label && <p className="text-[15px] leading-6" dir="auto">{field.ask}</p>}
               {fieldInput(field)}
             </div>
           ))}

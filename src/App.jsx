@@ -25,6 +25,7 @@ const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Podcast = lazy(() => import('./pages/Podcast.jsx'));
 const Proposal = lazy(() => import('./pages/Proposal.jsx'));
 const Data = lazy(() => import('./pages/Data.jsx'));
+const Questionnaire = lazy(() => import('./pages/Questionnaire.jsx'));
 const Analysis = lazy(() => import('./pages/Analysis.jsx'));
 const Publishing = lazy(() => import('./pages/Publishing.jsx'));
 const CaseReport = lazy(() => import('./pages/CaseReport.jsx'));
@@ -276,6 +277,7 @@ export default function App() {
         <Route path="/thesis" element={<Thesis />} />
         {/* "Start my research" is the one question on Home now. */}
         <Route path="/wizard" element={<Navigate to="/project/new" replace />} />
+        <Route path="/questionnaire" element={<Questionnaire />} />
         <Route path="/sample-size" element={<SampleSizePage />} />
         <Route path="/child-health" element={<ChildHealth />} />
         <Route path="/verify" element={<Verify />} />

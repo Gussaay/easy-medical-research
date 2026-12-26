@@ -34,7 +34,7 @@ const VIEWS = [
 
 // One colour per author, as Word does: the app's changes in teal, yours in red.
 const tone = (by) => (/^(easy research|claude)$/i.test(by || 'Easy Research')
-  ? { ins: 'text-teal-700 underline decoration-teal-700', del: 'text-teal-700 line-through decoration-teal-700', bar: 'bg-teal-600', name: 'text-teal-700' }
+  ? { ins: 'text-brand-700 underline decoration-brand-700', del: 'text-brand-700 line-through decoration-brand-700', bar: 'bg-brand-600', name: 'text-brand-700' }
   : { ins: 'text-red-700 underline decoration-red-700', del: 'text-red-700 line-through decoration-red-700', bar: 'bg-red-600', name: 'text-red-700' });
 
 const kindOf = (p) => (p.o === '' ? 'inserted' : p.t === '' ? 'deleted' : 'changed');
@@ -450,7 +450,7 @@ function Editor({ open, onClose, project, focusId, L }) {
         <button type="button" disabled={Boolean(reworded) && lostTokens(reworded.from, draft).length > 0} onClick={() => finishEdit(p)} className="btn-primary min-h-[38px] px-4 text-[14px] disabled:opacity-50"><Check size={15} aria-hidden="true" /> {L('Done', 'تم')}</button>
         <button type="button" onClick={() => { setEditing(null); setReworded(null); }} className="min-h-[38px] rounded-full px-3 text-[14px] text-slate-700 hover:bg-slate-100">{L('Cancel', 'إلغاء')}</button>
         {hasKey() && !isHeading(p.t ?? p.o) && (p.t ?? p.o).split(/\s+/).length > 6 && (
-          <button type="button" disabled={rewordBusy} onClick={() => reword(p)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[14px] text-teal-800 hover:bg-teal-50">
+          <button type="button" disabled={rewordBusy} onClick={() => reword(p)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[14px] text-brand-800 hover:bg-brand-50">
             {rewordBusy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />} {L('Reword it, keeping citations and numbers', 'أعد صياغتها مع حفظ الاستشهادات والأرقام')}
           </button>
         )}
@@ -527,7 +527,7 @@ function Editor({ open, onClose, project, focusId, L }) {
             {paged && view !== 'original' && writeBar}
             <div className="mb-1 flex items-center gap-2 sm:hidden">
               <span className="min-w-0 flex-1 truncate px-1.5 text-[12px] text-slate-500">{L('Saved as you go', 'يُحفظ أولًا بأول')}</span>
-              <button type="button" data-close-editor onClick={() => { pages.current?.commit(); onClose(); }} className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-teal-800 px-4 text-[14px] font-semibold text-white"><Check size={16} aria-hidden="true" /> {L('Done, close', 'تم، أغلق')}</button>
+              <button type="button" data-close-editor onClick={() => { pages.current?.commit(); onClose(); }} className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-brand-800 px-4 text-[14px] font-semibold text-white"><Check size={16} aria-hidden="true" /> {L('Done, close', 'تم، أغلق')}</button>
             </div>
             <div className={`flex items-center gap-1 ${paged ? 'overflow-x-auto sm:flex-wrap' : 'flex-wrap'}`}>
               <span className="shrink-0 px-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{L('Review', 'مراجعة')}</span>
@@ -583,7 +583,7 @@ function Editor({ open, onClose, project, focusId, L }) {
               )}
               <span className="shrink-0 px-2 text-[12px] text-slate-500">{n ? L(`${n} ${n === 1 ? 'change' : 'changes'}`, `${n} تعديلات`) : L('No changes', 'لا تعديلات')}</span>
             </div>
-            {replaceNote && <p className="mt-1 rounded-[6px] bg-teal-50 px-2 py-1 text-[12px] leading-4 text-teal-900" role="status">{replaceNote}</p>}
+            {replaceNote && <p className="mt-1 rounded-[6px] bg-brand-50 px-2 py-1 text-[12px] leading-4 text-brand-900" role="status">{replaceNote}</p>}
             {heldNote && n > 0 && <p className="mt-1 rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status">{heldNote}</p>}
           </div>
 
@@ -619,7 +619,7 @@ function Editor({ open, onClose, project, focusId, L }) {
           {paged && !underPage && current && view === 'all' && <div className="sticky bottom-0 z-10 mx-auto max-w-[420px] p-2 xl:hidden">{balloon(doc.paras.find((p) => p.id === current))}</div>}
           {own === undefined && wordFile && <p className="flex items-center justify-center gap-2 py-10 text-[14px] text-slate-600"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {L('Opening your pages…', 'أفتح صفحاتك…')}</p>}
           {own === null && (wordFile || addNote) && (
-            <div className="mx-auto mt-4 max-w-[816px] rounded-[10px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950" data-testid="no-pages">
+            <div className="mx-auto mt-4 max-w-[816px] rounded-[10px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-900" data-testid="no-pages">
               {addNote && <p className="font-semibold">{addNote}</p>}
               <p>{L('Your Word file is not on this device, so the plain text shows, and a download would not keep your cover page, fonts and tables. Add the same file again to bring them back. Your edits stay.', 'ملف Word الخاص بك ليس على هذا الجهاز، فيظهر النص فقط، ولن يحفظ التنزيل صفحة الغلاف والخطوط والجداول. أضف الملف نفسه مرة أخرى لاستعادتها. تعديلاتك محفوظة.')}</p>
               <input ref={again} type="file" accept=".docx" className="hidden" onChange={(e) => { addFile(e.target.files?.[0]); e.target.value = ''; }} />

@@ -4,9 +4,10 @@ import { ErrorNote } from './ui.jsx';
 import ProjectData from './ProjectData.jsx';
 import { PAPER_ACCEPT } from '../lib/filetypes.js';
 import { projectDataset } from '../lib/projectdata.js';
-import { projectProposal, takeProposal } from '../lib/proposalread.js';
-import { updateProject } from '../lib/projects.js';
-import { useStore } from '../lib/store.js';
+import { projectProposal, proposalFromText, takeProposal } from '../lib/proposalread.js';
+import { EMPTY_GUIDE, updateProject } from '../lib/projects.js';
+import { dropDoc, getManuscriptText } from '../lib/manudoc.js';
+import { getStore, setStore, uid, useStore } from '../lib/store.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 
 const Row = ({ n, done, title, say, children }) => (
@@ -82,6 +83,28 @@ export function DraftData({ project, L }) {
         <button type="button" onClick={() => updateProject(project.id, { asksData: false, dataDeclined: true })} className="btn-soft min-h-[48px] w-full px-4 text-[14px]">{L('This study has no data file (a review, a case report or a proposal)', 'لا ملف بيانات لهذه الدراسة (مراجعة أو تقرير حالة أو مقترح)')}</button>
         <button type="button" onClick={() => updateProject(project.id, { asksData: false })} className="btn-ghost min-h-[44px] w-full px-4 text-[14px]">{L('I will add the data later', 'سأضيف البيانات لاحقًا')}</button>
       </div>
+    </div>
+  );
+}
+
+/** A proposal that came with its data: is the paper still to be written, or is this what should be checked? */
+export function ProposalOrDraft({ project, L }) {
+  const [error, setError] = useState('');
+  const write = () => {
+    setError('');
+    try {
+      const made = proposalFromText(getManuscriptText(project.id), { id: uid(), projectId: project.id, name: project.manuscript?.name || '' });
+      setStore('proposals', [made, ...(getStore('proposals', []) || []).filter(Boolean)]);
+      dropDoc(project.id);
+      updateProject(project.id, { manuscript: null, asksKind: false, asksData: false, asksFiles: true, filesDone: true, guide: { ...EMPTY_GUIDE, start: 'data' } });
+    } catch (e) { setError(e.message || String(e)); }
+  };
+  return (
+    <div className="space-y-3" data-proposal-or-draft>
+      <p className="rounded-[16px] border border-line bg-card px-4 py-3 text-[15px] leading-6">{L('Your document reads as a proposal, and its data are here. What do you want to do now?', 'يبدو مستندك مقترحًا، وبياناته هنا. ماذا تريد أن تفعل الآن؟')}</p>
+      <button type="button" onClick={write} className="mod-solid flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[15px] font-semibold">{L('Analyse the data and write the paper', 'حلل البيانات واكتب الورقة')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" /></button>
+      <button type="button" onClick={() => updateProject(project.id, { asksKind: false })} className="btn-soft min-h-[52px] w-full px-4 text-[15px]">{L('Check and improve this document', 'افحص هذا المستند وحسّنه')}</button>
+      <ErrorNote error={error} />
     </div>
   );
 }

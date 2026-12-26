@@ -61,7 +61,7 @@ export function BeforeAfter({ before, after, L }) {
   return (
     <div className="space-y-1.5">
       <p dir="auto" className="rounded-[10px] border border-line bg-white p-2 text-[13px] leading-5 text-[#1b1b1b] dark:bg-slate-900 dark:text-slate-100">
-        {c.ops.map(([op, text], i) => (op === '+' ? <ins key={i} className="text-teal-700 underline decoration-teal-700">{text}</ins>
+        {c.ops.map(([op, text], i) => (op === '+' ? <ins key={i} className="text-brand-700 underline decoration-brand-700">{text}</ins>
           : op === '-' ? <del key={i} className="text-red-700 line-through decoration-red-700">{text}</del>
             : <span key={i}>{text}</span>))}
       </p>

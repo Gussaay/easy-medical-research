@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, Database, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward } from 'lucide-react';
+import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, Database, EllipsisVertical, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
 import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
@@ -12,7 +12,7 @@ import { ToolRow } from './Tools.jsx';
 import { placesForStage } from '../lib/modules.js';
 import { DATA_START, attachData, unlinkedDatasets } from '../lib/projectdata.js';
 import ProjectData from '../components/ProjectData.jsx';
-import StartFiles, { DraftData, startNeeds } from '../components/StartFiles.jsx';
+import StartFiles, { DraftData, ProposalOrDraft, startNeeds } from '../components/StartFiles.jsx';
 import { beginningById, beginningOf, pathwayById, positionIn, routeFor, stageById, stageNamed, stagesFor, stagesOf } from '../lib/pathways.js';
 import { STUDY_KINDS, studyOf } from '../lib/studies.js';
 import { chainState, papersOf, withChain, newProposal } from '../lib/proposalchain.js';
@@ -29,6 +29,7 @@ import { track, trackStep } from '../lib/analytics.js';
 import UsageMeter from '../components/UsageMeter.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
 import { CHECK_PAGES, ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
+import { shortTitle } from '../lib/shorttitle.js';
 import { SignInNudge, SyncNote } from '../components/SyncStatus.jsx';
 
 const Verify = lazy(() => import('./Verify.jsx'));
@@ -216,6 +217,7 @@ export default function Project() {
   // The files the project starts from are asked for first, and nothing else shows until they are in or said to be missing.
   const askFiles = startNeeds(project, datasets);
   const askData = !askFiles && project.asksData && project.manuscript?.analysis && !project.dataId;
+  const askKind = !askFiles && !askData && project.asksKind && project.manuscript?.analysis && Boolean(project.dataId);
   const intro = needsUpload(project) ? (
     <ManuscriptUpload project={project} L={L} onOpen={(to) => open(to)} />
   ) : project.manuscript?.analysis ? (
@@ -332,7 +334,13 @@ export default function Project() {
 
   return (
     <div className={`mod-${path.tone}`}>
-      <Page title={project.name} back={onCheck ? `/project/${id}?stage=write` : onStage ? `/project/${id}` : '/'}>
+      <Page title={enhancing ? <span dir="auto" title={project.manuscript.analysis.facts.title || project.name}>{shortTitle(project.manuscript.analysis.facts.title) || project.name}</span> : project.name}
+        back={onCheck || (enhancing && pageNow === 'finish') ? `/project/${id}?stage=write` : onStage ? `/project/${id}` : '/'}
+        menu={enhancing ? (
+          <button type="button" data-open-menu onClick={() => openPanel('paper-menu')} aria-label={L('More for this paper', 'المزيد لهذه الورقة')} className="-me-2 grid h-11 w-9 shrink-0 place-items-center rounded-full text-brand-800 hover:bg-brand-100">
+            <EllipsisVertical size={22} aria-hidden="true" />
+          </button>
+        ) : null}>
         <div ref={top} className="space-y-3 scroll-mt-24" aria-live="polite">
           {!state.start && (
             <>
@@ -352,12 +360,13 @@ export default function Project() {
 
           {!onStage && askFiles && <StartFiles project={project} L={L} />}
           {!onStage && askData && <DraftData project={project} L={L} />}
-          {state.start && !onStage && !askFiles && !askData && (
+          {!onStage && askKind && <ProposalOrDraft project={project} L={L} />}
+          {state.start && !onStage && !askFiles && !askData && !askKind && (
             <ProjectLanding project={project} stages={stages} overall={overall} finished={finished} L={L} onPick={pick}
               hasPaper={hasPaper} analysis={an} />
           )}
 
-          {onStage && shown && !onCheck && (
+          {onStage && shown && !enhancing && (
             // The stage's own page: where it stands, and its work.
             <section className="flex items-center gap-3 px-1">
               <span className="mod-solid grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-bold">{shown.n}</span>
@@ -403,7 +412,7 @@ export default function Project() {
                   {stepsHere && <ProposalPath project={project} step={step.id} library={library} L={L} onOpen={open} />}
                   {!stepPanel && <StepFromPaper project={project} stepId={step.id} L={L} />}
                   {step.mustVerify && (
-                    <p className={`mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[13px] leading-5 ${refsChecked ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' : 'bg-amber-50 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100'}`}>
+                    <p className={`mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[13px] leading-5 ${refsChecked ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' : 'bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100'}`}>
                       {refsChecked ? <Check size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Loader2 size={16} className={`mt-0.5 shrink-0 ${refJob && refJob.state !== 'done' && refJob.state !== 'limit' ? 'animate-spin' : 'hidden'}`} aria-hidden="true" />}
                       <span>
                         {refsChecked
@@ -417,7 +426,7 @@ export default function Project() {
                   {step.mustVerify && !refsChecked && <UsageMeter id="refChecks" className="mt-2" />}
                   {dataMsg && <p className="mt-2 text-[13px] font-semibold text-emerald-700">{dataMsg}</p>}
                   {dataAsk && looseData.length > 0 && (
-                    <div className="mt-3 rounded-[14px] border-2 border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-950" role="note" data-dataset-unlinked="true">
+                    <div className="mt-3 rounded-[14px] border-2 border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900" role="note" data-dataset-unlinked="true">
                       <p className="font-semibold">
                         {looseData.length === 1
                           ? L(`You have a data file saved here but not linked to this project: “${looseData[0].name}” (${looseData[0].records?.length || 0} records). Link it before you move on?`, `لديك ملف بيانات محفوظ هنا وغير مرتبط بهذا المشروع: «${looseData[0].name}» (${looseData[0].records?.length || 0} سجلًا). أربطه قبل أن تتابع؟`)
@@ -484,11 +493,24 @@ export default function Project() {
             <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)}
               page={pageNow === 'finish' || onCheck ? pageNow : 'enhance'}
               onPage={(pg) => setParams(pg === 'finish' || CHECK_PAGES.includes(pg) ? { stage: shown.id, page: pg } : { stage: shown.id })}
-              onDone={leftToImprove.length ? researchDone : null} />
+              onDone={leftToImprove.length ? researchDone : null}
+              menu={(close) => (
+                <>
+                  <MoreTools stage={shown.id} study={study} L={L} onOpen={open} startOpen={false} />
+                  <section>
+                    <p className="px-1 pb-1.5 text-[14px] font-semibold">{L('Other stages of this project', 'مراحل المشروع الأخرى')}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {pages.filter((x) => x.id !== shown.id).map((x) => (
+                        <button key={x.id} type="button" onClick={() => { close(); pick(x.id); }} className="btn-soft min-h-[44px] px-4 text-[14px]">{x.n}. {L(x.en, x.ar)}</button>
+                      ))}
+                    </div>
+                  </section>
+                </>
+              )} />
           )}
 
-          {onStage && shown && !onCheck && !(enhancing && pageNow === 'finish') && (
-            <MoreTools key={shown.id} stage={shown.id} study={study} L={L} onOpen={open} startOpen={!enhancing && (shownStage?.state === 'before' || stageAhead)} />
+          {onStage && shown && !enhancing && (
+            <MoreTools key={shown.id} stage={shown.id} study={study} L={L} onOpen={open} startOpen={shownStage?.state === 'before' || stageAhead} />
           )}
 
           {onStage && finished && pageAt === pages.length - 1 && (
@@ -510,7 +532,7 @@ export default function Project() {
           )}
 
 
-          {onStage && start && pages.length > 1 && pages.some((x) => x.id === shown?.id) && !onCheck && !(enhancing && pageNow === 'finish') && (
+          {onStage && start && pages.length > 1 && pages.some((x) => x.id === shown?.id) && !enhancing && (
             <nav className="flex gap-2 pt-1" aria-label={L('Stage pages', 'صفحات المراحل')}>
               <button type="button" disabled={pageAt === 0} onClick={() => pick(pages[pageAt - 1]?.id)}
                 className="btn-soft inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 px-3 text-[14px] disabled:opacity-40">
@@ -534,7 +556,7 @@ export default function Project() {
           )}
         </Sheet>
 
-        {!onStage && !askFiles && !askData && <div className="space-y-2 pt-2">
+        {!onStage && !askFiles && !askData && !askKind && <div className="space-y-2 pt-2">
           <Link to="/library" onClick={() => setActiveProject(id)} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border border-line bg-card px-4 py-2.5 hover:bg-surface-wash">
             <BookMarked size={20} className="mod-ink shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">
@@ -549,9 +571,9 @@ export default function Project() {
         </div>}
 
         <SignInNudge />
-        <SyncNote className="justify-center text-center" />
+        {!enhancing && <SyncNote className="justify-center text-center" />}
 
-        <ProjectAssistant project={project} path={path} start={start} route={assistantRoute} index={nowAt} pct={finished ? 100 : overall} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} />
+        <ProjectAssistant project={project} path={path} start={start} route={assistantRoute} index={nowAt} pct={finished ? 100 : overall} log={state.log} refJob={refJob} L={L} arabic={arabic} onOpen={open} inMenu={enhancing} />
       </Page>
     </div>
   );

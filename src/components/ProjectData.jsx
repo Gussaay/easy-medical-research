@@ -57,7 +57,7 @@ export default function ProjectData({ project, L, onOpen, compact = false, slim 
 
   // One line naming the data file that is saved but not linked, with the link beside it.
   const looseNote = loose.length > 0 && (
-    <div className="mt-2 rounded-[12px] bg-amber-50 p-2.5 text-[12px] leading-4 text-amber-950" role="note" data-dataset-unlinked="true">
+    <div className="mt-2 rounded-[12px] bg-amber-50 p-2.5 text-[12px] leading-4 text-amber-900" role="note" data-dataset-unlinked="true">
       <p className="font-semibold">
         {loose.length === 1
           ? L(`A data file is saved here but linked to no project: “${loose[0].name}” (${loose[0].records?.length || 0} records).`, `ملف بيانات محفوظ هنا وغير مرتبط بأي مشروع: «${loose[0].name}» (${loose[0].records?.length || 0} سجلًا).`)

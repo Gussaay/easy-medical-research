@@ -1,5 +1,5 @@
 // The separate checks on the same sample papers, against the one list (simpler flow, step 3):
-// no finding of theirs may be missing, and the one count is the sum of its five lines.
+// no finding of theirs may be missing, and the one count is the sum of its lines.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkText, countWords, oneCheck, wordsKey } from './onecheck.js';
@@ -136,7 +136,7 @@ test('the results are read against the data when there is a data file', () => {
 test('a check that did not run is never a pass', () => {
   const c = run('A short clean text. '.repeat(30));
   assert.equal(c.complete, false);
-  assert.ok(c.notRun.includes('writing'));
+  assert.ok(c.notRun.includes('language'));
   const empty = { open: 0, complete: false };
   assert.equal(countWords(empty).en, 'Nothing left in the checks that ran');
   assert.equal(countWords({ open: 0, complete: true }).en, 'Nothing left to look at');
@@ -163,7 +163,7 @@ test('a fix put in the document takes its finding off the list', () => {
   }
 });
 
-test('the AI reading is on the Writing line, with its layer, and what is dealt with is not counted', () => {
+test('the AI reading of a claim is on the line of its chapter, with its layer, and what is dealt with is not counted', () => {
   const doc = newDoc(DRAFT);
   const id = doc.paras.find((p) => p.o.startsWith('Our findings prove')).id;
   const unit = { key: 'u1', title: 'Discussion', state: 'done', ids: [id], items: [
@@ -173,7 +173,8 @@ test('the AI reading is on the Writing line, with its layer, and what is dealt w
   const mine = c.findings.filter((f) => f.kind === 'review');
   assert.equal(mine.length, 1);
   assert.equal(mine[0].layer, 'c');
-  assert.equal(mine[0].line, 'writing');
+  assert.equal(mine[0].check, 'writing');
+  assert.equal(mine[0].line, 'discussion');
 });
 
 test('the same words give the same key', () => {

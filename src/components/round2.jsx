@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import { Info } from './ui.jsx';
 import { Download, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import {
-  deidentify, fieldsToXlsform, findIdentifiers, kAnonymity, xlsformToFields,
+  deidentify, findIdentifiers, kAnonymity, xlsformToFields,
 } from '../lib/round2.js';
 import { rowValues } from '../lib/datacollection.js';
+import { toXlsform } from '../lib/questionnaire.js';
 import {
   cohenKappa, coxRegression, friedmanTest, icc, poissonRates, repeatedMeasuresAnova,
 } from '../lib/stats2.js';
@@ -45,14 +46,9 @@ export function KoboDeidSection({ dataset, onNewDataset }) {
     if (!dataset) return;
     const XLSX = await import('xlsx');
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook,
-      XLSX.utils.json_to_sheet(fieldsToXlsform(dataset.fields)), 'survey');
-    const choices = dataset.fields.flatMap((f) => (f.options || []).map((option) => ({
-      list_name: `${f.name}_list`, name: option, label: option,
-    })));
-    if (choices.length) {
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(choices), 'choices');
-    }
+    // Each question with choices names its list; without that Kobo showed it as a box to type in.
+    const sheets = toXlsform(dataset.name, dataset.fields);
+    for (const id of ['survey', 'choices', 'settings']) XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(sheets[id]), id);
     const buffer = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' });
     await saveToDevice(new Blob([buffer]), `${dataset.name}-xlsform.xlsx`);
   };

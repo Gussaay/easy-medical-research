@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { studyOf } from '../lib/studies.js';
-import { ArrowUpRight, BookMarked, CheckCircle2, ChevronRight, ClipboardCheck, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
+import { ArrowUpRight, BookMarked, CheckCircle2, ChevronRight, ClipboardCheck, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, MessageCircle, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Panel, { PanelTools } from './Panel.jsx';
 import GapFix, { AuditFix, fixKind } from './GapFix.jsx';
@@ -50,6 +50,10 @@ import { keepCheck } from '../lib/enhance.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import { originalityKey } from '../lib/originalityrunner.js';
 import DocumentCheck from './DocumentCheck.jsx';
+import { LINES, chaptersOf, lineOfPage } from '../lib/chapterlines.js';
+import { checkText } from '../lib/onecheck.js';
+import { SyncNote } from './SyncStatus.jsx';
+import SavedWork from './SavedWork.jsx';
 import SubmitPapers from './SubmitPapers.jsx';
 import { AiStatementAdd } from './AiStatement.jsx';
 import { writeItems } from '../lib/itemwrite.js';
@@ -97,6 +101,8 @@ export function takeManuscript(project, name, text, L, figures = {}) {
     manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
     // A draft of a study with its own data is asked for them next (StartFiles.jsx).
     asksData: project.pathway === 'enhance' && start !== 'proposal' && !project.dataId && !project.dataDeclined && studyOf({ ...project, manuscript: { analysis } }) === 'data',
+    // A proposal with its data can be the start of a paper, not a paper to check: that is asked once its data are here.
+    asksKind: project.pathway === 'enhance' && analysis.kind === 'proposal',
     guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
   });
   track('paper_uploaded', { pathway: project.pathway, words: clean.split(/\s+/).length });
@@ -189,12 +195,12 @@ export function ManuscriptUpload({ project, L, onOpen }) {
 /** Chapters the list never shows as their own card (they hold no suggestions of their own). */
 /** The lines of the check that have a page of their own; the page of the document keeps which one is open in its address. */
 const TOOL_WORDS = { checklist: ['Show them, with words to add', 'اعرضها مع كلمات لإضافتها'], search: ['Find newer papers', 'ابحث عن أوراق أحدث'], ci: ['Work it out here', 'احسبه هنا'], sample: ['Work it out here', 'احسبه هنا'], abstract: ['Shorten it here', 'اختصره هنا'], keywords: ['Choose them here', 'اخترها هنا'] };
-export const CHECK_PAGES = ['references', 'sources', 'writing', 'results', 'methods'];
+export const CHECK_PAGES = [...LINES.map((l) => l.id), 'sources', 'writing'];
 const HIDDEN = ['cover', 'contents', 'front', 'appendix'];
 
 
 /** What the document already answers, the gaps, and the references. */
-export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance', send = false, onPage = null, onDone = null }) {
+export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance', send = false, onPage = null, onDone = null, menu = null }) {
   const ms = project.manuscript;
   const an = useAnalysis(project);
   const reviewLive = useReviewLive(project.id);
@@ -216,7 +222,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   usePanelOpen('chapter-results', () => goTo('results'));
   usePanelOpen('methods', () => goTo('methods'));
   usePanelOpen('chapter-methods', () => goTo('methods'));
-  usePanelOpen('review', () => goTo('writing'));
+  usePanelOpen('review', () => goTo('language'));
+  usePanelOpen('paper-menu', () => setSheet('menu'));
   usePanelOpen('originality', () => { if (page !== 'finish' && onPage) { onPage('finish'); setTimeout(() => openPanel('originality'), 700); } });
   // The list of findings is on the first page: asked for from the download page, go back to it.
   usePanelOpen('readiness', () => { if (page === 'finish') goTo(''); });
@@ -242,7 +249,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   useEffect(() => { setRefShow(12); }, [refFilter]);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmFresh, setConfirmFresh] = useState(false);
-  const [showFacts, setShowFacts] = useState(false);
   const doc = useDoc(project.id);
   const lastPut = useRef({ steps: [] }); // what the check last put in ({ rows, steps, before, after }), so Undo takes back all of it
   // The editable copy is saved from the start, so every step can be undone.
@@ -680,16 +686,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const publish = project.pathway === 'publish';
   const steps = nextSteps(project.pathway, a, a.gaps);
   const kindName = a.kind === 'proposal' ? L('Research proposal', 'مقترح بحثي') : L('Manuscript or thesis', 'مخطوطة أو رسالة');
-  const facts = [
-    [L('Document', 'المستند'), kindName],
-    [L('Title', 'العنوان'), a.facts.title],
-    [L('Design', 'التصميم'), a.design ? `${L(a.design.en, a.design.ar)} · ${a.design.guideline}` : L('Not stated', 'غير مذكور')],
-    [L('Sample', 'العينة'), a.facts.sample ? `${a.facts.sample.count} ${a.facts.sample.who}`.trim() : ''],
-    [L('Setting', 'المكان'), a.facts.places.join(', ')],
-    [L('Period', 'الفترة'), a.facts.period],
-    [L('Keywords', 'الكلمات المفتاحية'), a.facts.keywords.join(', ')],
-    [L('Length', 'الطول'), L(`${nowWords.toLocaleString()} words without references, ${a.sections.length} sections`, `${nowWords.toLocaleString()} كلمة بدون المراجع، ${a.sections.length} أقسام`)],
-  ].filter(([, v]) => v);
 
   const reviewEntry = useEntry(project.id);
   const reviewUnits = (reviewEntry?.review?.units || []).filter((u) => u.state !== 'skipped');
@@ -708,6 +704,18 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const leftKinds = [...new Set((reviewEntry?.review?.units || []).filter((u) => u.state === 'skipped' && LEFT[u.skip]).map((u) => u.skip))];
   const leftOut = leftKinds.map((k) => LEFT[k][0]);
   const leftOutAr = leftKinds.map((k) => LEFT[k][1]);
+  const facts = [
+    [L('Document', 'المستند'), kindName],
+    [L('Title', 'العنوان'), a.facts.title],
+    [L('Design', 'التصميم'), a.design ? `${L(a.design.en, a.design.ar)} · ${a.design.guideline}` : L('Not stated', 'غير مذكور')],
+    [L('Sample', 'العينة'), a.facts.sample ? `${a.facts.sample.count} ${a.facts.sample.who}`.trim() : ''],
+    [L('Setting', 'المكان'), a.facts.places.join(', ')],
+    [L('Period', 'الفترة'), a.facts.period],
+    [L('Keywords', 'الكلمات المفتاحية'), a.facts.keywords.join(', ')],
+    [L('Read', 'قُرئ'), [cover.parts ? L(`${cover.read} of ${cover.parts} parts`, `${cover.read} من ${cover.parts} أجزاء`) : '', an.refsTotal ? L(`${an.refsDone} of ${an.refsTotal} references`, `${an.refsDone} من ${an.refsTotal} مرجعًا`) : ''].filter(Boolean).join(', ')],
+    [L('Left as it is', 'يُترك كما هو'), L(leftOut.join(', '), leftOutAr.join('، '))],
+    [L('Length', 'الطول'), L(`${nowWords.toLocaleString()} words without references, ${a.sections.length} sections`, `${nowWords.toLocaleString()} كلمة بدون المراجع، ${a.sections.length} أقسام`)],
+  ].filter(([, v]) => v);
   const unread = reviewUnits.filter((u) => u.state === 'failed').length;
   const [dataSets] = useStore('datasets', []);
   const [library] = useStore('library', []);
@@ -864,7 +872,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   };
   const actionFor = (f) => {
     if (f.kind === 'reference') return { en: 'Open this reference', ar: 'افتح هذا المرجع', run: () => openRefs(f.number != null ? `only:${f.number}` : 'problems') };
-    if (f.line === 'results' && f.to !== '/data' && !f.quote) return { en: 'See the analysis', ar: 'اعرض التحليل', run: () => onOpen('/analysis') };
+    if (f.check === 'results' && f.to !== '/data' && !f.quote) return { en: 'See the analysis', ar: 'اعرض التحليل', run: () => onOpen('/analysis') };
     if (f.to) return { en: 'Open it', ar: 'افتحه', run: () => onOpen(f.to) };
     return { en: 'Edit it in the text', ar: 'عدّله في النص', run: () => showDoc(f.quote ? paraWith(f.quote) : '') };
   };
@@ -915,7 +923,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const ch = CHAPTERS.find((c) => c.id === kind && !['references', 'originality'].includes(c.id));
     return ch ? <ChapterTools id={kind} chapter={ch} {...chapterProps} bare /> : null;
   };
-  // The writing findings, by the chapter that holds them, so one list does what two lists did.
+  // The chapters of the paper: the language page can be narrowed to one, and each line shows the tools of its own.
   const parts = useMemo(() => {
     if (!doc) return null;
     const tree = outline(doc).filter((n) => !HIDDEN.includes(n.kind) && n.kind !== 'references' && !n.arabic && !mostlyArabic(n.title || ''));
@@ -925,7 +933,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       if (!kept.has(f.id)) kept.set(f.id, home.get(f.paraId) || home.get(f.unitIds?.[0]) || home.get(f.quote ? paraWith(f.quote) : '') || '');
       return kept.get(f.id);
     };
-    return { list: tree.map((n) => ({ key: n.key, title: n.title || L('Your text', 'نصك') })), of };
+    // The chapters of each line, for the drafts and tools under it.
+    const { node } = chaptersOf(doc);
+    const lines = {};
+    for (const n of tree) (lines[node.get(n.key)] ||= []).push(n.key);
+    return { list: tree.map((n) => ({ key: n.key, title: n.title || L('Your text', 'نصك') })), of, lines };
   }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
   const bodyNow = check?.body || '';
   const citedBy = (n) => citedIn(bodyNow, n, refs.length);
@@ -1121,26 +1133,36 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       layers={layers} saveLayers={saveLayers} onOpen={onOpen}
       line={section} onLine={goTo} parts={parts}
       write={writeFor}
-      lineExtra={{ results: <><ProjectData project={project} L={L} onOpen={onOpen} slim />{dataNow && <MainOutcome dataset={dataNow} text={currentText} L={L} onOpen={onOpen} />}</>, writing: section === 'writing' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
+      lineExtra={{ results: <><ProjectData project={project} L={L} onOpen={onOpen} slim />{dataNow && <MainOutcome dataset={dataNow} text={currentText} L={L} onOpen={onOpen} />}</>, language: lineOfPage(section) === 'language' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
       restOf={{ references: (f) => f.kind !== 'reference' && f.id !== 'gap:cite-audit' && !(f.id === 'refs-order' && f.byApp) }}
       lineBody={{
         references: (l, on) => refsPage(on),
         sources: (l, on) => (
           <SourcesPage scope={project.id} saved={projectPapers} year={yearOfPaper} L={L} onCite={citeNow} record={record}
-            onEdit={(sentence, words, f) => putFinding({ ...f, id: f.id, line: 'sources', kind: 'claim', quote: placeOf((doc?.paras || []).map((p) => (p.t === undefined ? p.o : p.t)), sentence), en: 'Sentence changed', ar: 'عُدّلت الجملة' }, { words })}
+            onEdit={(sentence, words, f) => putFinding({ ...f, id: f.id, check: 'sources', kind: 'claim', quote: placeOf((doc?.paras || []).map((p) => (p.t === undefined ? p.o : p.t)), sentence), en: 'Sentence changed', ar: 'عُدّلت الجملة' }, { words })}
             items={l.findings.filter((f) => !f.left).map((f) => ({ f, text: f.quote, need: f.need, leave: () => leaveOne(f, true) }))} left={l.findings.filter((f) => f.left)} on={on}
             order={<OrderHere gone={undoneRow} show={outOfOrder.length > 0} met={firstCited(check.body || '')} L={L} onOrder={orderRefs} />} />
         ),
       }}
       lineAfter={{
-        writing: (part) => part && <FullReview key={part} project={project} L={L} onShow={showDoc} clean only={part} main={(node) => (node.kind === 'results' ? <ChapterVisuals node={node} doc={doc} projectId={project.id} L={L} onShow={showDoc} /> : chapterMain(node))} />,
-      }} />
+        [section]: section && parts?.lines[section]?.map((key) => <FullReview key={key} project={project} L={L} onShow={showDoc} clean only={key} main={(node) => (node.kind === 'results' ? <ChapterVisuals node={node} doc={doc} projectId={project.id} L={L} onShow={showDoc} /> : chapterMain(node))} />),
+      }} copy={page === 'check'} />
   );
   const origSaved = ms.originality && ms.originality.at === ms.at ? ms.originality : null;
   const origThin = Boolean(origSaved && origSaved.refs != null && origSaved.judged === false);
   const origResult = getStore(originalityKey(project.id), null);
   const origPlain = origResult && origResult.at === ms.at ? originalityPlain(origResult) : null;
 
+  const factList = (
+    <dl className="mt-3 divide-y divide-line border-t border-line">
+      {facts.map(([k, v]) => (
+        <div key={k} className="flex gap-3 py-1.5 text-[13px] leading-5">
+          <dt className="muted w-24 shrink-0">{k}</dt>
+          <dd className="min-w-0 flex-1 break-words" dir="auto">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
   const paperCard = (
     <section className="rounded-[20px] border border-line bg-card p-4 shadow-card">
       <div className="flex items-start gap-3">
@@ -1157,26 +1179,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         <button type="button" onClick={() => showDoc('')} className="mod-solid inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-4 text-[15px] font-semibold">
           <FilePenLine size={18} aria-hidden="true" /> {edits ? L(`${edits} tracked ${edits === 1 ? 'change' : 'changes'}`, `${edits} تعديلات متتبَّعة`) : L('Open and edit', 'افتح وعدّل')}
         </button>
-        {page === 'compact' ? (
           <button type="button" onClick={() => setSheet('files')} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-1.5 px-3 text-[14px]">
             <Download size={16} aria-hidden="true" /> {L('Download', 'نزّل')}
           </button>
-        ) : (
-          <button type="button" onClick={() => setShowFacts((v) => !v)} aria-expanded={showFacts} className="btn-soft inline-flex min-h-[48px] items-center justify-center gap-1.5 px-3 text-[14px]">
-            <Info size={16} aria-hidden="true" /> {showFacts ? L('Hide details', 'أخفِ التفاصيل') : L('What I read', 'ما قرأته')}
-          </button>
-        )}
       </div>
-      {showFacts && (
-        <dl className="mt-3 divide-y divide-line border-t border-line">
-          {facts.map(([k, v]) => (
-            <div key={k} className="flex gap-3 py-1.5 text-[13px] leading-5">
-              <dt className="muted w-24 shrink-0">{k}</dt>
-              <dd className="min-w-0 flex-1 break-words" dir="auto">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
       <ErrorNote error={error} />
     </section>
   );
@@ -1397,6 +1403,17 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     </button>
   );
 
+  const menuRow = (Icon, name, more, run, extra = {}) => (
+    <button type="button" onClick={run} className="flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash" {...extra}>
+      <Icon size={20} className="mod-ink shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold leading-6">{name}</span>
+        {more && <span className="muted block text-[13px] leading-5">{more}</span>}
+      </span>
+      <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+    </button>
+  );
+
   return (
     <PreviewContext.Provider value={preview}>
     <InsertedContext.Provider value={drafted}>
@@ -1413,14 +1430,15 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         </>
       )}
 
+      {page !== 'compact' && <ErrorNote error={error} />}
       {section && page !== 'finish' && page !== 'compact' && documentCheck}
 
       {page === 'enhance' && !section && (
         <>
-          {paperCard}
           {documentCheck}
           <FreeAiAsk project={project} asking={an.review?.asking} L={L} />
-          {analysisCard}
+          {/* A finished reading is said in the menu; here only what still waits for something. */}
+          {(!cover.complete || unread > 0) && analysisCard}
           <FullReview project={project} L={L} onShow={showDoc} clean only="none" />
           {finishButton}
         </>
@@ -1428,9 +1446,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
 
       {page === 'finish' && (
         <>
-          <button type="button" onClick={() => goTo('')} className="btn-ghost inline-flex min-h-[44px] items-center gap-1.5 px-2 text-[14px] font-semibold">
-            <ChevronRight size={16} className="rotate-180 rtl:rotate-0" aria-hidden="true" /> {L('Check my document', 'افحص مستندي')}
-          </button>
           <h2 className="px-1 text-[20px] font-bold leading-7">{L('Download your paper', 'نزّل ورقتك')}</h2>
           <section className="space-y-3 rounded-[20px] border border-line bg-card p-4 shadow-card">
             <FinalDocument project={project} L={L} onShow={(id) => showDoc(id)} />
@@ -1459,6 +1474,37 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         {sheet === 'health' && <PaperHealth project={project} text={currentText} L={L} arabic={arabic} />}
       </Sheet>
 
+      {/* What the page needs now and then, behind one button at the top, so the page is only the check. */}
+      <Sheet open={sheet === 'menu'} onClose={() => setSheet('')} title={L('Your paper', 'ورقتك')}>
+        {sheet === 'menu' && (
+          <div className="space-y-3" data-paper-menu>
+            <div>
+              <p className="text-[15px] font-semibold leading-6 [overflow-wrap:anywhere]" dir="auto">{a.facts.title || ms.name}</p>
+              <p className="muted text-[13px] leading-5">{L(`${nowWords.toLocaleString()} words without references`, `${nowWords.toLocaleString()} كلمة بدون المراجع`)}</p>
+            </div>
+            <div className="divide-y divide-line overflow-hidden rounded-[16px] border border-line bg-card">
+              {menuRow(FilePenLine, L('Open and edit', 'افتح وعدّل'), edits ? L(`${edits} tracked ${edits === 1 ? 'change' : 'changes'}`, `${edits} تعديلات متتبَّعة`) : '', () => { setSheet(''); showDoc(''); })}
+              {onPage && menuRow(Download, L('Download your paper', 'نزّل ورقتك'), L('With the changes, or clean', 'مع التعديلات أو نظيفة'), () => { setSheet(''); onPage('finish'); })}
+              {menuRow(MessageCircle, L('Ask the assistant', 'اسأل المساعد'), '', () => { setSheet(''); openPanel('assistant'); })}
+              <label className="flex min-h-[56px] cursor-pointer items-center gap-3 px-3.5 py-2 text-[15px] font-semibold hover:bg-surface-wash">
+                <RefreshCw size={20} className="mod-ink shrink-0" aria-hidden="true" /> {L('Upload a new version', 'ارفع نسخة جديدة')}
+                <input type="file" accept={PAPER_ACCEPT} className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; newVersion(file); }} />
+              </label>
+              <details>
+                <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-3.5 py-2 text-[15px] font-semibold">
+                  <Info size={20} className="mod-ink shrink-0" aria-hidden="true" /> {L('What I read in your paper', 'ما قرأته في ورقتك')}
+                </summary>
+                <div className="px-3.5 pb-3">{factList}</div>
+              </details>
+            </div>
+            {versionNote}
+            {check && <CopyButton text={checkText(check, a.facts.title || project.name)} label={L('Copy the list of findings', 'انسخ قائمة الملاحظات')} />}
+            {menu?.(() => setSheet(''))}
+            <SavedWork />
+            <SyncNote />
+          </div>
+        )}
+      </Sheet>
       <Sheet open={sheet === 'files'} onClose={() => setSheet('')} title={L('Your document', 'مستندك')}>
         <div className="space-y-3">
           <FinalDocument project={project} L={L} onShow={(id) => { setSheet(''); showDoc(id); }} />

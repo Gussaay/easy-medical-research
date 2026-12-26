@@ -101,7 +101,7 @@ export function SourceCard({ sentence, need, n, papers, waiting, failed, until, 
         <>
           {!papers && !failed && <p className="muted flex items-center gap-2 text-[13px]" role="status"><Loader2 size={14} className={waiting ? 'animate-spin' : 'hidden'} aria-hidden="true" /> {waiting ? L('Searching for a source…', 'أبحث عن مصدر…') : L('Not searched yet.', 'لم يُبحث عنه بعد.')}</p>}
           {!papers && failed && <p className="text-[13px] text-amber-800">{failed}</p>}
-          {papers && !papers.length && <p className="rounded-[12px] bg-amber-50 p-3 text-[13px] leading-5 text-amber-950" data-no-source>{L('It still needs a source. No paper I found says this, so I suggest none.', 'ما زالت تحتاج مصدرًا. لم أجد ورقة تقول هذا، فلا أقترح شيئًا.')}</p>}
+          {papers && !papers.length && <p className="rounded-[12px] bg-amber-50 p-3 text-[13px] leading-5 text-amber-900" data-no-source>{L('It still needs a source. No paper I found says this, so I suggest none.', 'ما زالت تحتاج مصدرًا. لم أجد ورقة تقول هذا، فلا أقترح شيئًا.')}</p>}
           {paper && (
             <div className="space-y-2 rounded-[14px] bg-surface-wash p-3" data-best-source={paper.from}>
               <Paper p={paper} L={L} />
@@ -181,7 +181,7 @@ export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR
   const shown = inPlace(seq.current, waitingKeys, Object.keys(done));
   useEffect(() => { seq.current = shown; });
   // What was dealt with folds to a row with its badge where it stood; on the next visit it is under the others.
-  const mineRows = record ? record.rows.filter((r) => r.line === 'sources') : [];
+  const mineRows = record ? record.rows.filter((r) => r.check === 'sources') : [];
   const rowFor = (k) => (done[k]?.said ? mineRows.find((r) => r.at >= since && r.id === done[k].f?.id) : null);
   const placed = new Set(shown.map((k) => rowFor(k)?.k).filter(Boolean));
   const undone = (k) => setDone((d) => ({ ...d, [k]: { ...d[k], said: '', left: false } }));

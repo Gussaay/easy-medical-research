@@ -32,7 +32,7 @@ test('the words of a row can be changed again, and a new text can be taken out',
 });
 
 test('a change made of several places is undone by its steps only', () => {
-  const many = { id: 'use:x', line: 'writing', kind: 'use', en: 'One form', fix: { kind: 'many', list: [{ kind: 'replace', find: 'a', text: 'b' }] } };
+  const many = { id: 'use:x', line: 'writing', kind: 'use', en: 'One form', fix: { kind: 'many', list: [{ kind: 'replace', find: 'a', text: 'b' }, { kind: 'replace', find: 'c', text: 'd' }] } };
   assert.equal(rowOf(many, { words: '' }).single, false);
   assert.throws(() => takeBack(newDoc(TEXT), rowOf(many, {})), /editor/);
 });

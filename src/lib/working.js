@@ -8,6 +8,7 @@ const CHAIN = 8000; // and so does the next one it leads to, this long after the
 const QUIET = /firestore\.googleapis|google-analytics|googletagmanager|firebaselogging|securetoken|firebaseinstallations|version\.json|\/assets\//;
 
 let tapped = 0;
+let from = ''; // the address the tap was made on
 let running = 0;
 let last = 0;
 const seen = new Set();
@@ -20,12 +21,13 @@ export const fromTap = (url, now, tap, busy, ended) => !QUIET.test(String(url)) 
 export function watchWork(win = window) {
   if (win.__eraWork) return;
   win.__eraWork = true;
-  win.document.addEventListener('click', () => { tapped = Date.now(); }, true);
+  win.document.addEventListener('click', () => { tapped = Date.now(); from = win.location.href; }, true);
   const real = win.fetch.bind(win);
   win.fetch = (input, init) => {
     const url = typeof input === 'string' ? input : input?.url || String(input);
     const out = real(input, init);
-    if (!fromTap(url, Date.now(), tapped, running, last)) return out;
+    // A tap that opened another page asked for that page; what it then looks up by itself has its own sign there.
+    if (win.location.href !== from || !fromTap(url, Date.now(), tapped, running, last)) return out;
     running += 1; tell();
     const end = () => { running -= 1; last = Date.now(); tell(); };
     out.then(end, end);

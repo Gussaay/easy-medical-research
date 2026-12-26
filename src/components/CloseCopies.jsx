@@ -14,7 +14,7 @@ const numbersOf = (s) => [...String(s).matchAll(/\[([\d\s,–-]+)\]/g)].flatMap(
 function Marked({ text, runs }) {
   const out = [];
   let at = 0;
-  runs.forEach((r, i) => { out.push(<span key={`a${i}`}>{text.slice(at, r.from)}</span>, <mark key={`b${i}`} className="rounded-sm bg-amber-200 px-0.5 text-amber-950">{text.slice(r.from, r.to)}</mark>); at = r.to; });
+  runs.forEach((r, i) => { out.push(<span key={`a${i}`}>{text.slice(at, r.from)}</span>, <mark key={`b${i}`} className="rounded-sm bg-amber-200 px-0.5 text-amber-900">{text.slice(r.from, r.to)}</mark>); at = r.to; });
   out.push(<span key="z">{text.slice(at)}</span>);
   return <p dir="auto" className="break-words text-[14px] leading-6">{out}</p>;
 }

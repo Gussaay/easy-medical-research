@@ -37,7 +37,7 @@ function WhatChanges({ before, after, L }) {
   const rows = whatChanges(before, after);
   if (!rows.length) return null;
   return (
-    <div className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950" data-what-changes={rows.length}>
+    <div className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-900" data-what-changes={rows.length}>
       <p className="font-semibold">{L('What it changes:', 'ما الذي يغيّره:')}</p>
       <ul className="list-disc ps-5">{rows.map((r) => <li key={r[0]} dir="auto">{L(r[0], r[1])}</li>)}</ul>
     </div>
@@ -141,7 +141,7 @@ export default function Finding({ f, L, on, onDone, left: wasLeft = false }) {
   const mine = Boolean(f.quote) && !f.blank && !f.options && !f.to && !f.tool && f.kind !== 'order';
   // Advice without words of its own: a sentence is written on request. Facts of the study are only the author's to put right.
   const canWrite = Boolean(on.write) && f.kind === 'item' && names.length > 0 && !editing && !made && hasKey();
-  const canAsk = on.put && mine && own === null && !list && !editing && f.line === 'writing' && hasKey();
+  const canAsk = on.put && mine && own === null && !list && !editing && f.check === 'writing' && hasKey();
   const canEdit = on.put && !list && (own !== null || mine);
   const care = !editing && (f.item?.flag === 'numbers' || f.item?.flag === 'name' || f.care);
   const tool = f.tool || f.kind === 'ai-statement' ? on.tool?.(f) : null;

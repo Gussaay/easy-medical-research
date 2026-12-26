@@ -1,5 +1,5 @@
 /* The study look (Dr Qusay, 16 Dec 2026): the layout of the "revision workbook" look of
-   Easy Science of MCH, in a calm steel blue with coral (blue, not green: 16 Dec). Only the colour values change; every
+   Easy Science of MCH, in one calm steel blue; --coral keeps its name but is blue since 26 Dec (blue, not green: 16 Dec). Only the colour values change; every
    screen keeps its own classes (brand, slate, paper, card), so nothing else moves.
    Headings use IBM Plex Sans Arabic, the same family as the rest of the app (owner's
    decision, 18 Dec 2026: one font across the app). Imported after
@@ -56,7 +56,7 @@
   --c-brand-ink: 31 79 130;
   --brand-soft: #DDEBF7;
   --c-brand-soft: 221 235 247;
-  --focus: #FF6B57;
+  --focus: #2A74B8;
   --c-focus: 51 65 85; /* neutral, so a ring never reads as an error (18 Dec 2026) */
   --scrim: rgba(20,30,44,0.48);
   --shadow-card: 0 1px 2px rgba(20,30,44,0.06), 0 4px 14px rgba(20,30,44,0.06);
@@ -64,12 +64,12 @@
 
   /* The study look's own colours */
   --deep: #173B61;
-  --coral: #FF6B57;
-  --coral-ink: #D9442F;
+  --coral: #2A74B8;
+  --coral-ink: #1F4F82;
   --sun: #FFF3D1;
   --sky: #DDEBF7;
   --hero-text: #D3E2F2;
-  --hero-figure: #FFD7CF;
+  --hero-figure: #BCD6F0;
 }
 
 [data-theme="dark"] {
@@ -123,13 +123,13 @@
   --c-brand-ink: 156 195 234;
   --brand-soft: #17304A;
   --c-brand-soft: 23 48 74;
-  --focus: #FF8F7F;
+  --focus: #8FBDE8;
   --c-focus: 148 163 184;
   --scrim: rgba(4,9,16,0.64);
 
   --deep: #0E2740;
-  --coral: #FF6B57;
-  --coral-ink: #FF8F7F;
+  --coral: #2A74B8;
+  --coral-ink: #9CC3EA;
   --sun: #3A3016;
   --sky: #17304A;
 }
@@ -189,12 +189,12 @@
     --c-brand-ink: 156 195 234;
     --brand-soft: #17304A;
     --c-brand-soft: 23 48 74;
-    --focus: #FF8F7F;
+    --focus: #8FBDE8;
     --c-focus: 148 163 184;
     --scrim: rgba(4,9,16,0.64);
     --deep: #0E2740;
-    --coral: #FF6B57;
-    --coral-ink: #FF8F7F;
+    --coral: #2A74B8;
+    --coral-ink: #9CC3EA;
     --sun: #3A3016;
     --sky: #17304A;
   }
@@ -213,7 +213,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .st-sub { color: var(--hero-text, #D3E2F2); }
 .st-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .st-stats > a, .st-stats > div { display: block; background: rgb(255 255 255 / 0.08); border-radius: 14px; padding: 9px 11px; color: inherit; text-decoration: none; }
-.st-stats b { display: block; font: 700 22px/1.05 var(--font-display); color: #FFD7CF; }
+.st-stats b { display: block; font: 700 22px/1.05 var(--font-display); color: #BCD6F0; }
 .st-stats span { display: block; font-size: 12px; line-height: 1.35; color: #D3E2F2; margin-top: 3px; }
 
 /* Module tiles, as in the course monitor: a grid of the same tile, big tinted icon, bold name. */
@@ -234,10 +234,10 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .st-num { display: grid; place-items: center; height: 40px; width: 40px; flex: none; border-radius: 99px; color: #10292F; font: 700 15px var(--font-display); }
 
 /* The Nubian band in blue and coral. */
-.er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%23173B61'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF6B57'/%3E%3C/svg%3E"); }
-[data-theme="dark"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF8F7F'/%3E%3C/svg%3E"); }
+.er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%23173B61'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%238FBDE8'/%3E%3C/svg%3E"); }
+[data-theme="dark"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%239CC3EA'/%3E%3C/svg%3E"); }
 @media (prefers-color-scheme: dark) {
-  [data-theme="system"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%23FF8F7F'/%3E%3C/svg%3E"); }
+  [data-theme="system"] .er-band { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 0L6 12L12 0Z' fill='%230E2740'/%3E%3Cpath d='M12 0L18 12L24 0Z' fill='%239CC3EA'/%3E%3C/svg%3E"); }
 }
 
 /* Sections and boxes as on the lecture pages of Easy Science of MCH (Dr Qusay, 16 Dec):
@@ -262,7 +262,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 /* Projects as one stand-alone icon at the top of Home: a deep blue card with the count in coral. */
 .st-proj { display: flex; align-items: center; gap: 14px; min-height: 84px; padding: 14px 16px; border-radius: 20px; background: var(--deep); color: #fff; text-decoration: none; box-shadow: var(--shadow-card); }
 .st-proj:active { transform: scale(0.99); }
-.st-proj-icon { display: grid; place-items: center; height: 54px; width: 54px; flex: none; border-radius: 16px; background: #FFD166; color: #10292F; }
+.st-proj-icon { display: grid; place-items: center; height: 54px; width: 54px; flex: none; border-radius: 16px; background: #BCD6F0; color: #10292F; }
 .st-proj-name { display: block; font: 600 19px/1.25 var(--font-display); }
 .st-proj-sub { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--hero-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-proj-count { flex: none; min-width: 34px; height: 34px; padding: 0 8px; display: grid; place-items: center; border-radius: 99px; background: var(--coral); color: #fff; font: 700 16px var(--font-display); }

@@ -66,7 +66,7 @@ export function nextTask(x, count = null, notes = null, stopped = null) {
   // An uploaded paper is improved on one page, chapter by chapter, not one check at a time.
   if (step.improve && x.manuscript?.analysis && count?.open) {
     const w = countWords(count);
-    return { ...place, to: `${place.to}&open=readiness`, en: w.en, ar: w.ar, button: 'Fix the next one', buttonAr: 'أصلح التالي' };
+    return { ...place, to: `${place.to}&open=readiness`, en: w.en, ar: w.ar, button: 'Open the list', buttonAr: 'افتح القائمة' };
   }
   if (step.improve && x.manuscript?.analysis) return { ...place, en: 'Check my document', ar: 'افحص مستندي', button: 'Open my document', buttonAr: 'افتح مستندي' };
   // A step already begun says how far it is: "Screen them: 3 to screen, 7 included".

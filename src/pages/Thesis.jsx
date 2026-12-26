@@ -110,7 +110,7 @@ function EarlierThesis({ project }) {
   const earlier = offerEarlier(project?.id);
   if (!earlier) return null;
   return (
-    <section className="rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100" role="note" data-earlier-thesis="true">
+    <section className="rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-900 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100" role="note" data-earlier-thesis="true">
       <p><b>You have thesis text that belongs to no project{earlier.title ? `: “${earlier.title}”` : ''} ({earlier.words.toLocaleString()} words).</b> Each project now has its own thesis. Is this text part of “{project.name}”?</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" className="btn-primary min-h-[44px] px-4 text-[14px]" onClick={() => copyEarlierInto(project.id)}>Yes, copy it here</button>
@@ -131,7 +131,7 @@ function KeptChapters({ project, doc }) {
   if (!kept) return null;
   const more = kept.missing.length;
   return (
-    <section className="rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100" role="note" data-kept-chapters={kept.missingWords}>
+    <section className="rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-900 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100" role="note" data-kept-chapters={kept.missingWords}>
       {more
         ? <p><b>This project had two texts.</b> {project.manuscript.inApp ? 'The text that was checked is now the document.' : 'The uploaded file is now the document.'} You also wrote {kept.missingWords.toLocaleString()} words here that are not in it, in: {kept.missing.map((m) => m.title || 'Untitled chapter').join('; ')}.</p>
         : <p>All the text you wrote here before is in the document. An older copy ({kept.words.toLocaleString()} words) is still kept.</p>}

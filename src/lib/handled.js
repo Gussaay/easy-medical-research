@@ -23,7 +23,7 @@ export function rowOf(f, { words: given = '', fix = null, steps = [], part = '',
   const review = f.kind === 'review';
   const single = Boolean(String(words).trim()) && before.length <= 1500 && words.length <= 4000 && (review || !change || (['replace', 'append', 'statement', 'section'].includes(change.kind) && !change.also?.length));
   return {
-    k: uid(), id: f.id, line: f.line || '', kind: f.kind || '', at, part, en: cut(f.en, 200), ar: cut(f.ar || f.en, 200),
+    k: uid(), id: f.id, line: f.line || '', check: f.check || f.line || '', kind: f.kind || '', at, part, en: cut(f.en, 200), ar: cut(f.ar || f.en, 200),
     ...(f.placeEn ? { placeEn: f.placeEn, placeAr: f.placeAr } : {}), ...(f.whyEn ? { whyEn: cut(f.whyEn, 300), whyAr: cut(f.whyAr || f.whyEn, 300) } : {}),
     before: cut(before, 1500), words: cut(words, 4000), steps: steps.filter(Boolean), single, ...(f.optional ? { optional: true } : {}), ...(said ? { said: cut(said, 300) } : {}),
     ...(review ? { review: { key: f.unitKey, id: f.itemId, edited: f.item?.edited ?? null } } : {}),
