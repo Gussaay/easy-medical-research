@@ -35,7 +35,7 @@ const LayoutPages = forwardRef(function LayoutPages({ bytes, doc, view, figures,
     let on = true;
     setReady(false);
     const s = new PageSheet(host.current);
-    import('../lib/pagefonts.js').then((m) => m.loadPageFonts()).catch(() => {}).then(() => s.load(bytes)).then(() => {
+    import('../lib/pagefonts.js').then((m) => m.loadPageFonts()).catch(() => {}).then(() => s.load(bytes, props.current.doc?.look || null)).then(() => {
       if (!on) return;
       sheet.current = s;
       if (!draw()) { onFail(); return; }
@@ -43,7 +43,7 @@ const LayoutPages = forwardRef(function LayoutPages({ bytes, doc, view, figures,
       tell();
     }).catch((e) => { console.warn('The uploaded file could not be drawn.', e); if (on) onFail(); });
     return () => { on = false; sheet.current = null; live.current = null; };
-  }, [bytes]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bytes, JSON.stringify(doc?.look || null)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => { if (ready && !draw()) onFail(); }, [doc, view, figures, ready, draw]); // eslint-disable-line react-hooks/exhaustive-deps
 

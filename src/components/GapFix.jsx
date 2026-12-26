@@ -17,6 +17,7 @@ import Originality from './Originality.jsx';
 import { bestSentences, citeMarker, citeStyle, markedPieces, refEntry, supportSentences, withCitation } from '../lib/cite.js';
 import { splitSections } from '../lib/manuscript.js';
 import { abstractLimit } from '../lib/abstractLimit.js';
+import { guideNoteFor } from '../lib/guide.js';
 import { citationAudit, citeKey, titleGuess } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
 import { checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion, countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI } from '../lib/fixes.js';
@@ -124,7 +125,7 @@ function StatementFix({ gap, sections, text, thesis, L, project, onApply }) {
       <div className="flex flex-wrap gap-2">
         <CopyButton text={draft} label={L('Copy', 'نسخ')} />
         {aiFor && <AiButton L={L} label={L('Write it from my document', 'اكتبه من مستندي')} run={async () => {
-          const out = (await ask(`Write ${aiFor} for this medical study, in plain academic English, using ONLY facts in the text below. Where a detail is missing, leave [brackets] for the author. Reply with the text only.\n\n${source}`)).trim();
+          const out = (await ask(`Write ${aiFor} for this medical study, in plain academic English, using ONLY facts in the text below. Where a detail is missing, leave [brackets] for the author. Reply with the text only.${guideNoteFor(project?.id, 'thesis', id)}\n\n${source}`)).trim();
           setDraft(out);
           if (project) keepAi(project.id, `gap:${id}`, out);
         }} />}

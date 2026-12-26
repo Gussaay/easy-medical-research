@@ -21,3 +21,24 @@
 .era-pages :is(ins, del)[data-by='app'] { color: #0f766e; }
 .era-pages p[data-change], .era-pages tr[data-change] { box-shadow: -10px 0 0 -8px #b91c1c; }
 [data-view='original'] .era-pages [data-id] { cursor: default; }
+
+/* The document typed on directly (lib/flowpage.js). */
+.era-flow { outline: none; font-family: var(--flow-font); font-size: var(--flow-size); line-height: var(--flow-line); color: #1b1b1b; min-height: 60vh; overflow-wrap: anywhere; white-space: pre-wrap; caret-color: #1d4ed8; }
+.era-flow > p { margin: 0 0 var(--flow-after); text-align: var(--flow-align); scroll-margin: 120px; }
+.era-flow > p[data-h] { font-weight: 700; font-size: var(--flow-h); line-height: 1.35; margin: 1.1em 0 .45em; text-align: start; }
+.era-flow > p[data-h='1'] { font-size: calc(var(--flow-h) * 1.2); }
+.era-flow > p[data-h='3'] { font-size: calc(var(--flow-h) * .92); }
+.era-flow b { font-weight: 700; } .era-flow i { font-style: italic; }
+.era-flow sup { vertical-align: super; font-size: 65%; line-height: 0; position: static; } .era-flow sub { vertical-align: sub; font-size: 65%; line-height: 0; position: static; }
+.era-flow ins { text-decoration: underline; color: #b91c1c; }
+.era-flow del { text-decoration: line-through; color: #b91c1c; user-select: none; }
+.era-flow :is(ins, del)[data-by='app'] { color: #0f766e; }
+.era-flow [data-change] { cursor: pointer; }
+.era-flow > p[data-change] { box-shadow: -9px 0 0 -7px #b91c1c; }
+.era-flow > p[data-change='app'] { box-shadow: -9px 0 0 -7px #0f766e; }
+.era-flow [data-picked] { background: #eff6ff; }
+.era-flow [data-table] { margin: 12px 0; overflow-x: auto; }
+.era-flow table { width: 100%; border-collapse: collapse; font-size: .92em; line-height: 1.35; }
+.era-flow td { border: 1px solid #94a3b8; padding: 4px 8px; vertical-align: top; outline: none; min-width: 40px; }
+.era-flow td:focus { background: #eff6ff; }
+.era-flow [data-fig] { white-space: normal; }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { studyOf } from '../lib/studies.js';
-import { ArrowUpRight, BookMarked, CheckCircle2, ChevronRight, ClipboardCheck, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, MessageCircle, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
+import { BookOpenCheck, ArrowUpRight, BookMarked, CheckCircle2, ChevronRight, ClipboardCheck, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, MessageCircle, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Panel, { PanelTools } from './Panel.jsx';
 import GapFix, { AuditFix, fixKind } from './GapFix.jsx';
@@ -49,6 +49,10 @@ import { retryOriginality, useAnalysis } from '../lib/analysisrunner.js';
 import { keepCheck } from '../lib/enhance.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import { originalityKey } from '../lib/originalityrunner.js';
+import AbbreviationList from './AbbreviationList.jsx';
+import ArabicAbstract from './ArabicAbstract.jsx';
+import GuideCard from './GuideCard.jsx';
+import { guideOf } from '../lib/guide.js';
 import DocumentCheck from './DocumentCheck.jsx';
 import { LINES, chaptersOf, lineOfPage } from '../lib/chapterlines.js';
 import { checkText } from '../lib/onecheck.js';
@@ -1128,15 +1132,33 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       </PanelTools>
     </div>
   );
+  // The list of abbreviations and the Arabic abstract are made ready on their own line and put in from there.
+  const panelOf = (id) => {
+    const f = (check?.findings || []).find((x) => x.id === id);
+    return {
+      doc, finding: f, L, onShow: showDoc, onLeave: (on) => leaveOne(f || { id, kind: 'panel', quote: '' }, on),
+      onPut: (fn, label) => {
+        const before = getDoc(project.id, ms.name);
+        if (!before) throw noText();
+        const out = fn(before);
+        const steps = [saveDoc(project.id, out.doc, { label })?.id || ''];
+        lastPut.current = { steps, before, after: out.doc, keys: [] };
+        if (out.id) setFocus(out.id);
+        return { undo: undoer() };
+      },
+    };
+  };
+  const asksFor = (id) => Boolean(guideOf(project, 'thesis')?.parts.some((x) => x.id === id));
   const documentCheck = (
     <DocumentCheck check={check} L={L} name={a.facts.title || project.name} doc={doc} paper={{ title: a.facts.title, design: a.design?.en }}
       scope={project.id} put={putFinding} putAll={putFindings} order={orderRefs} tool={toolFor} leave={leaveOne} action={actionFor} record={record}
       layers={layers} saveLayers={saveLayers} onOpen={onOpen}
       line={section} onLine={goTo} parts={parts}
       write={writeFor}
-      lineExtra={{ results: <><ProjectData project={project} L={L} onOpen={onOpen} slim />{dataNow && <MainOutcome dataset={dataNow} text={currentText} L={L} onOpen={onOpen} />}</>, language: lineOfPage(section) === 'language' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
+      lineExtra={{ front: <ArabicAbstract projectId={project.id} {...panelOf('arabic-abstract')} wanted={asksFor('arabic')} />, results: <><ProjectData project={project} L={L} onOpen={onOpen} slim />{dataNow && <MainOutcome dataset={dataNow} text={currentText} L={L} onOpen={onOpen} />}</>, language: lineOfPage(section) === 'language' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
       restOf={{ references: (f) => f.kind !== 'reference' && f.id !== 'gap:cite-audit' && !(f.id === 'refs-order' && f.byApp) }}
       lineBody={{
+        abbreviations: () => <AbbreviationList {...panelOf('abbr-list')} asked={asksFor('abbreviations')} />,
         references: (l, on) => refsPage(on),
         sources: (l, on) => (
           <SourcesPage scope={project.id} text={currentText} title={a.facts.title || project.name} saved={projectPapers} year={yearOfPaper} L={L} onCite={citeNow} record={record}
@@ -1407,6 +1429,18 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     </button>
   );
 
+  const guide = guideOf(project, 'thesis');
+  const guideButton = (
+    <button type="button" onClick={() => setSheet('guide')} data-guide-open className="flex min-h-[64px] w-full items-center gap-3 rounded-[18px] border border-line bg-card px-4 py-3 text-start shadow-card">
+      <span className="mod-soft grid h-10 w-10 shrink-0 place-items-center rounded-[12px]"><BookOpenCheck size={20} aria-hidden="true" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold leading-6">{guide ? L('Your thesis guideline', 'دليل رسالتك') : L('Upload your thesis guideline', 'ارفع دليل الرسالة')}</span>
+        <span className="muted block text-[13px] leading-5 [overflow-wrap:anywhere]">{guide ? guide.name : L('PDF or Word from your faculty: the paper then follows it', 'PDF أو Word من كليتك: فتلتزم به الورقة')}</span>
+      </span>
+      <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
+    </button>
+  );
+
   const menuRow = (Icon, name, more, run, extra = {}) => (
     <button type="button" onClick={run} className="flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash" {...extra}>
       <Icon size={20} className="mod-ink shrink-0" aria-hidden="true" />
@@ -1444,6 +1478,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           {/* A finished reading is said in the menu; here only what still waits for something. */}
           {(!cover.complete || unread > 0) && analysisCard}
           <FullReview project={project} L={L} onShow={showDoc} clean only="none" />
+          {guideButton}
           {finishButton}
         </>
       )}
@@ -1489,6 +1524,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
             <div className="divide-y divide-line overflow-hidden rounded-[16px] border border-line bg-card">
               {menuRow(FilePenLine, L('Open and edit', 'افتح وعدّل'), edits ? L(`${edits} tracked ${edits === 1 ? 'change' : 'changes'}`, `${edits} تعديلات متتبَّعة`) : '', () => { setSheet(''); showDoc(''); })}
               {onPage && menuRow(Download, L('Download your paper', 'نزّل ورقتك'), L('With the changes, or clean', 'مع التعديلات أو نظيفة'), () => { setSheet(''); onPage('finish'); })}
+              {menuRow(BookOpenCheck, L('Thesis guideline', 'دليل الرسالة'), guide?.name || L('Upload your faculty\'s rules', 'ارفع قواعد كليتك'), () => setSheet('guide'))}
               {menuRow(MessageCircle, L('Ask the assistant', 'اسأل المساعد'), '', () => { setSheet(''); openPanel('assistant'); })}
               <label className="flex min-h-[56px] cursor-pointer items-center gap-3 px-3.5 py-2 text-[15px] font-semibold hover:bg-surface-wash">
                 <RefreshCw size={20} className="mod-ink shrink-0" aria-hidden="true" /> {L('Upload a new version', 'ارفع نسخة جديدة')}
@@ -1508,6 +1544,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
             <SyncNote />
           </div>
         )}
+      </Sheet>
+      <Sheet open={sheet === 'guide'} onClose={() => setSheet('')} title={L('Thesis guideline', 'دليل الرسالة')}>
+        {sheet === 'guide' && <GuideCard kind="thesis" project={project} doc={doc} L={L} text={() => currentText} words={nowWords} onPut={panelOf('guide').onPut} onLine={(id) => { setSheet(''); goTo(id); }} onShow={(id) => { setSheet(''); showDoc(id); }} />}
       </Sheet>
       <Sheet open={sheet === 'files'} onClose={() => setSheet('')} title={L('Your document', 'مستندك')}>
         <div className="space-y-3">

@@ -396,7 +396,8 @@ export function useScrollLock(on) {
 // A pop-up in the middle of the screen (a native <dialog>, as in the course
 // monitor): the page behind is dimmed, cannot be scrolled or tapped, Escape
 // and a tap outside close it. size="full" fills the screen (the editor).
-export function Sheet({ open, onClose, title, info, children, size, footer }) {
+// note: a small sign beside the title; actions: buttons beside the X.
+export function Sheet({ open, onClose, title, info, note, actions, children, size, footer }) {
   const [settings] = useStore('settings', {});
   const ref = useRef(null);
   const close = useRef(onClose);
@@ -443,7 +444,9 @@ export function Sheet({ open, onClose, title, info, children, size, footer }) {
         <h2 className="flex min-w-0 flex-1 items-center gap-1 text-[17px] font-semibold">
           <span className="truncate">{title}</span>
           {info && <Info title={title}>{info}</Info>}
+          {note}
         </h2>
+        {actions}
         <button type="button" onClick={onClose} aria-label={settings.lang === 'ar' ? 'إغلاق' : 'Close'}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-surface-wash">
           <X size={20} />

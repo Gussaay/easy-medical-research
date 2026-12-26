@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
-import { ArrowRight, BarChart3, BookOpen, BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, FileText, Flag, FlaskConical, Library, Loader2, MessagesSquare, PenLine, TriangleAlert, Wand2 } from 'lucide-react';
+import { ArrowRight, BarChart3, BookOpen, BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, FileText, Flag, FlaskConical, Library, ListOrdered, Loader2, MessagesSquare, PenLine, TriangleAlert, Wand2 } from 'lucide-react';
 import { BusyButton, CopyButton, ErrorNote } from './ui.jsx';
 import Finding from './Finding.jsx';
 import { AddedRow, Handled, LeftRow } from './HandledRow.jsx';
@@ -17,7 +17,7 @@ import { getStore, setStore } from '../lib/store.js';
 // (lib/chapterlines.js), each with a page of its own. The same
 // screen serves a project's document and a pasted text; where a change goes is the page's.
 
-const ICON = { introduction: BookOpen, literature: Library, methods: FlaskConical, results: BarChart3, discussion: MessagesSquare, conclusion: Flag, front: FileText, language: PenLine, references: BookOpenCheck };
+const ICON = { introduction: BookOpen, literature: Library, methods: FlaskConical, results: BarChart3, discussion: MessagesSquare, conclusion: Flag, front: FileText, language: PenLine, abbreviations: ListOrdered, references: BookOpenCheck };
 const FIRST = 8;
 // The longer tools of a line stay folded under its findings.
 const TOOLS = ['What this part should say, with drafts', 'ما ينبغي أن يقوله هذا الجزء، مع مسودات'];
@@ -105,13 +105,13 @@ function Findings({ l, L, on, parts, part, onPart, only = null, extra = false })
   const [now, setNow] = useState({}); // { finding id: { left: finding, text }, { open: true } or { back: true } }: done on this page
   const [last, setLast] = useState(''); // the one just dealt with, kept in sight
   const seq = useRef([]);
-  const all = (only ? l.findings.filter(only) : l.findings).filter((f) => !on.gone(f));
+  const all = (only ? l.findings.filter(only) : l.findings).filter((f) => f.kind !== 'panel' && !on.gone(f)); // a panel stands above the list
   // A tap counts at once, before the whole paper has been read again.
   const isLeft = (f) => (now[f.id] ? Boolean(now[f.id].left) : Boolean(f.left));
   const wait = all.filter((f) => !isLeft(f) && Boolean(f.optional) === extra);
   const inPart = (f) => !part || parts.of(f) === part;
   // Every one that was left, also of a kind that has a page body of its own (the references).
-  const leftAll = extra ? NO_ROWS : l.findings.filter((f) => isLeft(f) && !on.gone(f) && inPart(f));
+  const leftAll = extra ? NO_ROWS : l.findings.filter((f) => f.kind !== 'panel' && isLeft(f) && !on.gone(f) && inPart(f));
   const more = extra ? 0 : all.filter((f) => !isLeft(f) && f.optional).length;
   const record = on.record;
   const added = (record?.rows || NO_ROWS).filter((r) => r.line === l.id && (!l.check || (r.check === 'sources') === (l.check === 'sources')) && (!part || r.part === part) && (extra ? r.optional && r.at >= since : !(r.optional && r.at >= since && more > 0)));

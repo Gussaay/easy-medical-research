@@ -5,6 +5,7 @@ import { chartSvg, figuresKey, showable } from './figures.js';
 import { docBlob } from './manudoc.js';
 import { layoutParts } from './layoutdoc.js';
 import { getOriginal } from './originalfile.js';
+import { lookIntoParts } from './doclook.js';
 
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/gif': 'gif' };
 
@@ -70,7 +71,11 @@ export async function layoutFile(projectId, doc, { clean = false } = {}) {
   if (!bytes) return null;
   const { unzipSync, zipSync } = await import('fflate');
   const parts = layoutParts(unzipSync(bytes), doc, { mode: clean ? 'clean' : 'tracked', pictures: await figureFiles(projectId, { edited: true }) });
-  return parts && new Blob([zipSync(parts, { level: 6 })], { type: WORD });
+  if (!parts) return null;
+  // A look chosen in the editor goes over the file's own; a file it cannot be written into keeps its own.
+  let out = parts;
+  if (doc.look) try { out = lookIntoParts({ ...parts }, doc.look); } catch (e) { console.warn('The look was not written into the file.', e); }
+  return new Blob([zipSync(out, { level: 6 })], { type: WORD });
 }
 
 /** The Word file of the document: in the author's own layout when the uploaded file is there, else made afresh. */
@@ -79,5 +84,7 @@ export async function docFile(projectId, doc, opts = {}) {
     const own = await layoutFile(projectId, doc, opts);
     if (own) return own;
   } catch (e) { console.warn('The uploaded layout could not be used, so a plain Word file was made.', e); }
-  return docBlob(doc, { ...opts, figures: await figureFiles(projectId) });
+  let logoFile = null;
+  if (doc.front?.logo) try { const img = await load(doc.front.logo); logoFile = { bytes: fromDataUrl(doc.front.logo), ext: /^data:image\/jpeg/.test(doc.front.logo) ? 'jpeg' : 'png', w: img.naturalWidth, h: img.naturalHeight }; } catch { /* the page goes without its logo */ }
+  return docBlob(doc, { ...opts, figures: await figureFiles(projectId), logoFile });
 }

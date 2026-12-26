@@ -3,6 +3,7 @@
 // paragraphs, cells and figures that changed are touched, so typing in a
 // hundred-page thesis stays quick. What is shown here and what the Word
 // download holds come from the same rules (layoutdoc.js).
+import { lookIntoParts } from './doclook.js';
 import { isAppName } from './brand.js';
 import { group, headingStyles, linkLines, markedXml, marksFor, overlay, stagesOf } from './layoutdoc.js';
 import { readStyles, readyPart, readyStyles } from './drawready.js';
@@ -100,10 +101,11 @@ export class PageSheet {
     this.owner = new WeakMap(); // element -> [{ id, cell }]
   }
 
-  /** Draw the file. bytes is the uploaded .docx. */
-  async load(bytes) {
+  /** Draw the file. bytes is the uploaded .docx, look the formatting chosen over it (doclook.js). */
+  async load(bytes, look = null) {
     const [{ unzipSync, zipSync }, { renderAsync }] = await Promise.all([import('fflate'), import('docx-preview')]);
-    const parts = unzipSync(bytes);
+    let parts = unzipSync(bytes);
+    if (look) try { parts = lookIntoParts({ ...parts }, look); } catch (e) { console.warn('The look could not be drawn.', e); }
     const dec = new TextDecoder();
     const enc = new TextEncoder();
     const { xml, lines, sections } = markedXml(dec.decode(parts['word/document.xml']));
