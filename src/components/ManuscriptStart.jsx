@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { studyOf } from '../lib/studies.js';
 import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import Panel, { PanelPart, PanelTools } from './Panel.jsx';
 import GapFix, { AuditFix, fixKind } from './GapFix.jsx';
 import SourcesPage from './SourcesPage.jsx';
-import { FixOrder, RemoveRef, SimilarRefs } from './RefActions.jsx';
+import { OrderHere, RemoveRef, SimilarRefs } from './RefActions.jsx';
+import DoneLine from './DoneLine.jsx';
+import { citePapers } from '../lib/citedoc.js';
+import { paperYear } from '../lib/sourcefinder.js';
 import { citedIn, firstCited, outOfTurn, planRenumber, removeReference, renumberDoc } from '../lib/renumber.js';
 import { carryChecks, referencesOf } from '../lib/refsync.js';
 import { PAPER_ACCEPT } from '../lib/filetypes.js';
@@ -26,13 +29,13 @@ import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, saveSteps, undo
 import { projectDataset } from '../lib/projectdata.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
-import { citeMarker, citeStyle, nextRefNumber, placeOf, refEntry, withCitation } from '../lib/cite.js';
+import { placeOf } from '../lib/cite.js';
 import { captureReferences, PAPER_TAG, refDetails, refSuggestion, verifiedNote } from '../lib/refs.js';
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, paperWords, readManuscript, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart, textWords } from '../lib/manuscript.js';
 import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
-import { addAllThrough, addOne } from '../lib/addfinding.js';
+import { addAll, addOne, lookFirst, readyToAdd } from '../lib/addfinding.js';
 import { originalityPlain } from '../lib/originalityverdict.js';
 import { updateProject } from '../lib/projects.js';
 import { track, trackStep } from '../lib/analytics.js';
@@ -46,7 +49,7 @@ import { originalityKey } from '../lib/originalityrunner.js';
 import DocumentCheck from './DocumentCheck.jsx';
 import SubmitPapers from './SubmitPapers.jsx';
 import { AiStatementAdd } from './AiStatement.jsx';
-import { layersKey, leaveFinding, useOneCheck, checkAgain } from '../lib/useOneCheck.js';
+import { addInOne, layersKey, leaveFinding, useOneCheck } from '../lib/useOneCheck.js';
 import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
 import { allIds, mostlyArabic, outline } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
@@ -227,6 +230,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const [focus, setFocus] = useState('');
   const [rechecking, setRechecking] = useState(null);
   const [refMsg, setRefMsg] = useState('');
+  const [refSaid, setRefSaid] = useState(null); // { at, said, undo }: what was done to the list, said where it was done
   const [editing, setEditing] = useState(null); // { idx, text }
   const [refFilter, setRefFilter] = useState('');
   const [batchMsg, setBatchMsg] = useState('');
@@ -268,7 +272,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const current = getDoc(project.id, ms.name);
     if (!current) throw noText();
     const out = applyFix(current, change);
-    lastPut.current = { steps: [saveDoc(project.id, out.doc, { label: change.why || '' })?.id || ''] };
+    lastPut.current = { steps: [saveDoc(project.id, out.doc, { label: change.why || '' })?.id || ''], before: current, after: out.doc };
     setFocus(out.id);
     return out.where;
   };
@@ -295,38 +299,33 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
    * Cite a paper in a sentence (or in a new sentence, or a reworded one),
    * and add it to the reference list, both as tracked changes.
    */
-  const citeChange = (base, paper, sentence, opts = {}) => {
-    let current = base;
-    const now = docText(current);
-    const style = citeStyle(now);
-    const listed = parseReferenceList(splitSections(now).references || '');
-    const key = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const same = listed.find((r) => (paper.doi && key(r.raw).includes(key(paper.doi))) || (paper.title && key(r.raw).includes(key(paper.title).slice(0, 50))));
-    const n = same ? same.number : nextRefNumber(listed);
-    const marker = citeMarker(style, n, paper);
-    const meta = { why: `Cites ${paper.title ? paper.title.slice(0, 80) : 'a new source'}` };
-    let where;
-    // A sentence a PDF cut over two paragraphs is cited at its end.
-    if (!opts.newText && !opts.rewrite) sentence = placeOf(current.paras.map((p) => (p.t === undefined ? p.o : p.t)), sentence);
-    if (opts.newText) {
-      const out = applyFix(current, { kind: 'append', section: opts.section || 'discussion', text: withCitation(opts.newText, marker), ...meta });
-      current = out.doc; where = out.where;
-    } else {
-      const text = withCitation(opts.rewrite || sentence, marker);
-      const out = applyFix(current, { kind: 'replace', find: sentence, text, ...meta });
-      current = out.doc; where = out.where === 'replaced' ? L('your text', 'نصك') : out.where;
-    }
-    if (!same) current = applyFix(current, { kind: 'add-reference', number: style === 'author-year' ? undefined : n, text: refEntry(style, n, paper), why: 'New reference' }).doc;
-    return { doc: current, where };
+  const citeChange = (base, papers, sentence, opts = {}) => {
+    const out = citePapers(base, papers, sentence, opts);
+    return { ...out, where: out.where === 'replaced' ? L('your text', 'نصك') : out.where };
   };
-  const citeIn = (paper, sentence, opts = {}) => {
+  const citeIn = (papers, sentence, opts = {}) => {
     const base = getDoc(project.id, ms.name);
     if (!base) throw noText();
-    const out = citeChange(base, paper, sentence, opts);
-    const step = saveDoc(project.id, out.doc, { label: `Cites ${paper.title || 'a new source'}`.slice(0, 90) });
-    lastPut.current = { steps: [step?.id || ''] };
-    keepList(out.doc, { paper });
+    const list = [].concat(papers);
+    const out = citeChange(base, list, sentence, opts);
+    const step = saveDoc(project.id, out.doc, { label: `Cites ${list.length > 1 ? `${list.length} papers` : list[0].title || 'a new source'}`.slice(0, 90) });
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
+    keepList(out.doc, { paper: list[0] });
     return out.where;
+  };
+  /** A button's own Undo: takes back what was just put in, whatever came after it. */
+  const undoer = () => { const put1 = lastPut.current; return () => undoPut(put1); };
+  /** From the sources page: one tap cites every paper picked, adds them to the list and puts the numbers in order. */
+  const citeNow = (papers, sentence) => {
+    const base = getDoc(project.id, ms.name);
+    if (!base) throw noText();
+    const out = citeChange(base, papers, sentence);
+    const step = saveDoc(project.id, out.doc, { label: `Cites ${papers.length > 1 ? `${papers.length} papers` : papers[0].title || 'a new source'}`.slice(0, 90) });
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
+    keepList(out.doc, { paper: papers[0] });
+    const n = out.numbers;
+    const as = n.length ? L(` as ${n.map((x) => `[${x}]`).join(' and ')}`, ` برقم ${n.map((x) => `[${x}]`).join(' و')}`) : '';
+    return { said: L(`Cited in your text${as} and added to your reference list.${out.reordered ? ' All the citation numbers are in order.' : ''}`, `استُشهد به في نصك${as} وأُضيف إلى قائمة مراجعك.${out.reordered ? ' كل أرقام الاستشهاد مرتبة.' : ''}`), undo: undoer() };
   };
   /**
    * The saved reference list follows the document: read again from it, each check staying with
@@ -349,14 +348,15 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const out = renumberDoc(base);
     if (!out.ok) throw new Error(L('I could not read a numbered list in your document, so the numbers stay as they are.', 'لم أتمكن من قراءة قائمة مرقمة في مستندك، فتبقى الأرقام كما هي.'));
     const step = saveDoc(project.id, out.doc, { label: 'References put in order' });
-    lastPut.current = { steps: [step?.id || ''] };
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
     keepList(out.doc);
     const lost = (out.missing || []).map((n) => out.map.get(n) ?? n);
     const more = [
       out.twins?.length ? L(`${out.twins.length === 1 ? `Number ${out.twins[0]} was` : `Numbers ${out.twins.join(', ')} were`} used by two references, so each now has its own number. Look at the citations to the second one.`, `كان الرقم ${out.twins.join('، ')} لمرجعين، فأصبح لكل منهما رقمه. راجع استشهادات الثاني.`) : '',
       lost.length ? L(`The text cites ${lost.length === 1 ? 'a number' : `${lost.length} numbers`} that the list does not have (${lost.join(', ')}).`, `يستشهد النص بأرقام ليست في القائمة (${lost.join('، ')}).`) : '',
     ].filter(Boolean).join(' ');
-    return `${L(`Every reference number is in order now. ${out.paragraphs} ${out.paragraphs === 1 ? 'paragraph' : 'paragraphs'} and the list were changed, as tracked changes.`, `كل أرقام المراجع مرتبة الآن. تغيّرت ${out.paragraphs} فقرات والقائمة، كتعديلات متتبَّعة.`)}${more ? ` ${more}` : ''}`;
+    const said = `${L(`Every reference number is in order now. ${out.paragraphs} ${out.paragraphs === 1 ? 'paragraph' : 'paragraphs'} and the list were changed, as tracked changes.`, `كل أرقام المراجع مرتبة الآن. تغيّرت ${out.paragraphs} فقرات والقائمة، كتعديلات متتبَّعة.`)}${more ? ` ${more}` : ''}`;
+    return { said, undo: undoer() };
   };
   /** One reference out of the list, or joined to the one it repeats. */
   const removeRef = (n, into = null) => {
@@ -369,9 +369,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       out = { ...applyFix(base, { kind: 'reference', number: n, raw: r0?.raw || '', text: '', remove: true, why: `Reference ${n} removed` }), cited: 0 };
     }
     const step = saveDoc(project.id, out.doc, { label: into != null ? `Reference ${n} joined to ${into}` : `Reference ${n} removed` });
-    lastPut.current = { steps: [step?.id || ''] };
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
     keepList(out.doc);
-    return into != null ? L(`Reference ${n} is gone, and its citations point to ${into}.`, `حُذف المرجع ${n} وتشير استشهاداته إلى ${into}.`) : L(`Reference ${n} is gone from the list and the text.`, `حُذف المرجع ${n} من القائمة والنص.`);
+    const said = into != null ? L(`Reference ${n} is gone, and its citations point to ${into}.`, `حُذف المرجع ${n} وتشير استشهاداته إلى ${into}.`) : L(`Reference ${n} is gone from the list and the text.`, `حُذف المرجع ${n} من القائمة والنص.`);
+    return { said, undo: undoer() };
   };
   // Drafted items put into the paper, by key, with the words that went in.
   // An item reads as added while those words are still in the document.
@@ -406,7 +407,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     cite: (paper, sentence, opts) => {
       const base = getDoc(project.id, ms.name);
       if (!base) throw noText();
-      const out = citeChange(base, paper, sentence, opts);
+      const out = citeChange(base, paper, sentence, { ...opts, order: false });
       // Only what this step changes: a paragraph edited before is shown as it reads now.
       const now = new Map(base.paras.map((p) => [p.id, textNow(p)]));
       return { where: out.where, changes: out.doc.paras.filter((p) => textNow(p) !== (now.get(p.id) ?? '')).map((p) => ({ before: now.get(p.id) ?? '', after: textNow(p) })) };
@@ -676,7 +677,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       <Icon size={15} aria-hidden="true" /> {L(en, ar)}
     </button>
   );
-  const chapterProps = { project, analysis: a, text: currentText, L, onApply: put, onApplyMany: putMany, onCite: citeIn };
+  const chapterProps = { project, analysis: a, text: currentText, L, onApply: put, onApplyMany: putMany, onCite: citeIn, undoer };
   const refStatus = !refs.length
     ? L('No reference list found', 'لم أجد قائمة مراجع')
     : checking
@@ -737,21 +738,23 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const out = addOne(before, f, how);
     putRows(before, [{ f, ...out }]);
     setFocus(out.id);
-    return out.where;
+    return { at: out.where, undo: undoer() };
   };
-  const putFindings = (list, whole = false) => {
+  const putFindings = async (list, { whole = false, look = false } = {}) => {
     const before = getDoc(project.id, ms.name);
     if (!before) throw noText();
-    const lines = new Set(list.map((f) => f.line));
-    const out = addAllThrough(before, list, whole ? (d) => (checkAgain(project.id, d)?.findings || []).filter((f) => lines.has(f.line)) : null);
-    if (out.done.length) putRows(before, out.done);
-    return { ok: out.done.length, failed: out.failed.length, ids: out.done.map((r) => r.f.id) };
+    const out = await addInOne(project.id, before, list, { whole, look });
+    // Something was typed or added while they were being put in: they are put into the document as it is now.
+    const now = getDoc(project.id, ms.name);
+    const fits = now === before ? out : { ...addAll(now, list, look ? lookFirst : readyToAdd) };
+    if (fits.done.length) putRows(now, fits.done);
+    return { ok: fits.done.length, failed: fits.failed.length, ids: fits.done.map((r) => r.f.id), undo: fits.done.length ? undoer() : null };
   };
-  const undoPut = () => {
-    const { rows = [], steps: ids, before, after } = lastPut.current;
+  const undoPut = (what = lastPut.current) => {
+    const { rows = [], steps: ids, before, after } = what;
     undoMany(project.id, ids, { before, after });
     markItems(project.id, rows.filter((r) => r.f.kind === 'review').map((r) => ({ key: r.f.unitKey, id: r.f.itemId, change: { status: 'open', edited: r.f.item.edited, paraId: '', step: '' } })));
-    lastPut.current = { steps: [] };
+    if (what === lastPut.current) lastPut.current = { steps: [] };
     keepList(getDoc(project.id, ms.name));
   };
   const leaveOne = (f, on) => {
@@ -814,6 +817,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     </>
   );
   const projectPapers = (Array.isArray(library) ? library : []).filter((p) => p && p.projectId === project.id && !p.retracted);
+  const yearOfPaper = useMemo(() => paperYear(currentText, refs), [ms.at, refs.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const outOfOrder = check && docOrder(doc) ? outOfTurn(check.body || '') : [];
   const chapterOwn = (node) => {
     const kind = node.kind || '';
@@ -850,7 +854,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const orderProblem = (check?.findings || []).find((f) => f.id === 'refs-order' && !f.left && f.byApp);
   const refsPage = (on) => (
     <div className="space-y-3">
-      {orderProblem && !on.gone(orderProblem) && <FixOrder met={firstCited(bodyNow)} L={L} onOrder={() => { const m = orderRefs(); on.hide(orderProblem.id); on.said(m); }} />}
+      <OrderHere show={Boolean(orderProblem && !on.gone(orderProblem))} met={firstCited(bodyNow)} L={L} onOrder={() => { const r = orderRefs(); on.hide(orderProblem.id); return r; }} />
       <section className="space-y-2 rounded-[18px] border border-line bg-card p-4 shadow-card">
         {refSummary}
         {takeRefs && (
@@ -869,10 +873,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           </div>
         )}
       </section>
+      {refSaid?.at === 'audit' && <DoneLine key={refSaid.said} text={refSaid.said} undo={refSaid.undo} L={L} />}
       {citeProblem && (
         <section className="space-y-2" data-cite-problems>
           <h3 className="px-1 text-[16px] font-bold leading-6">{L('Citations and the list', 'الاستشهادات والقائمة')}</h3>
-          <AuditFix analysis={a} sections={splitSections(currentText)} text={currentText} L={L} onApply={put} noNumbers={Boolean(orderProblem)} onOrder={() => on.said(orderRefs())} onRemove={(n) => on.said(removeRef(n))} />
+          <AuditFix analysis={a} sections={splitSections(currentText)} text={currentText} L={L} onApply={put} noNumbers={Boolean(orderProblem)} onOrder={() => setRefSaid({ at: 'audit', ...orderRefs() })} onRemove={(n) => setRefSaid({ at: 'audit', ...removeRef(n) })} />
           <button type="button" onClick={() => leaveOne(citeProblem, true)} className="btn-ghost min-h-[40px] px-3 text-[13px]">{L('Leave these as they are', 'اتركها كما هي')}</button>
         </section>
       )}
@@ -906,7 +911,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         {batchMsg && <p className="text-[13px] font-semibold text-emerald-700">{batchMsg}</p>}
         {refMsg && <p className="text-[13px] font-semibold text-emerald-700">{refMsg}</p>}
         <ol className="space-y-2" data-numerals="latin">
-          {shownRefs.slice(0, refShow).map((r) => {
+          {shownRefs.slice(0, refShow).map((r, place) => {
             const idx = refs.indexOf(r);
             const st = STATES.find(([id]) => id === r.state);
             const tip = r.state ? refSuggestion(r) : null;
@@ -915,7 +920,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
             const ring = !tip ? 'border-line' : tip.tone === 'bad' ? 'border-red-200' : tip.tone === 'warn' ? 'border-amber-200' : 'border-line';
             const q = encodeURIComponent((r.record?.titleMatched && r.record.title) || r.raw.slice(0, 200));
             return (
-              <li key={`${r.number}:${idx}`} data-ref-card={r.number} className={`space-y-2 rounded-[16px] border bg-card p-3 text-[13px] leading-5 ${ring}`}>
+              <Fragment key={`${r.number}:${idx}`}>
+              {/* The reference that stood here is gone: that is said where it was. */}
+              {refSaid?.at === place && <li><DoneLine key={refSaid.said} text={refSaid.said} undo={refSaid.undo} onBack={() => setRefSaid(null)} L={L} /></li>}
+              <li data-ref-card={r.number} className={`space-y-2 rounded-[16px] border bg-card p-3 text-[13px] leading-5 ${ring}`}>
                 <p className="flex items-start gap-2">
                   <span className="muted w-6 shrink-0 text-end font-semibold">{r.number}.</span>
                   <span className="min-w-0 flex-1 break-words" dir="auto">{r.raw}</span>
@@ -963,13 +971,13 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
                 {editing?.idx !== idx && said && !said.left && r.state === 'verified' && !said.sameAs && (
                   <div className="ms-8 flex flex-wrap gap-2">
                     <button type="button" onClick={() => setEditing({ idx, text: r.raw })} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]"><Pencil size={14} aria-hidden="true" /> {L('Edit', 'عدّل')}</button>
-                    <RemoveRef number={r.number} cited={cited} L={L} onRemove={(n, to) => on.said(removeRef(n, to))} />
+                    <RemoveRef number={r.number} cited={cited} L={L} onRemove={(n, to) => setRefSaid({ at: place, ...removeRef(n, to) })} />
                     <button type="button" onClick={() => leaveOne(said, true)} className="btn-ghost min-h-[40px] px-3 text-[13px]">{L('Leave it', 'اتركه')}</button>
                   </div>
                 )}
                 {editing?.idx !== idx && said?.sameAs && !said.left && (
                   <div className="ms-8 flex flex-wrap gap-2">
-                    <RemoveRef number={r.number} into={said.sameAs} cited={cited} L={L} onRemove={(n, to) => on.said(removeRef(n, to))} />
+                    <RemoveRef number={r.number} into={said.sameAs} cited={cited} L={L} onRemove={(n, to) => setRefSaid({ at: place, ...removeRef(n, to) })} />
                     <button type="button" onClick={() => leaveOne(said, true)} className="btn-ghost min-h-[40px] px-3 text-[13px]">{L('Leave it', 'اتركه')}</button>
                   </div>
                 )}
@@ -1007,14 +1015,16 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
                           <CheckCircle2 size={14} aria-hidden="true" /> {L('I opened it, it is right', 'فتحته، وهو صحيح')}
                         </button>
                       )}
-                      <RemoveRef number={r.number} cited={cited} L={L} onRemove={(n, to) => on.said(removeRef(n, to))} />
+                      <RemoveRef number={r.number} cited={cited} L={L} onRemove={(n, to) => setRefSaid({ at: place, ...removeRef(n, to) })} />
                       {said && !said.left && <button type="button" onClick={() => leaveOne(said, true)} className="btn-ghost min-h-[38px] px-3 text-[13px]">{L('Leave it', 'اتركه')}</button>}
                     </div>
                   </div>
                 )}
               </li>
+              </Fragment>
             );
           })}
+          {typeof refSaid?.at === 'number' && refSaid.at >= Math.min(shownRefs.length, refShow) && <li><DoneLine key={refSaid.said} text={refSaid.said} undo={refSaid.undo} onBack={() => setRefSaid(null)} L={L} /></li>}
         </ol>
         {shownRefs.length > refShow && <button type="button" onClick={() => setRefShow((n) => n + 25)} className="btn-soft min-h-[46px] w-full text-[14px]">{L(`Show more (${shownRefs.length - refShow} left)`, `اعرض المزيد (بقي ${shownRefs.length - refShow})`)}</button>}
       </section>
@@ -1026,7 +1036,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   );
   const documentCheck = (
     <DocumentCheck check={check} L={L} name={a.facts.title || project.name} doc={doc} paper={{ title: a.facts.title, design: a.design?.en }}
-      scope={project.id} put={putFinding} putAll={putFindings} order={orderRefs} tool={toolFor} leave={leaveOne} undo={undoPut} action={actionFor}
+      scope={project.id} put={putFinding} putAll={putFindings} order={orderRefs} tool={toolFor} leave={leaveOne} action={actionFor}
       layers={layers} saveLayers={saveLayers} onOpen={onOpen}
       line={section} onLine={goTo} parts={parts}
       lineExtra={{ results: <ProjectData project={project} L={L} onOpen={onOpen} slim />, writing: section === 'writing' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
@@ -1034,9 +1044,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       lineBody={{
         references: (l, on) => refsPage(on),
         sources: (l, on) => (
-          <SourcesPage scope={project.id} saved={projectPapers} L={L} onCite={(p, q) => { const at = citeIn(p, q); on.said(L(`Cited in ${at}, and added to your reference list, as tracked changes.`, `استُشهد به في ${at} وأُضيف إلى قائمة مراجعك كتعديلات متتبَّعة.`)); return at; }} onShow={(q) => showDoc(paraWith(q) || paraWith(q.split(' ').slice(-6).join(' ')))}
+          <SourcesPage scope={project.id} saved={projectPapers} year={yearOfPaper} L={L} onCite={citeNow}
+            onEdit={(sentence, words) => putFinding({ kind: 'claim', quote: placeOf((doc?.paras || []).map((p) => (p.t === undefined ? p.o : p.t)), sentence), en: 'Sentence changed' }, { words })}
             items={l.findings.filter((f) => !f.left).map((f) => ({ text: f.quote, need: f.need, leave: () => leaveOne(f, true) }))}
-            order={outOfOrder.length > 0 && <FixOrder met={firstCited(check.body || '')} L={L} onOrder={() => on.said(orderRefs())} />} />
+            order={<OrderHere show={outOfOrder.length > 0} met={firstCited(check.body || '')} L={L} onOrder={orderRefs} />} />
         ),
       }}
       lineAfter={{

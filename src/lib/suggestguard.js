@@ -120,7 +120,8 @@ export function guardContext(text, doc = null) {
   const ctx = {
     // An offer that was put in and not confirmed yet does not make the claim true.
     own: bodyLines(text).replace(/\[Add if true[^\]]*\]/gi, ' '),
-    abbrs: new Set(definedAbbreviations(text).map((d) => d.abbr)),
+    // Those of the paper's own list of abbreviations are defined too.
+    abbrs: new Set([...definedAbbreviations(text).map((d) => d.abbr), ...[...String(text || '').matchAll(/(?:^|\s)([A-Z][A-Z0-9]{1,6})\s*:\s+[A-Z][a-z]+/g)].map((m) => m[1])]),
   };
   if (doc) papers.set(doc, ctx);
   return ctx;

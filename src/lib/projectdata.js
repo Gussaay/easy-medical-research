@@ -272,18 +272,25 @@ const kept = new WeakMap();
 export function dataCorrections(project, text = '', resultsText = '') {
   const stored = projectDataset(project);
   if (!stored) return [];
-  const dataset = normalizeDataset(stored);
+  const old = kept.get(stored) || {};
+  const dataset = old.dataset || normalizeDataset(stored);
   if (!dataset?.fields?.length || !dataset?.records?.length) return [];
   const roles = rolesFor(dataset, text);
   const main = roles.outcome;
-  const key = `${JSON.stringify([main, roles.exposure, roles.cluster, roles.adjust])}|${text.length}|${resultsText.length}`;
-  const old = kept.get(stored);
-  if (old?.key === key) return old.value;
+  // The tests are of the data, so a change to the text never runs them again: only what the text says of them is read anew.
+  const tested = JSON.stringify([main, roles.exposure, roles.cluster, roles.adjust]);
+  const key = `${tested}|${text.length}|${resultsText.length}`;
+  if (old.key === key) return old.value;
   let value = [];
+  let rows = old.tested === tested ? old.rows : null;
+  const plan = old.plan || suggestPlan(dataset.fields, dataset.records);
   try {
-    if (main) value = significanceCorrections(runAll(dataset, main, roles).rows, pValueFlags(resultsText, dataset.fields, dataset.records, suggestPlan(dataset.fields, dataset.records)), dataset, main);
+    if (main) {
+      rows = rows || runAll(dataset, main, roles).rows;
+      value = significanceCorrections(rows, pValueFlags(resultsText, dataset.fields, dataset.records, plan), dataset, main);
+    }
   } catch { value = []; } // a file that cannot be analysed corrects nothing
-  kept.set(stored, { key, value });
+  kept.set(stored, { key, value, dataset, tested, rows, plan });
   return value;
 }
 

@@ -41,13 +41,16 @@ function nearOnly(text, first, last) {
   return `${w.slice(0, 14).join('')} … ${w.slice(-14).join('')}`;
 }
 
-export function ChangePreview({ changes, where, L }) {
+/** legend: says what red and green mean, where words are crossed out and put in. */
+export function ChangePreview({ changes, where, L, legend = false }) {
   if (!changes?.length) return null;
+  const both = legend && changes.some((c) => c.before && c.after);
   return (
     <div className="space-y-2 rounded-[12px] border border-amber-300 bg-amber-50/60 p-2.5 dark:bg-amber-900/10">
       <p className="text-[12px] font-semibold text-amber-800 dark:text-amber-200">
         {where && where !== 'replaced' ? L(`This changes your ${String(where).replace(/^your /, '')}:`, `هذا يغيّر ${where}:`) : L('This changes your document:', 'هذا يغيّر مستندك:')}
       </p>
+      {both && <p className="text-[12px] leading-5 text-slate-700 dark:text-slate-200"><del className="text-red-600 decoration-red-600">{L('Red', 'الأحمر')}</del> {L('goes out,', 'يُحذف،')} <ins className="bg-emerald-100 text-emerald-900 underline decoration-emerald-600">{L('green', 'الأخضر')}</ins> {L('goes in.', 'يُضاف.')}</p>}
       <div className="max-h-[50vh] space-y-2 overflow-y-auto">
         {changes.map((c, i) => (
           <p key={i} className="break-words rounded-[8px] bg-white/70 p-2 text-[13px] leading-6 dark:bg-black/20" dir="auto">

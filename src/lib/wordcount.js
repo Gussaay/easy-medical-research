@@ -55,6 +55,17 @@ export function paperParts(text) {
  * whole = withoutReferences + references, always.
  */
 export function paperCounts(text) {
+  // Several screens ask for the same text one after another: the last few answers are kept.
+  const key = String(text || '');
+  const had = kept.find((k) => k.key === key);
+  if (had) return { ...had.out };
+  const out = countParts(key);
+  kept = [{ key, out }, ...kept].slice(0, 4);
+  return { ...out };
+}
+let kept = [];
+
+function countParts(text) {
   const { whole, body, references, abstract } = paperParts(text);
   const wholeWords = countWords(whole);
   const referenceWords = countWords(references);

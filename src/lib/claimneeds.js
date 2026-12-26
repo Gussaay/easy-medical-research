@@ -1,11 +1,12 @@
 // Which sentences need a source, by rules a reader can check. A sentence needs one when it states
 // something the author did not find in this study: a figure, what others found, that one thing
 // leads to another, or how common something is. The study's own aims, methods, results and
-// advice need none, and neither does a sentence that carries a citation, or that goes on from
-// the cited sentence before it ("This …", "These …").
+// advice need none, and neither does a sentence that carries a citation, or that a citation near it
+// covers: one source often stands for two sentences, or for two paragraphs on the same point.
 import { CITED, citationsInside } from './claimStrength.js';
 import { splitSections } from './manuscript.js';
 import { bodyForChecklist } from './fixes.js';
+import { sharedTelling } from './stems.js';
 
 /** The rules, in the order they are tried. The words are shown beside each sentence. */
 export const NEEDS = [
@@ -70,19 +71,45 @@ export function needOf(sentence, before = '') {
   return NEEDS.find((n) => n.re.test(s)) || null;
 }
 
+const cites = (s) => CITED.test(s) || ET_AL.test(s);
+
+/**
+ * Whether a citation near a sentence covers it. list: the sentences of its paragraph; i: its place;
+ * before, after: the sentences of the paragraphs around it. A citation covers
+ *  - the one or two sentences before it, when they are on its point or it closes the paragraph;
+ *  - the sentences after it that go on from it ("This …") or stay on its point;
+ *  - the paragraph beside its own, when both speak of the same thing.
+ */
+export function coveredBy(list, i, before = [], after = []) {
+  const s = list[i];
+  for (let k = i + 1; k <= i + 2 && k < list.length; k += 1) {
+    if (!cites(list[k])) continue;
+    if (sharedTelling(s, list[k]) >= 1 || GOES_ON.test(list[k]) || (k === i + 1 && k === list.length - 1)) return true;
+    break;
+  }
+  for (let k = i - 1; k >= 0 && k >= i - 3; k -= 1) {
+    const chain = list.slice(k + 1, i + 1).every((x) => GOES_ON.test(x));
+    if (cites(list[k])) { if (chain || (k >= i - 2 && sharedTelling(s, list[k]) >= 2)) return true; break; }
+  }
+  if (list.some(cites)) return false; // the paragraph has its own sources, so the next one's are not for it
+  const close = [...before.slice(-2), ...after.slice(0, 2)].filter(cites);
+  return close.some((x) => sharedTelling(s, x) >= 2);
+}
+
 /** Every sentence of a passage that needs a source: [{ text, need }], in order, each once. */
 export function sentencesNeedingSource(text) {
   const out = [];
   const seen = new Set();
-  for (const para of joinLines(citationsInside(text))) {
-    let before = '';
-    for (const s of wholeSentences(para)) {
-      const need = needOf(s, before);
-      before = s;
-      const k = s.toLowerCase();
-      if (need && !seen.has(k)) { seen.add(k); out.push({ text: s, need: need.id }); }
-    }
-  }
+  const paras = joinLines(citationsInside(text)).map(wholeSentences);
+  // The paragraph beside it, past the headings and the lines too short to say anything.
+  const next = (k, step) => { for (let j = k + step; j >= 0 && j < paras.length; j += step) { const t = paras[j].join(' '); if (HEADING.test(t) || t.split(' ').length < 8) return []; return paras[j]; } return []; };
+  paras.forEach((list, k) => {
+    list.forEach((s, i) => {
+      const need = needOf(s, list[i - 1] || '');
+      const key = s.toLowerCase();
+      if (need && !seen.has(key) && !coveredBy(list, i, next(k, -1), next(k, 1))) { seen.add(key); out.push({ text: s, need: need.id }); }
+    });
+  });
   return out;
 }
 

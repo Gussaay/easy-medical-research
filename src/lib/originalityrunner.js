@@ -10,6 +10,7 @@ import { guessTitle, splitSections } from './manuscript.js';
 import { bodyForChecklist, topicQuery } from './fixes.js';
 import { similarityReport } from './similarityReport.js';
 import { originalityVerdict } from './originalityverdict.js';
+import { closeCopies } from './closecopy.js';
 import { getStore, setStore } from './store.js';
 import { textFingerprint } from './paperHealth.js';
 import { getManuscriptText } from './manudoc.js';
@@ -62,8 +63,22 @@ export function savedOriginality(project) {
 }
 
 /** Compare the text with sources already read, and save the report. */
-export function compareOriginality(projectId, text, sources, coverage, filters = DEFAULT_FILTERS) {
+const nameKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 50);
+/** The sources with the number each reference has now: citing a paper puts the numbers in order again. */
+export function numberedNow(sources, refs = []) {
+  const list = refs.map((r) => [r.number, nameKey2(r.raw)]);
+  return sources.map((s) => {
+    const k = nameKey(s.title);
+    if (s.from !== 'ref' || k.length < 12) return s;
+    const hit = list.find(([n, raw]) => n === s.number && raw.includes(k)) || list.find(([, raw]) => raw.includes(k));
+    return hit && hit[0] !== s.number ? { ...s, number: hit[0] } : s;
+  });
+}
+const nameKey2 = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export function compareOriginality(projectId, text, given, coverage, filters = DEFAULT_FILTERS) {
   const project = projectOf(projectId);
+  const sources = numberedNow(given, project?.manuscript?.analysis?.references);
   const draft = originalityBody(text, { keepReferences: filters.references });
   const report = similarityReport(draft, sources, { minMatchWords: 8, excludeQuotes: filters.quotes, excludeMethods: filters.methods });
   // The first check of this paper stays as "Before", so a revised version can be set beside it.
@@ -87,6 +102,8 @@ export function compareOriginality(projectId, text, sources, coverage, filters =
     judged: originalityVerdict({ index: report.index, coverage }).judged,
     totalWords: report.totalWords,
     coverage,
+    // Each cited sentence beside the reference it cites (closecopy.js).
+    copies: closeCopies(originalityBody(text), sources.filter((s) => s.from === 'ref')),
     matches: report.perSource.slice(0, 12).map((s) => ({
       title: s.title, url: s.url, kind: s.kind, number: s.number || null, from: s.from, percent: s.percent,
       paper: s.paper ? { title: s.paper.title, authors: (s.paper.authors || []).slice(0, 6), year: s.paper.year, journal: s.paper.journal, volume: s.paper.volume, issue: s.paper.issue, pages: s.paper.pages, doi: s.paper.doi, url: s.paper.url } : null,

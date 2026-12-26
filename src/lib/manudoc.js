@@ -114,7 +114,7 @@ const PER_SECTION = 30;
 const MAX_CHARS = 700000;
 
 /** What changed between two versions, as one undo step, or null when nothing did. */
-export function historyStep(before, after, label = '') {
+export function historyStep(before, after, label = '', trees = null) {
   if (!before || !after) return null;
   const was = new Map(before.paras.map((p, i) => [p.id, { p, prev: i ? before.paras[i - 1].id : null }]));
   const now = new Map(after.paras.map((p) => [p.id, p]));
@@ -128,8 +128,8 @@ export function historyStep(before, after, label = '') {
   before.paras.forEach((p, i) => { if (!now.has(p.id)) prior.push({ p: lean(p), prev: i ? before.paras[i - 1].id : null }); });
   const look = before.fmt !== after.fmt && JSON.stringify(before.fmt || {}) !== JSON.stringify(after.fmt || {});
   if (!prior.length && !next.length && !look) return null;
-  const treeNow = outline(after);
-  const treeWas = outline(before);
+  const treeNow = trees?.now || outline(after);
+  const treeWas = trees?.was || outline(before);
   const tops = [...new Set([
     ...(look ? Object.keys(after.fmt || {}).filter((id) => after.fmt[id] !== before.fmt?.[id]).map((id) => topOf(treeNow, id)) : []),
     ...next.map((p) => topOf(treeNow, p.id)),
@@ -263,8 +263,10 @@ export function saveSteps(projectId, steps, { by = '' } = {}) {
   if (!steps.length) return [];
   const entry = getEntry(projectId);
   let before = entry?.doc;
-  const made = steps.map(({ doc, label }) => { const h = historyStep(before, doc, label || ''); before = doc; return h; });
   const doc = steps[steps.length - 1].doc;
+  // The sections are read once for the whole batch: reading them again for each step stopped the screen for seconds.
+  const trees = steps.length > 1 && before ? { was: outline(before), now: outline(doc) } : null;
+  const made = steps.map(({ doc: d, label }) => { const h = historyStep(before, d, label || '', trees); before = d; return h; });
   putEntry(projectId, { doc, history: pruneHistory([...(entry?.history || []), ...made.filter(Boolean)]) });
   if (entry?.doc) {
     if (!entry.log?.length) startLog(projectId, entry.doc);

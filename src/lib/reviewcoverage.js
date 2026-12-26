@@ -9,12 +9,14 @@
 // research is analysed". The second had read 0 of 10 parts and stored 1.5 KB.
 // So "analysed" is not "the counter reached its total": it is every part of the
 // paper read and every reference checked. Pure functions, tested.
+import { notWriting } from './citekeep.js';
 
 /** A suggestion still waits for the person: to be put in, changed by hand, or cleared. */
 export const WAITS = new Set(['open', 'unplaced', 'gone']);
 
 /** Whether a suggestion still waits for the person (the one count used everywhere). */
-export const waitsForPerson = (item) => !item?.status || WAITS.has(item.status);
+// One that only asks for a citation or a guideline's name is not for the writing: sources and reporting have their own pages.
+export const waitsForPerson = (item) => (!item?.status || WAITS.has(item.status)) && !notWriting(item || {});
 
 /** Parts of the review the AI is meant to read (not left out on purpose: cover, references, appendices). */
 export const reviewableParts = (units = []) => (units || []).filter((u) => u && u.state !== 'skipped');

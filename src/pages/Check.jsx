@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { ErrorNote, Page } from '../components/ui.jsx';
@@ -10,10 +10,9 @@ import { AiStatementAdd } from '../components/AiStatement.jsx';
 import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
-import { oneCheck } from '../lib/onecheck.js';
-import { useTextCheck } from '../lib/useOneCheck.js';
+import { addInOne, useTextCheck } from '../lib/useOneCheck.js';
 import { applyFix, docText, newDoc } from '../lib/tracked.js';
-import { addAllThrough, addOne } from '../lib/addfinding.js';
+import { addOne } from '../lib/addfinding.js';
 import { renumberDoc } from '../lib/renumber.js';
 import { verifyReference } from '../lib/verifier.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
@@ -60,7 +59,6 @@ function chaptersText(projectId) {
 
 function TextCheck({ L, active, open, onOpen }) {
   const [text, setText] = useState('');
-  const [history, setHistory] = useState([]);
   const [checks, setChecks] = useState(null);
   const [retracted, setRetracted] = useState([]);
   const [busy, setBusy] = useState('');
@@ -74,9 +72,9 @@ function TextCheck({ L, active, open, onOpen }) {
   const check = useTextCheck(text, more);
   const refs = check?.analysis.references || [];
 
-  const change = (next) => { setHistory((h) => [...h.slice(-29), text]); setText(next); };
+  const change = setText;
   const typed = (next) => { setText(next); setChecks(null); setRetracted([]); clear(); };
-  const clear = () => { saveLayers(null); setLeft({}); setHistory([]); };
+  const clear = () => { saveLayers(null); setLeft({}); };
   const apply = (list) => {
     let d = doc;
     let ok = 0;
@@ -105,13 +103,22 @@ function TextCheck({ L, active, open, onOpen }) {
     setBusy('');
   };
   const settle = (d) => change(docText(d));
-  const putFinding = (f, how) => { const out = addOne(doc, f, how); settle(out.doc); return out.where; };
-  const putFindings = (list, whole = false) => { const lines = new Set(list.map((f) => f.line)); const out = addAllThrough(doc, list, whole ? (d) => oneCheck({ text: docText(d), doc: d, ...more }).findings.filter((f) => lines.has(f.line)) : null); if (out.done.length) settle(out.doc); return { ok: out.done.length, failed: out.failed.length, ids: out.done.map((r) => r.f.id) }; };
+  // Each Undo puts back the text as it was before that one thing, while nothing has been changed since.
+  const now = useRef('');
+  now.current = text;
+  const undoTo = (was, is) => () => { if (now.current !== is) throw new Error(L('Your text has changed since. Edit it above.', 'تغيّر نصك منذ ذلك. عدّله أعلاه.')); setText(was); };
+  const putFinding = (f, how) => { const out = addOne(doc, f, how); settle(out.doc); return { at: out.where, undo: undoTo(text, docText(out.doc)) }; };
+  const putFindings = async (list, { whole = false, look = false } = {}) => {
+    const out = await addInOne('paste', doc, list, { whole, look });
+    if (now.current !== text) throw new Error(L('Your text changed while they were being added. Press it again.', 'تغيّر نصك أثناء الإضافة. اضغط مجددًا.'));
+    if (out.done.length) settle(out.doc);
+    return { ok: out.done.length, failed: out.failed.length, ids: out.done.map((r) => r.f.id), undo: out.done.length ? undoTo(text, docText(out.doc)) : null };
+  };
   const order = () => {
     const out = renumberDoc(doc);
     if (!out.ok) throw new Error(L('I could not read a numbered list in your text, so the numbers stay as they are.', 'لم أتمكن من قراءة قائمة مرقمة في نصك، فتبقى الأرقام كما هي.'));
     settle(out.doc);
-    return L('Every reference number is in order now.', 'كل أرقام المراجع مرتبة الآن.');
+    return { said: L('Every reference number is in order now.', 'كل أرقام المراجع مرتبة الآن.'), undo: undoTo(text, docText(out.doc)) };
   };
   const toolFor = (f) => {
     if (f.kind === 'ai-statement') return { en: 'Write it here', ar: 'اكتبه هنا', body: () => <AiStatementAdd L={L} onAdd={(words) => apply([{ kind: 'statement', heading: 'Use of artificial intelligence', text: words, why: 'AI-use statement' }])} /> };
@@ -142,7 +149,6 @@ function TextCheck({ L, active, open, onOpen }) {
       {text.trim().split(/\s+/).length >= 30 && (
         <DocumentCheck check={check} L={L} doc={doc} scope="paste" put={putFinding} putAll={putFindings} order={order} tool={toolFor}
           leave={(f, on) => setLeft((x) => { const n = { ...x }; if (on) n[f.id] = Date.now(); else delete n[f.id]; return n; })}
-          undo={history.length ? () => { setText(history[history.length - 1]); setHistory((h) => h.slice(0, -1)); } : null}
           layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify }} />
       )}
       {text.trim() && <DeepChecks text={text} guideline={check?.analysis.design?.guideline} L={L} />}

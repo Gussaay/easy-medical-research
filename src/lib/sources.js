@@ -492,8 +492,8 @@ export async function searchOpenAlex(query, limit = 20) {
 }
 
 /** Europe PMC, which covers PubMed and answers from any website. */
-export async function searchEuropePmc(query, limit = 20, sinceYear = 0) {
-  const q = sinceYear ? `(${query}) AND PUB_YEAR:[${sinceYear} TO 3000]` : query;
+export async function searchEuropePmc(query, limit = 20, sinceYear = 0, until = 0) {
+  const q = sinceYear || until ? `(${query}) AND PUB_YEAR:[${sinceYear || 1900} TO ${until || 3000}]` : query;
   const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&resultType=core&pageSize=${limit}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (${res.status}).`);
   const data = await res.json();
@@ -520,19 +520,20 @@ export async function searchEuropePmc(query, limit = 20, sinceYear = 0) {
 /**
  * Recent papers on a topic: PubMed first, then Europe PMC, then OpenAlex,
  * so one service being slow or blocked does not stop the search.
+ * until: the last year a paper may be from, 0 for no limit.
  */
-export async function searchRecent(topic, sinceYear, limit = 8) {
+export async function searchRecent(topic, sinceYear, limit = 8, until = 0) {
   const errors = [];
   try {
-    const out = await searchPubMed(sinceYear ? `(${topic}) AND ("${sinceYear}"[dp] : "3000"[dp])` : topic, limit);
+    const out = await searchPubMed(sinceYear || until ? `(${topic}) AND ("${sinceYear || 1900}"[dp] : "${until || 3000}"[dp])` : topic, limit);
     if (out.length) return out;
   } catch (e) { errors.push(e); }
   try {
-    const out = await searchEuropePmc(topic, limit, sinceYear);
+    const out = await searchEuropePmc(topic, limit, sinceYear, until);
     if (out.length) return out;
   } catch (e) { errors.push(e); }
   try {
-    const out = (await searchOpenAlex(topic, limit * 2)).filter((p) => !sinceYear || (p.year || 0) >= sinceYear).slice(0, limit);
+    const out = (await searchOpenAlex(topic, limit * 2)).filter((p) => (!sinceYear || (p.year || 0) >= sinceYear) && (!until || (p.year && p.year <= until))).slice(0, limit);
     if (out.length || !errors.length) return out;
   } catch (e) { errors.push(e); }
   if (errors.length >= 3 || (errors.length && !navigator.onLine)) throw new Error('I could not reach PubMed, Europe PMC or OpenAlex. Check the internet connection and try again.');

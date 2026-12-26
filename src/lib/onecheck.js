@@ -16,7 +16,7 @@ import { citationAudit } from './verifier.js';
 import { parseReferenceList } from './thesisWriting.js';
 import { validDoi, validIsbn, writingQuality } from './writingQuality.js';
 import { consistencyCheck } from './consistency.js';
-import { abbreviationUses, listedTerm, rewriteParagraph, spellingConflicts, spells, sureTerm, usageConflicts } from './fixengine.js';
+import { abbreviationUses, rewriteParagraph, spellingConflicts, spells, usageConflicts } from './fixengine.js';
 import { layerA, layerOfSuggestion } from './writingLayers.js';
 import { chapterChecks } from './chapters.js';
 import { statCheck } from './publishing2.js';
@@ -33,8 +33,13 @@ import { countWords } from './checkcount.js';
 import { needById, paperNeeds } from './claimneeds.js';
 import { closestPassage, alike } from './closest.js';
 import { orderNeeded } from './renumber.js';
-import { definedAbbreviations, KNOWN } from './paperBrief.js';
+import { definedAbbreviations, isAbbreviationList, KNOWN } from './paperBrief.js';
 import { quickFix } from './quickfix.js';
+import { asItStands, keepCitations, withoutNumbers } from './citekeep.js';
+import { onlyItsOwn, shareChanged, whatChanges } from './passagefit.js';
+import { plainer } from './plainwords.js';
+import { slipOf, termOf } from './termof.js';
+import { sectionName } from './sectionname.js';
 
 export const LINES = [
   { id: 'references', en: 'References', ar: 'المراجع' },
@@ -57,7 +62,8 @@ const plural = (n, one, many = `${one}s`) => (n === 1 ? one : many);
 
 /** A short stable name for the words a finding is about, so "Leave it" still holds after a reload. */
 export function wordsKey(s) {
-  const t = squash(s).toLowerCase();
+  // Citation numbers change whenever a paper is cited, so they are no part of the name.
+  const t = withoutNumbers(s).toLowerCase();
   let h = 2166136261;
   for (let i = 0; i < t.length; i += 1) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);
@@ -189,17 +195,19 @@ function acrossFix(f, doc, tree, paras) {
   if (!abbr) return null;
   const abstract = new Set(tree.filter((n) => /^\W*abstract\b/i.test(n.title || '')).flatMap((n) => allIds(n)));
   const text = new Map(paras.map((p) => [p.id, cur(p)]));
-  const re = new RegExp(`((?:[A-Za-z][\\w'-]*[\\s-]+){0,6}?[A-Za-z][\\w'-]*)\\s*\\(${abbr}s?\\)`, 'g');
+  const re = new RegExp(`((?:[A-Za-z][\\w'-]*[\\s-]+){0,6}?[A-Za-z][\\w'-]*)\\s*[([]${abbr}s?[)\\]]`, 'g');
   const long = definedAbbreviations(paras.map(cur).join('\n')).filter((d) => d.abbr === abbr).map((d) => d.full).find((x) => spells(x, abbr)) || '';
   let list = [];
-  for (const zone of [paras.filter((p) => abstract.has(p.id)), paras.filter((p) => !abstract.has(p.id))]) {
+  // The list of abbreviations is not a first use: it stays as it is.
+  const inText = paras.filter((p) => !isAbbreviationList(cur(p)));
+  for (const zone of [inText.filter((p) => abstract.has(p.id)), inText.filter((p) => !abstract.has(p.id))]) {
     let defined = false;
     for (const p of zone) {
       let t = text.get(p.id);
       if (!defined && long) {
         // Used before it is written out: the full term goes to the first use.
         const first = t.search(new RegExp(`\\b${abbr}\\b`));
-        const here = t.search(new RegExp(`\\(${abbr}s?\\)`));
+        const here = t.search(new RegExp(`[([]${abbr}s?[)\\]]`));
         if (first >= 0 && (here < 0 || first < here)) { t = t.replace(new RegExp(`\\b${abbr}\\b`), `${long} (${abbr})`); defined = true; }
       }
       let keep = !defined || t !== text.get(p.id) ? 1 : 0;
@@ -233,6 +241,18 @@ function asItReads(r, byId, doc) {
   return null;
 }
 
+const CITE_TALK = /,?\s*(?:and|also|while)?\s*\b(?:fix(?:es)?|correct(?:s|ing)?|updat(?:es|ing)|adjust(?:s|ing)?|renumber(?:s|ing)?)\s+(?:the\s+)?citations?(?:\s+numbers?)?/i;
+/** A suggestion kept to the sentences it is about, with the citations the text has now; null when nothing is left of it. */
+function onePoint(item, abbrs) {
+  const to = item.edited ?? item.replace;
+  const find = onlyItsOwn(item.find, to, item.why);
+  const words = keepCitations(find, to);
+  if (words === null) return null;
+  const why = squash(String(item.why || '').replace(CITE_TALK, '')).replace(/^\W+/, '');
+  const flag = item.fromData || needsOwnCheck(find, words, abbrs) ? (item.flag || 'numbers') : ['numbers', 'name'].includes(item.flag) ? '' : item.flag;
+  return { ...item, find, replace: item.edited === undefined ? words : item.replace, ...(item.edited === undefined ? {} : { edited: words }), why: why || item.why, flag };
+}
+
 function writingFindings({ text, doc, tree, analysis, checks, refText, review, extra, corrections }) {
   const out = [];
   const paras = readable(doc, tree);
@@ -257,16 +277,34 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
     if (['spelling', 'spacing', 'figure', 'number'].includes(c.type) || /0\.000/.test(c.detail) || c.type === 'abbreviation') continue;
     out.push({ id: `use:${wordsKey(c.detail)}`, line: 'writing', layer: 'a', level: 'look', kind: 'use', en: 'One form throughout', ar: 'صيغة واحدة في كل النص', whyEn: c.detail, whyAr: c.detail, ...(c.type === 'pvalue' ? smallP(paras) : {}) });
   }
+  const whole = paras.map(cur).join('\n') === plain ? docText(doc) : plain;
+  /** What to do about an abbreviation the text never writes out; null when the paper's own list gives it. */
+  const undefinedAbbr = (abbr, count) => {
+    const base = { id: `abbr:${abbr}`, line: 'writing', layer: 'a', level: 'look', kind: 'abbreviation', abbr };
+    const has = new RegExp(`\\b${abbr}\\b`);
+    const slip = slipOf(whole, abbr);
+    if (slip) {
+      const list = paras.filter((p) => has.test(cur(p))).map((p) => ({ kind: 'replace', find: cur(p), text: cur(p).replace(new RegExp(`\\b${abbr}\\b`, 'g'), slip), whole: true, ids: [p.id] }));
+      const at = paras.find((p) => has.test(cur(p)) && /[a-z][.!?]$/.test(cur(p).trim()) && !/\.{4}/.test(cur(p))) || paras.find((p) => has.test(cur(p)));
+      return at ? { ...base, en: `"${abbr}" looks like a slip for "${slip}"`, ar: `يبدو أن "${abbr}" خطأ كتابي لـ"${slip}"`, whyEn: `Your paper writes "${slip}" everywhere else.`, whyAr: `تكتب ورقتك "${slip}" في كل موضع آخر.`, quote: sentenceWith(cur(at), abbr), paraId: at.id, fix: { kind: 'many', list, why: `${abbr} corrected to ${slip}` } } : null;
+    }
+    const known = termOf(whole, abbr);
+    if (known?.from === 'list') return null;
+    const name = { ...base, en: `"${abbr}" is never written out`, ar: `لم يُكتب "${abbr}" كاملًا`, whyEn: `Used ${count} ${plural(count, 'time')}. Write the full term at its first use.`, whyAr: `استُخدم ${count} مرات. اكتب المصطلح كاملًا عند أول ذكر.` };
+    const term = known?.from === 'paper' ? known.term : '';
+    const home = term ? paras.find((p) => cur(p).includes(term) && !cur(p).includes(`${abbr}:`)) : null;
+    if (home) { const q = sentenceWith(cur(home), term); return { ...name, quote: q, paraId: home.id, fix: { kind: 'replace', find: q, text: q.replace(term, `${term} (${abbr})`), ids: [home.id], why: `Define ${abbr}` } }; }
+    const use = paras.find((p) => has.test(cur(p)) && !new RegExp(`\\b${abbr}\\s*[:=]`).test(cur(p)));
+    if (!use) return name;
+    const q = sentenceWith(cur(use), abbr);
+    // The usual meaning is offered ready to add, for the author to look at first.
+    if (known) return { ...name, quote: q, paraId: use.id, care: true, careEn: `This is the usual meaning of ${abbr}. Look that it is yours.`, careAr: `هذا هو المعنى المعتاد لـ${abbr}. تأكد أنه المقصود.`, fix: { kind: 'replace', find: q, text: q.replace(has, `${known.term} (${abbr})`), ids: [use.id], why: `${abbr} written out` } };
+    return { ...name, quote: q, paraId: use.id, blank: { en: `What does ${abbr} stand for?`, ar: `ماذا يعني ${abbr}؟`, abbr, ids: [use.id] } };
+  };
   for (const { abbr, count } of abbreviationUses(plain)) {
     if (KNOWN.has(abbr)) continue; // a reader knows SPSS and WHO without the words
-    // Written in only when the paper itself gives the term beyond doubt; otherwise the author is asked for it.
-    const term = listedTerm(plain, abbr) || sureTerm(plain, abbr);
-    const home = term ? paras.find((p) => cur(p).includes(term) && !cur(p).includes(`${abbr}:`)) : null;
-    const use = paras.find((p) => new RegExp(`\\b${abbr}\\b`).test(cur(p)) && !new RegExp(`\\b${abbr}\\s*[:=]`).test(cur(p)));
-    out.push({ id: `abbr:${abbr}`, line: 'writing', layer: 'a', level: 'look', kind: 'abbreviation', abbr, en: `"${abbr}" is never written out`, ar: `لم يُكتب "${abbr}" كاملًا`,
-      whyEn: `Used ${count} times. Write the full term at its first use.`, whyAr: `استُخدم ${count} مرات. اكتب المصطلح كاملًا عند أول ذكر.`,
-      ...(home ? { quote: sentenceWith(cur(home), term), paraId: home.id, fix: { kind: 'replace', find: sentenceWith(cur(home), term), text: sentenceWith(cur(home), term).replace(term, `${term} (${abbr})`), ids: [home.id], why: `Define ${abbr}` } }
-        : use ? { quote: sentenceWith(cur(use), abbr), paraId: use.id, blank: { en: `What does ${abbr} stand for?`, ar: `ماذا يعني ${abbr}؟`, abbr, ids: [use.id] } } : {}) });
+    const f = undefinedAbbr(abbr, count);
+    if (f) out.push(f);
   }
   // Wording, claims, chat leftovers, and parts that disagree.
   const byId = new Map(doc.paras.map((p) => [p.id, p]));
@@ -282,10 +320,14 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
         || out.find((o) => o.kind === 'rule' && said([...o.whyEn.matchAll(/"([^"]+)"/g)].map((m) => m[1])));
       if (twin) { twin.whyEn = `${twin.whyEn.replace(/\.$/, '')}. ${f.why[0]}`; twin.whyAr = `${twin.whyAr.replace(/\.$/, '')}. ${f.why[1]}`; continue; }
     }
+    // Never written out, though a list of abbreviations may give it: the same answer as above.
+    const never = f.group === 'across' && f.kind === 'abbreviation' && f.why[0].match(/^([A-Z][A-Za-z0-9]+) is used (\d+) times but never defined/);
+    if (never) { const one = undefinedAbbr(never[1], Number(never[2])); if (one) out.push(one); continue; }
+    const plainly = f.group === 'empty' && f.quote && !f.fix ? plainer(f.quote) : '';
     const name = FLAG_NAME[f.group] || FLAG_NAME.style;
     const whole = f.group === 'across' ? acrossFix(f, doc, tree, paras) : null;
     out.push({ id: `word:${f.kind}:${wordsKey(f.quote || f.section || f.why[0])}`, line: 'writing', layer: 'a', level: f.group === 'leftover' || f.group === 'across' ? 'fix' : 'look', kind: f.group, en: name[0], ar: name[1],
-      whyEn: f.why[0], whyAr: f.why[1], quote: f.quote || whole?.quote || '', ...(whole?.fix ? { fix: whole.fix } : f.fix ? { fix: { kind: 'replace', find: f.fix.find, text: f.fix.text, why: f.why[0].slice(0, 140) } } : {}) });
+      whyEn: f.why[0], whyAr: f.why[1], quote: f.quote || whole?.quote || '', ...(whole?.fix ? { fix: whole.fix } : plainly ? { fix: { kind: 'replace', find: f.quote, text: plainly, why: 'Plainer wording' } } : f.fix ? { fix: { kind: 'replace', find: f.fix.find, text: f.fix.text, why: f.why[0].slice(0, 140) } } : {}) });
   }
   const { abbrs } = guardContext(docText(doc), doc);
   // The language and content reading of every chapter: its own list, kept with the document.
@@ -294,21 +336,29 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
       if (!waitsForPerson(r.item)) continue; // the same rule as the chapter badges (reviewchapters.js)
       const now = r.item.kind === 'replace' ? asItReads(r, byId, doc) : r.item;
       if (!now) continue; // the sentence was rewritten since, so there is nothing left to change
-      r.item = now;
+      const own = now.kind === 'replace' ? onePoint(now, abbrs) : now;
+      if (!own) continue; // it changed nothing but the citations, which have their own page
+      r.item = own;
       const name = REVIEW_TYPE[r.item.type] || REVIEW_TYPE.language;
       out.push({ id: `review:${r.unit.key}:${r.item.id}`, line: 'writing', layer: layerOfSuggestion({ from: r.item.find, to: r.item.replace || r.item.text, why: r.item.why }), level: r.item.type === 'accuracy' ? 'fix' : 'look', kind: 'review', en: name[0], ar: name[1],
         whyEn: r.item.why || '', whyAr: r.item.why || '', quote: r.item.kind === 'add' ? '' : r.item.find, add: r.item.kind === 'add' ? (r.item.edited ?? r.item.text) : '', after: r.item.edited ?? r.item.replace, state: r.state,
-        care: r.item.kind === 'replace' && needsOwnCheck(r.item.find, r.item.edited ?? r.item.replace, abbrs), paraId: r.paraId, chapter, unitKey: r.unit.key, itemId: r.item.id, item: r.item, unitIds: r.unit.ids || [] });
+        care: r.item.kind === 'replace' && needsOwnCheck(r.item.find, r.item.edited ?? r.item.replace, abbrs),
+        ...(r.item.kind === 'replace' ? { changes: whatChanges(r.item.find, r.item.edited ?? r.item.replace), share: shareChanged(r.item.find, r.item.edited ?? r.item.replace) } : {}), paraId: r.paraId, chapter, unitKey: r.unit.key, itemId: r.item.id, item: r.item, unitIds: r.unit.ids || [] });
     }
   }
   // What the language and study-design layers said when they were asked (writingLayers.js).
+  const flatText = squash(text);
   for (const s of extra?.sentences || []) {
+    const said = (s.fixes || []).length ? asItStands(flatText, s.text) : '';
+    if (!said) continue;
     for (const f of s.fixes || []) {
-      if (f.layer === 'a' || !squash(text).includes(squash(s.text))) continue;
+      if (f.layer === 'a') continue;
       const judge = f.layer === 'c';
+      const to = judge || !f.to ? '' : keepCitations(said, f.to);
+      if (to === null) continue;
       out.push({ id: `layer:${f.layer}:${wordsKey(s.text)}`, line: 'writing', layer: f.layer, level: 'look', kind: 'layer', en: judge ? 'Study design' : 'Language', ar: judge ? 'تصميم الدراسة' : 'اللغة',
-        whyEn: [f.why, f.guideline ? `Guideline: ${f.guideline}` : ''].filter(Boolean).join(' '), whyAr: [f.why, f.guideline ? `الدليل: ${f.guideline}` : ''].filter(Boolean).join(' '), quote: s.text,
-        ...(judge || !f.to ? {} : { fix: { kind: 'replace', find: s.text, text: f.to, why: f.why || 'Language' } }) });
+        whyEn: [f.why, f.guideline ? `Guideline: ${f.guideline}` : ''].filter(Boolean).join(' '), whyAr: [f.why, f.guideline ? `الدليل: ${f.guideline}` : ''].filter(Boolean).join(' '), quote: said,
+        ...(!to ? {} : { fix: { kind: 'replace', find: said, text: to, why: f.why || 'Language' }, changes: whatChanges(said, to), share: shareChanged(said, to), care: needsOwnCheck(said, to, abbrs) }) });
     }
   }
   return out;
@@ -379,7 +429,7 @@ function gapFindings({ gaps, text, analysis, body, sections }) {
   }
   if (left.length) {
     out.push({ id: `checklist:${ch.guideline}`, line: 'methods', level: 'look', kind: 'gap', tool: true, gap: { id: 'guideline', severity: 'medium', en: `${ch.guideline} reporting items to look at.`, ar: `بنود ${ch.guideline} التي تحتاج مراجعة.` },
-      en: `${left.length} of ${ch.checklist.length} ${ch.guideline} items not found`, ar: `${left.length} من ${ch.checklist.length} من بنود ${ch.guideline} غير موجودة`, whyEn: `A reviewer looks for each of these.${ids.has('guideline') ? ` Say in the methods that you followed ${ch.guideline}.` : ''}`, whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
+      en: `${left.length} of ${ch.checklist.length} ${ch.guideline} items not found`, ar: `${left.length} من ${ch.checklist.length} من بنود ${ch.guideline} غير موجودة`, whyEn: 'A reviewer looks for each of these.', whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
   }
   return out;
 }
@@ -392,6 +442,19 @@ function sourceFindings(text) {
     const n = needById(need);
     return { id: `claim:${wordsKey(s)}`, line: 'sources', level: 'look', kind: 'claim', need, en: 'A sentence with no source', ar: 'جملة بلا مصدر', whyEn: n.en, whyAr: n.ar, quote: s };
   });
+}
+
+/** A finding -> { placeEn, placeAr } of the chapter its words stand in, or {}. */
+function placer(doc, tree) {
+  const chapter = new Map(tree.flatMap((n) => allIds(n).map((id) => [id, n.title || ''])));
+  const flat = doc.paras.map((p) => [p.id, withoutNumbers(cur(p)).toLowerCase()]);
+  return (f) => {
+    if (f.line === 'references') return {};
+    let title = f.paraId ? chapter.get(f.paraId) : '';
+    if (!title && f.quote) { const q = withoutNumbers(f.quote).toLowerCase().slice(0, 90); const hit = flat.find(([, t]) => t.includes(q)); title = hit ? chapter.get(hit[0]) : ''; }
+    const name = sectionName(title);
+    return name ? { placeEn: name[0], placeAr: name[1] } : {};
+  };
 }
 
 // ----------------------------------------------------------------- the one list
@@ -437,10 +500,12 @@ export function oneCheck({
     cites.en = `${cites.rows.length} ${plural(cites.rows.length, 'problem')} between the citations and the list`;
     cites.ar = `${cites.rows.length} مشكلات بين الاستشهادات والقائمة`;
   }
+  // The section each one stands in, said beside its kind ("Language · Introduction").
+  const placeName = placer(d, tree);
   // One finding once: the same id twice is the same thing said twice.
   const seen = new Set();
   const findings = all.filter((f) => { if (seen.has(f.id)) return false; seen.add(f.id); return true; })
-    .map((f) => ({ ...f, left: Boolean(left?.[f.id]) }))
+    .map((f) => ({ ...f, left: Boolean(left?.[f.id]), ...placeName(f) }))
     .sort((x, y) => ORDER[x.level] - ORDER[y.level]);
   const open = findings.filter((f) => !f.left);
 
