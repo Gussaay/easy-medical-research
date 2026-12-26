@@ -124,9 +124,25 @@ export function usageConflicts(text) {
  * Rewrite one paragraph for the mechanical rules. Returns the new text and
  * one note per rule that changed something, so the change can say what it did.
  */
-export function rewriteParagraph(para, { spelling = [], usage = [] } = {}) {
+/**
+ * What an earlier fault left behind: "Growth Hormone (GH) (GH) (GH)-IGF-1" is "GH-IGF-1" again, and a short
+ * form given twice in a row stands once (phone test, 26 Dec 2026).
+ */
+export function untangle(para) {
   let text = String(para || '');
-  const notes = [];
+  text = text.replace(/((?:\b[A-Za-z][\w'’]*[\s-]+){1,6})((?:\(([A-Z][A-Z0-9]{1,6})\)\s*)(?:\(\3\)\s*)*)(?=-[A-Z0-9])/g, (all, before, _, abbr) => {
+    const w = before.trim().split(/\s+/);
+    for (let n = 1; n <= w.length; n += 1) if (spells(w.slice(-n).join(' '), abbr)) return [...w.slice(0, -n), abbr].join(' ');
+    return all;
+  });
+  text = text.replace(/\(([A-Z][A-Z0-9-]{1,8})\)(?:\s*\(\1\))+/g, '($1)');
+  return text;
+}
+
+export function rewriteParagraph(para, { spelling = [], usage = [] } = {}) {
+  const plain = String(para || '');
+  let text = untangle(plain);
+  const notes = text === plain ? [] : ['A short form was written more than once in the same place'];
   for (const c of spelling) {
     const re = new RegExp(`\\b${esc(c.change)}(s|es|d|ed|ing)?\\b`, 'gi');
     let n = 0;
@@ -180,11 +196,12 @@ export function abbreviationUses(text) {
   for (const m of t.matchAll(/^\s*([A-Z][A-Z0-9-]{1,6})\s*[:=]\s+\S/gm)) defined.add(m[1]);
   for (const m of t.matchAll(/\b([A-Z][A-Z0-9-]{1,6})\s*\(([^)]{3,80})\)/g)) defined.add(m[1]);
   const counts = new Map();
-  for (const m of t.matchAll(/\b([A-Z][A-Z0-9]{1,5})\b/g)) {
+  // "GH" inside "GH-IGF-1" is part of another short form, not one of its own.
+  for (const m of t.matchAll(/(?<![A-Z0-9)]-)\b([A-Z][A-Z0-9]{1,5})\b(?!-[A-Z0-9])/g)) {
     counts.set(m[1], (counts.get(m[1]) || 0) + 1);
   }
   return [...counts.entries()]
-    .filter(([abbr, n]) => n >= 2 && !defined.has(abbr) && !STANDARD_ABBREVIATIONS.has(abbr) && !listedTerm(t, abbr) && !new RegExp(`\\b${esc(abbr)}:\\s+[A-Z][a-z]`).test(t))
+    .filter(([abbr, n]) => n >= 2 && !defined.has(abbr) && !PLAIN_WORDS.has(abbr) && !(abbr.length > 3 && new RegExp(`\\b${esc(abbr.toLowerCase())}\\b`).test(t)) && !STANDARD_ABBREVIATIONS.has(abbr) && !listedTerm(t, abbr) && !new RegExp(`\\b${esc(abbr)}:\\s+[A-Z][a-z]`).test(t))
     .map(([abbr, n]) => ({ abbr, count: n, defined: false }));
 }
 

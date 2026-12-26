@@ -3,10 +3,11 @@
 // writes any of it, and nothing is claimed that is not in one of the two: what only the author knows is
 // left as a blank in [brackets]. Pure, tested.
 import { sectionsFrom, claimSources, isReview } from './proposalchain.js';
-import { numberCitations, withoutMarks } from './proposalcites.js';
+import { isCited, numberCitations, withoutMarks } from './proposalcites.js';
 import { formatReference } from './citations.js';
-import { crossTab, levelsOf, nice, placesOf, runAll } from './analysisplus.js';
+import { crossTab, labelOf, levelsOf, innerNote, nice, placesOf, runAll } from './analysisplus.js';
 import { describe } from './stats.js';
+import { asDone, gapOnce, standAlone } from './asdone.js';
 
 const str = (v) => String(v ?? '').trim();
 const list = (x) => (Array.isArray(x) ? x.filter(Boolean) : []);
@@ -17,6 +18,8 @@ const low = (s) => str(s).replace(/_/g, ' ').replace(/^\p{Lu}(?=\p{Ll})/u, (c) =
 const and = (x) => (x.length > 1 ? `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}` : x[0] || '');
 const row = (cells) => `| ${cells.map((c) => str(c).replace(/\s+/g, ' ').replace(/\|/g, '/')).join(' | ')} |`;
 const table = (head, rows) => [row(head), `| ${head.map(() => '---').join(' | ')} |`, ...rows.map(row)].join('\n');
+
+const DONE_NOTE = '[This was written from your plan. Change anything that was done in another way.]';
 
 /** The two shapes a document can have, and the chapters each starts with. */
 export const LAYOUTS = {
@@ -129,10 +132,11 @@ export function resultsDraft(dataset, roles) {
   const how = [
     main ? `The main test compared ${name} by ${low(main.field.label || main.field.name)}. It was one planned test, so its p value was not corrected.` : '',
     others.length ? `The ${others.length} other tests were exploratory, and their p values were corrected together by the Holm method.` : '',
-    roles.cluster && all.rows.some((r) => r.clusters) ? `Records from the same place are alike, so every p value comes from generalised estimating equations (GEE) with an exchangeable correlation inside the ${placesOf(dataset, roles.cluster, count)}, robust standard errors with the Mancl and DeRouen correction, and t tests.` : '',
+    roles.cluster && all.rows.some((r) => r.clusters) ? `Records from the same place are alike, so every p value comes from generalised estimating equations (GEE) with an exchangeable correlation inside the ${placesOf(dataset, roles.cluster, count)}, robust standard errors with the Mancl and DeRouen correction, and t tests. ${innerNote(dataset, roles.cluster)}`.trim() : '',
     'The analysis was done in Easy Research Assistant.',
   ].filter(Boolean).join(' ');
-  return { results, overall, main: main ? main.direction : overall, model, methods: how, unreal: notReal(dataset), significant: main ? main.p < 0.05 : null };
+  const adjusted = all.model?.direction ? list(roles.adjust).map((n) => low(labelOf(dataset, n))).filter((n) => !out.includes(n)) : [];
+  return { results, adjusted, overall, main: main ? main.direction : overall, model, methods: how, unreal: notReal(dataset), significant: main ? main.p < 0.05 : null };
 }
 
 /**
@@ -151,23 +155,35 @@ export function seedPaper({ proposal = null, dataset = null, roles = null, paper
   let limits = '';
   methods = methods.replace(/(?:^|\n\n)## Limitations\n\n([\s\S]*?)(?=\n\n## |$)/, (m, body) => { limits = str(body); return ''; }).trim();
   if (str(proposal?.sampleSizeText) && !methods.includes(str(proposal.sampleSizeText))) methods = paras(methods, '## Sample size', proposal.sampleSizeText);
-  if (r) methods = paras(methods, '## Analysis as it was done', r.methods);
-  if (str(sec.ethics)) methods = paras(methods, '## Ethics', sec.ethics);
+  if (r) {
+    // The data are in, so the plan is told as done, and the analysis that was run stands in place of the planned one.
+    methods = methods.replace(/(?:^|\n\n)## Analysis\n\n[\s\S]*?(?=\n\n## |$)/, '').trim();
+    methods = paras(methods && DONE_NOTE, asDone(methods), '## Analysis', r.methods);
+    methods = methods.replace(/^## Who can take part$/m, '## Who took part').replace(/^## How they are chosen$/m, '## How they were chosen').replace(/^## How the data are collected$/m, '## How the data were collected');
+    // The limitation names what the analysis really allowed for, not what was planned.
+    const kept = r.adjusted;
+    limits = asDone(limits).replace(/The analysis adjusted for [^.]*, but not for what was not measured\./, kept.length ? `The analysis adjusted for ${and(kept)}, but not for what was not measured.` : 'The main test was not adjusted for other causes.');
+  }
+  // Approval and consent are never told as done for the author.
+  if (str(sec.ethics)) methods = paras(methods, '## Ethics', sec.ethics, r && '[Say what was done: the committee that approved it, the number and the date, and how consent was taken.]');
   if (r?.unreal) methods = paras(CAUTION, methods);
   const aim = str(f.general) ? `The aim was ${low(stop(f.general)).replace(/^to /, 'to ')}` : '';
-  const intro = paras(sec.background || sec.rationale || sec.need, layout === 'article' && sec.litreview, sec.gap, aim || (str(f.question) && `The question was: ${str(f.question)}`));
+  const said = gapOnce([str(sec.background || sec.rationale || sec.need), str(sec.litreview), str(sec.gap)]);
+  // "These papers" is what the proposal said beside its list; a paper has the studies cited before it.
+  const before = [said[0], said[1]].some(isCited) ? 'cited above' : 'we found';
+  const intro = paras(said[0], layout === 'article' && said[1], standAlone(said[2], before), aim || (str(f.question) && `The question was: ${str(f.question)}`));
   const discussion = r || limits ? paras(
     r && '## Main finding', r && paras(r.main, r.model), r && '[Say what this means for practice, in your own words]',
     '## Comparison with other studies', '[Compare the main finding with the studies you cite in the introduction]',
     '## Limitations', limits || '[Say what limits the study]') : '';
   const conclusion = r ? '[Answer the question of the study in one or two sentences, no stronger than the main result allows]' : '';
-  const texts = [intro, layout === 'thesis' ? str(sec.litreview) : '', methods, r?.results || '', discussion, conclusion];
+  const texts = [intro, layout === 'thesis' ? said[1] : '', methods, r?.results || '', discussion, conclusion];
   const cites = proposal ? numberCitations(texts, { ...claimSources(proposal, papers), format: (x) => (x.ref ? x.ref : formatReference(x, 'vancouver')) }) : { texts, refs: [] };
   const [i, l, m, res, d, c] = cites.texts;
   const bodies = layout === 'article' ? [i, m, res, d, c] : [i, l, m, res, d, c];
   const first = (s) => str(s).split(/(?<=[.!?])\s+(?=\p{Lu})/u)[0];
   const abstract = r || intro ? paras(
-    `Background: ${stop(first(sec.gap || sec.background)) || '[Why the study was needed, in one sentence]'} ${aim}`.trim(),
+    `Background: ${stop(standAlone(first(withoutMarks(str(said[2] || said[0]))))) || '[Why the study was needed, in one sentence]'} ${aim}`.trim(),
     `Methods: ${r ? `${r.unreal ? `${CAUTION} ` : ''}${stop(/^.*\n\n## (?:Main outcome)/s.test(r.results) ? (r.results.match(/The analysis included [^.]*\./) || [''])[0] : '')}` : ''} ${first((methods.match(/## Study design\n\n([^\n]+)/) || [])[1] || '')}`.replace(/\s+/g, ' ').trim(),
     `Results: ${r ? `${r.overall} ${r.main === r.overall ? '' : r.main}`.trim() : '[The main result]'}`,
     'Conclusion: [One sentence that the results support]') : '';

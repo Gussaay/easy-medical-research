@@ -13,6 +13,7 @@ import { FundingPreprintSection } from '../components/round2b.jsx';
 import { usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { useArabic } from '../lib/lang.js';
+import { nearestFirst, searchPlan } from '../lib/proposalchain.js';
 import { searchError } from '../lib/netError.js';
 import PreviousStudies from '../components/PreviousStudies.jsx';
 import FindTabs from '../components/FindTabs.jsx';
@@ -127,7 +128,8 @@ export default function Literature() {
     setBusy(true); setError(''); setResults(null);
     try {
       const found = source === 'pubmed' ? await searchPubMed(query) : await searchSemanticScholar(query);
-      setResults(dedupePapers(found));
+      // The papers on every subject of the search come first, and one about another place with a like name goes last.
+      setResults(nearestFirst(dedupePapers(found), searchPlan(query).names));
     } catch (err) {
       const [name, other] = source === 'pubmed' ? ['PubMed', 'Semantic Scholar'] : ['Semantic Scholar', 'PubMed'];
       setError(searchError(err, name, other, arabic));

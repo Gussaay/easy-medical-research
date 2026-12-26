@@ -12,6 +12,8 @@ import { hasKey } from './ai.js';
 import { alike } from './closest.js';
 import { loadIndex } from './scopus.js';
 import { lastFew } from './lastfew.js';
+import { handledKey, rowsIn } from './handled.js';
+import { withChecked } from './checkcount.js';
 
 export const leftKey = (id) => `checkLeft:${id}`;
 export const layersKey = (id) => `writingLayers:${id}`;
@@ -83,6 +85,7 @@ export function useOneCheck(project) {
   const [outcomes] = useStore('analysisOutcome', {});
   const [left] = useStore(leftKey(id), {});
   const [layers] = useStore(layersKey(id), null);
+  const [dealt] = useStore(handledKey(id), null);
   const scopus = useScopusReady();
   const text = useMemo(() => (on ? (doc ? docText(doc) : getManuscriptText(id)) : ''), [on, id, doc, ms?.at]);
   const dataset = useMemo(() => (on ? readyDataset(projectDataset(project, datasets)) : null), [on, project, datasets]);
@@ -101,17 +104,21 @@ export function useOneCheck(project) {
       scopus: scopus.index, reading: review?.status === 'running', hasKey: hasKey(),
       corrections, tests: dataTests(project),
       aiUses, layers, left: left || {}, name: ms.name || '',
+      handled: rowsIn(dealt, ms.at).filter((r) => r.words).map(({ id: of, words, kind, check: by }) => ({ id: of, words, kind, check: by })),
     };
     asked.set(id, input);
     return input;
-  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, aiUses, layers, left, outcomes], kept.get(id) || null, (c) => {
+  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, aiUses, layers, left, dealt, outcomes], kept.get(id) || null, (c) => {
     kept.set(id, c);
     const all = getStore('checkCounts', {}) || {};
     const next = { open: c.open, fix: c.fix, complete: c.complete, paperAt: ms.at || 0 };
     const was = all[id];
     if (!was || Object.keys(next).some((k) => was[k] !== next[k])) setStore('checkCounts', { ...all, [id]: { ...next, at: Date.now() } });
   });
-  return on ? check : null;
+  // While the references are being read, their line says the number the progress bar says.
+  const reading = job?.state === 'running' && (!job.paperAt || job.paperAt === ms?.at) ? Math.min(job.done || 0, check?.refs || 0) : 0;
+  const shown = useMemo(() => (check && reading > check.checked ? withChecked(check, reading) : check), [check, reading]);
+  return on ? shown : null;
 }
 
 /** The same check on a pasted text, in no project. */

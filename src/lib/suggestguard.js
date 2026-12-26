@@ -210,10 +210,24 @@ export function offered(item) {
   return { words, whole };
 }
 
+const stem = (w) => w.toLowerCase().replace(/(ings?|ed|es|s|ly)$/, '').slice(0, 6);
+const wordSet = (s) => new Set((String(s || '').match(/[A-Za-z][A-Za-z-]{4,}/g) || []).map(stem));
+/** Do these words say something the old ones, and the paper, do not: a number, a claim about the study, or several new words? */
+export function newFacts(before, after, own = '') {
+  const had = new Set((`${before}\n${own}`.match(/\d+(?:\.\d+)?/g) || []));
+  if ((String(after).match(/\d+(?:\.\d+)?/g) || []).some((n) => !had.has(n))) return true;
+  if (unsupportedClaims(after, own, before).length) return true;
+  const old = wordSet(before); const known = wordSet(own);
+  const fresh = [...wordSet(after)].filter((w) => !old.has(w));
+  return fresh.filter((w) => !known.has(w)).length > 1 || fresh.length > Math.max(3, old.size * 0.5);
+}
+
 /** One suggestion, made honest about claims. The item comes back as it was when it makes none. */
 export function guardClaims(item, own) {
   // Every offer is the same kind of item, whoever wrote its brackets: the same buttons stand under it.
   const offer1 = offered(item);
+  // The author's own sentence in other words, with nothing new in it, is no offer: there is nothing to confirm.
+  if (offer1?.whole && item.kind !== 'add' && !newFacts(item.find, offer1.words, own)) return { ...item, replace: offer1.words, flag: item.flag === 'fill' ? '' : item.flag };
   if (offer1) return { ...item, flag: 'fill', ifTrue: item.ifTrue || ['offered'], ...(offer1.whole ? { plainText: offer1.words } : {}) };
   if (item.kind === 'add') {
     const claims = unsupportedClaims(item.text, own);

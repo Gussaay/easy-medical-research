@@ -18,7 +18,7 @@ const MESH = [
   ['Infant Formula', /infant formula|formula feeding|formula[- ]fed/i],
   ['Anemia', /an(a)?emia/i],
   ['Anemia, Iron-Deficiency', /iron[- ]deficiency/i],
-  ['Diarrhea, Infantile', /diarrh(o)?ea/i],
+  ['Diarrhea', /diarrh(o)?ea/i],
   ['Pneumonia', /pneumonia/i],
   ['Malaria', /malaria/i],
   ['Sepsis', /sepsis|septic/i],
@@ -67,7 +67,10 @@ export function suggestKeywords({ title = '', abstract = '', text = '', design =
   const wide = `${focus}\n${String(text).slice(0, 20000)}`;
   const out = [];
   for (const [term, re] of MESH) if (re.test(focus)) out.push(term);
-  for (const [term, re] of MESH) if (out.length < 5 && !out.includes(term) && re.test(wide)) out.push(term);
+  // From the body only what the paper keeps coming back to: a condition named once in the background is not its subject.
+  const often = (re) => (wide.match(new RegExp(re.source, 'gi')) || []).length >= 4;
+  const young = /\b(infants?|newborns?|neonat\w*|bab(y|ies))\b/i.test(focus);
+  for (const [term, re] of MESH) if (out.length < 5 && !out.includes(term) && (young || !/\b(Infant|Neonat|Breast)/.test(term)) && often(re)) out.push(term);
   if (/\binfants?\b|newborns?|neonat/i.test(focus)) out.push(/newborn|neonat/i.test(focus) ? 'Infant, Newborn' : 'Infant');
   else if (/\bchild(ren)?\b|under-?five|paediatric|pediatric/i.test(focus)) out.push('Child');
   if (design && DESIGN_MESH[design.id]) out.push(DESIGN_MESH[design.id]);
@@ -209,8 +212,8 @@ export const CHECKLISTS = {
     ITEM('2', 'Background and rationale', /\b(introduction|background|rationale|justification)\b/i),
     ITEM('3', 'Objectives, with any hypotheses', /\bobjectives?\b|\baims?\b|we aimed|this study aimed/i),
     ITEM('4', 'Study design presented early in the methods', /study design|this was an? [\w\s,-]{0,40}(study|survey)/i),
-    ITEM('5', 'Setting, locations and dates of recruitment and data collection', /(study (area|setting|site))|conducted (at|in)|from (january|february|march|april|may|june|july|august|september|october|november|december)/i),
-    ITEM('6', 'Eligibility criteria and how participants were selected', /inclusion criteria|exclusion criteria|eligib/i),
+    ITEM('5', 'Setting, locations and dates of recruitment and data collection', /(study (area|setting|site)s?)|(conducted|carried out|done|undertaken|took place) (at|in|between|across)|(from|between) (\d{1,2} )?(january|february|march|april|may|june|july|august|september|october|november|december)/i),
+    ITEM('6', 'Eligibility criteria and how participants were selected', /inclusion criteria|exclusion criteria|eligib|\bwere (included|enrolled|recruited)\b[^]{0,240}\bexcluded\b/i),
     ITEM('7', 'All outcomes, exposures and variables defined', /variables?|defined as|definition/i),
     ITEM('8', 'Sources of data and how each was measured', /data (were|was) collected|questionnaire|data collection tool|measured (using|with|by)|checklist/i),
     ITEM('9', 'Efforts to address bias', /\bbias\b/i),
@@ -218,7 +221,7 @@ export const CHECKLISTS = {
     ITEM('11', 'How quantitative variables were handled', /categori[sz]ed|grouped|z-?score|cut-?off/i),
     ITEM('12', 'Statistical methods, including for confounding and missing data', /statistical (analysis|methods)|spss|stata|\br software\b|chi-?square|t-?test|regression/i),
     ITEM('13', 'Numbers of participants at each stage', /(were|was) (enrolled|included|recruited|excluded)|response rate|flow (chart|diagram)/i),
-    ITEM('14', 'Characteristics of participants', /characteristics|socio-?demographic|baseline/i),
+    ITEM('14', 'Characteristics of participants', /characteristics|socio-?demographic|demographic|baseline|\b(mean|median|average) age\b|\baged? (group|between|from)\b|\b(were|was) (fe)?males?\b|\b(fe)?males? (were|was|accounted|made up)\b|\b(were|was) (women|men|girls|boys)\b/i),
     ITEM('15', 'Numbers of outcome events or summary measures', /\d+(\.\d+)?\s?%/),
     ITEM('16', 'Unadjusted and adjusted estimates with their precision (95% CI)', /95\s?%\s?(ci|confidence)|confidence interval|odds ratio|\bor\b\s?=|adjusted/i),
     ITEM('17', 'Other analyses, such as subgroups or sensitivity analyses', /subgroup|sensitivity analys|stratif/i),
@@ -333,6 +336,21 @@ const sectionOf = (sections, where) => {
   return sections[where] || '';
 };
 
+// The headings under which a paper answers an item in its own words, as STROBE itself names them.
+const HEADS = {
+  4: /study design/, 5: /(study )?(setting|area|sites?|location)( and (setting|period|dates?|duration))?|study (period|duration)/, 6: /(study )?(participants|population)|eligibility( criteria)?|(inclusion|exclusion)( and (inclusion|exclusion))? criteria/,
+  7: /(study )?variables( and (definitions|outcomes))?|outcomes?( measures)?|(operational )?definitions/, 8: /data (sources?|collection)[\w ,/]*|measurements?|(data sources?[ /]*)?measurement/, 9: /bias|(efforts|steps) to (address|reduce) bias/,
+  10: /(sample|study) size[\w ]*/, 11: /quantitative variables|data (handling|management)/, 12: /statistical (analysis|methods)|data analysis( plan)?|analysis plan/, 14: /descriptive data|(participant|patient|sample|respondent|background)s?'? (characteristics|profile)|characteristics of [\w ]+/,
+  15: /outcome data|main results|primary outcome/, 17: /other analyses|(secondary|sensitivity|subgroup|exploratory) analys[ei]s/, 18: /key results|(summary of )?(main|key|principal) findings/, 19: /(strengths and )?limitations( and strengths)?( of the study)?/, 20: /interpretation|conclusions?/, 21: /generali[sz]ability/, 22: /funding( statement)?|financial support/,
+};
+/** The words under a heading of that name, as the evidence of the item: a match as String.match gives it, or null. */
+function underHeading(body, head, name) {
+  if (!head || (CHECKLISTS[name] && name !== 'STROBE')) return null;
+  const re = new RegExp(`^[ \\t]*(?:#+[ ]*)?(?:\\d+(?:\\.\\d+)*[.)]?[ \\t]*)?(?:${head.source})[ \\t]*[:.]?[ \\t]*\\n+[ \\t]*([^\\n]{40,})`, 'im');
+  const m = body.match(re);
+  return m && !/\[[^\]]{3,}\]/.test(m[m.length - 1]) ? m : null;
+}
+
 /** Each checklist item, marked found or not, with the words that showed it. */
 export function runChecklist(name, text, split) {
   const items = CHECKLISTS[name] || CHECKLISTS.STROBE;
@@ -343,7 +361,7 @@ export function runChecklist(name, text, split) {
     const scoped = sections && where && where !== 'statement' ? sectionOf(sections, where) : '';
     const t = scoped && scoped.split(/\s+/).length > 30 ? scoped : body;
     const re = STRONG[name]?.[it.n] || it.re;
-    const m = t.match(re);
+    const m = t.match(re) || underHeading(body, HEADS[it.n], name);
     const at = m ? t.slice(Math.max(0, m.index - 50), m.index + m[0].length + 70).replace(/\s+/g, ' ').trim() : '';
     return { ...it, section: where || 'methods', found: Boolean(m), where: at };
   });
@@ -377,10 +395,19 @@ const DRAFT = {
 };
 
 /** A first draft of a missing item and the section it goes in. */
-export function checklistDraft(item) {
+export function checklistDraft(item, about = '') {
   const section = item.section === 'statement' ? 'statement' : item.section || 'methods';
-  return { section, text: DRAFT[item.n] || `[${item.en}.]` };
+  let text = DRAFT[item.n] || `[${item.en}.]`;
+  // The examples follow the people the paper is about: a study of health workers weighs no infants.
+  if (about && !INFANTS.test(about)) text = text.replace(/\[infants\]/g, '[participants]').replace(/\[Infants\]/g, '[Participants]').replace('all eligible infants', 'all who were eligible');
+  if (about && !GROWTH.test(about)) {
+    text = text.replace(', following [WHO 2006 growth standards]', ' because [the reason, or the guideline that sets them]').replace(', for example weight-for-age Z-score below −2', '')
+      .replace(' Weight was measured with [instrument] and length with [instrument].', ' [How each main variable was measured.]');
+  }
+  return { section, text };
 }
+const INFANTS = /\b(infants?|newborns?|neonat\w*|bab(y|ies))\b/i;
+const GROWTH = /weight-for-(age|height|length)|height-for-age|z-?scores?|anthropometr|stunt(ed|ing)|wasting|underweight|failure to thrive|growth (standards|charts?|faltering)/i;
 
 /** The prompt that drafts the missing items from the paper's own facts. */
 export function checklistPrompt(name, missing, text) {

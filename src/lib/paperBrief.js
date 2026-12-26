@@ -35,7 +35,8 @@ export function definedAbbreviations(text) {
 }
 
 /** Ordinary words written in capitals in a heading or for weight. */
-export const PLAIN_WORDS = new Set(['AND', 'NOT', 'BUT', 'THE', 'FOR', 'ALL', 'ANY', 'NO', 'YES', 'WITH', 'FROM', 'BY', 'IN', 'ON', 'OF', 'TO', 'AT', 'IS', 'MALE', 'FEMALE', 'AGE', 'TOTAL', 'TABLE']);
+export const PLAIN_WORDS = new Set(['AND', 'NOT', 'BUT', 'THE', 'FOR', 'ALL', 'ANY', 'NO', 'YES', 'WITH', 'FROM', 'BY', 'IN', 'ON', 'OF', 'TO', 'AT', 'IS', 'MALE', 'FEMALE', 'AGE', 'TOTAL', 'TABLE',
+  'REAL', 'DATA', 'ONLY', 'NOTE', 'TEST', 'TRUE', 'FALSE', 'DRAFT', 'STUDY', 'SIMULATED', 'EXAMPLE', 'MUST', 'NONE', 'NEVER', 'EACH', 'BOTH', 'VERY', 'WAS', 'ARE', 'HAS']);
 
 /** The brief every part is read against. */
 export function briefOf(text) {
@@ -118,11 +119,12 @@ export function crossPartChecks(input = [], { tables = '', references = 0 } = {}
     if (letters.length >= 4 && (line.match(/[A-Z]/g) || []).length / letters.length > 0.6) for (const w of line.match(/\b[A-Z]{2,}\b/g) || []) shouty.add(w);
   }
   const uses = new Map();
-  const re = /\b([A-Z][A-Z0-9]{1,6})s?\b/g;
+  // "GH" inside "GH-IGF-1" is part of another short form.
+  const re = /(?<![A-Z0-9)]-)\b([A-Z][A-Z0-9]{1,6})s?\b(?!-[A-Z0-9])/g;
   let m;
   while ((m = re.exec(all))) {
     const a = m[1];
-    if (PLAIN_WORDS.has(a) || (a.length > 4 && new RegExp(`\\b${a.toLowerCase()}\\b`).test(all)) || KNOWN.has(a) || /^\d/.test(a) || (shouty.has(a) && !seen.has(a) && !/\(([A-Z]{2,})\)/.test(a))) continue;
+    if (PLAIN_WORDS.has(a) || (a.length > 3 && new RegExp(`\\b${a.toLowerCase()}\\b`).test(all)) || KNOWN.has(a) || /^\d/.test(a) || (shouty.has(a) && !seen.has(a) && !/\(([A-Z]{2,})\)/.test(a))) continue;
     if (!uses.has(a)) uses.set(a, { first: m.index, n: 0 });
     uses.get(a).n += 1;
   }

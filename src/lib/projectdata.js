@@ -98,14 +98,16 @@ export function emptyForm(projectId, datasets = getStore('datasets', []), projec
   return (datasets || []).find((d) => d && !(d.records || []).length && (d.fields || []).length > 1 && (d.id === linked || d.projectId === projectId)) || null;
 }
 
-/** The data files of one project, and those of the others: { mine, others }. A file no project has taken is in `mine`. */
+/** The data files of one project, and those of the others: { mine, others }. A file no project has taken is in `mine` only while the project has none of its own. */
 export function filesFor(projectId, datasets = getStore('datasets', []), projects = getStore('projects', [])) {
   const list = (Array.isArray(datasets) ? datasets : []).filter((d) => d && d.id);
   if (!projectId) return { mine: list, others: [] };
   const known = (Array.isArray(projects) ? projects : []).filter(Boolean);
   const linked = known.find((p) => p.id === projectId)?.dataId;
   const taken = (d) => known.some((p) => p.id !== projectId && (p.dataId === d.id || p.id === d.projectId));
-  const mine = list.filter((d) => d.id === linked || d.projectId === projectId || !taken(d));
+  const own = list.filter((d) => d.id === linked || d.projectId === projectId);
+  // A file in no project is offered while this one has none of its own; after that it waits with the others.
+  const mine = own.length ? own : list.filter((d) => !taken(d));
   mine.sort((a, b) => Number(b.id === linked || b.projectId === projectId) - Number(a.id === linked || a.projectId === projectId));
   return { mine, others: list.filter((d) => !mine.includes(d)) };
 }

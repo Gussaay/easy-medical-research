@@ -15,6 +15,7 @@ import { DEFAULT_PHASES, TEMPLATES, assembleDocument, buildTimeline, endMonth, m
 import { FORM_NAMES, clusterUnit, givenToAGroup, isCluster, isIdName, isNested, isProduct, isWorker, measuresExposure, participantsOf } from './proposalpeople.js';
 import { isCited, listedPapers, numberCitations, withoutMarks } from './proposalcites.js';
 import { claimFlags, ruleFlags } from './proposalclaims.js';
+import { gapOnce } from './asdone.js';
 import { namesOf, subjectOf, withSynonyms } from './synonyms.js';
 import { withoutHoles } from './proposalfill.js';
 import { sampleHeadline } from './samplesentence.js';
@@ -186,9 +187,15 @@ export function searchPlan(q) {
 /** The papers with the subjects in their title first, then in the abstract, in the order they came otherwise. */
 export function nearestFirst(papers, names = []) {
   if (!names.length) return papers;
-  const has = (text, n) => n.some((x) => new RegExp(`(?<![\\p{L}\\p{N}])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ship$|ing$/, '')}`, 'iu').test(text));
-  const score = (p) => names.reduce((t, n) => t + (has(str(p.title), n) ? 3 : has(str(p.abstract), n) ? 1 : 0), 0);
-  return papers.map((p, i) => [p, score(p), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([p]) => p);
+  // "Sudan" is not "South Sudan", nor "Guinea" "New Guinea": another place with the same word in it.
+  const has = (text, n) => n.some((x) => new RegExp(`(?<!\\b(?:south|north|east|west|new|equatorial)(?:ern)?[ -])(?<![\\p{L}\\p{N}])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ship$|ing$/, '')}`, 'iu').test(text));
+  // How many of the subjects a paper is about comes first: one on every subject before one that only names the place.
+  const about = (p) => names.filter((n) => has(`${str(p.title)} ${str(p.abstract)}`, n)).length;
+  const score = (p) => about(p) * 10 + names.reduce((t, n) => t + (has(str(p.title), n) ? 3 : has(str(p.abstract), n) ? 1 : 0), 0);
+  const all = papers.map((p, i) => [p, score(p), i, about(p)]).sort((a, b) => b[1] - a[1] || a[2] - b[2]);
+  // Enough that are on every subject: the others are only noise.
+  const whole = all.filter((x) => x[3] === names.length);
+  return (names.length > 1 && whole.length >= 3 ? whole : all).map(([p]) => p);
 }
 
 /** Other searches to try when one finds nothing: the same subjects by their other names, then the last concept dropped, one at a time. */
@@ -596,6 +603,11 @@ export function settle(p, papers = []) {
   // Which parts the question and the title were written from, so a later change of a part is noticed.
   ch.from = { ...(ch.from || {}) };
   for (const k of ['question', 'title']) if (!str(f[k])) delete ch.from[k]; else if (ch.from[k]?.value !== f[k]) ch.from[k] = { value: f[k], on: partsOf(f) };
+  // Which roles the analysis and the limitations were written for, so a later change of a role is noticed.
+  for (const k of ['analysis', 'weak']) {
+    if (!str(f[k])) delete ch.from[k];
+    else if (ch.from[k]?.value !== f[k]) ch.from[k] = { value: f[k], on: rolesOf(f) };
+  }
   if (ch.seen.includes('plan') && !isReview(next)) {
     // The timeline follows the months of the place and time until you change it.
     const plain = list(next.timeline).map((x) => [x.name, Number(x.months)]);
@@ -625,6 +637,31 @@ export function staleWords(p) {
   }
   return out;
 }
+const rolesOf = (f) => print(list(f?.vars).filter((x) => str(x.name) && ['outcome', 'exposure', 'confounder'].includes(x.role)).map((x) => `${x.role}:${str(x.name).toLowerCase()}`).sort());
+/**
+ * The analysis and the limitations that were written (by you or by the AI) before a variable changed its role:
+ * { analysis, weak } as the variables would write them now, or {} when both still follow (report on 1.0.224, N6).
+ */
+export function staleAnalysis(p) {
+  const c = p?.chain || {}; const f = c.f || {}; const out = {};
+  if (isReview(p) || !list(f.vars).length) return out;
+  const now = rolesOf(f);
+  const plan = analysisFrom(f);
+  const own = (k) => str(f[k]) && !(k in (c.auto || {}) && same(f[k], c.auto[k]));
+  const settled = (k) => c.from?.[k]?.fine === now;
+  const old = (k) => Boolean(c.from?.[k]?.on) && c.from[k].on !== now;
+  if (own('analysis') && !settled('analysis') && (old('analysis') || notAdjusted(f).length) && plan && plan !== str(f.analysis)) out.analysis = plan;
+  if (own('weak') && !settled('weak') && old('weak')) { const weak = limitationsFrom(out.analysis ? { ...f, analysis: out.analysis } : f); if (weak && weak !== str(f.weak)) out.weak = weak; }
+  return out;
+}
+/** The words still fit the variables as they are now. */
+export function keepAnalysis(p, papers = []) {
+  const from = { ...(p.chain?.from || {}) };
+  const now = rolesOf(p.chain?.f);
+  for (const k of ['analysis', 'weak']) if (from[k]) from[k] = { ...from[k], fine: now };
+  return settle({ ...p, chain: { ...p.chain, from } }, papers);
+}
+
 /** The fields of a step that hold your own words, not the app's draft. */
 export function ownFields(id, p) {
   const c = p?.chain || {};
@@ -745,19 +782,21 @@ export function sectionsFrom(p) {
     + (isRandomised(f) ? ` The protocol follows SPIRIT, and the results will be reported with ${/extension/.test(design.guide) ? 'the ' : ''}${design.guide}.` : ` It will be reported with the ${design.guide} checklist.`)) : '';
   const people = paras(sub('Who can take part', f.include), sub('Who cannot', f.exclude), sub(isRandomised(f) ? 'Randomisation and enrolment' : 'How they are chosen', f.sampling));
   const measures = paras(sub('Variables', variableTable(f)), sub('How the data are collected', f.collect));
+  // What the papers leave open is said once, in the gap, not in every part before it.
+  const [why, known, gap] = gapOnce([str(f.why), str(f.known), str(f.gap)]);
   const methods = paras(sub('Study design', designText), sub('Place and time', f.setting && stop(f.setting)), sub('What is given', isTrial(f) ? f.given : ''), people, sub('Sample size', p?.sampleSizeText), measures, sub('Analysis', f.analysis), sub('Limitations', f.weak));
   const out = {
-    thesis: { background: str(f.why), gap: str(f.gap), question: aims, litreview: str(f.known), methods, ethics: str(f.ethics), significance: str(f.benefit) },
+    thesis: { background: why, gap, question: aims, litreview: known, methods, ethics: str(f.ethics), significance: str(f.benefit) },
     sr: {
-      rationale: paras(f.why, f.known, f.gap), question: aims, eligibility: paras(sub('Included', f.include), sub('Excluded', f.exclude), sub('Limits', f.limits)),
+      rationale: paras(why, known, gap), question: aims, eligibility: paras(sub('Included', f.include), sub('Excluded', f.exclude), sub('Limits', f.limits)),
       sources: paras(f.sources, f.strategy && `Search words for PubMed: ${str(f.strategy)}`), selection: paras(f.selection, sub('Taken from each study', bullets(str(f.items).split('\n')))),
       rob: str(f.rob), synthesis: str(f.analysis), registration: str(f.ethics),
     },
     clinical: {
-      background: paras(f.why, f.known, f.gap), objectives: aims, design: paras(designText, f.setting && `The study will take place at ${stop(f.setting)}`), participants: people,
+      background: paras(why, known, gap), objectives: aims, design: paras(designText, f.setting && `The study will take place at ${stop(f.setting)}`), participants: people,
       intervention: paras(f.I && `${isTrial(f) || !design ? 'Intervention' : 'Exposure'}: ${stop(f.I)}`, f.C && `Comparison: ${stop(f.C)}`, f.given), samplesize: str(p?.sampleSizeText), analysis: paras(measures, f.analysis, sub('Limitations', f.weak)), ethics: str(f.ethics),
     },
-    grant: { summary: paras(f.why, f.general, f.benefit), need: paras(f.why, f.known, f.gap), aims, methods, impact: str(f.benefit), team: str(f.team) },
+    grant: { summary: paras(why, f.general, f.benefit), need: paras(why, known, gap), aims, methods, impact: str(f.benefit), team: str(f.team) },
   }[p?.templateId] || {};
   return Object.fromEntries(Object.entries(out).filter(([, x]) => x));
 }
@@ -831,6 +870,8 @@ export function mismatches(p, now = Date.now()) {
   if (isCluster(f) && /\bCONSORT\b/.test(sections) && !/CONSORT[^.]{0,60}(?:extension|cluster|stepped)|(?:extension|cluster|stepped)[^.]{0,60}CONSORT/i.test(sections)) add('design', `Name the ${design.guide}, not CONSORT alone`, `اذكر ${design.guide} لا CONSORT وحدها`);
   const stale = staleWords(p);
   for (const [k, en, ar] of [['question', 'The question', 'السؤال'], ['title', 'The title', 'العنوان']]) if (stale[k]) add('question', `${en} was written before you changed its parts. Check that it still says the same`, `كُتب ${ar} قبل أن تغيّر أجزاءه. تحقق أنه ما زال مطابقًا`);
+  const oldPlan = staleAnalysis(p);
+  if (oldPlan.analysis || oldPlan.weak) add('measures', `${oldPlan.analysis && oldPlan.weak ? 'The analysis and the limitations were' : oldPlan.analysis ? 'The analysis was' : 'The limitations were'} written before a variable changed its role. The step has them ready, updated`, 'كُتب التحليل أو المحددات قبل تغيير دور أحد المتغيرات. الخطوة تعرضها محدّثة');
   for (const name of adjustsForExposure(f.analysis, f)) add('measures', `The analysis adjusts for “${name}”, which measures the exposure itself. Take it out`, `يضبط التحليل «${name}» وهو يقيس التعرض نفسه. احذفه`);
   for (const name of isRandomised(f) ? [] : notAdjusted(f)) add('measures', `“${name}” is marked “May confuse the result”, but the analysis does not adjust for it`, `«${name}» مُعلَّم أنه قد يشوش النتيجة، لكن التحليل لا يضبطه`);
   if (isNested(f) && forgetsClusters(f.analysis)) add('measures', `Records from one ${u.one} are alike, and the analysis does not take that into account. Use a multilevel model or GEE`, `سجلات ${u.one} الواحد متشابهة، والتحليل لا يأخذ ذلك في الحسبان. استخدم نموذجًا متعدد المستويات أو GEE`);
@@ -975,6 +1016,20 @@ export const formName = (who, f = {}, ar = false) => (who === 'head' ? (ar ? FOR
 const plainly = (x) => mid(str(x).replace(/\s*[([][^()[\]]*[)\]]/g, '').split(/\s*[;:]\s*|,\s*(?=(?:defined|measured|at least|given|including|with|such|for|i\.e|e\.g)\b)|\s+(?:defined|measured) (?:as|by|with)\b/i)[0].replace(/_/g, ' '));
 const joined = (x) => (x.length > 1 ? `${x.slice(0, -1).join(', ')} and ${x.at(-1)}` : x[0] || '');
 const SIGN = (extra = '') => [`Name${extra}: ______________________`, 'Signature or thumbprint: ______________________   Date: ____ / ____ / ________'];
+/** What the reader of a consent form will live through, in plain words. The sentence of the protocol is for the committee, not for them. */
+function whatHappens(f, who, recorded) {
+  const how = str(f.collect);
+  const you = who === 'caregiver' ? 'your child' : 'you';
+  const out = [];
+  if (/\bobserv|\bwatch/i.test(how)) out.push(who === 'worker' ? 'A trained person will watch some of your work and fill in a checklist.' : `A trained person will watch the visit of ${you} and fill in a checklist.`);
+  if (/interview|questionnaire|\bask|survey|focus group|test of knowledge/i.test(how) || f.design === 'qualitative') out.push(f.design === 'qualitative' || /focus group/i.test(how) ? `We will talk with ${you} and record the conversation.` : 'We will ask you some questions.');
+  if (/\bweigh|\bweight|\bheight|\blength|measur|anthropom/i.test(how) && who !== 'worker') out.push(`We will measure ${you}, which does not hurt.`);
+  if (/\bblood|\burine|\bstool|\bsample of|\bswab/i.test(how)) out.push(`We will take a small sample from ${you}: [what is taken, how much and how].`);
+  if (/\brecords?\b|register|\bfiles?\b|charts?/i.test(how)) out.push(who === 'worker' ? 'We will look at the records of the place where you work.' : `We will look at the clinic record of ${you}.`);
+  if (!out.length && who !== 'worker') out.push('We will ask some questions.');
+  return `${out.join(' ')}${out.length ? ' ' : ''}We will record: ${recorded}.`;
+}
+
 /**
  * The consent forms this study needs, one for each kind of person asked: the head of the place, the health
  * worker, the parent, the patient. What only the researcher knows stays a blank in [brackets]. Side effects
@@ -1013,7 +1068,7 @@ export function consentForm(p, { heading = true, who = null } = {}) {
     '### Agreement', `I have read this page. My questions were answered. I agree that this ${place} may take part.`, `Name of the ${place}: ______________________`, ...SIGN(' and post'));
   if (who === 'worker') return paras(...top,
     `We are inviting you to take part in a research study because you work ${isCluster(f) || u.one !== 'cluster' ? `at this ${place}` : 'here'}.${purpose}`,
-    '### What will happen', chance, f.given, str(f.collect) || `We will record: ${recorded}.`,
+    '### What will happen', chance, f.given, whatHappens(f, 'worker', recorded),
     '### Your rights', 'Taking part is your choice. You can say no, or stop at any time without giving a reason. Your job, your pay and your chances of promotion will not change.',
     'What we record will not be used to judge your work, and it will not be shown to your managers with your name.', records, call,
     '### Agreement', 'I have read this page. My questions were answered. I agree to take part.', ...SIGN(), 'Job: ______________________');
@@ -1025,7 +1080,7 @@ export function consentForm(p, { heading = true, who = null } = {}) {
     '### What will happen',
     watched ? `The study is about how the staff of this ${place} work. ${child ? 'Your child' : 'You'} will be cared for as usual, and nothing new is being tested on ${child ? 'your child' : 'you'}. We ask your permission to observe the visit and to record what is done.` : chance,
     !watched && isTrial(f) && (str(f.given) || (product ? '[What is given, how much and for how long]' : '')),
-    str(f.collect) || (f.design === 'qualitative' ? `We will talk with ${you} and record the conversation.` : `We will ask some questions and record: ${recorded}.`),
+    watched ? `We will record: ${recorded}.` : whatHappens(f, who, recorded),
     harm,
     '### Your rights', `Taking part is your choice. You can say no, or stop at any time without giving a reason, and the care ${child ? 'your child receives' : 'you receive'} will not change.`,
     records, call,
@@ -1066,7 +1121,7 @@ const ASK = {
   criteria: ['Write the eligibility criteria of the review.', '"include": one line for each part of the question, "exclude": one sentence, "limits": language and years'],
   search: ['Write the search for PubMed, with MeSH terms and synonyms.', '"strategy": the PubMed search in one line'],
   synth: ['Plan the synthesis.', '"rob": the tools and who applies them, "analysis": one paragraph'],
-  plan: ['Write the ethics paragraph for this design and these participants, the timeline and the budget lines.', '"ethics": one paragraph, "timeline": [5 to 8 phases in order, each {"name", "months": whole number}], with the field work in the months already given for the place, "budget": [4 to 10 lines this plan needs, each {"name", "qty": number of units if the decisions above fix it, else 1}] and no costs, because only the researcher knows them'],
+  plan: ['Write the ethics paragraph for this design and these participants, the timeline and the budget lines.', '"ethics": one paragraph, "timeline": [5 to 8 phases in order, each {"name", "months": whole number}], with the field work in the months already given for the place, "budget": [4 to 10 lines this plan needs, each {"name", "qty": number of units if the decisions above fix it, else 1}] and no costs, because only the researcher knows them. No line for a software licence when the analysis names free software (R, jamovi, JASP, Epi Info, Python)'],
 };
 export const canAsk = (id) => Boolean(ASK[id]);
 
@@ -1084,6 +1139,8 @@ export function stepPrompt(id, p, papers = []) {
 }
 
 const SOFTWARE = /\b(?:Stata|SPSS|SAS|jamovi|JASP|Epi ?Info|Python|NVivo|R(?= (?:software|version|package|\d|\())|(?:in|with|using|or|and) R\b)|\/\s?R\b/;
+/** The analysis names a program that costs nothing, and none that does: it needs no licence in the budget (report on 1.0.224, N10). */
+export const freeTool = (f) => { const t = [f?.analysis, f?.collect].map(str).join(' '); return SOFTWARE.test(t) && !/\b(?:Stata|SPSS|SAS|NVivo)\b/i.test(t); };
 /** A variable's role: a number that only names a record is not "background", and a measure of the exposure never confuses it. */
 function roleOf(x, f) {
   if (isIdName(x.name) && !['outcome', 'exposure'].includes(x.role)) return 'id';
@@ -1116,7 +1173,7 @@ export function readSuggestion(id, reply, papers = [], f = {}) {
   if (id === 'plan') {
     const phases = list(reply.timeline).map((x) => ({ name: whole(x?.name).slice(0, 90), months: Math.min(60, Math.max(1, Math.round(Number(x?.months) || 1))) })).filter((x) => x.name).slice(0, 10);
     if (phases.length >= 3) out.timeline = phases;
-    const lines = list(reply.budget).map((x) => ({ name: whole(x?.name).slice(0, 90), qty: Math.max(1, Number(x?.qty) || 1), cost: 0 })).filter((x) => x.name).slice(0, 12);
+    const lines = list(reply.budget).map((x) => ({ name: whole(x?.name).slice(0, 90), qty: Math.max(1, Number(x?.qty) || 1), cost: 0 })).filter((x) => x.name && !(freeTool(f) && /\b(?:software|licen[cs]es?|SPSS|Stata|SAS)\b/i.test(x.name))).slice(0, 12);
     if (lines.length) out.budget = lines;
   }
   if (id === 'design' && str(reply.because)) out.because = str(reply.because);

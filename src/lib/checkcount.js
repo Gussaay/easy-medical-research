@@ -16,3 +16,6 @@ export function savedCount(counts, project) {
   const c = (counts || {})[project?.id];
   return c && project?.manuscript?.analysis && c.paperAt === (project.manuscript.at || 0) ? c : null;
 }
+
+/** The same check with a newer count of the references read, for the line that says it. */
+export const withChecked = (c, checked) => ({ ...c, checked, lines: c.lines.map((l) => (l.id !== 'references' ? l : { ...l, noteEn: l.noteEn.replace(/^\d+ of/, `${checked} of`), noteAr: l.noteAr.replace(/\d+/, String(checked)) })) });

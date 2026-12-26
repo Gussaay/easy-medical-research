@@ -10,7 +10,6 @@ import { stands } from '../lib/handled.js';
 
 const BADGE = {
   added: ['Added', 'أُضيف', 'bg-emerald-100 text-emerald-900'],
-  changed: ['Changed since', 'تغيّر بعدها', 'bg-amber-100 text-amber-900'],
   left: ['Left', 'تُرك', 'bg-slate-200 text-slate-800'],
 };
 
@@ -51,7 +50,7 @@ export function AddedRow({ row, record, L, fresh = false, sight = false, onUndon
   const line = row.said || (row.words.length > 160 && why) || row.words || why || row.before;
   return (
     <>
-      <Row state={there ? 'added' : 'changed'} title={titled(row, L)} line={line} L={L} fresh={fresh} sight={sight} onUndo={undo}>
+      <Row state="added" title={titled(row, L)} line={line} L={L} fresh={fresh} sight={sight} onUndo={undo}>
         {(close) => (
           <>
             {row.whyEn && <p className="text-[13px] leading-5" dir="auto">{L(row.whyEn, row.whyAr)}</p>}
@@ -59,7 +58,7 @@ export function AddedRow({ row, record, L, fresh = false, sight = false, onUndon
             {words !== null
               ? <textarea dir="auto" autoFocus rows={Math.min(12, Math.max(4, Math.ceil(words.length / 38)))} className="input min-h-[110px] text-[15px] leading-6" value={words} onChange={(e) => setWords(e.target.value)} aria-label={L('The words in your document', 'الكلمات في مستندك')} />
               : row.words ? <Change before={row.before} after={row.words} L={L} /> : row.before && <p className="break-words rounded-[10px] bg-card p-2 text-[13px] leading-5" dir="auto">{row.before}</p>}
-            {!there && <p className="text-[13px] leading-5 text-amber-800">{L('These words were changed or taken out of your document after they were added.', 'غُيّرت هذه الكلمات أو أُزيلت من مستندك بعد إضافتها.')}</p>}
+            {!there && <p className="muted text-[13px] leading-5">{L('It was added, and you or a later suggestion have rewritten that sentence since. There is nothing to do.', 'أُضيف، ثم أُعيدت كتابة الجملة لاحقًا منك أو باقتراح آخر. لا شيء مطلوب منك.')}</p>}
             {said && (
               <div role="status" data-checked={said.found.length} className={`rounded-[12px] px-3 py-2 text-[13px] leading-5 ${said.found.length || !said.stands ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-900'}`}>
                 <p className="font-semibold">{said.found.length

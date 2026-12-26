@@ -44,11 +44,11 @@ test('a search that finds nothing is tried once more with fewer words, and old f
   const near = paper({ title: 'Wardens and bullying', doi: '10.1/n', abstract: 'Overworked wardens in crowded dormitories miss bullying among the pupils they watch over.' });
   const out = await findSources(CLAIM, { until: 2020, ask: { library: async () => [], web: async (q, until) => { asked.push([q, until]); return asked.length > 1 ? [near] : []; } } });
   assert.equal(out.length, 1);
-  assert.equal(asked.length, 2);
+  assert.ok(asked.length >= 2); // fewer than three found: it goes on, so there is a choice
   assert.equal(asked[0][1], 2020);
   assert.ok(asked[1][0].split(' ').length < asked[0][0].split(' ').length);
   assert.ok(!queriesFor(CLAIM)[0].includes('concerns'));
-  assert.deepEqual(Object.keys(currentFinds({ a: { at: 1, papers: [] }, b: { v: 2, until: 2020, papers: [] }, c: { v: 2, until: 2021, papers: [] } }, 2020)), ['b']);
+  assert.deepEqual(Object.keys(currentFinds({ a: { at: 1, papers: [] }, b: { v: 4, until: 2020, papers: [] }, c: { v: 3, until: 2021, papers: [] } }, 2020)), ['b']);
 });
 
 test('one citation covers the sentences and the paragraph on its point', () => {

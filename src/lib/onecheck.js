@@ -24,7 +24,7 @@ import { missingResults } from './missingresults.js';
 import { alreadyWritten, itemDraft } from './itemdrafts.js';
 import { runChecklist } from './fixes.js';
 import { isTableRow, makeRow, rowCells } from './tables.js';
-import { compareResults, correctionFor, crossPercents, dataFacts, pValueFlags } from './resultscheck.js';
+import { compareResults, correctionFor, crossPercents, dataFacts, pValueFlags, sentenceFor } from './resultscheck.js';
 import { dataCompleteness } from './trustReport.js';
 import { flagsFor } from './refFlags.js';
 import { needsOwnCheck } from './fullreview.js';
@@ -38,6 +38,7 @@ import { needById, paperNeeds, sentencesNeedingSource } from './claimneeds.js';
 import { settleClaims } from './settled.js';
 import { closestPassage, alike } from './closest.js';
 import { orderNeeded } from './renumber.js';
+import { alsoSays, rightShares } from './rightshares.js';
 import { definedAbbreviations, isAbbreviationList, KNOWN } from './paperBrief.js';
 import { quickFix } from './quickfix.js';
 import { asItStands, citeGroups, keepCitations, namedCites, withoutNumbers } from './citekeep.js';
@@ -45,6 +46,8 @@ import { onlyItsOwn, shareChanged, whatChanges } from './passagefit.js';
 import { plainer } from './plainwords.js';
 import { slipOf, termOf } from './termof.js';
 import { sectionName } from './sectionname.js';
+import { alreadyIn, onceEach, onePerSentence, saidTwice } from './saidonce.js';
+import { flatText } from './handled.js';
 import { LINES, chaptersOf, lineOf, shownChapters } from './chapterlines.js';
 
 export { LINES };
@@ -283,6 +286,8 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
   const whole = paras.map(cur).join('\n') === plain ? docText(doc) : plain;
   /** What to do about an abbreviation the text never writes out; null when the paper's own list gives it. */
   const undefinedAbbr = (abbr, count) => {
+    // Written out once already, however it is spelt there.
+    if (new RegExp(`[a-z][ ]*[([]${abbr}s?[)\\]]`).test(whole)) return null;
     const base = { id: `abbr:${abbr}`, line: 'writing', layer: 'a', level: 'look', kind: 'abbreviation', abbr };
     const has = new RegExp(`\\b${abbr}\\b`);
     const slip = slipOf(whole, abbr);
@@ -309,6 +314,14 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
     const f = undefinedAbbr(abbr, count);
     if (f) out.push(f);
   }
+  // The same sentence twice in one chapter: the second one goes.
+  const top = new Map(tree.flatMap((n) => allIds(n).map((id) => [id, n])));
+  const groups = new Map();
+  for (const p of paras) { const n = top.get(p.id); if (!isTableText(cur(p)) && !holdsTableCells(cur(p))) groups.set(n, [...(groups.get(n) || []), p]); }
+  for (const r of saidTwice([...groups.values()], cur)) {
+    out.push({ id: `twice:${wordsKey(r.sentence)}`, line: 'writing', layer: 'a', level: 'fix', kind: 'twice', en: 'The same sentence stands twice', ar: 'الجملة نفسها مكررة', whyEn: 'It is said once already in this chapter. This takes the second one out.', whyAr: 'وردت مرة من قبل في هذا الفصل. هذا يحذف الثانية.',
+      quote: cur(r.p), paraId: r.p.id, fix: { kind: 'replace', find: cur(r.p), text: r.text, whole: true, ids: [r.p.id], why: 'Said twice' } });
+  }
   // Wording, claims, chat leftovers, and parts that disagree.
   const byId = new Map(doc.paras.map((p) => [p.id, p]));
   const sections = tree.filter((n) => !n.arabic).map((n) => ({ title: n.title || '', text: allIds(n).map((id) => cur(byId.get(id) || { o: '' })).join('\n') }))
@@ -326,6 +339,16 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
     // Never written out, though a list of abbreviations may give it: the same answer as above.
     const never = f.group === 'across' && f.kind === 'abbreviation' && f.why[0].match(/^([A-Z][A-Za-z0-9]+) is used (\d+) times but never defined/);
     if (never) { const one = undefinedAbbr(never[1], Number(never[2])); if (one) out.push(one); continue; }
+    // Who said so is found on the page of the sources; where nothing asks for one, the sentence says it by itself.
+    if (f.kind === 'vague' && f.quote && !f.fix) {
+      const at = paras.find((p) => cur(p).includes(f.quote));
+      const s = at ? sentenceWith(cur(at), f.quote) : '';
+      if (!s || sentencesNeedingSource(s).length || paperNeeds(cur(at)).some((x) => s.includes(x.text) || x.text.includes(s))) continue;
+      const i = s.indexOf(f.quote);
+      const rest = s.slice(i + f.quote.length).replace(/^\s*,?\s*(?:that\b)?\s*,?\s*/i, '');
+      if (i > 3 || !/^[\p{L}\d]/u.test(rest) || rest.split(/\s+/).length < 4) continue;
+      f.quote = s; f.fix = { find: s, text: rest.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) };
+    }
     const plainly = f.group === 'empty' && f.quote && !f.fix ? plainer(f.quote) : '';
     const name = FLAG_NAME[f.group] || FLAG_NAME.style;
     const whole = f.group === 'across' ? acrossFix(f, doc, tree, paras) : null;
@@ -428,8 +451,21 @@ function resultFindings({ text, doc, whole = text, sections, dataset, plan, corr
   const facts = dataFacts(dataset.fields, dataset.records);
   if (results && facts.length) {
     const cmp = compareResults(results, facts, crossPercents(dataset.fields, dataset.records), crossPercents(dataset.fields, dataset.records, true));
+    /** The arguments of a finding for a sentence whose counts are not those of its variable, or null. */
+    const sharesFix = (sentence) => {
+      const right = rightShares(sentence, facts);
+      if (!right) return null;
+      const name = right.fact.label || right.fact.name;
+      const table = alsoSays(results, right.fact, sentence);
+      return [`${name}: the numbers are not those of your data`, `${name}: الأرقام ليست أرقام بياناتك`,
+        `Your data file gives ${right.says}.${table ? ' Your own table says the same.' : ''}`, `يعطي ملف بياناتك: ${right.says}.${table ? ' ويقول جدولك الشيء نفسه.' : ''}`,
+        sentence, { fix: { kind: 'replace', find: sentence, text: right.text, why: 'The counts of your data' }, care: true, careEn: 'It changes numbers. Read it before you add it.', careAr: 'يغيّر أرقامًا. اقرأه قبل إضافته.' }];
+    };
     for (const r of cmp.rows.filter((x) => x.status === 'differs')) {
-      const to = rightFigure(r.sentence, r.fact);
+      const shares = r.fact.kind === 'categorical' ? sharesFix(r.sentence) : null;
+      if (shares) { push('differs', 'fix', ...shares); continue; }
+      // With no figure to put in its place, the whole sentence as the data give it.
+      const to = rightFigure(r.sentence, r.fact) || (/^[A-Z]/.test(r.sentence) && /[.!?]$/.test(r.sentence) && !isTableRow(r.sentence) ? sentenceFor(r.fact) : '');
       push('differs', 'fix', `${r.fact.label || r.fact.name}: not the same as your data`, `${r.fact.label || r.fact.name}: لا يطابق بياناتك`, `A figure in this sentence matches nothing in your data file, which gives: ${r.fact.line}`, `رقم في هذه الجملة لا يطابق شيئًا في ملف بياناتك، الذي يعطي: ${r.fact.line}`, r.sentence, to && to !== r.sentence ? { fix: { kind: 'replace', find: r.sentence, text: to, why: 'The figure of your data' }, care: true } : {});
     }
     for (const m of missingResults({ dataset, rows: tests?.rows, skipped: tests?.skipped, outcome: tests?.outcome, text: whole, results, sections })) {
@@ -440,9 +476,11 @@ function resultFindings({ text, doc, whole = text, sections, dataset, plan, corr
     const said = new Set(out.map((o) => o.quote));
     const loose = new Map();
     for (const u of cmp.unmatched) if (!said.has(u.sentence)) loose.set(u.sentence, [...(loose.get(u.sentence) || []), u.value]);
-    for (const [sentence, values] of loose) {
-      const list = [...new Set(values)].join(', ');
-      push('unmatched', 'look', `${list}: not found in your data`, `${list}: غير موجود في بياناتك`, 'Your data file gives no such percentage. It may come from another table, or be typed wrong.', 'لا يعطي ملف بياناتك هذه النسبة. قد تكون من جدول آخر أو مكتوبة خطأ.', sentence);
+    for (const [sentence] of loose) {
+      // Only what comes with its corrected sentence is asked of the author. The other percentages the file does
+      // not give are listed under "See every analysis": many are right, and "not found" is no help by itself.
+      const fix = sharesFix(sentence);
+      if (fix) push('unmatched', 'fix', ...fix);
     }
     for (const s of cmp.placeholders) push('placeholder', 'fix', 'A number is still to be filled in', 'رقم لم يُملأ بعد', 'A bracket was left in your results.', 'بقي قوس فارغ في نتائجك.', s);
     for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [])) {
@@ -450,6 +488,8 @@ function resultFindings({ text, doc, whole = text, sections, dataset, plan, corr
       const at = whereItSays(doc, f.sentence, f.written);
       const quote = at?.quote || f.sentence;
       if (c) {
+        // The correction stands beside it already.
+        if (flatText(text).includes(flatText(c.sentence))) continue;
         const more = `With ${f.test} (p ${f.p < 0.001 ? '< 0.001' : `= ${showP(f.p)}`}), t${c.sentence.slice(1)}`;
         push('not-significant', 'fix', 'Your data do not support calling this significant', 'بياناتك لا تدعم وصف هذه النتيجة بأنها ذات دلالة', `${f.test} gives p = ${showP(f.p)}. ${c.sentence}`, `يعطي ${f.test} قيمة p = ${showP(f.p)}. بعد التصحيح لم تعد النتيجة ذات دلالة إحصائية.`, quote,
           at ? { paraId: at.id, fix: { kind: 'replace', find: quote, ids: [at.id], text: `${/[.!?]$/.test(quote) ? quote : `${quote}.`} ${more}`, why: 'What the result is once corrected' }, care: true, careEn: 'Your sentence stays and the corrected result follows it. Change the word "significant" too if you agree.', careAr: 'تبقى جملتك وتليها النتيجة بعد التصحيح. غيّر كلمة "significant" أيضًا إن وافقت.' } : {});
@@ -475,6 +515,18 @@ const TO_REFERENCES = new Set(['no-refs', 'few-refs', 'old-refs', 'ready-referen
 const ITEM_COVERED = { 4: ['design'], 10: ['sample'], 12: ['analysis-plan'], 13: ['method-flow'], 16: ['method-prevalence-ci', 'ci'] };
 const COVERED = { ethics: ['ready-ethics', 'ready-consent'], limitations: ['ready-limitations'], sample: ['sample'], analysis: ['analysis-plan'], design: ['design'] };
 
+const MONTH = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+const monthNo = (m, y) => Number(y) * 12 + 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m.toLowerCase()) / 3;
+/** A date outside the study period with the one year that puts it inside: { find, text } or null. */
+function rightYear(said, text) {
+  const d = String(said || '').match(new RegExp(`^(.*?\\b${MONTH}\\b\\D{0,3})((?:19|20)\\d{2})$`, 'i'));
+  const span = String(text).match(new RegExp(`\\b${MONTH}\\.?,? ((?:19|20)\\d{2})\\s*(?:to|until|and|through|[-\u2013])\\s*(?:the end of )?${MONTH}\\.?,? ((?:19|20)\\d{2})`, 'i'));
+  if (!d || !span) return null;
+  const from = monthNo(span[1], span[2]); const to = monthNo(span[3], span[4]);
+  const years = [...new Set([Number(span[2]), Number(span[4])])].filter((y) => { const at = monthNo(d[2], y); return at >= from && at <= to; });
+  return years.length === 1 && String(years[0]) !== d[3] ? { find: said, text: `${d[1]}${years[0]}` } : null;
+}
+
 function gapFindings({ gaps, text, analysis, body, sections, dataset = null, tests = null }) {
   const out = [];
   const ids = new Set(gaps.map((g) => g.id));
@@ -483,6 +535,10 @@ function gapFindings({ gaps, text, analysis, body, sections, dataset = null, tes
   const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
   const n = dataset?.records?.length;
   const words = (g) => {
+    if (g.id === 'method-date-outside') {
+      const to = rightYear((g.en.match(/"([^"]+)"/) || [])[1], text);
+      if (to) return { quote: to.find, fix: { kind: 'replace', ...to, why: 'The year inside the study period' }, care: true, careEn: 'This is the year that falls inside your study period. Check it against your records first.', careAr: 'هذه هي السنة الواقعة ضمن فترة دراستك. تحقق منها في سجلاتك أولًا.' };
+    }
     const q = quickFix(g, { analysis, sections, body, thesis });
     if (g.id === 'method-flow' && n && q?.fix) q.fix = { ...q.fix, text: `Of [number approached] people approached, ${n} took part and [number left out] were left out because [reasons]. [Say how many had missing data.]` };
     return !q ? {} : q.fix ? { fix: q.fix, quote: q.fix.kind === 'replace' ? q.fix.find : '' } : q.quote ? { quote: q.quote } : q.options?.length ? { options: q.options, ask: q.ask } : q.tool ? { tool: true, as: q.as || '' } : {};
@@ -508,7 +564,7 @@ function gapFindings({ gaps, text, analysis, body, sections, dataset = null, tes
       if (String(i.n) === '16' && inResults.some((x) => String(x.n) === '15')) continue;
       if (alreadyWritten(i, sections) || (ITEM_COVERED[i.n] || []).some((id) => ids.has(id))) continue;
       const line = ['13', '14', '15', '16', '17'].includes(String(i.n)) ? 'results' : 'methods';
-      const d = itemDraft(i, { dataset, outcome: tests?.outcome || '', analysis });
+      const d = itemDraft(i, { dataset, outcome: tests?.outcome || '', analysis, about: [analysis.title, sections.abstract, sections.objectives, sections.methods].filter(Boolean).join('\n') });
       const as = (words) => ({ kind: 'append', section: d.section, text: words, why: `STROBE ${i.n}` });
       out.push({ id: `item:STROBE:${i.n}`, line, level: 'look', kind: 'item', en: `${i.en} (STROBE ${i.n})`, ar: `${i.en} (STROBE ${i.n})`, whyEn: `Not found in your ${d.section}. A reviewer looks for it.`, whyAr: 'غير موجود في هذا القسم. يبحث المراجع عنه.',
         ...(d.options ? { ask: d.ask, options: d.options.map((o) => ({ label: o.label, fix: as(o.text) })) } : { fix: as(d.text) }) });
@@ -568,6 +624,20 @@ function homeOf(doc, chapters) {
 
 const ORDER = { fix: 0, look: 1 };
 
+/** A finding whose words say nothing twice; null when nothing of it is left. */
+function sayOnce(f, paras) {
+  if (f.kind === 'rule' || f.kind === 'twice') return f;
+  const words = f.kind === 'review' ? (f.add || f.after || '') : f.fix && f.fix.kind !== 'many' && f.fix.kind !== 'result' ? f.fix.text || '' : '';
+  if (words.length < 80) return f;
+  const para = f.quote ? paras.find((t) => t.includes(f.quote)) || '' : '';
+  const once = onceEach(words, { before: f.quote || '', para });
+  if (once === words) return f;
+  if (!once || (f.quote && squash(once) === squash(f.quote))) return null;
+  if (f.kind !== 'review') return { ...f, fix: { ...f.fix, text: once } };
+  const key = f.item.edited !== undefined ? 'edited' : f.item.kind === 'add' ? 'text' : 'replace';
+  return { ...f, ...(f.add ? { add: once } : {}), after: f.item.kind === 'add' ? f.after : once, item: { ...f.item, [key]: once } };
+}
+
 /**
  * Every finding of every check on one paper.
  *
@@ -578,7 +648,7 @@ const ORDER = { fix: 0, look: 1 };
 export function oneCheck({
   text = '', doc = null, analysis = null, checks = null, refsRunning = false, scopusHit = null, papers = [],
   dataset = null, plan = [], review = null, reading = false, hasKey = true,
-  corrections = [], tests = null, aiUses = undefined, layers = null, left = {}, name = '', now = new Date(),
+  corrections = [], tests = null, aiUses = undefined, layers = null, left = {}, handled = [], name = '', now = new Date(),
 } = {}) {
   const words = String(text || '').trim();
   const d = doc || newDoc(words);
@@ -613,9 +683,16 @@ export function oneCheck({
   const home = homeOf(d, chapters);
   // One finding once: the same id twice is the same thing said twice.
   const seen = new Set();
-  const findings = all.filter((f) => { if (seen.has(f.id)) return false; seen.add(f.id); return true; })
+  const nowText = handled.length ? flatText(docText(d)) : '';
+  const byPara = d.paras.map(cur);
+  const fresh1 = all.filter((f) => { if (seen.has(f.id)) return false; seen.add(f.id); return true; })
+    // What its author added is never asked for again while its words stand.
+    .filter((f) => !handled.length || !alreadyIn({ ...f, check: f.line }, handled, nowText))
+    .map((f) => sayOnce(f, byPara)).filter(Boolean)
+    .map((f) => ({ ...f, check: f.line, left: Boolean(left?.[f.id] || f.settled) }));
+  const findings = onePerSentence(fresh1)
     // check is the check that made it (references, sources, writing, results or methods); line is where it is listed.
-    .map((f) => ({ ...f, check: f.line, line: lineOf(f, home), left: Boolean(left?.[f.id] || f.settled), ...placeName(f) }))
+    .map((f) => ({ ...f, line: lineOf(f, home), ...placeName(f) }))
     .sort((x, y) => ORDER[x.level] - ORDER[y.level]);
   // What is only worth a look, not asked of this paper, is shown and never counted as left to do.
   const open = findings.filter((f) => !f.left && !f.optional);

@@ -123,8 +123,8 @@ test('P3: a paper that calls the simple p value significant is corrected with th
 test('P1: the file with records opens, not the empty form beside it; other projects stay apart', () => {
   const list = [{ id: 'form', projectId: 'a', records: [] }, { id: 'full', projectId: 'a', records: [1] }, { id: 'other', projectId: 'b', records: [1] }, { id: 'loose', records: [] }];
   const files = filesFor('a', list, [{ id: 'a', dataId: 'form' }, { id: 'b' }]);
-  assert.deepEqual(files.mine.map((d) => d.id), ['form', 'full', 'loose']);
-  assert.deepEqual(files.others.map((d) => d.id), ['other']);
+  assert.deepEqual(files.mine.map((d) => d.id), ['form', 'full']);
+  assert.deepEqual(files.others.map((d) => d.id), ['other', 'loose']);
   assert.equal(openFirst(files.mine).id, 'full');
   assert.equal(openFirst(list, 'form').id, 'full');
   assert.equal(openFirst([list[0], list[2]], 'form').id, 'form', 'never the file of another project');
