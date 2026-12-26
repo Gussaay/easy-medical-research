@@ -27,7 +27,7 @@ const CERTAIN_EN = [
   [/\bit is (now )?(well[- ])?established that\b/i, () => 'evidence suggests that'],
 ];
 // "The leading causes of death" and "similar results in Kenya" are nouns: they claim nothing.
-const NOUN_BEFORE = "(?:the|these|those|this|that|a|an|our|their|its|his|her|such|other|similar|same|main|major|leading|common|commonest|chief|top|important|frequent|preventable|treatable|avoidable|underlying|known|unknown|possible|likely|infectious|specific|different|several|many|some|all|most|both|no|any|two|three|four|five|ten|comparable|better|worse|poor|good|mixed|promising|positive|negative|of|by|and|or|for|on)";
+const NOUN_BEFORE = "(?:the|these|those|this|that|a|an|our|their|its|his|her|such|other|similar|same|main|major|leading|common|commonest|chief|top|important|frequent|preventable|treatable|avoidable|underlying|known|unknown|possible|likely|infectious|specific|different|several|many|some|all|most|both|no|any|two|three|four|five|ten|comparable|better|worse|poor|good|mixed|promising|positive|negative|of|by|and|or|for|on|\\w+(?:ic|al|ous|ive|ary|able|ible))";
 const VERB = `(?<!(?:^|[.;:(]\\s*|\\b${NOUN_BEFORE}\\s+))`;
 const verb = (words, after = '') => new RegExp(`${VERB}\\b${words}\\b${after}`, 'i');
 const CAUSE_EN = [
@@ -36,7 +36,7 @@ const CAUSE_EN = [
   [/\bcaused by\b/i, () => 'associated with'],
   [/\b(may|might|can|could|will|would|should|must|to|not) (?:cause|lead to|result in)\b/i, (m) => `${m[1]} be associated with`],
   [/\b(has|have|had) (?:caused|led to|resulted in)\b/i, (m) => `${m[1]} been associated with`],
-  [verb('cause(s|d)', '(?!\\s+(?:of|for|and|or|in|among|were|was|are|is|include[sd]?|by|such)\\b|\\s*[,.;:)]|$)'), (m) => (m[1] === 'd' ? 'was associated with' : 'is associated with')],
+  [verb('cause(s|d)', '(?!\\s+(?:of|for|and|or|in|among|were|was|are|is|include[sd]?|by|such|but|than|rather)\\b|\\s*[,.;:)]|$)'), (m) => (m[1] === 'd' ? 'was associated with' : 'is associated with')],
   [/\bleads to\b/i, () => 'is associated with'],
   [/\blead to\b/i, () => 'are associated with'],
   [/\bled to\b/i, () => 'was associated with'],
@@ -60,6 +60,9 @@ export const CITED = /\[\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\]|\([^()]{0,120}?
 
 /** Text with a citation that stands after the full stop ("… of death. [3] Next") moved into its sentence. */
 export const citationsInside = (text) => String(text || '').replace(/([.!?])[ \t]*(\[\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\])(?=\s|$)/g, ' $2$1');
+
+/** A sentence that quotes another author word for word, or ends such a quotation, is not the author's to soften. */
+const quotes = (s) => /[“"][^“”"]{25,}[”"]/.test(s) || /^[^“"]{25,}”/.test(s);
 
 /** Replace the first match of each rule, never touching the citation marks. */
 function soften(sentence, rules) {
@@ -87,7 +90,7 @@ export function claimStrength(sentences = [], { max = 8 } = {}) {
   const out = [];
   for (const s of sentences) {
     if (out.length >= max) break;
-    if (!CITED.test(s)) continue;
+    if (!CITED.test(s) || quotes(s)) continue;
     const ar = ARABIC.test(s);
     const certain = soften(s, ar ? CERTAIN_AR : CERTAIN_EN);
     if (certain) {

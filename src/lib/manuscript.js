@@ -318,7 +318,7 @@ export function sectionSpans(text) {
   let at = 0;
   for (const raw of src.split('\n')) {
     const line = raw.trim();
-    const words = line.split(/\s+/).length;
+    const words = line.split(/\s+/, 7).length; // more than six is all that is asked
     const head = line && words <= 6 ? cleanHeading(line) : '';
     const match = head && matchHeading(head);
     const lineFrom = at;

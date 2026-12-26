@@ -3,6 +3,7 @@
 // suggestion checked here before it is shown (it must quote the text
 // exactly and must not bring in numbers or sources the paper does not have).
 // Pure functions, tested; the runner that calls the AI is reviewrunner.js.
+import { spells } from './fixengine.js';
 import { applyFix, insertAfter, isHeading } from './tracked.js';
 import { allIds, flatten, outline, sectionKind } from './outline.js';
 import { parseJsonReply } from './fixes.js';
@@ -161,16 +162,17 @@ What this part should do: ${focus}
 Check, most important first:
 1. Accuracy and consistency: numbers that disagree within the passage, percentages that do not match their counts, the same thing named in different ways, wrong tense.
 2. Content this part should have: where something is missing, add one short sentence written in full, using the facts in this passage or in the list of facts from the rest of the document below (copy numbers exactly). Put a [square-bracket placeholder], for example [number] or [name of hospital], only for a fact that is in neither.
-3. Claims: overstatement, causal words for an association, statements of fact with no source (add [citation needed] rather than a source, and never to a sentence that cites one already).
+3. Claims: overstatement, causal words for an association, and generalisations. Leave citations alone: another part of the app finds the missing sources and orders the numbers, so never write [citation needed], never add, remove or change a citation number.
 4. Clarity and academic English: grammar, spelling, wordy or informal phrasing, very long sentences.
 
 Rules:
-- Never state something the paper does not say about how the study was done: a reporting guideline such as STROBE, funding, registration, sampling, blinding, a sample size calculation. When it would help, offer it in brackets for the author to confirm, for example [Add if true: reported following STROBE]. A study of existing records asked nobody, so never suggest a response rate for one.
+- Never state something the paper does not say about how the study was done: funding, registration, sampling, blinding, a sample size calculation. When it would help, offer it in brackets for the author to confirm, for example [Add if true: records were sampled at random]. Never suggest naming a reporting guideline such as STROBE. A study of existing records asked nobody, so never suggest a response rate for one.
 - Never write an ethics approval, a consent or a date that the passage does not give, not even in brackets.
 - Never remove or weaken words that say the data are simulated or made up, or that state a limitation.
 - What is planned stays planned: never turn "planned" or "will be" into something that was done.
 ${corrections.length ? `- These results are not significant once corrected. Never call them significant:\n${corrections.map((c) => `  p = ${c.written[c.written.length - 1]}: ${c.sentence}`).slice(0, 8).join('\n')}\n` : ''}- Never invent data, numbers, results, names or references. Keep every number, citation marker and reference as written, unless the passage itself shows it is wrong.
 - "find" must be copied exactly, character for character, from the passage: a sentence or a phrase within one paragraph, never a heading.
+- One edit, one thing: "find" holds only the sentences the edit changes, and "why" names everything it changes.
 - Keep the author's meaning, the document's language (${language}) and its spelling style.
 - Fewer, valuable edits are better than many small ones: at most 15. Do not change punctuation style only.
 - If the part is already good, say so and return few or no edits.
@@ -226,6 +228,13 @@ function nearlySame(a, b) {
   return off.length === 1 || (off.length === 2 && a[off[0]] === b[off[1]] && a[off[1]] === b[off[0]]);
 }
 
+/** Whether some words of the text in a row spell the abbreviation with their first letters. */
+function spelledIn(text, abbr) {
+  const words = String(text || '').match(/[A-Za-z][A-Za-z'’]*/g) || [];
+  for (let i = 0; i < words.length; i += 1) for (let k = 2; k <= abbr.length + 2 && i + k <= words.length; k += 1) if (spells(words.slice(i, i + k).join(' '), abbr)) return true;
+  return false;
+}
+
 /**
  * Names in `after` that `before` does not have. A spelling fix is not a new name: a hyphen,
  * a space or a capital (Zscores to Z-scores), or an abbreviation put right to the one the
@@ -241,6 +250,8 @@ function newNames(before, after, abbrs) {
   const acronyms = String(before || '').match(/\b[A-Z]{2,6}\b/g) || [];
   return namesIn(after).filter((n) => {
     if (had.has(bare(n)) || n.split('-').every((part) => had.has(bare(part)))) return false;
+    // The short form of words that stand there, where the paper defines it (failure to thrive -> FTT).
+    if (/^[A-Z]{2,6}$/.test(n) && abbrs?.has(n) && spelledIn(before, n)) return false;
     if (/^[A-Z]{2,6}$/.test(n) && abbrs?.has(n) && acronyms.some((x) => !abbrs.has(x) && nearlySame(x, n))) return false;
     return true;
   });

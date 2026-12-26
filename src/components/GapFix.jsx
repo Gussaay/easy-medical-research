@@ -7,6 +7,7 @@ import { DraftList, InsertButton, NewerPapers } from './FixKit.jsx';
 import { FixOrder, RemoveRef } from './RefActions.jsx';
 import SourcesPage from './SourcesPage.jsx';
 import { firstCited } from '../lib/renumber.js';
+import { paperYear } from '../lib/sourcefinder.js';
 import { paperNeeds, sentencesNeedingSource } from '../lib/claimneeds.js';
 import Originality from './Originality.jsx';
 import { bestSentences, citeMarker, citeStyle, refEntry, withCitation } from '../lib/cite.js';
@@ -240,7 +241,7 @@ function CitedNotListed({ f, context, text, L, onApply }) {
   const style = citeStyle(text);
   const find = async () => {
     setMode('find'); setBusy(true); setError('');
-    try { setResults(await searchRecent(claimQuery(context || f.detail), 0, 4)); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+    try { setResults(await searchRecent(claimQuery(context || f.detail), 0, 4, paperYear(text))); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
   // Renumber this one citation in its sentence.
   const renumber = () => {
@@ -337,7 +338,8 @@ function SearchFix({ analysis, sections, L, onCite }) {
 
 function UncitedFix({ text, project, L, onCite }) {
   const items = useMemo(() => paperNeeds(text), [text]);
-  return <SourcesPage scope={project?.id || 'paste'} items={items} L={L} onCite={onCite} />;
+  const cite = onCite && ((papers, sentence) => { const at = onCite(papers, sentence); return { said: L(`Cited in ${at}, and added to your reference list, as tracked changes.`, `استُشهد به في ${at} وأُضيف إلى قائمة مراجعك كتعديلات متتبَّعة.`), undo: null }; });
+  return <SourcesPage scope={project?.id || 'paste'} items={items} year={paperYear(text)} L={L} onCite={cite} />;
 }
 
 function CiFix({ analysis, text = '', L, onApply }) {

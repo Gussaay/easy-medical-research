@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { findJournal, loadIndex, monthText, warning } from '../lib/scopus.js';
-import { guessParts } from '../lib/refs.js';
 
 /** The list of journals Scopus dropped, once it has loaded (null before). */
 export function useScopusIndex() {
@@ -14,17 +13,7 @@ export function useScopusIndex() {
   return index;
 }
 
-/** The journal of one reference, from the published record when it is the same paper. */
-export function refJournal(r) {
-  const rec = r.record;
-  const same = rec && (r.state === 'verified' || r.state === 'partially-verified' || rec.titleMatched);
-  return {
-    issns: same ? rec.issns || [] : [],
-    title: (same && rec.journal) || guessParts(r.raw).journal,
-  };
-}
-
-export const scopusHit = (index, r) => (index ? findJournal(index, refJournal(r)) : null);
+export { refJournal, scopusHit } from '../lib/scopushit.js';
 
 /** The red warning box. */
 export function ScopusNote({ hit, ar = false, paperYear = null, choosing = false, compact = false }) {

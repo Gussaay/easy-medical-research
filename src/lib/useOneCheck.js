@@ -1,7 +1,7 @@
 // The one check of a project's document, kept up to date while the document changes, and its
 // count kept for Home and the project page, so every screen says the same number.
 import { useEffect, useMemo, useState } from 'react';
-import { oneCheck } from './onecheck.js';
+import { runJob } from './checkclient.js';
 import { getManuscriptText, useDoc, useEntry } from './manudoc.js';
 import { docText } from './tracked.js';
 import { getStore, setStore, useStore } from './store.js';
@@ -11,7 +11,6 @@ import { normalizeDataset } from './datacollection.js';
 import { suggestPlan } from './quality.js';
 import { hasKey } from './ai.js';
 import { loadIndex } from './scopus.js';
-import { scopusHit } from '../components/ScopusWarning.jsx';
 
 export const leftKey = (id) => `checkLeft:${id}`;
 export const layersKey = (id) => `writingLayers:${id}`;
@@ -30,19 +29,25 @@ function useScopusReady() {
   return state;
 }
 
-/** Works the check out just after the screen is drawn, so typing and opening a page never wait for it. */
-function useLater(make, deps, first) {
+/** Works the check out away from the screen (checkclient.js), a moment after the last change. ask(): the input, null for nothing, undefined to wait. */
+function useLater(ask, deps, first, then = () => {}) {
   const [value, setValue] = useState(first);
   useEffect(() => {
-    const t = setTimeout(() => { const next = make(); if (next !== undefined) setValue(next); }, 40);
-    return () => clearTimeout(t);
+    let live = true;
+    const t = setTimeout(() => {
+      const input = ask();
+      if (input === undefined) return;
+      if (input === null) { setValue(null); return; }
+      runJob('check', input).then((c) => { if (live) { then(c); setValue(c); } }).catch(() => {});
+    }, 60);
+    return () => { live = false; clearTimeout(t); };
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
   return value;
 }
 
-const again = new Map();
-/** The same check on the document as it would read after some changes, before they are saved. */
-export const checkAgain = (projectId, doc) => again.get(projectId)?.(doc) || null;
+const asked = new Map();
+/** Suggestions put into a document in one go, the document read again between the rounds: { doc, done, failed }. */
+export const addInOne = (projectId, doc, list, how = {}) => runJob('add', { input: asked.get(projectId) || {}, doc, list, ...how, whole: Boolean(how.whole && asked.has(projectId)) });
 
 export function useOneCheck(project) {
   const id = project?.id || '';
@@ -69,22 +74,21 @@ export function useOneCheck(project) {
   const check = useLater(() => {
     if (!on || !text.trim()) return null;
     if (!scopus.ready) return undefined;
-    const read = (d, words) => oneCheck({
-      text: words, doc: d, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
-      scopusHit: scopus.index ? (r) => scopusHit(scopus.index, r) : null,
-      reading: review?.status === 'running', hasKey: hasKey(),
-      corrections: dataCorrections(project, words, splitSections(words).results || ''),
+    const input = {
+      text, doc, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
+      scopus: scopus.index, reading: review?.status === 'running', hasKey: hasKey(),
+      corrections: dataCorrections(project, text, splitSections(text).results || ''),
       aiUses, layers, left: left || {}, name: ms.name || '',
-    });
-    again.set(id, (d) => read(d, docText(d)));
-    const c = read(doc, text);
+    };
+    asked.set(id, input);
+    return input;
+  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, aiUses, layers, left, outcomes], kept.get(id) || null, (c) => {
     kept.set(id, c);
     const all = getStore('checkCounts', {}) || {};
     const next = { open: c.open, fix: c.fix, complete: c.complete, paperAt: ms.at || 0 };
     const was = all[id];
     if (!was || Object.keys(next).some((k) => was[k] !== next[k])) setStore('checkCounts', { ...all, [id]: { ...next, at: Date.now() } });
-    return c;
-  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, aiUses, layers, left, outcomes], kept.get(id) || null);
+  });
   return on ? check : null;
 }
 
@@ -94,7 +98,9 @@ export function useTextCheck(text, more) {
   return useLater(() => {
     if (String(text || '').trim().split(/\s+/).length < 30) return null;
     if (!scopus.ready) return undefined;
-    return oneCheck({ text, hasKey: hasKey(), scopusHit: scopus.index ? (r) => scopusHit(scopus.index, r) : null, ...more });
+    const input = { text, hasKey: hasKey(), scopus: scopus.index, ...more };
+    asked.set('paste', input);
+    return input;
   }, [text, scopus, more], null);
 }
 

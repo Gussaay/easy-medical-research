@@ -43,8 +43,8 @@ export function consistencyCheck(text) {
   // P-value formats
   const pStyles = new Set();
   // A small p in one place and a capital P in another; "p-value" in a sentence is not a second style.
-  if (/\bp\s*[<=>≤]\s*0?\.\d+/.test(text)) pStyles.add('p = 0.03');
-  if (/\bP\s*[<=>≤]\s*0?\.\d+/.test(text)) pStyles.add('P = 0.03');
+  // Each is said with the paper's own figure.
+  for (const style of [/\bp\s*[<=>≤]\s*0?\.\d+/, /\bP\s*[<=>≤]\s*0?\.\d+/]) { const m = text.match(style); if (m) pStyles.add(m[0]); }
   if (pStyles.size > 1) {
     issues.push({ type: 'pvalue', detail: `P-values written more than one way: ${[...pStyles].join(', ')}.` });
   }

@@ -66,7 +66,7 @@ export default function ChapterWalk({ project, analysis, text, L, walk, onWalk, 
   );
 }
 
-export function ChapterTools({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, refsPanel, bare = false }) {
+export function ChapterTools({ id, chapter, project, analysis, text, L, onApply, onApplyMany, onCite, undoer = null, refsPanel, bare = false }) {
   const max = abstractLimit(project?.id);
   const ch = useMemo(() => (['originality'].includes(id) ? null : chapterChecks(id, text, analysis, { abstractMax: max.limit, journal: max.journal })), [id, text, analysis, max.limit, max.journal]);
   const [newer, setNewer] = useState(false);
@@ -75,7 +75,7 @@ export function ChapterTools({ id, chapter, project, analysis, text, L, onApply,
     return (
       <div className="space-y-3">
         <p className="text-[14px] leading-6">{L(...ORIGINALITY_WHY)}</p>
-        <Originality project={project} analysis={analysis} text={text} L={L} onApply={onApply} onCite={onCite} />
+        <Originality project={project} analysis={analysis} text={text} L={L} onApply={onApply} onCite={onCite} undoer={undoer} />
       </div>
     );
   }

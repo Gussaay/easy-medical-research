@@ -15,6 +15,7 @@ import { BANDS } from '../lib/similarityReport.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { LimitError, spend } from '../lib/limits.js';
 import UsageMeter from './UsageMeter.jsx';
+import CloseCopies from './CloseCopies.jsx';
 
 // The check itself lives in originalityrunner.js, so it can run in the background.
 export { originalityBody };
@@ -196,7 +197,7 @@ export function PrimarySources({ result, body, text, L, onApply, onCite }) {
  * list, then against similar papers found by topic, and offers a rewrite
  * with a citation for each passage that matches.
  */
-export default function Originality({ project, analysis, text, L, onApply, onCite }) {
+export default function Originality({ project, analysis, text, L, onApply, onCite, undoer = null }) {
   const [saved] = useStore(originalityKey(project.id), null);
   const [filters, setFilters] = useState(() => saved?.filters || DEFAULT_FILTERS);
   const body = useMemo(() => originalityBody(text, { keepReferences: filters.references }), [text, filters.references]);
@@ -235,6 +236,7 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
   return (
     <div className="space-y-3">
       <ReportHead result={result} L={L} />
+      {result.copies && <CloseCopies copies={result.copies} text={text} readable={readOf(c)} L={L} onApply={onApply} undoer={undoer} />}
       {result.matches.length === 0
         ? <p className={`text-[14px] font-semibold ${thinCoverage(c) ? 'text-slate-700' : 'text-emerald-700'}`}>{L('No passage of 8 or more words matched the sources that could be read.', 'لم يطابق أي مقطع من 8 كلمات أو أكثر المصادر التي أمكن قراءتها.')}</p>
         : (

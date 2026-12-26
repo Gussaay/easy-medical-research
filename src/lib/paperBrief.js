@@ -18,16 +18,18 @@ const count = (text, w) => (String(text).toLowerCase().match(new RegExp(`\\b${w}
 /** Abbreviations defined in the text as "full name (ABBR)": [{ abbr, full, at }], first definition first. */
 export function definedAbbreviations(text) {
   const out = [];
-  const re = /((?:[A-Za-z][\w'-]*\s+){1,7}?[A-Za-z][\w'-]*)\s*\(([A-Z][A-Za-z]{1,7}s?)\)/g;
-  let m;
-  while ((m = re.exec(String(text || '')))) {
-    const abbr = m[2].replace(/s$/, '');
+  const t = String(text || '');
+  // The bracket is found first and the words before it read back from there: looking for the words first
+  // took most of the time of the whole check on a phone.
+  for (const m of t.matchAll(/\(([A-Z][A-Za-z]{1,7}s?)\)/g)) {
+    const run = t.slice(Math.max(0, m.index - 240), m.index).match(/(?:(?<![\w'-])[A-Za-z][\w'-]*\s+){1,7}[A-Za-z][\w'-]*\s*$/);
+    if (!run) continue;
+    const abbr = m[1].replace(/s$/, '');
     const letters = abbr.replace(/[^A-Z]/g, '');
     if (letters.length < 2) continue;
-    const words = m[1].split(/\s+/);
     // The full name is the last words whose initials spell the abbreviation.
-    const full = words.slice(-Math.max(letters.length, 1)).join(' ');
-    out.push({ abbr, full, at: m.index + m[0].length - m[2].length - 2 });
+    const full = run[0].trim().split(/\s+/).slice(-letters.length).join(' ');
+    out.push({ abbr, full, at: m.index });
   }
   return out;
 }
@@ -64,6 +66,13 @@ export function briefLines(brief) {
   return lines.join('\n');
 }
 
+/** A line of the list of abbreviations ("LBW: Low Birth Weight"), or the whole list read as one paragraph. */
+export function isAbbreviationList(line) {
+  const t = String(line || '').trim();
+  const entries = t.match(/(?:^|[\s;,])[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*\s*[:=]\s+[A-Za-z][a-z]+/g) || [];
+  return entries.length >= 3 || (entries.length === 1 && t.length < 110 && /^[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)*\s*[:=]\s+[A-Za-z][A-Za-z ,'–-]+[;.]?$/.test(t));
+}
+
 const SECTION_ORDER = ['abstract', 'introduction', 'literature', 'methods', 'results', 'discussion', 'conclusion'];
 
 /**
@@ -77,13 +86,14 @@ export function crossPartChecks(input = [], { tables = '', references = 0 } = {}
   const parts = input.map((p) => {
     if (listed) return { ...p, text: '' };
     // Index terms are spelled the index's way (Anemia, Diarrhea), whatever the paper's own spelling.
-    const lines = String(p.text || '').split('\n').map((l) => (/^\s*key\s*words?\s*:/i.test(l) ? '' : l));
+    const lines = String(p.text || '').split('\n').map((l) => (/^\s*key\s*words?\s*:/i.test(l) || isAbbreviationList(l) ? '' : l));
     const at = lines.findIndex((l) => /^\s*(\d+(\.\d+)*\.?\s*)?(references?|bibliography|المراجع)\s*:?\s*$/i.test(l));
     if (at === -1) return { ...p, text: lines.join('\n') };
     listed = true;
     return { ...p, text: lines.slice(0, at).join('\n') };
   });
-  const all = parts.map((p) => p.text).join('\n');
+  // An abbreviation given in square brackets, "low birth weight [LBW]", is written out too.
+  const all = parts.map((p) => p.text).join('\n').replace(/\[([A-Z][A-Z0-9]{1,6})\]/g, '($1)');
   const brief = briefOf(all);
   // Abbreviations: defined twice, used before their definition, used but never defined.
   const defs = definedAbbreviations(all);

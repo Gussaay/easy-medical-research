@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ListOrdered, Loader2, Search, Trash2, Wand2 } from 'lucide-react';
-import { ErrorNote } from './ui.jsx';
+import { BusyButton, ErrorNote } from './ui.jsx';
+import DoneLine from './DoneLine.jsx';
 import { ChangePreview } from './FixKit.jsx';
 import { similarReferences } from '../lib/verifier.js';
 import { formatReference } from '../lib/citations.js';
@@ -51,11 +52,18 @@ export function RemoveRef({ number, into = null, cited = 0, L, onRemove }) {
         ? L(`Reference ${number} leaves the list${cited ? `, and its ${cited === 1 ? 'citation' : `citations in ${cited} paragraphs`} will point to ${into}` : ''}. The numbers after it move up by one. Every change is tracked.`, `يُحذف المرجع ${number} من القائمة${cited ? ` وتشير استشهاداته (${cited}) إلى ${into}` : ''}. تنقص الأرقام بعده واحدًا. كل تعديل متتبَّع.`)
         : L(`Reference ${number} leaves the list${cited ? `, and its number leaves the text in ${cited} ${cited === 1 ? 'paragraph' : 'paragraphs'}, so look at those sentences for another source` : ''}. The numbers after it move up by one. Every change is tracked.`, `يُحذف المرجع ${number} من القائمة${cited ? ` ويُزال رقمه من ${cited} فقرات، فراجع مصادرها` : ''}. تنقص الأرقام بعده واحدًا. كل تعديل متتبَّع.`)}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={run} className="mod-solid min-h-[40px] rounded-full px-4 text-[13px] font-semibold">{L('Yes, do it', 'نعم، نفّذ')}</button>
+        <BusyButton onClick={run} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold">{L('Yes, do it', 'نعم، نفّذ')}</BusyButton>
         <button type="button" onClick={() => setSure(false)} className="btn-ghost min-h-[40px] px-3 text-[13px]">{L('Cancel', 'إلغاء')}</button>
       </div>
     </div>
   );
+}
+
+/** The same box while it is needed; once pressed, what was done stands in its place with its Undo. onOrder() -> { said, undo }. */
+export function OrderHere({ show, met, L, onOrder }) {
+  const [did, setDid] = useState(null);
+  if (did) return <DoneLine key={did.said} text={did.said} undo={did.undo} onBack={() => setDid(null)} L={L} />;
+  return show ? <FixOrder met={met} L={L} onOrder={() => setDid(onOrder())} /> : null;
 }
 
 /** Which numbers are cited out of turn, and one button that puts the whole list in order. */
@@ -65,7 +73,7 @@ export function FixOrder({ met, L, onOrder }) {
     <div className="space-y-2 rounded-[16px] border border-amber-300 bg-amber-50 p-3.5 text-[14px] leading-6 text-amber-950" data-fix-order>
       <p className="font-semibold">{L('The reference numbers are out of order', 'أرقام المراجع غير مرتبة')}</p>
       {met.length > 0 && <p className="text-[13px] leading-5">{L('A reader meets them in this order:', 'يلقاها القارئ بهذا الترتيب:')} <b dir="ltr">{met.slice(0, 12).join(', ')}{met.length > 12 ? ' …' : ''}</b></p>}
-      <button type="button" onClick={() => { setError(''); try { onOrder(); } catch (e) { setError(e.message || String(e)); } }} className="mod-solid inline-flex min-h-[46px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold"><ListOrdered size={16} aria-hidden="true" /> {L('Put the numbers in order', 'رتّب الأرقام')}</button>
+      <BusyButton onClick={() => { setError(''); try { onOrder(); } catch (e) { setError(e.message || String(e)); } }} icon={ListOrdered} size={16} busyLabel={L('Putting them in order…', 'أرتّبها…')} className="mod-solid inline-flex min-h-[46px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold">{L('Put the numbers in order', 'رتّب الأرقام')}</BusyButton>
       <ErrorNote error={error} />
     </div>
   );
