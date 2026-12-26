@@ -172,12 +172,16 @@ export function seedPaper({ proposal = null, dataset = null, roles = null, paper
   // "These papers" is what the proposal said beside its list; a paper has the studies cited before it.
   const before = [said[0], said[1]].some(isCited) ? 'cited above' : 'we found';
   const intro = paras(said[0], layout === 'article' && said[1], standAlone(said[2], before), aim || (str(f.question) && `The question was: ${str(f.question)}`));
+  // A thesis gives why the study is needed, what it asks and its objectives their own headings inside the introduction.
+  const thesisIntro = paras(said[0], str(said[2]) && '## Justification', standAlone(said[2], before), str(f.question) && '## Research question', f.question,
+    (str(f.general) || list(f.aims).length) && '## Objectives', str(f.general) && `General objective: ${stop(f.general)}`,
+    list(f.aims).length > 0 && `Specific objectives:\n\n${list(f.aims).map((x, i) => `${i + 1}. ${stop(x)}`).join('\n')}`);
   const discussion = r || limits ? paras(
     r && '## Main finding', r && paras(r.main, r.model), r && '[Say what this means for practice, in your own words]',
     '## Comparison with other studies', '[Compare the main finding with the studies you cite in the introduction]',
     '## Limitations', limits || '[Say what limits the study]') : '';
   const conclusion = r ? '[Answer the question of the study in one or two sentences, no stronger than the main result allows]' : '';
-  const texts = [intro, layout === 'thesis' ? said[1] : '', methods, r?.results || '', discussion, conclusion];
+  const texts = [layout === 'thesis' && proposal ? thesisIntro : intro, layout === 'thesis' ? said[1] : '', methods, r?.results || '', discussion, conclusion];
   const cites = proposal ? numberCitations(texts, { ...claimSources(proposal, papers), format: (x) => (x.ref ? x.ref : formatReference(x, 'vancouver')) }) : { texts, refs: [] };
   const [i, l, m, res, d, c] = cites.texts;
   const bodies = layout === 'article' ? [i, m, res, d, c] : [i, l, m, res, d, c];

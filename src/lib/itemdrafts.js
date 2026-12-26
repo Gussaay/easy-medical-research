@@ -81,5 +81,6 @@ export function alreadyWritten(item, sections = {}) {
   const k = String(item.n);
   if (k === '1b') return words(sections.abstract) >= 80;
   if (k === '2') return words([sections.introduction, sections.problem, sections.rationale].filter(Boolean).join(' ')) >= 120;
+  if (k === '3') return words(sections.objectives) >= 8;
   return false;
 }
