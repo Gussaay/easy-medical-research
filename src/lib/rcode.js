@@ -59,7 +59,7 @@ export function rCodeFor(spec, dialect = 'base') {
   const { test, ran = '', varA, varB, predictors = [], levels = [], diag = {}, file = 'dataset.csv', cluster = '' } = spec;
   const lines = [];
   const intro = [
-    `# Repeats the ${ran || test} run in Easy Research Assistant.`,
+    `# Repeats the ${ran || test} run in Easy Medical Research.`,
     `# Save ${file} (from the app) in your working folder first.`,
   ];
   const load = `d <- read.csv(${rString(file)}, check.names = FALSE, stringsAsFactors = TRUE)`;

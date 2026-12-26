@@ -53,7 +53,7 @@ export function authorLine(cmp) {
 /** The whole check as a JSON audit. The typed list is kept exactly as written. */
 export function auditJson(results = [], { at = new Date().toISOString(), counts = {} } = {}) {
   return JSON.stringify({
-    tool: 'Easy Research reference check',
+    tool: 'Easy Medical Research reference check',
     checkedAt: at,
     note: 'Unverified is not the same as fabricated, and a matching record does not prove the reference supports the sentence that cites it.',
     counts,

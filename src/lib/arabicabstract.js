@@ -51,7 +51,7 @@ export function putArabic(doc, text, meta = {}) {
   const a = abstracts(doc);
   const lines = String(text || '').split(/\n+/).map((l) => l.trim()).filter(Boolean).filter((l) => !/^(الملخص|المستخلص|ملخص الدراسة)\s*:?$/.test(l));
   if (!a || !lines.length) return { doc, id: null };
-  const m = { by: meta.by || 'Easy Research', why: meta.why || 'Arabic abstract' };
+  const m = { by: meta.by || 'Easy Medical Research', why: meta.why || 'Arabic abstract' };
   let d = doc;
   if (!a.ar) {
     const last = a.en.ids[a.en.ids.length - 1] || a.en.key;

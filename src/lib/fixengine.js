@@ -597,16 +597,16 @@ export function countPlan({ changes = [], manual = [] } = {}) {
 export function fixFor(item, { text = '' } = {}) {
   if (!item) return null;
   if (item.kind === 'rewrite') {
-    return { kind: 'replace', find: item.before, text: item.after, whole: true, why: item.title, by: 'Easy Research' };
+    return { kind: 'replace', find: item.before, text: item.after, whole: true, why: item.title, by: 'Easy Medical Research' };
   }
-  if (item.kind === 'keywords') return { kind: 'keywords', text: item.text, why: 'Keywords', by: 'Easy Research' };
-  if (item.kind === 'statement') return { kind: 'statement', heading: item.heading, text: item.text, why: item.heading, by: 'Easy Research' };
+  if (item.kind === 'keywords') return { kind: 'keywords', text: item.text, why: 'Keywords', by: 'Easy Medical Research' };
+  if (item.kind === 'statement') return { kind: 'statement', heading: item.heading, text: item.text, why: item.heading, by: 'Easy Medical Research' };
   if (item.kind === 'reference') {
-    return { kind: 'reference', number: item.number, raw: item.raw, text: item.text, why: `Reference ${item.number}`, by: 'Easy Research' };
+    return { kind: 'reference', number: item.number, raw: item.raw, text: item.text, why: `Reference ${item.number}`, by: 'Easy Medical Research' };
   }
   if (item.kind === 'abbrev-term') {
     const r = abbreviationRewrite(text, item.abbr, item.term);
-    return r ? { kind: 'replace', find: r.before, text: r.after, whole: true, why: `Define ${item.abbr}`, by: 'Easy Research' } : null;
+    return r ? { kind: 'replace', find: r.before, text: r.after, whole: true, why: `Define ${item.abbr}`, by: 'Easy Medical Research' } : null;
   }
   return null;
 }

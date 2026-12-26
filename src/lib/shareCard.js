@@ -88,7 +88,7 @@ export function shareCardSvg(paper = {}, { ar = false } = {}) {
     parts.push(`<rect x="72" y="${y + 30}" width="${CARD_W - 144}" height="52" rx="12" fill="#fde8e8"/>`);
     parts.push(`<text x="${CARD_W / 2}" y="${y + 64}" text-anchor="middle" ${font} font-size="26" font-weight="800" fill="#b42318">${ar ? 'هذه الورقة مسحوبة. لا تستشهد بها.' : 'This paper has been retracted. Do not cite it.'}</text>`);
   }
-  const foot = [f.doi ? `doi.org/${f.doi}` : '', 'Easy Research Assistant'].filter(Boolean).join('   ·   ');
+  const foot = [f.doi ? `doi.org/${f.doi}` : '', 'Easy Medical Research'].filter(Boolean).join('   ·   ');
   parts.push(`<text x="72" y="${CARD_H - 40}" ${font} font-size="22" fill="#64748b">${esc(foot)}</text>`);
   parts.push('</svg>');
   return parts.join('');

@@ -74,7 +74,7 @@ export function putList(doc, rows, meta = {}) {
   const lines = [makeRow(['Abbreviation', 'Meaning']), ...rows.filter((r) => r.abbr.trim() && r.term.trim()).map((r) => makeRow([r.abbr.trim(), r.term.trim()]))];
   if (lines.length < 2) return { doc, id: null, n: 0 };
   const why = meta.why || 'List of abbreviations';
-  const by = meta.by || 'Easy Research';
+  const by = meta.by || 'Easy Medical Research';
   const have = listInDoc(doc);
   let d = doc;
   let after;

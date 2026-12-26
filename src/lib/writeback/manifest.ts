@@ -95,7 +95,7 @@ export function buildManifest(
   return {
     schema: MANIFEST_SCHEMA,
     createdAt: (options.now ?? new Date()).toISOString(),
-    author: options.author ?? 'Easy Research Assistant',
+    author: options.author ?? 'Easy Medical Research',
     source: {
       sha256: loaded.sha256,
       byteSize: docx.byteLength,

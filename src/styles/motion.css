@@ -1,8 +1,14 @@
 /* Easy Research Assistant: motion. Import after tokens.css.
-   Signature moments only: the brackets of the logo drawing in, step bar filling, a verified mark bouncing, the listening ripple. */
-.er-logo-anim .l { transform-origin: center; transform-box: fill-box; animation: er-bracket 2.4s var(--ease-standard) infinite; }
-.er-logo-anim .l2 { animation-delay: .15s; }
-@keyframes er-bracket { 0% { transform: scaleX(.35); opacity: 0; } 45%, 100% { transform: none; opacity: 1; } }
+   Signature moments only: the bars of the logo growing, step bar filling, a verified mark bouncing, the listening ripple. */
+.er-logo .bg { fill: #001C5E; } .er-logo .line { stroke: #FFFFFF; } .er-logo .bar { fill: #04D5C0; }
+.er-logo-light .bg, [data-theme="dark"] .er-logo .bg { fill: #FFFFFF; }
+.er-logo-light .line, [data-theme="dark"] .er-logo .line { stroke: #001C5E; }
+.er-logo-light .bar, [data-theme="dark"] .er-logo .bar { fill: #00B8A6; }
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] .er-logo .bg { fill: #FFFFFF; } [data-theme="system"] .er-logo .line { stroke: #001C5E; } [data-theme="system"] .er-logo .bar { fill: #00B8A6; }
+}
+.er-logo-anim .bar { transform-origin: bottom; transform-box: fill-box; animation: er-bar 2.4s var(--ease-standard) infinite; }
+@keyframes er-bar { 0% { transform: scaleY(.2); opacity: .3; } 45%, 100% { transform: none; opacity: 1; } }
 
 /* Page enter: from the reading side (left in Arabic, right in English) */
 .er-page-enter { animation: er-page-rtl var(--duration-slow) var(--ease-standard) both; }

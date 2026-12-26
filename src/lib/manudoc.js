@@ -412,7 +412,7 @@ export function docParts(doc, { clean = false } = {}) {
 /** The document as a Word file: with its tracked changes, or clean with every change in. */
 export function docBlob(doc, { clean = false, title = 'Document', figures = null, logoFile = null } = {}) {
   const front = doc.front && (hasCover(doc.front) || doc.front.ack) ? { ...doc.front, cover: hasCover(doc.front), logoFile } : null;
-  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Research Assistant', figures, look: doc.look || null, front });
+  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Medical Research', figures, look: doc.look || null, front });
 }
 
 /** The paper's text as it reads now: the edited copy if there is one, else the upload. */

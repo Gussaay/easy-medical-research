@@ -98,7 +98,7 @@ export function repairArabicDoc(doc, { tracked = false, why = '' } = {}) {
     const next = repairArabicLine(now, seen);
     if (next === now) return p;
     count += 1;
-    if (tracked) return { ...p, t: next, by: 'Easy Research', why, at };
+    if (tracked) return { ...p, t: next, by: 'Easy Medical Research', why, at };
     const q = { ...p, o: repairArabicLine(p.o, seen), ...(p.t !== undefined ? { t: next } : {}) };
     delete q.chain;
     return q;

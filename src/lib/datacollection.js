@@ -198,7 +198,7 @@ export function toCsv(fields, records) {
  */
 export function toSpssSyntax(datasetName, fields) {
   const lines = [
-    `* Easy Research Assistant — import ${datasetName}.csv into SPSS.`,
+    `* Easy Medical Research — import ${datasetName}.csv into SPSS.`,
     `GET DATA /TYPE=TXT /FILE='${datasetName}.csv' /ENCODING='UTF8'`,
     ` /DELCASE=LINE /DELIMITERS="," /QUALIFIER='"' /ARRANGEMENT=DELIMITED`,
     ` /FIRSTCASE=2 /IMPORTCASE=ALL`,

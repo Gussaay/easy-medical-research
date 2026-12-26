@@ -79,7 +79,7 @@ export default function ResultsCheck({ dataset, plan }) {
 
   const put = (fix) => {
     const current = getDoc(project.id, project.manuscript?.name);
-    const out = applyFix(current, { by: 'Easy Research', ...fix });
+    const out = applyFix(current, { by: 'Easy Medical Research', ...fix });
     saveDoc(project.id, out.doc);
     setFocus(out.id);
     return out;

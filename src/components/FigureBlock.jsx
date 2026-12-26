@@ -75,7 +75,7 @@ export default function FigureBlock({ p, doc, project, view, L, onSave }) {
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
   };
   const useCaption = (text) => {
-    const meta = { by: 'Easy Research', why: L(`Caption for figure ${n}`, `تعليق الشكل ${n}`) };
+    const meta = { by: 'Easy Medical Research', why: L(`Caption for figure ${n}`, `تعليق الشكل ${n}`) };
     onSave(caption ? editPara(doc, caption.id, text, meta) : insertAfter(doc, p.id, text, meta), meta.why);
     setAdvice((a) => (a ? { ...a, caption: '' } : a));
   };

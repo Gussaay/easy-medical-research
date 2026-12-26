@@ -3,6 +3,7 @@
 // this reads the page back into the document (flowtext.js) when the cursor leaves a paragraph,
 // after a short pause, and before anything else is done. Tables keep their cells and figures their
 // own tools. React only owns the box around it.
+import { BRAND, isAppName } from './brand.js';
 import { figureNumber, isFigure } from './figures.js';
 import { rowCells, tableRuns } from './tables.js';
 import { marksFor } from './layoutdoc.js';
@@ -16,7 +17,7 @@ export const sideOf = (text) => {
   return !ar && !la ? 'auto' : ar >= la ? 'rtl' : 'ltr';
 };
 const IDLE = 2500;
-const isApp = (by) => /^(easy research|claude)$/i.test(by || 'Easy Research');
+const isApp = (by) => isAppName(by || BRAND.latinName);
 
 function styled(text, f) {
   let node = document.createTextNode(text);

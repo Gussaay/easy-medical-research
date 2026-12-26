@@ -114,7 +114,7 @@ export function wordTable(rows) {
  * [op, text] pieces: '=' kept, '+' inserted, '-' deleted. Word shows the
  * insertions and deletions in Review > Track Changes, ready to accept.
  */
-export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Research Assistant', date = new Date(), figures = null, look = null, front = null } = {}) {
+export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Medical Research', date = new Date(), figures = null, look = null, front = null } = {}) {
   let id = 1;
   const when = date.toISOString().replace(/\.\d+Z$/, 'Z');
   const who = escapeXml(author);
@@ -294,7 +294,7 @@ ${media.map((f, i) => `<Relationship Id="rIdImg${i + 1}" Type="http://schemas.op
 </Relationships>`;
   const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:title>${escapeXml(title)}</dc:title><dc:creator>Easy Research Assistant</dc:creator>
+<dc:title>${escapeXml(title)}</dc:title><dc:creator>Easy Medical Research</dc:creator>
 </cp:coreProperties>`;
   const zipped = zipSync({
     '[Content_Types].xml': strToU8(contentTypes),

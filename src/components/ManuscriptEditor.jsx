@@ -6,6 +6,7 @@ import FlowPage from './FlowPage.jsx';
 import FormatPanel from './FormatPanel.jsx';
 import FrontPage from './FrontPage.jsx';
 import { getOriginal, keepHere, onOriginal } from '../lib/originalfile.js';
+import { isAppName } from '../lib/brand.js';
 import { useStore } from '../lib/store.js';
 import { accept, changeCount, changed, docText, editPara, isHeading, reject } from '../lib/tracked.js';
 import { paperWords } from '../lib/manuscript.js';
@@ -27,7 +28,7 @@ import { frontIds } from '../lib/front.js';
 import { cleanLook } from '../lib/doclook.js';
 
 // One colour per author, as Word does: the app's changes in teal, yours in red.
-const tone = (by) => (/^(easy research|claude)$/i.test(by || 'Easy Research')
+const tone = (by) => (isAppName(by || 'Easy Medical Research')
   ? { ins: 'text-brand-700 underline decoration-brand-700', del: 'text-brand-700 line-through decoration-brand-700', bar: 'bg-brand-600', name: 'text-brand-700' }
   : { ins: 'text-red-700 underline decoration-red-700', del: 'text-red-700 line-through decoration-red-700', bar: 'bg-red-600', name: 'text-red-700' });
 
@@ -232,7 +233,7 @@ function Editor({ open, onClose, project, focusId, L }) {
     const p = now?.paras.find((x) => x.id === editing);
     if (p && draft.trim()) {
       const why = draft === reworded.text ? L('Reworded, citations and numbers kept', 'أُعيدت صياغته مع حفظ الاستشهادات والأرقام') : L('Reworded, then edited by you', 'أُعيدت صياغته ثم عدّلته أنت');
-      save(editPara(now, p.id, draft, { by: 'Easy Research', why }), why);
+      save(editPara(now, p.id, draft, { by: 'Easy Medical Research', why }), why);
     }
     setEditing(null); setReworded(null);
   };
@@ -296,7 +297,7 @@ function Editor({ open, onClose, project, focusId, L }) {
     return (
       <div onClick={() => setPicked(p.id)} role="presentation"
         className={`rounded-[6px] border bg-white px-2.5 py-2 text-[12px] leading-4 text-slate-800 shadow-sm ${current === p.id ? 'border-slate-500 ring-1 ring-slate-400' : 'border-slate-300'}`}>
-        <p><span className={`font-semibold ${c.name}`}>{p.by || 'Easy Research'}</span> <span className="text-slate-500">· {label}</span></p>
+        <p><span className={`font-semibold ${c.name}`}>{p.by || 'Easy Medical Research'}</span> <span className="text-slate-500">· {label}</span></p>
         {p.why && <p className="mt-0.5 line-clamp-2 text-slate-600">{p.why}</p>}
         <div className="mt-1.5 flex gap-1.5">
           <button type="button" onClick={(e) => { e.stopPropagation(); decide(accept, p.id); }} title={L('Keep the new wording', 'احتفظ بالصياغة الجديدة')}
