@@ -56,8 +56,22 @@ function Marked({ text, q }) {
  * new wording; Reject brings back the paper's own wording and removes only
  * what was added. Saved on the device and, when signed in, in the account.
  */
-export default function ManuscriptEditor({ open, onClose, project, focusId, L }) {
-  const stored = useDoc(project.id);
+export default function ManuscriptEditor(props) {
+  const { open, project } = props;
+  // A phone that went off in the middle of a sentence: those words go in now, as a tracked change.
+  useEffect(() => { try { recoverTyping(project.id); } catch { /* the paper as it was saved stands */ } }, [project.id]);
+  // Nothing of the editor is made before it is first opened: every page with an "open" button paid for it.
+  const [was, setWas] = useState(open);
+  if (open && !was) setWas(true);
+  return open || was ? <Editor {...props} /> : null;
+}
+
+function Editor({ open, onClose, project, focusId, L }) {
+  const live = useDoc(project.id);
+  // While it is closed it keeps the document it last showed, so a change made on the page costs it nothing.
+  const held = useRef(live);
+  if (open) held.current = live;
+  const stored = held.current;
   const [account] = useStore('account', null);
   const doc = useMemo(() => stored || (open ? getDoc(project.id, project.manuscript?.name) : null), [stored, open, project.id, project.manuscript?.name]);
   const [view, setView] = useState('all');
@@ -70,8 +84,6 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   const [draft, setDraft] = useState('');
   const [cellDraft, setCellDraft] = useState([]);
   const [picked, setPicked] = useState(null);
-  // A phone that went off in the middle of a sentence: those words go in now, as a tracked change.
-  useEffect(() => { try { recoverTyping(project.id); } catch { /* the paper as it was saved stands */ } }, [project.id]);
   // Words being typed are kept on the device with every key press, before Done.
   const typing = useRef(false);
   useEffect(() => {
@@ -125,7 +137,7 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
     await keepHere(project.id, fileName, bytes);
   };
   const noPages = () => { setOwn(null); setAddNote(L('That Word file does not match this paper, so its pages cannot be shown here.', 'ملف Word هذا لا يطابق هذه الورقة، فلا يمكن عرض صفحاته هنا.')); };
-  const n = doc ? changeCount(doc) : 0;
+  const n = doc && open ? changeCount(doc) : 0;
   const q = find.trim();
 
   const save = (next, label = '') => saveDoc(project.id, next, { label });
@@ -228,16 +240,16 @@ export default function ManuscriptEditor({ open, onClose, project, focusId, L })
   };
 
   // The same count as the paper's card: the words before the reference list.
-  const words = doc ? paperWords(docText(doc)) : 0;
+  const words = doc && open ? paperWords(docText(doc)) : 0;
   // What still needs him before the Word file goes out (Docteris study, 23 Dec 2026).
   const across = useMemo(() => {
-    if (!doc) return 0;
+    if (!doc || !open) return 0;
     const byId = new Map(doc.paras.map((x) => [x.id, x]));
     const parts = outline(doc).filter((x) => !x.arabic && !/reference|bibliograph|appendi|content/i.test(x.title || ''))
       .map((x) => ({ name: x.title || '', kind: sectionKind(x.title || ''), text: allIds(x).map((id) => { const y = byId.get(id); return y ? (y.t ?? y.o) : ''; }).join('\n') }));
     return crossPartChecks(parts, { references: refs.length }).length;
-  }, [doc, refs.length]);
-  const ready = doc ? readiness(doc, { across }) : [];
+  }, [doc, open, refs.length]);
+  const ready = doc && open ? readiness(doc, { across }) : [];
   // The document's own parts, for the list beside the pages.
   const chapters = useMemo(() => {
     if (!paged || !doc) return [];

@@ -13,7 +13,7 @@ import { ensureDoc, getEntry, getReading, getReview, setReview, setReviewBefore,
 import { getStore, setStore } from './store.js';
 import { spend } from './limits.js';
 import { flatten, outline } from './outline.js';
-import { dataCorrections, withDataFacts } from './projectdata.js';
+import { dataCorrectionsLater, withDataFacts } from './projectdata.js';
 import { splitSections } from './manuscript.js';
 import { abstractLimit } from './abstractLimit.js';
 import { canRetry, checkReply, isInterruption, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
@@ -489,7 +489,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
   const known = [brief, withDataFacts(paperFacts(docText(doc), facts), project)].filter(Boolean).join('\n');
   // What the whole paper says, and what the data no longer support, hold every suggestion.
   const paper = docText(doc);
-  const corrections = dataCorrections(project, paper, splitSections(paper).results || '');
+  const corrections = await dataCorrectionsLater(project, paper, splitSections(paper).results || '');
   const rules = { paper, corrections, brief: unit.kind === 'abstract' };
   const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known, corrections, abstractMax: abstractLimit(projectId).limit }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' }, where);

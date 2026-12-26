@@ -24,6 +24,8 @@
   }
   h1, h2, h3 { text-wrap: balance; }
   button, a, input, select, textarea { @apply outline-none; }
+  /* Every press shows at once, also when its page takes a moment. */
+  button:active:not(:disabled), a:active { opacity: .7; }
   :focus-visible { outline: 2px solid rgb(var(--c-focus)); outline-offset: 2px; }
   /* A sheet takes the focus when it opens; the sheet itself is not a control to ring. */
   dialog:focus, dialog:focus-visible { outline: none; }
@@ -52,6 +54,11 @@
   .ai-text strong { @apply font-semibold text-brand-900; }
 }
 [dir='rtl'] .flip-rtl { transform: scaleX(-1); }
+
+/* The thin line at the top while the page asked for is being made (AppRouter.jsx). */
+.nav-line { position: fixed; inset: env(safe-area-inset-top) 0 auto 0; height: 3px; z-index: 70; overflow: hidden; pointer-events: none; background: rgb(var(--c-focus) / .18); }
+.nav-line::after { content: ''; position: absolute; inset-block: 0; width: 40%; background: rgb(var(--c-focus)); animation: nav-line 1s linear infinite; }
+@keyframes nav-line { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 /* Design system motions: gentle, purposeful, reduced-motion safe. */
 @keyframes fade-up {

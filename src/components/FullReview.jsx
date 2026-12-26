@@ -28,11 +28,11 @@ const needsCheck = (item, abbrs = null) => item?.flag === 'numbers' || Boolean(i
   || (item?.kind === 'add' && numbersIn(item.text).length > 0);
 /** The ones a bulk button can take: the others need the researcher first. */
 const canTake = (rows, abbrs) => rows.filter((r) => !needsCheck(r.item, abbrs));
-import { dataCorrections, filesFor, openFirst, withDataFacts } from '../lib/projectdata.js';
+import { filesFor, openFirst, withDataFacts } from '../lib/projectdata.js';
 import DataFiles from './DataFiles.jsx';
 import { guardContext, honestSummary, offered, putsBlankIn } from '../lib/suggestguard.js';
 import { dayAndTime } from '../lib/whybusy.js';
-import { splitSections } from '../lib/manuscript.js';
+import { useCorrections } from '../lib/useOneCheck.js';
 import { PRIORITIES } from '../lib/reviewPlan.js';
 import { REVIEW_VERSION, againUnit, answerFreeAi, discardReading, factsOf, finishLater, itemsIn, keepReading, markItem, midSentence, pauseReview, readingState, restartReading, setReviewPriority, startReview, tryNow, undoKeep, useReviewLive } from '../lib/reviewrunner.js';
 import { normalizeDataset } from '../lib/datacollection.js';
@@ -197,7 +197,28 @@ export function FreeAiAsk({ project, asking, L }) {
  * subsections. Every suggestion goes in as a tracked change with one tap,
  * and the last 10 steps of each section can be undone.
  */
-export default function FullReview({ project, L, onShow, tools, clean = false, ready = null, main = null, hide = null, onTally = null, only = null }) {
+export default function FullReview(props) {
+  return props.only === 'none' ? <ReviewRuns project={props.project} /> : <ReviewPage {...props} />;
+}
+
+/** The reading runs, and shows elsewhere: nothing is laid out here, so the page that holds it opens at once. */
+function ReviewRuns({ project }) {
+  const review = useEntry(project.id)?.review || null;
+  const live = useReviewLive(project.id);
+  useStartReview(project, review, live);
+  return null;
+}
+
+/** A paper uploaded before this review existed is reviewed the first time it is opened. */
+function useStartReview(project, review, live) {
+  useEffect(() => {
+    // A review planned with the older chapter split is planned again, so every chapter is read whole.
+    if ((!review || review.v !== REVIEW_VERSION) && hasKey()) startReview(project.id, { name: project.manuscript?.name || '' });
+    else if (review?.status === 'running' && !live) startReview(project.id, { name: project.manuscript?.name || '' });
+  }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+function ReviewPage({ project, L, onShow, tools, clean = false, ready = null, main = null, hide = null, onTally = null, only = null }) {
   const entry = useEntry(project.id);
   const doc = entry?.doc || null;
   const review = entry?.review || null;
@@ -215,20 +236,13 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
     return () => clearInterval(t);
   }, [live?.wait]);
 
-  // A paper uploaded before this review existed is reviewed the first time it is opened.
-  useEffect(() => {
-    // A review planned with the older chapter split is planned again, so every chapter is read whole.
-    if ((!review || review.v !== REVIEW_VERSION) && hasKey()) startReview(project.id, { name: project.manuscript?.name || '' });
-    else if (review?.status === 'running' && !live) startReview(project.id, { name: project.manuscript?.name || '' });
-  }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useStartReview(project, review, live);
 
   const tree = useMemo(() => (doc ? outline(doc) : []), [doc]);
   const units = review?.units || [];
-  const [datasets] = useStore('datasets', []);
-  const [outcomes] = useStore('analysisOutcome', {});
   const text = useMemo(() => (doc ? docText(doc) : ''), [doc]);
   // What the project's data no longer support once corrected, and the abbreviations the paper defines.
-  const corrections = useMemo(() => dataCorrections(project, text, splitSections(text).results || ''), [project, text, datasets, outcomes]);
+  const corrections = useCorrections(project, text);
   const abbrs = useMemo(() => (doc ? guardContext(text, doc).abbrs : null), [doc, text]);
   // Every suggestion, under the chapter that holds it. Subsections are not
   // shown on their own: each chapter is one card, reviewed whole.
@@ -384,7 +398,6 @@ export default function FullReview({ project, L, onShow, tools, clean = false, r
   // counted once, here, from the same rows (tester, 18 Dec 2026: 15 above against 22 below).
   const tally = chapterTally(placed, shownTree, null);
   useEffect(() => { if (clean && onTally) onTally(tally.total); }, [clean, onTally, tally.total]);
-  if (only === 'none') return null; // the reading runs, and shows elsewhere
   if (only) {
     // One chapter's own tools: its suggestions stand in the one list above (DocumentCheck).
     const node = tree.find((n) => n.key === only);

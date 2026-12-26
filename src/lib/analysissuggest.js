@@ -3,6 +3,7 @@
 // the data, around the study's main outcome, when one is. Pure functions,
 // tested.
 import { splitSections } from './manuscript.js';
+import { lastFew } from './lastfew.js';
 import { levelsOf, outcomePlan } from './analysisplus.js';
 
 const OBJECTIVE_START = /^(?:[-•*]\s*|\(?\d+[.)-]\s*|[ivx]+[.)]\s*)?(to\s+(?:determine|assess|identify|estimate|measure|compare|describe|evaluate|explore|find|study|investigate|examine|document|correlate|establish|calculate)\b|(?:ال)?(?:تحديد|تقييم|معرفة|مقارنة|قياس|وصف|دراسة|استكشاف|تقدير)\b)/i;
@@ -114,7 +115,8 @@ const initials = (s) => wordsOf(s).filter((w) => !['the', 'and', 'for', 'with'].
  * labelled "overall diagnosis of FTT"), else the first two-level variable
  * named like an outcome. Returns a field name or ''.
  */
-export function guessOutcome(dataset, text, not = []) {
+const guessOnce = lastFew((dataset, text, left) => {
+  const not = left ? left.split('\n') : [];
   if (!dataset) return '';
   const sections = splitSections(text);
   const about = `${(text || '').split('\n').slice(0, 5).join(' ')} ${objectivesOf(text).join(' ')} ${sections.abstract || ''}`.toLowerCase();
@@ -147,7 +149,8 @@ export function guessOutcome(dataset, text, not = []) {
     if (score > top) { top = score; best = f.name; }
   });
   return top > 0.5 ? best : '';
-}
+}, 6);
+export function guessOutcome(dataset, text, not = []) { return guessOnce(dataset, text, not.join('\n')); }
 
 /** The analyses to run on the data, around the main outcome. */
 export function suggestFromData(dataset, text, outcome = '') {

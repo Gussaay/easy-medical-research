@@ -11,6 +11,7 @@ import { uid } from './store.js';
 import { isTableRow, isTableRule } from './tables.js';
 import { isFigure } from './figures.js';
 import { closestPassage } from './closest.js';
+import { perDoc } from './lastfew.js';
 
 const SENTENCE_END = /[.!?:;)\]"”]$/;
 const LIST_START = /^(\[?\d{1,3}[.)\]]\s|[-•▪●]\s)/;
@@ -77,8 +78,10 @@ const current = (p) => (p.t === undefined ? p.o : p.t);
 export const changed = (p) => p.t !== undefined && p.t !== p.o;
 
 /** The text as it reads now, with every change in place. */
+const textOnce = perDoc((doc) => (doc?.paras || []).map((p) => current(p)).filter((s) => s !== '').join('\n'));
 export function docText(doc, { accepted = false } = {}) {
-  return (doc?.paras || []).map((p) => (accepted ? p.o : current(p))).filter((s) => s !== '').join('\n');
+  if (!accepted) return textOnce(doc);
+  return (doc?.paras || []).map((p) => p.o).filter((s) => s !== '').join('\n');
 }
 
 export function changeCount(doc) {

@@ -10,7 +10,8 @@ import PageError from './components/PageError.jsx';
 import AiNotice from './components/AiNotice.jsx';
 import SavedFile from './components/SavedFile.jsx';
 import { watchNumerals } from './lib/numerals.js';
-import { HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import AppRouter, { useNextPage } from './components/AppRouter.jsx';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { studiesUrl } from './lib/studies.js';
 import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
 import { oldModuleTo } from './lib/modules.js';
@@ -62,6 +63,14 @@ const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 // Until Firebase says who is here, the app does not know whether to show the
 // sign-in page; an account kept on the device from last time lets them straight in.
 setStore('cloud', { ...getStore('cloud', {}), authChecked: false });
+
+// The pages of the bottom bar and the project page are read ahead once the app is still, so the first tap on each does not wait for its file.
+const AHEAD = [() => import('./pages/Home.jsx'), () => import('./pages/Project.jsx'), () => import('./pages/Library.jsx'), () => import('./pages/Tools.jsx'), () => import('./pages/Check.jsx')];
+const whenStill = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 1500));
+function readAhead() {
+  const next = (i) => { if (i < AHEAD.length) whenStill(() => { AHEAD[i]().catch(() => {}).then(() => next(i + 1)); }); };
+  setTimeout(() => next(0), 2500);
+}
 
 const Splash = () => <div className="grid min-h-[60vh] place-items-center"><Logo size={56} animate /></div>;
 
@@ -150,7 +159,8 @@ function ModuleRedirect() {
 function BottomNav() {
   const [settings] = useStore('settings', {});
   const arabic = settings.lang === 'ar';
-  const { pathname } = useLocation();
+  const now = useLocation().pathname;
+  const pathname = useNextPage() || now; // the tab lights at the tap, not when its page is ready
   // Shown on project pages too (Malaz thesis test, 2026-12-16: the bar vanished there); the
   // Assistant and Document buttons sit in a strip just above it.
   if (pathname === '/welcome') return null;
@@ -227,12 +237,13 @@ export default function App() {
     // The one analysis of each uploaded paper (references, review, originality) carries on too.
     import('./lib/analysisrunner.js').then((m) => m.resumeAnalyses());
   }, []);
+  useEffect(readAhead, []);
   // Finished work marks its own step, whichever page finished it.
   useEffect(() => { import('./lib/progresskeeper.js').then((m) => m.startProgress()); }, []);
   // A tapped stall reminder (Android) opens its project.
   useEffect(() => { import('./lib/reminders.js').then((m) => m.listenForReminderTaps()); }, []);
   return (
-    <HashRouter>
+    <AppRouter>
       <Suspense fallback={<Splash />}>
       <AuthGate>
       <PageError>
@@ -313,6 +324,6 @@ export default function App() {
       <PageViews />
       </AuthGate>
       </Suspense>
-    </HashRouter>
+    </AppRouter>
   );
 }

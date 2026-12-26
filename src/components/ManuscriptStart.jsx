@@ -26,8 +26,8 @@ import { MainOutcome } from './AnalysisView.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { markItem, markItems, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, saveSteps, undoByText, undoMany, useDoc, useEntry } from '../lib/manudoc.js';
-import { projectDataset } from '../lib/projectdata.js';
-import { normalizeDataset } from '../lib/datacollection.js';
+import { projectDataset, readyDataset } from '../lib/projectdata.js';
+import { perDoc } from '../lib/lastfew.js';
 import { useRoles } from '../lib/useRoles.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
@@ -692,7 +692,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     </button>
   );
   const leftNow = useStore(leftKey(project.id), {})[0] || {};
-  const dataNow = useMemo(() => normalizeDataset(projectDataset(project, dataSets)), [project, dataSets]);
+  const dataNow = useMemo(() => readyDataset(projectDataset(project, dataSets)), [project, dataSets]);
   const outcomeNow = useRoles(dataNow, currentText)[0].outcome;
   const chapterProps = { project, analysis: a, text: currentText, L, onApply: put, onCite: citeIn, undoer, dataset: dataNow, outcome: outcomeNow, leave: (id, on) => leaveFinding(project.id, id, on), isLeft: (id) => Boolean(leftNow[id]) };
   const refStatus = !refs.length
@@ -838,7 +838,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   );
   const projectPapers = (Array.isArray(library) ? library : []).filter((p) => p && p.projectId === project.id && !p.retracted);
   const yearOfPaper = useMemo(() => paperYear(currentText, refs), [ms.at, refs.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const outOfOrder = check && docOrder(doc) ? outOfTurn(check.body || '') : [];
+  const checkBody = check?.body || '';
+  const outOfOrder = useMemo(() => (check && docOrder(doc) ? outOfTurn(checkBody) : []), [Boolean(check), doc, checkBody]); // eslint-disable-line react-hooks/exhaustive-deps
   const chapterOwn = (node) => {
     const kind = node.kind || '';
     const ch = CHAPTERS.find((c) => c.id === kind && !['references', 'originality'].includes(c.id));
@@ -1409,7 +1410,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
 }
 
 /** Whether the document has a numbered list whose numbers can be put in order. */
-const docOrder = (doc) => { try { return Boolean(doc) && planRenumber(doc).ok; } catch { return false; } };
+const docOrder = perDoc((doc) => { try { return Boolean(doc) && planRenumber(doc).ok; } catch { return false; } });
 
 /** Which gaps belong to which guide step, so each step says what the paper needs there. */
 const STEP_GAPS = {

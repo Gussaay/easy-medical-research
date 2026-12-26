@@ -1,6 +1,7 @@
 // Fixes for the gaps found in an uploaded manuscript: pure helpers, tested in fixes.test.js.
 
 import { countWords as count } from './wordcount.js';
+import { lastFew } from './lastfew.js';
 
 // ---------------------------------------------------------------- keywords
 
@@ -283,7 +284,7 @@ export const CHECKLISTS = {
  * abbreviations, no keywords line and no reference list, since a heading or
  * an abbreviation there says nothing about what the paper reports.
  */
-export function bodyForChecklist(text) {
+const bodyOnce = lastFew((text) => {
   const keep = [];
   let skipping = false;
   for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
@@ -304,7 +305,8 @@ export function bodyForChecklist(text) {
     keep.push(raw.replace(/key\s*words?\s*[:：]\s*(?:[^;\n]{1,60};\s*)+[^;\n\s]+(?:\s[^;\n\s]+)?/gi, ' '));
   }
   return keep.join('\n');
-}
+});
+export function bodyForChecklist(text) { return bodyOnce(text); }
 
 // Where in the paper each STROBE item belongs, for evidence and for drafts.
 const WHERE = {

@@ -6,8 +6,7 @@ import {
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
 import { useStore, uid } from '../lib/store.js';
 import { usePaper, useFill, startWith } from '../lib/paper.js';
-import { dataCorrections } from '../lib/projectdata.js';
-import { splitSections } from '../lib/manuscript.js';
+import { useCorrections } from '../lib/useOneCheck.js';
 import {
   CHECKED_ON, SEEDED_PROFILES, allProfiles, articleTypeOf, copySummaryLine, feeWords, fetchGuidelines, paperFacts,
   prepareForJournal, profileFromGuidelines, rankProfiles, submissionCopy, valueOf,
@@ -67,12 +66,8 @@ export default function JournalFit() {
   const projectId = paper?.projectId || null;
   // What the project's data no longer support: the abstract made here never calls it significant.
   const [projects] = useStore('projects', []);
-  const [datasets] = useStore('datasets', []);
-  const [outcomes] = useStore('analysisOutcome', {});
-  const corrections = useMemo(() => {
-    const project = (projects || []).find((p) => p.id === projectId);
-    return project && text ? dataCorrections(project, text, splitSections(text).results || '') : [];
-  }, [projects, datasets, outcomes, projectId, text]);
+  const project = useMemo(() => (projects || []).find((p) => p.id === projectId) || null, [projects, projectId]);
+  const corrections = useCorrections(project, text);
   // The abstract limits the author read on a journal's own page, by journal.
   const [limits, setLimits] = useStore('journalAbstractLimits', {});
   const prepared = useMemo(() => (open && text ? prepareForJournal(text, open, { articleType: type, project: known, corrections, ownLimit: limits?.[open.id] }) : null), [open, text, type, known, corrections, limits]);
