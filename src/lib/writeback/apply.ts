@@ -417,7 +417,7 @@ export function applyEdits(input: {
   const loaded = verifyManifest(docx, manifest);
   const when = input.now ?? new Date();
   const date = when.toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const author = input.author ?? manifest.author ?? 'Easy Research Assistant';
+  const author = input.author ?? manifest.author ?? 'Easy Medical Research';
 
   const root0 = parseXml(loaded.documentXml);
   const repaired = ensureNamespaces(loaded.documentXml, root0);

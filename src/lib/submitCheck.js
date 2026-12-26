@@ -142,7 +142,7 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
 /** Plain text of the report, to attach or send to a supervisor. */
 export function submitReportText(report, title = '', now = new Date()) {
   const mark = { good: '[OK]', warn: '[CHECK]', bad: '[FIX]', unchecked: '[NOT CHECKED]' };
-  const lines = [`Before you submit${title ? `: ${title}` : ''}`, `Made with Easy Research Assistant on ${now.toISOString().slice(0, 10)}`, ''];
+  const lines = [`Before you submit${title ? `: ${title}` : ''}`, `Made with Easy Medical Research on ${now.toISOString().slice(0, 10)}`, ''];
   for (const i of report.items) lines.push(`${mark[i.state]} ${i.en}: ${i.value}${i.note ? ` (${i.note})` : ''}`);
   lines.push('', `${report.run} of ${report.total} checks run.`, 'A check not run is shown as not checked, never as passed. Similarity is never a plagiarism verdict.');
   return lines.join('\n');

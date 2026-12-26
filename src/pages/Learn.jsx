@@ -281,7 +281,7 @@ export default function Learn() {
               ...SPRINT.flatMap((g) => g.tasks
                 .filter(([task]) => checks[task])
                 .map(([task]) => `- [${g.level}] ${task}`)),
-              `Completed ${sprintDone} of ${sprintTotal} graded tasks in Easy Research Assistant.`,
+              `Completed ${sprintDone} of ${sprintTotal} graded tasks in Easy Medical Research.`,
             ].join('\n')} />
           </section>
         </>

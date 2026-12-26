@@ -133,7 +133,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Easy Research Assistant" --notes "Latest build"
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Easy Medical Research" --notes "Latest build"
           gh release upload latest easy-research.apk --clobber
           gh release edit latest --notes "Version $APP_VERSION (build $BUILD)"
 

@@ -7,7 +7,7 @@ import { chapterChecks } from './chapters.js';
 import { writingQuality } from './writingQuality.js';
 import { BRAND } from './brand.js';
 
-export const APP_NAME = { en: 'Easy Research Assistant', ar: BRAND.arabicName };
+export const APP_NAME = { en: 'Easy Medical Research', ar: BRAND.arabicName };
 export const APP_URL = 'https://easy-medical-research.web.app';
 
 /** A short fingerprint of a text, so a saved check can tell whether the paper changed since. */

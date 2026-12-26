@@ -7,8 +7,10 @@
 //     reports for the web layer built into the APK.
 //   - REQUEST_INSTALL_PACKAGES, so the app can open the Android installer for
 //     a downloaded update.
+//   - The launcher icon, splash and Arabic name from android-res/ (drawn by
+//     brand-icons.mjs), in place of Capacitor's own.
 // Every change is checked: a silent miss used to ship APKs with versionCode 1.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
 const build = Number(process.env.BUILD);
 const version = process.env.APP_VERSION;
@@ -45,6 +47,16 @@ if (!manifest.includes(perm)) {
 }
 if (!readFileSync(manifestPath, 'utf8').includes(perm)) {
   console.error('Could not add the install permission.');
+  process.exit(1);
+}
+
+const res = 'android/app/src/main/res';
+for (const dir of readdirSync(res)) {
+  if (dir.startsWith('drawable')) rmSync(`${res}/${dir}/splash.png`, { force: true });
+}
+cpSync('android-res', res, { recursive: true });
+if (existsSync(`${res}/drawable/splash.png`) || !readFileSync(`${res}/values/ic_launcher_background.xml`, 'utf8').includes('#001C5E')) {
+  console.error('Could not put the app icon in place.');
   process.exit(1);
 }
 

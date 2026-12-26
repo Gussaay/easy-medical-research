@@ -1,6 +1,6 @@
 {
-  "name": "Easy Research Assistant",
-  "short_name": "Easy Research",
+  "name": "Easy Medical Research",
+  "short_name": "Easy Medical Research",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5F8FB",
@@ -21,9 +21,15 @@
       "type": "image/png"
     },
     {
-      "src": "logo.png",
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

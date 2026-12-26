@@ -104,7 +104,7 @@ export default function Welcome() {
         <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 pb-4 pt-4">
           <span className="flex items-center gap-2.5">
             <Logo size={36} variant="light" />
-            <BrandLockup nameClass="text-[16px] font-semibold leading-5" latinClass="text-[8px] leading-2" />
+            <BrandLockup nameClass="text-[16px] font-semibold leading-5" underClass="text-[12px] leading-4" />
           </span>
           {!ENGLISH_ONLY && <button type="button" onClick={() => setLang(arabic ? 'en' : 'ar')} className="min-h-[40px] rounded-full bg-white/10 px-3.5 text-[14px] font-semibold ring-1 ring-white/25">
             {arabic ? 'English' : 'العربية'}

@@ -305,7 +305,7 @@ const kid = (el, name) => (el ? childElements(el).find((k) => k.local === name) 
  * pictures edited in the app. Returns the new xml, or null when the paper and
  * the file do not match.
  */
-export function layoutXml(xml, doc, { mode = 'tracked', author = 'Easy Research Assistant', date = new Date(), figures = {}, styles = {} } = {}) {
+export function layoutXml(xml, doc, { mode = 'tracked', author = 'Easy Medical Research', date = new Date(), figures = {}, styles = {} } = {}) {
   const { lines, toks } = sourceLines(xml);
   const link = linkLines(doc, lines);
   if (!link) return null;

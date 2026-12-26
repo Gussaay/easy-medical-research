@@ -46,7 +46,7 @@ export default function AppUpdate() {
             )}
             {s.error && <p className="text-sm text-red-700">{s.error}</p>}
             <p className="muted text-xs">
-              {L('If Android asks, allow installing apps from Easy Research.', 'إذا طلب أندرويد ذلك، اسمح بتثبيت التطبيقات من Easy Research.')}
+              {L('If Android asks, allow installing apps from Easy Medical Research.', 'إذا طلب أندرويد ذلك، اسمح بتثبيت التطبيقات من Easy Medical Research.')}
             </p>
             <div className="flex gap-2">
               <button type="button" className="btn-soft flex-1" onClick={later} disabled={s.status === 'downloading'}>{L('Later', 'لاحقاً')}</button>

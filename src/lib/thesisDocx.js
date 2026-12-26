@@ -332,7 +332,7 @@ ${refs.map((r) => `<Override PartName="/word/${r.target}" ContentType="applicati
 
   const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:title>${escapeXml(title)}</dc:title><dc:creator>Easy Research Assistant</dc:creator>
+<dc:title>${escapeXml(title)}</dc:title><dc:creator>Easy Medical Research</dc:creator>
 </cp:coreProperties>`;
 
   const files = {

@@ -64,7 +64,7 @@ export default function McpConnect() {
           <>
             <h2 className="flex items-center gap-2 text-[17px] font-semibold">
               <PlugZap size={20} className="text-brand-700" aria-hidden="true" />
-              <span className="min-w-0 flex-1">{L(`${info.clientName} asks to use Easy Research`, `يطلب ${info.clientName} استخدام Easy Research`)}</span>
+              <span className="min-w-0 flex-1">{L(`${info.clientName} asks to use Easy Medical Research`, `يطلب ${info.clientName} استخدام Easy Medical Research`)}</span>
             </h2>
             <p className="text-sm">{L('After you answer, you go back to:', 'بعد إجابتك تعود إلى:')} <b dir="ltr">{info.returnHost}</b></p>
             <p className="muted text-[12px] leading-4">{L('Approve only if you started this from that program yourself.', 'وافق فقط إذا بدأت هذا بنفسك من ذلك البرنامج.')}</p>

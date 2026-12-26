@@ -3,6 +3,7 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, CheckChe
 import { Sheet } from './ui.jsx';
 import LayoutPages from './LayoutPages.jsx';
 import { getOriginal, keepHere, onOriginal } from '../lib/originalfile.js';
+import { isAppName } from '../lib/brand.js';
 import { useStore } from '../lib/store.js';
 import { accept, acceptExcept, changeCount, changed, docText, editPara, isHeading, paraDiff, reject, wordDiff } from '../lib/tracked.js';
 import { needsOwnCheck } from '../lib/fullreview.js';
@@ -33,7 +34,7 @@ const VIEWS = [
 ];
 
 // One colour per author, as Word does: the app's changes in teal, yours in red.
-const tone = (by) => (/^(easy research|claude)$/i.test(by || 'Easy Research')
+const tone = (by) => (isAppName(by || 'Easy Medical Research')
   ? { ins: 'text-brand-700 underline decoration-brand-700', del: 'text-brand-700 line-through decoration-brand-700', bar: 'bg-brand-600', name: 'text-brand-700' }
   : { ins: 'text-red-700 underline decoration-red-700', del: 'text-red-700 line-through decoration-red-700', bar: 'bg-red-600', name: 'text-red-700' });
 
@@ -223,7 +224,7 @@ function Editor({ open, onClose, project, focusId, L }) {
     if (text !== (p.t ?? p.o)) {
       // An AI rewording is marked as the app's change, so the record shows who wrote what.
       const meta = reworded
-        ? { by: 'Easy Research', why: draft === reworded.text ? L('Reworded, citations and numbers kept', 'أُعيدت صياغته مع حفظ الاستشهادات والأرقام') : L('Reworded, then edited by you', 'أُعيدت صياغته ثم عدّلته أنت') }
+        ? { by: 'Easy Medical Research', why: draft === reworded.text ? L('Reworded, citations and numbers kept', 'أُعيدت صياغته مع حفظ الاستشهادات والأرقام') : L('Reworded, then edited by you', 'أُعيدت صياغته ثم عدّلته أنت') }
         : { by: account?.name || 'You', why: L('Your edit', 'تعديلك') };
       save(editPara(doc, p.id, text, meta), meta.why);
     }
@@ -380,7 +381,7 @@ function Editor({ open, onClose, project, focusId, L }) {
     return (
       <div onClick={() => setPicked(p.id)} role="presentation"
         className={`rounded-[6px] border bg-white px-2.5 py-2 text-[12px] leading-4 text-slate-800 shadow-sm ${current === p.id ? 'border-slate-500 ring-1 ring-slate-400' : 'border-slate-300'}`}>
-        <p><span className={`font-semibold ${c.name}`}>{p.by || 'Easy Research'}</span> <span className="text-slate-500">· {label}</span></p>
+        <p><span className={`font-semibold ${c.name}`}>{p.by || 'Easy Medical Research'}</span> <span className="text-slate-500">· {label}</span></p>
         {p.why && <p className="mt-0.5 line-clamp-2 text-slate-600">{p.why}</p>}
         <div className="mt-1.5 flex gap-1.5">
           <button type="button" onClick={(e) => { e.stopPropagation(); decide(accept, p.id); }} title={L('Keep the new wording', 'احتفظ بالصياغة الجديدة')}

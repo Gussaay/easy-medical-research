@@ -163,7 +163,7 @@ export function Infographic({ card, idSuffix = '' }) {
       aria-label={card.title} id={`infographic-${card.id}${idSuffix}`}>
       <rect width="640" height="760" fill="#F7F3EA" />
       <rect width="640" height="14" fill="#C99A22" />
-      <text x="36" y="58" fontSize="17" fontWeight="800" fill={teal} letterSpacing="2">EASY RESEARCH</text>
+      <text x="36" y="58" fontSize="17" fontWeight="800" fill={teal} letterSpacing="2">EASY MEDICAL RESEARCH</text>
       <text x="604" y="58" fontSize="14" fill="#64748B" textAnchor="end">Learn · Apply · Publish</text>
       {wrap(card.title, 30).map((line, i) => (
         <text key={i} x="36" y={108 + i * 40} fontSize="36" fontWeight="800" fill={navy}>{line}</text>
@@ -202,7 +202,7 @@ export function Infographic({ card, idSuffix = '' }) {
         Remember: {card.remember}
       </text>
       <text x="36" y="742" fontSize="13.5" fill="#64748B">
-        Easy Research Assistant · original teaching card · free to share with attribution
+        Easy Medical Research · original teaching card · free to share with attribution
       </text>
     </svg>
   );
@@ -243,7 +243,7 @@ export default function Gallery() {
               <Download size={17} /> Download card (SVG)
             </button>
             <p className="mt-2 text-center text-[13px] font-semibold text-white/80">
-              Original Easy Research design — share freely with attribution.
+              Original Easy Medical Research design — share freely with attribution.
             </p>
           </div>
         </div>
