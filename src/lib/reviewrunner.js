@@ -16,6 +16,7 @@ import { flatten, outline } from './outline.js';
 import { dataCorrectionsLater, withDataFacts } from './projectdata.js';
 import { splitSections } from './manuscript.js';
 import { abstractLimit } from './abstractLimit.js';
+import { guideNoteFor } from './guide.js';
 import { canRetry, checkReply, isInterruption, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { nextPlan } from './ai.js';
 import { askOwnKeyAgain, asksBeforeStart, asksFirst, isOwnKey } from './aiconsent.js';
@@ -491,7 +492,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
   const paper = docText(doc);
   const corrections = await dataCorrectionsLater(project, paper, splitSections(paper).results || '');
   const rules = { paper, corrections, brief: unit.kind === 'abstract' };
-  const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known, corrections, abstractMax: abstractLimit(projectId).limit }) + (path.length ? `\n(This part is ${path[0]}.)` : '');
+  const prompt = unitPrompt({ text, unit: { ...unit, title: unit.title || 'The opening pages' }, path: [], facts, known, corrections, abstractMax: abstractLimit(projectId).limit }) + guideNoteFor(projectId, 'thesis', unit.title || unit.kind) + (path.length ? `\n(This part is ${path[0]}.)` : '');
   patchUnit(projectId, unit.key, { state: 'working', error: '' }, where);
   const print = fingerprint(text);
   const plan = planOf(projectId, where);

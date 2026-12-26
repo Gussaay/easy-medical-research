@@ -982,6 +982,8 @@ export function fullProposal(p, references = [], { appendices = true, now = Date
   const shown = t.sections.filter((x) => x.id !== 'title' && str(p.sections?.[x.id]));
   const cites = numberCitations(shown.map((x) => p.sections[x.id]), { ...claimSources(p, kept), format: line });
   shown.forEach((x, i) => { head(x.name); out.push(cites.texts[i], ''); });
+  // Parts the institution's own guideline asks for and the template does not have.
+  list(p.guideParts).filter((x) => str(x.text)).forEach((x) => { head(x.name); out.push(str(x.text), ''); });
   const written = t.sections.map((x) => str(p.sections?.[x.id])).join('\n');
   if (str(p.sampleSizeText) && !written.includes(str(p.sampleSizeText))) { head('Sample size'); out.push(str(p.sampleSizeText), ''); }
   if (list(p.timeline).length) { head('Timeline'); out.push(table(['Work', 'Months', 'From', 'To'], p.timeline.map((x) => [x.name, x.months, day(x.start), day(endMonth(x))])), ''); }

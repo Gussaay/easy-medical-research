@@ -9,6 +9,10 @@ import { figureNumber, isFigure } from './figures.js';
 import { MAX_DRAFTS, fingerprint, logEntry, pruneLog } from './writingHistory.js';
 import { outline, topOf } from './outline.js';
 import { trackedDocx } from './docx.js';
+import { hasCover, replacedByFront } from './front.js';
+import { marksFor } from './layoutdoc.js';
+import { levelOf, pieces } from './flowtext.js';
+import { repairArabicDoc } from './arabicrepair.js';
 import { keepTyping, typedWords, typingInDoc } from './typing.js';
 
 export const textKey = (id) => `manuscriptText:${id}`;
@@ -127,7 +131,8 @@ export function historyStep(before, after, label = '', trees = null) {
   });
   before.paras.forEach((p, i) => { if (!now.has(p.id)) prior.push({ p: lean(p), prev: i ? before.paras[i - 1].id : null }); });
   const look = before.fmt !== after.fmt && JSON.stringify(before.fmt || {}) !== JSON.stringify(after.fmt || {});
-  if (!prior.length && !next.length && !look) return null;
+  const whole = JSON.stringify(before.look || {}) !== JSON.stringify(after.look || {});
+  if (!prior.length && !next.length && !look && !whole) return null;
   const treeNow = trees?.now || outline(after);
   const treeWas = trees?.was || outline(before);
   const tops = [...new Set([
@@ -135,7 +140,7 @@ export function historyStep(before, after, label = '', trees = null) {
     ...next.map((p) => topOf(treeNow, p.id)),
     ...prior.filter((x) => !now.has(x.p.id)).map((x) => topOf(treeWas, x.p.id)),
   ].filter(Boolean))];
-  return { id: uid(), at: Date.now(), label: String(label || '').slice(0, 140), tops, prior, next, ...(look ? { fmt: before.fmt || {} } : {}) };
+  return { id: uid(), at: Date.now(), label: String(label || '').slice(0, 140), tops, prior, next, ...(look ? { fmt: before.fmt || {} } : {}), ...(whole ? { look: before.look || {} } : {}) };
 }
 
 /** Keep the newest 30 steps of each section, and the whole list within a size the device can hold. */
@@ -174,7 +179,7 @@ export function undoStep(doc, step) {
     const i = x.prev ? paras.findIndex((p) => p.id === x.prev) : -1;
     paras = [...paras.slice(0, i + 1), { ...x.p }, ...paras.slice(i + 1)];
   }
-  return { ...doc, paras, ...(step.fmt ? { fmt: step.fmt } : {}), at: Date.now() };
+  return { ...doc, paras, ...(step.fmt ? { fmt: step.fmt } : {}), ...(step.look ? { look: step.look } : {}), at: Date.now() };
 }
 
 /** The undo steps of a section, newest first, at most 30. */
@@ -293,6 +298,15 @@ export function recoverTyping(projectId) {
   return n;
 }
 
+/** Arabic that a PDF brought in with its letters the wrong way round, put right once in a document read before. */
+export function repairArabic(projectId, name = '') {
+  const doc = getEntry(projectId)?.doc;
+  if (!doc) return 0;
+  const { doc: next, count } = repairArabicDoc(doc, { tracked: /\.docx$/i.test(name), why: 'Arabic letters put back in order' });
+  if (count) saveDoc(projectId, next, { label: 'Arabic letters put back in order' });
+  return count;
+}
+
 export function dropDoc(projectId) {
   setStore('manuscripts', all().filter((m) => m.id !== projectId));
 }
@@ -358,7 +372,16 @@ export function useEntry(projectId) {
 
 /** The paragraphs for the Word file, with table rows split into their cells. */
 export function docParts(doc, { clean = false } = {}) {
+  const out = replacedByFront(doc);
+  // Bold, italic and the like go with the words they were set on.
+  const OP = { eq: '=', ins: '+', del: '-' };
+  const looked = (before, now, fmt) => {
+    const marks = marksFor(fmt, now);
+    if (!marks.length) return before === now ? [['=', now]] : wordDiff(before, now);
+    return pieces(before, now, marks).map((x) => (x.f ? [OP[x.st], x.text, x.f] : [OP[x.st], x.text]));
+  };
   return doc.paras
+    .filter((p) => !out.has(p.id))
     .filter((p) => (clean ? (p.t ?? p.o) !== '' : true))
     .map((p) => {
       const now = p.t ?? p.o;
@@ -367,14 +390,16 @@ export function docParts(doc, { clean = false } = {}) {
         if (clean && !now) return null;
         return { figure: figureNumber(now || p.o), inserted: !clean && p.o === '' && changed(p), deleted: !clean && now === '' && changed(p) };
       }
+      const f = doc.fmt?.[p.id];
+      const own = { ...(f?.style !== undefined ? { level: f.style } : {}), ...(f?.align ? { align: f.align } : {}) };
       const part = clean
-        ? { ops: [['=', now]], heading: isHeading(now) }
-        : { ops: paraDiff(p), heading: isHeading(now || p.o), by: changed(p) ? p.by : '', inserted: p.o === '' && changed(p), deleted: p.t === '' && changed(p) };
+        ? { ops: looked(now, now, f), heading: levelOf(now) > 0, ...own }
+        : { ops: f?.marks?.length ? looked(p.o, now, f) : paraDiff(p), heading: levelOf(now || p.o) > 0, ...own, by: changed(p) ? p.by : '', inserted: p.o === '' && changed(p), deleted: p.t === '' && changed(p) };
       if (!isTableRow(now || p.o)) return part;
       // A row: each cell compared with the same cell before, when the row kept its cells.
       const after = rowCells(now || p.o);
       const before = rowCells(p.o || now);
-      const cells = clean || !changed(p) ? after.map((c) => [['=', c]])
+      const cells = clean || !changed(p) ? after.map((c, i) => looked(c, c, f?.cells?.[i]))
         : p.o === '' ? after.map((c) => [['+', c]])
           : now === '' ? before.map((c) => [['-', c]])
             : before.length === after.length ? after.map((c, i) => wordDiff(before[i], c))
@@ -385,8 +410,9 @@ export function docParts(doc, { clean = false } = {}) {
 }
 
 /** The document as a Word file: with its tracked changes, or clean with every change in. */
-export function docBlob(doc, { clean = false, title = 'Document', figures = null } = {}) {
-  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Research Assistant', figures });
+export function docBlob(doc, { clean = false, title = 'Document', figures = null, logoFile = null } = {}) {
+  const front = doc.front && (hasCover(doc.front) || doc.front.ack) ? { ...doc.front, cover: hasCover(doc.front), logoFile } : null;
+  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Research Assistant', figures, look: doc.look || null, front });
 }
 
 /** The paper's text as it reads now: the edited copy if there is one, else the upload. */

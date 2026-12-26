@@ -25,6 +25,8 @@ import {
   CITING, DESIGNS, VAR_ROLES, VAR_TYPES, after, aimsPage, applySuggestion, budgetTotal, builtOn, calcFor, canAsk, chainState, claimSources, clusterWords, confirmStep, consentForm, coverLabels, dataForm, designById, fileName, followSteps, formName,
   fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, nearestFirst, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, searchPlan, setFields, settle, shorterSteps, staleAnalysis, staleWords, keepAnalysis, stepById, stepPrompt, suggestDesign, templateOf, titleFrom, widerSearches,
 } from '../lib/proposalchain.js';
+import { guideNoteFor, guideOf } from '../lib/guide.js';
+import GuideCard from './GuideCard.jsx';
 import { aimsText } from '../lib/specificAims.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { saveToDevice } from '../lib/saveFile.js';
@@ -176,6 +178,7 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
           </div>
         )}
 
+        {project && (n === 1 || step.id === 'document') && <GuideCard kind="proposal" project={project} L={L} proposal={p} covered={[...templateOf(p).sections.map((x) => x.name), 'Timeline', 'Budget', 'References', 'Appendix']} text={step.id === 'document' ? () => fullProposal(p, [], { papers }) : null} onParts={(guideParts) => put({ guideParts })} />}
         <Body key={step.id} {...props} onStep={onStep} onPanel={onPanel} state={state} />
         {canAsk(step.id) && <AskStep key={`ask-${step.id}`} id={step.id} {...props} />}
 
@@ -213,7 +216,7 @@ function AskStep({ id, p, papers, change, L }) {
   const run = async () => {
     setBusy(true); setError(''); setGot(null);
     try {
-      const out = readSuggestion(id, parseJsonReply(await ask(stepPrompt(id, p, papers), { json: true })), papers, p.chain.f);
+      const out = readSuggestion(id, parseJsonReply(await ask(stepPrompt(id, p, papers) + guideNoteFor(p.projectId, 'proposal', stepById(p, id)?.en), { json: true })), papers, p.chain.f);
       if (out) setGot(out);
       else setError(id === 'gap' ? L('These papers are too few, or too far from your question, to show a gap. Keep more papers and try again.', 'هذه الأوراق قليلة أو بعيدة عن سؤالك فلا تُظهر فجوة. احتفظ بأوراق أكثر وحاول مرة أخرى.') : L('The AI answer could not be used. Try once more.', 'تعذر استخدام إجابة الذكاء الاصطناعي. حاول مرة أخرى.'));
     } catch (e) { setError(e.message); }
@@ -662,7 +665,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
   const thin = t.sections.filter((x) => PROSE.includes(x.id) && wordCount(p.sections?.[x.id]) < x.words / 2);
   const base = fileName(p.title);
   const act = async (name, fn) => { setBusy(name); setError(''); setNote(''); try { setNote(await fn() || ''); } catch (e) { setError(e.message); } setBusy(''); };
-  const word = (name, md, title, file) => act(name, () => saveToDevice(markdownToDocx(md, title), `${file}.docx`));
+  const word = (name, md, title, file) => act(name, () => saveToDevice(markdownToDocx(md, title, { look: guideOf(project, 'proposal')?.look || null }), `${file}.docx`));
   const aims = aimsPage(p);
   const consents = isReview(p) ? [] : participantsOf(p.chain.f);
   const docs = [
@@ -677,7 +680,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
   const expand = (x) => act(`sec-${x.id}`, async () => {
     const f = p.chain.f;
     const said = [f.O && `Main outcome: ${f.O}`, f.question && `Research question: ${f.question}`, f.gap && `Gap: ${f.gap}`, f.general && `Objective: ${f.general}`, f.setting && `Place: ${f.setting}`].filter(Boolean).join('\n');
-    const out = await proposalSection({ sectionName: x.name, hint: x.hint, words: x.words, proposalTitle: p.title, pico: p.pico, existing: [p.sections?.[x.id], said].filter(Boolean).join('\n\n'), papers: papers.slice(0, 12) });
+    const out = await proposalSection({ sectionName: x.name, hint: x.hint, words: x.words, proposalTitle: p.title, pico: p.pico, existing: [p.sections?.[x.id], said, guideNoteFor(p.projectId, 'proposal', x.name)].filter(Boolean).join('\n\n'), papers: papers.slice(0, 12) });
     // The draft is read against its papers before it can be used.
     const whole = readSection(plainHeads(out), f);
     const clean = withoutAbsenceCitations(whole.text, sources).text;

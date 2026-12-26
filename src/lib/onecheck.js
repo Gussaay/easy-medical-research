@@ -41,6 +41,8 @@ import { orderNeeded } from './renumber.js';
 import { alsoSays, rightShares } from './rightshares.js';
 import { definedAbbreviations, isAbbreviationList, KNOWN } from './paperBrief.js';
 import { quickFix } from './quickfix.js';
+import { abbreviationsOf, listNeeded } from './abbrlist.js';
+import { abstracts, arabicState } from './arabicabstract.js';
 import { asItStands, citeGroups, keepCitations, namedCites, withoutNumbers } from './citekeep.js';
 import { onlyItsOwn, shareChanged, whatChanges } from './passagefit.js';
 import { plainer } from './plainwords.js';
@@ -677,6 +679,12 @@ export function oneCheck({
     cites.en = `${cites.rows.length} ${plural(cites.rows.length, 'problem')} between the citations and the list`;
     cites.ar = `${cites.rows.length} مشكلات بين الاستشهادات والقائمة`;
   }
+  // The list of abbreviations and the Arabic abstract: each has its own place on its line, where it is made ready.
+  const abbr = abbreviationsOf(d);
+  const need = listNeeded(d, abbr);
+  if (need) all.push({ id: 'abbr-list', line: 'writing', level: 'look', kind: 'panel', en: need.fresh ? `A list of ${need.all} abbreviations is ready` : `${need.missing} ${plural(need.missing, 'abbreviation')} not in your list yet`, ar: need.fresh ? `قائمة من ${need.all} اختصارات جاهزة` : `${need.missing} اختصارات ليست في قائمتك بعد`, whyEn: 'Made from your own text.', whyAr: 'من نص ورقتك.' });
+  const both = arabicState(abstracts(d));
+  if (both) all.push({ id: 'arabic-abstract', line: 'methods', level: 'look', kind: 'panel', en: both === 'missing' ? 'No Arabic abstract beside the English one' : 'The Arabic abstract does not give the same numbers as the English one', ar: both === 'missing' ? 'لا يوجد ملخص عربي بجانب الإنجليزي' : 'لا يذكر الملخص العربي الأرقام نفسها التي في الإنجليزي', whyEn: 'Both abstracts should say the same.', whyAr: 'ينبغي أن يقول الملخصان الشيء نفسه.' });
   // The section each one stands in, said beside its kind ("Language · Introduction").
   const placeName = placer(d, tree);
   const chapters = chaptersOf(d, tree);
@@ -712,6 +720,7 @@ export function oneCheck({
   const state = {
     references: !refs ? 'none' : checked >= refs ? 'done' : refsRunning ? 'running' : checked ? 'partly' : 'waiting',
     language: reads,
+    abbreviations: abbr.length ? 'done' : 'none',
     results: dataset ? (sections.results ? 'done' : 'none') : 'no-data',
   };
   const used = new Set(findings.map((f) => f.line));
@@ -722,7 +731,7 @@ export function oneCheck({
     const its = state[l.id] ? null : chapterReads(l.id);
     const now = state[l.id] || (chapters.found.has(l.id) || l.id === 'front' ? its.state : 'none');
     const claims = wait.filter((f) => f.check === 'sources').length;
-    return { ...l, state: now, findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, now, { refs, checked, parts: parts.length, readParts, sections, its, claims }) };
+    return { ...l, state: now, findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, now, { refs, checked, parts: parts.length, readParts, sections, its, claims, abbr: abbr.length }) };
   });
   const running = lines.some((l) => l.state === 'running');
   // The chapters and the language are read together, so an unfinished reading is said once.
@@ -734,7 +743,7 @@ export function oneCheck({
 }
 
 /** What a line says beside its count: what was read, or what has not run. Never "passed" for a check that did not run. */
-function lineNote(id, s, { refs, checked, parts, readParts, sections, its, claims }) {
+function lineNote(id, s, { refs, checked, parts, readParts, sections, its, claims, abbr }) {
   if (id === 'references') {
     const more = claims ? [` \u00b7 ${claims} ${plural(claims, 'sentence')} without a source`, ` \u00b7 ${claims} جمل بلا مصدر`] : ['', ''];
     const [en, ar] = s === 'none' ? ['No reference list found', 'لا توجد قائمة مراجع']
@@ -746,6 +755,7 @@ function lineNote(id, s, { refs, checked, parts, readParts, sections, its, claim
       : parts ? { noteEn: `Rules, and ${readParts} of ${parts} parts read`, noteAr: `القواعد، وقُرئ ${readParts} من ${parts} أجزاء` }
         : { noteEn: 'Rules only. The language reading has not run', noteAr: 'القواعد فقط. لم تُقرأ اللغة بعد' };
   }
+  if (id === 'abbreviations') return { noteEn: `${abbr} used in your paper`, noteAr: `${abbr} مستخدمة في ورقتك` };
   if (id === 'results') {
     return !sections.results ? { noteEn: 'No results chapter found', noteAr: 'لا يوجد فصل للنتائج' }
       : s === 'no-data' ? { noteEn: 'No data file added, so only the wording was checked', noteAr: 'لا يوجد ملف بيانات، ففُحصت الصياغة فقط' } : { noteEn: 'Compared with your data file', noteAr: 'قورنت بملف بياناتك' };

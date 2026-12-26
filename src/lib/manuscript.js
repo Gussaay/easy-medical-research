@@ -3,6 +3,7 @@
 // "upload your research". Everything here runs on the device; only the
 // optional citation check (Crossref) and the optional AI review go online.
 // Pure parts are tested in manuscript.test.js.
+import { repairArabicText } from './arabicrepair.js';
 import { figureMarker, readDocxFigures } from './figures.js';
 import { paperCounts } from './wordcount.js';
 import { isDottedLine, stripPageMarks } from './papertext.js';
@@ -36,10 +37,10 @@ export async function readManuscript(file) {
 
 export async function readManuscriptFile(file) {
   const name = (file.name || '').toLowerCase();
-  if (name.endsWith('.pdf') || file.type === 'application/pdf') return readPdf(file);
+  if (name.endsWith('.pdf') || file.type === 'application/pdf') return repairArabicText(await readPdf(file));
   if (name.endsWith('.docx')) return docxText(new Uint8Array(await file.arrayBuffer()));
   if (name.endsWith('.doc')) throw new Error('Old .doc files cannot be read. Save it as .docx or PDF and try again.');
-  return file.text();
+  return repairArabicText(await file.text());
 }
 
 async function readPdf(file) {

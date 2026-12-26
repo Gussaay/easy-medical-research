@@ -1,6 +1,7 @@
 // Minimal .docx writer (OOXML zip via fflate): headings, bold,
 // bullets, numbered lists, page breaks. Supervisors live in Word.
 import { zipSync, strToU8 } from 'fflate';
+import { lookWord } from './doclook.js';
 
 const escapeXml = (s) => s
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -36,7 +37,8 @@ function paragraph(line) {
   return `<w:p><w:pPr>${bidi}<w:spacing w:after="120"/><w:jc w:val="both"/></w:pPr>${runs(line, rtl)}</w:p>`;
 }
 
-export function markdownToDocx(markdown, title = 'Document') {
+/** look: the font, sizes, margins, page numbers and line spacing an institution asks for (lib/guide.js). */
+export function markdownToDocx(markdown, title = 'Document', { look = null } = {}) {
   const items = withTables(markdown);
   const blank = (x) => x && !x.rows && !x.line.trim();
   const is = (x, re) => Boolean(x && !x.rows && re.test(x.line));
@@ -58,7 +60,11 @@ export function markdownToDocx(markdown, title = 'Document') {
     }
     body += x.rows ? wordTable(x.rows) : paragraph(x.line);
   }
-  return packageDocx(body, title);
+  if (!look) return packageDocx(body, title);
+  const lk = lookWord(look);
+  body = body.replace(/<w:spacing w:after="120"\/><w:jc w:val="both"\/>/g, `<w:spacing w:after="${lk.afterTw}" w:line="${lk.lineTw}" w:lineRule="auto"/><w:jc w:val="${lk.jc}"/>`)
+    .replace(/(<w:pStyle w:val="ListBullet"\/>(?:<w:bidi\/>)?)/g, `$1<w:spacing w:line="${lk.lineTw}" w:lineRule="auto"/>`);
+  return packageDocx(body, title, [], { look });
 }
 
 // A table: a row of | cells |, then a row of dashes, then its rows. The first row is its heading.
@@ -108,22 +114,37 @@ export function wordTable(rows) {
  * [op, text] pieces: '=' kept, '+' inserted, '-' deleted. Word shows the
  * insertions and deletions in Review > Track Changes, ready to accept.
  */
-export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Research Assistant', date = new Date(), figures = null } = {}) {
+export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Research Assistant', date = new Date(), figures = null, look = null, front = null } = {}) {
   let id = 1;
   const when = date.toISOString().replace(/\.\d+Z$/, 'Z');
   const who = escapeXml(author);
-  const t = (text, del) => `<w:r><w:${del ? 'delText' : 't'} xml:space="preserve">${escapeXml(text)}</w:${del ? 'delText' : 't'}></w:r>`;
-  const runsOf = (ops, author2) => ops.map(([op, text]) => {
-    if (op === '+') return `<w:ins w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text)}</w:ins>`;
-    if (op === '-') return `<w:del w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text, true)}</w:del>`;
-    return t(text);
+  const lk = look ? lookWord(look) : null;
+  // The letters' own look: bold, italic, underlined, raised or lowered. Arabic letters are marked as such.
+  const props = (f, text) => {
+    const on = (k) => (k in f ? `<w:${k}${f[k] ? '' : ' w:val="0"'}/><w:${k}Cs${f[k] ? '' : ' w:val="0"'}/>` : '');
+    const x = `${f ? `${on('b')}${on('i')}${'u' in f ? `<w:u w:val="${f.u ? 'single' : 'none'}"/>` : ''}${f.v ? `<w:vertAlign w:val="${f.v === 'sup' ? 'superscript' : 'subscript'}"/>` : ''}` : ''}${ARABIC.test(text) ? '<w:rtl/>' : ''}`;
+    return x ? `<w:rPr>${x}</w:rPr>` : '';
+  };
+  const t = (text, del, f) => `<w:r>${props(f, text)}<w:${del ? 'delText' : 't'} xml:space="preserve">${escapeXml(text)}</w:${del ? 'delText' : 't'}></w:r>`;
+  const runsOf = (ops, author2) => ops.map(([op, text, f]) => {
+    if (op === '+') return `<w:ins w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text, false, f)}</w:ins>`;
+    if (op === '-') return `<w:del w:id="${id++}" w:author="${author2}" w:date="${when}">${t(text, true, f)}</w:del>`;
+    return t(text, false, f);
   }).join('');
-  const para = ({ ops, heading, by, inserted, deleted }) => {
+  const JC = { left: 'left', right: 'right', center: 'center', justify: 'both' };
+  const rightToLeft = (ops) => mostly(ops.filter(([op]) => op !== '-').map((o) => o[1]).join('') || ops.map((o) => o[1]).join(''));
+  const para = ({ ops, heading, level, align, by, inserted, deleted }) => {
     const author2 = by ? escapeXml(by) : who;
     // A paragraph added or removed whole carries the mark on its paragraph sign too.
     const mark = inserted ? `<w:rPr><w:ins w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:rPr>`
       : deleted ? `<w:rPr><w:del w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:rPr>` : '';
-    const style = heading ? '<w:pStyle w:val="Heading2"/>' : '<w:spacing w:after="120"/><w:jc w:val="both"/>';
+    const rtl = rightToLeft(ops);
+    const bidi = rtl ? '<w:bidi/>' : '';
+    // In a right-to-left paragraph Word reads "left" as the side the line starts from.
+    const side = (a) => JC[rtl && a === 'left' ? 'right' : rtl && a === 'right' ? 'left' : a];
+    const h = level ?? (heading ? 2 : 0);
+    const style = h ? `<w:pStyle w:val="Heading${h}"/>${bidi}${align ? `<w:jc w:val="${side(align)}"/>` : ''}`
+      : `${bidi}<w:spacing w:after="${lk ? lk.afterTw : 120}"${lk ? ` w:line="${lk.lineTw}" w:lineRule="auto"` : ''}/><w:jc w:val="${align ? side(align) : lk && look.align ? side(look.align) : 'both'}"/>`;
     return `<w:p><w:pPr>${style}${mark}</w:pPr>${runsOf(ops, author2)}</w:p>`;
   };
   // Rows next to each other make one table, with as many columns as its widest row.
@@ -138,11 +159,12 @@ export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Res
         : r.deleted ? `<w:trPr><w:del w:id="${id++}" w:author="${author2}" w:date="${when}"/></w:trPr>` : '';
       const tcs = Array.from({ length: cols }, (_, i) => {
         const ops = r.cells[i] || [];
-        return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${runsOf(ops, author2)}</w:p></w:tc>`;
+        return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:pPr>${rightToLeft(ops) ? '<w:bidi/>' : ''}<w:spacing w:after="0"/></w:pPr>${runsOf(ops, author2)}</w:p></w:tc>`;
       }).join('');
       return `<w:tr>${rowMark}${tcs}</w:tr>`;
     }).join('');
-    return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${border}</w:tblBorders></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${trs}</w:tbl><w:p/>`;
+    const rtl = mostly(rows.map((r) => r.cells.flat().map((o) => o[1]).join(' ')).join(' '));
+    return `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="0" w:type="auto"/><w:tblBorders>${border}</w:tblBorders></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${trs}</w:tbl><w:p/>`;
   };
   // A figure: its picture, drawn in its own paragraph at up to the page's width.
   const media = [];
@@ -170,28 +192,73 @@ export function trackedDocx(paragraphs, { title = 'Document', author = 'Easy Res
     body += table(paragraphs.slice(i, j));
     i = j - 1;
   }
-  return packageDocx(body, title, media);
+  // The first page and the acknowledgement, as the author checked them, each on a page of its own.
+  const lines = front ? coverXml(front, media) + ackXml(front, para) : '';
+  return packageDocx(lines + body, title, media, { look, cover: Boolean(front?.cover) });
 }
 
-function packageDocx(body, title, media = []) {
+const ARABIC_ALL = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g;
+/** Text written mostly in Arabic letters is laid out from the right. */
+const mostly = (s) => { const ar = (String(s).match(ARABIC_ALL) || []).length; return ar > 0 && ar >= (String(s).match(/[A-Za-z]/g) || []).length; };
+
+const NEW_PAGE = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+function coverXml(front, media) {
+  if (!front.cover) return '';
+  const line = (text, { size = 24, bold = false, before = 0, after = 120 } = {}) => {
+    const s = String(text || '').trim();
+    if (!s) return '';
+    const rtl = mostly(s);
+    return `<w:p><w:pPr>${rtl ? '<w:bidi/>' : ''}<w:spacing w:before="${before}" w:after="${after}"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr>${bold ? '<w:b/><w:bCs/>' : ''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${ARABIC.test(s) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${escapeXml(s)}</w:t></w:r></w:p>`;
+  };
+  let logo = '';
+  if (front.logoFile?.bytes) {
+    media.push(front.logoFile);
+    const f = front.logoFile;
+    const h = 1260000; // 3.5 cm high
+    const w = Math.min(4320000, Math.round(h * ((f.w || 1) / (f.h || 1))));
+    logo = `<w:p><w:pPr><w:spacing w:before="240" w:after="240"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${w}" cy="${h}"/><wp:docPr id="999" name="Logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="999" name="logo.${f.ext}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${media.length}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  }
+  const ar = mostly(front.title);
+  return `${line(front.university, { size: 32, bold: true })}${line(front.faculty, { size: 26, bold: true })}${logo}${line(front.title, { size: 36, bold: true, before: 720, after: 480 })}${line(front.degree, { after: 480 })}${front.researcher ? line(ar ? 'إعداد' : 'By', { before: 240 }) + line(front.researcher, { size: 28, bold: true }) : ''}${front.supervisor ? line(ar ? 'إشراف' : 'Supervised by', { before: 360 }) + line(front.supervisor, { size: 28, bold: true }) : ''}${line(front.date, { before: 720 })}${NEW_PAGE}`;
+}
+function ackXml(front, para) {
+  const lines = String(front.ack || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const head = mostly(lines.join(' ')) ? 'الشكر والتقدير' : 'Acknowledgement';
+  return `${para({ ops: [['=', head]], heading: true })}${lines.map((l) => para({ ops: [['=', l]] })).join('')}${NEW_PAGE}`;
+}
+
+function packageDocx(body, title, media = [], { look = null, cover = false } = {}) {
+  const lk = look ? lookWord(look) : null;
+  const font = lk?.font || 'Calibri';
+  const sz = lk?.sz || 22;
+  const h2 = lk?.hsz || 26;
+  // The line at the top of each page, and the page number where it was asked for.
+  const place = lk && lk.numbers !== 'none' ? lk.numbers.split('-') : null;
+  const no = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const strip = (tag, text, num) => (text || num ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${text ? `<w:p><w:pPr>${mostly(text) ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr>${runs(text, ARABIC.test(text))}</w:p>` : ''}${num ? `<w:p><w:pPr><w:jc w:val="${num}"/></w:pPr>${no}</w:p>` : ''}</w:${tag}>` : '');
+  const top = strip('hdr', lk?.header || '', place?.[0] === 'top' ? place[1] : '');
+  const foot = strip('ftr', '', place?.[0] === 'bottom' ? place[1] : '');
+  const m = lk?.margins || { top: 1440, bottom: 1440, left: 1440, right: 1440 };
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
 <w:body>${body}
-<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>
+<w:sectPr>${top ? '<w:headerReference w:type="default" r:id="rIdTop"/>' : ''}${foot ? '<w:footerReference w:type="default" r:id="rIdFoot"/>' : ''}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${m.top}" w:right="${m.right}" w:bottom="${m.bottom}" w:left="${m.left}" w:header="708" w:footer="708" w:gutter="0"/>${cover ? '<w:titlePg/>' : ''}</w:sectPr>
 </w:body></w:document>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>
-<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:style>
+<w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${lk ? font : 'Arial'}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
 <w:pPr><w:keepNext/><w:spacing w:before="360" w:after="160"/></w:pPr>
-<w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="1B2A4A"/></w:rPr></w:style>
+<w:rPr><w:b/><w:bCs/><w:sz w:val="${lk ? h2 + 4 : 32}"/><w:szCs w:val="${lk ? h2 + 4 : 32}"/><w:color w:val="1B2A4A"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/>
 <w:pPr><w:keepNext/><w:spacing w:before="280" w:after="120"/></w:pPr>
-<w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="1B2A4A"/></w:rPr></w:style>
+<w:rPr><w:b/><w:bCs/><w:sz w:val="${h2}"/><w:szCs w:val="${h2}"/><w:color w:val="1B2A4A"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/>
 <w:pPr><w:keepNext/><w:spacing w:before="220" w:after="100"/></w:pPr>
-<w:rPr><w:b/><w:sz w:val="23"/></w:rPr></w:style>
+<w:rPr><w:b/><w:bCs/><w:sz w:val="${lk ? Math.max(sz, h2 - 3) : 23}"/><w:szCs w:val="${lk ? Math.max(sz, h2 - 3) : 23}"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/>
 <w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="420" w:hanging="240"/></w:pPr></w:style>
 </w:styles>`;
@@ -210,6 +277,7 @@ function packageDocx(body, title, media = []) {
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
+${top ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : ''}${foot ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}
 <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
 </Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -221,6 +289,7 @@ function packageDocx(body, title, media = []) {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
+${top ? '<Relationship Id="rIdTop" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' : ''}${foot ? '<Relationship Id="rIdFoot" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}
 ${media.map((f, i) => `<Relationship Id="rIdImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/figure${i + 1}.${f.ext}"/>`).join('\n')}
 </Relationships>`;
   const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -235,6 +304,8 @@ ${media.map((f, i) => `<Relationship Id="rIdImg${i + 1}" Type="http://schemas.op
     'word/numbering.xml': strToU8(numbering),
     'word/_rels/document.xml.rels': strToU8(docRels),
     'docProps/core.xml': strToU8(core),
+    ...(top ? { 'word/header1.xml': strToU8(top) } : {}),
+    ...(foot ? { 'word/footer1.xml': strToU8(foot) } : {}),
     ...Object.fromEntries(media.map((f, i) => [`word/media/figure${i + 1}.${f.ext}`, f.bytes])),
   });
   return new Blob([zipped], {

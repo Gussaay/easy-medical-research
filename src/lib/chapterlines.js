@@ -15,6 +15,7 @@ export const CHAPTER_LINES = [
 export const LINES = [
   ...CHAPTER_LINES,
   { id: 'language', en: 'Language polish', ar: 'تحسين اللغة' },
+  { id: 'abbreviations', en: 'Abbreviations', ar: 'الاختصارات' },
   { id: 'references', en: 'References check', ar: 'فحص المراجع' },
 ];
 const CHAPTERS = new Set(CHAPTER_LINES.map((l) => l.id));
@@ -89,6 +90,8 @@ const CONTENT = new Set(['accuracy', 'content', 'claim']);
 export function lineOf(f, at) {
   if (f.line === 'references' || f.line === 'sources') return 'references';
   if (f.line === 'results') return 'results';
+  if (f.id === 'abbr-list') return 'abbreviations';
+  if (f.id === 'arabic-abstract') return 'front';
   if (f.line === 'writing') {
     const about = f.kind === 'review' ? CONTENT.has(f.item?.type) || f.layer === 'c' : f.layer === 'c' || f.kind === 'claims';
     const home = about ? at(f) : '';
