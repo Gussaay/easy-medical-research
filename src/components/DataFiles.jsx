@@ -12,11 +12,11 @@ export default function DataFiles({ files, value, onChange, label = 'Data file' 
       <select className="input w-full" aria-label={label} value={value || ''} onChange={(e) => onChange(e.target.value)}>
         {!list.some((d) => d.id === value) && <option value="">Choose a data file</option>}
         {files.mine.map(option)}
-        {open && files.others.length > 0 && <optgroup label="Other projects">{files.others.map(option)}</optgroup>}
+        {open && files.others.length > 0 && <optgroup label="Other files">{files.others.map(option)}</optgroup>}
       </select>
       {!open && files.others.length > 0 && (
         <button type="button" className="min-h-[36px] text-[13px] font-semibold text-brand-800 underline" onClick={() => setAll(true)}>
-          Show files of other projects ({files.others.length})
+          Show other files ({files.others.length})
         </button>
       )}
     </div>

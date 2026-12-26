@@ -168,7 +168,7 @@ function StartFrom({ project, layout, setLayout, now, onFill }) {
     return (
       <section className="card space-y-1.5" role="status" data-seeded="true">
         <p className="text-[14px] font-bold">Your first draft is below: {done.join(', ')}.</p>
-        <p className="muted text-[13px] leading-5">The background and methods are your proposal's own words, so they still say what “will be” done. Change them to what you did. The results are written from your data. Fill what is in [brackets].</p>
+        <p className="muted text-[13px] leading-5">{dataset ? 'The background and methods come from your proposal, told as done because your data are in. Change anything that was done in another way. The results are written from your data.' : 'The background and methods are your proposal\'s own words, so they still say what “will be” done. Change them to what you did.'} Fill what is in [brackets].</p>
       </section>
     );
   }

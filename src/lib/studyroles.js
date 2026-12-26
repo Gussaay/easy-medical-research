@@ -89,6 +89,26 @@ export function clusterColumns(dataset) {
     // Workers sit inside centres: the outer group covers the inner one.
     .sort((a, b) => Number(b.place) - Number(a.place) || a.groups - b.groups);
 }
+/**
+ * A smaller group that sits wholly inside the groups the test is made on, such as the worker inside the health
+ * centre: grouping at the outer level already covers it (report on 1.0.224, P3). The field, or null.
+ */
+export function innerGroup(dataset, cluster) {
+  if (!cluster) return null;
+  const outer = dataset.fields.find((f) => f.name === cluster);
+  return clusterColumns(dataset).map((x) => x.field).find((f) => {
+    if (f.name === cluster) return false;
+    const at = new Map(); const inside = new Map();
+    for (const r of dataset.records) {
+      const a = r.values[f.name]; const b = r.values[cluster];
+      if (a === null || a === undefined || a === '' || b === null || b === undefined || b === '') continue;
+      if (at.has(String(a)) && at.get(String(a)) !== String(b)) return false;
+      at.set(String(a), String(b)); inside.set(String(b), (inside.get(String(b)) || new Set()).add(String(a)));
+    }
+    // One for one, it is the same grouping by another name, not a smaller one.
+    return at.size > inside.size && outer;
+  }) || null;
+}
 export const isIdColumn = (f) => isIdName(labelOf(f)) || isIdName(f.name);
 
 /** The variables a proposal names, from its steps or from the older lists. */

@@ -274,7 +274,7 @@ export default function Data() {
           ))}
         </section>
 
-        {files.others.length > 0 && <button type="button" className="min-h-[40px] text-[13px] font-semibold text-brand-800 underline" onClick={() => setOthers(!others)}>{others ? 'Hide files of other projects' : `Show files of other projects (${files.others.length})`}</button>}
+        {files.others.length > 0 && <button type="button" className="min-h-[40px] text-[13px] font-semibold text-brand-800 underline" onClick={() => setOthers(!others)}>{others ? 'Hide the other files' : `Show other files (${files.others.length})`}</button>}
         {[...files.mine, ...(others ? files.others : [])].map((d) => (
           <section key={d.id} className="card flex flex-wrap items-center gap-2">
             <div className="min-w-[45%] flex-1">

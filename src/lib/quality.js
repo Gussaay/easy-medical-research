@@ -253,11 +253,14 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
 
   // One part of the outcome is not tested against the whole: it is in it by definition.
   let parts = new Set();
-  if (outcome) try { parts = new Set(outcomePlan({ fields, records }, outcome, roles).skipped.filter((s) => /one of the parts that make up the outcome/.test(s.why)).map((s) => s.field.name)); } catch { /* none known */ }
+  let defines = new Set();
+  if (outcome) try { const { skipped } = outcomePlan({ fields, records }, outcome, roles); defines = new Set(skipped.filter((s) => /definition|nearly the same|same values|defines the outcome/.test(s.why)).map((s) => s.field.name)); parts = new Set(skipped.filter((s) => /one of the parts that make up the outcome/.test(s.why)).map((s) => s.field.name)); } catch { /* none known */ }
   for (let i = 0; i < categorical.length; i += 1) {
     for (let j = i + 1; j < categorical.length; j += 1) {
       const pair = [categorical[i].name, categorical[j].name];
-      if (pair.includes(outcome) && pair.some((n) => parts.has(n))) continue;
+      if (pair.includes(outcome) && pair.some((n) => parts.has(n) || defines.has(n))) continue;
+      // Nor are its parts tested against each other.
+      if (pair.every((n) => parts.has(n) || defines.has(n))) continue;
       plan.push({
         step: `${categorical[i].label || categorical[i].name} × ${categorical[j].label || categorical[j].name}`,
         run: { test: 'categorical', a: categorical[i].name, b: categorical[j].name },

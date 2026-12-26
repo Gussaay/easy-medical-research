@@ -23,7 +23,7 @@ import { normDoi, normTitle } from '../lib/pipeline.js';
 import { CURRENCIES, DEFAULT_PHASES, TEMPLATES, buildTimeline, endMonth, money, wordCount } from '../lib/proposal.js';
 import {
   CITING, DESIGNS, VAR_ROLES, VAR_TYPES, after, aimsPage, applySuggestion, budgetTotal, builtOn, calcFor, canAsk, chainState, claimSources, clusterWords, confirmStep, consentForm, coverLabels, dataForm, designById, fileName, followSteps, formName,
-  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, nearestFirst, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, searchPlan, setFields, settle, shorterSteps, staleWords, stepById, stepPrompt, suggestDesign, templateOf, titleFrom, widerSearches,
+  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, nearestFirst, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, searchPlan, setFields, settle, shorterSteps, staleAnalysis, staleWords, keepAnalysis, stepById, stepPrompt, suggestDesign, templateOf, titleFrom, widerSearches,
 } from '../lib/proposalchain.js';
 import { aimsText } from '../lib/specificAims.js';
 import { markdownToDocx } from '../lib/docx.js';
@@ -499,7 +499,33 @@ function Sample({ p, f, put, L }) {
   );
 }
 
-function Measures({ f, set, L }) {
+/** The analysis and the limitations as the variables would write them now, when a role changed after they were written. */
+function StaleAnalysis({ p, set, change, L }) {
+  const stale = staleAnalysis(p);
+  const [edit, setEdit] = useState(null);
+  const names = { analysis: L('Analysis plan', 'خطة التحليل'), weak: L('Limitations', 'محددات الدراسة') };
+  const keys = Object.keys(stale);
+  if (!keys.length) return null;
+  return (
+    <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" data-stale-analysis={keys.join(' ')}>
+      <p className="font-semibold">{L('You changed what a variable is for, and the text below was written before that. Written again from your variables, it would read:', 'غيّرت دور أحد المتغيرات بعد كتابة النص أدناه. لو كُتب من جديد من متغيراتك لكان:')}</p>
+      {keys.map((k) => (
+        <div key={k} className="space-y-1"><p className="font-semibold">{names[k]}</p>
+          {edit ? <Text rows={7} value={edit[k]} aria-label={names[k]} onChange={(x) => setEdit({ ...edit, [k]: x })} /> : <p className="max-h-36 overflow-y-auto whitespace-pre-line rounded-[10px] bg-card p-2 text-ink" dir="auto" tabIndex={0}>{stale[k]}</p>}</div>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        {!edit && <button type="button" className="btn-primary min-h-[44px] px-4 text-[14px]" onClick={() => set(stale)}><Check size={15} aria-hidden="true" /> {L('Add', 'أضف')}</button>}
+        {edit
+          ? <button type="button" className="btn-primary min-h-[44px] px-4 text-[14px]" onClick={() => { set(edit); setEdit(null); }}><Check size={15} aria-hidden="true" /> {L('Add', 'أضف')}</button>
+          : <button type="button" className="btn-soft min-h-[44px] px-3 text-[14px]" onClick={() => setEdit(stale)}>{L('Edit, then add', 'عدّل ثم أضف')}</button>}
+        <button type="button" className="btn-ghost min-h-[44px] px-3 text-[14px]" onClick={() => { if (edit) setEdit(null); else change((q, mine) => keepAnalysis(q, mine)); }}>{edit ? L('Cancel', 'إلغاء') : L('Leave it', 'اتركه')}</button>
+      </div>
+      <p className="text-[12px]">{L('Add replaces the text below.', 'الإضافة تستبدل النص أدناه.')}</p>
+    </div>
+  );
+}
+
+function Measures({ p, f, set, change, L }) {
   const vars = f.vars || [];
   const edit = (i, x) => set({ vars: vars.map((y, k) => (k === i ? { ...y, ...x } : y)) });
   return (
@@ -520,6 +546,7 @@ function Measures({ f, set, L }) {
         ))}
         <button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => set({ vars: [...vars, { name: '', role: 'background', type: 'number', how: '' }] })}><Plus size={15} aria-hidden="true" /> {L('Add a variable', 'أضف متغيرًا')}</button>
       </div>
+      <StaleAnalysis p={p} set={set} change={change} L={L} />
       <Field label={L('Analysis plan', 'خطة التحليل')} hint={L('It follows the variables above until you change it.', 'تتبع المتغيرات أعلاه حتى تعدّلها.')}><Text rows={8} value={f.analysis} onChange={(analysis) => set({ analysis })} /></Field>
       <Field label={L('Limitations', 'محددات الدراسة')} hint={L('What could mislead a reader: other causes (confounding), being watched (observer effect), who takes part (selection). Make each one fit your place.', 'ما قد يضلل القارئ: أسباب أخرى (التشويش)، أثر المراقبة، من يشارك (الاختيار). اجعل كل واحد مناسبًا لمكانك.')}><Text rows={5} value={f.weak} onChange={(weak) => set({ weak })} /></Field>
     </>

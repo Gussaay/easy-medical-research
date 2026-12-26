@@ -22,9 +22,9 @@ const ABSENCE = [
   /\b(?:little|not much|less) is known\b|\black of (?:evidence|data|studies|trials|research)\b|\b(?:evidence|research|knowledge) gap\b|\bgap (?:in|remains)\b|\b(?:none|neither) of (?:these|the|them)\b[^.;]{0,60}\b(?:compared|tested|measured|studied|examined|assessed)\b/i,
 ];
 // Evidence said to be missing, whether or not a paper is named for it.
-const LACKS = [ABSENCE[0], ABSENCE[1], new RegExp(`\\b(?:lack|absence|scarcity|paucity|dearth|shortage) of\\s+(?:[a-z-]+\\s+){0,3}?${THING}\\b`, 'i')];
+const LACKS = [/\b(?:critical|major|clear|important|significant|persistent|notable|serious|large|big|real|key|wide)\s+(?:[a-z-]+\s+)?gaps?\b(?!\s+(?:analysis|year|between))/i, /\bgaps?\s+(?:remains?|persists?|exists?)\b|\bremains?\s+(?:largely\s+|still\s+|poorly\s+)?(?:unknown|unclear|understudied|under-studied|unexplored)\b/i, ABSENCE[0], ABSENCE[1], new RegExp(`\\b(?:lack|absence|scarcity|paucity|dearth|shortage) of\\s+(?:[a-z-]+\\s+){0,3}?${THING}\\b`, 'i')];
 /** Does this sentence say that something has not been studied? */
-export const saysNothingKnown = (sentence) => [...ABSENCE, LACKS[2]].some((re) => re.test(withoutMarks(sentence)));
+export const saysNothingKnown = (sentence) => [...ABSENCE, LACKS[4]].some((re) => re.test(withoutMarks(sentence)));
 
 const numbersOf = (s) => [...new Set((withoutMarks(s).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || []).map(Number))];
 const WORD = { 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'eleven', 12: 'twelve' };

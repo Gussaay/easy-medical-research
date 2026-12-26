@@ -12,7 +12,7 @@ import {
   tTestPaired, wilcoxon,
 } from './stats.js';
 import { geeRegression, jointP } from './gee.js';
-import { isIdColumn, nameWords } from './studyroles.js';
+import { innerGroup, isIdColumn, nameWords } from './studyroles.js';
 
 const isEmpty = (v) => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
 const num = (v) => (isEmpty(v) ? NaN : Number(v));
@@ -360,12 +360,19 @@ export function runAnalysis(dataset, spec, options = {}) {
 const isLevel = (name) => / \(vs .*\)$/.test(name);
 
 /** What the groups are, for a sentence: "facility_id" with 36 groups is "36 facilities". */
+/** One sentence when a smaller group sits inside the one the test uses: it is covered, and the reader is told. */
+export function innerNote(dataset, cluster) {
+  const f = innerGroup(dataset, cluster);
+  if (!f) return '';
+  const bare = (n) => placesOf(dataset, n, 2).replace(/^2 /, '');
+  return `Each of the ${bare(f.name)} belongs to only one of the ${bare(cluster)}, so grouping by the ${bare(cluster)} also covers records of the same one of the ${bare(f.name)}: the robust standard errors hold for any likeness inside the outer group.`;
+}
 export function placesOf(dataset, cluster, n) {
   const bare = labelOf(dataset, cluster).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase().replace(/\b(?:id|identifier|code|serial|number|no\.?|name)\b/g, ' ').replace(/\s+/g, ' ').trim();
   if (!bare) return `${n} groups`;
   return `${n} ${/[^aeiou]y$/.test(bare) ? bare.replace(/y$/, 'ies') : /s$/.test(bare) ? bare : `${bare}s`}`;
 }
-const clusterNote = (dataset, cluster, out) => `The ${out.n} records come from ${placesOf(dataset, cluster, out.clusters)}, ${out.clusterSizes[0]} to ${out.clusterSizes[1]} records each, and records of the same one are alike (correlation ${nice(out.icc)}). The model takes this into account: GEE with an exchangeable correlation, and robust standard errors corrected for a small number of groups.${out.clusters < 10 ? ' With fewer than 10 groups even this result is uncertain.' : ''} It answers the same question as a multilevel model, for the average of the groups. Name in your methods the one you used.`;
+const clusterNote = (dataset, cluster, out) => `The ${out.n} records come from ${placesOf(dataset, cluster, out.clusters)}, ${out.clusterSizes[0]} to ${out.clusterSizes[1]} records each, and records of the same one are alike (correlation ${nice(out.icc)}). The model takes this into account: GEE with an exchangeable correlation, and robust standard errors corrected for a small number of groups.${out.clusters < 10 ? ' With fewer than 10 groups even this result is uncertain.' : ''} It answers the same question as a multilevel model, for the average of the groups.${innerNote(dataset, cluster) ? ` ${innerNote(dataset, cluster)}` : ''} Name in your methods the one you used.`;
 const said = (x) => lower1(String(x).replace(/_/g, ' '));
 
 /**
