@@ -1,24 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ExternalLink, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
-import { AiText, CopyButton, ErrorNote } from './ui.jsx';
+import { CopyButton, ErrorNote } from './ui.jsx';
 import { ask, hasKey } from '../lib/ai.js';
 import { searchRecent } from '../lib/sources.js';
 import { DraftList, InsertButton, NewerPapers } from './FixKit.jsx';
+import Finding from './Finding.jsx';
+import { findAbstract } from '../lib/panelrunner.js';
+import { itemDraft, alreadyWritten } from '../lib/itemdrafts.js';
 import { FixOrder, RemoveRef } from './RefActions.jsx';
+import DoneLine from './DoneLine.jsx';
 import SourcesPage from './SourcesPage.jsx';
 import { firstCited } from '../lib/renumber.js';
 import { paperYear } from '../lib/sourcefinder.js';
 import { paperNeeds, sentencesNeedingSource } from '../lib/claimneeds.js';
 import Originality from './Originality.jsx';
-import { bestSentences, citeMarker, citeStyle, refEntry, withCitation } from '../lib/cite.js';
+import { bestSentences, citeMarker, citeStyle, markedPieces, refEntry, supportSentences, withCitation } from '../lib/cite.js';
 import { splitSections } from '../lib/manuscript.js';
 import { abstractLimit } from '../lib/abstractLimit.js';
-import { citationAudit } from '../lib/verifier.js';
+import { citationAudit, citeKey, titleGuess } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
-import {
-  checklistDraft, checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion,
-  countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI,
-} from '../lib/fixes.js';
+import { checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion, countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI } from '../lib/fixes.js';
 import { withInterval } from '../lib/quickfix.js';
 
 const STATEMENTS = ['funding', 'ethics', 'consent', 'conflicts', 'data', 'contributions', 'acknowledgements', 'registration', 'limitations', 'design'];
@@ -40,11 +41,11 @@ export function fixKind(gapId) {
 }
 
 /** The fix for one gap, worked on the uploaded document, shown inside a pop-up. */
-export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply, onApplyMany, onCite, onShow, onOrder = null, onRemove = null, bare = false }) {
+export default function GapFix({ gap, analysis, text, L, onOpen, project, onApply, onApplyMany, onCite, onShow, onOrder = null, onRemove = null, undoer = null, onLeave = null, dataset = null, outcome = '', bare = false }) {
   const kind = fixKind(gap.id);
   const sections = useMemo(() => splitSections(text || ''), [text]);
   const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
-  const props = { gap, analysis, text, sections, thesis, L, project, onApply, onApplyMany, onCite, onShow, onOrder, onRemove };
+  const props = { gap, analysis, text, sections, thesis, L, project, onApply, onApplyMany, onCite, onShow, onOrder, onRemove, undoer, onLeave, dataset, outcome };
   return (
     <div className="space-y-3">
       {!bare && <p className="text-[14px] leading-5">{L(gap.en, gap.ar)}</p>}
@@ -168,16 +169,16 @@ function KeywordsFix({ analysis, sections, text, L, project, onApply }) {
   );
 }
 
-export function ChecklistFix({ analysis, text, L, onApply, onApplyMany }) {
+export function ChecklistFix({ analysis, text, sections = {}, dataset = null, outcome = '', L, onApply }) {
   const name = checklistFor(analysis.design?.guideline);
   const items = useMemo(() => runChecklist(name, text, splitSections), [name, text]);
-  const missing = items.filter((i) => !i.found);
-  const drafts = missing.map((i) => ({ key: `${name}:${i.n}`, n: i.n, en: i.en, ...checklistDraft(i) }));
+  const missing = items.filter((i) => !i.found && !alreadyWritten(i, sections));
+  const drafts = missing.map((i) => ({ key: `${name}:${i.n}`, n: i.n, en: i.en, ...itemDraft(i, { dataset, outcome, analysis }) }));
   return (
     <>
       <p className="font-semibold">{L(`${name}: ${items.length - missing.length} of ${items.length} items found in your document.`, `${name}: وُجد ${items.length - missing.length} من ${items.length} بندًا في مستندك.`)}</p>
       {missing.length > 0 && (
-        <DraftList items={drafts} text={text} guideline={name} onApply={onApply} onApplyMany={onApplyMany} L={L}
+        <DraftList items={drafts} text={text} guideline={name} onApply={onApply} L={L}
           title={L(`${missing.length} missing: a draft for each, ready to go into the right section`, `${missing.length} ناقصة: مسودة لكل منها جاهزة لتوضع في القسم المناسب`)} />
       )}
       <details className="rounded-[16px] border border-line p-3">
@@ -199,40 +200,67 @@ export function ChecklistFix({ analysis, text, L, onApply, onApplyMany }) {
 /** Cite an existing reference number after a sentence. */
 const citeNumberFix = (text, sentence, n) => ({ kind: 'replace', find: sentence, text: withCitation(sentence, citeMarker(citeStyle(text), n)), why: `Cites reference ${n}` });
 
-/** Where an uncited source may belong: first among the sentences that need one, then among those that are not the study's own words. */
-function placesFor(body, raw) {
-  const need = bestSentences(sentencesNeedingSource(body).map((x) => x.text).join('\n'), raw, 3);
-  if (need.length) return need;
-  return bestSentences(body, raw, 12).filter((s) => !/\b(?:recommend|should|further research|future research|this study|our|we)\b|^(?:conduct|provide|ensure|improve|establish|implement|increase|develop|encourage|promote|train|strengthen)\b/i.test(s)).slice(0, 3);
+/** Where an uncited source may belong: the sentences that need one first, then others that are not the study's own words. */
+function placesFor(body, source) {
+  const need = bestSentences(sentencesNeedingSource(body).map((x) => x.text).join('\n'), source, 12);
+  const rest = bestSentences(body, source, 30).filter((s) => !/\b(?:recommend|should|further research|future research|this study|our|we)\b|^(?:conduct|provide|ensure|improve|establish|implement|increase|develop|encourage|promote|train|strengthen)\b/i.test(s));
+  return [...new Set([...need, ...rest])];
 }
 
-function ListedNotCited({ n, raw, body, text, L, onApply, onRemove }) {
+/**
+ * Where to cite a paper that is in the list and nowhere in the text. Its abstract is read first, and only a
+ * sentence that the abstract backs is offered, with the abstract's own words beside it (phone test, 26 Dec 2026:
+ * "I will not know where to cite unless the text that supports it is captured and I can read the abstract").
+ */
+function ListedNotCited({ n, raw, paper = {}, body, text, L, onApply, onCite = onApply, onRemove, onLeave }) {
+  const [state, setState] = useState(''); // '' | 'looking' | 'read' | 'none'
+  const [abstract, setAbstract] = useState('');
   const [open, setOpen] = useState(false);
-  const spots = useMemo(() => (open ? placesFor(body, raw) : []), [open, body, raw]);
   const [pick, setPick] = useState(0);
+  const look = async () => {
+    setState('looking');
+    let got = paper.abstract || '';
+    if (!got) { try { got = (await findAbstract({ doi: paper.doi, title: paper.title || titleGuess(raw), raw })).abstract || ''; } catch { got = ''; } }
+    setAbstract(got); setState(got ? 'read' : 'none');
+  };
+  const spots = useMemo(() => (abstract ? placesFor(body, `${raw} ${abstract}`).map((s) => ({ s, says: supportSentences(abstract, s, 1, 3)[0] || '' })).filter((x) => x.says).slice(0, 3) : []), [abstract, body, raw]);
+  const link = paper.doi ? `https://doi.org/${paper.doi}` : `https://scholar.google.com/scholar?q=${encodeURIComponent(paper.title || raw.slice(0, 160))}`;
+  const chosen = spots[pick] || spots[0];
   return (
-    <li className="space-y-2 py-2.5 text-[13px] leading-5">
-      <p className="flex gap-2"><span className="w-7 shrink-0 text-end font-semibold">{n}.</span><span className="muted min-w-0 flex-1 break-words" dir="auto">{raw}</span></p>
-      <div className="ms-9 space-y-2">
-        {open && (spots.length ? (
+    <li className="space-y-2 py-2.5 text-[13px] leading-5" data-uncited={n}>
+      <p className="flex gap-2"><span className="w-7 shrink-0 text-end font-semibold">{n}.</span><span className="min-w-0 flex-1 break-words" dir="auto">{raw}</span></p>
+      <div className="space-y-2">
+        {state === 'looking' && <p className="flex items-center gap-2" role="status"><Loader2 size={15} className="animate-spin" aria-hidden="true" /> {L('Reading its abstract…', 'أقرأ ملخصه…')}</p>}
+        {state === 'none' && <p className="text-amber-900">{L('No open abstract was found, so no place is suggested. ', 'لم أجد ملخصًا متاحًا، فلا أقترح موضعًا. ')}<a href={link} target="_blank" rel="noreferrer" className="font-semibold underline">{L('Open the paper', 'افتح الورقة')}</a> {L('to read it, or remove it from the list.', 'لقراءتها، أو احذفها من القائمة.')}</p>}
+        {state === 'read' && (
           <>
-            <p className="muted text-[12px]">{L('Where it fits in your text:', 'أين يناسب في نصك:')}</p>
-            {spots.map((s, i) => (
-              <button key={i} type="button" onClick={() => setPick(i)} dir="auto" className={`block w-full rounded-[12px] border p-2 text-start text-[12px] leading-5 ${i === pick ? 'border-brand-700 bg-brand-50' : 'border-line'}`}>{s}</button>
-            ))}
-            <InsertButton small fix={citeNumberFix(text, spots[pick], n)} onApply={onApply} L={L} label={L(`Cite ${n} here`, `استشهد بـ${n} هنا`)} />
+            {spots.length ? (
+              <>
+                <p className="font-semibold">{L('Its abstract supports these sentences of yours:', 'ملخصه يدعم هذه الجمل من نصك:')}</p>
+                {spots.map((x, i) => (
+                  <button key={x.s} type="button" aria-pressed={x === chosen} onClick={() => setPick(i)} className={`block w-full space-y-1.5 rounded-[12px] border p-2.5 text-start ${x === chosen ? 'border-brand-700 bg-brand-50' : 'border-line'}`}>
+                    <span className="block" dir="auto"><b>{L('You write: ', 'تكتب: ')}</b>{x.s}</span>
+                    <span className="block rounded-[8px] border-s-4 border-amber-400 bg-amber-50 p-2 text-slate-900" dir="ltr"><b>{L('The paper says: ', 'تقول الورقة: ')}</b>{x.says}</span>
+                  </button>
+                ))}
+              </>
+            ) : <p className="text-amber-900">{L('Nothing in your text says what this abstract says, so citing it would be a guess. Removing it from the list is the safer choice.', 'لا شيء في نصك يقول ما يقوله هذا الملخص، فالاستشهاد به تخمين. حذفه من القائمة هو الأسلم.')}</p>}
+            <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="btn-ghost min-h-[40px] px-2 text-[13px] underline">{open ? L('Hide the abstract', 'أخفِ الملخص') : L('Read the whole abstract', 'اقرأ الملخص كاملًا')}</button>
+            {open && <p dir="ltr" className="rounded-[12px] border border-line bg-surface-wash p-2.5 text-[14px] leading-6">{markedPieces(abstract, spots.map((x) => x.says)).map((x, i) => (x.mark ? <mark key={i} className="rounded bg-amber-200 px-0.5">{x.text}</mark> : <span key={i}>{x.text}</span>))}</p>}
           </>
-        ) : <p className="muted text-[12px]">{L('No sentence in your text matches this paper well. You can remove it from the list.', 'لا توجد جملة في نصك تناسب هذه الورقة جيدًا. يمكنك حذفها من القائمة.')}</p>)}
-        <div className="flex flex-wrap gap-2">
-          {!open && <button type="button" onClick={() => setOpen(true)} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><Quote size={14} aria-hidden="true" /> {L('Find where to cite it', 'ابحث أين تستشهد به')}</button>}
-          {onRemove ? <RemoveRef number={n} L={L} onRemove={onRemove} /> : <InsertButton small fix={{ kind: 'reference', number: n, raw, text: '', remove: true, why: `Reference ${n}: removed, never cited` }} onApply={onApply} L={L} label={L('Remove from the list', 'احذفه من القائمة')} />}
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {state === '' && <button type="button" onClick={look} className="btn-soft inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]"><Quote size={15} aria-hidden="true" /> {L('Find where to cite it', 'ابحث أين تستشهد به')}</button>}
+          {chosen && <InsertButton key={chosen.s} direct fix={citeNumberFix(text, chosen.s, n)} onApply={onCite} L={L} label={L(`Cite ${n} here`, `استشهد بـ${n} هنا`)} />}
+          {onRemove ? <RemoveRef number={n} L={L} onRemove={onRemove} /> : <InsertButton fix={{ kind: 'reference', number: n, raw, text: '', remove: true, why: `Reference ${n}: removed, never cited` }} onApply={onApply} L={L} label={L('Remove from the list', 'احذفه من القائمة')} />}
+          {onLeave && <button type="button" onClick={onLeave} className="btn-ghost ms-auto min-h-[44px] px-2 text-[13px] text-slate-600">{L('Leave it', 'اتركه')}</button>}
         </div>
       </div>
     </li>
   );
 }
 
-function CitedNotListed({ f, context, text, L, onApply }) {
+function CitedNotListed({ f, context, text, L, onApply, onLeave }) {
   const [mode, setMode] = useState('');
   const [num, setNum] = useState('');
   const [busy, setBusy] = useState(false);
@@ -256,6 +284,7 @@ function CitedNotListed({ f, context, text, L, onApply }) {
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={find} className="btn-soft inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[13px]"><Search size={14} aria-hidden="true" /> {L('Find the source and add it', 'ابحث عن المصدر وأضفه')}</button>
           {f.n != null && context && <button type="button" onClick={() => setMode('num')} className="btn-soft inline-flex min-h-[36px] items-center px-3 text-[13px]">{L('The number is wrong', 'الرقم خطأ')}</button>}
+          {onLeave && <button type="button" onClick={onLeave} className="btn-ghost ms-auto min-h-[36px] px-2 text-[13px] text-slate-600">{L('Leave it', 'اتركه')}</button>}
         </div>
         {mode === 'num' && (
           <div className="flex flex-wrap items-end gap-2">
@@ -283,17 +312,20 @@ function CitedNotListed({ f, context, text, L, onApply }) {
 }
 
 /** noNumbers: the numbers are put in order elsewhere on the page, so only what is missing is listed here. */
-export function AuditFix({ analysis, sections, text, L, onApply, onOrder = null, onRemove = null, noNumbers = false }) {
+export function AuditFix({ analysis, sections, text, L, onApply, onOrder = null, onRemove = null, onCiteListed = null, noNumbers = false, leave = null, left = {} }) {
   const groups = useMemo(() => {
     const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
-    return groupAudit(citationAudit(body, sections.references || '').findings).filter((g) => !noNumbers || !['order', 'gap', 'duplicate-number'].includes(g.kind));
-  }, [sections, noNumbers]);
+    const rawOf = (n) => (analysis.references || []).find((r) => r.number === n)?.raw || '';
+    return groupAudit(citationAudit(body, sections.references || '').findings.filter((f) => !left?.[citeKey(f, rawOf(f.n))])).filter((g) => !noNumbers || !['order', 'gap', 'duplicate-number'].includes(g.kind));
+  }, [sections, noNumbers, left, analysis]);
   const refBy = (n) => (analysis.references || []).find((r) => r.number === n)?.raw || '';
   const bodyText = useMemo(() => Object.entries(sections).filter(([id]) => !['references', 'appendix', 'front'].includes(id)).map(([, v]) => v).join('\n'), [sections]);
+  // An abstract carries no citations, so no place in it is offered.
+  const placesText = useMemo(() => Object.entries(sections).filter(([id]) => !['references', 'appendix', 'front', 'abstract'].includes(id)).map(([, v]) => v).join('\n'), [sections]);
   const authorContext = (detail) => {
     const m = String(detail).match(/\(([^,]+), (\d{4})\)/);
     if (!m) return '';
-    const hit = bodyText.match(new RegExp(`[^.\\n]{0,200}\\(${m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]{0,20}${m[2]}\\)[^.\\n]{0,80}\\.?`));
+    const hit = bodyText.match(new RegExp(`[^.\\n]{0,200}\\(${m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]{0,220}${m[2]}[a-z]?\\)[^.\\n]{0,80}\\.?`));
     return hit ? hit[0].trim() : '';
   };
   if (!groups.length) return <p className="text-[14px]">{L('No citation problems found in this version.', 'لا توجد مشكلات استشهاد في هذه النسخة.')}</p>;
@@ -306,9 +338,9 @@ export function AuditFix({ analysis, sections, text, L, onApply, onOrder = null,
           <ul className="divide-y divide-line">
             {g.items.slice(0, 40).map((f, i) => (
               g.kind === 'listed-not-cited'
-                ? <ListedNotCited key={i} n={f.n} raw={refBy(f.n) || f.detail} body={bodyText} text={text} L={L} onApply={onApply} onRemove={onRemove} />
+                ? <ListedNotCited key={i} n={f.n} raw={refBy(f.n) || f.detail} paper={(analysis.references || []).find((r) => r.number === f.n) || {}} onLeave={leave && (() => leave(citeKey(f, refBy(f.n))))} body={placesText} text={text} L={L} onApply={onApply} onCite={onCiteListed || onApply} onRemove={onRemove} />
                 : g.kind === 'cited-not-listed'
-                  ? <CitedNotListed key={i} f={f} context={f.n != null ? citationContext(bodyText, f.n) : authorContext(f.detail)} text={text} L={L} onApply={onApply} />
+                  ? <CitedNotListed key={i} f={f} context={f.n != null ? citationContext(bodyText, f.n) : authorContext(f.detail)} text={text} L={L} onApply={onApply} onLeave={leave && (() => leave(citeKey(f)))} />
                   : (
                     <li key={i} className="flex gap-2 py-2 text-[13px] leading-5">
                       {f.n != null && <span className="w-7 shrink-0 text-end font-semibold">{f.n}</span>}
@@ -390,18 +422,42 @@ function SampleFix({ L, onApply }) {
   );
 }
 
-function AbstractFix({ sections, L, project, onApply }) {
-  const [out, setOut] = useState(() => savedAi(project, 'gap:abstract'));
-  const max = abstractLimit(project?.id).limit;
+/** A shorter or better ordered abstract, written at once, with the same three buttons as any suggestion. */
+export function AbstractRewrite({ abstract, want, id = 'abstract', project, L, onApply, undoer = null, onLeave = null }) {
+  const [out, setOut] = useState(() => (project ? savedAi(project, `gap:${id}`) : ''));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const asked = useRef(false);
+  const run = async () => {
+    setBusy(true); setError('');
+    try {
+      const made = (await ask(`Rewrite this abstract of a medical study ${want}. Keep every number and the main finding. Do not add anything that is not in it. Reply with the abstract only, as plain text without markdown.\n\n${String(abstract || '').slice(0, 8000)}`)).trim().replace(/\*\*/g, '');
+      setOut(made);
+      if (project) keepAi(project.id, `gap:${id}`, made);
+    } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
+  };
+  // Opening it is the request: no second button that says the same thing.
+  useEffect(() => { if (!out && hasKey() && !asked.current) { asked.current = true; run(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [said, setSaid] = useState(null);
+  if (!hasKey()) return <p className="muted text-[13px]">{L('Add a Gemini or Groq key in Settings to have it written here.', 'أضف مفتاح Gemini أو Groq في الإعدادات ليُكتب هنا.')}</p>;
+  if (said) return <DoneLine text={said.text} undo={said.undo} onBack={() => setSaid(null)} L={L} />;
   return (
     <>
-      <AiButton L={L} label={L(`Shorten it to ${max} words`, `اختصره إلى ${max} كلمة`)} run={async () => {
-        const text = (await ask(`Shorten this structured abstract to at most ${max} words. Keep the headings, every number and the main finding. Do not add anything new. Reply with the abstract only, as plain text without markdown.\n\n${String(sections.abstract || '').slice(0, 8000)}`)).trim();
-        setOut(text);
-        if (project) keepAi(project.id, 'gap:abstract', text);
-      }} />
-      {!hasKey() && <p className="muted text-[13px]">{L('Add a Gemini or Groq key in Settings to shorten it here.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتختصره هنا.')}</p>}
-      {out && <><AiText text={out} save label="Shorter abstract" /><ApplyButton fix={{ kind: 'section', section: 'abstract', text: out.replace(/\*\*/g, ''), old: sections.abstract, why: 'Shorter abstract' }} onApply={onApply} L={L} /><CopyButton text={out} label={L('Copy', 'نسخ')} /></>}
+      {busy && <p className="flex items-center gap-2 text-[14px]" role="status"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {L('Writing your new abstract…', 'أكتب ملخصك الجديد…')}</p>}
+      <ErrorNote error={error} />
+      {error && <button type="button" onClick={run} className="btn-soft min-h-[44px] px-4 text-[14px]">{L('Try again', 'حاول مجددًا')}</button>}
+      {out && !busy && (
+        <ul>
+          <Finding L={L} onDone={(text, undo) => setSaid({ text, undo })}
+            f={{ id: `rewrite:${id}`, kind: 'gap', line: 'methods', level: 'look', en: `Your abstract in ${out.split(/\s+/).length} words`, ar: `ملخصك في ${out.split(/\s+/).length} كلمة`, quote: String(abstract || ''), fix: { kind: 'section', section: 'abstract', text: out, old: abstract, why: 'Abstract rewritten' } }}
+            on={{ scope: project?.id || 'paste', put: onApply && ((f, how) => ({ at: onApply({ ...f.fix, text: how.words ?? f.fix.text }), undo: undoer ? undoer() : null })), leave: () => { if (onLeave) onLeave(); else setOut(''); }, action: () => null }} />
+        </ul>
+      )}
     </>
   );
+}
+
+function AbstractFix({ sections, L, project, onApply, undoer, onLeave }) {
+  const max = abstractLimit(project?.id).limit;
+  return <AbstractRewrite abstract={sections.abstract} want={`in at most ${max} words, keeping its headings`} project={project} L={L} onApply={onApply} undoer={undoer} onLeave={onLeave} />;
 }

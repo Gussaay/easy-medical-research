@@ -88,7 +88,7 @@ const COMPONENTS = {
   ],
   introduction: [
     C('problem', 'The problem and its burden', 'المشكلة وحجمها', /burden|prevalence|incidence|mortality|morbidity|(major|serious|important) (public )?health (problem|concern|issue)|leading cause|affects? (about|over|more than|nearly)/i,
-      '[Name the problem and how big it is, globally and in Sudan, with a citation for each figure.]'),
+      '[Name the problem and how big it is, globally and where you work, with a citation for each figure.]'),
     C('background', 'Background with what is already known', 'الخلفية وما هو معروف', null,
       '[Two or three sentences on what earlier studies found, each with its citation.]'),
     C('gap', 'The gap: what is not known yet', 'الفجوة: ما لم يُعرف بعد', /little is known|few (studies|data)|no (previous |published )?stud(y|ies)|limited (data|evidence|information|studies)|scarce|scarcity|lack of (local |published )?(data|evidence|studies|information)|not (been )?(well )?(studied|documented|known|described|investigated)|paucity/i,
@@ -153,7 +153,10 @@ export function chapterChecks(id, text, analysis = {}, { now = new Date(), abstr
     }
   } else {
     for (const c of COMPONENTS[id] || []) {
-      const ok = c.id === 'background' ? chapterCitations(own, analysis.references).count >= 3 : c.re.test(own);
+      // A part with a heading of its own, or an introduction of some length, is there: it is not asked for again.
+      const has = (part, least) => words(sections[part]) >= least;
+      const ok = c.id === 'background' ? words(own) >= 200 || chapterCitations(own, analysis.references).count >= 3
+        : c.re.test(own) || (c.id === 'rationale' && has('rationale', 20)) || (c.id === 'problem' && has('problem', 20)) || (c.id === 'objectives' && has('objectives', 8));
       items.push({ ...c, re: undefined, ok: Boolean(own) && ok, section: c.id === 'ethics' ? 'methods' : id });
     }
   }

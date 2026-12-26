@@ -130,6 +130,10 @@ export function guessOutcome(dataset, text, not = []) {
     }
   }
   const binary = dataset.fields.filter((f) => !not.includes(f.name) && ['choice', 'yesno'].includes(f.type) && levelsOf(dataset, f.name).levels.length === 2);
+  // "Factors associated with absence from school among …": what stands there is the outcome in so many words.
+  const aims = [sections.introduction, sections.objectives, sections.rationale, sections.problem].filter(Boolean).join(' ').toLowerCase().replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+/).filter((x) => /\b(?:objectives?|aims?|aimed|purpose)\b/.test(x)).join(' ');
+  const asked = [...`${about} . ${aims}`.matchAll(/\b(?:(?:risk )?factors? (?:associated|related|linked|contributing)(?: with| to)|(?:risk factors|predictors|determinants|causes|prevalence|incidence)(?: of| for))\s+([^.;:,()]{3,80}?)(?=\s+(?:among|in|at|by|between|and its)\b|[.;:,()]|$)/g)].map((m) => new Set(wordsOf(m[1])));
   let best = ''; let top = 0;
   binary.forEach((f, i) => {
     const words = wordsOf(`${f.label} ${(f.options || []).join(' ')}`);
@@ -137,6 +141,8 @@ export function guessOutcome(dataset, text, not = []) {
     for (const w of wordsOf(f.label)) if (spelled.has(w) || [...spelled.values()].some((p) => initials(p) === w)) score += 3;
     if (/outcome|overall|final|نهائي/i.test(f.label)) score += 2;
     else if (/diagnos|status|تشخيص/i.test(f.label)) score += 1;
+    const own = wordsOf(f.label);
+    if (asked.some((a) => own.filter((w) => a.has(w)).length >= Math.max(1, own.length / 2))) score += 4;
     score -= i * 0.01; // earlier columns win a tie
     if (score > top) { top = score; best = f.name; }
   });

@@ -102,25 +102,40 @@ export function anonymize(text, names = []) {
   return out;
 }
 
+/** Words that say a result is not significant, with up to a few words between the "not" and it. */
+export const NOT_SIGNIFICANT = /\b(?:not|no|non|nor|never|neither|without|lack(?:ed|s|ing)? (?:of )?|fail(?:ed|s)? to|didn['’]t|wasn['’]t|weren['’]t|isn['’]t|aren['’]t|don['’]t|hardly)\b[^.;:]{0,60}?\bsignifican(?:t|tly|ce)\b|\binsignifican(?:t|tly|ce)\b|\bnon-?significan(?:t|tly|ce)\b/i;
+
+/** The same sentence with its wording turned round to agree with the p value, or null when it cannot be done safely. */
+export function agreeWith(sentence, says) {
+  const s = String(sentence);
+  const out = says === 'significant'
+    ? s.replace(/\b(there) (is|was) (?:a )?((?:statistically )?significant(?:ly)?)\b/i, '$1 $2 no $3')
+      .replace(s, (x) => x.replace(/\b(is|was|are|were) ((?:statistically )?significant(?:ly)?)\b/i, '$1 not $2'))
+    : s.replace(/\b(is|was|are|were) not ((?:statistically )?significant(?:ly)?)\b/i, '$1 $2').replace(/\b(no|non-?) ?((?:statistically )?significant)\b/i, (_, n, w) => (/^non/i.test(n) ? w : `a ${w}`));
+  return out !== s ? out : says === 'significant' && /\ba (?:statistically )?significant\b/i.test(s) ? s.replace(/\ba ((?:statistically )?significant)\b/i, 'no $1') : null;
+}
+
 /** statcheck-lite: flag p-values whose wording contradicts them. */
 export function statCheck(text) {
   const flags = [];
   const sentences = text.split(/(?<=[.!?])\s+/);
   for (const sentence of sentences) {
-    const pMatch = sentence.match(/\bp\s*[=<]\s*(0?\.\d+)/i);
-    if (!pMatch) continue;
-    const p = Number(pMatch[1]);
-    const saysSignificant = /\bsignificant(ly)?\b/i.test(sentence)
-      && !/\bnot significant|non-?significant|no significant/i.test(sentence);
-    const saysNot = /\bnot significant|non-?significant|no significant|did not (reach|achieve) significance/i.test(sentence);
-    if (p >= 0.05 && saysSignificant) {
-      flags.push({ sentence: sentence.trim(), problem: `Called significant but p = ${pMatch[1]} (≥ 0.05)` });
-    }
-    if (p < 0.05 && saysNot) {
-      flags.push({ sentence: sentence.trim(), problem: `Called not significant but p = ${pMatch[1]} (< 0.05)` });
-    }
-    if (/p\s*=\s*0\.000/i.test(sentence)) {
-      flags.push({ sentence: sentence.trim(), problem: 'p = 0.000 is impossible — report p < 0.001' });
+    const all = [...sentence.matchAll(/\bp\s*(?:-?\s*value)?\s*(?:of|was|is)?\s*([=<])\s*(0?\.\d+)/gi)];
+    let from = 0;
+    for (const [i, m] of all.entries()) {
+      const p = Number(m[2]);
+      const end = m.index + m[0].length;
+      // Only the words this p value stands beside are judged: "A was significant (p = 0.01), B was not significant (p = 0.4)".
+      const before = sentence.slice(from, m.index);
+      const part = /signific/i.test(before) || i < all.length - 1 ? before : sentence.slice(from);
+      from = end;
+      const saysNot = NOT_SIGNIFICANT.test(part);
+      const saysSignificant = !saysNot && /\bsignificant(ly)?\b/i.test(part);
+      const flag = (problem, more = {}) => flags.push({ sentence: sentence.trim(), problem, written: m[0], ...more });
+      // "p < 0.05" is a level; "p < 0.3" beside "significant" is still the author's to explain.
+      if (p >= 0.05 && saysSignificant && !(m[1] === '<' && p === 0.05)) flag(`Called significant but p = ${m[2]} (≥ 0.05)`, { says: 'significant' });
+      if (p < 0.05 && saysNot) flag(`Called not significant but p = ${m[2]} (< 0.05)`, { says: 'not' });
+      if (m[1] === '=' && /^0?\.000$/.test(m[2])) flag('p = 0.000 is impossible — report p < 0.001');
     }
   }
   return flags.slice(0, 10);

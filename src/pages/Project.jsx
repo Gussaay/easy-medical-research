@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, Da
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
 import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
+import { lastPlace, savePlace } from '../lib/lastplace.js';
 import ProjectLanding from '../components/ProjectLanding.jsx';
 import ProjectFiles from '../components/ProjectFiles.jsx';
 import StartChoices from '../components/StartChoices.jsx';
@@ -67,6 +68,7 @@ export default function Project() {
   const [params, setParams] = useSearchParams();
   const view = params.get('stage') || null;
   const an = useAnalysis(project);
+  useEffect(() => { if (project) savePlace(project.id, params.get('stage'), params.get('page')); }, [project?.id, params]); // eslint-disable-line react-hooks/exhaustive-deps
   const [verifying, setVerifying] = useState(false);
   const [verifyJobs] = useStore('verifyJobs', {});
   const [datasets] = useStore('datasets', []);
@@ -177,7 +179,11 @@ export default function Project() {
   const stepAt = stageSteps.findIndex(({ s }) => s.id === step?.id) + 1;
   const stageAhead = Boolean(step) && shown && pages.findIndex((x) => x.id === step.stage) < pageAt;
   const stageDone = Boolean(shown) && !onStepPage && !stageAhead && stageSteps.every(({ s }) => state.log.some((l) => l.step === s.id));
-  const pick = (stageId) => { if (stageId) setParams({ stage: stageId }); };
+  // A stage that was being worked on opens on the page that was open in it.
+  const pick = (stageId) => {
+    const was = lastPlace(getStore('lastPlace', {}), project.id);
+    if (stageId) setParams(was?.stage === stageId && was.page && stages.find((x) => x.id === stageId)?.state === 'now' ? { stage: stageId, page: was.page } : { stage: stageId });
+  };
   const hasPaperNow = Boolean(project.manuscript?.analysis);
   // The improving steps of the Write stage go by how far the analysis and the fixes are.
   const items = an.units.flatMap((u) => u.items || []);

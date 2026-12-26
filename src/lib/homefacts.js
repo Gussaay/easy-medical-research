@@ -1,5 +1,6 @@
 // What Home and the projects list say about a project, worked out from what is saved:
 // where it stands, the exact next task with the page that opens it, and the figures.
+import { PAGE_NAMES, placeTo } from './lastplace.js';
 import { doneIn, pathwayById, positionIn, routeFor, stagesFor } from './pathways.js';
 import { studyOf } from './studies.js';
 import { countWords } from './checkcount.js';
@@ -36,9 +37,10 @@ export function projectPct(x, progress = {}) {
  * The next thing to do in a project, and the page that opens on it in one tap.
  * { to, stageEn, en, button, done } with the Arabic beside each. count is the project's saved
  * count from Check my document (useOneCheck.js), when it has been checked. notes is what the
- * project's work says (progresskeeper.js): what is with a journal comes first, then the next step.
+ * project's work says (progresskeeper.js): what is with a journal comes first, then the page the person
+ * left (stopped, lastplace.js), then the next step.
  */
-export function nextTask(x, count = null, notes = null) {
+export function nextTask(x, count = null, notes = null, stopped = null) {
   const { p, route, step } = standing(x);
   const to = `/project/${x.id}`;
   const none = { stageEn: '', stageAr: '', done: false };
@@ -55,6 +57,12 @@ export function nextTask(x, count = null, notes = null) {
   if (!step) return { ...none, to, en: 'All steps done', ar: 'اكتملت كل الخطوات', button: 'Open it', buttonAr: 'افتحه', done: true };
   const st = stagesFor(route, studyOf(x)).find((y) => y.id === step.stage);
   const place = { to: `${to}?stage=${st.id}`, stageEn: `Stage ${st.n}, ${st.en}`, stageAr: `المرحلة ${st.n}، ${st.ar}`, done: false };
+  // Where the person stopped comes before where the route would send them.
+  const at = stopped && stagesFor(route, studyOf(x)).find((y) => y.id === stopped.stage);
+  if (at && (stopped.page || at.id !== st.id)) {
+    const name = PAGE_NAMES[stopped.page];
+    return { to: placeTo(x.id, stopped), stageEn: `Stage ${at.n}, ${at.en}`, stageAr: `المرحلة ${at.n}، ${at.ar}`, done: false, en: name ? name[0] : 'Where you stopped', ar: name ? name[1] : 'حيث توقفت', button: 'Carry on', buttonAr: 'تابع' };
+  }
   // An uploaded paper is improved on one page, chapter by chapter, not one check at a time.
   if (step.improve && x.manuscript?.analysis && count?.open) {
     const w = countWords(count);

@@ -522,6 +522,17 @@ export const isCount = (text, at, len) => /[=<>]\s*$|\bn\s*$/i.test(text.slice(M
 export const BRACKET_CITE = /\[([\d,\s\-–]+)\]/g;
 export const PAREN_CITE = /\(([\d,\s\-–]{1,20})\)/g;
 
+const slug = (s) => String(s || '').toLowerCase().replace(/^\s*\[?\d+[\].)]?\s*/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 80);
+/** The name under which one citation problem is remembered as left: the entry's own words, since its number may change. */
+export const citeKey = (f, raw = '') => `cite:${f.kind}:${f.kind === 'listed-not-cited' && raw ? slug(raw) : slug(f.detail)}`;
+
+const NOT_A_NAME = /^(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Spring|Summer|Autumn|Winter|Table|Figure|Fig|Since|From|Until|Before|After|During|In|By|Year|Years|Accessed|Updated|Version|WHO|UNICEF|MOH|FMOH|Ministry)$/;
+/** The sources a text names by author and year: [{ author, year }]. A long list of authors counts like a short one. */
+export function authorYearIn(text) {
+  return [...String(text || '').matchAll(/\(([A-Z][A-Za-z'-]+)(?:\s+et al\.?|(?:,|\s+(?:and|&))\s+(?:[A-Z&]|and\b)[^()]{0,200}?)?,?\s+((?:19|20)\d{2})[a-z]?\)/g)]
+    .map((m) => ({ author: m[1], year: Number(m[2]) })).filter((x) => !NOT_A_NAME.test(x.author));
+}
+
 /**
  * Citation numbers in the order they appear: [1], [1,2], [1-3], and (1) or (1,2)
  * when the text does not use square brackets. paren says which form was read.
@@ -584,15 +595,13 @@ export function citationAudit(draft, referenceText) {
     });
   }
 
-  // Author-year citations: (Smith, 2020) / Smith et al. (2020)
-  const authorYear = [...draft.matchAll(/\(([A-Z][A-Za-z'-]+)(?:\s+et al\.?)?,?\s+((?:19|20)\d{2})\)/g)]
-    .map((m) => ({ author: m[1], year: Number(m[2]) }));
-  const NOT_A_NAME = /^(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Spring|Summer|Autumn|Winter|Table|Figure|Fig|Since|From|Until|Before|After|During|In|By|Year|Years|Accessed|Updated|Version|WHO|UNICEF|MOH|FMOH|Ministry)$/;
+  // Author-year citations: (Smith, 2020), (Smith et al., 2020), (Smith, Jones & Lee, 2020)
+  const authorYear = authorYearIn(draft);
   for (const citation of authorYear) {
-    if (NOT_A_NAME.test(citation.author)) continue;
-    const found = entries.some((e) => e.raw.toLowerCase().includes(citation.author.toLowerCase())
-      && e.year === citation.year);
-    if (!found) {
+    const found = entries.filter((e) => e.raw.toLowerCase().includes(citation.author.toLowerCase()) && e.year === citation.year);
+    // An entry cited by its author's name is cited, though its number is not used.
+    for (const e of found) { const at = findings.findIndex((f) => f.kind === 'listed-not-cited' && f.n === e.number); if (at >= 0) findings.splice(at, 1); }
+    if (!found.length) {
       findings.push({
         kind: 'cited-not-listed',
         detail: `Citation (${citation.author}, ${citation.year}) has no matching reference-list entry`,

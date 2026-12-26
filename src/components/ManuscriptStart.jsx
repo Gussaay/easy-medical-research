@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { studyOf } from '../lib/studies.js';
-import { ArrowUpRight, BarChart3, BookMarked, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, Database, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, Microscope, PenLine, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
+import { ArrowUpRight, BookMarked, CheckCircle2, ChevronRight, ClipboardCheck, Pencil, ClipboardPaste, Download, ExternalLink, FilePenLine, FileText, FileUp, HeartPulse, Info, Loader2, RefreshCw, ScanSearch, Search, ShieldCheck, Sparkles, TriangleAlert, Wand2 } from 'lucide-react';
 import { CopyButton, ErrorNote, Sheet } from './ui.jsx';
-import Panel, { PanelPart, PanelTools } from './Panel.jsx';
+import Panel, { PanelTools } from './Panel.jsx';
 import GapFix, { AuditFix, fixKind } from './GapFix.jsx';
 import SourcesPage from './SourcesPage.jsx';
 import { OrderHere, RemoveRef, SimilarRefs } from './RefActions.jsx';
@@ -21,12 +21,14 @@ import ProjectData from './ProjectData.jsx';
 import { VerdictProvenance } from './Provenance.jsx';
 import PaperHealth from './PaperHealth.jsx';
 import { ScopusNote, ScopusSource, scopusHit, useScopusIndex } from './ScopusWarning.jsx';
-import FullReview, { FinalDocument, FreeAiAsk, ResultsWithData } from './FullReview.jsx';
-import { ResultsAnalyses } from './AnalysisView.jsx';
+import FullReview, { FinalDocument, FreeAiAsk } from './FullReview.jsx';
+import { MainOutcome } from './AnalysisView.jsx';
 import { CHAPTERS } from '../lib/chapters.js';
 import { markItem, markItems, pauseReview, startReview, tryNow, useReviewLive } from '../lib/reviewrunner.js';
 import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, saveSteps, undoByText, undoMany, useDoc, useEntry } from '../lib/manudoc.js';
 import { projectDataset } from '../lib/projectdata.js';
+import { normalizeDataset } from '../lib/datacollection.js';
+import { useRoles } from '../lib/useRoles.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { placeOf } from '../lib/cite.js';
@@ -43,17 +45,17 @@ import { pathwayById, routeFor } from '../lib/pathways.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { nextSteps } from '../lib/pathlist.js';
 import { retryOriginality, useAnalysis } from '../lib/analysisrunner.js';
-import { chapterReady, keepCheck } from '../lib/enhance.js';
+import { keepCheck } from '../lib/enhance.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
 import { originalityKey } from '../lib/originalityrunner.js';
 import DocumentCheck from './DocumentCheck.jsx';
 import SubmitPapers from './SubmitPapers.jsx';
 import { AiStatementAdd } from './AiStatement.jsx';
-import { addInOne, layersKey, leaveFinding, useOneCheck } from '../lib/useOneCheck.js';
+import { writeItems } from '../lib/itemwrite.js';
+import { addInOne, layersKey, leaveFinding, leftKey, useOneCheck } from '../lib/useOneCheck.js';
 import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
 import { allIds, mostlyArabic, outline } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
-import { originalityVerdict } from '../lib/originalityverdict.js';
 import { plural } from '../lib/coverage.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { keepHere, keepOriginal } from '../lib/originalfile.js';
@@ -342,6 +344,19 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     updateProject(project.id, { manuscript: { ...now, analysis: { ...now.analysis, references: list, referenceStats: { ...now.analysis.referenceStats, total: list.length } }, checks: checksNow } });
   };
   /** The list and every citation numbered in the order they are first cited, as tracked changes. */
+  /** A paper that was only in the list, cited at the sentence it supports; numbers that were in order stay in order. */
+  const citeListed = (fix) => {
+    const base = getDoc(project.id, ms.name);
+    if (!base) throw noText();
+    const out = applyFix(base, fix);
+    const again = orderProblem ? null : renumberDoc(out.doc);
+    const doc = again?.ok ? again.doc : out.doc;
+    const step = saveDoc(project.id, doc, { label: fix.why || '' });
+    lastPut.current = { steps: [step?.id || ''], before: base, after: doc };
+    keepList(doc);
+    setRefSaid({ at: 'audit', said: L(`Cited at that sentence, as a tracked change.${again?.ok ? ' The numbers are in order.' : ''}`, `أُضيف الاستشهاد كتعديل متتبَّع.${again?.ok ? ' الأرقام مرتبة.' : ''}`), undo: undoer() });
+    return out.where;
+  };
   const orderRefs = () => {
     const base = getDoc(project.id, ms.name);
     if (!base) throw noText();
@@ -669,7 +684,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const unread = reviewUnits.filter((u) => u.state === 'failed').length;
   const [dataSets] = useStore('datasets', []);
   const [library] = useStore('library', []);
-  const hasData = Boolean(projectDataset(project, dataSets));
   const [chapterOpen, setChapterOpen] = useState('');
   const showDoc = (id) => { setFocus(id || ''); setEditor(true); };
   const tool = (to, en, ar, Icon = ArrowUpRight) => (
@@ -677,7 +691,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       <Icon size={15} aria-hidden="true" /> {L(en, ar)}
     </button>
   );
-  const chapterProps = { project, analysis: a, text: currentText, L, onApply: put, onApplyMany: putMany, onCite: citeIn, undoer };
+  const leftNow = useStore(leftKey(project.id), {})[0] || {};
+  const dataNow = useMemo(() => normalizeDataset(projectDataset(project, dataSets)), [project, dataSets]);
+  const outcomeNow = useRoles(dataNow, currentText)[0].outcome;
+  const chapterProps = { project, analysis: a, text: currentText, L, onApply: put, onCite: citeIn, undoer, dataset: dataNow, outcome: outcomeNow, leave: (id, on) => leaveFinding(project.id, id, on), isLeft: (id) => Boolean(leftNow[id]) };
   const refStatus = !refs.length
     ? L('No reference list found', 'لم أجد قائمة مراجع')
     : checking
@@ -759,7 +776,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   };
   const leaveOne = (f, on) => {
     if (f.kind === 'review' && on) markItem(project.id, f.unitKey, f.itemId, { status: 'skipped' });
-    leaveFinding(project.id, f.id, on);
+    leaveFinding(project.id, f.id, on, f.quote);
     if (f.kind === 'review' && !on) markItem(project.id, f.unitKey, f.itemId, { status: 'open' });
   };
   /** The small tools a finding needs, shown on the finding itself and never in a second window. */
@@ -768,13 +785,16 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     if (!f.gap) return null;
     const gap = f.as ? { ...f.gap, id: f.as } : f.gap;
     const [en, ar] = TOOL_WORDS[fixKind(gap.id)] || ['Fix it here', 'أصلحه هنا'];
-    return { en, ar, body: () => <GapFix bare gap={gap} analysis={a} text={currentText} L={L} project={project} onApply={put} onApplyMany={putMany} onCite={citeIn} onOpen={onOpen} /> };
+    return { en, ar, body: () => <GapFix bare gap={gap} analysis={a} text={currentText} L={L} project={project} onApply={put} onApplyMany={putMany} onCite={citeIn} onOpen={onOpen} undoer={undoer} onLeave={() => leaveOne(f, true)} dataset={dataNow} outcome={outcomeNow} /> };
+  };
+  /** A missing part written from the paper: what the paper does not say stays in [brackets]. */
+  const writeFor = async (f) => {
+    const item = { key: '1', en: f.en, section: f.fix?.section || 'methods' };
+    return (await writeItems([item], currentText, 'STROBE', L))['1'] || f.fix.text;
   };
   const actionFor = (f) => {
     if (f.kind === 'reference') return { en: 'Open this reference', ar: 'افتح هذا المرجع', run: () => openRefs(f.number != null ? `only:${f.number}` : 'problems') };
-    const below = () => { const el = document.getElementById('line-tools'); if (el) { el.open = true; el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } };
-    if (f.kind === 'component') return { en: 'See the draft for it', ar: 'اعرض المسودة لها', run: below };
-    if (f.line === 'results' && f.to !== '/data' && !f.quote) return { en: 'See the analysis', ar: 'اعرض التحليل', run: below };
+    if (f.line === 'results' && f.to !== '/data' && !f.quote) return { en: 'See the analysis', ar: 'اعرض التحليل', run: () => onOpen('/analysis') };
     if (f.to) return { en: 'Open it', ar: 'افتحه', run: () => onOpen(f.to) };
     return { en: 'Edit it in the text', ar: 'عدّله في النص', run: () => showDoc(f.quote ? paraWith(f.quote) : '') };
   };
@@ -821,17 +841,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const outOfOrder = check && docOrder(doc) ? outOfTurn(check.body || '') : [];
   const chapterOwn = (node) => {
     const kind = node.kind || '';
-    if (kind === 'results') {
-      return (
-        <>
-          <PanelPart title={L('Analyses for this chapter', 'التحليلات المقترحة لهذا الفصل')}>
-            <ResultsAnalyses text={currentText} data={projectDataset(project, dataSets)} L={L} onApply={put} onOpen={onOpen} />
-          </PanelPart>
-          {hasData && <PanelPart title={L('Your results against your data', 'نتائجك مقابل بياناتك')}><ResultsWithData prefer={project.dataId} /></PanelPart>}
-          <ChapterTools id="results" chapter={CHAPTERS.find((c) => c.id === 'results')} {...chapterProps} bare />
-        </>
-      );
-    }
     const ch = CHAPTERS.find((c) => c.id === kind && !['references', 'originality'].includes(c.id));
     return ch ? <ChapterTools id={kind} chapter={ch} {...chapterProps} bare /> : null;
   };
@@ -877,7 +886,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       {citeProblem && (
         <section className="space-y-2" data-cite-problems>
           <h3 className="px-1 text-[16px] font-bold leading-6">{L('Citations and the list', 'الاستشهادات والقائمة')}</h3>
-          <AuditFix analysis={a} sections={splitSections(currentText)} text={currentText} L={L} onApply={put} noNumbers={Boolean(orderProblem)} onOrder={() => setRefSaid({ at: 'audit', ...orderRefs() })} onRemove={(n) => setRefSaid({ at: 'audit', ...removeRef(n) })} />
+          <AuditFix analysis={a} sections={splitSections(currentText)} text={currentText} L={L} onApply={put} onCiteListed={citeListed} noNumbers={Boolean(orderProblem)} onOrder={() => setRefSaid({ at: 'audit', ...orderRefs() })} onRemove={(n) => setRefSaid({ at: 'audit', ...removeRef(n) })}
+            left={leftNow} leave={(id) => leaveFinding(project.id, id, true)} />
           <button type="button" onClick={() => leaveOne(citeProblem, true)} className="btn-ghost min-h-[40px] px-3 text-[13px]">{L('Leave these as they are', 'اتركها كما هي')}</button>
         </section>
       )}
@@ -1039,7 +1049,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       scope={project.id} put={putFinding} putAll={putFindings} order={orderRefs} tool={toolFor} leave={leaveOne} action={actionFor}
       layers={layers} saveLayers={saveLayers} onOpen={onOpen}
       line={section} onLine={goTo} parts={parts}
-      lineExtra={{ results: <ProjectData project={project} L={L} onOpen={onOpen} slim />, writing: section === 'writing' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
+      write={writeFor}
+      lineExtra={{ results: <><ProjectData project={project} L={L} onOpen={onOpen} slim />{dataNow && <MainOutcome dataset={dataNow} text={currentText} L={L} onOpen={onOpen} />}</>, writing: section === 'writing' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
       restOf={{ references: (f) => f.kind !== 'reference' && f.id !== 'gap:cite-audit' && !(f.id === 'refs-order' && f.byApp) }}
       lineBody={{
         references: (l, on) => refsPage(on),
@@ -1052,8 +1063,6 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       }}
       lineAfter={{
         writing: (part) => part && <FullReview key={part} project={project} L={L} onShow={showDoc} clean only={part} main={(node) => (node.kind === 'results' ? <ChapterVisuals node={node} doc={doc} projectId={project.id} L={L} onShow={showDoc} /> : chapterMain(node))} />,
-        results: chapterOwn({ kind: 'results' }),
-        methods: chapterOwn({ kind: 'methods' }),
       }} />
   );
   const origSaved = ms.originality && ms.originality.at === ms.at ? ms.originality : null;

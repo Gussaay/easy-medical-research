@@ -9,7 +9,7 @@ import { applyFix, docText, findSection, sectionEnd } from '../lib/tracked.js';
 import { runAll } from '../lib/analysisplus.js';
 import { useRoles } from '../lib/useRoles.js';
 import { guardContext, guardItem, plainHyphens, putsBlankIn } from '../lib/suggestguard.js';
-import { compareResults, crossPercents, dataFacts, enhancePrompt, pValueFlags, runSuggestion, sentenceFor, significanceCorrections } from '../lib/resultscheck.js';
+import { compareResults, crossPercents, dataFacts, correctionFor, enhancePrompt, pValueFlags, runSuggestion, sentenceFor, significanceCorrections } from '../lib/resultscheck.js';
 import { ask, hasKey } from '../lib/ai.js';
 import { AiUseNote } from './AiLocked.jsx';
 import { parseJsonReply } from '../lib/fixes.js';
@@ -56,7 +56,7 @@ export default function ResultsCheck({ dataset, plan }) {
     if (!outcome) return [];
     try { return significanceCorrections(runAll(dataset, outcome, roles).rows, pflags, dataset, outcome); } catch { return []; }
   }, [dataset, roles, pflags]);
-  const correctionOf = (f) => corrections.find((c) => c.vars.some((v) => (f.vars || []).includes(v)));
+  const correctionOf = (f) => correctionFor(corrections, f.vars);
   const tests = useMemo(() => {
     const flagged = pflags.map((f) => `${f.step}: ${f.line}${correctionOf(f) ? ` ${correctionOf(f).sentence}` : ''}`);
     const rest = plan.filter((s) => s.run && ['compare', 'categorical', 'correlation'].includes(s.run.test)).slice(0, 8)

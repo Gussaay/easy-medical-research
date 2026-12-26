@@ -8,6 +8,7 @@ import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
 import { useStore } from '../lib/store.js';
 import { migratePathwayProgress } from '../lib/projects.js';
 import { STALL_DAYS, daysOn } from '../lib/nudge.js';
+import { lastPlace } from '../lib/lastplace.js';
 import { greeting, nextTask, projectPct, standing } from '../lib/homefacts.js';
 import { savedCount } from '../lib/checkcount.js';
 
@@ -16,7 +17,8 @@ function OtherProject({ x, L }) {
   const { step } = standing(x);
   const [counts] = useStore('checkCounts', {});
   const [notes] = useStore('workNotes', {});
-  const task = nextTask(x, savedCount(counts, x), notes?.[x.id]);
+  const [places] = useStore('lastPlace', {});
+  const task = nextTask(x, savedCount(counts, x), notes?.[x.id], lastPlace(places, x.id));
   return (
     <li>
       <Link to={`/project/${x.id}`} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-surface-wash">
@@ -62,7 +64,8 @@ export default function Home() {
   // A finished project never hides one that still has something to do.
   const now = sorted.find((x) => !nextTask(x, savedCount(counts, x), notes?.[x.id]).done) || sorted[0] || null;
   const others = sorted.filter((x) => x !== now);
-  const task = now ? nextTask(now, savedCount(counts, now), notes?.[now.id]) : null;
+  const [places] = useStore('lastPlace', {});
+  const task = now ? nextTask(now, savedCount(counts, now), notes?.[now.id], lastPlace(places, now.id)) : null;
   const pct = now ? projectPct(now, progress) : 0;
   const waited = now && standing(now).step ? daysOn((stepSeen || {})[now.id], standing(now).step.id, Date.now()) : 0;
   const hello = greeting(new Date().getHours(), account?.name || '');

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, CheckCircle2, FilePenLine, Loader2, Quote, Search, Sparkles, Undo2 } from 'lucide-react';
+import { BookOpen, Check, FilePenLine, Loader2, Quote, Search, Sparkles } from 'lucide-react';
 import { CalmNote, ErrorNote } from './ui.jsx';
 import { ask, hasKey, splitForAi } from '../lib/ai.js';
 import { guardContext, guardItem, plainHyphens, putsBlankIn } from '../lib/suggestguard.js';
@@ -7,7 +7,9 @@ import { searchRecent } from '../lib/sources.js';
 import { bestSentences, markedPieces, supportFromReply, supportPrompt, supportSentences } from '../lib/cite.js';
 import { findAbstract } from '../lib/panelrunner.js';
 import { parseJsonReply } from '../lib/fixes.js';
-import { DRAFT_SIZES, draftContext } from '../lib/draftcontext.js';
+import { writeItems } from '../lib/itemwrite.js';
+import Finding from './Finding.jsx';
+import DoneLine from './DoneLine.jsx';
 import { wordDiff } from '../lib/tracked.js';
 
 // Small pieces every review item uses, so each one ends in a tracked
@@ -73,7 +75,8 @@ export function ChangePreview({ changes, where, L, legend = false }) {
  * removes any of the paper's own words, it first shows exactly which words,
  * and goes in only on a second tap.
  */
-export function InsertButton({ fix, onApply, L, label, disabled, small }) {
+export function InsertButton({ fix, onApply, L, label, disabled, small, direct = false }) {
+  // direct: the sentence and the change were already on the screen when this was tapped.
   const preview = useContext(PreviewContext);
   const [done, setDone] = useState('');
   const [error, setError] = useState('');
@@ -82,7 +85,7 @@ export function InsertButton({ fix, onApply, L, label, disabled, small }) {
   const apply = () => { setError(''); try { setDone(onApply(fix) || 'your document'); setShown(null); } catch (e) { setError(e.message || String(e)); } };
   const tap = () => {
     setError('');
-    if (!preview) { apply(); return; }
+    if (!preview || direct) { apply(); return; }
     let p;
     try { p = preview.fix(fix); } catch (e) { setError(e.message || String(e)); return; }
     if (p?.changes?.some((c) => c.before)) setShown(p); else apply();
@@ -116,130 +119,35 @@ export function InsertButton({ fix, onApply, L, label, disabled, small }) {
 }
 
 /**
- * Drafts for missing items, each editable and each one tap from the paper:
- * items [{ key, n?, en, section, text, heading? }].
+ * Drafts for missing items, each with the same three buttons as every other suggestion:
+ * items [{ key, n?, en, section, text, heading? }]. leave(id, on) and isLeft(id): what the author chose to leave.
  */
-export function DraftList({ items, text, guideline = 'the reporting guideline', onApply, onApplyMany, L, title }) {
-  const [drafts, setDrafts] = useState(() => Object.fromEntries(items.map((i) => [i.key, i.text])));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [msg, setMsg] = useState('');
-  const keys = items.map((i) => i.key).join('|');
-  useEffect(() => { setDrafts((d) => Object.fromEntries(items.map((i) => [i.key, d[i.key] ?? i.text]))); }, [keys]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!items.length) return null;
-  const writeAll = async () => {
-    setBusy(true); setError('');
-    try {
-      const write = (size) => ask(`You help a medical author complete the paper below (${guideline}).
-For each missing item, write the sentence or short paragraph that should be added, in plain academic English, using ONLY facts in the paper.
-Where a fact is not in the paper, put a short placeholder in [square brackets]. Do not invent numbers, dates, names or references.
-Reply with JSON only, as {"items":[{"n":"item key","text":"the sentence(s) to add"}]}.
-
-Missing items:
-${items.map((i) => `${i.key}. ${i.en} (goes in: ${i.section})`).join('\n')}
-
-Paper:
-${draftContext(text, items, size)}`);
-      // Groq's free tier takes a smaller piece at a time: send less of the paper until it fits.
-      let reply = '';
-      for (const size of DRAFT_SIZES) {
-        try { reply = await write(size); break; } catch (e) { if (!/too long/i.test(e.message || '') || size === DRAFT_SIZES[DRAFT_SIZES.length - 1]) throw e; }
-      }
-      const json = parseJsonReply(reply);
-      if (!json?.items?.length) throw new Error(L('The AI reply could not be read. Try again.', 'تعذّرت قراءة رد الذكاء الاصطناعي. حاول مجددًا.'));
-      setDrafts((d) => {
-        const next = { ...d };
-        const { own } = guardContext(text);
-        for (const it of json.items) {
-          if (next[String(it.n)] === undefined || !String(it.text || '').trim()) continue;
-          // What the paper does not say (a 100% response rate, no missing data) is offered in brackets.
-          const safe = guardItem({ kind: 'add', text: plainHyphens(String(it.text).trim()) }, { own });
-          if (safe) next[String(it.n)] = safe.text;
-        }
-        return next;
-      });
-    } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
-  };
-  const preview = useContext(PreviewContext);
+export function DraftList({ items, text, guideline = 'the reporting guideline', onApply, L, title, leave = null, isLeft = () => false }) {
   const inserted = useContext(InsertedContext);
-  const [shownAll, setShownAll] = useState(null);
-  const added = (i) => Boolean(inserted?.has(i.key));
-  const open = items.filter((i) => !added(i) && String(drafts[i.key] || '').trim() && !putsBlankIn(drafts[i.key]));
-  const fixesNow = () => open.map((i) => draftFix(i, drafts[i.key]));
-  const undoAdd = (i) => {
-    setError(''); setMsg('');
-    try {
-      if (!inserted.undo(i.key)) throw new Error(L('That change is too old to undo here. Undo it in the editor.', 'هذا التعديل أقدم من أن يُتراجع عنه هنا. تراجع عنه في المحرر.'));
-      setMsg(L(`Took out: ${i.en}.`, `أُزيل: ${i.ar || i.en}.`));
-    } catch (e) { setError(e.message || String(e)); }
-  };
-  const applyOne = (i) => (fix) => { const where = onApply(fix); inserted?.mark([[i.key, fix.text]]); return where; };
-  // When any of them replaces words already in the paper, all the changes are shown first.
-  const askAll = () => {
-    setError('');
-    if (!preview?.many) { all(); return; }
-    try {
-      const p = preview.many(fixesNow());
-      if (p.changes.some((c) => c.before)) setShownAll(p); else all();
-    } catch (e) { setError(e.message || String(e)); }
-  };
-  const all = () => {
-    setShownAll(null);
-    const list = open;
-    const out = onApplyMany(list.map((i) => draftFix(i, drafts[i.key])));
-    if (out.placed) inserted?.mark(out.placed.map((k) => [list[k].key, drafts[list[k].key]]));
-    setMsg(out.failed
-      ? L(`Added ${out.ok}. ${out.failed} could not be placed, so copy those in the editor.`, `أُضيف ${out.ok}. تعذّر وضع ${out.failed}، فانسخها في المحرر.`)
-      : L(`Added all ${out.ok} as tracked changes.`, `أُضيفت كلها (${out.ok}) كتعديلات متتبَّعة.`));
-  };
+  const [did, setDid] = useState({});
+  const [away, setAway] = useState(new Set());
+  if (!items.length) return null;
+  const gone = (i) => away.has(i.key) || isLeft(`draft:${i.key}`);
+  const undoOf = (i) => (inserted?.undo ? () => { if (!inserted.undo(i.key)) throw new Error(L('That change is too old to undo here. Undo it in the editor.', 'هذا التعديل أقدم من أن يُتراجع عنه هنا. تراجع عنه في المحرر.')); setDid(({ [i.key]: _, ...d }) => d); } : null);
+  const on = (i) => ({
+    scope: 'draft',
+    put: onApply && ((f, how) => { const fix = { ...(how.fix || f.fix), text: how.words ?? f.fix.text }; const at = onApply(fix); inserted?.mark([[i.key, fix.text]]); return { at, undo: undoOf(i) }; }),
+    leave: (f) => { setAway((s) => new Set([...s, i.key])); leave?.(f.id, true); },
+    write: async () => (await writeItems([i], text, guideline, L))[i.key] || i.text,
+    action: () => null,
+  });
   return (
     <section className="space-y-3">
       {title && <p className="text-[14px] font-semibold">{title}</p>}
-      <div className="flex flex-wrap gap-2">
-        {onApplyMany && open.length > 1 && (
-          <button type="button" onClick={askAll} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
-            <FilePenLine size={14} aria-hidden="true" /> {L(`Insert all ${open.length}`, `أضف الكل (${open.length})`)}
-          </button>
-        )}
-        {hasKey() && (
-          <button type="button" disabled={busy} onClick={writeAll} className="btn-soft inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]">
-            {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
-            {busy ? L('Writing…', 'أكتب…') : L('Write them from my paper', 'اكتبها من ورقتي')}
-          </button>
-        )}
-      </div>
-      {shownAll && (
-        <div className="space-y-2">
-          <ChangePreview changes={shownAll.changes} L={L} />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={all} className="mod-solid inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold"><FilePenLine size={14} aria-hidden="true" /> {L('Make these changes', 'نفّذ هذه التعديلات')}</button>
-            <button type="button" onClick={() => setShownAll(null)} className="btn-ghost min-h-[40px] px-3 text-[14px]">{L('Cancel', 'إلغاء')}</button>
-          </div>
-        </div>
-      )}
-      {msg && <p className="text-[13px] font-semibold text-emerald-700">{msg}</p>}
-      <ErrorNote error={error} />
-      <ol className="space-y-3">
-        {items.map((i) => (
-          <li key={i.key} className="space-y-2 rounded-[14px] border border-line p-3">
-            <p className="flex items-start gap-1.5 text-[13px] font-semibold leading-5">
-              {added(i) && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Added', 'أُضيف')} />}
-              <span className="min-w-0 flex-1">{i.n ? `${i.n}. ` : ''}{L(i.en, i.ar || i.en)} <span className="muted font-normal">· {added(i) ? L('added to your document', 'أُضيف إلى مستندك') : L(`goes in ${i.section === 'statement' ? 'the statements' : i.section}`, `يوضع في ${i.section}`)}</span></span>
-            </p>
-            {added(i) && inserted?.undo && (
-              <button type="button" onClick={() => undoAdd(i)} className="btn-ghost inline-flex min-h-[34px] items-center gap-1 px-2 text-[12px]">
-                <Undo2 size={13} aria-hidden="true" /> {L('Undo this one', 'تراجع عن هذا')}
-              </button>
-            )}
-            {!added(i) && <>
-            <textarea value={drafts[i.key] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [i.key]: e.target.value }))} rows={3} dir="auto"
-              className="input w-full text-[13px] leading-5" aria-label={i.en} />
-            <InsertButton small fix={draftFix(i, drafts[i.key] || '')} onApply={applyOne(i)} L={L} disabled={!String(drafts[i.key] || '').trim()} />
-            </>}
-          </li>
-        ))}
-      </ol>
-      <p className="muted text-[12px] leading-4">{L('Fill in the [brackets] here before you put a sentence in.', 'املأ ما بين [الأقواس] هنا قبل إضافة الجملة.')}</p>
+      <ul className="space-y-2">
+        {items.filter((i) => !gone(i)).map((i) => {
+          const f = { id: `draft:${i.key}`, kind: 'item', line: 'methods', level: 'look', en: `${i.en}${i.n ? ` (${guideline} ${i.n})` : ''}`, ar: `${i.ar || i.en}${i.n ? ` (${guideline} ${i.n})` : ''}`, quote: '',
+            ...(i.options ? { ask: i.ask, options: i.options.map((o) => ({ label: o.label, fix: draftFix(i, o.text) })) } : { fix: draftFix(i, i.text) }) };
+          return inserted?.has(i.key) || did[i.key]
+            ? <li key={i.key}><DoneLine text={`${L(f.en, f.ar)}. ${did[i.key]?.text || L('Added to your document.', 'أُضيف إلى مستندك.')}`} undo={undoOf(i)} onBack={() => setDid(({ [i.key]: _, ...d }) => d)} L={L} /></li>
+            : <Finding key={i.key} f={f} L={L} on={on(i)} onDone={(said) => setDid((d) => ({ ...d, [i.key]: { text: said } }))} />;
+        })}
+      </ul>
     </section>
   );
 }
