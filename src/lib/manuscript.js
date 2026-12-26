@@ -169,9 +169,9 @@ const HEADINGS = [
   // other, so it goes in the section model and not in the matcher.
   ['literature', /^(literature review|review of literature|literature)$|^مراجعه الادبيات$|^الدراسات السابقة$/],
   ['introduction', /^(introduction|background)$|^المقدمه$|^مقدمه$|^تمهيد$|^التمهيد$|^خلفيه$|^الخلفيه$/],
-  ['problem', /^(problem statement|statement of the problem)$|^مشكله البحث$|^المشكله$/],
-  ['rationale', /^(rationale|justification)/],
-  ['objectives', /^(aims?|objectives?|research objectives|study objectives|aims and objectives)$|^الاهداف$|^اهداف الدراسه$|^اهداف البحث$/],
+  ['problem', /^(problem statement|statement of the problem|(study |research )problem)$|^مشكله البحث$|^المشكله$/],
+  ['rationale', /^((study |research )?(rationale|justification)|significance of (the|this) (study|research)$)/],
+  ['objectives', /^((the |main |study |research )*(research questions?|study questions?|hypothes[ie]s)|aims?|objectives?|research objectives|study objectives|aims and objectives)$|^الاهداف$|^اهداف الدراسه$|^اهداف البحث$/],
   ['methods', /^(methods?|materials and methods|methodology|patients and methods|subjects and methods|study design)$|^المنهجيه$|^منهجيه البحث$|^منهج البحث$|^طرق البحث$|^المواد والطرق$|^المواد$|^المنهج$/],
   ['results', /^(results?|findings|results and analysis)$|^النتائج$|^نتائج الدراسه$/],
   ['discussion', /^discussion( and (recommendations?|conclusions?))?$|^المناقشه$/],

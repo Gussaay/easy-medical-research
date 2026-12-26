@@ -95,7 +95,7 @@ const COMPONENTS = {
       'Little is known about [the problem] among [population] in [setting], and no published study has [what is missing].'),
     C('rationale', 'Why this study is needed (rationale)', 'لماذا هذه الدراسة (المبرر)', /rationale|justification|justify|this study (will|is|was) (needed|important|done)|(therefore|hence|thus),? (this|the present) study|findings (will|would|could) (help|inform|guide)|important to (determine|assess|know)/i,
       'This study was therefore done to provide local data that can guide [care, policy or prevention] for [population] in [setting].'),
-    C('objectives', 'Objectives stated clearly', 'الأهداف واضحة', /\bobjectives?\b|\baims? (of|was|is)\b|we aimed|this study aimed|aimed to|purpose of (this|the) study/i,
+    C('objectives', 'Research question or objectives stated clearly', 'سؤال البحث أو الأهداف واضحة', /\bresearch questions?\b|\bobjectives?\b|\baims? (of|was|is)\b|we aimed|this study aimed|aimed to|purpose of (this|the) study/i,
       'The objective of this study was to determine [main outcome] among [population] in [setting], and to identify the factors associated with it.'),
   ],
   methods: [
@@ -156,7 +156,7 @@ export function chapterChecks(id, text, analysis = {}, { now = new Date(), abstr
       // A part with a heading of its own, or an introduction of some length, is there: it is not asked for again.
       const has = (part, least) => words(sections[part]) >= least;
       const ok = c.id === 'background' ? words(own) >= 200 || chapterCitations(own, analysis.references).count >= 3
-        : c.re.test(own) || (c.id === 'rationale' && has('rationale', 20)) || (c.id === 'problem' && has('problem', 20)) || (c.id === 'objectives' && has('objectives', 8));
+        : c.re.test(own) || (c.id === 'rationale' && has('rationale', 8)) || (c.id === 'problem' && has('problem', 20)) || (c.id === 'objectives' && has('objectives', 8));
       items.push({ ...c, re: undefined, ok: Boolean(own) && ok, section: c.id === 'ethics' ? 'methods' : id });
     }
   }

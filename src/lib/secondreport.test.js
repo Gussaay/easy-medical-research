@@ -102,3 +102,10 @@ test('B2: with data the draft paper has one analysis, in the past, and never cla
   assert.match(body(done, 'Discussion'), /The main test was not adjusted for other causes\./);
   assert.match(body(seedPaper({ proposal: p }), 'Methods'), /\bwill\b/);
 });
+test('a thesis draft gives the justification, the question and the objectives their headings in the introduction', () => {
+  const p = setFields(start(), { why: 'Pupils miss breakfast.', gap: 'None of these papers looked at small towns.', question: 'Does breakfast help attention?', general: 'To measure attention', aims: ['To compare attention with and without breakfast'] }, []);
+  const intro = seedPaper({ proposal: p, layout: 'thesis' }).chapters[0].body;
+  assert.deepEqual(intro.match(/^## .+$/gm), ['## Justification', '## Research question', '## Objectives']);
+  assert.match(intro, /1\. To compare attention/);
+  assert.doesNotMatch(seedPaper({ proposal: p, layout: 'article' }).chapters[0].body, /^## /m);
+});

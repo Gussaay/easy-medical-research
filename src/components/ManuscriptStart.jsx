@@ -936,8 +936,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     // The chapters of each line, for the drafts and tools under it.
     const { node } = chaptersOf(doc);
     const lines = {};
-    for (const n of tree) (lines[node.get(n.key)] ||= []).push(n.key);
-    return { list: tree.map((n) => ({ key: n.key, title: n.title || L('Your text', 'نصك') })), of, lines };
+    const named = new Set();
+    for (const n of tree) { (lines[node.get(n.key)] ||= []).push(n.key); if (n.kind) named.add(n.kind); }
+    return { list: tree.map((n) => ({ key: n.key, title: n.title || L('Your text', 'نصك') })), of, lines, named };
   }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
   const bodyNow = check?.body || '';
   const citedBy = (n) => citedIn(bodyNow, n, refs.length);
@@ -1145,7 +1146,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
         ),
       }}
       lineAfter={{
-        [section]: section && parts?.lines[section]?.map((key) => <FullReview key={key} project={project} L={L} onShow={showDoc} clean only={key} main={(node) => (node.kind === 'results' ? <ChapterVisuals node={node} doc={doc} projectId={project.id} L={L} onShow={showDoc} /> : chapterMain(node))} />),
+        [section]: section && parts?.lines[section] && [
+          // A paper whose introduction is only its question and justification has no chapter of that name: what it should say is shown all the same.
+          !parts.named.has(section) && CHAPTERS.some((c) => c.id === section) && <div key="line-tools">{chapterOwn({ kind: section })}</div>,
+          ...parts.lines[section].map((key) => <FullReview key={key} project={project} L={L} onShow={showDoc} clean only={key} main={(node) => (node.kind === 'results' ? <ChapterVisuals node={node} doc={doc} projectId={project.id} L={L} onShow={showDoc} /> : chapterMain(node))} />)],
       }} copy={page === 'check'} />
   );
   const origSaved = ms.originality && ms.originality.at === ms.at ? ms.originality : null;
