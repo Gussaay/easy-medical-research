@@ -5,11 +5,12 @@ import { runJob } from './checkclient.js';
 import { getManuscriptText, useDoc, useEntry } from './manudoc.js';
 import { docText } from './tracked.js';
 import { getStore, setStore, useStore } from './store.js';
-import { dataCorrections, projectDataset } from './projectdata.js';
+import { dataCorrections, dataTests, projectDataset } from './projectdata.js';
 import { splitSections } from './manuscript.js';
 import { normalizeDataset } from './datacollection.js';
 import { suggestPlan } from './quality.js';
 import { hasKey } from './ai.js';
+import { alike } from './closest.js';
 import { loadIndex } from './scopus.js';
 
 export const leftKey = (id) => `checkLeft:${id}`;
@@ -78,6 +79,7 @@ export function useOneCheck(project) {
       text, doc, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
       scopus: scopus.index, reading: review?.status === 'running', hasKey: hasKey(),
       corrections: dataCorrections(project, text, splitSections(text).results || ''),
+      tests: dataTests(project),
       aiUses, layers, left: left || {}, name: ms.name || '',
     };
     asked.set(id, input);
@@ -105,8 +107,13 @@ export function useTextCheck(text, more) {
 }
 
 /** Leave a finding as it is, or bring it back. */
-export function leaveFinding(projectId, findingId, on = true) {
+export function leaveFinding(projectId, findingId, on = true, words = '') {
   const now = { ...(getStore(leftKey(projectId), {}) || {}) };
-  if (on) now[findingId] = Date.now(); else delete now[findingId];
+  // A sentence is kept with its words, so it is still the one that was left after its wording changes.
+  if (on) now[findingId] = words && findingId.startsWith('claim:') ? { at: Date.now(), words: String(words).slice(0, 600) } : Date.now();
+  else {
+    delete now[findingId];
+    if (words) for (const [id, v] of Object.entries(now)) if (v?.words && alike(v.words, words) >= 0.7) delete now[id];
+  }
   setStore(leftKey(projectId), now);
 }

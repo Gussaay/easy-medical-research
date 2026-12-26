@@ -13,7 +13,7 @@ export const wordsOf = (f) => (f.kind === 'review' ? (f.add || f.after || null) 
 export const newBlanks = (words, quote = '') => { const had = new Set(blanksOf(quote)); return blanksOf(words).filter((b) => !had.has(b)); };
 
 // Words of its own, with nothing left for the author to write, pick or confirm.
-const whole = (f) => !f.left && wordsOf(f) !== null && !f.options && !f.blank && !f.tool && !newBlanks(wordsOf(f), f.quote).length && !f.item?.ifTrue && f.item?.flag !== 'fill';
+const whole = (f) => !f.left && !f.optional && wordsOf(f) !== null && !f.options && !f.blank && !f.tool && !newBlanks(wordsOf(f), f.quote).length && !f.item?.ifTrue && f.item?.flag !== 'fill';
 const cares = (f) => Boolean(f.care || f.item?.renumbers || ['numbers', 'name'].includes(f.item?.flag));
 
 /** Whether "Add all" may put a finding in without asking its author anything. */

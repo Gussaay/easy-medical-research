@@ -69,7 +69,7 @@ for (const [name, text] of [['a draft', DRAFT], ['a proposal', PROPOSAL]]) {
   test(`${name}: every gap and every readiness check is in the one list`, () => {
     for (const g of analysis.gaps) {
       if (g.id === 'originality') continue; // before publishing, not among the faults of the text
-      assert.ok(c.findings.some((f) => f.gap?.id === g.id || (g.id === 'ready-references' && f.gap?.id === 'no-refs')), g.id);
+      assert.ok(c.findings.some((f) => f.gap?.id === g.id || (g.id === 'ready-references' && f.gap?.id === 'no-refs') || (g.id === 'guideline' && f.kind === 'item')), g.id); // the guideline is said item by item
     }
     for (const r of readinessScan(text).checks.filter((x) => !x.pass && analysis.gaps.some((g) => g.id === `ready-${x.id}`))) assert.ok(c.findings.some((f) => f.gap?.id === `ready-${r.id}`), r.id);
   });

@@ -12,15 +12,19 @@
 // Pure: no network and no storage.
 import { analyseManuscript, splitSections } from './manuscript.js';
 import { referenceFlaws, citationMatch } from './submitCheck.js';
-import { citationAudit } from './verifier.js';
+import { citationAudit, citeKey } from './verifier.js';
 import { parseReferenceList } from './thesisWriting.js';
 import { validDoi, validIsbn, writingQuality } from './writingQuality.js';
 import { consistencyCheck } from './consistency.js';
 import { abbreviationUses, rewriteParagraph, spellingConflicts, spells, usageConflicts } from './fixengine.js';
 import { layerA, layerOfSuggestion } from './writingLayers.js';
 import { chapterChecks } from './chapters.js';
-import { statCheck } from './publishing2.js';
-import { compareResults, crossPercents, dataFacts, pValueFlags } from './resultscheck.js';
+import { agreeWith, statCheck } from './publishing2.js';
+import { missingResults } from './missingresults.js';
+import { alreadyWritten, itemDraft } from './itemdrafts.js';
+import { runChecklist } from './fixes.js';
+import { isTableRow, makeRow, rowCells } from './tables.js';
+import { compareResults, correctionFor, crossPercents, dataFacts, pValueFlags } from './resultscheck.js';
 import { dataCompleteness } from './trustReport.js';
 import { flagsFor } from './refFlags.js';
 import { needsOwnCheck } from './fullreview.js';
@@ -30,12 +34,13 @@ import { allIds, mostlyArabic, outline } from './outline.js';
 import { placeReview } from './reviewchapters.js';
 import { reviewableParts, partIsRead, waitsForPerson } from './reviewcoverage.js';
 import { countWords } from './checkcount.js';
-import { needById, paperNeeds } from './claimneeds.js';
+import { needById, paperNeeds, sentencesNeedingSource } from './claimneeds.js';
+import { settleClaims } from './settled.js';
 import { closestPassage, alike } from './closest.js';
 import { orderNeeded } from './renumber.js';
 import { definedAbbreviations, isAbbreviationList, KNOWN } from './paperBrief.js';
 import { quickFix } from './quickfix.js';
-import { asItStands, keepCitations, withoutNumbers } from './citekeep.js';
+import { asItStands, citeGroups, keepCitations, namedCites, withoutNumbers } from './citekeep.js';
 import { onlyItsOwn, shareChanged, whatChanges } from './passagefit.js';
 import { plainer } from './plainwords.js';
 import { slipOf, termOf } from './termof.js';
@@ -77,7 +82,7 @@ const REF_WHY = {
   'partially-verified': ['look', 'Found, with some details to confirm', 'وُجد، مع بيانات تحتاج تأكيدًا'],
 };
 
-function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, papers, doc }) {
+function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, papers, doc, left = {} }) {
   const refs = analysis.references || [];
   const byNumber = new Map();
   const say = (number, raw, level, en, ar, match = false) => {
@@ -133,13 +138,16 @@ function referenceFindings({ analysis, checks, refText, body, gaps, scopusHit, p
   }
   // Citations in the text against the list, as one finding that opens every case.
   if (refs.length && body) {
-    const audit = citationAudit(body, refText).findings.filter((f) => !(order && ['order', 'gap', 'duplicate-number'].includes(f.kind)));
+    const rawOf = (n) => listed.find((r) => r.number === n)?.raw || '';
+    const leftAlone = [];
+    const audit = citationAudit(body, refText).findings.filter((f) => !(order && ['order', 'gap', 'duplicate-number'].includes(f.kind)))
+      .filter((f) => { if (!left?.[citeKey(f, rawOf(f.n))]) return true; leftAlone.push(String(f.n ?? '')); return false; });
     const m = citationMatch(body, refText);
     const rows = audit.map((f) => f.detail);
     const have = new Set(rows.join(' ').match(/\d+/g) || []);
-    for (const n of m.missing) if (!rows.some((r) => r.includes(n))) rows.push(`Citation ${n} has no reference-list entry`);
+    for (const n of m.missing) if (!leftAlone.includes(String(n)) && !rows.some((r) => r.includes(n))) rows.push(`Citation ${n} has no reference-list entry`);
     if (m.style === 'none' && !rows.length) rows.push('No citations were found in the text');
-    for (const i of m.uncited) { const r = listed.find((x) => x.index === i); if (r && m.style === 'author-year' && !have.has(String(r.number))) rows.push(`Reference ${r.number} is never cited in the text`); }
+    for (const i of m.uncited) { const r = listed.find((x) => x.index === i); if (r && m.style === 'author-year' && !leftAlone.includes(String(r.number)) && !have.has(String(r.number))) rows.push(`Reference ${r.number} is never cited in the text`); }
     if (rows.length) {
       const hard = audit.some((f) => f.kind === 'cited-not-listed' || f.kind === 'duplicate-number') || m.missing.length > 0 || m.style === 'none';
       out.unshift({ id: 'gap:cite-audit', line: 'references', level: hard ? 'fix' : 'look', kind: 'gap', gap: gaps.find((g) => g.id === 'cite-audit') || { id: 'cite-audit', severity: 'medium', en: 'Citations and the reference list do not match.', ar: 'الاستشهادات وقائمة المراجع لا تتطابق.' },
@@ -338,6 +346,8 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
       if (!now) continue; // the sentence was rewritten since, so there is nothing left to change
       const own = now.kind === 'replace' ? onePoint(now, abbrs) : now;
       if (!own) continue; // it changed nothing but the citations, which have their own page
+      // A new sentence that would itself need a source only makes work on another page.
+      if (own.kind === 'add' && !citeGroups(own.edited ?? own.text).length && !namedCites(own.edited ?? own.text).length && sentencesNeedingSource(own.edited ?? own.text).length) continue;
       r.item = own;
       const name = REVIEW_TYPE[r.item.type] || REVIEW_TYPE.language;
       out.push({ id: `review:${r.unit.key}:${r.item.id}`, line: 'writing', layer: layerOfSuggestion({ from: r.item.find, to: r.item.replace || r.item.text, why: r.item.why }), level: r.item.type === 'accuracy' ? 'fix' : 'look', kind: 'review', en: name[0], ar: name[1],
@@ -366,52 +376,120 @@ function writingFindings({ text, doc, tree, analysis, checks, refText, review, e
 
 // --------------------------------------------------------------------- results
 
-function resultFindings({ text, sections, dataset, plan, corrections = [] }) {
+const SAYS_P = '\\bp\\s*-?\\s*(?:values?)?\\s*(?:=|<|≤|was|of|is)?\\s*\\(?\\s*';
+const reEsc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const showP = (p) => (p < 0.001 ? '< 0.001' : p.toFixed(3));
+
+/** The author's own sentence that gives this p value, as it stands in one paragraph: { quote, id, at } or null. */
+function whereItSays(doc, sentence, written) {
+  const re = new RegExp(`${SAYS_P}${reEsc(written)}(?!\\d)`, 'i');
+  const flat = squash(sentence);
+  for (const [at, p] of doc.paras.entries()) {
+    const t = squash(cur(p));
+    if (isTableRow(t) || !re.test(t)) continue;
+    const parts = t.split(/(?<=[.!?])\s+(?=[A-Z("“])/);
+    const quote = parts.find((x) => re.test(x) && (flat.includes(x) || x.includes(flat))) || (parts.length === 1 && flat.includes(t.slice(0, 80)) ? t : '');
+    // A page number and the caption above it, run into the sentence by a PDF, are not part of it.
+    if (quote) return { quote: quote.replace(/^.*\|\s*P\s*a\s*g\s*e\s+/i, ''), id: p.id, at };
+  }
+  return null;
+}
+
+/** The same p value in the table under that sentence, as a change to its row. */
+function inTheTable(doc, at, written, to) {
+  for (const p of doc.paras.slice(at + 1, at + 40)) {
+    const t = cur(p);
+    if (/^\s*(\d+(\.\d+)+|chapter)\b/i.test(t)) return null;
+    if (!isTableRow(t)) continue;
+    const cells = rowCells(t);
+    const k = cells.findIndex((c) => c === String(written) || c === String(written).replace(/^0/, ''));
+    if (k >= 0) return { kind: 'replace', find: t, whole: true, ids: [p.id], text: makeRow(cells.map((c, i) => (i === k ? to : c))) };
+  }
+  return null;
+}
+
+/** A sentence with the wrong mean or median put right from the data, or null. */
+function rightFigure(sentence, fact) {
+  if (fact.kind !== 'number') return null;
+  const m = sentence.match(/\b(mean|average|median)\b[^\d]{0,60}?(-?\d+(?:\.\d+)?)/i);
+  if (!m) return null;
+  const right = /median/i.test(m[1]) ? fact.median : fact.mean;
+  if (!Number.isFinite(right)) return null;
+  const d = (m[2].split('.')[1] || '').length || 1;
+  const words = m[0].slice(0, -m[2].length) + right.toFixed(d);
+  return sentence.replace(m[0], words);
+}
+
+function resultFindings({ text, doc, whole = text, sections, dataset, plan, corrections = [], tests = null }) {
   const out = [];
   const push = (kind, level, en, ar, whyEn, whyAr, quote = '', more = {}) => out.push({ id: `result:${kind}:${wordsKey(quote || whyEn)}`, line: 'results', level, kind, en, ar, whyEn, whyAr, quote, ...more });
   for (const f of statCheck(text)) {
     if (/0\.000/.test(f.problem)) continue; // the rules write it as p < 0.001
-    push('p-wording', 'fix', 'The words and the p value disagree', 'الصياغة وقيمة p لا تتفقان', f.problem, f.problem, f.sentence);
+    const to = agreeWith(f.sentence, f.says);
+    push('p-wording', 'fix', 'The words and the p value disagree', 'الصياغة وقيمة p لا تتفقان', f.problem, f.problem, f.sentence, to ? { fix: { kind: 'replace', find: f.sentence, text: to, why: 'Wording agrees with the p value' }, care: true, careEn: 'Check which one is right first: the words or the p value.', careAr: 'تحقق أولًا أيهما الصحيح: الكلمات أم قيمة p.' } : {});
   }
   if (!dataset) return out;
   const results = sections.results || '';
   const facts = dataFacts(dataset.fields, dataset.records);
   if (results && facts.length) {
-    const cmp = compareResults(results, facts, crossPercents(dataset.fields, dataset.records));
-    for (const r of cmp.rows.filter((x) => x.status === 'differs')) push('differs', 'fix', `${r.fact.label || r.fact.name}: not the same as your data`, `${r.fact.label || r.fact.name}: لا يطابق بياناتك`, 'A figure in this sentence matches nothing in your data file.', 'رقم في هذه الجملة لا يطابق شيئًا في ملف بياناتك.', r.sentence);
-    const missing = cmp.rows.filter((x) => x.status === 'missing');
-    if (missing.length) push('missing', 'look', `${missing.length} ${plural(missing.length, 'variable')} of your data ${plural(missing.length, 'is', 'are')} not in your results`, `${missing.length} متغيرات من بياناتك غير مذكورة في نتائجك`, 'Report the ones your objectives ask about.', 'اذكر ما تتطلبه أهدافك منها.', '', { rows: missing.map((x) => x.fact.label || x.fact.name) });
+    const cmp = compareResults(results, facts, crossPercents(dataset.fields, dataset.records), crossPercents(dataset.fields, dataset.records, true));
+    for (const r of cmp.rows.filter((x) => x.status === 'differs')) {
+      const to = rightFigure(r.sentence, r.fact);
+      push('differs', 'fix', `${r.fact.label || r.fact.name}: not the same as your data`, `${r.fact.label || r.fact.name}: لا يطابق بياناتك`, `A figure in this sentence matches nothing in your data file, which gives: ${r.fact.line}`, `رقم في هذه الجملة لا يطابق شيئًا في ملف بياناتك، الذي يعطي: ${r.fact.line}`, r.sentence, to && to !== r.sentence ? { fix: { kind: 'replace', find: r.sentence, text: to, why: 'The figure of your data' }, care: true } : {});
+    }
+    for (const m of missingResults({ dataset, rows: tests?.rows, skipped: tests?.skipped, outcome: tests?.outcome, text: whole, results, sections })) {
+      out.push({ id: `result:add:${m.id}`, line: 'results', level: m.asked ? 'fix' : 'look', kind: 'add-result', optional: !m.asked, en: `Not in your results yet: ${m.label}`, ar: `غير موجود في نتائجك بعد: ${m.label}`, whyEn: m.why[0], whyAr: m.why[1], quote: '',
+        advise: m.advise, already: m.already,
+        fix: { kind: 'result', section: 'results', text: m.sentence, table: m.table, caption: m.caption, rows: m.rows, note: m.note, discuss: m.asked ? m.discuss : '', why: `Result added: ${m.label}` } });
+    }
     const said = new Set(out.map((o) => o.quote));
-    const loose = cmp.unmatched.filter((u) => !said.has(u.sentence));
-    if (loose.length) push('unmatched', 'look', `${loose.length} ${plural(loose.length, 'percentage')} not found in your data`, `${loose.length} نسب غير موجودة في بياناتك`, 'They may come from another table or be typed wrong.', 'قد تكون من جدول آخر أو مكتوبة خطأ.', '', { rows: loose.map((u) => `${u.value}: ${u.sentence}`) });
+    const loose = new Map();
+    for (const u of cmp.unmatched) if (!said.has(u.sentence)) loose.set(u.sentence, [...(loose.get(u.sentence) || []), u.value]);
+    for (const [sentence, values] of loose) {
+      const list = [...new Set(values)].join(', ');
+      push('unmatched', 'look', `${list}: not found in your data`, `${list}: غير موجود في بياناتك`, 'Your data file gives no such percentage. It may come from another table, or be typed wrong.', 'لا يعطي ملف بياناتك هذه النسبة. قد تكون من جدول آخر أو مكتوبة خطأ.', sentence);
+    }
     for (const s of cmp.placeholders) push('placeholder', 'fix', 'A number is still to be filled in', 'رقم لم يُملأ بعد', 'A bracket was left in your results.', 'بقي قوس فارغ في نتائجك.', s);
     for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [])) {
-      const c = corrections.find((x) => x.vars.some((v) => f.vars.includes(v)));
+      const c = correctionFor(corrections, f.vars);
+      const at = whereItSays(doc, f.sentence, f.written);
+      const quote = at?.quote || f.sentence;
       if (c) {
-        push('not-significant', 'fix', 'Your data do not support calling this significant', 'بياناتك لا تدعم وصف هذه النتيجة بأنها ذات دلالة', `${f.test} gives p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. ${c.sentence}`, `يعطي ${f.test} قيمة p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}. بعد التصحيح لم تعد النتيجة ذات دلالة إحصائية.`, f.sentence);
+        const more = `With ${f.test} (p ${f.p < 0.001 ? '< 0.001' : `= ${showP(f.p)}`}), t${c.sentence.slice(1)}`;
+        push('not-significant', 'fix', 'Your data do not support calling this significant', 'بياناتك لا تدعم وصف هذه النتيجة بأنها ذات دلالة', `${f.test} gives p = ${showP(f.p)}. ${c.sentence}`, `يعطي ${f.test} قيمة p = ${showP(f.p)}. بعد التصحيح لم تعد النتيجة ذات دلالة إحصائية.`, quote,
+          at ? { paraId: at.id, fix: { kind: 'replace', find: quote, ids: [at.id], text: `${/[.!?]$/.test(quote) ? quote : `${quote}.`} ${more}`, why: 'What the result is once corrected' }, care: true, careEn: 'Your sentence stays and the corrected result follows it. Change the word "significant" too if you agree.', careAr: 'تبقى جملتك وتليها النتيجة بعد التصحيح. غيّر كلمة "significant" أيضًا إن وافقت.' } : {});
         continue;
       }
-      push('better-test', f.changes ? 'fix' : 'look', `${f.test} fits this table better`, `${f.test} أنسب لهذا الجدول`, `Expected counts are below 5. ${f.test} gives p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, `الأعداد المتوقعة أقل من 5. يعطي ${f.test} قيمة p = ${f.p < 0.001 ? '< 0.001' : f.p.toFixed(3)}.`, f.sentence);
+      const swap = at && quote.replace(new RegExp(`(${SAYS_P})${reEsc(f.written)}(?!\\d)`, 'i'), (_, lead) => `${f.p < 0.001 ? lead.replace(/[=<≤]\s*$/, '') : lead}${showP(f.p)}, ${f.test}`);
+      const row = at && inTheTable(doc, at.at, f.written, showP(f.p));
+      push('better-test', f.changes ? 'fix' : 'look', `${f.test} fits this table better`, `${f.test} أنسب لهذا الجدول`, `Expected counts are below 5. ${f.test} gives p = ${showP(f.p)}.${f.changes ? ' The conclusion changes too.' : ' The conclusion stays the same.'}`, `الأعداد المتوقعة أقل من 5. يعطي ${f.test} قيمة p = ${showP(f.p)}.`, quote,
+        swap ? { paraId: at.id, fix: { kind: 'replace', find: quote, ids: [at.id], text: swap, why: f.test, ...(row ? { also: [row] } : {}) }, care: true, careEn: row ? 'The p value in the table under it is changed with it.' : 'If the table under it gives the old p value, change it there too.', careAr: row ? 'تتغير معها قيمة p في الجدول أسفلها.' : 'إن كان الجدول أسفلها يذكر القيمة القديمة فغيّرها هناك أيضًا.' } : {});
     }
   }
   const c = dataCompleteness([dataset]);
-  if (c.complete != null && c.complete < 0.9) push('empty-cells', 'look', `${Math.round((c.empty / c.cells) * 100)}% of the cells in your data file are empty`, `${Math.round((c.empty / c.cells) * 100)}% من خلايا ملف بياناتك فارغة`, 'Say in the methods how missing values were handled.', 'اذكر في المنهجية كيف تعاملت مع القيم المفقودة.', '', { to: '/data' });
+  if (c.complete != null && c.complete < 0.9) {
+    const share = Math.round((c.empty / c.cells) * 100);
+    push('empty-cells', 'look', `${share}% of the cells in your data file are empty`, `${share}% من خلايا ملف بياناتك فارغة`, 'Say in the methods how missing values were handled.', 'اذكر في المنهجية كيف تعاملت مع القيم المفقودة.', '', { fix: { kind: 'append', section: 'methods', text: `Of all the values in the data file, ${share}% were missing. Each analysis used the participants with complete values for its variables.`, why: 'Missing values' }, care: true, careEn: 'Add it only if this is what was done.', careAr: 'أضفها فقط إن كان هذا ما جرى.' });
+  }
   return out;
 }
 
 // --------------------------------------------------------------------- methods
 
 const TO_REFERENCES = new Set(['no-refs', 'few-refs', 'old-refs', 'ready-references']);
+const ITEM_COVERED = { 4: ['design'], 10: ['sample'], 12: ['analysis-plan'], 13: ['method-flow'], 16: ['method-prevalence-ci', 'ci'] };
 const COVERED = { ethics: ['ready-ethics', 'ready-consent'], limitations: ['ready-limitations'], sample: ['sample'], analysis: ['analysis-plan'], design: ['design'] };
 
-function gapFindings({ gaps, text, analysis, body, sections }) {
+function gapFindings({ gaps, text, analysis, body, sections, dataset = null, tests = null }) {
   const out = [];
   const ids = new Set(gaps.map((g) => g.id));
   const ch = chapterChecks('methods', text, analysis);
   const left = (ch.checklist || []).filter((i) => !i.found);
   const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
+  const n = dataset?.records?.length;
   const words = (g) => {
     const q = quickFix(g, { analysis, sections, body, thesis });
+    if (g.id === 'method-flow' && n && q?.fix) q.fix = { ...q.fix, text: `Of [number approached] people approached, ${n} took part and [number left out] were left out because [reasons]. [Say how many had missing data.]` };
     return !q ? {} : q.fix ? { fix: q.fix, quote: q.fix.kind === 'replace' ? q.fix.find : '' } : q.quote ? { quote: q.quote } : q.options?.length ? { options: q.options, ask: q.ask } : q.tool ? { tool: true, as: q.as || '' } : {};
   };
   for (const g of gaps) {
@@ -427,6 +505,24 @@ function gapFindings({ gaps, text, analysis, body, sections }) {
       out.push({ id: `methods:${i.id}`, line: 'methods', level: 'look', kind: 'component', en: `Not found in your methods: ${i.en}`, ar: `غير موجود في منهجيتك: ${i.ar}`, whyEn: '', whyAr: '', ...(i.draft ? { fix: { kind: 'append', section: 'methods', text: i.draft, why: i.en } } : {}) });
     }
   }
+  // STROBE: one finding for each item, with its words filled from the data file and the paper, so each has the same three buttons.
+  if (ch.guideline === 'STROBE') {
+    const inResults = sections.results ? runChecklist('STROBE', text, splitSections).filter((i) => !i.found && ['13', '14', '15', '16', '17'].includes(String(i.n))) : [];
+    for (const i of [...left, ...inResults]) {
+      // The main outcome with its interval answers both 15 and 16.
+      if (String(i.n) === '16' && inResults.some((x) => String(x.n) === '15')) continue;
+      if (alreadyWritten(i, sections) || (ITEM_COVERED[i.n] || []).some((id) => ids.has(id))) continue;
+      const line = ['13', '14', '15', '16', '17'].includes(String(i.n)) ? 'results' : 'methods';
+      const d = itemDraft(i, { dataset, outcome: tests?.outcome || '', analysis });
+      const as = (words) => ({ kind: 'append', section: d.section, text: words, why: `STROBE ${i.n}` });
+      out.push({ id: `item:STROBE:${i.n}`, line, level: 'look', kind: 'item', en: `${i.en} (STROBE ${i.n})`, ar: `${i.en} (STROBE ${i.n})`, whyEn: `Not found in your ${d.section}. A reviewer looks for it.`, whyAr: 'غير موجود في هذا القسم. يبحث المراجع عنه.',
+        ...(d.options ? { ask: d.ask, options: d.options.map((o) => ({ label: o.label, fix: as(o.text) })) } : { fix: as(d.text) }) });
+    }
+    // Nothing of it left to write: the paper is still asked to name its guideline.
+    const g = gaps.find((x) => x.id === 'guideline');
+    if (g && left.length && !out.some((f) => f.kind === 'item')) out.push({ id: 'gap:guideline', line: 'methods', level: 'look', kind: 'gap', gap: g, tool: true, en: g.en, ar: g.ar, whyEn: '', whyAr: '' });
+    return out;
+  }
   if (left.length) {
     out.push({ id: `checklist:${ch.guideline}`, line: 'methods', level: 'look', kind: 'gap', tool: true, gap: { id: 'guideline', severity: 'medium', en: `${ch.guideline} reporting items to look at.`, ar: `بنود ${ch.guideline} التي تحتاج مراجعة.` },
       en: `${left.length} of ${ch.checklist.length} ${ch.guideline} items not found`, ar: `${left.length} من ${ch.checklist.length} من بنود ${ch.guideline} غير موجودة`, whyEn: 'A reviewer looks for each of these.', whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
@@ -437,11 +533,13 @@ function gapFindings({ gaps, text, analysis, body, sections }) {
 // --------------------------------------------------------------------- sources
 
 /** One finding for each sentence that needs a source, with the rule it falls under. */
-function sourceFindings(text) {
-  return paperNeeds(text).map(({ text: s, need }) => {
+function sourceFindings(text, doc = null, left = {}) {
+  const list = paperNeeds(text).map(({ text: s, need }) => {
     const n = needById(need);
     return { id: `claim:${wordsKey(s)}`, line: 'sources', level: 'look', kind: 'claim', need, en: 'A sentence with no source', ar: 'جملة بلا مصدر', whyEn: n.en, whyAr: n.ar, quote: s };
   });
+  if (!doc) return list;
+  return settleClaims(list, { doc, left, keyOf: (s) => `claim:${wordsKey(s)}`, neededBefore: () => paperNeeds(doc.paras.map((p) => p.o).filter(Boolean).join('\n')).map((x) => x.text) });
 }
 
 /** A finding -> { placeEn, placeAr } of the chapter its words stand in, or {}. */
@@ -471,7 +569,7 @@ const ORDER = { fix: 0, look: 1 };
 export function oneCheck({
   text = '', doc = null, analysis = null, checks = null, refsRunning = false, scopusHit = null, papers = [],
   dataset = null, plan = [], review = null, reading = false, hasKey = true,
-  corrections = [], aiUses = undefined, layers = null, left = {}, name = '', now = new Date(),
+  corrections = [], tests = null, aiUses = undefined, layers = null, left = {}, name = '', now = new Date(),
 } = {}) {
   const words = String(text || '').trim();
   const d = doc || newDoc(words);
@@ -484,11 +582,11 @@ export function oneCheck({
   const tree = outline(d);
 
   const all = [
-    ...referenceFindings({ analysis: a, checks, refText, body, gaps: fresh.gaps, scopusHit, papers, doc: d }),
-    ...sourceFindings(words),
+    ...referenceFindings({ analysis: a, checks, refText, body, gaps: fresh.gaps, scopusHit, papers, doc: d, left }),
+    ...sourceFindings(words, d, left),
     ...writingFindings({ text: body, doc: d, tree, analysis: a, checks, refText, review, extra: layers, corrections }),
-    ...resultFindings({ text: body, sections, dataset, plan, corrections }),
-    ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a, body, sections }),
+    ...resultFindings({ text: body, doc: d, whole: words, sections, dataset, plan, corrections, tests }),
+    ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a, body, sections, dataset, tests }),
   ];
   if (aiUses === null) {
     all.push({ id: 'statement:ai', line: 'methods', level: 'look', kind: 'ai-statement', en: 'The AI-use statement is not written', ar: 'بيان استخدام الذكاء الاصطناعي غير مكتوب', whyEn: 'Most journals ask how AI was used. Tick what applied and it is written for you.', whyAr: 'تطلب معظم المجلات بيان استخدام الذكاء الاصطناعي. حدد ما ينطبق فيُكتب لك.' });
@@ -505,9 +603,10 @@ export function oneCheck({
   // One finding once: the same id twice is the same thing said twice.
   const seen = new Set();
   const findings = all.filter((f) => { if (seen.has(f.id)) return false; seen.add(f.id); return true; })
-    .map((f) => ({ ...f, left: Boolean(left?.[f.id]), ...placeName(f) }))
+    .map((f) => ({ ...f, left: Boolean(left?.[f.id] || f.settled), ...placeName(f) }))
     .sort((x, y) => ORDER[x.level] - ORDER[y.level]);
-  const open = findings.filter((f) => !f.left);
+  // What is only worth a look, not asked of this paper, is shown and never counted as left to do.
+  const open = findings.filter((f) => !f.left && !f.optional);
 
   // What each line can say about itself when nothing is left on it.
   const refs = a.references.length;
@@ -523,13 +622,13 @@ export function oneCheck({
   };
   const lines = LINES.map((l) => {
     const mine = findings.filter((f) => f.line === l.id);
-    const wait = mine.filter((f) => !f.left);
+    const wait = mine.filter((f) => !f.left && !f.optional);
     return { ...l, state: state[l.id], findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, state[l.id], { refs, checked, parts: parts.length, readParts, sections }) };
   });
   const running = lines.some((l) => l.state === 'running');
   const missing = lines.filter((l) => ['waiting', 'partly', 'rules'].includes(l.state));
   return {
-    lines, findings, open: open.length, fix: open.filter((f) => f.level === 'fix').length, left: findings.length - open.length,
+    lines, findings, open: open.length, fix: open.filter((f) => f.level === 'fix').length, left: findings.filter((f) => f.left).length,
     running, complete: !running && !missing.length, notRun: missing.map((l) => l.id), refs, checked, analysis: a, body, refText,
   };
 }
@@ -566,7 +665,7 @@ export function checkText(c, title = '', now = new Date()) {
   const out = [`Check of my document${title ? `: ${title}` : ''}`, `Made with Easy Research Assistant on ${now.toISOString().slice(0, 10)}`, '', `${countWords(c).en}.`];
   for (const l of c.lines) {
     out.push('', `${l.en}: ${l.open ? `${l.open} left${l.fix ? `, ${l.fix} important` : ''}` : 'nothing left'} (${l.noteEn})`);
-    for (const f of l.findings.filter((x) => !x.left)) out.push(`${f.level === 'fix' ? '[FIX]' : '[LOOK]'} ${f.en}${f.whyEn ? `: ${f.whyEn}` : ''}${f.quote ? ` "${squash(f.quote).slice(0, 160)}"` : ''}`);
+    for (const f of l.findings.filter((x) => !x.left)) out.push(`${f.optional ? '[OPTIONAL]' : f.level === 'fix' ? '[FIX]' : '[LOOK]'} ${f.en}${f.whyEn ? `: ${f.whyEn}` : ''}${f.quote ? ` "${squash(f.quote).slice(0, 160)}"` : ''}`);
   }
   if (c.left) out.push('', `${c.left} left as they are by the author.`);
   out.push('', 'A check not run is said to be not run, never passed. Similarity is never a plagiarism verdict.');

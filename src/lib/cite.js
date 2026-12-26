@@ -96,7 +96,7 @@ export function bestSentences(body, source, k = 3) {
 const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 /** The sentences of an abstract that best match a claim, in the abstract's own words, most likely first. */
-export function supportSentences(abstract, claim, k = 2) {
+export function supportSentences(abstract, claim, k = 2, least = 2) {
   // Word stems, so "orphanages" meets "orphanage" and "institutional" meets "institutionalised".
   const stems = (t) => [...new Set(words(t).map((w) => w.slice(0, 6)))];
   const want = stems(claim);
@@ -108,7 +108,7 @@ export function supportSentences(abstract, claim, k = 2) {
       const hits = have.filter((w) => want.includes(w)).length;
       return { s, hits, score: hits / Math.sqrt(have.length + 4) };
     })
-    .filter((x) => x.hits >= 2 && x.score > 0.2)
+    .filter((x) => x.hits >= least && x.score > 0.2)
     .sort((a, b) => b.score - a.score)
     .slice(0, k)
     .map((x) => x.s);

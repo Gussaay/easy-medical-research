@@ -5,9 +5,13 @@
 const GROUP = /\[\s*\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\s*\]/g;
 // "[citation needed]", "(add reference)": a note to the author, never words of a paper.
 const NEEDED = /\s*[[(](?:please\s+)?(?:add|insert|provide|needs?)?\s*(?:a\s+)?(?:citations?|references?|sources?|cite)(?:\s+(?:is\s+)?(?:needed|required|here|missing))?[\])]/gi;
+// "(Block, Krebs & Neglect, 2005)" and "(Block et al., 2005)": a source named by its authors and year.
+const NAMED = /\((?=[^()]*\b(?:19|20)\d{2}[a-z]?\b)(?=[^()]*[A-Z][a-z'’-]+)(?![^()]*\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Table|Figure)\b)[^()]{4,220}\)/g;
 const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 export const citeGroups = (s) => String(s || '').match(GROUP) || [];
+/** The sources a text names by author and year, in brackets. */
+export const namedCites = (s) => String(s || '').match(NAMED) || [];
 /** The words with every citation number left out, so a sentence is the same one after the numbers change. */
 export const withoutNumbers = (s) => flat(String(s || '').replace(GROUP, '[]'));
 
@@ -26,6 +30,11 @@ export function keepCitations(now, after) {
     got = citeGroups(text);
   }
   if (got.length !== have.length) return null;
+  // A source named by its authors keeps the author's own wording: shortened to "et al." it no longer finds its entry.
+  const names = namedCites(now);
+  if (namedCites(text).length !== names.length) return null;
+  let k = 0;
+  text = text.replace(NAMED, () => { k += 1; return names[k - 1]; });
   let i = 0;
   text = text.replace(GROUP, () => { i += 1; return have[i - 1]; });
   return flat(text) === flat(now) ? null : text;

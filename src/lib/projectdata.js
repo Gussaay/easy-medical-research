@@ -282,16 +282,24 @@ export function dataCorrections(project, text = '', resultsText = '') {
   const key = `${tested}|${text.length}|${resultsText.length}`;
   if (old.key === key) return old.value;
   let value = [];
-  let rows = old.tested === tested ? old.rows : null;
+  let all = old.tested === tested ? old.all : null;
   const plan = old.plan || suggestPlan(dataset.fields, dataset.records);
   try {
     if (main) {
-      rows = rows || runAll(dataset, main, roles).rows;
-      value = significanceCorrections(rows, pValueFlags(resultsText, dataset.fields, dataset.records, plan), dataset, main);
+      all = all || runAll(dataset, main, roles);
+      value = significanceCorrections(all.rows, pValueFlags(resultsText, dataset.fields, dataset.records, plan), dataset, main);
     }
   } catch { value = []; } // a file that cannot be analysed corrects nothing
-  kept.set(stored, { key, value, dataset, tested, rows, plan });
+  kept.set(stored, { key, value, dataset, tested, all, plan, main });
   return value;
+}
+
+/** The analyses behind those corrections, small enough to hand to the check: { outcome, rows, skipped }, or null. */
+export function dataTests(project) {
+  const k = kept.get(projectDataset(project) || {});
+  if (!k?.all) return null;
+  if (!k.tests || k.tests.of !== k.tested) k.tests = { of: k.tested, outcome: k.main, rows: k.all.rows.map(({ field, spec, p, holmP, primary, adjusted, error }) => ({ field, spec, p, holmP, primary, adjusted, error })), skipped: k.all.skipped.map((s) => s.field.name) };
+  return k.tests;
 }
 
 /** The paper's facts with the data's after them, for one prompt. */

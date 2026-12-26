@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, FlaskConical, ListChecks, ListOrdered, Loader2, PenLine, Plus, Quote, Sparkles, TriangleAlert, Wand2, BarChart3 } from 'lucide-react';
-import { BusyButton, CalmNote, CopyButton, ErrorNote } from './ui.jsx';
-import { ChangePreview } from './FixKit.jsx';
+import { ArrowRight, BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, FlaskConical, ListChecks, Loader2, PenLine, Quote, TriangleAlert, Wand2, BarChart3 } from 'lucide-react';
+import { BusyButton, CopyButton, ErrorNote } from './ui.jsx';
+import Finding, { titled } from './Finding.jsx';
 import DoneLine from './DoneLine.jsx';
 import { inPlace } from '../lib/inplace.js';
-import { shareChanged, whatChanges } from '../lib/passagefit.js';
-import { hasKey } from '../lib/ai.js';
-import { suggestSentence } from '../lib/suggestsentence.js';
 import { LAYERS, checkText, countWords, layerParagraphs } from '../lib/onecheck.js';
-import { lookFirst, newBlanks, readyToAdd, wordsOf, writeOut } from '../lib/addfinding.js';
-import { fillBlanks } from '../lib/quickfix.js';
-import { keepTyping, typedWords } from '../lib/typing.js';
+import { lookFirst, readyToAdd } from '../lib/addfinding.js';
 import { readLayers } from '../lib/layerrun.js';
 import { waitingWords } from '../lib/writingCall.js';
 import { usePanelOpen } from '../lib/panels.js';
+import { getStore, setStore } from '../lib/store.js';
 
 // "Check my document": one list and one count, on six lines (lib/onecheck.js), each with a page of its own. The same
 // screen serves a project's document and a pasted text; where a change goes is the page's.
@@ -22,170 +18,6 @@ const ICON = { references: Quote, sources: BookOpenCheck, writing: PenLine, resu
 const FIRST = 8;
 // The longer tools of a line stay folded under its findings.
 const TOOLS = { methods: ['What this part should say, with drafts', 'ما ينبغي أن يقوله هذا الجزء، مع مسودات'], writing: ['What this chapter should say, with drafts', 'ما ينبغي أن يقوله هذا الفصل، مع مسودات'] };
-
-/** The boxes for what only the author knows: one for each [blank] of the words. */
-function Blanks({ names, answers, onAnswer, L }) {
-  if (!names.length) return null;
-  return (
-    <div className="space-y-2" data-blanks={names.length}>
-      <p className="text-[13px] font-semibold leading-5">{L(names.length === 1 ? 'Only you know this:' : 'Only you know these:', 'أنت وحدك تعرف هذا:')}</p>
-      {names.map((n) => (
-        <label key={n} className="block text-[13px] leading-5">{n[0].toUpperCase() + n.slice(1)}
-          <input className="input mt-1 min-h-[44px] text-[15px]" dir="auto" value={answers[n] || ''} onChange={(e) => onAnswer(n, e.target.value)} />
-        </label>
-      ))}
-    </div>
-  );
-}
-
-/** The name of a finding with the section it stands in: "Language \u00b7 Introduction". */
-const titled = (f, L) => `${L(f.en, f.ar)}${f.placeEn ? ` \u00b7 ${L(f.placeEn, f.placeAr)}` : ''}`;
-
-/** What a suggestion does beside its wording, in numbers and sentences, so nothing in it comes as a surprise. */
-function WhatChanges({ before, after, L }) {
-  const rows = whatChanges(before, after);
-  if (!rows.length) return null;
-  return (
-    <div className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950" data-what-changes={rows.length}>
-      <p className="font-semibold">{L('What it changes:', 'ما الذي يغيّره:')}</p>
-      <ul className="list-disc ps-5">{rows.map((r) => <li key={r[0]} dir="auto">{L(r[0], r[1])}</li>)}</ul>
-    </div>
-  );
-}
-
-/** A small change is shown inside the sentence; one that rewrites most of it as two texts, one under the other. */
-function Change({ before, after, L }) {
-  if (!before || !after || shareChanged(before, after) <= 0.4) return <ChangePreview changes={[{ before, after }]} L={L} legend />;
-  return (
-    <div className="space-y-2" data-two-texts>
-      <div className="rounded-[12px] border border-line bg-surface-wash p-2.5"><p className="text-[12px] font-semibold leading-5 text-slate-700">{L('Your text now', 'نصك الآن')}</p><p className="break-words text-[14px] leading-6" dir="auto">{before}</p></div>
-      <div className="rounded-[12px] border border-emerald-300 bg-emerald-50/60 p-2.5"><p className="text-[12px] font-semibold leading-5 text-emerald-800">{L('Suggested text', 'النص المقترح')}</p><p className="break-words text-[14px] leading-6" dir="auto">{after}</p></div>
-    </div>
-  );
-}
-
-/** One suggestion: "Add", or "Edit, then add" with a box right here (phone test, 25 Dec 2026). */
-function Finding({ f, L, on, onDone }) {
-  // Words typed here are kept on the phone with every key press, until they are added.
-  const key = `add:${on.scope || ''}:${f.id}`;
-  const kept = useState(() => typedWords(key))[0];
-  const [text, setText] = useState(kept?.text ?? null); // null: the suggestion's own words
-  const [answers, setAnswers] = useState(kept?.answers || {});
-  // One answer needs no picking: its words are shown, and it goes in when the author adds it.
-  const only = f.options?.length === 1;
-  const [pick, setPick] = useState(kept?.pick ?? (only ? 0 : -1));
-  const [note, setNote] = useState('');
-  const [open, setOpen] = useState(false);
-  const [made, setMade] = useState(''); // a sentence written for it when asked
-  const keep = (change) => {
-    const next = { text, answers, pick, ...change };
-    if ('text' in change) setText(change.text);
-    if ('answers' in change) setAnswers(change.answers);
-    if ('pick' in change) setPick(change.pick);
-    keepTyping(key, next.text === null && (next.pick < 0 || only) && !Object.values(next.answers).some(Boolean) ? undefined : next);
-  };
-  const asked = f.options ? f.options[pick]?.fix || null : f.fix || null;
-  // The same change in one place only is a sentence like any other, and can be edited.
-  const fix = asked?.kind === 'many' && asked.list.length === 1 ? { ...asked.list[0], why: asked.list[0].why || asked.why } : asked;
-  const list = fix?.kind === 'many' ? fix.list : null;
-  // Something the paper does not say, offered in brackets: its plain words go in when the author adds them.
-  const plain = f.item?.ifTrue && !f.item.edited && f.item.plainText && !newBlanks(f.item.plainText).length ? f.item.plainText : null;
-  const written = f.blank && String(answers[f.blank.abbr] || '').trim();
-  const own = plain ?? (f.kind === 'review' ? wordsOf(f) : f.blank ? (written ? writeOut(f, written).text : null) : list ? null : fix?.text ?? (made || null));
-  const names = list || f.blank || own === null ? [] : newBlanks(own, `${f.quote || ''} ${fix?.find || ''}`);
-  const words = text ?? (own === null ? null : fillBlanks(own, answers));
-  const editing = text !== null;
-  const left = editing ? newBlanks(text, `${f.quote || ''} ${fix?.find || ''}`).length : names.filter((n) => !String(answers[n] || '').trim()).length;
-  const can = on.put && (list || (words !== null && (words.trim() || own === '') && !left));
-  const mine = Boolean(f.quote) && !f.blank && !f.options && !f.to && !f.tool && f.kind !== 'order';
-  // Advice without words of its own: a sentence is written on request. Facts of the study are only the author's to put right.
-  const canAsk = on.put && mine && own === null && !list && !editing && f.line === 'writing' && hasKey();
-  const canEdit = on.put && !list && (own !== null || mine);
-  const care = !editing && (f.item?.flag === 'numbers' || f.item?.flag === 'name' || f.care);
-  const tool = f.tool || f.kind === 'ai-statement' ? on.tool?.(f) : null;
-  const other = words === null && !canEdit && !list && !tool && !f.options && !f.blank && f.kind !== 'order' ? on.action(f) : null;
-  const go = () => {
-    setNote('');
-    try {
-      const { at, undo } = on.put(f, { ...(list ? {} : { words }), ...(f.blank ? { fix: { ...writeOut(f, written || f.blank.abbr) } } : fix ? { fix } : {}) });
-      keepTyping(key, undefined);
-      onDone(at && at !== 'replaced' && at !== 'your document' ? L(`Added ${/^(before|after|at|in|under)\b/.test(at) ? '' : 'to '}${at}, as a tracked change.`, `أُضيف إلى ${at} كتعديل متتبَّع.`) : L('Added to your document, as a tracked change.', 'أُضيف إلى مستندك كتعديل متتبَّع.'), undo);
-    } catch (e) {
-      if (e.kept) { setNote(e.message); return; }
-      // The sentence it was about is not there any more: it leaves the list, and nothing is shown as a fault.
-      keepTyping(key, undefined);
-      on.leave(f, true);
-      onDone(L('That sentence has been rewritten since, so this suggestion was taken off the list.', 'أُعيدت كتابة هذه الجملة، فحُذف هذا الاقتراح من القائمة.'), null, 'gone');
-    }
-  };
-  const suggest = async () => {
-    setNote('');
-    try { setMade(await suggestSentence(f.quote, L(f.whyEn, f.whyAr) || L(f.en, f.ar), L)); } catch (e) { setNote(e.message || String(e)); }
-  };
-  return (
-    <li className="space-y-2 rounded-[14px] border border-line p-3" data-finding={f.id} data-level={f.level}>
-      <p className="flex items-start gap-2 text-[14px] font-semibold leading-5">
-        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${f.level === 'fix' ? 'bg-red-600' : 'bg-amber-500'}`} aria-hidden="true" />
-        <span className="min-w-0 flex-1 break-words" dir="auto">
-          {titled(f, L)}
-          {f.level === 'fix' && <span className="ms-1.5 text-[12px] text-red-700">{L('important', 'مهم')}</span>}
-        </span>
-        {f.layer && <span className="shrink-0 rounded-full bg-slate-100 px-2 text-[11px] font-semibold leading-5 text-slate-700">{L(LAYERS[f.layer].en, LAYERS[f.layer].ar)}</span>}
-      </p>
-      {f.whyEn && <p className="text-[13px] leading-5" dir="auto">{L(f.whyEn, f.whyAr)}</p>}
-      {f.options && !only && (
-        <fieldset className="space-y-1.5">
-          <legend className="text-[13px] font-semibold leading-5">{L(...(f.ask || ['Which one is true?', 'أيها الصحيح؟']))}</legend>
-          {f.options.map((o, i) => (
-            <label key={o.label} className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-[12px] border px-3 py-1.5 text-[14px] leading-5 ${i === pick ? 'border-brand-700 bg-brand-100 font-semibold text-brand-800' : 'border-line'}`}>
-              <input type="radio" name={f.id} checked={i === pick} onChange={() => keep({ pick: i, text: null, answers: {} })} className="h-4 w-4 shrink-0" /> <span dir="auto">{o.label}</span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {f.blank && !editing && (
-        <label className="block text-[13px] font-semibold leading-5">{L(f.blank.en, f.blank.ar)}
-          <input className="input mt-1 min-h-[44px] text-[15px] font-normal" dir="auto" value={answers[f.blank.abbr] || ''} onChange={(e) => keep({ answers: { ...answers, [f.blank.abbr]: e.target.value } })} />
-        </label>
-      )}
-      {!editing && <Blanks names={names} answers={answers} onAnswer={(n, v) => keep({ answers: { ...answers, [n]: v } })} L={L} />}
-      {editing ? (
-        <textarea dir="auto" autoFocus={!kept} onFocus={(e) => { if (e.target.selectionEnd === 0) e.target.setSelectionRange(e.target.value.length, e.target.value.length); }} rows={Math.min(12, Math.max(4, Math.ceil(text.length / 38)))} className="input min-h-[110px] text-[15px] leading-6" value={text} onChange={(e) => keep({ text: e.target.value })} aria-label={L('The words to add', 'الكلمات التي ستُضاف')} />
-      ) : list ? <ChangePreview changes={list.slice(0, 3).map((x) => ({ before: x.find, after: x.text }))} L={L} legend />
-        : words !== null ? <><Change before={f.quote || (fix?.kind === 'replace' ? fix.find : '')} after={words} L={L} />{f.quote && (f.kind === 'review' || f.kind === 'layer' || made) && <WhatChanges before={f.quote} after={words} L={L} />}</>
-          : f.quote && <p className="break-words rounded-[10px] bg-surface-wash p-2 text-[13px] leading-5" dir="auto">{f.quote}</p>}
-      {list?.length > 3 && !editing && <p className="muted text-[13px] leading-5">{L(`And the same in ${list.length - 3} more places.`, `ومثل ذلك في ${list.length - 3} مواضع أخرى.`)}</p>}
-      {f.rows?.length > 0 && (
-        <details className="text-[13px] leading-5">
-          <summary className="min-h-[32px] cursor-pointer font-semibold">{L(`Show all ${f.rows.length}`, `اعرض الكل (${f.rows.length})`)}</summary>
-          <ul className="mt-1 list-disc space-y-1 ps-5">{f.rows.map((r, i) => <li key={i} dir="auto">{r}</li>)}</ul>
-        </details>
-      )}
-      {((f.item?.ifTrue && !f.item.edited) || only) && !editing && <p className="text-[13px] leading-5 text-amber-800">{L('Your paper does not say this. Add it only if it is true.', 'ورقتك لا تقول هذا. أضفه فقط إن كان صحيحًا.')}</p>}
-      {editing && left > 0 && <p className="text-[13px] leading-5 text-amber-800">{L('Put your own words in place of what stands in [brackets].', 'ضع كلماتك مكان ما بين [الأقواس].')}</p>}
-      {f.item?.renumbers && !left && <p className="text-[13px] leading-5 text-amber-800">{L(`This gives a table or figure another number (${f.item.renumbers}). Look at its caption, the list of tables and every place that names it first.`, `هذا يغيّر رقم جدول أو شكل (${f.item.renumbers}). راجع عنوانه وقائمة الجداول وكل موضع يذكره أولًا.`)}</p>}
-      {care && !left && !f.item?.renumbers && <p className="text-[13px] leading-5 text-amber-800">{f.careEn ? L(f.careEn, f.careAr) : L('It changes a number, a date or a name. Check it against your own records first.', 'يغيّر رقمًا أو تاريخًا أو اسمًا. راجعه مع سجلاتك أولًا.')}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        {f.kind === 'order' && f.byApp && on.order && (
-          <BusyButton onClick={() => { try { const r = on.order(); onDone(r.said, r.undo); } catch (e) { setNote(e.message || String(e)); } }} icon={ListOrdered} busyLabel={L('Putting them in order…', 'أرتّبها…')} data-add className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">{L('Put all the numbers in order', 'رتّب كل الأرقام')}</BusyButton>
-        )}
-        {on.put && (list || own !== null || editing || f.options || f.blank) && (
-          <BusyButton onClick={go} disabled={!can} icon={own === '' && !editing ? null : Plus} busyLabel={L('Adding…', 'أضيف…')} data-add className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50">
-            {own === '' && !editing ? L('Take it out', 'احذفه') : L('Add', 'أضف')}
-          </BusyButton>
-        )}
-        {canAsk && <BusyButton data-suggest onClick={suggest} icon={Sparkles} busyLabel={L('Writing…', 'أكتب…')} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">{L('Suggest a sentence', 'اقترح جملة')}</BusyButton>}
-        {canEdit && !editing && <button type="button" data-edit onClick={() => keep({ text: words ?? f.quote })} className={`${own === null && !canAsk ? 'mod-solid rounded-full font-semibold' : 'btn-soft'} min-h-[44px] px-4 text-[14px]`}>{own === null ? L('Edit the sentence', 'عدّل الجملة') : L('Edit, then add', 'عدّل ثم أضف')}</button>}
-        {editing && <button type="button" onClick={() => keep({ text: null })} className="btn-soft min-h-[44px] px-4 text-[14px]">{L('Cancel', 'إلغاء')}</button>}
-        {tool && <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`${open ? 'btn-soft' : 'mod-solid rounded-full font-semibold'} inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]`}>{open ? L('Close', 'أغلق') : L(tool.en, tool.ar)}</button>}
-        {other && <button type="button" onClick={other.run} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">{L(other.en, other.ar)}</button>}
-        <button type="button" onClick={() => { keepTyping(key, undefined); on.leave(f, true); }} className="btn-ghost ms-auto min-h-[44px] px-2 text-[13px] text-slate-600">{L('Leave it', 'اتركه')}</button>
-      </div>
-      {open && tool && <div className="border-t border-line pt-3" data-tool>{tool.body()}</div>}
-      <CalmNote>{note}</CalmNote>
-    </li>
-  );
-}
 
 /**
  * One button that adds every suggestion of the list that is ready, and a second for those that also
@@ -251,7 +83,7 @@ function Line({ l, L, onOpen }) {
 }
 
 /** The findings of one line, in one list, a page of them at a time; parts narrows them to a chapter. */
-function Findings({ l, L, on, parts, part, onPart, only = null }) {
+function Findings({ l, L, on, parts, part, onPart, only = null, extra = false }) {
   const [many, setMany] = useState(FIRST);
   const [layer, setLayer] = useState('');
   useEffect(() => { setMany(FIRST); }, [l.id, layer, part]);
@@ -259,8 +91,9 @@ function Findings({ l, L, on, parts, part, onPart, only = null }) {
   const [did, setDid] = useState({});
   const seq = useRef([]);
   const all = (only ? l.findings.filter(only) : l.findings).filter((f) => !on.gone(f));
-  const wait = all.filter((f) => !f.left);
-  const kept = all.filter((f) => f.left);
+  const wait = all.filter((f) => !f.left && Boolean(f.optional) === extra);
+  const kept = extra ? [] : all.filter((f) => f.left);
+  const more = extra ? 0 : all.filter((f) => !f.left && f.optional).length;
   const here = part ? wait.filter((f) => parts.of(f) === part) : wait;
   const shown = layer ? here.filter((f) => f.layer === layer) : here;
   const ran = l.state === 'done';
@@ -294,7 +127,7 @@ function Findings({ l, L, on, parts, part, onPart, only = null }) {
           ))}
         </div>
       )}
-      <AddAll list={shown} L={L} on={on} whole={!part && !layer && !only} />
+      {!extra && <AddAll list={shown} L={L} on={on} whole={!part && !layer && !only} />}
       {rows.length > 0 && (
         <ul className="space-y-2">
           {rows.map((id) => (byId.has(id)
@@ -307,7 +140,14 @@ function Findings({ l, L, on, parts, part, onPart, only = null }) {
         </ul>
       )}
       {shown.length > many && <button type="button" onClick={() => setMany((n) => n + 20)} className="btn-soft min-h-[46px] w-full text-[14px]">{L(`Show more (${shown.length - many} left)`, `اعرض المزيد (بقي ${shown.length - many})`)}</button>}
-      {!here.length && !only && !doneIds.length && <p className="rounded-[16px] border border-line bg-card p-4 text-[14px] leading-6">{ran ? L('Nothing left here.', 'لا شيء متبقٍّ هنا.') : L('Nothing found so far. This check is not finished.', 'لم يُعثر على شيء حتى الآن. هذا الفحص لم يكتمل.')}</p>}
+      {!here.length && !only && !extra && !doneIds.length && <p className="rounded-[16px] border border-line bg-card p-4 text-[14px] leading-6">{ran ? L('Nothing left here.', 'لا شيء متبقٍّ هنا.') : L('Nothing found so far. This check is not finished.', 'لم يُعثر على شيء حتى الآن. هذا الفحص لم يكتمل.')}</p>}
+      {more > 0 && (
+        <details className="rounded-[18px] border border-line bg-card px-3.5 py-2.5" data-optional={more}>
+          <summary className="min-h-[36px] cursor-pointer text-[15px] font-semibold leading-9">{L(`${more} more you could add (optional)`, `${more} أخرى يمكنك إضافتها (اختياري)`)}</summary>
+          <p className="muted pb-2 text-[13px] leading-5">{L('Your title and objectives do not ask for these, so they are not counted as left to do.', 'لا يطلبها عنوانك ولا أهدافك، فلا تُحسب ضمن المتبقي.')}</p>
+          <Findings l={l} L={L} on={on} extra />
+        </details>
+      )}
       {kept.length > 0 && (
         <details className="text-[13px] leading-5">
           <summary className="min-h-[32px] cursor-pointer font-semibold">{L(`${kept.length} you left as they are`, `${kept.length} تركتها كما هي`)}</summary>
@@ -336,10 +176,13 @@ function Findings({ l, L, on, parts, part, onPart, only = null }) {
  * line, onLine: the line whose page is open, when the page itself keeps it (so the phone's Back works).
  * parts: { list: [{ key, title }], of(finding) } groups the writing by chapter.
  */
-export default function DocumentCheck({ check, L, name = '', scope = '', put, putAll, order = null, tool = () => null, leave, action = () => null, doc = null, paper = {}, layers = null, saveLayers = null, lineExtra = {}, lineAfter = {}, lineBody = {}, restOf = {}, parts = null, line, onLine, onOpen = () => {} }) {
+export default function DocumentCheck({ check, L, name = '', scope = '', put, putAll, order = null, tool = () => null, leave, action = () => null, doc = null, paper = {}, layers = null, saveLayers = null, lineExtra = {}, lineAfter = {}, lineBody = {}, restOf = {}, write = null, parts = null, line, onLine, onOpen = () => {} }) {
   const [mine, setMine] = useState('');
   const open = line === undefined ? mine : line;
-  const [part, setPart] = useState('');
+  // The chapter that was picked is still picked when the page is opened again.
+  const [picked, setPicked] = useState(() => (getStore('checkPart', {}) || {})[scope] || '');
+  const part = parts?.list.some((p) => p.key === picked) ? picked : '';
+  const setPart = (key) => { setPicked(key); if (scope) setStore('checkPart', { ...(getStore('checkPart', {}) || {}), [scope]: key }); };
   const [msg, setMsg] = useState(''); // what the reading of every sentence found
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -370,7 +213,7 @@ export default function DocumentCheck({ check, L, name = '', scope = '', put, pu
   const count = countWords(check);
   const next = check.lines.find((l) => l.fix) || check.lines.find((l) => l.open);
   const pending = check.lines.filter((l) => check.notRun.includes(l.id));
-  const on = { scope, order,
+  const on = { scope, order, write,
     put: put && ((f, how) => { const r = put(f, how); added([f.id]); return r; }),
     putAll: putAll && (async (list, how) => { const r = await putAll(list, how); added(r.ids); return r; }),
     hide: (id) => added([id]),
@@ -412,7 +255,8 @@ export default function DocumentCheck({ check, L, name = '', scope = '', put, pu
   if (at >= 0) {
     const l = check.lines[at];
     const Icon = ICON[l.id];
-    const after = [...check.lines.slice(at + 1), ...check.lines.slice(0, at)].find((x) => x.open);
+    // Forward only: a page already passed is not opened again as if it were new. After the last one, back to the overview.
+    const after = check.lines.slice(at + 1).find((x) => x.open);
     const tail = typeof lineAfter[l.id] === 'function' ? lineAfter[l.id](part) : lineAfter[l.id];
     return (
       <section ref={top} data-check-page={l.id} className="scroll-mt-24 space-y-3">
@@ -440,6 +284,11 @@ export default function DocumentCheck({ check, L, name = '', scope = '', put, pu
         {after && (
           <button type="button" onClick={() => show5(after.id)} className="mod-solid flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[15px] font-semibold">
             {L(`Next: ${after.en} (${after.open})`, `التالي: ${after.ar} (${after.open})`)} <ArrowRight size={17} className="flip-rtl" aria-hidden="true" />
+          </button>
+        )}
+        {!after && (
+          <button type="button" data-back-to-check onClick={() => show5('')} className="btn-soft flex min-h-[52px] w-full items-center justify-center gap-2 px-4 text-[15px] font-semibold">
+            {L('Back to all the checks', 'العودة إلى كل الفحوص')}
           </button>
         )}
       </section>

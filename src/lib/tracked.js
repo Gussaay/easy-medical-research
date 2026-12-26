@@ -59,6 +59,13 @@ export function toParagraphs(text, { lines = false } = {}) {
   return out;
 }
 
+/** Text copied out of a PDF has one printed line a line: most long lines stop in the middle of a sentence. */
+export function printedLines(text) {
+  const raw = String(text || '').split(/\r?\n/).map((l) => l.trim());
+  const long = raw.map((l, i) => [l, raw[i + 1] || '']).filter(([l]) => l.length >= 40 && !isTableRow(l));
+  return long.length >= 20 && long.filter(([l, next]) => !/[.!?:;؟۔]["”)\]]?$/.test(l) && /^[\p{Ll}(]/u.test(next)).length / long.length > 0.3;
+}
+
 export function newDoc(text, opts = {}) {
   const paras = toParagraphs(text, opts).map((o) => ({ id: uid(), o }));
   // src: the paragraphs in the order the Word file gave them, so an edit can be written back
@@ -324,6 +331,7 @@ export function sectionEnd(doc, name) {
  *  - 'methods':   a sentence at the start of the methods
  *  - 'replace':   replace the paragraph that contains `find`
  *  - 'append':    a paragraph at the end of a section
+ *  - 'result':    a sentence, its table (caption, rows, note) at the end of the results, and a sentence for the discussion
  * Returns { doc, id, where } or throws with a reason a person can act on.
  */
 export function applyFix(doc, fix) {
@@ -335,6 +343,26 @@ export function applyFix(doc, fix) {
     let first = null;
     for (const f of fix.list) { const out = applyFix(d, { ...f, why: f.why || fix.why, by: fix.by }); d = out.doc; first = first || out.id; }
     return { doc: d, id: first, where: 'replaced' };
+  }
+  // What goes with the change (the same number in the table under it): put in too where it still fits.
+  if (fix.also?.length) {
+    const { also, ...rest } = fix;
+    const out = applyFix(doc, rest);
+    let d = out.doc;
+    for (const f of also) { try { d = applyFix(d, { ...f, why: f.why || fix.why, by: fix.by }).doc; } catch { /* that place has changed since */ } }
+    return { ...out, doc: d };
+  }
+  // A result from the data file: its sentence, its table under it, and what it means in the discussion.
+  if (fix.kind === 'result') {
+    const n = Math.max(0, ...doc.paras.flatMap((p) => [...current(p).matchAll(/\btable\s*\(?\s*(\d{1,2})\b/gi)].map((m) => Number(m[1])))) + 1;
+    const named = (s) => String(s || '').replace(new RegExp(`\\bTable ${fix.table}\\b`, 'g'), `Table ${n}`);
+    let out = applyFix(doc, { kind: 'append', section: 'results', text: named(fix.text), why: fix.why, by: fix.by });
+    const { id, where } = out;
+    for (const line of [named(fix.caption), ...(fix.rows || []), named(fix.note)].filter(Boolean)) { const r = insertAfter(out.doc, out.last || out.id, line, meta); out = { doc: r.doc, last: r.id }; }
+    if (!fix.discuss) return { doc: out.doc, id, where };
+    const last = findSection(out.doc, 'discussion') >= 0 ? 'discussion' : findSection(out.doc, 'conclusion') >= 0 ? 'conclusion' : '';
+    if (!last) return { doc: out.doc, id, where };
+    return { doc: applyFix(out.doc, { kind: 'append', section: last, text: named(fix.discuss), why: fix.why, by: fix.by }).doc, id, where: `your results and your ${last}` };
   }
   if (fix.kind === 'replace') {
     const needle = norm(fix.find);

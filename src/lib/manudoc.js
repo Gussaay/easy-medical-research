@@ -3,7 +3,7 @@
 // projects and library). The first upload's plain text stays under
 // manuscriptText:<id> on the device as the starting point.
 import { getStore, setStore, useStore, uid } from './store.js';
-import { changed, docChanges, docText, editPara, isHeading, newDoc, paraDiff, wordDiff } from './tracked.js';
+import { changed, docChanges, docText, editPara, isHeading, newDoc, paraDiff, printedLines, wordDiff } from './tracked.js';
 import { isTableRow, rowCells } from './tables.js';
 import { figureNumber, isFigure } from './figures.js';
 import { MAX_DRAFTS, fingerprint, logEntry, pruneLog } from './writingHistory.js';
@@ -21,7 +21,7 @@ export function getDoc(projectId, name = '') {
   if (found?.doc) return found.doc;
   const text = getStore(textKey(projectId), '');
   if (!text) return null;
-  return newDoc(text, { lines: /\.docx$/i.test(name) || /\.txt$|\.md$/i.test(name) });
+  return newDoc(text, { lines: /\.docx$/i.test(name) || (/\.txt$|\.md$/i.test(name) && !printedLines(text)) });
 }
 
 /** The whole saved entry for a project: { id, doc, history, review, updatedAt }. */

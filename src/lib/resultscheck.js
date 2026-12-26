@@ -31,10 +31,10 @@ const pText = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
 
 const STOP = new Set('the and of at in on for with to a an by or was were is are from this that study total number mean median amount'.split(' '));
 // Words only: "weight15january" as a name says nothing a sentence would.
-const wordsOf = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w) && !/\d/.test(w));
+export const wordsOf = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w) && !/\d/.test(w));
 
 // One letter off counts as the same word, for long words (congental / congenital).
-const oneOff = (a, b) => {
+export const oneOff = (a, b) => {
   if (a === b) return true;
   if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
   let i = 0; let j = 0; let edits = 0;
@@ -167,7 +167,7 @@ function tableFigures(rows, facts) {
  * Compare the results chapter with the facts. Returns
  * { rows: [{ fact, status: 'matches'|'differs'|'missing', sentence }], unmatched: [{ value, sentence }], placeholders: [sentence] }.
  */
-export function compareResults(text, facts, crossPcts = []) {
+export function compareResults(text, facts, crossPcts = [], totalPcts = []) {
   // The rows of a table are read as rows, against the variable each is named after. Run into the
   // sentences around them, a row of one table would be taken for the words of another.
   const { prose, rows: tableRows } = splitTables(text);
@@ -229,10 +229,12 @@ export function compareResults(text, facts, crossPcts = []) {
   });
   const unmatched = [];
   sentences.forEach((s) => {
+    // A table read as one long line may give each cell as a share of everyone; a sentence that does so is looked at.
+    const cells = [...s.matchAll(PCT)].length >= 6 ? totalPcts : [];
     for (const m of s.matchAll(PCT)) {
       const v = Number(m[1]);
       if (v === 100 || v === 0 || /95\s?%/.test(m[0])) continue;
-      if (!allPcts.some((p) => near(v, p, 0.15)) && unmatched.length < 12) unmatched.push({ value: `${m[1]}%`, sentence: s });
+      if (![...allPcts, ...cells].some((p) => near(v, p, 0.15)) && unmatched.length < 12) unmatched.push({ value: `${m[1]}%`, sentence: s });
     }
   });
   const placeholders = sentences.filter((s) => /\[(?:[A-Z]|SD|N|n|mean|median|type|number|x|value|p|[a-z ]{2,20})\]/.test(s));
@@ -243,7 +245,7 @@ export function compareResults(text, facts, crossPcts = []) {
  * Every row and column percentage of every pair of categorical variables,
  * so a correct cross-table percentage in the chapter is not called unmatched.
  */
-export function crossPercents(fields, records) {
+export function crossPercents(fields, records, totals = false) {
   const cats = fields.filter((f) => ['choice', 'yesno'].includes(f.type));
   const out = new Set();
   const val = (r, name) => { const v = rowValues(r)[name]; return v === null || v === undefined || v === '' ? null : String(v); };
@@ -257,10 +259,12 @@ export function crossPercents(fields, records) {
         rowT.set(a, (rowT.get(a) || 0) + 1); colT.set(b, (colT.get(b) || 0) + 1);
       }
       if (rowT.size > 8 || colT.size > 8) continue;
+      const all = [...rowT.values()].reduce((a, b) => a + b, 0);
       for (const [key, c] of counts) {
         const [a, b] = key.split('\u0000');
         out.add(Number(((c / rowT.get(a)) * 100).toFixed(2)));
         out.add(Number(((c / colT.get(b)) * 100).toFixed(2)));
+        if (totals) out.add(Number(((c / all) * 100).toFixed(2))); // of everyone, as SPSS prints it
       }
     }
   }
@@ -320,7 +324,10 @@ const acronyms = (label) => (String(label).match(/\b[A-Z]{2,5}\b/g) || []).map((
 function namesBoth(sentence, labelA, labelB) {
   const tokens = wordsOf(sentence);
   const initials = initialsOf(sentence);
-  const hits = (label) => factWords(label, '').filter((w) => tokens.some((t) => oneOff(t, w))).length
+  // A word both names share ("adequacy of milk on 15 January", "… on 15 February") names neither of them:
+  // each needs a word of its own in the sentence, or one table is judged by another's test.
+  const both = new Set(factWords(labelA, '').filter((w) => factWords(labelB, '').includes(w)));
+  const hits = (label) => factWords(label, '').filter((w) => !both.has(w) && tokens.some((t) => oneOff(t, w))).length
     + acronyms(label).filter((a) => initials.includes(a) || tokens.includes(a)).length;
   const a = hits(labelA); const b = hits(labelB);
   return a && b ? a + b : 0;
@@ -395,6 +402,9 @@ function otherPs(dataset, field, outcome) {
   return { all: all.filter(Number.isFinite), chi };
 }
 
+/** The correction that is about the same two variables as a flagged p value, or undefined. */
+export const correctionFor = (corrections = [], vars = []) => corrections.find((c) => c.vars.every((v) => vars.includes(v)) && (!c.outcome || vars.includes(c.outcome)));
+
 /**
  * Results that are significant on their own and not once corrected: for the number of tests
  * (Holm) or for weight. `rows` are the analyses of the Data page (runAll), so Compare and the
@@ -411,7 +421,8 @@ export function significanceCorrections(rows = [], flags = [], dataset = null, o
   for (const r of rows) {
     if (!Number.isFinite(r.p)) continue;
     const field = r.field?.name;
-    const flag = flags.find((f) => (f.vars || []).includes(field));
+    // The test of this variable against the outcome, not of it against some third one.
+    const flag = flags.find((f) => (f.vars || []).includes(field) && (!outcome || (f.vars || []).includes(outcome)));
     // `simpleP`: the test that treats every record as separate, where they come in groups.
     const grouped = Number.isFinite(r.simpleP);
     const raw = Math.min(r.p, grouped ? r.simpleP : 1, flag?.chiP ?? 1);
@@ -436,7 +447,7 @@ export function significanceCorrections(rows = [], flags = [], dataset = null, o
     const swap = Number.isFinite(chiP) && /fisher/i.test(named) && chiP.toFixed(3) !== r.p.toFixed(3)
       ? { from: [...new Set([2, 3, 4].map((d) => String(Number(chiP.toFixed(d)))))].filter((x) => x.length > 4 || x === flag?.written), to: showP(r.p).replace(/^p (= )?/, ''), test: named.replace(/^Fisher's exact$/i, "Fisher's exact test") } : null;
     out.push({
-      written, swap, words: factWords(r.field?.label || '', ''), p: r.p, holmP: r.holmP, tests, holmOut, groupsOut, adjusted: adjustedOut ? adjusted : null, vars: [field],
+      written, swap, words: factWords(r.field?.label || '', ''), p: r.p, holmP: r.holmP, tests, holmOut, groupsOut, adjusted: adjustedOut ? adjusted : null, vars: [field], outcome,
       sentence: `This result was not statistically significant ${parts.join(' or ')}.`,
       why: 'Your data: significant on its own, not after correction',
     });
