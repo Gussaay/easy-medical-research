@@ -8,6 +8,7 @@ import { inPlace } from '../lib/inplace.js';
 import { setStore, getStore, useStore } from '../lib/store.js';
 import { NEEDS, needById } from '../lib/claimneeds.js';
 import { currentFinds, findForAll, findSources, findsKey, keepFind, matchLevel } from '../lib/sourcefinder.js';
+import { around, paragraphsRead } from '../lib/nearby.js';
 import { wordsKey } from '../lib/onecheck.js';
 import { librarySourcesForClaim } from '../lib/agent.js';
 import { searchRecent } from '../lib/sources.js';
@@ -58,9 +59,9 @@ function Paper({ p, L }) {
  * ticked, so one sentence cites two or three at once.
  * onCite(papers, sentence) -> { at, said, undo }; onEdit(words) -> { undo }; done: what was done with it.
  */
-export function SourceCard({ sentence, need, n, papers, waiting, failed, until, L, onCite, onEdit, onFound, onLeave, onLater = null, done = null, onDone, onBack }) {
+export function SourceCard({ sentence, near = null, need, n, papers, waiting, failed, until, L, onCite, onEdit, onFound, onLeave, onLater = null, done = null, onDone, onBack }) {
   const [on, setOn] = useState(null); // the ids ticked; null: the best one alone
-  const [others, setOthers] = useState(false);
+  const [others, setOthers] = useState(true); // there is a choice from the start
   const [read, setRead] = useState(false);
   const [error, setError] = useState('');
   const [words, setWords] = useState(null);
@@ -75,7 +76,7 @@ export function SourceCard({ sentence, need, n, papers, waiting, failed, until, 
   const act = (fn) => { setError(''); try { onDone(fn()); } catch (e) { setError(e.message || String(e)); } };
   const search = async (e) => {
     e.preventDefault(); setBusy(true); setError('');
-    try { onFound(await findSources(sentence, { ask: ASK, query: words.trim(), until })); setWords(null); } catch (x) { setError(x.message || String(x)); }
+    try { onFound(await findSources(sentence, { ask: ASK, query: words.trim(), until, near: near?.setting })); setWords(null); } catch (x) { setError(x.message || String(x)); }
     setBusy(false);
   };
   const tick = (p, i) => (
@@ -87,7 +88,13 @@ export function SourceCard({ sentence, need, n, papers, waiting, failed, until, 
     <li className="space-y-2.5 rounded-[18px] border border-line bg-card p-4 shadow-card" data-source-card={need}>
       <div>
         <p className="text-[12px] font-semibold leading-5 text-amber-800">{n}. {rule ? L(rule.en, rule.ar) : ''}</p>
-        {draft === null && <p className="text-[15px] leading-6" dir="auto">{sentence}</p>}
+        {draft === null && (
+          <p className="text-[15px] leading-6" dir="auto" data-in-paragraph={near?.words ? true : undefined}>
+            {near?.words?.before && <span className="muted text-[14px]">{near.words.before} </span>}
+            <span className={near?.words && (near.words.before || near.words.after) ? 'rounded bg-brand-100 px-0.5 font-semibold text-slate-900' : ''}>{sentence}</span>
+            {near?.words?.after && <span className="muted text-[14px]"> {near.words.after}</span>}
+          </p>
+        )}
       </div>
       {done ? <DoneLine text={done.said} undo={done.undo} onBack={onBack} L={L} /> : draft !== null ? (
         <div className="space-y-2">
@@ -129,7 +136,7 @@ export function SourceCard({ sentence, need, n, papers, waiting, failed, until, 
             </form>
           )}
           <div className="flex flex-wrap gap-x-1 gap-y-1">
-            {papers?.length > 1 && <button type="button" aria-expanded={others} onClick={() => setOthers((v) => !v)} className="btn-soft min-h-[40px] px-3 text-[13px]">{others ? L('Hide the others', 'أخفِ الأخرى') : L(`Cite more than one: ${papers.length - 1} other ${papers.length === 2 ? 'paper' : 'papers'}`, `استشهد بأكثر من ورقة (${papers.length - 1} أخرى)`)}</button>}
+            {papers?.length > 1 && <button type="button" aria-expanded={others} onClick={() => setOthers((v) => !v)} className="btn-soft min-h-[40px] px-3 text-[13px]">{others ? L('Hide the others', 'أخفِ الأخرى') : L(`${papers.length - 1} other ${papers.length === 2 ? 'paper' : 'papers'}`, `استشهد بأكثر من ورقة (${papers.length - 1} أخرى)`)}</button>}
             {(papers || failed) && words === null && <button type="button" onClick={() => setWords('')} className={`${papers?.length ? 'btn-ghost' : 'btn-soft'} min-h-[40px] px-3 text-[13px]`}>{L('Search other words', 'ابحث بكلمات أخرى')}</button>}
             {onEdit && <button type="button" onClick={() => setDraft(sentence)} className={`${papers?.length ? 'btn-ghost' : 'btn-soft'} inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]`}><PenLine size={14} aria-hidden="true" /> {L('Edit the sentence', 'عدّل الجملة')}</button>}
             {onLater && (papers || failed) && <button type="button" onClick={onLater} className={`${papers?.length ? 'btn-ghost' : 'btn-soft'} inline-flex min-h-[40px] items-center gap-1.5 px-3 text-[13px]`}><Bookmark size={14} aria-hidden="true" /> {L('Needs a source, not found yet', 'تحتاج مصدرًا، لم يوجد بعد')}</button>}
@@ -144,7 +151,7 @@ export function SourceCard({ sentence, need, n, papers, waiting, failed, until, 
 
 const THIS_YEAR = new Date().getFullYear();
 /** items: [{ text, need, leave? }]. scope keeps what was found with the project; saved: its papers; year: the year of the paper. */
-export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR, L, onCite = null, onEdit = null, order = null, record = null, left = [], on = null }) {
+export default function SourcesPage({ scope, items, text = '', title = '', saved = [], year = THIS_YEAR, L, onCite = null, onEdit = null, order = null, record = null, left = [], on = null }) {
   const [raw] = useStore(findsKey(scope), {});
   const untilKey = `sourceUntil:${scope}`;
   const laterKey = `sourceLater:${scope}`;
@@ -162,12 +169,17 @@ export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR
   const running = useRef(false);
   const [paused, setPaused] = useState(false);
   const mine = useMemo(() => saved.filter((p) => p?.abstract), [saved]);
+  // Each sentence with its paragraph: shown beside it, and used to keep the search on the subject.
+  const nearBy = useMemo(() => {
+    const paras = text ? paragraphsRead(text) : [];
+    return new Map(items.map((x) => { const words = around(paras, x.text); return [wordsKey(x.text), { words, setting: text ? { near: words?.all || '', title, text } : null }]; }));
+  }, [text, title, items.map((x) => wordsKey(x.text)).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const byKey = new Map(items.map((x) => [wordsKey(x.text), x]));
   const keys = [...byKey.keys()].join(',');
   const run = async () => {
     if (running.current) return;
     running.current = true; stopped.current = false; setPaused(false); setFailed({});
-    const bad = await findForAll(scope, items.map((x) => x.text), { ask: ASK, saved: mine, until, stop: () => stopped.current, onStep: (x) => { setStep(x); setFailed(x.failed); } });
+    const bad = await findForAll(scope, items.map((x) => x.text), { ask: ASK, saved: mine, until, nearOf: (s) => nearBy.get(wordsKey(s))?.setting || null, stop: () => stopped.current, onStep: (x) => { setStep(x); setFailed(x.failed); } });
     running.current = false; setStep(null); setFailed(bad);
   };
   useEffect(() => { if (!paused) run(); }, [scope, keys, until]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -191,7 +203,7 @@ export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR
     if (row) return <AddedRow key={row.k} row={row} record={record} L={L} fresh sight={last === k} onUndone={() => undone(k)} />;
     if (done[k]?.left && done[k].f && on) return <LeftRow key={`left:${k}`} f={done[k].f} on={{ ...on, leave: (f, x2) => { undone(k); on.leave(f, x2); } }} L={L} fresh sight={last === k} onDone={() => undone(k)} />;
     return (
-      <SourceCard key={k} n={i + 1} sentence={x.text} need={x.need} papers={finds[k]?.papers || null} waiting={Boolean(step)} failed={failed[k]} until={until}
+      <SourceCard key={k} n={i + 1} sentence={x.text} near={nearBy.get(k) || null} need={x.need} papers={finds[k]?.papers || null} waiting={Boolean(step)} failed={failed[k]} until={until}
         L={L} onCite={onCite && ((picked, sentence) => onCite(picked, sentence, x.f))} onEdit={onEdit && ((words) => onEdit(x.text, words, x.f))} onLeave={x.leave && (() => { setLast(k); if (on) setDone((d) => ({ ...d, [k]: { ...x, left: true, said: '' } })); x.leave(); })} onLater={later?.[k] ? null : () => setLater(k, true)} onFound={(papers) => keepFind(scope, x.text, papers, until)}
         done={done[k]?.said ? done[k] : null} onDone={(r) => { setLast(k); setDone((d) => ({ ...d, [k]: { ...x, said: r.said, undo: r.undo || null } })); }}
         onBack={() => setDone((d) => ({ ...d, [k]: { ...d[k], said: '' } }))} />

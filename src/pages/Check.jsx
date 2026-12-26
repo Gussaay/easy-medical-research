@@ -10,7 +10,9 @@ import { AiStatementAdd } from '../components/AiStatement.jsx';
 import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
-import { addInOne, checkNow, useTextCheck } from '../lib/useOneCheck.js';
+import { dataTests, projectDataset, readyDataset } from '../lib/projectdata.js';
+import { suggestPlan } from '../lib/quality.js';
+import { addInOne, checkNow, useCorrections, useTextCheck } from '../lib/useOneCheck.js';
 import { applyFix, docText, newDoc } from '../lib/tracked.js';
 import { addOne } from '../lib/addfinding.js';
 import { flatText, recheck, reword, rowOf, takeBack, withRows } from '../lib/handled.js';
@@ -27,9 +29,11 @@ export default function Check() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [projects] = useStore('projects', []);
-  const withPaper = (projects || []).filter((p) => p?.manuscript?.analysis);
+  // Every project with something to read: a paper read already, or chapters written here (report on 1.0.224, B3).
+  const withPaper = (projects || []).filter((p) => p?.manuscript?.analysis || (p?.id && thesisWords(p.id) >= 30));
   const want = params.get('project') || getStore('activeProject', null);
   const project = params.get('text') ? null : withPaper.find((p) => p.id === want) || (withPaper.length && !(projects || []).some((p) => p.id === want) ? withPaper[0] : null);
+  const here = params.get('text') ? null : (projects || []).find((p) => p?.id === want) || null;
   const pick = (id) => setParams(id ? { project: id } : { text: '1' });
   return (
     <div className="mod-writing"><Page title={L('Check my document', 'افحص مستندي')} subtitle={L('References, writing, results and methods, as one list with one count', 'المراجع والكتابة والنتائج والمنهجية في قائمة واحدة وعدد واحد')}>
@@ -41,16 +45,16 @@ export default function Check() {
           </select>
         </label>
       )}
-      {project
+      {project?.manuscript?.analysis
         ? <ManuscriptReview key={`${project.id}:${project.manuscript.at}`} project={project} L={L} arabic={arabic} onOpen={(to) => navigate(to)} page="check" send={params.get('open') === 'send'} />
-        : <TextCheck L={L} active={want} open={params.get('open')} onOpen={(to) => navigate(to)} />}
+        : <TextCheck key={(project || here)?.id || 'text'} project={project || here} L={L} active={want} open={params.get('open')} onOpen={(to) => navigate(to)} />}
     </Page></div>
   );
 }
 
 /** The chapters written in the app for a project with no paper yet, or in no project, as one text. */
 function chaptersText(projectId) {
-  const of = projectId && thesisWords(projectId) ? projectId : '';
+  const of = projectId || '';
   if (!thesisWords(of)) return '';
   const chapters = getStore(thesisKey('thesisChapters', of), []);
   const refs = getStore(thesisKey('thesisReferences', of), '');
@@ -58,8 +62,9 @@ function chaptersText(projectId) {
   return [abstract && `Abstract\n${abstract}`, ...(Array.isArray(chapters) ? chapters : []).filter((c) => c && typeof c === 'object').map((c) => `${c.title || ''}\n${c.body || ''}`), refs && `References\n${refs}`].filter(Boolean).join('\n\n');
 }
 
-function TextCheck({ L, active, open, onOpen }) {
-  const [text, setText] = useState('');
+const NO_DATA = {};
+function TextCheck({ L, active, project = null, open, onOpen }) {
+  const [text, setText] = useState(() => (project ? chaptersText(project.id) : ''));
   const [checks, setChecks] = useState(null);
   const [retracted, setRetracted] = useState([]);
   const [busy, setBusy] = useState('');
@@ -68,9 +73,14 @@ function TextCheck({ L, active, open, onOpen }) {
   const [rows, setRows] = useState([]); // what was added on this page, as folded rows with their badge
   const [layers, saveLayers] = useState(null);
   const [trust] = useStore('trust', {});
-  const own = useMemo(() => chaptersText(active), [active]);
+  const own = useMemo(() => chaptersText(project?.id || active) || (project ? '' : chaptersText('')), [project, active]);
+  // The project's own data file is what its results are compared with.
+  const [datasets] = useStore('datasets', []);
+  const dataset = useMemo(() => readyDataset(projectDataset(project, datasets)), [project, datasets]);
+  const corrections = useCorrections(project, project ? text : '');
+  const ofData = useMemo(() => (dataset?.records?.length ? { dataset, plan: suggestPlan(dataset.fields, dataset.records), corrections, tests: dataTests(project) } : NO_DATA), [dataset, corrections, project]);
   const doc = useMemo(() => (text.trim() ? newDoc(text) : null), [text]);
-  const more = useMemo(() => ({ checks, left, layers, papers: retracted, aiUses: trust?.all?.aiUses ?? null, refsRunning: Boolean(busy) }), [checks, left, layers, retracted, trust, busy]);
+  const more = useMemo(() => ({ checks, left, layers, papers: retracted, aiUses: trust?.all?.aiUses ?? null, refsRunning: Boolean(busy), handled: rows.filter((r) => r.words), ...ofData }), [checks, left, layers, retracted, trust, busy, rows, ofData]);
   const check = useTextCheck(text, more);
   const refs = check?.analysis.references || [];
 

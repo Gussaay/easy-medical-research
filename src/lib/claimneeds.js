@@ -25,6 +25,14 @@ const OWN = /\b(?:this|the present|the current|our|my)\s+(?:study|research|thesi
 const OTHERS_FIRST = /\b(?:previous|other|several|many|recent|numerous|earlier) (?:studies|research|reports|authors|researchers|reviews|surveys)\b|\b(?:WHO|UNICEF|World Health Organi[sz]ation)\b/i;
 // Saying that nobody has studied something is a gap, not a finding to cite.
 const GAP = /\b(?:lack of|no|few|limited|scarce|little)\s+(?:\w+\s+){0,3}(?:research|studies|data|evidence|literature)\b/i;
+// What the author reasons from what was just said ("This heavy workload likely contributes to …"), or says with
+// care of the very place studied, is the author's own reading (phone test, 26 Dec 2026).
+const CAREFUL = /\b(?:likely|probably|possibly|perhaps|may|might|could|appears? to|seems? to|suggests?)\b/i;
+const POINTS_BACK = /^(?:this|these|such|those)\b/i;
+const HERE = /\b(?:in|at|of|within) (?:this|our|the studied|the present) (?:cent(?:er|re)|orphanage|hospital|clinic|facility|institution|school|setting|population|sample|group|cohort|study)\b/i;
+const GOAL = /\b(?:can|could|will|would|may) be (?:developed|designed|planned|used|introduced|tailored|targeted)\b/i;
+/** A study named in the text by its author: "Another study by Gabbad found …". */
+const NAMED = /\b(?:stud(?:y|ies)|research|survey|report|paper|work|trial|review)\s+(?:done |conducted |carried out |published )?by\s+[A-Z][\w'’-]+/i;
 const GOES_ON = /^(?:this|these|such|those|it|they|thus|therefore|hence|as a result)\b/i;
 const ET_AL = /\bet al\b/i;
 
@@ -38,15 +46,25 @@ const HEADING = /^(?:chapter\b|table\b|figure\b|fig\.|\d+(?:\.\d+)+\.?\s+[A-Z]|[
 export function joinLines(text) {
   const out = [];
   let gap = false;
-  for (const raw of String(text || '').split('\n')) {
+  let width = 0;
+  const lines = String(text || '').split('\n');
+  // A page cut into lines of one width: there a full line that ends a sentence is still inside its paragraph.
+  const long = lines.map((l) => l.trim()).filter((l) => l.length > 40);
+  const cut = long.length > 20 && long.filter((l) => l.length <= 125).length / long.length > 0.9 && long.filter((l) => !ENDS.test(l)).length / long.length > 0.5;
+  for (const raw of lines) {
     const line = raw.replace(/\s+/g, ' ').trim();
     if (!line) { gap = true; continue; }
+    // A citation that fell on a line of its own belongs to the sentence above it.
+    if (out.length && /^[[(]\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*[\])]\.?$/.test(line)) { const l = out[out.length - 1]; const end = l.match(/[.!?]$/)?.[0] || ''; out[out.length - 1] = `${end ? l.slice(0, -1) : l} ${line.replace(/\.$/, '')}${end}`; continue; }
     if (/^\d{1,4}(?:\s*\|\s*p\s?a\s?g\s?e)?$/i.test(line)) continue; // a page number between two halves
     const last = out[out.length - 1];
+    const full = cut && !gap && width >= 75 && line.length > 12 && !HEADING.test(line) && /^["'“‘(]?[A-Z]/.test(line) && !HEADING.test(last || '') && !(last || '').startsWith('|') && !line.startsWith('|') && ENDS.test(last || '');
+    if (full) { out[out.length - 1] = `${last} ${line}`; width = line.length; continue; }
     const open = last !== undefined && !ENDS.test(last) && !HEADING.test(last) && !last.startsWith('|');
     if (open && !line.startsWith('|') && (/^[a-z(,;]/.test(line) || (!gap && last.length > 55 && !HEADING.test(line) && line.length > 12))) out[out.length - 1] = `${last}${/[a-z]-$/.test(last) ? '' : ' '}${line}`;
     else out.push(line);
     gap = false;
+    width = line.length;
   }
   return out;
 }
@@ -55,7 +73,7 @@ const NOT_AN_END = /(?:\b(?:et al|e\.g|i\.e|etc|vs|dr|prof|fig|no|approx|st|mr|m
 /** The whole sentences of one paragraph. */
 export function wholeSentences(para) {
   const out = [];
-  for (const bit of String(para).split(/(?<=[.!?]["'”’)\]]?)\s+(?=["'“‘(]?[A-Z0-9])/)) {
+  for (const bit of String(para).split(/(?<=[.!?]["'”’)\]]?)\s+(?=["'“‘(]?[A-Z0-9])|(?<=\[\d[\d, –-]*\])\s+(?=(?:Another|Other|A|An|In|The|This|These|Many|Several|Study|Studies|Regional)\s)/)) {
     if (out.length && NOT_AN_END.test(out[out.length - 1])) out[out.length - 1] += ` ${bit}`; else out.push(bit);
   }
   return out.map((s) => s.trim()).filter(Boolean);
@@ -67,6 +85,8 @@ export function needOf(sentence, before = '') {
   if (s.split(/\s+/).length < 8 || !/^["'“‘(]?[A-Z0-9]/.test(s) || !/[.!]["'”’)\]]*$/.test(s) || s.startsWith('|')) return null;
   if (CITED.test(s) || ET_AL.test(s) || /[؀-ۿ]/.test(s) || HEADING.test(s)) return null;
   if (before && GOES_ON.test(s) && (CITED.test(before) || ET_AL.test(before))) return null;
+  if (CAREFUL.test(s) && (POINTS_BACK.test(s) || HERE.test(s)) && !OTHERS_FIRST.test(s)) return null;
+  if (GOAL.test(s) || (before && /^(?:it|they|this|these)\b/i.test(s) && !/\d/.test(s) && !cites(before) && (OWN.test(before) || (CAREFUL.test(before) && POINTS_BACK.test(before))))) return null;
   if (GAP.test(s) || (OWN.test(s) && !OTHERS_FIRST.test(s))) return null;
   return NEEDS.find((n) => n.re.test(s)) || null;
 }
@@ -78,6 +98,7 @@ const cites = (s) => CITED.test(s) || ET_AL.test(s);
  * before, after: the sentences of the paragraphs around it. A citation covers
  *  - the one or two sentences before it, when they are on its point or it closes the paragraph;
  *  - the sentences after it that go on from it ("This …") or stay on its point;
+ *  - the whole of a short paragraph it closes, and all that is told of a named study before it;
  *  - the paragraph beside its own, when both speak of the same thing.
  */
 export function coveredBy(list, i, before = [], after = []) {
@@ -90,6 +111,13 @@ export function coveredBy(list, i, before = [], after = []) {
   for (let k = i - 1; k >= 0 && k >= i - 3; k -= 1) {
     const chain = list.slice(k + 1, i + 1).every((x) => GOES_ON.test(x));
     if (cites(list[k])) { if (chain || (k >= i - 2 && sharedTelling(s, list[k]) >= 2)) return true; break; }
+  }
+  const next = list.findIndex((x, k) => k > i && cites(x));
+  if (next > 0) {
+    const from = list.slice(0, i + 1).findLastIndex((x) => NAMED.test(x));
+    // Everything told of a named study, up to the citation that closes it.
+    if (from >= 0 && !list.slice(from, next).some(cites)) return true;
+    if (list.length <= 5 && next === list.length - 1 && !list.slice(0, next).some(cites)) return true;
   }
   if (list.some(cites)) return false; // the paragraph has its own sources, so the next one's are not for it
   const close = [...before.slice(-2), ...after.slice(0, 2)].filter(cites);

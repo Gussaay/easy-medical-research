@@ -1138,7 +1138,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       lineBody={{
         references: (l, on) => refsPage(on),
         sources: (l, on) => (
-          <SourcesPage scope={project.id} saved={projectPapers} year={yearOfPaper} L={L} onCite={citeNow} record={record}
+          <SourcesPage scope={project.id} text={currentText} title={a.facts.title || project.name} saved={projectPapers} year={yearOfPaper} L={L} onCite={citeNow} record={record}
             onEdit={(sentence, words, f) => putFinding({ ...f, id: f.id, check: 'sources', kind: 'claim', quote: placeOf((doc?.paras || []).map((p) => (p.t === undefined ? p.o : p.t)), sentence), en: 'Sentence changed', ar: 'عُدّلت الجملة' }, { words })}
             items={l.findings.filter((f) => !f.left).map((f) => ({ f, text: f.quote, need: f.need, leave: () => leaveOne(f, true) }))} left={l.findings.filter((f) => f.left)} on={on}
             order={<OrderHere gone={undoneRow} show={outOfOrder.length > 0} met={firstCited(check.body || '')} L={L} onOrder={orderRefs} />} />

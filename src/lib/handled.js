@@ -10,6 +10,7 @@ const MOST = 400;
 const MOST_CHARS = 300000;
 const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
 export const flatText = flat;
+export const inWords = flat;
 const cut = (s, n) => { const t = String(s || ''); return t.length > n ? t.slice(0, n) : t; };
 
 /** One row. f: the suggestion; words: what went in; steps: the undo steps it made; part: the chapter it stands in. */

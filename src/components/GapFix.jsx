@@ -372,7 +372,7 @@ function SearchFix({ analysis, sections, L, onCite }) {
 function UncitedFix({ text, project, L, onCite }) {
   const items = useMemo(() => paperNeeds(text), [text]);
   const cite = onCite && ((papers, sentence) => { const at = onCite(papers, sentence); return { said: L(`Cited in ${at}, and added to your reference list, as tracked changes.`, `استُشهد به في ${at} وأُضيف إلى قائمة مراجعك كتعديلات متتبَّعة.`), undo: null }; });
-  return <SourcesPage scope={project?.id || 'paste'} items={items} year={paperYear(text)} L={L} onCite={cite} />;
+  return <SourcesPage scope={project?.id || 'paste'} text={text} items={items} year={paperYear(text)} L={L} onCite={cite} />;
 }
 
 function CiFix({ analysis, text = '', L, onApply }) {

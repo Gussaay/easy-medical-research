@@ -55,8 +55,8 @@ export function mainEstimate(dataset, outcome) {
 }
 
 /** { section, text } for one item, or { section, options, ask } where the author has to say which is true. */
-export function itemDraft(item, { dataset = null, outcome = '', analysis = {} } = {}) {
-  const base = checklistDraft(item);
+export function itemDraft(item, { dataset = null, outcome = '', analysis = {}, about = '' } = {}) {
+  const base = checklistDraft(item, about);
   const who = participants(dataset);
   const main = dataset && outcome ? mainEstimate(dataset, outcome) : null;
   const n = who?.n || analysis.facts?.sample?.count;

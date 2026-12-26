@@ -10,11 +10,12 @@ import {
   Save, Table2, Trash2, X,
 } from 'lucide-react';
 import { Page, ErrorNote } from '../components/ui.jsx';
+import SureButton from '../components/SureButton.jsx';
 import {
   FIELD_TYPES, normalizeDataset, rowValues, slugify, summarize, toCsv,
   toSpssSyntax, validateRecord,
 } from '../lib/datacollection.js';
-import { DATA_PRIVACY, attachData, choicesOf, fillForm, filesFor, readDataFile } from '../lib/projectdata.js';
+import { DATA_PRIVACY, attachData, choicesOf, deleteDataset, fillForm, filesFor, readDataFile } from '../lib/projectdata.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { getStore, useStore, uid } from '../lib/store.js';
 import { KoboDeidSection } from '../components/round2.jsx';
@@ -275,8 +276,8 @@ export default function Data() {
 
         {files.others.length > 0 && <button type="button" className="min-h-[40px] text-[13px] font-semibold text-brand-800 underline" onClick={() => setOthers(!others)}>{others ? 'Hide files of other projects' : `Show files of other projects (${files.others.length})`}</button>}
         {[...files.mine, ...(others ? files.others : [])].map((d) => (
-          <section key={d.id} className="card flex items-center gap-2">
-            <div className="min-w-0 flex-1">
+          <section key={d.id} className="card flex flex-wrap items-center gap-2">
+            <div className="min-w-[45%] flex-1">
               <p className="truncate font-extrabold">{d.name}</p>
               <p className="muted text-[13px] font-semibold">
                 {d.records?.length || 0} records · {d.fields?.length || 0} fields
@@ -285,13 +286,15 @@ export default function Data() {
             <button className="btn-primary min-h-[42px] px-4" onClick={() => { setActiveId(d.id); setTab('entry'); }}>
               Open
             </button>
-            <button
+            <SureButton
               className="btn-ghost min-h-[42px] px-2 text-red-500"
-              onClick={() => setDatasets(datasets.filter((x) => x.id !== d.id))}
-              aria-label="Delete dataset"
+              question={`Delete ${d.name || 'this dataset'} and its ${(d.records || []).length} records for good? It also goes from any project that uses it.`}
+              yes="Delete"
+              onYes={() => deleteDataset(d.id)}
+              label="Delete dataset"
             >
               <Trash2 size={18} />
-            </button>
+            </SureButton>
           </section>
         ))}
       </Page>
@@ -392,13 +395,15 @@ export default function Data() {
                       >
                         <Pencil size={16} />
                       </button>
-                      <button
+                      <SureButton
                         className="btn-ghost min-h-[36px] px-2 text-red-500"
-                        onClick={() => persist({ ...dataset, records: dataset.records.filter((r) => r.id !== record.id) })}
-                        aria-label="Delete record"
+                        question="Delete this record for good?"
+                        yes="Delete"
+                        onYes={() => persist({ ...dataset, records: dataset.records.filter((r) => r.id !== record.id) })}
+                        label="Delete record"
                       >
                         <Trash2 size={16} />
-                      </button>
+                      </SureButton>
                     </td>
                   </tr>
                 ))}
@@ -452,13 +457,15 @@ export default function Data() {
                 >
                   {FIELD_TYPES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
-                <button
+                <SureButton
                   className="btn-ghost px-2 text-red-500"
-                  onClick={() => persist({ ...dataset, fields: dataset.fields.filter((_, j) => j !== i) })}
-                  aria-label="Remove field"
+                  question={`Remove ${field.label || field.name || 'this question'} from the form?`}
+                  yes="Remove"
+                  onYes={() => persist({ ...dataset, fields: dataset.fields.filter((_, j) => j !== i) })}
+                  label="Remove field"
                 >
                   <Trash2 size={17} />
-                </button>
+                </SureButton>
               </div>
               {(field.type === 'choice' || field.type === 'multi') && (
                 <input

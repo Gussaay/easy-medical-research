@@ -45,7 +45,10 @@ export const TERMS = [
 const UNITS = 'kg|g|mg|mcg|µg|ml|mL|L|cm|mm|m|km|kcal|cal|mmHg|mmol|µmol|IU|h|hr|hrs|min|sec|days?|weeks?|months?|years?';
 
 /** Layer (a) rules beyond the dictionary: numbers, statistics and spacing. */
-export const RULES = [
+export // "(4 - 1)" and "1 + (8 - 1) × 0.05" are sums, not ranges: a range goes up, with no other sign beside it.
+const sum = (a, b, before, after) => Number(b) <= Number(a) || /[×*/=+^]\s*[([]?\s*$/.test(before) || /^\s*[)\]]?\s*[×*/=+^]/.test(after);
+
+const RULES = [
   // p = .000 or p = 0.000: a p value is never zero
   { id: 'p-zero', re: /\b([Pp])\s*(=|<)\s*0?\.000\b/g, to: (m, p) => `${p} < 0.001`, why: 'A p value is never 0; report p < 0.001' },
   // leading zero: p = .05 -> p = 0.05
@@ -61,7 +64,7 @@ export const RULES = [
   // a space between a number and its unit: 5kg -> 5 kg
   { id: 'unit-space', re: new RegExp(`\\b(\\d+(?:\\.\\d+)?)(${UNITS})\\b`, 'g'), to: (m, n, u) => `${n} ${u}`, why: 'A space between a number and its unit' },
   // number ranges take an en dash: 1.2 - 3.4 -> 1.2–3.4
-  { id: 'range-dash', re: /(\d(?:\.\d+)?)\s+[-–]\s+(\d)/g, to: (m, a, b) => `${a}–${b}`, why: 'Use an en dash with no spaces in a range' },
+  { id: 'range-dash', re: /(?<![\d.])(\d+(?:\.\d+)?)\s+[-–]\s+(\d+(?:\.\d+)?)/g, to: (m, a, b, at, all) => (sum(a, b, all.slice(0, at), all.slice(at + m.length)) ? m : `${a}–${b}`), why: 'Use an en dash with no spaces in a range' },
   // CI with a colon or "of": 95% CI: 1.2 -> 95% CI 1.2
   { id: 'ci-colon', re: /95% CI\s*[:=]\s*/g, to: () => '95% CI ', why: 'Write 95% CI 1.2–3.4' },
   // double spaces and a space before punctuation

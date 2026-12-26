@@ -60,6 +60,7 @@ const DATASET = {
   records: Array.from({ length: 20 }, (_, i) => ({ id: i, values: { fever: i < 9 ? 'Yes' : 'No', weight: i % 3 ? 5 + i / 10 : '' } })),
 };
 const run = (text, more = {}) => oneCheck({ text, analysis: analyseManuscript(text), ...more });
+const CITED = /\[\d|\(\d|\bet al\b|\((?:19|20)\d\d\)|, (?:19|20)\d\d\)/;
 const has = (c, words) => c.findings.some((f) => [f.en, f.whyEn, f.quote, ...(f.rows || [])].join(' ').replace(/\s+/g, ' ').includes(String(words).replace(/\s+/g, ' ')));
 
 for (const [name, text] of [['a draft', DRAFT], ['a proposal', PROPOSAL]]) {
@@ -84,7 +85,9 @@ for (const [name, text] of [['a draft', DRAFT], ['a proposal', PROPOSAL]]) {
 
   test(`${name}: every wording flag, and every statistics and consistency flag`, () => {
     const q = writingQuality({ text: c.body, references: analysis.references });
-    for (const f of q.flags.filter((x) => x.group !== 'refs')) assert.ok(has(c, f.quote) && has(c, f.why[0]), f.why[0]);
+    // "Studies have shown" with nobody named is asked for once: as a sentence with no source, or as the sentence without those words.
+    for (const f of q.flags.filter((x) => x.kind === 'vague')) assert.ok(c.findings.some((x) => x.quote?.includes(f.quote) && (x.check === 'sources' || x.fix)) || text.split('\n').some((l) => l.includes(f.quote) && CITED.test(l.slice(l.indexOf(f.quote)))), f.quote);
+    for (const f of q.flags.filter((x) => x.group !== 'refs' && x.kind !== 'vague')) assert.ok(has(c, f.quote) && has(c, f.why[0]), f.why[0]);
     for (const f of statCheck(c.body)) assert.ok(has(c, f.sentence), f.problem);
     for (const f of consistencyCheck(c.body)) {
       if (f.type === 'abbreviation') assert.ok(['CI', 'SD', 'OR'].some((x) => f.detail.includes(`"${x}"`)) || c.findings.some((x) => f.detail.startsWith(`"${x.abbr}"`)), f.detail);
