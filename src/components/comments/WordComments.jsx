@@ -91,7 +91,7 @@ export default function WordComments() {
     if (!file || !read || !manifest) return null;
     try {
       return runRound({
-        docx: file.bytes, manifest, comments: read.comments, decisions, author: 'Easy Research Assistant',
+        docx: file.bytes, manifest, comments: read.comments, decisions, author: 'Easy Medical Research',
       });
     } catch (e) {
       return { error: e };

@@ -350,7 +350,7 @@ export function checkReply(reply, passage, unitKey = '', known = '', { paper = '
  * Returns { doc, id } or throws when its words are no longer there.
  */
 export function applySuggestion(doc, item, unitIds = []) {
-  const meta = { by: 'Easy Research', why: item.why || item.type || '' };
+  const meta = { by: 'Easy Medical Research', why: item.why || item.type || '' };
   if (item.kind === 'replace') {
     const text = item.edited ?? item.replace;
     const out = applyFix(doc, { kind: 'replace', find: item.find, text, ids: unitIds, ...meta });

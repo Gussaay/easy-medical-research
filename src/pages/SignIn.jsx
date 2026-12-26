@@ -70,7 +70,7 @@ export default function SignIn() {
 
       <div className="flex flex-col items-center pb-6 pt-6 text-center">
         <Logo size={72} />
-        <BrandLockup nameTag="h1" nameClass="mt-4 text-[24px] font-bold leading-8 text-ink" latinClass="mt-0.5 text-[10px] leading-3" />
+        <BrandLockup nameTag="h1" nameClass="mt-3 text-[25px] font-bold leading-8 text-ink" underClass="text-[18px] font-semibold leading-7 text-ink" />
         <p className="muted mt-1 max-w-xs text-[14px] leading-6">
           {L('Your projects, library and AI keys, on every phone and computer you sign in on.', 'مشاريعك ومكتبتك ومفاتيحك، على كل هاتف وحاسوب تسجّل الدخول منه.')}
         </p>

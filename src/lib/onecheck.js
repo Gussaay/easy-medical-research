@@ -764,7 +764,7 @@ export function layerParagraphs(doc) {
 
 /** Plain text of the check, to attach or send to a supervisor. */
 export function checkText(c, title = '', now = new Date()) {
-  const out = [`Check of my document${title ? `: ${title}` : ''}`, `Made with Easy Research Assistant on ${now.toISOString().slice(0, 10)}`, '', `${countWords(c).en}.`];
+  const out = [`Check of my document${title ? `: ${title}` : ''}`, `Made with Easy Medical Research on ${now.toISOString().slice(0, 10)}`, '', `${countWords(c).en}.`];
   for (const l of c.lines) {
     out.push('', `${l.en}: ${l.open ? `${l.open} left${l.fix ? `, ${l.fix} important` : ''}` : 'nothing left'} (${l.noteEn})`);
     for (const f of l.findings.filter((x) => !x.left)) out.push(`${f.optional ? '[OPTIONAL]' : f.level === 'fix' ? '[FIX]' : '[LOOK]'} ${f.en}${f.whyEn ? `: ${f.whyEn}` : ''}${f.quote ? ` "${squash(f.quote).slice(0, 160)}"` : ''}`);

@@ -308,7 +308,7 @@ export default function Podcast() {
                 <button
                   className="btn-soft"
                   onClick={async () => {
-                    try { setSaveNote(await shareFile(audio.blob, episodeName, topic.trim() || 'Easy Research podcast')); }
+                    try { setSaveNote(await shareFile(audio.blob, episodeName, topic.trim() || 'Easy Medical Research podcast')); }
                     catch (e) { if (e?.name !== 'AbortError') setError(e.message); }
                   }}
                 >

@@ -386,7 +386,7 @@ export function docParts(doc, { clean = false } = {}) {
 
 /** The document as a Word file: with its tracked changes, or clean with every change in. */
 export function docBlob(doc, { clean = false, title = 'Document', figures = null } = {}) {
-  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Research Assistant', figures });
+  return trackedDocx(docParts(doc, { clean }), { title, author: 'Easy Medical Research', figures });
 }
 
 /** The paper's text as it reads now: the edited copy if there is one, else the upload. */

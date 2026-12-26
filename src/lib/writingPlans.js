@@ -55,7 +55,7 @@ const esc = (s) => String(s).replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, 
  * app sends nothing and keeps no server job.
  */
 export function sixDayCalendar(start = new Date(), { arabic = false, title = '' } = {}) {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Easy Research//Six-day proposal plan//EN', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Easy Medical Research//Six-day proposal plan//EN', 'CALSCALE:GREGORIAN'];
   SIX_DAY.forEach((d, i) => {
     const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);

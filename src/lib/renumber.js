@@ -127,7 +127,7 @@ export function renumberDoc(doc, opts = {}) {
     const p = out.paras[k];
     const before = current(p);
     const after = renumberText(before, plan.map, plan);
-    if (after !== before) { out = editPara(out, p.id, after, { by: 'Easy Research', why }); paragraphs += 1; }
+    if (after !== before) { out = editPara(out, p.id, after, { by: 'Easy Medical Research', why }); paragraphs += 1; }
   }
   // The list: slot i of the old list now holds the entry numbered i + 1.
   const byOld = new Map(plan.entries.map((e) => [e.number, e]));
@@ -143,7 +143,7 @@ export function renumberDoc(doc, opts = {}) {
     slot.ids.forEach((id, j) => {
       const p = out.paras.find((x) => x.id === id);
       const want = j === 0 ? text : '';
-      if (p && current(p) !== want) { out = editPara(out, id, want, { by: 'Easy Research', why }); references += 1; }
+      if (p && current(p) !== want) { out = editPara(out, id, want, { by: 'Easy Medical Research', why }); references += 1; }
     });
   });
   return { ...plan, doc: out, paragraphs, references };
@@ -167,7 +167,7 @@ export function removeReference(doc, n, { into = null } = {}) {
   const map = new Map(rest.map((e) => [e.number, e.number > n && !twin ? e.number - 1 : e.number]));
   if (!twin) map.set(n, into == null ? null : map.get(into) ?? null);
   const why = into == null ? `Reference ${n} removed` : `Reference ${n} was the same as ${into}`;
-  const meta = { by: 'Easy Research', why };
+  const meta = { by: 'Easy Medical Research', why };
   let out = doc;
   let cited = 0;
   for (let k = 0; k < head; k += 1) {

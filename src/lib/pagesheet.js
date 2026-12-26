@@ -3,6 +3,7 @@
 // paragraphs, cells and figures that changed are touched, so typing in a
 // hundred-page thesis stays quick. What is shown here and what the Word
 // download holds come from the same rules (layoutdoc.js).
+import { isAppName } from './brand.js';
 import { group, headingStyles, linkLines, markedXml, marksFor, overlay, stagesOf } from './layoutdoc.js';
 import { readStyles, readyPart, readyStyles } from './drawready.js';
 import { chartSvg, isFigure } from './figures.js';
@@ -70,7 +71,7 @@ const drawAtoms = (atoms, by) => {
   for (const g of group(atoms)) {
     if (g.st === 'eq' && !g.f) { box.append(g.text); continue; }
     const el = document.createElement(g.st === 'ins' ? 'ins' : g.st === 'del' ? 'del' : 'span');
-    if (g.st !== 'eq') el.dataset.by = /^(easy research|claude)$/i.test(by || 'Easy Research') ? 'app' : 'you';
+    if (g.st !== 'eq') el.dataset.by = isAppName(by || 'Easy Medical Research') ? 'app' : 'you';
     lookCss(el, g.f);
     el.append(g.text);
     box.append(el);

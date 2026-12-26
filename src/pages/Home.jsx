@@ -77,7 +77,7 @@ export default function Home() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <Logo size={40} variant="light" />
-              <BrandLockup nameTag="p" showLatin={false} />
+              <BrandLockup nameTag="p" />
             </div>
             <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1 ring-white/20 transition-colors duration-quick hover:bg-white/20">
               <Settings size={20} />

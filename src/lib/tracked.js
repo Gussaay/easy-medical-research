@@ -183,7 +183,7 @@ function applyOp(text, op) {
 
 /** Insert a new paragraph (tracked) after the paragraph with this id, or at the end. */
 export function insertAfter(doc, afterId, text, meta = {}) {
-  const para = { id: uid(), o: '', t: text, by: meta.by || 'Easy Research', why: meta.why || '', at: Date.now() };
+  const para = { id: uid(), o: '', t: text, by: meta.by || 'Easy Medical Research', why: meta.why || '', at: Date.now() };
   const paras = [...doc.paras];
   const i = afterId ? paras.findIndex((p) => p.id === afterId) : -1;
   paras.splice(i < 0 ? paras.length : i + 1, 0, para);
@@ -338,7 +338,7 @@ export function sectionEnd(doc, name) {
  * Returns { doc, id, where } or throws with a reason a person can act on.
  */
 export function applyFix(doc, fix) {
-  const meta = { by: fix.by || 'Easy Research', why: fix.why || '' };
+  const meta = { by: fix.by || 'Easy Medical Research', why: fix.why || '' };
   const at = (i) => (i >= 0 ? doc.paras[i].id : null);
   // Several changes that make one fix (one spelling in every place): all of them, or none.
   if (fix.kind === 'many') {

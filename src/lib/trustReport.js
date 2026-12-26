@@ -23,7 +23,7 @@ export const AI_USES = [
 ];
 
 /** The AI-use statement journals now ask for (ICMJE asks authors to disclose it). */
-export function aiDisclosure(uses = [], tool = 'Easy Research Assistant (Google Gemini)') {
+export function aiDisclosure(uses = [], tool = 'Easy Medical Research (Google Gemini)') {
   const picked = AI_USES.filter((u) => uses.includes(u.id)).map((u) => u.en.toLowerCase());
   if (!picked.length) return 'No generative AI tools were used in preparing this work.';
   const list = picked.length > 1 ? `${picked.slice(0, -1).join(', ')} and ${picked.at(-1)}` : picked[0];
@@ -152,7 +152,7 @@ export function trustReport({ papers = [], verifyRun = null, decisions = {}, dat
 /** Plain text version to attach to a submission or send to a supervisor. */
 export function trustReportText(report, title = '') {
   const mark = { good: '[OK]', warn: '[CHECK]', bad: '[FIX]', unchecked: '[NOT CHECKED]' };
-  const lines = [`Trust report${title ? `: ${title}` : ''}`, `Made with Easy Research Assistant on ${new Date().toISOString().slice(0, 10)}`, ''];
+  const lines = [`Trust report${title ? `: ${title}` : ''}`, `Made with Easy Medical Research on ${new Date().toISOString().slice(0, 10)}`, ''];
   for (const i of report.items) lines.push(`${mark[i.state]} ${i.en}: ${i.value}`);
   lines.push('', `${report.checked} of ${report.total} checks run.`);
   if (report.disclosure) lines.push('', 'AI-use statement:', report.disclosure);
@@ -175,7 +175,7 @@ export function transparencyPack({ title = '', report, totals = null, decisions 
   const day = date.toISOString().slice(0, 10);
   const mark = { good: 'OK', warn: 'Check', bad: 'Fix', unchecked: 'Not checked' };
   const out = [`# Transparency pack${title ? `: ${title}` : ''}`, '',
-    `Made with Easy Research Assistant on ${day}. It records how this work was checked and written, from what this device kept. A check that was not run is shown as not checked, never as passed.`, ''];
+    `Made with Easy Medical Research on ${day}. It records how this work was checked and written, from what this device kept. A check that was not run is shown as not checked, never as passed.`, ''];
 
   out.push('## 1. Checks run', '');
   for (const i of report?.items || []) out.push(`- **${i.en}** (${mark[i.state]}): ${i.value}`);
@@ -215,6 +215,6 @@ export function transparencyPack({ title = '', report, totals = null, decisions 
   }
 
   out.push('## How to read this pack', '');
-  out.push('Every line comes from a check or a record made in Easy Research Assistant on the author\'s device. The app suggests; the author decides. Nothing in this pack is a verdict on the quality of the research.');
+  out.push('Every line comes from a check or a record made in Easy Medical Research on the author\'s device. The app suggests; the author decides. Nothing in this pack is a verdict on the quality of the research.');
   return out.join('\n');
 }

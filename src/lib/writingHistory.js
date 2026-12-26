@@ -4,6 +4,7 @@
 // Full drafts are kept at chosen stages. Exported, it shows the paper grew
 // in the author's hands over time. Pure apart from the fingerprint, which
 // uses the device's SHA-256 when there is one. Tested.
+import { isAppName } from './brand.js';
 import { wordDiff } from './tracked.js';
 
 const count = (s) => (String(s || '').match(/\S+/g) || []).length;
@@ -11,7 +12,7 @@ export const MAX_LOG = 600;
 export const MAX_DRAFTS = 24;
 
 /** Who made a step: 'you' for the author's own typing or decisions, 'app' for a change the app suggested. */
-export const whoOf = (by) => (!by || /^(easy research|claude)$/i.test(by) ? 'app' : 'you');
+export const whoOf = (by) => (!by || isAppName(by) ? 'app' : 'you');
 
 /** Words added and removed between two versions, paragraph by paragraph: [{ before, after }]. */
 export function wordsChanged(changes) {
@@ -92,8 +93,8 @@ export function historyMarkdown({ title = '', log = [], drafts = [], panel = '',
   const t = logTotals(log);
   const lines = [`# ${T('Writing history', 'سجل الكتابة')}${title ? `: ${title}` : ''}`, ''];
   lines.push(T(
-    'This record was kept by Easy Research Assistant as the document was edited. Each step shows when it was saved, who made it (the author, or a change the app suggested that the author accepted into the draft), how many words came and went, and a SHA-256 fingerprint of the whole text after the step. Anyone can check a saved draft against its fingerprint.',
-    'سجّل هذا السجلَّ تطبيقُ Easy Research Assistant أثناء تحرير المستند. كل خطوة تبيّن وقت حفظها، ومن قام بها (الباحث، أو تعديل اقترحه التطبيق وأدخله الباحث في المسودة)، وعدد الكلمات المضافة والمحذوفة، وبصمة SHA-256 للنص كاملًا بعد الخطوة. يمكن لأي أحد مطابقة مسودة محفوظة مع بصمتها.',
+    'This record was kept by Easy Medical Research as the document was edited. Each step shows when it was saved, who made it (the author, or a change the app suggested that the author accepted into the draft), how many words came and went, and a SHA-256 fingerprint of the whole text after the step. Anyone can check a saved draft against its fingerprint.',
+    'سجّل هذا السجلَّ تطبيقُ Easy Medical Research أثناء تحرير المستند. كل خطوة تبيّن وقت حفظها، ومن قام بها (الباحث، أو تعديل اقترحه التطبيق وأدخله الباحث في المسودة)، وعدد الكلمات المضافة والمحذوفة، وبصمة SHA-256 للنص كاملًا بعد الخطوة. يمكن لأي أحد مطابقة مسودة محفوظة مع بصمتها.',
   ), '');
   if (log.length) {
     lines.push(`## ${T('Summary', 'الملخص')}`, '');

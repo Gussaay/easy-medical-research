@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { draftFile, fingerprint, historyMarkdown, logEntry, logTotals, pruneLog, whoOf, wordsChanged, MAX_LOG } from './writingHistory.js';
 
 test('steps count words and say who made them', () => {
+  assert.equal(whoOf('Easy Medical Research'), 'app');
   assert.equal(whoOf('Easy Research'), 'app');
   assert.equal(whoOf('Qusay'), 'you');
   const w = wordsChanged([{ before: 'the rate was high', after: 'the rate was very high in boys' }]);

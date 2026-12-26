@@ -133,7 +133,7 @@ export function resultsDraft(dataset, roles) {
     main ? `The main test compared ${name} by ${low(main.field.label || main.field.name)}. It was one planned test, so its p value was not corrected.` : '',
     others.length ? `The ${others.length} other tests were exploratory, and their p values were corrected together by the Holm method.` : '',
     roles.cluster && all.rows.some((r) => r.clusters) ? `Records from the same place are alike, so every p value comes from generalised estimating equations (GEE) with an exchangeable correlation inside the ${placesOf(dataset, roles.cluster, count)}, robust standard errors with the Mancl and DeRouen correction, and t tests. ${innerNote(dataset, roles.cluster)}`.trim() : '',
-    'The analysis was done in Easy Research Assistant.',
+    'The analysis was done in Easy Medical Research.',
   ].filter(Boolean).join(' ');
   const adjusted = all.model?.direction ? list(roles.adjust).map((n) => low(labelOf(dataset, n))).filter((n) => !out.includes(n)) : [];
   return { results, adjusted, overall, main: main ? main.direction : overall, model, methods: how, unreal: notReal(dataset), significant: main ? main.p < 0.05 : null };

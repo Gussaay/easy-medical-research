@@ -113,7 +113,7 @@ export default function Evidence() {
         row.id, escape(row.claim), escape(row.sourceLabel), escape(row.passage),
         row.start !== undefined ? `${row.start}-${row.end}` : '', row.status, escape(row.note),
       ].join(',')),
-      `# exported ${new Date().toISOString()} · Easy Research Assistant · coverage: ${sources.length} readable sources`,
+      `# exported ${new Date().toISOString()} · Easy Medical Research · coverage: ${sources.length} readable sources`,
     ].join('\n');
     await saveToDevice(new Blob([csv], { type: 'text/csv' }), 'evidence-table.csv');
   };

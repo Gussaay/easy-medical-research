@@ -1,4 +1,4 @@
-# Easy Research Assistant
+# Easy Medical Research
 
 Literature review · citation · analysis · originality · human voice.
 React web + Capacitor Android, one codebase. Phase 0 of the plan in
