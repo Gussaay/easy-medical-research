@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, Bell, Clock, Lightbulb, Loader2, MessageCircle, PartyPopper, Send, Trash2, X } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
@@ -23,13 +24,13 @@ const KEY = 'assistantChat';
 const KEEP = 30;
 
 /**
- * The project assistant: one button on the project page. It opens with where
+ * The project assistant: one button at the top of the project page, or a row of its menu (inMenu). It opens with where
  * the researcher is and what to do next, worked out on the device from the
  * checks (each line opens the panel that holds the tools), the tips for the
  * current step, and a chat about the route, the results and the paper.
  * The chat is kept per project on the device.
  */
-export default function ProjectAssistant({ project, path, start, route, index, pct, log, refJob, L, arabic, onOpen }) {
+export default function ProjectAssistant({ project, path, start, route, index, pct, log, refJob, L, arabic, onOpen, inMenu = false }) {
   const [open, setOpen] = useState(false);
   usePanelOpen('assistant', () => setOpen(true));
   const [all] = useStore(KEY, {});
@@ -37,6 +38,9 @@ export default function ProjectAssistant({ project, path, start, route, index, p
   const [question, setQuestion] = useState('');
   const [thinking, setThinking] = useState(false);
   const end = useRef(null);
+  // Its button stands in the page's header, which is there once the page is.
+  const [slot, setSlot] = useState(null);
+  useEffect(() => { setSlot(document.getElementById('page-tools')); }, []);
   const entry = useEntry(project.id);
   useEffect(() => { if (open && chat.length) end.current?.scrollIntoView?.({ block: 'end' }); }, [open, chat.length, thinking]);
 
@@ -138,11 +142,8 @@ export default function ProjectAssistant({ project, path, start, route, index, p
 
   return (
     <>
-      {!ms?.analysis && <div className="h-40" aria-hidden="true" />}
-      {/* A solid strip behind the Assistant and Document buttons, so they never sit over a card. */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 z-20 h-[5.25rem] border-t border-line bg-surface/95 backdrop-blur bottom-[calc(3.9rem+env(safe-area-inset-bottom))]" />
       {bubble && nudge && (
-        <div role="status" className={`mod-${path.tone} fixed start-4 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-[18px] border border-line bg-card p-3.5 shadow-lg bottom-[calc(9.5rem+env(safe-area-inset-bottom))]`}>
+        <div role="status" className={`mod-${path.tone} fixed start-4 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-[18px] border border-line bg-card p-3.5 shadow-lg bottom-[calc(4.75rem+env(safe-area-inset-bottom))]`}>
           <button type="button" onClick={() => dismiss()} className="absolute end-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500" aria-label={L('Close', 'إغلاق')}>
             <X size={16} aria-hidden="true" />
           </button>
@@ -170,16 +171,13 @@ export default function ProjectAssistant({ project, path, start, route, index, p
           )}
         </div>
       )}
-      <button type="button" onClick={() => { setOpen(true); if (bubble) dismiss(); }}
-        className="fixed start-4 z-30 inline-flex min-h-[52px] max-w-[calc(100vw-14rem)] min-[360px]:max-w-[calc(100vw-14rem)] max-[359px]:max-w-[calc(100vw-9.5rem)] items-center gap-2 rounded-full border border-line bg-card py-1.5 pe-4 ps-3 text-start text-ink shadow-lg bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
-        aria-label={L('Open the assistant', 'افتح المساعد')}>
-        <MessageCircle size={20} className="mod-ink shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold leading-5">{L('Assistant', 'المساعد')}</span>
-          {nudge?.step && <span className="muted block truncate text-[12px] leading-4">{L(nudge.en, nudge.ar)}</span>}
-        </span>
-        {waiting > 0 && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{waiting}</span>}
-      </button>
+      {slot && !inMenu && createPortal(
+        <button type="button" data-open-assistant onClick={() => { setOpen(true); if (bubble) dismiss(); }} title={L('Assistant', 'المساعد')}
+          className={`mod-${path.tone} mod-soft relative grid h-11 w-11 shrink-0 place-items-center rounded-full`}
+          aria-label={L('Open the assistant', 'افتح المساعد')}>
+          <MessageCircle size={20} aria-hidden="true" />
+          {waiting > 0 && <span className="absolute -end-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none text-white">{waiting}</span>}
+        </button>, slot)}
       <Sheet open={open} onClose={() => setOpen(false)} title={L('Your research assistant', 'مساعدك البحثي')}
         footer={hasKey() ? (
           <form onSubmit={(e) => { e.preventDefault(); send(question); }} className="flex gap-2">
@@ -250,7 +248,7 @@ export default function ProjectAssistant({ project, path, start, route, index, p
 
           <div className="space-y-3 border-t border-line pt-3">
             <p className="text-[14px] font-semibold">{L('Ask me', 'اسألني')}</p>
-            {!hasKey() && <p className="rounded-[14px] bg-amber-50 p-3 text-[14px] leading-5 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100">{L('Add your Gemini or Groq key in Settings to ask questions here. The list above works without it.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتسأل هنا. القائمة أعلاه تعمل دونه.')}</p>}
+            {!hasKey() && <p className="rounded-[14px] bg-amber-50 p-3 text-[14px] leading-5 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">{L('Add your Gemini or Groq key in Settings to ask questions here. The list above works without it.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتسأل هنا. القائمة أعلاه تعمل دونه.')}</p>}
             {hasKey() && chat.length === 0 && <p className="muted text-[13px] leading-5">{L('I know your route, what the checks found and your paper, so ask in your own words.', 'أعرف مسارك وما وجدته الفحوص وورقتك، فاسأل بكلماتك.')}</p>}
             {hasKey() && <AiUseNote />}
             {chat.map((m, i) => (m.who === 'me' ? (

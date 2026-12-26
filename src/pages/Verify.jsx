@@ -150,7 +150,7 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
               <>
                 <ul className="space-y-2">
                   {audit.findings.map((finding) => (
-                    <li key={finding.detail} className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-950">
+                    <li key={finding.detail} className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
                       <p className="font-semibold">{findingTitle(finding, L)}</p>
                       <p className="mt-1">{findingFix(finding, L)}</p>
                     </li>

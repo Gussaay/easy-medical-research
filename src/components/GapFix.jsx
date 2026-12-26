@@ -325,8 +325,9 @@ export function AuditFix({ analysis, sections, text, L, onApply, onOrder = null,
   const authorContext = (detail) => {
     const m = String(detail).match(/\(([^,]+), (\d{4})\)/);
     if (!m) return '';
-    const hit = bodyText.match(new RegExp(`[^.\\n]{0,200}\\(${m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]{0,220}${m[2]}[a-z]?\\)[^.\\n]{0,80}\\.?`));
-    return hit ? hit[0].trim() : '';
+    // The bracket is looked for first and the words around it after: asked for in one go, a whole thesis was read again from every letter.
+    const hit = bodyText.match(new RegExp(`\\(${m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]{0,220}${m[2]}[a-z]?\\)[^.\\n]{0,80}\\.?`));
+    return hit ? `${bodyText.slice(Math.max(0, hit.index - 200), hit.index).match(/[^.\n]*$/)[0]}${hit[0]}`.trim() : '';
   };
   if (!groups.length) return <p className="text-[14px]">{L('No citation problems found in this version.', 'لا توجد مشكلات استشهاد في هذه النسخة.')}</p>;
   return (

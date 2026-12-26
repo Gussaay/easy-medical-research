@@ -3,6 +3,7 @@
 // with "3.1 Study design", "3.2 Study area" and so on under it.
 // Pure functions, tested.
 import { isContentsLine, isHeading } from './tracked.js';
+import { perDoc } from './lastfew.js';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 
@@ -96,7 +97,7 @@ export function headingLevel(text) {
  * key is the heading paragraph's id ('start' for the text before the first heading).
  * Each node's ids are the heading and its own paragraphs up to the next heading.
  */
-export function outline(doc) {
+const outlineOnce = perDoc((doc) => {
   const paras = doc?.paras || [];
   const top = [];
   const stack = [];
@@ -199,7 +200,8 @@ export function outline(doc) {
     if (words <= 160) before.forEach((n) => { n.kind = 'cover'; });
   }
   return top;
-}
+});
+export function outline(doc) { return outlineOnce(doc); }
 
 /** Every node of the tree, depth first. */
 export function flatten(nodes) {

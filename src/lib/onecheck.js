@@ -4,7 +4,7 @@
 // reference panel, each with its own list and its own total, so no two screens agreed.
 //
 // Nothing here is a new check. Each finding comes from the check that always made it; this
-// module puts them on five lines, joins the ones that say the same thing, and counts them
+// module puts them on the lines of chapterlines.js, joins the ones that say the same thing, and counts them
 // once. onecheck.test.js runs the older checks on the same sample papers and asserts that
 // none of their findings is missing here.
 //
@@ -45,14 +45,9 @@ import { onlyItsOwn, shareChanged, whatChanges } from './passagefit.js';
 import { plainer } from './plainwords.js';
 import { slipOf, termOf } from './termof.js';
 import { sectionName } from './sectionname.js';
+import { LINES, chaptersOf, lineOf, shownChapters } from './chapterlines.js';
 
-export const LINES = [
-  { id: 'references', en: 'References', ar: 'المراجع' },
-  { id: 'sources', en: 'Sentences without a source', ar: 'جمل بلا مصدر' },
-  { id: 'writing', en: 'Writing', ar: 'الكتابة' },
-  { id: 'results', en: 'Results against data', ar: 'النتائج مقابل البيانات' },
-  { id: 'methods', en: 'Methods and reporting', ar: 'المنهجية والإبلاغ' },
-];
+export { LINES };
 
 /** The three writing layers, named in plain words. They stay separate checks (owner, 21 Dec 2026). */
 export const LAYERS = {
@@ -555,6 +550,20 @@ function placer(doc, tree) {
   };
 }
 
+/** A finding -> the line of the chapter its words stand in, or ''. */
+function homeOf(doc, chapters) {
+  const flat = doc.paras.map((p) => [p.id, withoutNumbers(cur(p)).toLowerCase()]);
+  return (f) => {
+    const first = f.paraId || f.unitIds?.[0];
+    if (first && chapters.of.has(first)) return chapters.of.get(first);
+    if (!f.quote) return '';
+    const q = withoutNumbers(f.quote).toLowerCase().slice(0, 90);
+    const hits = flat.filter(([, t]) => t.includes(q)).map(([id]) => chapters.of.get(id) || '');
+    // Said in the abstract and in a chapter: it is put right in the chapter.
+    return hits.find((x) => x && x !== 'front') || hits[0] || '';
+  };
+}
+
 // ----------------------------------------------------------------- the one list
 
 const ORDER = { fix: 0, look: 1 };
@@ -600,10 +609,13 @@ export function oneCheck({
   }
   // The section each one stands in, said beside its kind ("Language · Introduction").
   const placeName = placer(d, tree);
+  const chapters = chaptersOf(d, tree);
+  const home = homeOf(d, chapters);
   // One finding once: the same id twice is the same thing said twice.
   const seen = new Set();
   const findings = all.filter((f) => { if (seen.has(f.id)) return false; seen.add(f.id); return true; })
-    .map((f) => ({ ...f, left: Boolean(left?.[f.id] || f.settled), ...placeName(f) }))
+    // check is the check that made it (references, sources, writing, results or methods); line is where it is listed.
+    .map((f) => ({ ...f, check: f.line, line: lineOf(f, home), left: Boolean(left?.[f.id] || f.settled), ...placeName(f) }))
     .sort((x, y) => ORDER[x.level] - ORDER[y.level]);
   // What is only worth a look, not asked of this paper, is shown and never counted as left to do.
   const open = findings.filter((f) => !f.left && !f.optional);
@@ -613,20 +625,31 @@ export function oneCheck({
   const checked = (checks || []).slice(0, refs).filter((c) => c?.state && c.state !== 'could-not-check').length;
   const parts = reviewableParts(review?.units || []);
   const readParts = parts.filter(partIsRead).length;
+  const reads = parts.length && readParts === parts.length ? 'done' : reading ? 'running' : readParts && hasKey ? 'partly' : 'rules';
+  /** How far the reading of one chapter is: its own parts, or the whole reading when none of them is its own. */
+  const chapterReads = (id) => {
+    const own = parts.filter((u) => chapters.of.get((u.ids || [])[0]) === id);
+    const n = own.filter(partIsRead).length;
+    return { read: n, of: own.length, state: !own.length || n === own.length ? (own.length || reads === 'done' ? 'done' : reads) : reading ? 'running' : n ? 'partly' : 'rules' };
+  };
   const state = {
     references: !refs ? 'none' : checked >= refs ? 'done' : refsRunning ? 'running' : checked ? 'partly' : 'waiting',
-    sources: 'done',
-    writing: parts.length && readParts === parts.length ? 'done' : reading ? 'running' : !hasKey ? 'rules' : readParts ? 'partly' : 'rules',
+    language: reads,
     results: dataset ? (sections.results ? 'done' : 'none') : 'no-data',
-    methods: 'done',
   };
-  const lines = LINES.map((l) => {
+  const used = new Set(findings.map((f) => f.line));
+  const chaptersShown = shownChapters({ found: chapters.found, used, proposal: a.kind === 'proposal' });
+  const lines = LINES.filter((l) => state[l.id] === 'done' || ['references', 'language'].includes(l.id) || chaptersShown.has(l.id)).map((l) => {
     const mine = findings.filter((f) => f.line === l.id);
     const wait = mine.filter((f) => !f.left && !f.optional);
-    return { ...l, state: state[l.id], findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, state[l.id], { refs, checked, parts: parts.length, readParts, sections }) };
+    const its = state[l.id] ? null : chapterReads(l.id);
+    const now = state[l.id] || (chapters.found.has(l.id) || l.id === 'front' ? its.state : 'none');
+    const claims = wait.filter((f) => f.check === 'sources').length;
+    return { ...l, state: now, findings: mine, open: wait.length, fix: wait.filter((f) => f.level === 'fix').length, ...lineNote(l.id, now, { refs, checked, parts: parts.length, readParts, sections, its, claims }) };
   });
   const running = lines.some((l) => l.state === 'running');
-  const missing = lines.filter((l) => ['waiting', 'partly', 'rules'].includes(l.state));
+  // The chapters and the language are read together, so an unfinished reading is said once.
+  const missing = lines.filter((l) => state[l.id] && ['waiting', 'partly', 'rules'].includes(l.state));
   return {
     lines, findings, open: open.length, fix: open.filter((f) => f.level === 'fix').length, left: findings.filter((f) => f.left).length,
     running, complete: !running && !missing.length, notRun: missing.map((l) => l.id), refs, checked, analysis: a, body, refText,
@@ -634,23 +657,25 @@ export function oneCheck({
 }
 
 /** What a line says beside its count: what was read, or what has not run. Never "passed" for a check that did not run. */
-function lineNote(id, s, { refs, checked, parts, readParts, sections }) {
+function lineNote(id, s, { refs, checked, parts, readParts, sections, its, claims }) {
   if (id === 'references') {
-    return s === 'none' ? { noteEn: 'No reference list found', noteAr: 'لا توجد قائمة مراجع' }
-      : s === 'done' ? { noteEn: `All ${refs} checked`, noteAr: `فُحصت كلها (${refs})` }
-        : { noteEn: `${checked} of ${refs} checked`, noteAr: `فُحص ${checked} من ${refs}` };
+    const more = claims ? [` \u00b7 ${claims} ${plural(claims, 'sentence')} without a source`, ` \u00b7 ${claims} جمل بلا مصدر`] : ['', ''];
+    const [en, ar] = s === 'none' ? ['No reference list found', 'لا توجد قائمة مراجع']
+      : s === 'done' ? [`All ${refs} checked`, `فُحصت كلها (${refs})`] : [`${checked} of ${refs} checked`, `فُحص ${checked} من ${refs}`];
+    return { noteEn: en + more[0], noteAr: ar + more[1] };
   }
-  if (id === 'sources') return { noteEn: 'Read in the introduction, literature review and discussion', noteAr: 'تُقرأ في المقدمة والدراسات السابقة والمناقشة' };
-  if (id === 'writing') {
+  if (id === 'language') {
     return s === 'done' ? { noteEn: `Rules, and all ${parts} parts read`, noteAr: `القواعد، وقُرئت كل الأجزاء (${parts})` }
       : parts ? { noteEn: `Rules, and ${readParts} of ${parts} parts read`, noteAr: `القواعد، وقُرئ ${readParts} من ${parts} أجزاء` }
         : { noteEn: 'Rules only. The language reading has not run', noteAr: 'القواعد فقط. لم تُقرأ اللغة بعد' };
   }
   if (id === 'results') {
-    return s === 'no-data' ? { noteEn: 'No data file added, so only the wording was checked', noteAr: 'لا يوجد ملف بيانات، ففُحصت الصياغة فقط' }
-      : !sections.results ? { noteEn: 'No results chapter found', noteAr: 'لا يوجد فصل للنتائج' } : { noteEn: 'Compared with your data file', noteAr: 'قورنت بملف بياناتك' };
+    return !sections.results ? { noteEn: 'No results chapter found', noteAr: 'لا يوجد فصل للنتائج' }
+      : s === 'no-data' ? { noteEn: 'No data file added, so only the wording was checked', noteAr: 'لا يوجد ملف بيانات، ففُحصت الصياغة فقط' } : { noteEn: 'Compared with your data file', noteAr: 'قورنت بملف بياناتك' };
   }
-  return { noteEn: 'Methods, statements and what a journal asks for', noteAr: 'المنهجية والبيانات وما تطلبه المجلة' };
+  if (s === 'none') return { noteEn: 'Not found in your paper', noteAr: 'غير موجود في ورقتك' };
+  if (s === 'done') return id === 'front' ? { noteEn: 'What a journal asks for', noteAr: 'ما تطلبه المجلة' } : { noteEn: 'Read for its content and its claims', noteAr: 'قُرئ محتواه وادعاءاته' };
+  return its?.read ? { noteEn: `${its.read} of ${its.of} parts read`, noteAr: `قُرئ ${its.read} من ${its.of} أجزاء` } : { noteEn: 'Rules only. Not read for its content yet', noteAr: 'القواعد فقط. لم يُقرأ محتواه بعد' };
 }
 
 /** The paragraphs the language and study-design layers read, each with the chapter it stands in. */

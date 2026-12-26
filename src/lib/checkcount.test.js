@@ -11,7 +11,7 @@ test('Home and the assistant say the count of the check, in the same words', () 
   assert.equal(countWords(count).en, '6 left to look at, 2 important');
   assert.ok(projectDigest({ project: paper, count }).some((d) => d.en.includes('6 left to look at, 2 important')));
   const t = nextTask(paper, count);
-  if (t.button === 'Fix the next one') assert.equal(t.en, '6 left to look at, 2 important');
+  if (t.button === 'Open the list') assert.equal(t.en, '6 left to look at, 2 important');
 });
 
 test('a count kept for an earlier upload of the paper is not shown', () => {

@@ -365,7 +365,6 @@ export default function Library() {
       )}
 
       {/* The ticked bar sits where the Document button floats, so the button steps aside while papers are ticked. */}
-      {chosen.length > 0 && <style>{'.doc-fab{display:none}'}</style>}
       {chosen.length > 0 && (sureDelete ? (
         <div className="sticky bottom-[88px] z-20 space-y-2 rounded-[20px] border border-red-200 bg-paper/95 p-3 shadow-card backdrop-blur">
           <p className="text-[14px] font-semibold">{LIBL(`Delete ${countPapers(chosen.length)}?`, `حذف ${chosen.length === 1 ? 'ورقة واحدة' : `${chosen.length} أوراق`}؟`)}</p>

@@ -5,17 +5,33 @@ import { runJob } from './checkclient.js';
 import { getManuscriptText, useDoc, useEntry } from './manudoc.js';
 import { docText } from './tracked.js';
 import { getStore, setStore, useStore } from './store.js';
-import { dataCorrections, dataTests, projectDataset } from './projectdata.js';
+import { dataCorrectionsLater, dataCorrectionsNow, dataTests, projectDataset, readyDataset } from './projectdata.js';
 import { splitSections } from './manuscript.js';
-import { normalizeDataset } from './datacollection.js';
 import { suggestPlan } from './quality.js';
 import { hasKey } from './ai.js';
 import { alike } from './closest.js';
 import { loadIndex } from './scopus.js';
+import { lastFew } from './lastfew.js';
 
 export const leftKey = (id) => `checkLeft:${id}`;
 export const layersKey = (id) => `writingLayers:${id}`;
 const kept = new Map();
+const planOf = lastFew((dataset) => suggestPlan(dataset.fields, dataset.records), 2);
+const NONE = [];
+
+/** What the project's data no longer support of its results; [] until that is worked out, away from the screen. */
+export function useCorrections(project, text) {
+  const [datasets] = useStore('datasets', []);
+  const [outcomes] = useStore('analysisOutcome', {});
+  const [value, setValue] = useState(() => (project && text ? dataCorrectionsNow(project, text, splitSections(text).results || '') : null) || NONE);
+  useEffect(() => {
+    let live = true;
+    if (!project || !text) { setValue(NONE); return undefined; }
+    dataCorrectionsLater(project, text, splitSections(text).results || '').then((v) => { if (live) setValue(v.length ? v : NONE); }).catch(() => {});
+    return () => { live = false; };
+  }, [project, text, datasets, outcomes]);
+  return value;
+}
 
 /** Scopus's list, and whether it was asked for: the count waits for it once rather than changing a moment later. */
 function useScopusReady() {
@@ -35,8 +51,9 @@ function useLater(ask, deps, first, then = () => {}) {
   const [value, setValue] = useState(first);
   useEffect(() => {
     let live = true;
-    const t = setTimeout(() => {
-      const input = ask();
+    const t = setTimeout(async () => {
+      const input = await ask();
+      if (!live) return;
       if (input === undefined) return;
       if (input === null) { setValue(null); return; }
       runJob('check', input).then((c) => { if (live) { then(c); setValue(c); } }).catch(() => {});
@@ -49,6 +66,9 @@ function useLater(ask, deps, first, then = () => {}) {
 const asked = new Map();
 /** Suggestions put into a document in one go, the document read again between the rounds: { doc, done, failed }. */
 export const addInOne = (projectId, doc, list, how = {}) => runJob('add', { input: asked.get(projectId) || {}, doc, list, ...how, whole: Boolean(how.whole && asked.has(projectId)) });
+
+/** The document read again now, for one who asks for it: what the check gives, or null when there is nothing to read. */
+export const checkNow = async (projectId) => (asked.has(projectId) ? runJob('check', asked.get(projectId)) : null);
 
 export function useOneCheck(project) {
   const id = project?.id || '';
@@ -65,21 +85,21 @@ export function useOneCheck(project) {
   const [layers] = useStore(layersKey(id), null);
   const scopus = useScopusReady();
   const text = useMemo(() => (on ? (doc ? docText(doc) : getManuscriptText(id)) : ''), [on, id, doc, ms?.at]);
-  const dataset = useMemo(() => (on ? normalizeDataset(projectDataset(project, datasets)) : null), [on, project, datasets]);
-  const plan = useMemo(() => (dataset ? suggestPlan(dataset.fields, dataset.records) : []), [dataset]);
+  const dataset = useMemo(() => (on ? readyDataset(projectDataset(project, datasets)) : null), [on, project, datasets]);
+  const plan = useMemo(() => (dataset ? planOf(dataset) : []), [dataset]);
   const papers = useMemo(() => (Array.isArray(library) ? library : []).filter((p) => p && p.projectId === id), [library, id]);
   const job = (jobs || {})[`project:${id}`];
   const review = entry?.review || null;
   const aiUses = (trust || {})[id]?.aiUses ?? null;
 
-  const check = useLater(() => {
+  const check = useLater(async () => {
     if (!on || !text.trim()) return null;
     if (!scopus.ready) return undefined;
+    const corrections = await dataCorrectionsLater(project, text, splitSections(text).results || '').catch(() => []);
     const input = {
       text, doc, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
       scopus: scopus.index, reading: review?.status === 'running', hasKey: hasKey(),
-      corrections: dataCorrections(project, text, splitSections(text).results || ''),
-      tests: dataTests(project),
+      corrections, tests: dataTests(project),
       aiUses, layers, left: left || {}, name: ms.name || '',
     };
     asked.set(id, input);

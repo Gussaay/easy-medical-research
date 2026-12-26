@@ -384,7 +384,7 @@ export default function Studies() {
           </div>
         )}
         {offer && (
-          <div className="space-y-2 rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-[14px] leading-6 text-amber-950" role="note">
+          <div className="space-y-2 rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-[14px] leading-6 text-amber-900" role="note">
             <p>{L('You entered study numbers before each review had its own. Do they belong to this review?', 'أدخلت أرقام دراسات قبل أن يكون لكل مراجعة أرقامها. هل تخص هذه المراجعة؟')}</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => copyEarlierWork(p.id)}>{L('Yes, copy them here', 'نعم، انسخها هنا')}</button>

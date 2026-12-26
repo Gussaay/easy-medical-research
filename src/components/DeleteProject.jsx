@@ -91,7 +91,7 @@ export default function DeleteProjectDialog({ project, L, open, onClose, onDelet
           </span>
         </label>
       )}
-      <p className="flex items-start gap-2 rounded-[14px] bg-amber-50 px-3 py-2.5 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100">
+      <p className="flex items-start gap-2 rounded-[14px] bg-amber-50 px-3 py-2.5 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
         <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
         <span>{L('No other project is touched.', 'لا يُمس أي مشروع آخر.')}</span>
       </p>

@@ -8,9 +8,8 @@ import { withinTime } from './timelimit.js';
 import { europePmcFullText, referenceTexts, searchRecent } from './sources.js';
 import { guessTitle, splitSections } from './manuscript.js';
 import { bodyForChecklist, topicQuery } from './fixes.js';
-import { similarityReport } from './similarityReport.js';
+import { runJob } from './checkclient.js';
 import { originalityVerdict } from './originalityverdict.js';
-import { closeCopies } from './closecopy.js';
 import { getStore, setStore } from './store.js';
 import { textFingerprint } from './paperHealth.js';
 import { getManuscriptText } from './manudoc.js';
@@ -76,11 +75,12 @@ export function numberedNow(sources, refs = []) {
 }
 const nameKey2 = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export function compareOriginality(projectId, text, given, coverage, filters = DEFAULT_FILTERS) {
+export async function compareOriginality(projectId, text, given, coverage, filters = DEFAULT_FILTERS) {
   const project = projectOf(projectId);
   const sources = numberedNow(given, project?.manuscript?.analysis?.references);
   const draft = originalityBody(text, { keepReferences: filters.references });
-  const report = similarityReport(draft, sources, { minMatchWords: 8, excludeQuotes: filters.quotes, excludeMethods: filters.methods });
+  // Away from the screen: a thesis beside fifty papers held it for a second.
+  const { report, copies } = await runJob('compare', { draft, body: originalityBody(text), sources, filters });
   // The first check of this paper stays as "Before", so a revised version can be set beside it.
   const prev = getStore(originalityKey(projectId), null);
   const textKey = textFingerprint(text);
@@ -103,7 +103,7 @@ export function compareOriginality(projectId, text, given, coverage, filters = D
     totalWords: report.totalWords,
     coverage,
     // Each cited sentence beside the reference it cites (closecopy.js).
-    copies: closeCopies(originalityBody(text), sources.filter((s) => s.from === 'ref')),
+    copies,
     matches: report.perSource.slice(0, 12).map((s) => ({
       title: s.title, url: s.url, kind: s.kind, number: s.number || null, from: s.from, percent: s.percent,
       paper: s.paper ? { title: s.paper.title, authors: (s.paper.authors || []).slice(0, 6), year: s.paper.year, journal: s.paper.journal, volume: s.paper.volume, issue: s.paper.issue, pages: s.paper.pages, doi: s.paper.doi, url: s.paper.url } : null,
@@ -173,7 +173,7 @@ export async function checkOriginality(projectId, { text = null, filters = null 
     };
     if (own.ranOut) coverage.ranOut = true;
     SOURCES.set(projectId, { sources, coverage });
-    return compareOriginality(projectId, body, sources, coverage, f);
+    return await compareOriginality(projectId, body, sources, coverage, f);
   } catch (e) {
     setFailed(projectId, { en: `The originality check stopped: ${e?.message || 'a source did not answer'}.`, ar: `توقف فحص الأصالة: ${e?.message || 'لم يُجب أحد المصادر'}.` });
     throw e;

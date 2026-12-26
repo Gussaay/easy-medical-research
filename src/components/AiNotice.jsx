@@ -19,7 +19,7 @@ export default function AiNotice() {
   const ar = settings.lang === 'ar';
   const name = (id) => (ar ? AR[id] : AI_NAMES[id]) || id;
   return (
-    <div role="status" dir={ar ? 'rtl' : 'ltr'} className="fixed inset-x-3 z-[60] mx-auto flex max-w-md items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] leading-5 text-amber-950 shadow-lg ring-1 ring-amber-200"
+    <div role="status" dir={ar ? 'rtl' : 'ltr'} className="fixed inset-x-3 z-[60] mx-auto flex max-w-md items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] leading-5 text-amber-900 shadow-lg ring-1 ring-amber-200"
       style={{ bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))' }}>
       <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
       <span className="flex-1">

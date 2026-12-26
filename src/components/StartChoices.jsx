@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Check, ChevronRight, ClipboardList, FilePenLine, FileText, Lightbulb, Send, Workflow } from 'lucide-react';
-import { BEGINNINGS, pathwayById } from '../lib/pathways.js';
+import { beginningsShown, pathwayById } from '../lib/pathways.js';
 
 const ICON = { idea: Lightbulb, data: ClipboardList, draft: FilePenLine, finished: Send, review: Workflow, case: FileText };
 
@@ -11,7 +11,7 @@ const ICON = { idea: Lightbulb, data: ClipboardList, draft: FilePenLine, finishe
 export default function StartChoices({ L, value, onPick }) {
   return (
     <ul className="overflow-hidden rounded-[16px] border border-line bg-card" role={onPick ? 'radiogroup' : undefined} aria-label={L('What do you have?', 'ماذا لديك؟')}>
-      {BEGINNINGS.map((b, i) => {
+      {beginningsShown(value).map((b, i) => {
         const Icon = ICON[b.id];
         const look = `mod-${pathwayById(b.pathway).tone} flex min-h-[60px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash ${value === b.id ? 'bg-surface-wash' : ''}`;
         const inside = (

@@ -165,7 +165,7 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
         )}
 
         {here?.state === 'check' && (
-          <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-950" role="note" data-look-again="true">
+          <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900" role="note" data-look-again="true">
             <p className="font-semibold">{L('Something above changed after you wrote this. Your words were kept.', 'تغيّر شيء في الأعلى بعد أن كتبت هذا. بقي ما كتبته كما هو.')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => change((x, mine) => confirmStep(x, step.id, mine))}><Check size={15} aria-hidden="true" /> {L('It still fits', 'ما زال مناسبًا')}</button>
@@ -196,7 +196,7 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
 
 /** What a draft left out because only the researcher can say it. */
 const Missing = ({ items, L }) => (
-  <p className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100" data-missing="true">
+  <p className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" data-missing="true">
     <b>{L('Left out, because only you can say it: ', 'تُرك لأنك وحدك من يعرفه: ')}</b>{items.join('; ')}.
   </p>
 );
@@ -300,7 +300,7 @@ function Question({ p, f, set, L, project }) {
       <Field label={L('Your question', 'سؤالك')} hint={L('It is written from the parts above until you accept it. After that it changes only when you say so.', 'يُكتب من الأجزاء أعلاه. عدّله كما تشاء.')}><Text rows={3} value={f.question} onChange={(question) => set({ question })} /></Field>
       <Field label={L('Working title', 'العنوان المبدئي')}><Text rows={2} value={f.title} onChange={(title) => set({ title })} placeholder={titleFrom(f)} /></Field>
       {(stale.question || stale.title) && (
-        <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100" data-stale="true">
+        <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" data-stale="true">
           <p className="font-semibold">{L('You changed a part above. Your words were kept. From the parts they would read:', 'غيّرت جزءًا أعلاه. بقيت كلماتك كما هي. من الأجزاء ستكون:')}</p>
           {Object.values(stale).map((x) => <p key={x} dir="auto">{x}</p>)}
           <button type="button" className="btn-soft min-h-[44px] px-3 text-[14px]" onClick={() => set(stale)}><RefreshCw size={15} aria-hidden="true" /> {L('Update from the parts above', 'حدّثها من الأجزاء أعلاه')}</button>
@@ -565,9 +565,9 @@ function Plan({ p, f, set, put, L }) {
       <div className="space-y-2">
         <div className="flex items-end justify-between gap-2"><p className="text-[13px] font-semibold">{L('Timeline, in months', 'الجدول الزمني بالأشهر')}</p>
           <label className="text-[12px] font-semibold">{L('Starts', 'يبدأ')} <input type="month" className="input !min-h-[40px] !w-auto px-2 text-[14px]" min={thisMonth} value={begins} onChange={(e) => e.target.value && redate(phases, `${e.target.value}-01T12:00:00Z`)} /></label></div>
-        {begins && begins < thisMonth && <p className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100">{L('This timeline starts in a month that has passed.', 'يبدأ هذا الجدول في شهر مضى.')} <button type="button" className="font-semibold underline" onClick={() => redate(phases, `${thisMonth}-01T12:00:00Z`)}>{L('Start it this month', 'ابدأه هذا الشهر')}</button></p>}
+        {begins && begins < thisMonth && <p className="rounded-[12px] bg-amber-50 px-3 py-2 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100">{L('This timeline starts in a month that has passed.', 'يبدأ هذا الجدول في شهر مضى.')} <button type="button" className="font-semibold underline" onClick={() => redate(phases, `${thisMonth}-01T12:00:00Z`)}>{L('Start it this month', 'ابدأه هذا الشهر')}</button></p>}
         {shorter && (
-          <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100" data-shorter="true">
+          <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" data-shorter="true">
             {shorter.late
               ? <p className="font-semibold">{L('There is no time left to prepare before the months you gave for the field work. Choose later months in the design step.', 'لم يبق وقت للتحضير قبل أشهر العمل الميداني التي ذكرتها. اختر أشهرًا لاحقة في خطوة التصميم.')}</p>
               : <>
@@ -661,7 +661,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
   return (
     <>
       {points.length > 0 ? (
-        <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-amber-950" data-open-points={points.length}>
+        <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-amber-900" data-open-points={points.length}>
           <p className="flex items-center gap-2 text-[14px] font-semibold"><CircleAlert size={16} aria-hidden="true" /> {L(`${points.length} ${points.length === 1 ? 'thing' : 'things'} left before you send it`, `بقي ${points.length} قبل الإرسال`)}</p>
           <ul>{points.map((x) => <li key={x.en}><button type="button" onClick={() => (x.step === 'document' ? box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) : onStep(x.step))} className="flex min-h-[40px] w-full items-center gap-2 text-start text-[13px] leading-5 underline-offset-2 hover:underline"><span className="min-w-0 flex-1">{L(x.en, x.ar)}</span><ArrowRight size={14} className="flip-rtl shrink-0" aria-hidden="true" /></button></li>)}</ul>
         </div>
@@ -730,7 +730,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
       <div className="space-y-2 border-t border-line pt-3">
         <p className="text-[13px] font-semibold">{L('What comes next', 'ما التالي')}</p>
         <Link to="/comments" className="btn-primary min-h-[52px] w-full text-[15px]">{L('Send it to my supervisor', 'أرسله إلى مشرفي')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" /></Link>
-        <button type="button" className="btn-soft min-h-[48px] w-full text-[14px]" onClick={() => navigate(isReview(p) ? '/studies?at=gather' : '/data')}>{isReview(p) ? L('Approved? Gather the studies', 'اعتُمد؟ اجمع الدراسات') : L('Approved? Build the data form from it', 'اعتُمد؟ ابنِ نموذج البيانات منه')}</button>
+        <button type="button" className="btn-soft min-h-[48px] w-full text-[14px]" onClick={() => navigate(isReview(p) ? '/studies?at=gather' : '/questionnaire')}>{isReview(p) ? L('Approved? Gather the studies', 'اعتُمد؟ اجمع الدراسات') : L('Approved? Make the questionnaire from it', 'اعتُمد؟ ابنِ نموذج البيانات منه')}</button>
         <button type="button" className="btn-ghost min-h-[44px] w-full text-[14px]" disabled={!ready} onClick={onPanel}><Gavel size={16} aria-hidden="true" /> {L('Practise with the examiner panel', 'تدرّب مع لجنة المناقشة')}</button>
         {!project && <p className="muted text-[12px]">{L('This proposal is in no project yet. Choose one under All sections to carry it on.', 'هذا المقترح ليس في مشروع بعد. اختر مشروعًا من «كل الأقسام» لتكمله.')}</p>}
       </div>

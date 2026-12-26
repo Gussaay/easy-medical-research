@@ -45,7 +45,7 @@ export default function ClaimCheck({ id, text, sources, kept, onKept, onText, L,
   return (
     <div className="space-y-2" data-claim-check={flags.length}>
       {flags.length > 0 ? (
-        <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100">
+        <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100">
           <p className="flex items-center gap-2 text-[14px] font-semibold"><CircleAlert size={16} aria-hidden="true" /> {L(`${flags.length} ${flags.length === 1 ? 'sentence needs' : 'sentences need'} a look`, `${flags.length} من الجمل المستشهد لها تحتاج مراجعة`)}</p>
           <ul className="mt-1 divide-y divide-amber-200 dark:divide-amber-800">
             {flags.map((x) => (

@@ -14,10 +14,12 @@ import { plainText } from '../lib/plainText.js';
 import ShareCard from './ShareCard.jsx';
 import AbstractTools from './AbstractTools.jsx';
 import ProjectPick from './ProjectPick.jsx';
+import { DocIcon } from './DocButton.jsx';
 import { showError } from '../lib/bugs.js';
 import SavedWork, { useSaveResult } from './SavedWork.jsx';
 
-export function Page({ title, subtitle, back, action, pick, children }) {
+// menu: for a page that keeps its other tools behind one button, so its header and its foot stay clear.
+export function Page({ title, subtitle, back, action, pick, menu = null, children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [settings] = useStore('settings', {});
@@ -57,14 +59,17 @@ export function Page({ title, subtitle, back, action, pick, children }) {
               {subtitle && <Info title={title}>{subtitle}</Info>}
             </h1>
           </div>
-          <SyncPill compact />
+          <SyncPill compact quiet={Boolean(menu) || location.pathname.startsWith('/project/')} />
           {action}
+          <span id="page-tools" className="contents" />
+          <DocIcon />
+          {menu}
         </div>
       </header>
       <main className="space-y-4 px-4 pt-4">
         {pick && <ProjectPick kind={pick} />}
         {children}
-        <SavedWork />
+        {!menu && <SavedWork />}
       </main>
     </div>
   );

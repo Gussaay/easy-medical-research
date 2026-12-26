@@ -221,7 +221,7 @@ export default function Originality({ project, analysis, text, L, onApply, onCit
     const f = { ...filters, [name]: !filters[name] };
     setFilters(f);
     const held = heldSources(project.id);
-    if (held) { compareOriginality(project.id, text, held.sources, held.coverage, f); setStale(false); } else if (result) setStale(true);
+    if (held) { compareOriginality(project.id, text, held.sources, held.coverage, f).then(() => setStale(false)).catch((e) => setError(e.message || String(e))); } else if (result) setStale(true);
   };
   const [savedMsg, setSaved] = useState('');
   const saveReport = async () => {

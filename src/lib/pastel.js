@@ -1,5 +1,5 @@
-// The pastel bands of Easy Science of MCH, in their order. Text on them is always dark.
-export const PASTELS = ['#ffd166', '#9ad7e8', '#c7e9b0', '#ffb4a8', '#e3d4ff', '#ffe0b8', '#b8e6d9', '#f9c6e0'];
+// The bands of the sections: one blue in light steps (Dr Qusay, 26 Dec), as on Easy Science of MCH in shape. Text on them is always dark.
+export const PASTELS = ['#cfe2f5', '#ddebf7', '#c3dbf2', '#d5e6f8', '#e3eefa', '#cbdff0', '#d9e8f3', '#bfd8ef'];
 
 /** The band for the i-th block, or for a name when there is no order. */
 export function pastel(i) {

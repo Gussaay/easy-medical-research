@@ -72,12 +72,14 @@ export function syncSentence({ kind, lastSync, error }, L) {
 }
 
 /** Small pill for page headers. Taps through to sign in or to the account settings. */
-export function SyncPill({ className = '', compact = false }) {
+export function SyncPill({ className = '', compact = false, quiet = false }) {
   const [settings] = useStore('settings', {});
   const L = L2(settings.lang === 'ar');
   const status = useSyncStatus();
   const look = LOOK[status.kind];
   const { Icon } = look;
+  // On a page with little room it speaks only when something is wrong; "this device only" is in the menu and the sign-in card there.
+  if (quiet && ['saved', 'both', 'local'].includes(status.kind)) return null;
   const sentence = syncSentence(status, L);
   return (
     <Link
@@ -128,7 +130,7 @@ export function SignInNudge({ className = '' }) {
   if (account?.uid || !(projects || []).length || Date.now() < (snooze || 0) || pathname === '/signin') return null;
   const phone = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.();
   return (
-    <section className={`relative rounded-[18px] border border-amber-200 bg-amber-50 p-4 text-amber-950 ${className}`} aria-labelledby="nudge-title">
+    <section className={`relative rounded-[18px] border border-amber-200 bg-amber-50 p-4 text-amber-900 ${className}`} aria-labelledby="nudge-title">
       <button
         type="button"
         onClick={() => setStore('signInNudgeUntil', Date.now() + SNOOZE_DAYS * 86400_000)}

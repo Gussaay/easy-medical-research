@@ -42,10 +42,10 @@ test('what was dealt with keeps its place in the list', () => {
 test('adding many at once goes on until nothing ready is left', () => {
   const doc = newDoc('Water at home\nIntroduction\nThis underscores the importance of clean water .\nThe  towns were small , and both had a river.', { lines: true });
   const input = { text: docText(doc), doc };
-  const list = oneCheck(input).findings.filter((f) => f.line === 'writing');
+  const list = oneCheck(input).findings.filter((f) => f.check === 'writing');
   const out = JOBS.add({ input, doc, list, whole: true });
   assert.ok(out.done.length >= 2);
-  assert.equal(JOBS.add({ input: { ...input }, doc: out.doc, list: JOBS.check({ ...input, doc: out.doc, text: docText(out.doc) }).findings.filter((f) => f.line === 'writing'), whole: true }).done.length, 0);
+  assert.equal(JOBS.add({ input: { ...input }, doc: out.doc, list: JOBS.check({ ...input, doc: out.doc, text: docText(out.doc) }).findings.filter((f) => f.check === 'writing'), whole: true }).done.length, 0);
 });
 
 test('a source read before the numbers were put in order takes its number of now', () => {

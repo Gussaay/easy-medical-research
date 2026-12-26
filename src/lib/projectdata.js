@@ -8,10 +8,9 @@ import { parseSav } from './spss.js';
 import { dataKind } from './filetypes.js';
 import { updateProject } from './projects.js';
 import { guessOutcome } from './analysissuggest.js';
-import { runAll } from './analysisplus.js';
-import { suggestPlan } from './quality.js';
+import { correctionsOf } from './datatests.js';
+import { runJob } from './checkclient.js';
 import { matchColumns, studyRoles } from './studyroles.js';
-import { pValueFlags, significanceCorrections } from './resultscheck.js';
 
 /** Fields and records from a file's raw rows, in the shape the Data page keeps. */
 export function datasetFromRows(name, rows) {
@@ -270,27 +269,58 @@ const kept = new WeakMap();
  * analysis cards show them (resultscheck.js). [] without data. Kept per dataset and outcome.
  */
 export function dataCorrections(project, text = '', resultsText = '') {
+  const q = asked(project, text, resultsText);
+  if (!q) return [];
+  if (q.old.key === q.key) return q.old.value;
+  return keep(q, correctionsOf(q));
+}
+
+/** The same, worked out away from the screen (checkclient.js); what is known already comes at once. */
+export async function dataCorrectionsLater(project, text = '', resultsText = '') {
+  const q = asked(project, text, resultsText);
+  if (!q) return [];
+  if (q.old.key === q.key) return q.old.value;
+  const { dataset, main, roles, all, plan } = q;
+  const run = running.get(q.stored);
+  const job = run?.key === q.key ? run.job : runJob('corrections', { dataset, main, roles, resultsText, all, plan });
+  running.set(q.stored, { key: q.key, job });
+  const made = await job;
+  // Two pages may ask at once: the first answer stands, so what was worked out stays one object.
+  const now = kept.get(q.stored);
+  return now?.key === q.key ? now.value : keep(q, made);
+}
+
+/** The corrections if they are worked out already, else null. */
+export function dataCorrectionsNow(project, text = '', resultsText = '') {
+  const q = asked(project, text, resultsText);
+  if (!q) return [];
+  return q.old.key === q.key ? q.old.value : null;
+}
+
+const running = new WeakMap(); // the answer being worked out, for a second page that asks for it
+const plain = new WeakMap();
+/** A stored data file in the one shape the app reads, the same object each time. */
+export function readyDataset(stored) {
+  if (!stored) return null;
+  if (!plain.has(stored)) plain.set(stored, normalizeDataset(stored));
+  return plain.get(stored);
+}
+
+function asked(project, text, resultsText) {
   const stored = projectDataset(project);
-  if (!stored) return [];
+  if (!stored) return null;
   const old = kept.get(stored) || {};
-  const dataset = old.dataset || normalizeDataset(stored);
-  if (!dataset?.fields?.length || !dataset?.records?.length) return [];
+  const dataset = readyDataset(stored);
+  if (!dataset?.fields?.length || !dataset?.records?.length) return null;
   const roles = rolesFor(dataset, text);
   const main = roles.outcome;
   // The tests are of the data, so a change to the text never runs them again: only what the text says of them is read anew.
   const tested = JSON.stringify([main, roles.exposure, roles.cluster, roles.adjust]);
-  const key = `${tested}|${text.length}|${resultsText.length}`;
-  if (old.key === key) return old.value;
-  let value = [];
-  let all = old.tested === tested ? old.all : null;
-  const plan = old.plan || suggestPlan(dataset.fields, dataset.records);
-  try {
-    if (main) {
-      all = all || runAll(dataset, main, roles);
-      value = significanceCorrections(all.rows, pValueFlags(resultsText, dataset.fields, dataset.records, plan), dataset, main);
-    }
-  } catch { value = []; } // a file that cannot be analysed corrects nothing
-  kept.set(stored, { key, value, dataset, tested, all, plan, main });
+  return { stored, old, dataset, roles, main, tested, resultsText, key: `${tested}|${text.length}|${resultsText.length}`, all: old.tested === tested ? old.all : null, plan: old.plan || null };
+}
+
+function keep(q, { all, value, plan }) {
+  kept.set(q.stored, { key: q.key, value, tested: q.tested, all, plan, main: q.main, tests: q.old.tests });
   return value;
 }
 

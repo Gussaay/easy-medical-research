@@ -9,6 +9,7 @@ import { isDottedLine, stripPageMarks } from './papertext.js';
 import { readinessScan } from './readiness.js';
 import { paperNeeds } from './claimneeds.js';
 import { bodyForChecklist } from './fixes.js';
+import { lastFew } from './lastfew.js';
 import { citationAudit, parseReferenceList } from './verifier.js';
 import { makeRow } from './tables.js';
 import { decodeEntities } from './writeback/xml.ts';
@@ -288,7 +289,7 @@ export function unmatchedHeadings(text) {
   return out.slice(0, 8);
 }
 
-export function splitSections(text) {
+const splitOnce = lastFew((text) => {
   const out = {};
   for (const span of sectionSpans(text)) {
     const body = span.body.trim();
@@ -296,7 +297,8 @@ export function splitSections(text) {
     out[span.id] = out[span.id] ? `${out[span.id]}\n${body}` : body;
   }
   return out;
-}
+}, 6, (x) => ({ ...x }));
+export function splitSections(text) { return splitOnce(text); }
 
 /**
  * The same sections, with the place each one sits in the document, so a copy
@@ -305,7 +307,7 @@ export function splitSections(text) {
  * heading line and everything under it, `body` the same without the heading,
  * both cut from the document as the author wrote it.
  */
-export function sectionSpans(text) {
+const spansOnce = lastFew((text) => {
   const src = String(text || '').replace(/\r/g, '');
   // In a paper written in Arabic, its Arabic abstract is the abstract.
   const ar = (src.match(/[\u0600-\u06FF]/g) || []).length;
@@ -347,7 +349,8 @@ export function sectionSpans(text) {
     const to = i + 1 < sections.length ? sections[i + 1].from : src.length;
     return { id: s.id, heading: s.heading, from: s.from, bodyFrom: s.bodyFrom, to, full: src.slice(s.from, to), body: src.slice(s.bodyFrom, to) };
   });
-}
+}, 6, (list) => list.map((s) => ({ ...s })));
+export function sectionSpans(text) { return spansOnce(text); }
 
 import { countWords } from './wordcount.js';
 

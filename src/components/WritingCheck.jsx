@@ -87,7 +87,7 @@ export default function WritingCheck({ project, doc, L, onShow }) {
                         <p dir="auto" className="rounded-[8px] border border-line bg-white p-2 text-[#1b1b1b] dark:bg-slate-900 dark:text-slate-100">
                           {f.fix.text === ''
                             ? <del className="text-red-700 line-through">{f.fix.find}</del>
-                            : wordDiff(f.fix.find, f.fix.text).map(([op, t], i) => (op === '+' ? <ins key={i} className="text-teal-700 underline">{t}</ins> : op === '-' ? <del key={i} className="text-red-700 line-through">{t}</del> : <span key={i}>{t}</span>))}
+                            : wordDiff(f.fix.find, f.fix.text).map(([op, t], i) => (op === '+' ? <ins key={i} className="text-brand-700 underline">{t}</ins> : op === '-' ? <del key={i} className="text-red-700 line-through">{t}</del> : <span key={i}>{t}</span>))}
                         </p>
                       )}
                       {done.has(key) ? (

@@ -16,7 +16,7 @@ import { takeManuscript } from '../components/ManuscriptStart.jsx';
 
 const TONE = {
   good: { ring: '#14786C', chip: 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' },
-  fair: { ring: '#E9A23B', chip: 'bg-amber-50 text-amber-950 dark:bg-amber-900/30 dark:text-amber-100' },
+  fair: { ring: '#E9A23B', chip: 'bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100' },
   low: { ring: '#C2410C', chip: 'bg-orange-50 text-orange-950 dark:bg-orange-900/30 dark:text-orange-100' },
 };
 
