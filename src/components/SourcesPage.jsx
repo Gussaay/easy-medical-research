@@ -3,6 +3,7 @@ import { BookOpen, Bookmark, Loader2, PenLine, Plus, Quote, Search } from 'lucid
 import { BusyButton, CopyButton, ErrorNote } from './ui.jsx';
 import { WhereItSays } from './FixKit.jsx';
 import DoneLine from './DoneLine.jsx';
+import { AddedRow, Handled, LeftRow } from './HandledRow.jsx';
 import { inPlace } from '../lib/inplace.js';
 import { setStore, getStore, useStore } from '../lib/store.js';
 import { NEEDS, needById } from '../lib/claimneeds.js';
@@ -143,7 +144,7 @@ export function SourceCard({ sentence, need, n, papers, waiting, failed, until, 
 
 const THIS_YEAR = new Date().getFullYear();
 /** items: [{ text, need, leave? }]. scope keeps what was found with the project; saved: its papers; year: the year of the paper. */
-export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR, L, onCite = null, onEdit = null, order = null }) {
+export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR, L, onCite = null, onEdit = null, order = null, record = null, left = [], on = null }) {
   const [raw] = useStore(findsKey(scope), {});
   const untilKey = `sourceUntil:${scope}`;
   const laterKey = `sourceLater:${scope}`;
@@ -155,6 +156,8 @@ export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR
   const [failed, setFailed] = useState({});
   const [done, setDone] = useState({}); // what was done on this page: { key: { text, need, said, undo } }
   const seq = useRef([]);
+  const since = useState(() => Date.now())[0];
+  const [last, setLast] = useState('');
   const stopped = useRef(false);
   const running = useRef(false);
   const [paused, setPaused] = useState(false);
@@ -172,16 +175,25 @@ export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR
   const missed = items.filter((x) => !finds[wordsKey(x.text)]).length;
   const setLater = (key, on) => { const next = { ...(getStore(laterKey, {}) || {}) }; if (on) next[key] = Date.now(); else delete next[key]; setStore(laterKey, next); };
   const waitingKeys = [...byKey.keys()].filter((k) => !later?.[k] || done[k]);
+  const older = left.filter((f) => !Object.values(done).some((x) => x.left && x.f?.id === f.id));
   const put = [...byKey.keys()].filter((k) => later?.[k] && !done[k]);
   // A sentence just cited leaves the check, but stays where it was on the page, with its Undo.
   const shown = inPlace(seq.current, waitingKeys, Object.keys(done));
   useEffect(() => { seq.current = shown; });
+  // What was dealt with folds to a row with its badge where it stood; on the next visit it is under the others.
+  const mineRows = record ? record.rows.filter((r) => r.line === 'sources') : [];
+  const rowFor = (k) => (done[k]?.said ? mineRows.find((r) => r.at >= since && r.id === done[k].f?.id) : null);
+  const placed = new Set(shown.map((k) => rowFor(k)?.k).filter(Boolean));
+  const undone = (k) => setDone((d) => ({ ...d, [k]: { ...d[k], said: '', left: false } }));
   const card = (k, i) => {
     const x = byKey.get(k) || done[k];
+    const row = rowFor(k);
+    if (row) return <AddedRow key={row.k} row={row} record={record} L={L} fresh sight={last === k} onUndone={() => undone(k)} />;
+    if (done[k]?.left && done[k].f && on) return <LeftRow key={`left:${k}`} f={done[k].f} on={{ ...on, leave: (f, x2) => { undone(k); on.leave(f, x2); } }} L={L} fresh sight={last === k} onDone={() => undone(k)} />;
     return (
       <SourceCard key={k} n={i + 1} sentence={x.text} need={x.need} papers={finds[k]?.papers || null} waiting={Boolean(step)} failed={failed[k]} until={until}
-        L={L} onCite={onCite} onEdit={onEdit && ((words) => onEdit(x.text, words))} onLeave={x.leave} onLater={later?.[k] ? null : () => setLater(k, true)} onFound={(papers) => keepFind(scope, x.text, papers, until)}
-        done={done[k]?.said ? done[k] : null} onDone={(r) => setDone((d) => ({ ...d, [k]: { ...x, said: r.said, undo: r.undo || null } }))}
+        L={L} onCite={onCite && ((picked, sentence) => onCite(picked, sentence, x.f))} onEdit={onEdit && ((words) => onEdit(x.text, words, x.f))} onLeave={x.leave && (() => { setLast(k); if (on) setDone((d) => ({ ...d, [k]: { ...x, left: true, said: '' } })); x.leave(); })} onLater={later?.[k] ? null : () => setLater(k, true)} onFound={(papers) => keepFind(scope, x.text, papers, until)}
+        done={done[k]?.said ? done[k] : null} onDone={(r) => { setLast(k); setDone((d) => ({ ...d, [k]: { ...x, said: r.said, undo: r.undo || null } })); }}
         onBack={() => setDone((d) => ({ ...d, [k]: { ...d[k], said: '' } }))} />
     );
   };
@@ -221,6 +233,7 @@ export default function SourcesPage({ scope, items, saved = [], year = THIS_YEAR
           <ol className="space-y-3 pb-2 pt-2">{put.map(card)}</ol>
         </details>
       )}
+      {record && <Handled rows={mineRows.filter((r) => !placed.has(r.k))} left={older} record={record} on={on} L={L} />}
       {!items.length && !shown.length && <p className="rounded-[16px] border border-line bg-card p-4 text-[14px] leading-6">{L('Every sentence that needs a source has one.', 'كل جملة تحتاج مصدرًا لها مصدر.')}</p>}
     </div>
   );

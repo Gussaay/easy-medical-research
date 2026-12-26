@@ -6,8 +6,9 @@ import { painted } from './ui.jsx';
  * Keeps a line in sight for the moment after it appears: the card it stands in has just become shorter,
  * and what stood above may go too, which would carry it off the screen. It stops at the reader's first touch.
  */
-function useInSight(ref) {
+export function useInSight(ref, want = true) {
   useEffect(() => {
+    if (!want) return undefined;
     let on = true;
     const stop = () => { on = false; };
     const look = () => {

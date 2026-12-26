@@ -45,7 +45,7 @@ function WhatChanges({ before, after, L }) {
 }
 
 /** A small change is shown inside the sentence; one that rewrites most of it as two texts, one under the other. */
-function Change({ before, after, L }) {
+export function Change({ before, after, L }) {
   if (!before || !after || shareChanged(before, after) <= 0.4) return <ChangePreview changes={[{ before, after }]} L={L} legend />;
   const box = (title, words, look, tone) => <div className={`rounded-[12px] border p-2.5 ${look}`}><p className={`text-[12px] font-semibold leading-5 ${tone}`}>{title}</p><p className="break-words text-[14px] leading-6" dir="auto">{words}</p></div>;
   const now = box(L('Your text now', 'نصك الآن'), before, 'border-line bg-surface-wash', 'text-slate-700');
@@ -103,7 +103,7 @@ function ResultParts({ f, fix, words, editing, onWords, talk, onTalk, L }) {
 }
 
 /** One suggestion: "Add", or "Edit, then add" with a box right here (phone test, 25 Dec 2026). */
-export default function Finding({ f, L, on, onDone }) {
+export default function Finding({ f, L, on, onDone, left: wasLeft = false }) {
   // Words typed here are kept on the phone with every key press, until they are added.
   const key = `add:${on.scope || ''}:${f.id}`;
   const kept = useState(() => typedWords(key))[0];
@@ -165,7 +165,8 @@ export default function Finding({ f, L, on, onDone }) {
     try { setMade(canWrite ? await on.write(f) : await suggestSentence(f.quote, L(f.whyEn, f.whyAr) || L(f.en, f.ar), L)); } catch (e) { setNote(e.message || String(e)); }
   };
   return (
-    <li className="space-y-2 rounded-[14px] border border-line p-3" data-finding={f.id} data-level={f.level}>
+    <li className={wasLeft ? 'space-y-2' : 'space-y-2 rounded-[14px] border border-line p-3'} data-finding={f.id} data-level={f.level}>
+      {!wasLeft && (
       <p className="flex items-start gap-2 text-[14px] font-semibold leading-5">
         <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${f.level === 'fix' ? 'bg-red-600' : 'bg-amber-500'}`} aria-hidden="true" />
         <span className="min-w-0 flex-1 break-words" dir="auto">
@@ -174,6 +175,7 @@ export default function Finding({ f, L, on, onDone }) {
         </span>
         {f.layer && <span className="shrink-0 rounded-full bg-slate-100 px-2 text-[11px] font-semibold leading-5 text-slate-700">{L(LAYERS[f.layer].en, LAYERS[f.layer].ar)}</span>}
       </p>
+      )}
       {f.whyEn && <p className="text-[13px] leading-5" dir="auto">{L(f.whyEn, f.whyAr)}</p>}
       {f.options && !only && (
         <fieldset className="space-y-1.5">
@@ -225,7 +227,8 @@ export default function Finding({ f, L, on, onDone }) {
         {editing && <button type="button" onClick={() => keep({ text: null })} className="btn-soft min-h-[44px] px-4 text-[14px]">{L('Cancel', 'إلغاء')}</button>}
         {tool && <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`${open ? 'btn-soft' : 'mod-solid rounded-full font-semibold'} inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[14px]`}>{open ? L('Close', 'أغلق') : L(tool.en, tool.ar)}</button>}
         {other && <button type="button" onClick={other.run} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">{L(other.en, other.ar)}</button>}
-        {!(open && tool && /^Shorten/.test(tool.en)) && <button type="button" onClick={() => { keepTyping(key, undefined); on.leave(f, true); }} className="btn-ghost ms-auto min-h-[44px] px-2 text-[13px] text-slate-600">{L('Leave it', 'اتركه')}</button>}
+        {wasLeft && <button type="button" data-bring-back onClick={() => on.leave(f, false)} className="btn-ghost ms-auto min-h-[44px] px-2 text-[13px] text-slate-600">{L('Put it back in the list', 'أعده إلى القائمة')}</button>}
+        {!wasLeft && !(open && tool && /^Shorten/.test(tool.en)) && <button type="button" onClick={() => { keepTyping(key, undefined); on.leave(f, true); }} className="btn-ghost ms-auto min-h-[44px] px-2 text-[13px] text-slate-600">{L('Leave it', 'اتركه')}</button>}
       </div>
       {open && tool && <div className="border-t border-line pt-3" data-tool>{tool.body()}</div>}
       <CalmNote>{note}</CalmNote>

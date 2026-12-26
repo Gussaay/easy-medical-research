@@ -75,7 +75,7 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
   // its readings, its figures and charts, its saved drafts, its originality report and its thesis.
   // A paper uploaded again is read fresh, not answered from the deleted project's reading
   // (developer review, 17 Dec 2026).
-  for (const prefix of ['manuscriptText:', 'inserted:', READING_PREFIX, 'figures:', 'drafts:', 'originality:', ...THESIS_PARTS.map((part) => `${part}:`)]) {
+  for (const prefix of ['manuscriptText:', 'inserted:', 'handled:', READING_PREFIX, 'figures:', 'drafts:', 'originality:', ...THESIS_PARTS.map((part) => `${part}:`)]) {
     try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ }
   }
   // Where the project stood: its progress number, when its step was last seen, a snoozed nudge.

@@ -10,9 +10,10 @@ import { AiStatementAdd } from '../components/AiStatement.jsx';
 import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
-import { addInOne, useTextCheck } from '../lib/useOneCheck.js';
+import { addInOne, checkNow, useTextCheck } from '../lib/useOneCheck.js';
 import { applyFix, docText, newDoc } from '../lib/tracked.js';
 import { addOne } from '../lib/addfinding.js';
+import { flatText, recheck, reword, rowOf, takeBack, withRows } from '../lib/handled.js';
 import { renumberDoc } from '../lib/renumber.js';
 import { verifyReference } from '../lib/verifier.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
@@ -64,6 +65,7 @@ function TextCheck({ L, active, open, onOpen }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [left, setLeft] = useState({});
+  const [rows, setRows] = useState([]); // what was added on this page, as folded rows with their badge
   const [layers, saveLayers] = useState(null);
   const [trust] = useStore('trust', {});
   const own = useMemo(() => chaptersText(active), [active]);
@@ -74,7 +76,7 @@ function TextCheck({ L, active, open, onOpen }) {
 
   const change = setText;
   const typed = (next) => { setText(next); setChecks(null); setRetracted([]); clear(); };
-  const clear = () => { saveLayers(null); setLeft({}); };
+  const clear = () => { saveLayers(null); setLeft({}); setRows([]); };
   const apply = (list) => {
     let d = doc;
     let ok = 0;
@@ -107,12 +109,34 @@ function TextCheck({ L, active, open, onOpen }) {
   const now = useRef('');
   now.current = text;
   const undoTo = (was, is) => () => { if (now.current !== is) throw new Error(L('Your text has changed since. Edit it above.', 'تغيّر نصك منذ ذلك. عدّله أعلاه.')); setText(was); };
-  const putFinding = (f, how) => { const out = addOne(doc, f, how); settle(out.doc); return { at: out.where, undo: undoTo(text, docText(out.doc)) }; };
+  const back = useRef(new Map()); // row key -> its own undo, while nothing was changed after it
+  const note = (list, was, is) => {
+    list.forEach((r) => back.current.set(r.k, undoTo(was, is)));
+    setRows((x) => withRows(x, list));
+  };
+  const drop = (keys) => setRows((x) => x.filter((r) => !keys.includes(r.k)));
+  const putFinding = (f, how = {}) => {
+    const out = addOne(doc, f, how);
+    const is = docText(out.doc);
+    const row = rowOf(f, { words: out.words || '', fix: how.fix, steps: ['text'] });
+    settle(out.doc); note([row], text, is);
+    return { at: out.where, undo: () => { undoTo(text, is)(); drop([row.k]); } };
+  };
+  const flatNow = useMemo(() => flatText(text), [text]);
+  const record = {
+    rows, text: flatNow,
+    undo: (row) => { try { back.current.get(row.k)(); } catch { settle(takeBack(newDoc(now.current), row)); } drop([row.k]); },
+    change: (row, words) => { settle(reword(newDoc(now.current), row, words)); back.current.delete(row.k); setRows((x) => x.map((r) => (r.k === row.k ? { ...r, words } : r))); },
+    recheck: async (row) => recheck(row, await checkNow('paste'), flatText(now.current)),
+  };
   const putFindings = async (list, { whole = false, look = false } = {}) => {
     const out = await addInOne('paste', doc, list, { whole, look });
     if (now.current !== text) throw new Error(L('Your text changed while they were being added. Press it again.', 'تغيّر نصك أثناء الإضافة. اضغط مجددًا.'));
-    if (out.done.length) settle(out.doc);
-    return { ok: out.done.length, failed: out.failed.length, ids: out.done.map((r) => r.f.id), undo: out.done.length ? undoTo(text, docText(out.doc)) : null };
+    const is = docText(out.doc);
+    const list2 = out.done.map((r) => rowOf(r.f, { words: r.words || '', steps: ['text'] }));
+    // One undo for all of them; each alone is taken back by its words.
+    if (out.done.length) { settle(out.doc); setRows((x) => withRows(x, list2)); }
+    return { ok: out.done.length, failed: out.failed.length, ids: out.done.map((r) => r.f.id), undo: out.done.length ? () => { undoTo(text, is)(); drop(list2.map((r) => r.k)); } : null };
   };
   const order = () => {
     const out = renumberDoc(doc);
@@ -147,7 +171,7 @@ function TextCheck({ L, active, open, onOpen }) {
         </div>
       </section>
       {text.trim().split(/\s+/).length >= 30 && (
-        <DocumentCheck check={check} L={L} doc={doc} scope="paste" put={putFinding} putAll={putFindings} order={order} tool={toolFor}
+        <DocumentCheck check={check} L={L} doc={doc} scope="paste" put={putFinding} putAll={putFindings} order={order} tool={toolFor} record={record}
           leave={(f, on) => setLeft((x) => { const n = { ...x }; if (on) n[f.id] = Date.now(); else delete n[f.id]; return n; })}
           layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify }} />
       )}

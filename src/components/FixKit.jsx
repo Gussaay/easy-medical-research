@@ -9,7 +9,7 @@ import { findAbstract } from '../lib/panelrunner.js';
 import { parseJsonReply } from '../lib/fixes.js';
 import { writeItems } from '../lib/itemwrite.js';
 import Finding from './Finding.jsx';
-import DoneLine from './DoneLine.jsx';
+import { AddedRow, LeftRow } from './HandledRow.jsx';
 import { wordDiff } from '../lib/tracked.js';
 
 // Small pieces every review item uses, so each one ends in a tracked
@@ -125,14 +125,14 @@ export function InsertButton({ fix, onApply, L, label, disabled, small, direct =
 export function DraftList({ items, text, guideline = 'the reporting guideline', onApply, L, title, leave = null, isLeft = () => false }) {
   const inserted = useContext(InsertedContext);
   const [did, setDid] = useState({});
-  const [away, setAway] = useState(new Set());
+  const [away, setAway] = useState({}); // { key: left or brought back }, before the store says so
   if (!items.length) return null;
-  const gone = (i) => away.has(i.key) || isLeft(`draft:${i.key}`);
+  const gone = (i) => away[i.key] ?? isLeft(`draft:${i.key}`);
   const undoOf = (i) => (inserted?.undo ? () => { if (!inserted.undo(i.key)) throw new Error(L('That change is too old to undo here. Undo it in the editor.', 'هذا التعديل أقدم من أن يُتراجع عنه هنا. تراجع عنه في المحرر.')); setDid(({ [i.key]: _, ...d }) => d); } : null);
   const on = (i) => ({
     scope: 'draft',
     put: onApply && ((f, how) => { const fix = { ...(how.fix || f.fix), text: how.words ?? f.fix.text }; const at = onApply(fix); inserted?.mark([[i.key, fix.text]]); return { at, undo: undoOf(i) }; }),
-    leave: (f) => { setAway((s) => new Set([...s, i.key])); leave?.(f.id, true); },
+    leave: (f, x) => { setAway((s) => ({ ...s, [i.key]: x })); leave?.(f.id, x); },
     write: async () => (await writeItems([i], text, guideline, L))[i.key] || i.text,
     action: () => null,
   });
@@ -140,12 +140,18 @@ export function DraftList({ items, text, guideline = 'the reporting guideline', 
     <section className="space-y-3">
       {title && <p className="text-[14px] font-semibold">{title}</p>}
       <ul className="space-y-2">
-        {items.filter((i) => !gone(i)).map((i) => {
+        {items.map((i) => {
           const f = { id: `draft:${i.key}`, kind: 'item', line: 'methods', level: 'look', en: `${i.en}${i.n ? ` (${guideline} ${i.n})` : ''}`, ar: `${i.ar || i.en}${i.n ? ` (${guideline} ${i.n})` : ''}`, quote: '',
             ...(i.options ? { ask: i.ask, options: i.options.map((o) => ({ label: o.label, fix: draftFix(i, o.text) })) } : { fix: draftFix(i, i.text) }) };
-          return inserted?.has(i.key) || did[i.key]
-            ? <li key={i.key}><DoneLine text={`${L(f.en, f.ar)}. ${did[i.key]?.text || L('Added to your document.', 'أُضيف إلى مستندك.')}`} undo={undoOf(i)} onBack={() => setDid(({ [i.key]: _, ...d }) => d)} L={L} /></li>
-            : <Finding key={i.key} f={f} L={L} on={on(i)} onDone={(said) => setDid((d) => ({ ...d, [i.key]: { text: said } }))} />;
+          const done = inserted?.has(i.key) || did[i.key];
+          if (done) {
+            const words = inserted?.words?.(i.key) || '';
+            const row = { ...f, k: i.key, words, before: '', said: did[i.key]?.text || '', steps: ['kept'], single: Boolean(words && inserted?.reword) };
+            const record = { text: inserted?.text || '', undo: undoOf(i) || (() => {}), change: (r, next) => inserted.reword(i.key, r, next), recheck: (r) => inserted.recheck(r) };
+            return <AddedRow key={i.key} row={row} record={record} L={L} fresh={Boolean(did[i.key])} />;
+          }
+          if (gone(i)) return <LeftRow key={i.key} f={f} L={L} on={on(i)} fresh={Boolean(away[i.key])} onDone={(said) => { leave?.(f.id, false); setAway((s) => ({ ...s, [i.key]: false })); setDid((d) => ({ ...d, [i.key]: { text: said } })); }} />;
+          return <Finding key={i.key} f={f} L={L} on={on(i)} onDone={(said) => setDid((d) => ({ ...d, [i.key]: { text: said } }))} />;
         })}
       </ul>
     </section>

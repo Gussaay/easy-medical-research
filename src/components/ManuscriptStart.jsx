@@ -28,6 +28,7 @@ import { markItem, markItems, pauseReview, startReview, tryNow, useReviewLive } 
 import { dropDoc, ensureDoc, getDoc, getManuscriptText, saveDoc, saveSteps, undoByText, undoMany, useDoc, useEntry } from '../lib/manudoc.js';
 import { projectDataset, readyDataset } from '../lib/projectdata.js';
 import { perDoc } from '../lib/lastfew.js';
+import { addRows, changeRow, dropRows, flatText, handledKey, readRows, recheck, reword, rowOf, rowsIn, rowsNow, takeBack } from '../lib/handled.js';
 import { useRoles } from '../lib/useRoles.js';
 import { applyFix, changeCount, docChanges, docText, previewFix } from '../lib/tracked.js';
 import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
@@ -52,7 +53,7 @@ import DocumentCheck from './DocumentCheck.jsx';
 import SubmitPapers from './SubmitPapers.jsx';
 import { AiStatementAdd } from './AiStatement.jsx';
 import { writeItems } from '../lib/itemwrite.js';
-import { addInOne, layersKey, leaveFinding, leftKey, useOneCheck } from '../lib/useOneCheck.js';
+import { addInOne, checkNow, layersKey, leaveFinding, leftKey, useOneCheck } from '../lib/useOneCheck.js';
 import { chartSvg, figureNumber, figuresKey, isFigure, showable } from '../lib/figures.js';
 import { allIds, mostlyArabic, outline } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
@@ -269,18 +270,27 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
 
   const noText = () => Object.assign(new Error(L('The text of your paper is not on this device. Upload it again.', 'نص ورقتك غير موجود على هذا الجهاز. ارفعه مجددًا.')), { kept: true });
 
+  /** Keeps what was done with a suggestion as a folded row of its list (lib/handled.js). Returns the row's key. */
+  const note = (f, how) => {
+    if (!f) return [];
+    const row = rowOf(f, { part: parts?.of(f) || '', ...how });
+    addRows(project.id, ms.at, [row]);
+    return [row.k];
+  };
+
   /** Put one change in quietly, keeping the pop-up open, and say where it went. */
-  const put = (change) => {
+  const put = (change, f = null) => {
     const current = getDoc(project.id, ms.name);
     if (!current) throw noText();
     const out = applyFix(current, change);
-    lastPut.current = { steps: [saveDoc(project.id, out.doc, { label: change.why || '' })?.id || ''], before: current, after: out.doc };
+    const steps = [saveDoc(project.id, out.doc, { label: change.why || '' })?.id || ''];
+    lastPut.current = { steps, before: current, after: out.doc, keys: note(f, { words: change.text || '', fix: change, steps }) };
     setFocus(out.id);
     return out.where;
   };
 
   /** Put several changes in at once. Returns how many went in and how many did not fit. */
-  const putMany = (changes) => {
+  const putMany = (changes, f = null) => {
     const before = getDoc(project.id, ms.name);
     if (!before) throw noText();
     let current = before;
@@ -293,7 +303,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     });
     // Each change is its own step, so each can be undone alone.
     const steps = saveSteps(project.id, made);
-    lastPut.current = { steps, before, after: current };
+    lastPut.current = { steps, before, after: current, keys: ok ? note(f, { words: ok === 1 ? changes[placed[0]].text || '' : '', fix: ok === 1 ? changes[placed[0]] : { kind: 'many' }, steps, said: ok > 1 ? L(`${ok} changes made.`, `أُجري ${ok} تعديلات.`) : '' }) : [] };
     return { ok, failed, placed, steps };
   };
 
@@ -305,25 +315,26 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const out = citePapers(base, papers, sentence, opts);
     return { ...out, where: out.where === 'replaced' ? L('your text', 'نصك') : out.where };
   };
-  const citeIn = (papers, sentence, opts = {}) => {
+  const citeIn = (papers, sentence, opts = {}, f = null) => {
     const base = getDoc(project.id, ms.name);
     if (!base) throw noText();
     const list = [].concat(papers);
     const out = citeChange(base, list, sentence, opts);
     const step = saveDoc(project.id, out.doc, { label: `Cites ${list.length > 1 ? `${list.length} papers` : list[0].title || 'a new source'}`.slice(0, 90) });
-    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc, keys: note(f, { fix: { kind: 'cite' }, steps: [step?.id], said: citedSaid(list) }) };
     keepList(out.doc, { paper: list[0] });
     return out.where;
   };
+  const citedSaid = (list) => `${L('Cited:', 'استُشهد بـ:')} ${list.map((x) => x.title).filter(Boolean).join('; ')}`;
   /** A button's own Undo: takes back what was just put in, whatever came after it. */
   const undoer = () => { const put1 = lastPut.current; return () => undoPut(put1); };
   /** From the sources page: one tap cites every paper picked, adds them to the list and puts the numbers in order. */
-  const citeNow = (papers, sentence) => {
+  const citeNow = (papers, sentence, f = null) => {
     const base = getDoc(project.id, ms.name);
     if (!base) throw noText();
     const out = citeChange(base, papers, sentence);
     const step = saveDoc(project.id, out.doc, { label: `Cites ${papers.length > 1 ? `${papers.length} papers` : papers[0].title || 'a new source'}`.slice(0, 90) });
-    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc, keys: note(f, { fix: { kind: 'cite' }, steps: [step?.id], said: citedSaid(papers) }) };
     keepList(out.doc, { paper: papers[0] });
     const n = out.numbers;
     const as = n.length ? L(` as ${n.map((x) => `[${x}]`).join(' and ')}`, ` برقم ${n.map((x) => `[${x}]`).join(' و')}`) : '';
@@ -352,7 +363,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const again = orderProblem ? null : renumberDoc(out.doc);
     const doc = again?.ok ? again.doc : out.doc;
     const step = saveDoc(project.id, doc, { label: fix.why || '' });
-    lastPut.current = { steps: [step?.id || ''], before: base, after: doc };
+    lastPut.current = { steps: [step?.id || ''], before: base, after: doc, keys: note({ id: `cite-listed:${fix.why || ''}`, line: 'references', kind: 'cite', en: fix.why || 'A listed paper cited', ar: 'استشهاد بورقة من القائمة', quote: fix.find || '' }, { fix: { kind: 'cite' }, steps: [step?.id] }) };
     keepList(doc);
     setRefSaid({ at: 'audit', said: L(`Cited at that sentence, as a tracked change.${again?.ok ? ' The numbers are in order.' : ''}`, `أُضيف الاستشهاد كتعديل متتبَّع.${again?.ok ? ' الأرقام مرتبة.' : ''}`), undo: undoer() });
     return out.where;
@@ -363,7 +374,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const out = renumberDoc(base);
     if (!out.ok) throw new Error(L('I could not read a numbered list in your document, so the numbers stay as they are.', 'لم أتمكن من قراءة قائمة مرقمة في مستندك، فتبقى الأرقام كما هي.'));
     const step = saveDoc(project.id, out.doc, { label: 'References put in order' });
-    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
+    const inOrder = L('Every reference number was put in order.', 'رُتّبت كل أرقام المراجع.');
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc, keys: note({ id: 'refs-order', line: 'references', kind: 'order', en: 'The reference numbers are out of order', ar: 'أرقام المراجع غير مرتبة' }, { fix: { kind: 'many' }, steps: [step?.id], said: inOrder }) };
     keepList(out.doc);
     const lost = (out.missing || []).map((n) => out.map.get(n) ?? n);
     const more = [
@@ -371,7 +383,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       lost.length ? L(`The text cites ${lost.length === 1 ? 'a number' : `${lost.length} numbers`} that the list does not have (${lost.join(', ')}).`, `يستشهد النص بأرقام ليست في القائمة (${lost.join('، ')}).`) : '',
     ].filter(Boolean).join(' ');
     const said = `${L(`Every reference number is in order now. ${out.paragraphs} ${out.paragraphs === 1 ? 'paragraph' : 'paragraphs'} and the list were changed, as tracked changes.`, `كل أرقام المراجع مرتبة الآن. تغيّرت ${out.paragraphs} فقرات والقائمة، كتعديلات متتبَّعة.`)}${more ? ` ${more}` : ''}`;
-    return { said, undo: undoer() };
+    return { said, undo: undoer(), row: lastPut.current.keys?.[0] };
   };
   /** One reference out of the list, or joined to the one it repeats. */
   const removeRef = (n, into = null) => {
@@ -384,10 +396,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       out = { ...applyFix(base, { kind: 'reference', number: n, raw: r0?.raw || '', text: '', remove: true, why: `Reference ${n} removed` }), cited: 0 };
     }
     const step = saveDoc(project.id, out.doc, { label: into != null ? `Reference ${n} joined to ${into}` : `Reference ${n} removed` });
-    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc };
+    const label = into != null ? [`Reference ${n} joined to ${into}`, `ضُمّ المرجع ${n} إلى ${into}`] : [`Reference ${n} removed`, `حُذف المرجع ${n}`];
+    lastPut.current = { steps: [step?.id || ''], before: base, after: out.doc, keys: note({ id: `ref-out:${n}:${step?.id}`, line: 'references', kind: 'reference', en: label[0], ar: label[1], quote: refs.find((x) => x.number === n)?.raw || '' }, { fix: { kind: 'many' }, steps: [step?.id], said: L('Taken out of your reference list.', 'أُزيل من قائمة مراجعك.') }) };
     keepList(out.doc);
     const said = into != null ? L(`Reference ${n} is gone, and its citations point to ${into}.`, `حُذف المرجع ${n} وتشير استشهاداته إلى ${into}.`) : L(`Reference ${n} is gone from the list and the text.`, `حُذف المرجع ${n} من القائمة والنص.`);
-    return { said, undo: undoer() };
+    return { said, undo: undoer(), row: lastPut.current.keys?.[0] };
   };
   // Drafted items put into the paper, by key, with the words that went in.
   // An item reads as added while those words are still in the document.
@@ -401,11 +414,17 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       const probe = String(t).replace(/\s+/g, ' ').toLowerCase().trim().slice(0, 60);
       return Boolean(probe) && flatNow.includes(probe);
     },
-    undo: (key) => undoByText(project.id, insertedRec?.[key]),
-    mark: (pairs) => {
+    words: (key) => insertedRec?.[key] || '',
+    // Words changed again after they went in are taken back one wording at a time, to the text before the first.
+    undo: (key) => {
+      const done = undoByText(project.id, insertedRec?.[key]);
+      if (done) for (const w of [...(insertedRec?.[`${key}:was`] || [])].reverse()) undoByText(project.id, w);
+      return done;
+    },
+    mark: (pairs, was = '') => {
       setInsertedRec((rec) => {
         const next = { ...(rec || {}) };
-        for (const [key, text] of pairs) next[key] = String(text || '').slice(0, 200);
+        for (const [key, text] of pairs) { next[key] = String(text || '').slice(0, 4000); if (was) next[`${key}:was`] = [...(next[`${key}:was`] || []), was]; else delete next[`${key}:was`]; }
         setStore(`inserted:${project.id}`, next);
         return next;
       });
@@ -435,6 +454,9 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       return { changes: docChanges(base, d) };
     },
   };
+
+  /** What a reference is called in the list of what was done. */
+  const refRow = (r) => ({ id: `ref-new:${r.number}:${r.raw.slice(0, 40)}`, line: 'references', kind: 'reference', en: `Reference ${r.number} corrected`, ar: `صُحّح المرجع ${r.number}`, quote: r.raw });
 
   /** After the published version is used, the reference reads as verified. */
   const markUsed = (pairs) => {
@@ -526,7 +548,8 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     let out;
     try { out = applyFix(current, { kind: 'reference', number: r.number, raw: r.raw, text: clean, why: `Reference ${r.number}: edited by you` }); }
     catch (e) { setRefMsg(L(`I could not find reference ${r.number} in your paper's text.`, `لم أجد المرجع ${r.number} في نص ورقتك.`)); return; }
-    saveDoc(project.id, out.doc);
+    const step = saveDoc(project.id, out.doc);
+    note(refRow(r), { words: clean, fix: { kind: 'reference' }, steps: [step?.id] });
     const parsed = parseReferenceList(`${r.number}. ${clean}`)[0] || {};
     const entry = { number: r.number, raw: clean.slice(0, 600), doi: parsed.doi || null, year: parsed.year || null, pages: parsed.pages || null };
     const now = latestMs();
@@ -587,7 +610,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     for (const { r, idx, tip } of usable) {
       try { current = applyFix(current, { kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }).doc; done.push([idx, tip.corrected]); } catch { /* not found in the text */ }
     }
-    if (done.length) { saveDoc(project.id, current); markUsed(done); }
+    if (done.length) {
+      const step = saveDoc(project.id, current);
+      markUsed(done);
+      note({ id: `refs-new:${step?.id}`, line: 'references', kind: 'reference', en: `${done.length} references corrected`, ar: `صُحّح ${done.length} مراجع` }, { fix: { kind: 'many' }, steps: [step?.id], said: L('They use the published details now.', 'تستخدم الآن التفاصيل المنشورة.') });
+    }
     const missed = usable.length - done.length;
     setBatchMsg(missed
       ? L(`${done.length} references now use the published details, as tracked changes. ${missed} could not be found in your text, so edit those one by one.`, `${done.length} مراجع تستخدم الآن التفاصيل المنشورة. تعذّر العثور على ${missed} في نصك، فعدّلها واحدًا واحدًا.`)
@@ -747,13 +774,15 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const putRows = (before, rows) => {
     const steps = saveSteps(project.id, rows.map((r) => ({ doc: r.doc, label: r.label })));
     markItems(project.id, rows.map((r, i) => ({ r, i })).filter(({ r }) => r.f.kind === 'review').map(({ r, i }) => ({ key: r.f.unitKey, id: r.f.itemId, change: { status: 'in', edited: r.words, paraId: r.id, step: steps[i] } })));
-    lastPut.current = { rows, steps, before, after: rows[rows.length - 1].doc };
+    const kept = rows.map((r, i) => rowOf(r.f, { words: r.words || '', fix: r.fix, steps: [steps[i]], part: parts?.of(r.f) || '' }));
+    addRows(project.id, ms.at, kept);
+    lastPut.current = { rows, steps, before, after: rows[rows.length - 1].doc, keys: kept.map((r) => r.k) };
   };
   const putFinding = (f, how = {}) => {
     const before = getDoc(project.id, ms.name);
     if (!before) throw noText();
     const out = addOne(before, f, how);
-    putRows(before, [{ f, ...out }]);
+    putRows(before, [{ f, fix: how.fix, ...out }]);
     setFocus(out.id);
     return { at: out.where, undo: undoer() };
   };
@@ -768,12 +797,53 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     return { ok: fits.done.length, failed: fits.failed.length, ids: fits.done.map((r) => r.f.id), undo: fits.done.length ? undoer() : null };
   };
   const undoPut = (what = lastPut.current) => {
-    const { rows = [], steps: ids, before, after } = what;
-    undoMany(project.id, ids, { before, after });
+    const { rows = [], steps: ids, before, after, keys = [] } = what;
+    try { undoMany(project.id, ids, { before, after }); } catch (e) {
+      // One of them was undone or changed again since: the others are taken back one by one.
+      const still = readRows(project.id).filter((r) => keys.includes(r.k));
+      if (!still.length) throw e;
+      still.reverse().forEach(undoRow);
+      return;
+    }
+    dropRows(project.id, keys);
     markItems(project.id, rows.filter((r) => r.f.kind === 'review').map((r) => ({ key: r.f.unitKey, id: r.f.itemId, change: { status: 'open', edited: r.f.item.edited, paraId: '', step: '' } })));
     if (what === lastPut.current) lastPut.current = { steps: [] };
     keepList(getDoc(project.id, ms.name));
   };
+  // What was added stays in its list as a folded row: opened, it can be changed, undone or checked again.
+  const [handledRaw] = useStore(handledKey(project.id), null);
+  const stepIds = useMemo(() => new Set((reviewEntry?.history || []).map((h) => h.id)), [reviewEntry?.history]);
+  const handled = useMemo(() => rowsNow(rowsIn(handledRaw, ms.at), stepIds, flatNow), [handledRaw, ms.at, stepIds, flatNow]);
+  const [undoneRow, setUndoneRow] = useState(''); // a line that says it was done goes when its row is undone
+  const saidNow = refSaid && refSaid.row === undoneRow && undoneRow ? null : refSaid;
+  const undoRow = (row) => {
+    const byWords = () => {
+      const base = getDoc(project.id, ms.name);
+      if (!base) throw noText();
+      saveDoc(project.id, takeBack(base, row), { label: `Undone: ${row.en}` });
+    };
+    // Another change in the same paragraph holds the step back: then only these words are put back.
+    if (!row.steps.length) byWords(); else try { undoMany(project.id, row.steps); } catch (e) { if (!row.single) throw e; byWords(); }
+    if (row.review) markItem(project.id, row.review.key, row.review.id, { status: 'open', edited: row.review.edited ?? undefined, paraId: '', step: '' });
+    dropRows(project.id, [row.k]);
+    setUndoneRow(row.k);
+    keepList(getDoc(project.id, ms.name));
+  };
+  const rewordRow = (row, words) => {
+    const base = getDoc(project.id, ms.name);
+    if (!base) throw noText();
+    const step = saveDoc(project.id, reword(base, row, words), { label: `Changed again: ${row.en}` });
+    changeRow(project.id, row.k, { words, steps: [...row.steps, step?.id].filter(Boolean) });
+    if (row.review) markItem(project.id, row.review.key, row.review.id, { edited: words });
+  };
+  // The drafts of a chapter keep what went in by their own key, and answer the same way.
+  const drafted = { ...inserted, text: flatNow, recheck: (row) => record.recheck(row), reword: (key, row, words) => {
+    const base = getDoc(project.id, ms.name);
+    if (!base) throw noText();
+    saveDoc(project.id, reword(base, row, words), { label: `Changed again: ${row.en}` });
+    inserted.mark([[key, words]], row.words);
+  } };
+  const record = { rows: handled, text: flatNow, undo: undoRow, change: rewordRow, recheck: async (row) => recheck(row, await checkNow(project.id), flatText(getManuscriptText(project.id))) };
   const leaveOne = (f, on) => {
     if (f.kind === 'review' && on) markItem(project.id, f.unitKey, f.itemId, { status: 'skipped' });
     leaveFinding(project.id, f.id, on, f.quote);
@@ -781,11 +851,11 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   };
   /** The small tools a finding needs, shown on the finding itself and never in a second window. */
   const toolFor = (f) => {
-    if (f.kind === 'ai-statement') return { en: 'Write it here', ar: 'اكتبه هنا', body: () => <AiStatementAdd project={project} L={L} onAdd={(text) => put({ kind: 'statement', heading: 'Use of artificial intelligence', text, why: 'AI-use statement' })} /> };
+    if (f.kind === 'ai-statement') return { en: 'Write it here', ar: 'اكتبه هنا', body: () => <AiStatementAdd project={project} L={L} onAdd={(text) => put({ kind: 'statement', heading: 'Use of artificial intelligence', text, why: 'AI-use statement' }, f)} /> };
     if (!f.gap) return null;
     const gap = f.as ? { ...f.gap, id: f.as } : f.gap;
     const [en, ar] = TOOL_WORDS[fixKind(gap.id)] || ['Fix it here', 'أصلحه هنا'];
-    return { en, ar, body: () => <GapFix bare gap={gap} analysis={a} text={currentText} L={L} project={project} onApply={put} onApplyMany={putMany} onCite={citeIn} onOpen={onOpen} undoer={undoer} onLeave={() => leaveOne(f, true)} dataset={dataNow} outcome={outcomeNow} /> };
+    return { en, ar, body: () => <GapFix bare gap={gap} analysis={a} text={currentText} L={L} project={project} onApply={(c) => put(c, f)} onApplyMany={(c) => putMany(c, f)} onCite={(x, sentence, opts) => citeIn(x, sentence, opts, f)} onOpen={onOpen} undoer={undoer} onLeave={() => leaveOne(f, true)} dataset={dataNow} outcome={outcomeNow} /> };
   };
   /** A missing part written from the paper: what the paper does not say stays in [brackets]. */
   const writeFor = async (f) => {
@@ -864,7 +934,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const orderProblem = (check?.findings || []).find((f) => f.id === 'refs-order' && !f.left && f.byApp);
   const refsPage = (on) => (
     <div className="space-y-3">
-      <OrderHere show={Boolean(orderProblem && !on.gone(orderProblem))} met={firstCited(bodyNow)} L={L} onOrder={() => { const r = orderRefs(); on.hide(orderProblem.id); return r; }} />
+      <OrderHere gone={undoneRow} show={Boolean(orderProblem && !on.gone(orderProblem))} met={firstCited(bodyNow)} L={L} onOrder={() => { const r = orderRefs(); on.hide(orderProblem.id); return r; }} />
       <section className="space-y-2 rounded-[18px] border border-line bg-card p-4 shadow-card">
         {refSummary}
         {takeRefs && (
@@ -883,7 +953,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
           </div>
         )}
       </section>
-      {refSaid?.at === 'audit' && <DoneLine key={refSaid.said} text={refSaid.said} undo={refSaid.undo} L={L} />}
+      {saidNow?.at === 'audit' && <DoneLine key={saidNow.said} text={saidNow.said} undo={saidNow.undo} L={L} />}
       {citeProblem && (
         <section className="space-y-2" data-cite-problems>
           <h3 className="px-1 text-[16px] font-bold leading-6">{L('Citations and the list', 'الاستشهادات والقائمة')}</h3>
@@ -933,7 +1003,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
             return (
               <Fragment key={`${r.number}:${idx}`}>
               {/* The reference that stood here is gone: that is said where it was. */}
-              {refSaid?.at === place && <li><DoneLine key={refSaid.said} text={refSaid.said} undo={refSaid.undo} onBack={() => setRefSaid(null)} L={L} /></li>}
+              {saidNow?.at === place && <li><DoneLine key={saidNow.said} text={saidNow.said} undo={saidNow.undo} onBack={() => setRefSaid(null)} L={L} /></li>}
               <li data-ref-card={r.number} className={`space-y-2 rounded-[16px] border bg-card p-3 text-[13px] leading-5 ${ring}`}>
                 <p className="flex items-start gap-2">
                   <span className="muted w-6 shrink-0 text-end font-semibold">{r.number}.</span>
@@ -977,7 +1047,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
                 )}
                 {said?.moreEn && !said.left && <p className="ms-8 text-[13px] font-semibold leading-5 text-red-800">{L(said.moreEn, said.moreAr)}.</p>}
                 {editing?.idx !== idx && !said?.sameAs && tip?.action === 'search' && !tip.corrected && (
-                  <div className="ms-8"><SimilarRefs entry={r} L={L} onUse={(rec, text) => { put({ kind: 'reference', number: r.number, raw: r.raw, text, why: `Reference ${r.number}: published details` }); markUsed([[idx, text, rec]]); setRefMsg(L(`Reference ${r.number} now uses the paper you chose, as a tracked change.`, `المرجع ${r.number} يستخدم الآن الورقة التي اخترتها، كتعديل متتبَّع.`)); }} /></div>
+                  <div className="ms-8"><SimilarRefs entry={r} L={L} onUse={(rec, text) => { put({ kind: 'reference', number: r.number, raw: r.raw, text, why: `Reference ${r.number}: published details` }, refRow(r)); markUsed([[idx, text, rec]]); setRefMsg(L(`Reference ${r.number} now uses the paper you chose, as a tracked change.`, `المرجع ${r.number} يستخدم الآن الورقة التي اخترتها، كتعديل متتبَّع.`)); }} /></div>
                 )}
                 {editing?.idx !== idx && said && !said.left && r.state === 'verified' && !said.sameAs && (
                   <div className="ms-8 flex flex-wrap gap-2">
@@ -1003,7 +1073,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
                     {tip.corrected && <ChangePreview changes={[{ before: r.raw, after: tip.corrected }]} where={L(`reference ${r.number}`, `المرجع ${r.number}`)} L={L} />}
                     <div className="flex flex-wrap gap-2">
                       {tip.action === 'use' && tip.corrected && (
-                        <button type="button" onClick={() => { try { put({ kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }); markUsed([[idx, tip.corrected]]); setRefMsg(L(`Reference ${r.number} now uses the published details, as a tracked change.`, `المرجع ${r.number} يستخدم الآن التفاصيل المنشورة كتعديل متتبَّع.`)); } catch (e) { setRefMsg(e.message || String(e)); } }}
+                        <button type="button" onClick={() => { try { put({ kind: 'reference', number: r.number, raw: r.raw, text: tip.corrected, why: `Reference ${r.number}: published details` }, refRow(r)); markUsed([[idx, tip.corrected]]); setRefMsg(L(`Reference ${r.number} now uses the published details, as a tracked change.`, `المرجع ${r.number} يستخدم الآن التفاصيل المنشورة كتعديل متتبَّع.`)); } catch (e) { setRefMsg(e.message || String(e)); } }}
                           className="mod-solid inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
                           <Wand2 size={14} aria-hidden="true" /> {L('Use it in my document', 'استخدمها في مستندي')}
                         </button>
@@ -1035,7 +1105,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
               </Fragment>
             );
           })}
-          {typeof refSaid?.at === 'number' && refSaid.at >= Math.min(shownRefs.length, refShow) && <li><DoneLine key={refSaid.said} text={refSaid.said} undo={refSaid.undo} onBack={() => setRefSaid(null)} L={L} /></li>}
+          {typeof saidNow?.at === 'number' && saidNow.at >= Math.min(shownRefs.length, refShow) && <li><DoneLine key={saidNow.said} text={saidNow.said} undo={saidNow.undo} onBack={() => setRefSaid(null)} L={L} /></li>}
         </ol>
         {shownRefs.length > refShow && <button type="button" onClick={() => setRefShow((n) => n + 25)} className="btn-soft min-h-[46px] w-full text-[14px]">{L(`Show more (${shownRefs.length - refShow} left)`, `اعرض المزيد (بقي ${shownRefs.length - refShow})`)}</button>}
       </section>
@@ -1047,7 +1117,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   );
   const documentCheck = (
     <DocumentCheck check={check} L={L} name={a.facts.title || project.name} doc={doc} paper={{ title: a.facts.title, design: a.design?.en }}
-      scope={project.id} put={putFinding} putAll={putFindings} order={orderRefs} tool={toolFor} leave={leaveOne} action={actionFor}
+      scope={project.id} put={putFinding} putAll={putFindings} order={orderRefs} tool={toolFor} leave={leaveOne} action={actionFor} record={record}
       layers={layers} saveLayers={saveLayers} onOpen={onOpen}
       line={section} onLine={goTo} parts={parts}
       write={writeFor}
@@ -1056,10 +1126,10 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       lineBody={{
         references: (l, on) => refsPage(on),
         sources: (l, on) => (
-          <SourcesPage scope={project.id} saved={projectPapers} year={yearOfPaper} L={L} onCite={citeNow}
-            onEdit={(sentence, words) => putFinding({ kind: 'claim', quote: placeOf((doc?.paras || []).map((p) => (p.t === undefined ? p.o : p.t)), sentence), en: 'Sentence changed' }, { words })}
-            items={l.findings.filter((f) => !f.left).map((f) => ({ text: f.quote, need: f.need, leave: () => leaveOne(f, true) }))}
-            order={<OrderHere show={outOfOrder.length > 0} met={firstCited(check.body || '')} L={L} onOrder={orderRefs} />} />
+          <SourcesPage scope={project.id} saved={projectPapers} year={yearOfPaper} L={L} onCite={citeNow} record={record}
+            onEdit={(sentence, words, f) => putFinding({ ...f, id: f.id, line: 'sources', kind: 'claim', quote: placeOf((doc?.paras || []).map((p) => (p.t === undefined ? p.o : p.t)), sentence), en: 'Sentence changed', ar: 'عُدّلت الجملة' }, { words })}
+            items={l.findings.filter((f) => !f.left).map((f) => ({ f, text: f.quote, need: f.need, leave: () => leaveOne(f, true) }))} left={l.findings.filter((f) => f.left)} on={on}
+            order={<OrderHere gone={undoneRow} show={outOfOrder.length > 0} met={firstCited(check.body || '')} L={L} onOrder={orderRefs} />} />
         ),
       }}
       lineAfter={{
@@ -1329,7 +1399,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
 
   return (
     <PreviewContext.Provider value={preview}>
-    <InsertedContext.Provider value={inserted}>
+    <InsertedContext.Provider value={drafted}>
       {page === 'compact' && paperCard}
 
       {page === 'check' && !section && (

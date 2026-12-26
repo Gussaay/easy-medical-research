@@ -67,6 +67,9 @@ const asked = new Map();
 /** Suggestions put into a document in one go, the document read again between the rounds: { doc, done, failed }. */
 export const addInOne = (projectId, doc, list, how = {}) => runJob('add', { input: asked.get(projectId) || {}, doc, list, ...how, whole: Boolean(how.whole && asked.has(projectId)) });
 
+/** The document read again now, for one who asks for it: what the check gives, or null when there is nothing to read. */
+export const checkNow = async (projectId) => (asked.has(projectId) ? runJob('check', asked.get(projectId)) : null);
+
 export function useOneCheck(project) {
   const id = project?.id || '';
   const ms = project?.manuscript;

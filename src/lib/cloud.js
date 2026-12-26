@@ -59,7 +59,7 @@ const UPLOAD_EVERY = 30_000;
 // One value per project, named <prefix><project id>. The readings of a paper are one of
 // them, so a deleted project's readings go with it, here and in the account.
 // So is each project's thesis (thesisStore.js).
-export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:', 'checkLeft:', 'writingLayers:', ...THESIS_SYNCED.map((part) => `${part}:`)];
+export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:', 'checkLeft:', 'handled:', 'writingLayers:', ...THESIS_SYNCED.map((part) => `${part}:`)];
 export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
 const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.id != null).flatMap((p) => PER_PROJECT.map((x) => `${x}${p.id}`));
 // The person's own file content follows the home they chose (lib/filehome.js):

@@ -60,9 +60,9 @@ export function RemoveRef({ number, into = null, cited = 0, L, onRemove }) {
 }
 
 /** The same box while it is needed; once pressed, what was done stands in its place with its Undo. onOrder() -> { said, undo }. */
-export function OrderHere({ show, met, L, onOrder }) {
+export function OrderHere({ gone = '', show, met, L, onOrder }) {
   const [did, setDid] = useState(null);
-  if (did) return <DoneLine key={did.said} text={did.said} undo={did.undo} onBack={() => setDid(null)} L={L} />;
+  if (did && !(gone && did.row === gone)) return <DoneLine key={did.said} text={did.said} undo={did.undo} onBack={() => setDid(null)} L={L} />;
   return show ? <FixOrder met={met} L={L} onOrder={() => setDid(onOrder())} /> : null;
 }
 
