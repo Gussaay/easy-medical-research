@@ -89,6 +89,18 @@ service cloud.firestore {
         allow read: if isMe(uid);
       }
 
+      // Personal learning progress is separate from research data; no manager can read it.
+      match /bookProgress/{course}/activities/{key} {
+        allow read: if isMe(uid) && active();
+        allow create, update: if isMe(uid) && active()
+          && course == 'easy-paediatric-research-v1'
+          && request.resource.data.keys().hasOnly(['done','attempts','firstTry','score','updatedAt'])
+          && request.resource.data.done is bool && request.resource.data.firstTry is bool
+          && request.resource.data.attempts is int && request.resource.data.attempts >= 1
+          && request.resource.data.score is number && request.resource.data.score >= 0 && request.resource.data.score <= 100
+          && request.resource.data.updatedAt is number;
+      }
+
       // Projects and library, saved in pieces of up to about 300,000 characters.
       match /store/{key} {
         allow read, delete: if isMe(uid);
@@ -214,6 +226,58 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
           && resource.data.status in ['new', 'talking']
           && request.resource.data.status == 'cancelled'));
+    }
+
+    // Account-gated book course: the public companion has no access to these collections.
+    function courseManager() { return active() && isAdmin(); }
+    function activeBookBatch(batch) {
+      return active()
+        && exists(/databases/$(database)/documents/bookCourseCatalog/easy-paediatric-research-v1)
+        && get(/databases/$(database)/documents/bookCourseCatalog/easy-paediatric-research-v1).data.publishedBatch == batch;
+    }
+    function bookStatus(batch) {
+      return get(/databases/$(database)/documents/bookCourseBatches/$(batch)).data.status;
+    }
+    match /bookCourseCatalog/{course} {
+      allow get: if active() && course == 'easy-paediatric-research-v1';
+      allow create, update: if courseManager() && course == 'easy-paediatric-research-v1'
+        && request.resource.data.keys().hasOnly(['courseId','publishedBatch','updatedAt'])
+        && request.resource.data.courseId == course
+        && request.resource.data.publishedBatch is string
+        && getAfter(/databases/$(database)/documents/bookCourseBatches/$(request.resource.data.publishedBatch)).data.status == 'published';
+      allow delete: if courseManager() && course == 'easy-paediatric-research-v1';
+    }
+    match /bookCourseBatches/{batch} {
+      allow get: if courseManager() || (resource.data.status == 'published' && activeBookBatch(batch));
+      allow list: if courseManager();
+      allow create: if courseManager() && request.resource.data.importBatch == batch
+        && request.resource.data.importedBy == request.auth.uid
+        && request.resource.data.courseId == 'easy-paediatric-research-v1'
+        && request.resource.data.status == 'staging';
+      allow update: if courseManager()
+        && request.resource.data.importBatch == batch
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','finishedAt','publishedAt','previousBatch','revertedAt'])
+        && ((resource.data.status == 'staging' && request.resource.data.status in ['draft','undoing'] && !activeBookBatch(batch))
+          || (resource.data.status == 'draft' && request.resource.data.status in ['published','undoing'] && !activeBookBatch(batch))
+          || (resource.data.status == 'published' && request.resource.data.status == 'draft')
+          || (resource.data.status == 'undoing' && request.resource.data.status == 'undoing'));
+      allow delete: if courseManager() && resource.data.status == 'undoing';
+      match /lessons/{id} {
+        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
+        allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
+      }
+      match /exercises/{id} {
+        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
+        allow update: if courseManager() && bookStatus(batch) == 'draft' && request.resource.data.importBatch == batch;
+        allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
+      }
+      match /facilitator/{id} {
+        allow get: if courseManager();
+        allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
+        allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
+      }
     }
 
     // Everything else is closed.
