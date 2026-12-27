@@ -62,7 +62,12 @@ export const SERVICES = [
   },
 ];
 
-export const serviceById = (id) => SERVICES.find((s) => s.id === id);
+export const CONSULTATION = {
+  id:'consult',icon:Send,en:'General research inquiry',ar:'استفسار بحثي عام',
+  say:'Start a private conversation with the research team.',sayAr:'ابدأ محادثة خاصة مع فريق البحث.',
+  ask:[area('topic','How can our research team help?','كيف يمكن لفريق البحث مساعدتك؟',{need:true,hint:'Write your question or what you need help with.',hintAr:'اكتب سؤالك أو ما تحتاج المساعدة فيه.'})],
+};
+export const serviceById = (id) => id==='consult'?CONSULTATION:SERVICES.find((s) => s.id === id);
 
 /** Where a request stands, in the order it moves. tone: new, open, done or closed. */
 export const STATUSES = [
@@ -104,7 +109,7 @@ export function buildRequest(service, { answers = {}, by = 'whatsapp', phone = '
   for (const q of questionsFor(service, answers)) if (said(answers[q.id])) kept[q.id] = Array.isArray(answers[q.id]) ? answers[q.id].slice(0, 12) : String(answers[q.id]).trim().slice(0, 1500);
   return {
     uid: account.uid, email: account.email || '', name: String(account.name || '').slice(0, 120), service: service.id, answers: kept,
-    by, phone: String(phone || '').trim().slice(0, 40), deadline: String(deadline || '').slice(0, 10), note: String(note || '').trim().slice(0, 3000),
+    by, phone: by==='whatsapp'?String(phone || '').trim().slice(0, 40):'', deadline: String(deadline || '').slice(0, 10), note: String(note || '').trim().slice(0, 3000),
     status: 'new', reply: '', at: now, updatedAt: now,
   };
 }

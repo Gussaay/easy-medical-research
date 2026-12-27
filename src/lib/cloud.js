@@ -1231,6 +1231,77 @@ export async function updateServiceRequest(id, change) {
   return patch;
 }
 
+// Real-time service inbox and private message threads. No research project,
+// library, patient record or AI key is read or attached to a message.
+const serviceIdOk=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(id);
+const checkThreadId=id=>{if(!serviceIdOk(id))throw new Error('Invalid conversation.');return id;};
+async function serviceSession(){
+  const c=await fb();await c.auth.authStateReady();
+  if(!c.auth.currentUser)throw new Error('Sign in to continue.');
+  return {...c,uid:c.auth.currentUser.uid};
+}
+const serviceRecord=d=>({id:d.id,...d.data()});
+const serviceError=e=>new Error(cloudMessage(e));
+export async function watchServiceInbox(team,onData,onError){
+  const {F,db,uid}=await serviceSession();
+  const root=F.collection(db,'serviceRequests');
+  const q=team?F.query(root,F.orderBy('updatedAt','desc'),F.limit(200)):F.query(root,F.where('uid','==',uid));
+  // Never display data from a previous account's unconfirmed local cache.
+  return F.onSnapshot(q,{includeMetadataChanges:true},s=>{if(!s.metadata.fromCache)onData(s.docs.map(serviceRecord));},e=>onError(serviceError(e)));
+}
+export async function watchServiceReceipts(onData,onError){
+  const {F,db,uid}=await serviceSession();
+  return F.onSnapshot(F.collection(db,'users',uid,'serviceReads'),{includeMetadataChanges:true},s=>{if(!s.metadata.fromCache)onData(Object.fromEntries(s.docs.map(d=>[d.id,d.data()])));},e=>onError(serviceError(e)));
+}
+export async function watchServiceRequest(id,onData,onError){
+  const {F,db}=await serviceSession();checkThreadId(id);
+  return F.onSnapshot(F.doc(db,'serviceRequests',id),{includeMetadataChanges:true},s=>{if(!s.metadata.fromCache)onData(s.exists()?serviceRecord(s):null);},e=>onError(serviceError(e)));
+}
+const messagePage=s=>({messages:s.docs.map(serviceRecord).reverse(),cursor:s.docs.at(-1)||null,hasOlder:s.size===60});
+export async function watchServiceMessages(id,onData,onError){
+  const {F,db}=await serviceSession();checkThreadId(id);
+  const q=F.query(F.collection(db,'serviceRequests',id,'messages'),F.orderBy('createdAt','desc'),F.limit(60));
+  return F.onSnapshot(q,{includeMetadataChanges:true},s=>{
+    if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)onData(messagePage(s));
+  },e=>onError(serviceError(e)));
+}
+export async function olderServiceMessages(id,cursor){
+  const {F,db}=await serviceSession();checkThreadId(id);
+  if(!cursor)return {messages:[],cursor:null,hasOlder:false};
+  try{return messagePage(await F.getDocsFromServer(F.query(F.collection(db,'serviceRequests',id,'messages'),F.orderBy('createdAt','desc'),F.startAfter(cursor),F.limit(60))));}catch(e){throw serviceError(e);}
+}
+export async function sendServiceMessage(id,messageId,text){
+  checkThreadId(id);checkThreadId(messageId);
+  if(!online())throw new Error('You are offline. Your message is still here; reconnect to send it.');
+  const {validMessage,messageText,canMessage,messageRole}=await import('./serviceChat.js');
+  const clean=messageText(text);
+  if(!validMessage(clean))throw new Error('Write a message of 1–2000 characters.');
+  const {F,db,uid}=await serviceSession();
+  const rr=F.doc(db,'serviceRequests',id),mr=F.doc(db,'serviceRequests',id,'messages',messageId);
+  try{
+    return await F.runTransaction(db,async tx=>{
+      const r=await tx.get(rr),old=await tx.get(mr);
+      if(!r.exists())throw Error('Conversation not available.');
+      // Repeating an indeterminate send with the same message ID cannot duplicate it.
+      if(old.exists()){
+        if(old.data().senderUid!==uid||old.data().text!==clean)throw Error('Message ID already used.');
+        return messageId;
+      }
+      if(!canMessage(r.data()))throw Error('This conversation is closed.');
+      const role=messageRole(r.data(),uid),at=F.serverTimestamp();
+      tx.set(mr,{senderUid:uid,role,text:clean,createdAt:at});
+      tx.update(rr,{lastMessage:{id:messageId,role,text:clean,at},updatedAt:Date.now(),
+        ...(role==='team'&&r.data().status==='new'?{status:'talking'}:{})});
+      return messageId;
+    });
+  }catch(e){throw serviceError(e);}
+}
+export async function markServiceRead(id,messageId){
+  checkThreadId(id);checkThreadId(messageId);
+  const {F,db,uid}=await serviceSession();
+  await F.setDoc(F.doc(db,'users',uid,'serviceReads',id),{lastMessageId:messageId,readAt:F.serverTimestamp()});
+}
+
 let newCount = null;
 /** How many requests wait for a first answer, for managers. One read, kept for ten minutes. */
 export async function countNewRequests() {

@@ -20,14 +20,14 @@ export default function Education() {
   useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } }, []);
   return (
     <Page title={L('Research education and training', 'تعليم البحث والتدريب عليه')} back="/">
-      <section className="card space-y-3 bg-brand-800 text-white">
-        <p className="flex items-center gap-2 font-semibold"><GraduationCap size={20}/> Main course</p>
-        <h2 className="font-display text-xl font-bold">Easy Paediatric Research Guide</h2>
-        <p className="text-sm leading-relaxed text-brand-100">11 chapters, the same synthetic neonatal register project, practical app tools and knowledge checks.</p>
-        <Link to="/learn?tab=path" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 font-semibold text-brand-900">Learn and practise <ArrowRight size={18}/></Link>
+      <section className="ux-feature">
+        <p className="ux-feature-label"><GraduationCap size={18}/>{L('Main course','الدورة الرئيسية')}</p>
+        <h2 className="ux-feature-heading">Easy Paediatric Research Guide</h2>
+        <p className="ux-feature-copy">{L('11 chapters, one synthetic neonatal research project, practical tools and knowledge checks.', '١١ فصلاً، مشروع تدريبي اصطناعي لحديثي الولادة، وأدوات عملية واختبارات.')}</p>
+        <div className="ux-feature-actions"><Link to="/learn?tab=path" className="ux-feature-primary">{L('Learn and practise','تعلّم وتدرّب')}<ArrowRight size={17} className="flip-rtl"/></Link><Link to="/book" className="ux-feature-secondary">{L('Read the book','اقرأ الكتاب')}<ArrowRight size={17} className="flip-rtl"/></Link></div>
       </section>
-      <section className="card space-y-2"><h2 className="font-display text-xl font-bold">Interactive electronic book</h2><p className="text-sm">Read or search the complete authorised edition in any order. Bookmarks, printed-page navigation, figures and tables are separate from course progress.</p><Link to="/book" className="btn-primary">Open interactive book <ArrowRight size={18}/></Link></section>
-      <Link to="/companion" className="btn-soft">Public book companion & downloads</Link>
+      <section className="card space-y-2"><h2 className="font-display text-lg font-bold">{L('Interactive electronic book','الكتاب الإلكتروني التفاعلي')}</h2><p className="text-sm muted">{L('Read any section, search the full text, bookmark figures and explore tables. Reading is separate from course progress.','اقرأ أي قسم، وابحث في النص الكامل، واحفظ العلامات المرجعية واستعرض الرسوم والجداول. القراءة مستقلة عن تقدّم الدورة.')}</p><Link to="/book" className="btn-primary">{L('Open interactive book','افتح الكتاب التفاعلي')} <ArrowRight size={16} className="flip-rtl"/></Link></section>
+      <Link to="/companion" className="btn-soft">{L('Public book companion and downloads','مرفقات الكتاب والتحميلات')}</Link>
       {GROUPS.map((g) => (
         <section key={g.id} className="space-y-2" aria-labelledby={`edu-${g.id}`}>
           <h2 id={`edu-${g.id}`} className="font-display px-1 text-[18px] font-semibold leading-6">{L(g.en, g.ar)}</h2>

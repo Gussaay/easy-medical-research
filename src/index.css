@@ -5,6 +5,7 @@
 @import './styles/components.css';
 @import './styles/modules.css';
 @import './styles/study-look.css';
+@import './styles/ux-refresh.css';
 
 @tailwind base;
 @tailwind components;
@@ -25,7 +26,7 @@
   h1, h2, h3 { text-wrap: balance; }
   button, a, input, select, textarea { @apply outline-none; }
   /* Every press shows at once, also when its page takes a moment. */
-  button:active:not(:disabled), a:active { opacity: .7; }
+  button:active:not(:disabled), a:active { opacity: .88; }
   :focus-visible { outline: 2px solid rgb(var(--c-focus)); outline-offset: 2px; }
   /* A sheet takes the focus when it opens; the sheet itself is not a control to ring. */
   dialog:focus, dialog:focus-visible { outline: none; }
@@ -43,7 +44,7 @@
   .chip { @apply inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong/60 bg-card px-3 py-1.5 text-sm font-medium text-slate-700; }
   .chip-on { @apply border-brand-800 bg-brand-100 text-brand-800; }
   .eyebrow { @apply text-[13px] font-medium text-slate-500; }
-  .hero { background: #233A8C; color: #fff; }
+  .hero { background: linear-gradient(120deg, #163C99, #2455DB); color: #fff; }
   [data-theme="dark"] .hero { background: #1E3242; }
   @media (prefers-color-scheme: dark) { [data-theme="system"] .hero { background: #1E3242; } }
   .tabular { font-variant-numeric: tabular-nums; }
@@ -78,11 +79,11 @@
   70% { transform: scale(1.03); }
   100% { opacity: 1; transform: scale(1); }
 }
-main > * { animation: fade-up var(--duration-slow) var(--ease-standard) both; }
-main > *:nth-child(2) { animation-delay: 0.05s; }
-main > *:nth-child(3) { animation-delay: 0.1s; }
-main > *:nth-child(4) { animation-delay: 0.15s; }
-main > *:nth-child(n+5) { animation-delay: 0.2s; }
+main > * { animation: none; }
+
+
+
+
 .voice-pulse { animation: voice-pulse 1.6s ease-in-out infinite; }
 .pop-in { animation: pop-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .skeleton {
@@ -111,7 +112,7 @@ a.card:active, button.card:active { transform: scale(0.99); }
 .sheet-small { max-height: min(86dvh, calc(100dvh - 2 * max(var(--safe-top), var(--safe-bottom)) - 24px)); }
 @media (max-width: 639px) { .sheet-full { padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); } }
 .sheet { animation: sheet-up 0.22s cubic-bezier(0.2, 0, 0, 1); }
-@keyframes sheet-up { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0.88; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 
 /* Find in the paper editor: every match, and the current one more strongly. */
@@ -119,5 +120,5 @@ a.card:active, button.card:active { transform: scale(0.99); }
 ::highlight(era-find-now) { background-color: rgb(249 115 22); color: #fff; }
 
 /* Every button answers the finger at once, before anything else happens (phone test, 25 Dec 2026). */
-button:not(:disabled):active, a[class*="btn"]:active, [role="button"]:active, label[class*="btn"]:active { opacity: 0.6; }
+button:not(:disabled):active, a[class*="btn"]:active, [role="button"]:active, label[class*="btn"]:active { opacity: 0.88; }
 button[aria-busy="true"] { cursor: progress; }

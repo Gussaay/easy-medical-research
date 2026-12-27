@@ -36,14 +36,14 @@ export function Page({ title, subtitle, back, action, pick, menu = null, childre
   const backLabel = backTo ? (arabic ? `رجوع إلى ${backTo}` : `Back to ${backTo}`) : (arabic ? 'رجوع' : 'Back');
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
-      <header className="pt-safe sticky top-0 z-20 border-b border-line/70 bg-paper/95 backdrop-blur">
+      <header className="erp-header pt-safe sticky top-0 z-20 border-b">
         <div className="flex min-h-[60px] items-center gap-2 px-4">
           {target && (
             <button
               onClick={() => (typeof target === 'string' ? navigate(target) : navigate(-1))}
               aria-label={backLabel}
               title={backLabel}
-              className="-ms-2 flex h-12 w-12 items-center justify-center rounded-full text-brand-800 hover:bg-brand-100"
+              className="erp-back -ms-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-brand-100"
             >
               <ChevronLeft className="flip-rtl" />
             </button>
@@ -66,7 +66,7 @@ export function Page({ title, subtitle, back, action, pick, menu = null, childre
           {menu}
         </div>
       </header>
-      <main className="space-y-4 px-4 pt-4">
+      <main className="erp-main space-y-4 px-4">
         {pick && <ProjectPick kind={pick} />}
         {children}
         {!menu && <SavedWork />}
