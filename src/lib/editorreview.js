@@ -12,6 +12,7 @@ export const ONE_GO_LIMIT = 60000;
 // The app's only counter (lib/wordcount.js): a second one here is how the same
 // paper came to be reported as three different numbers (owner, 19 Dec 2026).
 import { countWords } from './wordcount.js';
+import { modelBrief } from './writingModel.js';
 const words = (text) => countWords(text);
 const nf = (n) => Number(n || 0).toLocaleString('en-US');
 
@@ -71,8 +72,12 @@ Return, under these exact headings:
 **Verdict** — ready / minor fixes / major restructuring, one sentence.
 **Structure** — IMRaD flow, section by section: what works, what to move, cut, or expand.
 **Logic** — do conclusions match results? Any claim stronger than the data?
+**Paragraphs and interpretation** — read like a Q1/Q2 reviewer: paragraphs whose first sentence does not state the point, discussion paragraphs that only repeat numbers without explaining or comparing them, and sentences that could be cut. Quote at most three, briefly.
 **Desk-reject risks** — the specific things an editor would reject on first read.
 **Fix order** — five changes, most important first.
+
+How published papers in the library are written, to judge against:
+${modelBrief('', { rewrite: false })}
 
 --- MANUSCRIPT (complete) ---
 ${text}`;
@@ -84,7 +89,7 @@ export function partPrompt(chunk, i, n, language = 'English') {
 
 Write short notes in ${language}, at most 140 words:
 - What this part is and what it does: its heading, aims, design, setting, sample and key numbers, copying numbers exactly.
-- Problems an editor would raise about this part, one line each.
+- Problems an editor would raise about this part, one line each, including paragraphs that only describe without interpreting and sentences that carry nothing.
 
 Do not invent anything that is not in the text.
 
@@ -104,10 +109,14 @@ Return, under these exact headings:
 **Verdict** — ready / minor fixes / major restructuring, one sentence.
 **Structure** — IMRaD flow, section by section: what works, what to move, cut, or expand.
 **Logic** — do conclusions match results? Any claim stronger than the data?
+**Paragraphs and interpretation** — read like a Q1/Q2 reviewer: paragraphs whose first sentence does not state the point, discussion paragraphs that only repeat numbers without explaining or comparing them, and sentences that could be cut. Quote at most three, briefly.
 **Desk-reject risks** — the specific things an editor would reject on first read.
 **Fix order** — five changes, most important first.
 
 Do not call a section missing unless the notes say the manuscript has no such section, and never describe the manuscript as cut off, partial or truncated.
+
+How published papers in the library are written, to judge against:
+${modelBrief('', { rewrite: false })}
 
 NOTES ON EVERY PART:
 ${notes}`;

@@ -1,1 +1,1 @@
-{"run": 2, "minPapers": 40, "note": "Full run: every passage of the live library (46,318 papers, 1,130,022 passages). Counts and frames used by 40+ papers only."}
+{"run": 3, "minPapers": 40, "types": ["research-article", "brief-report"], "note": "Lexicon 2 (wider gap, aim, finding, comparison and explanation lists) over the research articles and brief reports of the live library: the kind of paper an author is writing. Counts and frames used by 40+ papers only."}

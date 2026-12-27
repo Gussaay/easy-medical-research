@@ -5,6 +5,7 @@ import { citedNumbers } from './chapters.js';
 import { authorYearKeys, parseReferenceList } from './thesisWriting.js';
 import { splitSections } from './manuscript.js';
 import { projectDataset } from './projectdata.js';
+import { journalTest } from './writingModel.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/^\s*(\[\d+\]|\d+[.)])\s*/, '').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
 
@@ -117,6 +118,8 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
       valueAr: scopus.length ? `${scopus.length} من المراجع في مجلة أسقطتها Scopus: ${scopus.join('، ')}` : 'لا توجد أي مجلة مذكورة في قائمة المجلات المُسقطة',
     });
   }
+  // The last test before Submit (writing model, 27 Dec 2026): four questions a journal reader asks, read from the text.
+  if (String(body).trim()) items.push(journalTest(body));
   for (const t of trustItems) {
     const item = { id: `trust-${t.id}`, en: t.en, ar: t.ar, state: t.state, value: t.value, to: t.to, fix: t.fix, fixAr: t.fixAr };
     // In a project: its own data file, and its own originality check, which is kept on the device that ran it.

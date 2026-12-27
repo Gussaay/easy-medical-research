@@ -51,6 +51,7 @@ import { sectionName } from './sectionname.js';
 import { alreadyIn, onceEach, onePerSentence, saidTwice } from './saidonce.js';
 import { flatText } from './handled.js';
 import { LINES, chaptersOf, lineOf, shownChapters } from './chapterlines.js';
+import { nodeKeys, writingModelFindings } from './writingModel.js';
 
 export { LINES };
 
@@ -669,6 +670,11 @@ export function oneCheck({
     ...resultFindings({ text: body, doc: d, whole: words, sections, dataset, plan, corrections, tests }),
     ...gapFindings({ gaps: fresh.gaps, text: words, analysis: a, body, sections, dataset, tests }),
   ];
+  // The writing model (writingModel.js, 27 Dec 2026): the paper's paragraphs and its introduction and
+  // discussion read against how the library's published papers are written. Advice with its numbers, never a fix.
+  const paraLine = chaptersOf(d, tree).of;
+  const paraNode = nodeKeys(tree);
+  all.push(...writingModelFindings(readable(d, tree).map((p) => ({ id: p.id, text: cur(p), line: paraLine.get(p.id) || '', node: paraNode.get(p.id) || '' })), { kind: a.kind }));
   if (aiUses === null) {
     all.push({ id: 'statement:ai', line: 'methods', level: 'look', kind: 'ai-statement', en: 'The AI-use statement is not written', ar: 'بيان استخدام الذكاء الاصطناعي غير مكتوب', whyEn: 'Most journals ask how AI was used. Tick what applied and it is written for you.', whyAr: 'تطلب معظم المجلات بيان استخدام الذكاء الاصطناعي. حدد ما ينطبق فيُكتب لك.' });
   }

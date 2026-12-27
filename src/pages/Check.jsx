@@ -6,6 +6,7 @@ import DocumentCheck from '../components/DocumentCheck.jsx';
 import DeepChecks from '../components/DeepChecks.jsx';
 import GapFix from '../components/GapFix.jsx';
 import SubmitPapers from '../components/SubmitPapers.jsx';
+import JournalTest from '../components/JournalTest.jsx';
 import { AiStatementAdd } from '../components/AiStatement.jsx';
 import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
 import { useArabic } from '../lib/lang.js';
@@ -183,7 +184,7 @@ function TextCheck({ L, active, project = null, open, onOpen }) {
       {text.trim().split(/\s+/).length >= 30 && (
         <DocumentCheck check={check} L={L} doc={doc} scope="paste" put={putFinding} putAll={putFindings} order={order} tool={toolFor} record={record}
           leave={(f, on) => setLeft((x) => { const n = { ...x }; if (on) n[f.id] = Date.now(); else delete n[f.id]; return n; })}
-          layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify }} />
+          layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify, front: <JournalTest body={check?.body || ''} L={L} /> }} />
       )}
       {text.trim() && <DeepChecks text={text} guideline={check?.analysis.design?.guideline} L={L} />}
       <SubmitPapers body={check?.body || ''} refText={check?.refText || ''} scope="paste" L={L} startOpen={open === 'send'} />

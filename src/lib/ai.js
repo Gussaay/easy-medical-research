@@ -870,6 +870,8 @@ export const interpretResult = (resultText, context) => ask(
 
 /** Polish English: the text engine's language lens over the whole manuscript, not its first 30,000 characters (textEngine.js). */
 export const editManuscript = async (text) => (await rewriteThrough(text, 'language', { call: (p) => ask(p) })).text;
+/** Journal style: the writing model's lens (writingModel.js) over the whole text, through the same engine. Returns { text, kept, pieces }. */
+export const journalStyle = (text) => rewriteThrough(text, 'journal', { call: (p) => ask(p) });
 
 /**
  * An editor's review of the whole manuscript, not of its first pages.

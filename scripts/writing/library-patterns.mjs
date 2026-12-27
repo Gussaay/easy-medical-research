@@ -13,16 +13,22 @@
 import { readFileSync, existsSync, createReadStream } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
+import { LEXICON_VERSION, SECTIONS, MOVES, HEDGE, BOOST, FIRST, PASSIVE, NUMBER, STAT, DATA_FIRST, LINK_CLOSE, TRANS, STOCK } from '../../src/lib/writingLexicon.js';
 
 const BUNDLE = process.env.BUNDLE || 'out/library';
 const RUN = existsSync(process.env.RUN || '') ? JSON.parse(readFileSync(process.env.RUN, 'utf8')) : {};
 const LIMIT = Number(RUN.limit) || Infinity;
+const TYPES = Array.isArray(RUN.types) && RUN.types.length ? new Set(RUN.types) : null;
 const MIN_PAPERS = Number(RUN.minPapers) || 40;
 
 const t0 = Date.now();
 const papersFile = `${BUNDLE}/papers.json`;
 const papers = existsSync(papersFile) ? (JSON.parse(readFileSync(papersFile, 'utf8')).papers || []) : [];
 console.log(`papers.json: ${papers.length} papers`);
+// Only the kinds of paper asked for (research articles by default in run 3): reviews and letters write differently.
+const typeOf = new Map(papers.map((x) => [x.id, x.type || x.sourceClass || 'none']));
+const citeForms = { marker: 0, bracket: 0, authorYear: 0, etAl: 0 };
+let skippedType = 0;
 const passagesFile = ['passages.jsonl.gz', 'passages.jsonl'].map((f) => `${BUNDLE}/${f}`).find(existsSync);
 if (!passagesFile) { console.log('no passages file in the bundle'); process.exit(1); }
 const input = passagesFile.endsWith('.gz') ? createReadStream(passagesFile).pipe(createGunzip()) : createReadStream(passagesFile);
@@ -47,30 +53,7 @@ if (RUN.probe) {
   process.exit(0);
 }
 
-// ------------------------------------------------------------------ the lexicon
-const SECTIONS = ['abstract', 'introduction', 'methods', 'results', 'discussion', 'conclusion', 'other'];
-const rx = (words) => new RegExp(`\\b(?:${words.join('|')})\\b`, 'i');
-const MOVES = {
-  problem: rx(['leading causes? of', 'major (?:public health|cause|contributor|problem|concern)', 'public health (?:problem|concern|priority|challenge)', 'burden of', 'remains? (?:a|an|the) (?:major|leading|important|significant|common)', 'account(?:s|ed)? for \\d', 'responsible for', 'high(?:er)? (?:rates?|prevalence|risk|mortality|morbidity)']),
-  gap: rx(['little is known', 'less is known', 'remains? (?:unclear|unknown|poorly understood|uncertain|limited|scarce)', 'limited (?:data|evidence|information|research|studies)', 'few (?:studies|data|reports|trials)', 'no (?:previous |prior )?stud(?:y|ies) (?:has|have)', 'has not been (?:studied|investigated|examined|assessed|evaluated|reported|described)', 'have not been (?:studied|investigated|examined|assessed|evaluated|reported|described)', 'is lacking', 'are lacking', 'to (?:the best of )?our knowledge', 'data (?:are|is|remain) (?:scarce|limited|lacking|sparse)', 'evidence (?:is|remains) (?:limited|scarce|lacking|inconsistent|conflicting)', 'gap in', 'knowledge gap', 'not well (?:understood|established|documented|described)']),
-  aim: rx(['(?:this|the present|the current|our) (?:study|analysis|review|trial|paper) (?:aimed|aims|sought|seeks|was designed|is designed|set out|examined|examines|assessed|assesses|investigated|investigates|evaluated|evaluates|describes|described|explored|explores)', 'we aimed', 'we sought', 'we set out', 'we hypothesi[sz]ed', 'the (?:aim|aims|objective|objectives|purpose|goal) of (?:this|the present|the current|our)', 'in this (?:study|paper|analysis|review), we', 'here,? we (?:report|describe|examine|assess|present|investigate|evaluate)']),
-  main: rx(['(?:this|the present|the current|our) (?:study|analysis|trial|review) (?:found|showed|shows|demonstrated|demonstrates|revealed|reveals|indicates|indicated|suggests|suggested|is the first|provides)', '(?:our|these|the present) (?:findings|results|data) (?:show|showed|suggest|suggested|indicate|indicated|demonstrate|demonstrated|reveal|revealed|confirm|confirmed|highlight|support)', 'we found', 'in this (?:study|cohort|sample|population|trial|analysis)', 'the main finding', 'the principal finding', 'the key finding']),
-  compare: rx(['consistent with', 'in line with', 'in keeping with', 'in agreement with', 'agree(?:s|d)? with', 'similar to (?:those|that|what|previous|other|findings|results|studies)', 'comparable (?:to|with)', 'in contrast', 'contrary to', 'unlike (?:previous|other|earlier|studies|the)', 'differ(?:s|ed)? from', 'previous(?:ly)? (?:studies|reports|research|reported|shown|found)', 'other studies', 'earlier studies', 'prior studies', 'as reported']),
-  explain: rx(['(?:may|might|could|can) (?:be explained|reflect|be attributed|be due|be related|result from|be a result)', '(?:possible|potential|plausible|likely|one|an alternative|another) explanations?', 'this (?:may|might|could) (?:be|reflect|indicate|suggest|explain)', 'attributed to', 'explained by', 'reason(?:s)? for (?:this|these|the)', 'because', 'owing to', 'is likely (?:due|related|because|to reflect)', 'mechanism', 'this finding (?:may|might|could|suggests|reflects)', 'this suggests', 'which suggests', 'suggesting that', 'indicating that']),
-  imply: rx(['implications?', 'these findings (?:suggest|highlight|underscore|emphasi[sz]e|support|indicate|call)', 'highlights? the (?:need|importance|role|value)', 'underscores? the', 'emphasi[sz]es? the (?:need|importance)', 'should be (?:considered|prioriti[sz]ed|targeted|implemented|included|encouraged|strengthened)', 'policy', 'programmes?', 'programs?', 'clinicians?', 'practitioners?', 'interventions? (?:should|could|that)', 'need(?:s|ed)? to be']),
-  limit: rx(['limitations?', 'strengths?', 'should be interpreted with caution', 'interpreted with caution', 'cannot (?:establish|determine|infer|rule out|exclude)', 'causal(?:ity)? (?:cannot|could not)', 'cross-sectional (?:nature|design)', 'recall bias', 'selection bias', 'residual confounding', 'generali[sz]ab']),
-  future: rx(['further (?:research|studies|work|investigation|trials)', 'future (?:research|studies|work|trials|investigations)', '(?:research|studies) (?:is|are) needed', 'warrant(?:s|ed)? further', 'should (?:be explored|explore|examine|investigate|assess)']),
-};
-const HEDGE = rx(['may', 'might', 'could', 'possibly', 'perhaps', 'likely', 'unlikely', 'suggests?', 'suggested', 'appears?', 'appeared', 'seems?', 'potentially', 'probably', 'indicates?']);
-const BOOST = rx(['clearly', 'undoubtedly', 'obviously', 'proves?', 'proved', 'definitely', 'certainly', 'always', 'never', 'conclusively', 'strongly demonstrates?']);
-const FIRST = /\b(?:we|our|us)\b/i;
-const PASSIVE = /\b(?:was|were|is|are|been|being)\s+(?:\w+ed|done|seen|taken|given|found|shown|made|known|chosen|drawn|kept|held|run|sent|told|led|built|written|undertaken)\b/i;
-const NUMBER = /\d/;
-const STAT = /\b(?:p\s*[<=>≤]|95%|CI\b|OR\b|aOR\b|RR\b|HR\b|SD\b|IQR\b)|%/;
-const DATA_FIRST = /^(?:\(?\d|table|figure|fig\.|supplementary)/i;
-const LINK_CLOSE = rx(['thus', 'therefore', 'hence', 'together', 'taken together', 'overall', 'in summary', 'in conclusion', 'these (?:findings|results|data|observations)', 'this (?:finding|suggests|highlights|indicates|underscores|means|is important)', 'highlight', 'underscore', 'suggest', 'implications?', 'further', 'future', 'need', 'important', 'may', 'could', 'should']);
-const TRANS = rx(['however', 'moreover', 'furthermore', 'in addition', 'additionally', 'therefore', 'thus', 'consequently', 'similarly', 'in contrast', 'conversely', 'nevertheless', 'notably', 'importantly', 'overall', 'finally', 'first', 'second', 'third', 'indeed', 'specifically', 'for example', 'for instance', 'in particular', 'taken together']);
-const STOCK = rx(['it is (?:worth|important to) (?:noting|note|mention|mentioning) that', 'it should be noted that', 'plays? (?:a|an) (?:crucial|vital|pivotal|key|important|significant) role', 'in today\'s', 'in recent years', 'a growing body of', 'delve', 'tapestry', 'cornerstone', 'paramount', 'in the realm of', 'needless to say', 'due to the fact that', 'in order to', 'a total of', 'it is well known that', 'it is evident that']);
+// The lexicon is the app's own (src/lib/writingLexicon.js), so the app reads a paragraph the way the library was counted.
 
 // ------------------------------------------------------------------ counters
 const blank = () => ({ passages: 0, papers: 0, sentences: 0, words: 0, sLen: [0, 0, 0, 0, 0], hedge: 0, boost: 0, first: 0, passive: 0, number: 0, stat: 0, cite: 0, trans: 0, stock: 0,
@@ -136,6 +119,11 @@ for await (const line of lines) {
   const r = JSON.parse(line);
   const raw = typeof r.text === 'string' ? r.text : '';
   if (raw.length < 40) continue;
+  if (TYPES && !TYPES.has(typeOf.get(r.paperId) || 'none')) { skippedType += 1; continue; }
+  if (raw.includes('\u0000')) citeForms.marker += 1;
+  if (/\[\s*\d/.test(raw)) citeForms.bracket += 1;
+  if (/\([A-Z][A-Za-z'’-]+(?: et al\.?)?,? \d{4}/.test(raw)) citeForms.authorYear += 1;
+  if (/et al/.test(raw)) citeForms.etAl += 1;
   withText += 1;
   if (r.paperId !== paperId) {
     flushPaper();
@@ -237,7 +225,7 @@ const P = paperFacts;
 const types = {};
 for (const x of papers) types[x.type || x.sourceClass || 'none'] = (types[x.type || x.sourceClass || 'none'] || 0) + 1;
 const report = {
-  run: RUN.run || null, paperTypes: types,
+  run: RUN.run || null, lexicon: LEXICON_VERSION, types: TYPES ? [...TYPES] : 'all', skippedType, citeForms, paperTypes: types,
   read: n, withText, papersWithText: P.papers, seconds: Math.round((Date.now() - t0) / 1000), minPapersForAFrame: MIN_PAPERS,
   introduction: { papers: P.withIntro, medianWords: median(P.introWords), q1Words: q(P.introWords, 0.25), q3Words: q(P.introWords, 0.75), problem: pct(P.introProblem, P.withIntro), gap: pct(P.introGap, P.withIntro), aim: pct(P.introAim, P.withIntro), allThree: pct(P.introAll, P.withIntro), inOrderOfThoseWithAll: pct(P.introOrdered, P.introAll), gapBeforeAim: pct(P.gapBeforeAim, P.withIntro), aimInLastPart: pct(P.aimInLastIntroPassage, P.introAim) },
   discussion: { papers: P.withDiscussion, medianWords: median(P.discWords), q1Words: q(P.discWords, 0.25), q3Words: q(P.discWords, 0.75), opensWithMainFinding: pct(P.discMainFirst, P.withDiscussion), limitations: pct(P.discLimit, P.withDiscussion), limitationsInSecondHalf: pct(P.discLimitLate, P.discLimit), futureResearch: pct(P.discFuture, P.withDiscussion), allFiveMoves: pct(P.discAll5, P.withDiscussion),

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BadgeCheck, Loader2, PenLine } from 'lucide-react';
 import { AiText, CopyButton, ErrorNote, NeedKeyNote } from './ui.jsx';
-import { askPinnedTool, editManuscript, editorReview, hasKey, pinnedPlan } from '../lib/ai.js';
+import { askPinnedTool, editManuscript, editorReview, hasKey, journalStyle, pinnedPlan } from '../lib/ai.js';
 import { readLine } from '../lib/editorreview.js';
 import { checklistLine, checklistMerge, checklistPrompt, checklistSplit } from '../lib/checklistpass.js';
 import { route } from '../lib/routing.js';
@@ -59,6 +59,12 @@ export default function DeepChecks({ text, guideline = '', L }) {
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-soft px-4" disabled={short || Boolean(busy)} onClick={editor}>{spin('structure', PenLine)} {L('Editor review', 'مراجعة محرر')}</button>
         <button type="button" className="btn-soft px-4" disabled={short || Boolean(busy)} onClick={() => run('polish', 'Polished text', () => editManuscript(text))}>{spin('polish', PenLine)} {L('Polish English', 'حسّن الإنجليزية')}</button>
+        <button type="button" className="btn-soft px-4" disabled={short || Boolean(busy)} onClick={() => run('journal', 'Journal style', async () => {
+          // The writing model's lens: each paragraph rebuilt as point, evidence, meaning, link, and trimmed. A piece whose numbers or citations changed is kept as written.
+          const r = await journalStyle(text);
+          setNote(r.kept ? L(`${r.kept} of ${r.pieces} parts were kept as you wrote them, because a rewrite changed a number or a citation.`, `بقي ${r.kept} من ${r.pieces} أجزاء كما كتبتها، لأن إعادة الصياغة غيّرت رقمًا أو استشهادًا.`) : L(`All ${r.pieces} parts rebuilt in the shape of journal papers. Nothing was added; read it before you use it.`, `أُعيد بناء الأجزاء كلها (${r.pieces}) على شكل أوراق المجلات. لم يُضف شيء؛ اقرأها قبل استخدامها.`));
+          return r.text;
+        })}>{spin('journal', PenLine)} {L('Journal style', 'أسلوب المجلات')}</button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <select className="input w-56" aria-label={L('Reporting checklist', 'قائمة الإبلاغ')} value={picked} onChange={(e) => setDesign(e.target.value)}>

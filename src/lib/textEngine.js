@@ -7,6 +7,7 @@
 // rules, and a piece whose numbers or citations changed is kept as the author wrote it.
 // The buttons stay where students know them; they call this engine.
 import { STOCK_PHRASES } from './stockphrases.js';
+import { modelBrief, sectionId } from './writingModel.js';
 
 const RULES = [
   'Keep every fact, number, unit, p-value, citation marker and reference exactly as written.',
@@ -34,6 +35,13 @@ export const LENSES = {
     en: 'Claims and caution', ar: 'الادعاءات والحذر',
     does: 'Soften causal words where the design shows only an association, and remove overstatement. Do not remove findings.',
   },
+  // The writing model (writingModel.js, 27 Dec 2026): the paragraph shape and the cut that the
+  // library's published papers follow. It reorders and trims inside a paragraph, never adds a fact.
+  journal: {
+    en: 'Journal style', ar: 'أسلوب المجلات',
+    does: 'Rebuild each paragraph the way Q1/Q2 journal papers do: the first sentence states its point, then the evidence, then what it means, and the last sentence concludes or links on. Cut sentences and words that carry nothing. Do not move text between paragraphs, and never add a reason, comparison or citation the author did not write: where one is missing, leave the paragraph as it is.',
+    model: true,
+  },
 };
 
 export const lensOf = (id) => LENSES[id] || LENSES.language;
@@ -53,9 +61,11 @@ export function pieces(text, size = PIECE) {
   return out;
 }
 
-export function lensPrompt(piece, lens, { tone = '', profile = '', brief = '', language = 'English' } = {}) {
+export function lensPrompt(piece, lens, { tone = '', profile = '', brief = '', language = 'English', section = '' } = {}) {
   const l = lensOf(lens);
-  return `You are an academic editor for medical and public health research. ${l.does}${tone ? ` Tone: ${tone}.` : ''}
+  // The structure and journal lenses carry the writing model's short brief (under 1,000 characters).
+  const model = l.model || lens === 'structure' ? `\n${modelBrief(section)}\n` : '';
+  return `You are an academic editor for medical and public health research. ${l.does}${tone ? ` Tone: ${tone}.` : ''}${model}
 Rules:
 ${RULES.map((r) => `- ${r}`).join('\n')}
 - Write in ${language}, in the spelling the text already uses.
@@ -82,6 +92,16 @@ export function safeRewrite(before, after) {
   return a.trim().length >= b.trim().length * 0.6;
 }
 
+/** The first line of a piece that names a part of a paper (Introduction, Discussion...), or ''. */
+export function headingIn(piece, { last = false } = {}) {
+  const lines = String(piece || '').split(/\n/);
+  for (const line of last ? lines.reverse() : lines) {
+    const t = line.trim();
+    if (t && t.split(/\s+/).length <= 8 && !/[.;,]$/.test(t) && sectionId(t)) return t;
+  }
+  return '';
+}
+
 /**
  * Rewrites the whole text through one lens. `call(prompt)` asks the AI and returns text.
  * Returns { text, kept, pieces }: kept counts pieces left as written because the
@@ -91,12 +111,19 @@ export async function rewriteThrough(text, lens, { call, onProgress = () => {}, 
   const parts = pieces(text, size);
   const out = [];
   let kept = 0;
+  // The part of the paper each piece stands in, for the writing model's brief: the last
+  // heading before it, or its own first one.
+  let at = opts.section || '';
   for (let i = 0; i < parts.length; i += 1) {
     const p = parts[i];
     onProgress(i + 1, parts.length);
+    const own = headingIn(p);
+    if (own) at = own;
+    const section = at;
+    at = headingIn(p, { last: true }) || at;
     if (!p.trim() || p.trim().split(/\s+/).length < 8) { out.push(p); continue; }
     let next = '';
-    try { next = strip(await call(lensPrompt(p.trim(), lens, opts))); } catch (e) { if (parts.length === 1) throw e; }
+    try { next = strip(await call(lensPrompt(p.trim(), lens, { ...opts, section }))); } catch (e) { if (parts.length === 1) throw e; }
     if (safeRewrite(p, next)) {
       const lead = p.match(/^\s*/)[0];
       const tail = p.match(/\s*$/)[0];

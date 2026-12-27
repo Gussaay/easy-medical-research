@@ -59,6 +59,7 @@ import { checkText } from '../lib/onecheck.js';
 import { SyncNote } from './SyncStatus.jsx';
 import SavedWork from './SavedWork.jsx';
 import SubmitPapers from './SubmitPapers.jsx';
+import JournalTest from './JournalTest.jsx';
 import { AiStatementAdd } from './AiStatement.jsx';
 import { writeItems } from '../lib/itemwrite.js';
 import { addInOne, checkNow, layersKey, leaveFinding, leftKey, useOneCheck } from '../lib/useOneCheck.js';
@@ -1155,7 +1156,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       layers={layers} saveLayers={saveLayers} onOpen={onOpen}
       line={section} onLine={goTo} parts={parts}
       write={writeFor}
-      lineExtra={{ front: <ArabicAbstract projectId={project.id} {...panelOf('arabic-abstract')} wanted={asksFor('arabic')} />, results: <><ProjectData project={project} L={L} onOpen={onOpen} slim />{dataNow && <MainOutcome dataset={dataNow} text={currentText} L={L} onOpen={onOpen} />}</>, language: lineOfPage(section) === 'language' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
+      lineExtra={{ front: <><ArabicAbstract projectId={project.id} {...panelOf('arabic-abstract')} wanted={asksFor('arabic')} /><JournalTest body={check?.body || currentText} L={L} /></>, results: <><ProjectData project={project} L={L} onOpen={onOpen} slim />{dataNow && <MainOutcome dataset={dataNow} text={currentText} L={L} onOpen={onOpen} />}</>, language: lineOfPage(section) === 'language' && <FullReview project={project} L={L} onShow={showDoc} clean only="" /> }}
       restOf={{ references: (f) => f.kind !== 'reference' && f.id !== 'gap:cite-audit' && !(f.id === 'refs-order' && f.byApp) }}
       lineBody={{
         abbreviations: () => <AbbreviationList {...panelOf('abbr-list')} asked={asksFor('abbreviations')} />,
