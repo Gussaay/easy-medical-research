@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, BookOpen, CheckCircle2, ChevronDown, GraduationCap } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, ChevronDown, GraduationCap, Lock } from 'lucide-react';
 import { CopyButton } from './ui.jsx';
 import { BOOK_COURSE_ID, BOOK_TITLE, BOOK_QUESTION, MODULES } from '../lib/bookCourse.js';
 import { openTeachingProject } from '../lib/bookProject.js';
 import { setActiveProject } from '../lib/projects.js';
 import { useStore } from '../lib/store.js';
 import { ResourceDownloads } from '../pages/Companion.jsx';
+const FullBookCourse=lazy(()=>import('./FullBookCourse.jsx'));
 
 function TransferScenarios(){
   const [r,setR]=useState(0), [i,setI]=useState(0);
@@ -20,19 +21,19 @@ function TransferScenarios(){
   </section>
 }
 
-function Lesson({ item, entry, onChange, project, initiallyOpen }) {
+function Lesson({ item, entry, onChange, project, initiallyOpen, locked }) {
   const correct = entry.answer === item.answer;
-  const done = correct && entry.taskDone;
-  const [show, setShow] = useState(!!initiallyOpen);
+  const done = correct && (entry.taskDone || String(entry.taskResponse||'').trim().length>=10);
+  const [show, setShow] = useState(!!initiallyOpen&&!locked);
   useEffect(() => { if (initiallyOpen) document.getElementById('chapter-'+item.id)?.scrollIntoView({block:'start'}); }, [initiallyOpen,item.id]);
   const to = project?.dataId && ['/data','/analysis'].includes(item.to) ? item.to+(item.to==='/data'?'?form=':'?data=')+encodeURIComponent(project.dataId) : item.to;
   return <section className="card space-y-3" id={'chapter-'+item.id}>
-    <button className="flex w-full items-start gap-3 text-start" type="button" onClick={() => setShow(!show)} aria-expanded={show}>
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 font-bold text-brand-800">{done ? <CheckCircle2 size={20} className="text-emerald-700"/> : item.id}</span>
-      <span className="min-w-0 flex-1"><span className="block font-bold leading-6">{item.title}</span><span className="muted block text-sm">{item.hook}</span></span>
+    <button className="flex w-full items-start gap-3 text-start" type="button" disabled={locked} onClick={() => setShow(!show)} aria-expanded={show&&!locked}>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 font-bold text-brand-800">{locked?<Lock size={18}/>:done ? <CheckCircle2 size={20} className="text-emerald-700"/> : item.id}</span>
+      <span className="min-w-0 flex-1"><span className="block font-bold leading-6">{item.title}</span><span className="muted block text-sm">{locked?'Locked — complete earlier chapters.':item.hook}</span></span>
       <ChevronDown size={20} className={'mt-2 shrink-0 '+(show?'rotate-180':'')}/>
     </button>
-    {show && <div className="space-y-3 border-t border-line pt-3">
+    {show && !locked && <div className="space-y-3 border-t border-line pt-3">
       <p className="text-sm leading-relaxed">{item.learn}</p>
       <div className="rounded-xl bg-brand-50 p-3 text-sm leading-relaxed"><p className="font-semibold">Try it in Easy Medical Research</p>{item.task}</div>
       {item.id===6 && <TransferScenarios/>}
@@ -43,7 +44,9 @@ function Lesson({ item, entry, onChange, project, initiallyOpen }) {
         {item.options.map((answer,idx)=><label key={answer} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 text-sm"><input type="radio" name={'quiz-'+item.id} className="mt-1" checked={entry.answer===idx} onChange={()=>onChange({...entry,answer:idx})}/>{answer}</label>)}
       </fieldset>
       {entry.answer !== undefined && <p role="status" className={'rounded-xl p-3 text-sm leading-relaxed '+(correct?'bg-emerald-50 text-emerald-900':'bg-amber-50 text-amber-900')}><strong>{correct?'Correct. ':'Try again. '}</strong>{item.feedback}</p>}
-      <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={!!entry.taskDone} onChange={e=>onChange({...entry,taskDone:e.target.checked})}/> I completed the practical task</label>
+      {entry.taskDone ? <p className="muted text-xs">Previous practical-task completion preserved.</p> : <label className="block text-sm font-semibold">Record one takeaway or result from your practical task (synthetic only; no patient data)
+        <textarea className="input w-full mt-2" rows={3} value={entry.taskResponse||''} onChange={e=>onChange({...entry,taskResponse:e.target.value.slice(0,1000)})} placeholder="Write your result or observation…"/>
+      </label>}
       <p className="muted text-xs">{done?'Module complete (self-directed task plus correct assessment).':'Answer the knowledge check correctly and complete the practical task to mark this module complete.'}</p>
     </div>}
   </section>;
@@ -51,20 +54,35 @@ function Lesson({ item, entry, onChange, project, initiallyOpen }) {
 
 export default function BookCourse() {
   const [account] = useStore('account', null);
+  const [cloud] = useStore('cloud', {});
   const [projects] = useStore('projects', []);
   const [datasets] = useStore('datasets', []);
   const [progress,setProgress] = useStore('bookCourseProgress:'+ (account?.uid || 'local'), {});
   const [params] = useSearchParams();
   const [error,setError] = useState('');
+  const [full,setFull]=useState(undefined),[loadError,setLoadError]=useState('');
+  useEffect(()=>{
+    let live=true;
+    if(account?.uid && cloud.authChecked)import('../lib/fullBookCourseStore.js').then(m=>m.publishedCourse()).then(c=>{if(live)setFull(c);}).catch(e=>{if(live){setFull(null);setLoadError(e.message);}});
+    else if(!account?.uid)setFull(null);
+    return()=>{live=false;};
+  },[account?.uid,cloud.authChecked]);
   const project = projects.find(p=>p?.syntheticTeaching===BOOK_COURSE_ID && datasets.some(d=>d?.id===p.dataId && d.syntheticTeaching===BOOK_COURSE_ID));
-  const done = MODULES.filter(m=>progress[m.id]?.answer===m.answer && progress[m.id]?.taskDone);
+  const finished=m=>progress[m.id]?.answer===m.answer && (progress[m.id]?.taskDone||String(progress[m.id]?.taskResponse||'').trim().length>=10);
+  let unlocked=true;
+  const states=Object.fromEntries(MODULES.map(m=>{const locked=!unlocked;unlocked=unlocked&&finished(m);return [m.id,{locked,complete:!locked&&finished(m)}];}));
+  const done=MODULES.filter(m=>states[m.id].complete);
   const first = MODULES.find(m=>String(m.id)===params.get('chapter'));
   const sequence = MODULES;
+  if(full) return <Suspense fallback={<p className="card">Loading full course…</p>}><FullBookCourse course={full}/></Suspense>;
+  if(full===undefined && account?.uid)return <p className="card">Checking for published book course…</p>;
   return <>
     <section className="card space-y-3 bg-brand-800 text-white">
-      <p className="flex items-center gap-2 font-extrabold"><GraduationCap size={20}/> Main course</p>
+      <p className="flex items-center gap-2 font-extrabold"><GraduationCap size={20}/> Book companion practice pathway</p>
       <h2 className="font-display text-xl font-semibold">{BOOK_TITLE}</h2>
-      <p className="text-sm leading-relaxed text-brand-100">Read, practise and test your understanding in 11 linked modules. Supplementary books and courses are separate.</p>
+      <p className="text-sm leading-relaxed text-brand-100">The full private book course has not yet been activated. This companion pathway remains available in 11 linked chapters. Supplementary books and courses are separate.</p>
+      {loadError&&<p className="text-xs text-brand-100">Full edition could not be loaded. {loadError}</p>}
+      {['admin','super_user'].includes(account?.role)&&<Link className="btn-soft" to="/admin?tab=bookcourse">Manage book course</Link>}
       <p className="font-semibold">{done.length} of {MODULES.length} modules complete</p>
       <progress className="h-2 w-full" max={MODULES.length} value={done.length}/>
     </section>
@@ -79,7 +97,7 @@ export default function BookCourse() {
       <ResourceDownloads/>
       <Link className="btn-ghost" to="/companion">Public book companion <ArrowRight size={16}/></Link>
     </section>
-    {sequence.map(m=><Lesson key={m.id+(first?.id===m.id?'-featured':'')} item={m} initiallyOpen={first?.id===m.id} entry={progress[m.id]||{}} onChange={entry=>setProgress({...progress,[m.id]:entry})} project={project}/>)}
+    {sequence.map(m=><Lesson key={m.id+(first?.id===m.id?'-featured':'')} item={m} locked={states[m.id].locked} initiallyOpen={first?.id===m.id} entry={progress[m.id]||{}} onChange={entry=>setProgress({...progress,[m.id]:entry})} project={project}/>)}
     <section className="card space-y-3"><h2 className="font-bold">Practice portfolio</h2>
       <p className="muted text-sm">This is a self-directed progress record, not a qualification or proof of independent competence.</p>
       <CopyButton label="Copy my progress and task list" text={[BOOK_TITLE+' — practice portfolio (synthetic project)', ...done.map(m=>m.id+'. '+m.title+': '+m.task),done.length+' of 11 modules completed.'].join('\n')}/>

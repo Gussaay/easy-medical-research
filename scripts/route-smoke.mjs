@@ -56,7 +56,7 @@ for (const [name, data] of Object.entries(cases)) {
 }
 // Publishing is reachable by several addresses; each one must come up on the
 // tab it names rather than falling through to another page.
-const { renderPublishing } = await import(pathToFileURL(outfile).href);
+const { renderPublishing, renderCourseFeatures } = await import(pathToFileURL(outfile).href);
 const tabCases = [
   ['/publishing', 'Journal finder'],
   ['/publishing?tab=journals', 'Journal finder'],
@@ -70,5 +70,7 @@ for (const [url, expected] of tabCases) {
   if (error) { bad++; console.log(`FAIL ${url}: ${error}`); continue; }
   if (active !== expected) { bad++; console.log(`FAIL ${url}: showing "${active}", expected "${expected}"`); }
 }
+const courseChecks=renderCourseFeatures();
+for(const [name,ok] of Object.entries(courseChecks))if(!ok){bad++;console.log('FAIL course render: '+name);}
 console.log(bad ? `${bad} page renders stopped with an error` : 'all pages rendered with every kind of saved data, and every Publishing address opens its own tab');
 process.exitCode = bad ? 1 : 0;

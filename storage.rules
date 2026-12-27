@@ -9,6 +9,32 @@ service firebase.storage {
     match /users/{uid}/{allPaths=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Author-owned imported teaching figures, accessible only through the
+    // account-gated published course or to course managers.
+    function profile() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+    }
+    function activeCourseAccount() {
+      return request.auth != null && profile().get('status','active') == 'active';
+    }
+    function courseManager() {
+      return activeCourseAccount() && profile().get('role','user') in ['admin','super_user'];
+    }
+    function bookStatus(batch) {
+      return firestore.get(/databases/(default)/documents/bookCourseBatches/$(batch)).data.status;
+    }
+    function currentBookBatch(batch) {
+      return activeCourseAccount()
+        && firestore.get(/databases/(default)/documents/bookCourseCatalog/easy-paediatric-research-v1).data.publishedBatch == batch;
+    }
+    match /bookCourses/{batch}/assets/{assetPath=**} {
+      allow get: if courseManager() || currentBookBatch(batch);
+      allow create: if courseManager() && bookStatus(batch) == 'staging'
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType in ['image/png','image/jpeg','image/webp']
+        && request.resource.metadata.importBatch == batch;
+      allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.metadata.importBatch == batch;
+    }
     match /{allPaths=**} {
       allow read, write: if false;
     }

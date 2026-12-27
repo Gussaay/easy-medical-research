@@ -48,7 +48,7 @@ export default function Companion() {
         <p className="text-sm"><strong>Practical task:</strong> {m.task}</p>
         <Link className="btn-soft" to={'/learn?tab=path&chapter='+m.id}>Open exercise and feedback <ArrowRight size={16}/></Link>
       </details>)}</div>
-      <p className="muted text-sm">Written lessons, exercises and downloads are available. Videos will appear as they are completed; no video or certificate is promised here.</p>
+      <p className="muted text-sm">These public resources are summaries and synthetic downloads. Sign in for the full course when its author has activated it. Videos appear only when published.</p>
     </div>
   </main>;
 }

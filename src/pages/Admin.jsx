@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+const BookManagement=lazy(()=>import('../components/BookCourseManagement.jsx'));
 import { Navigate } from 'react-router-dom';
 import { Activity, Bug, Check, Database, Download, Gauge, Globe, Inbox, KeyRound, KeySquare, LayoutDashboard, Library, Loader2, RefreshCw, Search, ShieldCheck, Smartphone, TrendingDown, UserPlus, Users } from 'lucide-react';
 import { Page, ErrorNote, Info, Sheet } from '../components/ui.jsx';
@@ -27,6 +28,7 @@ const TABS = [
   { id: 'overview', icon: LayoutDashboard, en: 'Overview', ar: 'نظرة عامة' },
   // what people asked the research services for: managers only (the rules check again)
   { id: 'requests', icon: Inbox, en: 'Requests', ar: 'الطلبات', roles: ['super_user', 'admin'] },
+  { id:'bookcourse', icon:Library, en:'Book course', ar:'دورة الكتاب', roles:['super_user','admin'] },
   { id: 'users', icon: Users, en: 'Users', ar: 'المستخدمون' },
   { id: 'permissions', icon: KeyRound, en: 'Permissions', ar: 'الصلاحيات' },
   { id: 'usage', icon: Activity, en: 'Usage', ar: 'الاستخدام', need: 'viewUsage' },
@@ -56,7 +58,7 @@ export default function Admin() {
   const [account] = useStore('account', null);
   const [permTable] = useStore('permTable', null);
   const perms = permissionsFor(account, permTable);
-  const [tab, setTab] = useState(() => tabFromUrl(['requests'], 'overview'));
+  const [tab, setTab] = useState(() => tabFromUrl(['requests','bookcourse'], 'overview'));
   const [open, setOpen] = useState(null);
   const [users, setUsers] = useState(null);
   const [busy, setBusy] = useState('');
@@ -104,6 +106,7 @@ export default function Admin() {
       {!users && busy === 'load' && <p className="card flex items-center gap-2 text-sm"><Loader2 size={16} className="animate-spin" /> {L('Loading accounts…', 'جارٍ تحميل الحسابات…')}</p>}
       {users && tab === 'overview' && <OverviewTab L={L} arabic={arabic} users={users} onOpen={setOpen} onTab={setTab} />}
       {users && tab === 'users' && <UsersTab L={L} arabic={arabic} users={users} me={account} perms={perms} busy={busy} onChange={change} onOpen={setOpen} />}
+      {tab === 'bookcourse' && ['super_user','admin'].includes(account.role) && <Suspense fallback={<p className="card">Loading course management…</p>}><BookManagement/></Suspense>}
       {tab === 'requests' && ['super_user', 'admin'].includes(account.role) && <RequestsTab L={L} arabic={arabic} />}
       {tab === 'permissions' && <PermissionsTab L={L} arabic={arabic} table={permTable} canEdit={perms.managePermissions} />}
       {users && tab === 'usage' && <UsageTab L={L} users={users} />}
