@@ -43,14 +43,14 @@ export default function ServiceRequest() {
   const navigate = useNavigate();
   const [account] = useStore('account', null);
   const [drafts, setDrafts] = useStore('serviceDrafts', {});
-  const [contact, setContact] = useStore('serviceContact', { by: 'whatsapp', phone: '' });
+  const [contact, setContact] = useStore('serviceContact', { by: 'app', phone: '' });
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!service) return <Navigate to="/services" replace />;
 
   const draft = { ...EMPTY, ...(drafts?.[id] || {}) };
-  const by = contact?.by === 'email' ? 'email' : 'whatsapp';
+  const by = id==='consult'?'app':['email','whatsapp','app'].includes(contact?.by)?contact.by:'app';
   const phone = contact?.phone || '';
   const form = { ...draft, by, phone };
   const change = (patch) => setDrafts((all) => ({ ...(all || {}), [id]: { ...EMPTY, ...(all?.[id] || {}), ...patch } }));
@@ -74,10 +74,10 @@ export default function ServiceRequest() {
     }
     setBusy(true);
     try {
-      await (await import('../lib/cloud.js')).sendServiceRequest(buildRequest(service, form, account || {}));
+      const requestId=await (await import('../lib/cloud.js')).sendServiceRequest(buildRequest(service, form, account || {}));
       setDrafts((all) => { const rest = { ...(all || {}) }; delete rest[id]; return rest; });
       import('../lib/analytics.js').then((m) => m.track('service_request', { service: id })).catch(() => {});
-      navigate('/services?sent=1', { replace: true });
+      navigate('/services/chat/'+encodeURIComponent(requestId), { replace: true });
     } catch (x) { setError(x.message); setBusy(false); }
   };
 
@@ -100,35 +100,35 @@ export default function ServiceRequest() {
               </Field>
             );
           })}
-          <Field id="deadline" label={L('When do you need it?', 'متى تحتاجه؟')} optional L={L}>
+          {id!=='consult'&&<><Field id="deadline" label={L('When do you need it?', 'متى تحتاجه؟')} optional L={L}>
             <input id="f-deadline" type="date" min={today} className="input" value={draft.deadline} onChange={(e) => change({ deadline: e.target.value })} />
           </Field>
           <Field id="note" label={L('Anything else we should know?', 'هل من شيء آخر علينا معرفته؟')} optional L={L}>
             <textarea id="f-note" className="input" rows={3} maxLength={3000} dir="auto" value={draft.note} onChange={(e) => change({ note: e.target.value })} />
-          </Field>
+          </Field></>}
         </section>
 
-        <section className="card space-y-5">
+        {id!=='consult'&&<section className="card space-y-5">
           <Field id="by" label={L('How should we contact you?', 'كيف نتواصل معك؟')} L={L}>
-            <Chips options={[['whatsapp', 'WhatsApp', 'واتساب'], ['email', 'Email', 'البريد الإلكتروني']]} value={by} onChange={(v) => v && setContact({ by: v, phone })} labelledby="l-by" L={L} />
+            <Chips options={[['app','In-app messages','رسائل التطبيق'],['whatsapp', 'WhatsApp', 'واتساب'], ['email', 'Email', 'البريد الإلكتروني']]} value={by} onChange={(v) => v && setContact({ by: v, phone })} labelledby="l-by" L={L} />
           </Field>
           {by === 'whatsapp' ? (
             <Field id="phone" label={L('Your WhatsApp number', 'رقم واتساب')} error={missing.phone} L={L}>
               <input id="f-phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" maxLength={40} className="input" placeholder="+249 912 345 678" value={phone}
                 aria-invalid={missing.phone ? true : undefined} aria-describedby={missing.phone ? 'e-phone' : undefined} onChange={(e) => setContact({ by, phone: e.target.value })} />
             </Field>
-          ) : (
+           ) : by==='email' ? (
             <p className="text-[14px] leading-6">{L('We will write to', 'سنكتب إلى')} <bdi className="break-all font-semibold">{account?.email}</bdi></p>
-          )}
-        </section>
+          ):<p className="muted text-sm">{L('Your private conversation will appear in Research services.','ستظهر محادثتك الخاصة في خدمات البحث.')}</p>}
+        </section>}
 
         <p className="muted px-1 text-[14px] leading-6">
-          {L('Only what you write here is sent. Your projects and files stay private. We agree the price and time with you before any work starts.',
+          {L('Only what you write here is sent. Do not include identifiable patient information. Your projects and files stay private. We agree the price and time before work starts.',
             'لا يُرسل إلا ما تكتبه هنا، وتبقى مشاريعك وملفاتك خاصة. نتفق معك على السعر والوقت قبل بدء أي عمل.')}
         </p>
         <ErrorNote error={error} />
         <button type="submit" disabled={busy} className="btn-primary min-h-[52px] w-full text-[16px]">
-          <Send size={18} aria-hidden="true" className="flip-rtl" /> {busy ? L('Sending…', 'جارٍ الإرسال…') : L('Send the request', 'أرسل الطلب')}
+          <Send size={18} aria-hidden="true" className="flip-rtl" /> {busy ? L('Sending…','جارٍ الإرسال…') : id==='consult'?L('Start conversation','ابدأ المحادثة'):L('Send the request','أرسل الطلب')}
         </button>
       </form>
     </Page>

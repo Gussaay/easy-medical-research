@@ -89,6 +89,17 @@ service cloud.firestore {
         allow read: if isMe(uid);
       }
 
+      // Read markers are private to each participating account; they never change a message.
+      match /serviceReads/{requestId} {
+        allow read: if isMe(uid) && active();
+        allow create, update: if isMe(uid) && active() && serviceParticipant(requestId)
+          && request.resource.data.keys().hasOnly(['lastMessageId','readAt'])
+          && request.resource.data.lastMessageId is string
+          && request.resource.data.lastMessageId == serviceRequest(requestId).data.get('lastMessage',{}).get('id','')
+          && request.resource.data.readAt == request.time;
+        allow delete: if isMe(uid) && active();
+      }
+
       // Personal learning progress is separate from research data; no manager can read it.
       match /bookProgress/{course}/activities/{key} {
         allow read: if isMe(uid) && active();
@@ -202,15 +213,37 @@ service cloud.firestore {
     // only their own requests and may only cancel one before the work begins; managers
     // read them all and change only where a request stands and the reply. Nobody edits
     // what was asked.
+    function servicePath(id) { return /databases/$(database)/documents/serviceRequests/$(id); }
+    function serviceRequest(id) { return get(servicePath(id)); }
+    function serviceParticipant(id) {
+      return active() && exists(servicePath(id)) && (serviceRequest(id).data.uid == request.auth.uid || isAdmin());
+    }
+    function serviceMessagePath(id,mid) { return /databases/$(database)/documents/serviceRequests/$(id)/messages/$(mid); }
+    function chatOpen(r) { return r.status in ['new','talking','working']; }
+    function chatRole(r) { return r.uid == request.auth.uid ? 'requester' : 'team'; }
+    function validChatMessage(r,m) {
+      return m.keys().hasOnly(['senderUid','role','text','createdAt'])
+        && m.senderUid == request.auth.uid && m.role == chatRole(r)
+        && m.text is string && m.text.size() > 0 && m.text.size() <= 2000
+        && m.createdAt == request.time;
+    }
+    function matchedLastMessage(id,r,last) {
+      let p=serviceMessagePath(id,last.id);
+      let m=getAfter(p).data;
+      return last.keys().hasOnly(['id','role','text','at'])
+        && last.id is string && last.id.size() <= 120
+        && !exists(p) && validChatMessage(r,m)
+        && last.role == m.role && last.text == m.text && last.at == m.createdAt;
+    }
     match /serviceRequests/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn() && active()
         && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'service', 'answers', 'by', 'phone', 'deadline', 'note', 'status', 'reply', 'at', 'updatedAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == request.auth.token.get('email', '')
-        && request.resource.data['service'] in ['proposal', 'data', 'revise', 'publish']
+        && request.resource.data['service'] in ['proposal', 'data', 'revise', 'publish', 'consult']
         && request.resource.data.answers is map && request.resource.data.answers.size() <= 12
-        && request.resource.data.by in ['whatsapp', 'email']
+        && request.resource.data.by in ['whatsapp', 'email', 'app']
         && request.resource.data.name is string && request.resource.data.name.size() <= 120
         && request.resource.data.phone is string && request.resource.data.phone.size() <= 40
         && request.resource.data.deadline is string && request.resource.data.deadline.size() <= 10
@@ -225,7 +258,23 @@ service cloud.firestore {
         || (signedIn() && active() && resource.data.uid == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
           && resource.data.status in ['new', 'talking']
-          && request.resource.data.status == 'cancelled'));
+          && request.resource.data.status == 'cancelled')
+        || (serviceParticipant(id) && chatOpen(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage','updatedAt','status'])
+          && (request.resource.data.status == resource.data.status
+              || (chatRole(resource.data) == 'team' && resource.data.status == 'new' && request.resource.data.status == 'talking'))
+          && request.resource.data.lastMessage is map
+          && matchedLastMessage(id,resource.data,request.resource.data.lastMessage)));
+      match /messages/{mid} {
+        allow read: if serviceParticipant(id);
+        allow create: if serviceParticipant(id) && chatOpen(serviceRequest(id).data)
+          && validChatMessage(serviceRequest(id).data,request.resource.data)
+          && getAfter(servicePath(id)).data.lastMessage.id == mid
+          && getAfter(servicePath(id)).data.lastMessage.role == request.resource.data.role
+          && getAfter(servicePath(id)).data.lastMessage.text == request.resource.data.text
+          && getAfter(servicePath(id)).data.lastMessage.at == request.resource.data.createdAt;
+        allow update, delete: if false;
+      }
     }
 
     // Account-gated book course: the public companion has no access to these collections.

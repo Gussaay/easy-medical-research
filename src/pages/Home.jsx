@@ -1,6 +1,6 @@
 import { Link, Navigate } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, ChevronRight, FlaskConical, GraduationCap, HeartHandshake, Search, Settings, Sparkles, X } from 'lucide-react';
+import { ArrowRight, BookOpen, ChevronRight, FlaskConical, GraduationCap, HeartHandshake, MessageCircle, Search, Settings, Sparkles, X } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import BrandLockup from '../components/BrandLockup.jsx';
 import { SyncPill } from '../components/SyncStatus.jsx';
@@ -9,6 +9,8 @@ import { greeting, nextTask } from '../lib/homefacts.js';
 import { savedCount } from '../lib/checkcount.js';
 import { lastPlace } from '../lib/lastplace.js';
 import { findTools } from '../lib/modules.js';
+import {useServiceInbox} from '../components/ServiceInbox.jsx';
+import {isUnread} from '../lib/serviceChat.js';
 
 // The three gates (Dr Qusay, 27 Dec 2026), in his order.
 const GATES = [
@@ -31,7 +33,7 @@ function Gate({ gate, waiting, L }) {
         <span className="ux-row-sub">{L(gate.say, gate.sayAr)}</span>
         {waiting > 0 && (
           <span className="mt-2 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-semibold leading-5 text-amber-900">
-            {L(`${waiting} new ${waiting === 1 ? 'request' : 'requests'}`, `${waiting} طلبات جديدة`)}
+            {L(`${waiting} waiting ${waiting===1?'conversation':'conversations'}`, `${waiting} محادثات تنتظر الرد`)}
           </span>
         )}
       </span>
@@ -63,7 +65,6 @@ export default function Home() {
   const [settings] = useStore('settings', {});
   const [account] = useStore('account', null);
   const [projects] = useStore('projects', []);
-  const [waiting, setWaiting] = useState(0);
   const [query, setQuery] = useState('');
   const arabic = settings.lang === 'ar';
   const matches = useMemo(() => query.trim() ? findTools(query, arabic).slice(0, 8) : [], [query, arabic]);
@@ -72,12 +73,9 @@ export default function Home() {
 
   // A page opened from here leads back here, not to the project visited before.
   useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } }, []);
-  useEffect(() => {
-    if (!manager) return undefined;
-    let on = true;
-    import('../lib/cloud.js').then((m) => m.countNewRequests()).then((n) => { if (on) setWaiting(n); }).catch(() => {});
-    return () => { on = false; };
-  }, [manager]);
+  const inbox=useServiceInbox(account?.uid,manager);
+  const waiting=(inbox.list||[]).filter(r=>isUnread(r,inbox.receipts[r.id],account?.uid)||(manager&&r.status==='new')).length;
+
 
   // Text shared to the app from another one is handled on the assistant's page.
   const shared = new URLSearchParams(window.location.search);
@@ -98,6 +96,7 @@ export default function Home() {
           <div className="min-w-0 flex-1">
             <BrandLockup nameTag="p" nameClass="text-[16px] font-bold leading-5" underClass="text-[11px] leading-4 muted" />
           </div>
+          <Link to={manager?"/admin?tab=requests":"/services?view=inbox"} className="ux-home-settings relative" aria-label={L('Research team inbox','صندوق فريق البحث')}><MessageCircle size={21} strokeWidth={1.9}/>{waiting>0&&<span className="ux-inbox-badge">{waiting>99?'99+':waiting}</span>}</Link>
           <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="ux-home-settings"><Settings size={20} strokeWidth={1.8}/></Link>
         </div>
       </header>

@@ -22,6 +22,7 @@ const Education = lazy(() => import('./pages/Education.jsx'));
 const Companion = lazy(() => import('./pages/Companion.jsx'));
 const Services = lazy(() => import('./pages/Services.jsx'));
 const ServiceRequest = lazy(() => import('./pages/ServiceRequest.jsx'));
+const ServiceChat = lazy(() => import('./pages/ServiceChat.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
 const Citation = lazy(() => import('./pages/Citation.jsx'));
@@ -261,6 +262,7 @@ export default function App() {
         <Route path="/education" element={<Education />} />
         <Route path="/services" element={<Services />} />
         <Route path="/services/:id" element={<ServiceRequest />} />
+        <Route path="/services/chat/:id" element={<ServiceChat />} />
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/literature" element={<Literature />} />
         <Route path="/library" element={<Library />} />
