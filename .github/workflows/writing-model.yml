@@ -1,0 +1,48 @@
+# Writing model (Dr Qusay, 27 Dec 2026): "From all paper in the library, we need to build
+# model that familiar with scientific writing". This job reads the library's passages and
+# counts how its papers build paragraphs and sections (opening and closing sentences,
+# problem-gap-aim moves, interpretation in discussions, hedging, sentence length).
+#
+# It never deploys, never writes to Firestore and never calls an AI provider: no cost
+# beyond Actions minutes. The code repo is public, so the log carries only counts and
+# short formulaic frames seen in many papers (each in 40+ papers), never a passage.
+# Runs when agent/writing-model-run.json is pushed to claude/writing-model.
+name: Writing model (library patterns)
+on:
+  push:
+    branches: [claude/writing-model]
+    paths: [agent/writing-model-run.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: writing-model
+  cancel-in-progress: false
+jobs:
+  patterns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: The library code (research-agent)
+        uses: actions/checkout@v4
+        with: { ref: research-agent, path: ra }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Which library files hold passage text
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          set -euo pipefail
+          run=agent/writing-model-run.json
+          tag=$(jq -r '.tag // empty' $run); test -n "$tag" || tag=$(jq -r '.private.tag' ra/agent/golive-run.json)
+          name=$(jq -r '.asset // "library-grown"' $run)
+          echo "release $tag, asset $name"
+          if [ "$(jq -r '.inventory // false' $run)" = "true" ]; then
+            gh release list -R Gussaay/easy-medical-library -L 60 | cut -f1,3 | sed 's/^/RELEASE /'
+            gh release view "$tag" -R Gussaay/easy-medical-library --json assets --jq '.assets[]|"ASSET \(.name) \(.size)"'
+          fi
+          bash ra/scripts/library/private-store.sh get "$tag" "$name" out/library
+          ls -la out/library
+      - name: Count the patterns
+        env: { BUNDLE: out/library, RUN: agent/writing-model-run.json }
+        run: node --max-old-space-size=6000 scripts/writing/library-patterns.mjs
