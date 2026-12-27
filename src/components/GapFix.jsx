@@ -21,6 +21,7 @@ import { guideNoteFor } from '../lib/guide.js';
 import { citationAudit, citeKey, titleGuess } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
 import { checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion, countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI } from '../lib/fixes.js';
+import { honestDraft } from '../lib/suggestguard.js';
 import { withInterval } from '../lib/quickfix.js';
 
 const STATEMENTS = ['funding', 'ethics', 'consent', 'conflicts', 'data', 'contributions', 'acknowledgements', 'registration', 'limitations', 'design'];
@@ -126,8 +127,9 @@ function StatementFix({ gap, sections, text, thesis, L, project, onApply }) {
         <CopyButton text={draft} label={L('Copy', 'نسخ')} />
         {aiFor && <AiButton L={L} label={L('Write it from my document', 'اكتبه من مستندي')} run={async () => {
           const out = (await ask(`Write ${aiFor} for this medical study, in plain academic English, using ONLY facts in the text below. Where a detail is missing, leave [brackets] for the author. Reply with the text only.${guideNoteFor(project?.id, 'thesis', id)}\n\n${source}`)).trim();
-          setDraft(out);
-          if (project) keepAi(project.id, `gap:${id}`, out);
+          const kept = honestDraft(out) || out;
+          setDraft(kept);
+          if (project) keepAi(project.id, `gap:${id}`, kept);
         }} />}
       </div>
     </>

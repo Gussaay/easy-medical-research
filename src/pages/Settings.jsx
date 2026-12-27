@@ -478,13 +478,13 @@ function AiKeys({ L }) {
         <KeyRound size={20} className="text-brand-700" aria-hidden="true" />
         <span className="min-w-0 flex-1">{L('AI', 'الذكاء الاصطناعي')}</span>
         <Info title={L('AI', 'الذكاء الاصطناعي')}>
-          {L('Signed in, you can use the app AI for free, up to a daily limit, with nothing to set up. For more, add your own free key. Gemini: aistudio.google.com, then Get API key. Groq: console.groq.com, then API Keys. The list sets which one is tried first; when it is busy or out of today’s allowance, the next one takes over. Search and citations work without any AI.',
+          {L('Signed in, you can use the app AI for free, up to a daily limit, with nothing to set up. For more, add your own free key. Gemini: aistudio.google.com, then Get API key. Groq: console.groq.com, then API Keys. The list sets which one is tried first; when it is busy or out of today’s allowance, the next one takes over, and the free AI asks you before it reads work of yours. Search and citations work without any AI.',
             'بعد تسجيل الدخول يمكنك استخدام ذكاء التطبيق مجانًا حتى حد يومي، دون أي إعداد. وللمزيد أضف مفتاحك المجاني. Gemini: من aistudio.google.com ثم Get API key. Groq: من console.groq.com ثم API Keys. القائمة تحدد ما يُجرَّب أولًا، وعند انشغاله أو نفاد حصته اليومية يتولى التالي. البحث والاستشهاد يعملان دون ذكاء اصطناعي.')}
         </Info>
       </h2>
       <p className="muted text-sm leading-relaxed">
         {hasKey()
-          ? L('Tried from the top, everywhere in the app, the library too. When one fails, the next one takes over and you see a message; if all fail, the app tells you why for each.', 'يُجرَّب من الأعلى في كل التطبيق، والمكتبة كذلك. إذا فشل واحد يتولى التالي وتظهر لك رسالة، وإذا فشلت كلها يخبرك التطبيق بسبب كل واحد.')
+          ? L('Tried from the top, everywhere in the app, the library too. When one fails, the next one takes over. The free AI never reads a paper or a proposal of yours without asking you first. If all fail, the app tells you why for each.', 'يُجرَّب من الأعلى في كل التطبيق، والمكتبة كذلك. إذا فشل واحد يتولى التالي. ولا يقرأ الذكاء المجاني ورقتك أو مقترحك قبل أن يسألك. وإذا فشلت كلها يخبرك التطبيق بسبب كل واحد.')
           : L('Sign in to use the app AI for free, or add your own Gemini or Groq key.', 'سجّل الدخول لتستخدم ذكاء التطبيق مجانًا، أو أضف مفتاح Gemini أو Groq الخاص بك.')}
       </p>
       <ol className="space-y-2" aria-label={L('Order of use', 'ترتيب الاستخدام')}>

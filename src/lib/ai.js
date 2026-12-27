@@ -11,6 +11,7 @@
 //
 // Ground rule baked into every prompt: never invent a reference,
 // a number, or a finding. Work only from what was fetched or pasted.
+import { askForFreeAi, asksForTool, freeAllowed } from './aiconsent.js';
 import { getStore, setStore } from './store.js';
 import { timeLimit } from './timelimit.js';
 import { bumpUsage } from './licence.js';
@@ -486,6 +487,7 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
   return text;
 }
 
+const FREE_NOT_ASKED = 'The free AI was not used, because you have not said it may read this work. Nothing was sent to it.';
 async function askNow(prompt, { provider, model } = {}) {
   lastModel = '';
   lastProvider = '';
@@ -498,8 +500,24 @@ async function askNow(prompt, { provider, model } = {}) {
   if (!order.length) throw new Error(NO_AI);
   let lastError = null;
   const failed = [];
+  let again = 1; // how often the person may have their own keys asked once more
   for (let i = 0; i < order.length; i += 1) {
     const p = order[i];
+    // An unpublished paper never goes to the free AI unasked: not when a key of theirs fails, not as the first AI.
+    if (p === 'shared' && !provider) {
+      const projectId = getStore('activeProject', '') || '';
+      const own = failed.some((f) => f.id === 'gemini' || f.id === 'groq');
+      const paper = Boolean((getStore('projects', []) || []).find((x) => x?.id === projectId)?.manuscript);
+      if (asksForTool({ own, paper, allowed: freeAllowed(projectId) })) {
+        const answer = await askForFreeAi({ projectId, from: own ? failed[failed.length - 1].id : '', why: own ? failed[failed.length - 1].why : '' });
+        if (answer === 'again' && again > 0) { again -= 1; failed.length = 0; lastError = null; i = -1; continue; }
+        if (answer !== 'yes') {
+          failed.push({ id: 'shared', why: FREE_NOT_ASKED });
+          if (failed.length === 1) throw new Error(FREE_NOT_ASKED);
+          continue;
+        }
+      }
+    }
     try {
       const out = await askOne(p, prompt, settings, model);
       if (!out?.text) throw new Error('The AI returned an empty answer. Try again.');
@@ -521,7 +539,7 @@ async function askNow(prompt, { provider, model } = {}) {
       if (e instanceof KeyError && order.length === 1) throw e;
       failed.push({ id: p, why: String(e?.message || e).slice(0, 160) });
       // The next AI in Settings takes over, and the person is told (owner, 2026-12-16).
-      if (i + 1 < order.length) setStore('aiNotice', { at: Date.now(), from: p, to: order[i + 1], why: failed[failed.length - 1].why });
+      if (i + 1 < order.length && !(order[i + 1] === 'shared' && !freeAllowed(getStore('activeProject', '') || ''))) setStore('aiNotice', { at: Date.now(), from: p, to: order[i + 1], why: failed[failed.length - 1].why });
     }
   }
   if (failed.length > 1) {
@@ -691,6 +709,15 @@ const tooLong = (e) => /too long|413|context|maximum/i.test(String(e?.message ||
  * text is too long for it in one go.
  * whole(text) builds the one-go prompt; part(chunk, i, n) the notes prompt; combine(notes) the final prompt.
  */
+/** One question from a tool to the pinned AI: when that is the app's free AI, the author is asked first, as everywhere else. */
+export async function askPinnedTool(prompt, plan = pinnedPlan()) {
+  if (plan.provider === 'shared') {
+    const projectId = getStore('activeProject', '') || '';
+    if (!freeAllowed(projectId) && (await askForFreeAi({ projectId })) !== 'yes') throw new Error(FREE_NOT_ASKED);
+  }
+  return askPinnedOnce(prompt, plan);
+}
+
 export async function askLong({ text, whole, part, combine, onProgress = () => {}, limit = 14000, steady = false }) {
   const order = providerOrder(settingsNow());
   if (!order.length) throw new Error(NO_AI);
@@ -703,7 +730,7 @@ export async function askLong({ text, whole, part, combine, onProgress = () => {
     const kept = await keptAnswer(key);
     if (kept?.text) return kept.text;
   }
-  const read = async (prompt) => (await askPinnedOnce(prompt, plan)).text;
+  const read = async (prompt) => (await askPinnedTool(prompt, plan)).text;
   if (readsWhole(plan.provider) || String(text).length <= limit) {
     try {
       const out = await read(whole(text));

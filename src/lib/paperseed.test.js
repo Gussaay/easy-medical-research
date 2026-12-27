@@ -43,7 +43,7 @@ test('P8: the paper starts with the proposal and the results in their places', (
   assert.match(intro, /Missed visits are common \[1\]/);
   assert.match(intro, /Reminders helped in one town \[2\]/);
   assert.match(s.references, /^1\. .*Missed visits/);
-  assert.match(methods, /## Ethics\n\nApproval will be sought from \[committee\]\./, 'a plan is never told as done');
+  assert.match(methods, /## Ethics\n\n\[Say what was done: [^\]]*Your plan said: Approval will be sought from \(committee\)\.\]/, 'a plan is never told as done');
   assert.match(methods, /one planned test, so its p value was not corrected/);
   assert.doesNotMatch(methods, /## Limitations/);
   assert.match(results, /The analysis included 120 records\./);

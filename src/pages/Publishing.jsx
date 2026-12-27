@@ -10,7 +10,7 @@ import { LocalJournals } from '../components/LocalJournals.jsx';
 import { cautionFlags, hasCitationData, searchJournals, sortJournals } from '../lib/publishing.js';
 import JournalFit from '../components/JournalFit.jsx';
 import {
-  abstractAndTitles, coverLetter, pinnedPlan, askPinnedOnce,
+  abstractAndTitles, coverLetter, pinnedPlan, askPinnedTool,
   hasKey, highlightsAndDisclosure, waiverLetter,
 } from '../lib/ai.js';
 import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge, guidelineLine } from '../lib/guidelinepass.js';
@@ -36,6 +36,7 @@ export default function Publishing() {
   const navigate = useNavigate();
   const route = publishingRoute(pathname, search);
   const [tab, setTab] = useState(route.tab);
+  const [prepare, setPrepare] = useState(null); // a journal of the regional list to prepare the paper for
   // The address always names the tab that is showing, so a reload, a bookmark
   // or a shared link opens the same surface, and Back returns here.
   useEffect(() => { setTab(route.tab); }, [route.tab]);
@@ -128,7 +129,7 @@ export default function Publishing() {
       const want = taskRoute('guidelinesCheck', { chars: manuscript.length });
       record({ task: 'guidelinesCheck', answeredBy: 'rules', why: `${reqs.length} requirements read from the guidelines`, chars: manuscript.length });
       const plan = pinnedPlan();
-      const res = await askPinnedOnce(guidelinePrompt(reqs, split), plan);
+      const res = await askPinnedTool(guidelinePrompt(reqs, split), plan);
       const model = plan.model || plan.provider || 'the model';
       record({ task: 'guidelinesCheck', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: manuscript.length });
       const merged = guidelineMerge(split, res.text, model);
@@ -240,7 +241,7 @@ export default function Publishing() {
       {tab === 'journals' && (
         <>
           <ScopusCheck index={scopus} />
-          <JournalFit />
+          <JournalFit asked={prepare} onAsked={() => setPrepare(null)} />
           <details className="rounded-[18px] border border-line bg-card p-3.5" open={Boolean(journals) || undefined}>
             <summary className="min-h-[28px] cursor-pointer text-[15px] font-semibold">Search more open-access journals</summary>
             <div className="space-y-3 pt-3">
@@ -361,7 +362,7 @@ export default function Publishing() {
           )}
             </div>
           </details>
-          <LocalJournals />
+          <LocalJournals onPrepare={setPrepare} />
         </>
       )}
 

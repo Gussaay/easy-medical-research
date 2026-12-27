@@ -47,6 +47,14 @@ export function asDone(text) {
   }).join('\n');
 }
 
+const ACTS = 'watch|record|fill|ask|measure|weigh|interview|collect|note|check|observe|complete|follow|visit|examine|test|write|take|choose|select|invite|enter|review|work|come|meet|agree|give|care|attend|receive|live';
+/** Who took part and how the data came, told in the present in the plan, as things that were done. */
+export const presentAsDone = (text) => String(text || '').split('\n').map((line) => (/^\s*(?:\||#|\[)/.test(line) ? line : line
+  .replace(/\b(is|are) (?=(?:\w+ly )?(?:\w+ed|done|taken|given|chosen|seen|kept|eligible|on duty|working|present)\b)/g, (x, b) => (b === 'is' ? 'was ' : 'were '))
+  .replace(/\bcan (?=(?:take|be|join)\b)/g, 'could ')
+  .replace(/\bwho have\b/g, 'who had').replace(/\bwho do not\b/g, 'who did not').replace(/\bwho refuse\b/g, 'who refused')
+  .replace(new RegExp(`\\b(who|we|they|observers?|collectors?|researchers?|assistants?|nurses?|staff|workers?|participants?|person|people|and|then)( also| then)? (${ACTS})(?:es|s)?\\b(?! (?:hygiene|record|form|unit)s?\\b)`, 'gi'), (x, who, adv, v) => `${who}${adv || ''} ${past(v.toLowerCase())}`))).join('\n');
+
 const NONE = /^(?:however,?\s+)?(?:none of (?:these|the|them)|among (?:these|the) (?:papers|studies)|no (?:paper|study) (?:among|of) (?:these|them))/i;
 const words = (s) => new Set((String(s).toLowerCase().match(/[a-z]{4,}/g) || []).map((w) => w.slice(0, 6)));
 const alike = (a, b) => { const x = words(a); const y = words(b); let n = 0; for (const w of x) if (y.has(w)) n += 1; return n / Math.max(1, Math.min(x.size, y.size)); };
@@ -66,4 +74,4 @@ export function gapOnce(parts) {
   }).join(' ')).filter(Boolean).reverse().join('\n\n')).reverse();
 }
 /** "None of these papers" where no paper stands before it: said of the studies that were found. */
-export const standAlone = (s, which = 'we found') => String(s || '').replace(/\b([Nn])one of (?:these|the) (?:papers|studies)\b/g, `$1one of the studies ${which}`).replace(/\b([Aa])mong these (?:papers|studies)\b/g, `$1mong the studies ${which}`);
+export const standAlone = (s, which = 'we found') => String(s || '').replace(/\b([Tt])he papers (?:we|I) (?:kept|found|read|have)\b/g, `$1he studies ${which}`).replace(/\b([Nn])one of (?:these|the) (?:papers|studies)\b/g, `$1one of the studies ${which}`).replace(/\b([Aa])mong these (?:papers|studies)\b/g, `$1mong the studies ${which}`);

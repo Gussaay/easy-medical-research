@@ -90,13 +90,13 @@ export default function Questionnaire() {
     return vars.length ? vars : varsFromText(proposal?.variables || '');
   }, [proposal]); // eslint-disable-line react-hooks/exhaustive-deps
   const about = [project?.name, project?.title, proposal?.title, f.question, f.P].filter(Boolean).join(' ');
-  const [way, setWay] = useState('interview');
+  const [way, setWay] = useState(() => (/\bobserv|\bwatch|\bchecklist/i.test(`${f.collect || ''}`) ? 'observe' : 'interview'));
   const [typed, setTyped] = useState('');
   const [topic, setTopic] = useState('');
   const [said, setSaid] = useState(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(null);
-  const child = made ? Boolean(made.child) : aboutChild(`${about} ${topic} ${typed}`);
+  const child = made ? Boolean(made.child) : aboutChild(`${about} ${topic} ${typed}`, f.P);
 
   const save = (next) => setStore('datasets', [next, ...(getStore('datasets', []) || []).filter((d) => d && d.id !== next.id)]);
   const make = () => {

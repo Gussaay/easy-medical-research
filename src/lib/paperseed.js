@@ -2,12 +2,13 @@
 // background, the methods and the references in its own words, and the analysis gives the results. No AI
 // writes any of it, and nothing is claimed that is not in one of the two: what only the author knows is
 // left as a blank in [brackets]. Pure, tested.
+import { edgeOfChance } from './suggestguard.js';
 import { sectionsFrom, claimSources, isReview } from './proposalchain.js';
 import { isCited, numberCitations, withoutMarks } from './proposalcites.js';
 import { formatReference } from './citations.js';
 import { crossTab, labelOf, levelsOf, innerNote, nice, placesOf, runAll } from './analysisplus.js';
 import { describe } from './stats.js';
-import { asDone, gapOnce, standAlone } from './asdone.js';
+import { asDone, presentAsDone, gapOnce, standAlone } from './asdone.js';
 
 const str = (v) => String(v ?? '').trim();
 const list = (x) => (Array.isArray(x) ? x.filter(Boolean) : []);
@@ -133,6 +134,7 @@ export function resultsDraft(dataset, roles) {
     main ? `The main test compared ${name} by ${low(main.field.label || main.field.name)}. It was one planned test, so its p value was not corrected.` : '',
     others.length ? `The ${others.length} other tests were exploratory, and their p values were corrected together by the Holm method.` : '',
     roles.cluster && all.rows.some((r) => r.clusters) ? `Records from the same place are alike, so every p value comes from generalised estimating equations (GEE) with an exchangeable correlation inside the ${placesOf(dataset, roles.cluster, count)}, robust standard errors with the Mancl and DeRouen correction, and t tests. ${innerNote(dataset, roles.cluster)}`.trim() : '',
+    'Records with a missing value were left out of the tests that needed it.',
     'The analysis was done in Easy Medical Research.',
   ].filter(Boolean).join(' ');
   const adjusted = all.model?.direction ? list(roles.adjust).map((n) => low(labelOf(dataset, n))).filter((n) => !out.includes(n)) : [];
@@ -160,12 +162,13 @@ export function seedPaper({ proposal = null, dataset = null, roles = null, paper
     methods = methods.replace(/(?:^|\n\n)## Analysis\n\n[\s\S]*?(?=\n\n## |$)/, '').trim();
     methods = paras(methods && DONE_NOTE, asDone(methods), '## Analysis', r.methods);
     methods = methods.replace(/^## Who can take part$/m, '## Who took part').replace(/^## How they are chosen$/m, '## How they were chosen').replace(/^## How the data are collected$/m, '## How the data were collected');
+    methods = methods.replace(/(^## (?:Who took part|How they were chosen|How the data were collected)\n\n)([\s\S]*?)(?=\n\n## |$(?![\s\S]))/gm, (m, h, body) => h + presentAsDone(body));
     // The limitation names what the analysis really allowed for, not what was planned.
     const kept = r.adjusted;
     limits = asDone(limits).replace(/The analysis adjusted for [^.]*, but not for what was not measured\./, kept.length ? `The analysis adjusted for ${and(kept)}, but not for what was not measured.` : 'The main test was not adjusted for other causes.');
   }
   // Approval and consent are never told as done for the author.
-  if (str(sec.ethics)) methods = paras(methods, '## Ethics', sec.ethics, r && '[Say what was done: the committee that approved it, the number and the date, and how consent was taken.]');
+  if (str(sec.ethics)) methods = paras(methods, '## Ethics', r ? `[Say what was done: the committee that approved the study, the number and the date, and how consent was taken. Your plan said: ${str(sec.ethics).replace(/\[/g, '(').replace(/\]/g, ')').replace(/\n+/g, ' ')}]` : sec.ethics);
   if (r?.unreal) methods = paras(CAUTION, methods);
   const aim = str(f.general) ? `The aim was ${low(stop(f.general)).replace(/^to /, 'to ')}` : '';
   const said = gapOnce([str(sec.background || sec.rationale || sec.need), str(sec.litreview), str(sec.gap)]);
@@ -177,7 +180,7 @@ export function seedPaper({ proposal = null, dataset = null, roles = null, paper
     (str(f.general) || list(f.aims).length) && '## Objectives', str(f.general) && `General objective: ${stop(f.general)}`,
     list(f.aims).length > 0 && `Specific objectives:\n\n${list(f.aims).map((x, i) => `${i + 1}. ${stop(x)}`).join('\n')}`);
   const discussion = r || limits ? paras(
-    r && '## Main finding', r && paras(r.main, r.model), r && '[Say what this means for practice, in your own words]',
+    r && '## Main finding', r && paras(edgeOfChance(r.main), edgeOfChance(r.model)), r && '[Say what this means for practice, in your own words]',
     '## Comparison with other studies', '[Compare the main finding with the studies you cite in the introduction]',
     '## Limitations', limits || '[Say what limits the study]') : '';
   const conclusion = r ? '[Answer the question of the study in one or two sentences, no stronger than the main result allows]' : '';
@@ -187,7 +190,7 @@ export function seedPaper({ proposal = null, dataset = null, roles = null, paper
   const bodies = layout === 'article' ? [i, m, res, d, c] : [i, l, m, res, d, c];
   const first = (s) => str(s).split(/(?<=[.!?])\s+(?=\p{Lu})/u)[0];
   const abstract = r || intro ? paras(
-    `Background: ${stop(standAlone(first(withoutMarks(str(said[2] || said[0]))))) || '[Why the study was needed, in one sentence]'} ${aim}`.trim(),
+    `Background: ${stop(standAlone(first(withoutMarks(str(said[0] || said[2]))))) || '[Why the study was needed, in one sentence]'} ${aim}`.trim(),
     `Methods: ${r ? `${r.unreal ? `${CAUTION} ` : ''}${stop(/^.*\n\n## (?:Main outcome)/s.test(r.results) ? (r.results.match(/The analysis included [^.]*\./) || [''])[0] : '')}` : ''} ${first((methods.match(/## Study design\n\n([^\n]+)/) || [])[1] || '')}`.replace(/\s+/g, ' ').trim(),
     `Results: ${r ? `${r.overall} ${r.main === r.overall ? '' : r.main}`.trim() : '[The main result]'}`,
     'Conclusion: [One sentence that the results support]') : '';

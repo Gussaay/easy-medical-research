@@ -176,10 +176,17 @@ const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?
 const DATED = new RegExp(`\\b(${MONTHS})\\.?,? (?:\\d{1,2}(?:st|nd|rd|th)?,? )?((?:19|20)\\d{2})\\b`, 'gi');
 const monthsIn = (s) => [...String(s || '').matchAll(DATED)].map((m) => ({ key: `${m[1].slice(0, 3).toLowerCase()} ${m[2]}`, at: Number(m[2]) * 12 + 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[1].slice(0, 3).toLowerCase()) / 3 }));
 
+// What only the papers that were read can show, and the words that say it of all research (report on 1.0.228, H16).
+const OF_THE_READ = /\b(?:none|no(?:t one)?|few|only \w+|one|two|three|some|most|all|each) of (?:the|these|those|our|my) (?:[\w-]+ ){0,2}?(?:papers?|studies|articles?|records)\b|\b(?:papers|studies|articles) (?:that )?(?:we|I|were|was)?\s*(?:found|kept|read|retrieved|reviewed|included|identified|searched)\b|\bamong (?:the|these) (?:papers|studies)\b/i;
+const OF_ALL = /\b(?:previous|prior|earlier|existing|published|past|current) (?:research|studies|literature|evidence|work)\b|\bno (?:previous |prior |published |other |known )*(?:study|studies|research|evidence|data)\b|\b(?:has|have) (?:never|not (?:yet )?)(?:been )?(?:measured|studied|examined|investigated|assessed|reported|explored)\b|\bthe literature\b|\blittle is known\b|\bnobody has\b/i;
+/** Does the new wording say of all research what the old said only of the papers that were found? */
+export const widens = (was, words) => OF_THE_READ.test(was) && !OF_THE_READ.test(words) && (OF_ALL.test(words) || /\b(?:not|no|never|none|lack|absent|limited)\b/i.test(words));
+
 /**
  * Why a suggestion must not be made at all, or '': 'ethics' (an approval or a consent the author's text does
  * not state), 'caveat' (it takes away that data are simulated, or a limitation), 'planned' (it turns a
- * plan, or a date still to come, into something done) or 'date' (a month the text does not give).
+ * plan, or a date still to come, into something done), 'scope' (what the found papers do not show becomes what
+ * no research shows) or 'date' (a month the text does not give).
  */
 export function neverSuggest(before, after, own = '', now = new Date()) {
   const was = squash(before); const words = squash(after); const paper = `${own}\n${was}`;
@@ -187,6 +194,11 @@ export function neverSuggest(before, after, own = '', now = new Date()) {
   if (CLAIMS.some((c) => ETHICS.has(c.id) && c.re.test(open) && !c.shown.test(paper))) return 'ethics';
   if (was && CAVEATS.some((re) => re.test(was) && !re.test(words))) return 'caveat';
   if (PLANNED.test(was) && !PLANNED.test(words) && DONE.test(words) && !DONE.test(was)) return 'planned';
+  // "Hands will be watched and forms filled" told as "were watched": a plan stays a plan, however many of its verbs are changed.
+  const plans = (s) => (s.match(/\b(?:will|shall|(?:is|are) to|going to|plans? to|(?:is|are) (?:planned|expected|scheduled|intended))\b/gi) || []).length;
+  const told = (s) => (s.match(/\b(?:was|were|had|did|has been|have been|\w{3,}ed)\b/gi) || []).length;
+  if (plans(was) > plans(words) && told(words) > told(was)) return 'planned';
+  if (widens(was, words)) return 'scope';
   if (DONE.test(words) && !DONE.test(was)) {
     const thisMonth = now.getFullYear() * 12 + now.getMonth();
     if (monthsIn(words).some((d) => d.at > thisMonth)) return 'planned';
@@ -301,7 +313,7 @@ export function correctBriefly(sentence, correction) {
   // "However" set this result against the ones before it that were not significant: it no longer does.
   const s = swapP(squash(sentence), correction.swap, '').replace(/^(however|but|nevertheless|in contrast|conversely),? /i, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase());
   const lower = (w) => w.charAt(0).toLowerCase() + w.slice(1);
-  const marked = (t) => t.replace(P_WRITTEN, (m, p) => (/^p/i.test(m) ? `uncorrected p=${p}` : m));
+  const marked = (t) => t.replace(P_WRITTEN, (m, p) => (/^p/i.test(m) ? `p=${p}, uncorrected` : m));
   const THING = '(association|difference|relationship|relation|correlation|link|effect|increase|decrease|reduction)s?';
   const SIG = '(?:statistically |statically )?significant (?:statistically |statistical |statically )?';
   const found = s.match(new RegExp(`^(.*?[,;:] |)(?:an? |the )?${SIG}${THING} (?:was|were) (?:also )?(?:identified|found|observed|seen|noted|noticed|detected|reported|shown) `, 'i'));
@@ -405,6 +417,21 @@ export function dropSaidBlanks(text, own = '') {
 
 // ---------------------------------------------------------------- everything, for one item
 
+const COMPARES = /\b(?:consistent|in (?:line|agreement|keeping|accordance|contrast)|agrees?|similar|comparable|contrary|contrasts?)\s+(?:with|to)\b[^.]{0,60}\b(?:stud(?:y|ies)|research|reports?|literature|evidence|elsewhere|findings (?:from|in|of) (?:other|previous))|\b(?:previous|other|earlier|several|many|recent) (?:studies|authors|researchers|reports|research)\b|\b(?:higher|lower|better|worse|greater|smaller) than (?:that|those|what|rates?|figures?)\b[^.]{0,40}\b(?:reported|found|observed|elsewhere|seen)\b|\breported (?:elsewhere|in other)\b/i;
+/** A comparison with other people's work that names no source and leaves no place for one: nobody can check it. */
+export const bareComparison = (s) => COMPARES.test(s) && !CITED.test(s) && !hasBlank(s) && !/\bet al\b/i.test(s);
+const CLAIMS_IT = /\b(?:associated|association|reduc\w+|lower\w*|higher|increas\w+|protect\w+|improv\w+|halv\w+|significant\w*|less likely|more likely|effective)\b/i;
+const CAREFUL = /\b(?:edge of chance|borderline|not (?:statistically )?significant|no (?:clear|significant)|may\b|might\b|suggests?|uncertain|cannot|could be chance|did not|was not)\b/i;
+/** p between 0.045 and 0.055: one record more or less would change the verdict, so it is never told as a finding. */
+export function edgeOfChance(text) {
+  return sentences(text).map((s) => {
+    const p = pIn(s).find((x) => Number(x) >= 0.045 && Number(x) < 0.055);
+    return p && CLAIMS_IT.test(s) && !CAREFUL.test(s) ? `${s} This is at the edge of chance (p = ${Number(p).toFixed(3)}), so it suggests an association and does not show one.` : s;
+  }).join(' ');
+}
+/** Words an AI wrote for the author, kept to what the study can say: no comparison without its source, no borderline result as a finding. */
+export const honestDraft = (text) => String(text || '').split('\n').map((l) => (isTableText(l) || !l.trim() ? l : edgeOfChance(sentences(l).filter((s) => !bareComparison(s)).join(' ')))).join('\n').trim();
+
 /**
  * A suggestion as it may be shown, or null when it should not be.
  * One the author has already put in, skipped or reworded is theirs and is left alone.
@@ -424,6 +451,13 @@ export function guardItem(item, { own = '', corrections = [], passage = '', brie
     if (inTable(passage, item.find) || holdsTableCells(item.find)) return null;
   } else if (isTableText(item.text)) return null;
   if (neverSuggest(item.kind === 'add' ? '' : item.find, item.kind === 'add' ? item.text : item.replace, own)) return null;
+  // A comparison with other studies that the author did not make, and that names none (report on 1.0.228, H15).
+  const said = item.kind === 'add' ? item.text : item.replace;
+  const made = sentences(said).filter(bareComparison).length > sentences(item.find || '').filter(bareComparison).length;
+  if (made) return null;
+  if (edgeOfChance(said) !== squash(said) && edgeOfChance(item.find || '') === squash(item.find || '')) item = { ...item, [item.kind === 'add' ? 'text' : 'replace']: edgeOfChance(said) };
+  // "Use the past tense for a finished study", said of one that is simulated or still planned.
+  if (/\b(?:finished|completed|concluded) (?:study|research|work)\b|\bpast tense\b/i.test(item.why || '') && /\bsimulat\w+|\bproposal\b|\bwill be\b/i.test(own)) return null;
   // Nobody was asked, so there is no response rate to add.
   const added = squash(item.kind === 'add' ? item.text : item.replace);
   if (/\bresponse rate\b/i.test(added) && !/\bresponse rate\b/i.test(squash(item.find || '')) && readsRecords(own)) return null;

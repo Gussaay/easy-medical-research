@@ -125,10 +125,10 @@ test('the plan models the main outcome, with no more predictors than its events 
 });
 
 test('the model takes one visit of a repeated measure, the strongest first', () => {
-  const f2 = [...fields, { name: 'weight_1', label: 'Weight visit 1', type: 'number' }, { name: 'weight_2', label: 'Weight visit 2', type: 'number' }];
-  const r2 = records.map((r, i) => ({ values: { ...r.values, weight_1: (r.values.ftt === 'Yes' ? 3.5 : 3.8) + (i % 7) * 0.25, weight_2: (r.values.ftt === 'Yes' ? 3.7 : 4.0) + (i % 7) * 0.25 + (i % 2) * 0.05 } }));
+  const f2 = [...fields, { name: 'milk_1', label: 'Milk intake visit 1', type: 'number' }, { name: 'milk_2', label: 'Milk intake visit 2', type: 'number' }];
+  const r2 = records.map((r, i) => ({ values: { ...r.values, milk_1: (r.values.ftt === 'Yes' ? 3.5 : 3.8) + (i % 7) * 0.25, milk_2: (r.values.ftt === 'Yes' ? 3.7 : 4.0) + (i % 7) * 0.25 + (i % 2) * 0.05 } }));
   const model = suggestPlan(f2, r2, 'ftt').find((s) => s.run?.test === 'logistic');
-  assert.equal(model.run.predictors.filter((p) => p.startsWith('weight')).length, 1);
+  assert.equal(model.run.predictors.filter((p) => p.startsWith('milk')).length, 1);
   assert.equal(model.run.predictors.length, 2);
 });
 

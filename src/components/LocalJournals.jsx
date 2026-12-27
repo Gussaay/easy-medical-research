@@ -1,13 +1,13 @@
 import { ErrorReport } from './ui.jsx';
 import { useState } from 'react';
-import { ExternalLink, MapPin, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, FileText, MapPin, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../lib/store.js';
 import { ScopusNote, useScopusIndex } from './ScopusWarning.jsx';
 import { findJournal } from '../lib/scopus.js';
 import { CHECKED_ON, FIELDS, LOCAL_JOURNALS, REGIONS, filterJournals, makeOwnJournal } from '../lib/localJournals.js';
 
 // Journals from Sudan, Egypt, the Arab region and Africa, plus any the person adds.
-export function LocalJournals() {
+export function LocalJournals({ onPrepare = null }) {
   const [own, setOwn] = useStore('myJournals', []);
   const [region, setRegion] = useState('');
   const [field, setField] = useState('');
@@ -59,6 +59,7 @@ export function LocalJournals() {
               </p>
               {j.seenIn.length > 0 && <p className="text-[12px] font-semibold text-green-800">Listed in {j.seenIn.join(', ')}</p>}
               {j.own && <p className="text-[12px] font-semibold text-slate-600">Added by you</p>}
+              {onPrepare && <button type="button" data-prepare={j.id} onClick={() => onPrepare(j)} className="mod-solid mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-semibold"><FileText size={14} aria-hidden="true" /> Prepare for this journal</button>}
               {findJournal(scopus, { title: j.name, issns: j.issns || [] }) && <div className="mt-1"><ScopusNote hit={findJournal(scopus, { title: j.name, issns: j.issns || [] })} choosing /></div>}
             </div>
             {j.own && (

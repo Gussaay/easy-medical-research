@@ -19,7 +19,7 @@ import { abstractLimit } from './abstractLimit.js';
 import { guideNoteFor } from './guide.js';
 import { canRetry, checkReply, isInterruption, paperFacts, replayStillWhole, reviewUnits, reuseKept, sameModelAsReview, unitPrompt, unitText, waitFor } from './fullreview.js';
 import { nextPlan } from './ai.js';
-import { askOwnKeyAgain, asksBeforeStart, asksFirst, isOwnKey } from './aiconsent.js';
+import { allowFree, freeAllowed, askOwnKeyAgain, asksBeforeStart, asksFirst, isOwnKey } from './aiconsent.js';
 import { docText } from './tracked.js';
 import { figuresKey } from './figures.js';
 import { fingerprint, keepAnswer, keptAnswer, readingKey } from './steady.js';
@@ -36,6 +36,11 @@ export const REVIEW_VERSION = 2;
  */
 export function stopWords({ name, spent = false, down = false, status = 0, others = 0, appAi = 'on', said = '' }) {
   if (others) return `${name} refused, and the next AI in your order did not answer either. Try again later.`;
+  // A person whose own key was in use is never told to add one: the key is fine, the provider is not (report on 1.0.228, C2).
+  const provider = /^(gemini|groq)\b.*your key/i.exec(name)?.[1];
+  if (provider && down) return `Your key is fine. ${/gemini/i.test(provider) ? 'Google' : 'Groq'} is busy just now (it returned ${status || 'no reply'}). Nothing is lost: press Try again in a few minutes and the review carries on from this section.`;
+  if (provider && spent) return `${said || `${name} has used today’s allowance.`} Nothing is lost, the review carries on from this section when it is back.`;
+  if (provider) return `${said || `${name} is rate-limited for the moment, which is not your allowance running out.`} Nothing is lost, the review carries on from this section. Try again in a few minutes.`;
   const wayOut = appAi === 'off'
     ? 'The app’s own AI is switched off in this build: switch it on in Settings, or add your own Gemini or Groq key.'
     : appAi === 'signed-out'
@@ -359,6 +364,7 @@ export const askingWhere = (projectId) => (getReading(projectId)?.asking ? 'read
 export function answerFreeAi(projectId, yes) {
   const where = askingWhere(projectId);
   if (!where) return;
+  if (yes) allowFree(projectId);
   write(projectId, (r) => {
     const plan = r.plan || pinnedPlan();
     const base = { ...r, asking: null, error: '', status: 'running' };
@@ -530,7 +536,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
         patchUnit(projectId, unit.key, { state: 'done', summary: out.summary, items: out.items, dropped: out.dropped, error: '', at: kept.at || Date.now(), fresh: false, by: run.model || run.provider, run, reused: true }, where);
         return 'next';
       }
-      if (asksBeforeStart(plan, read(projectId, where))) {
+      if (asksBeforeStart(plan, read(projectId, where)) && !freeAllowed(projectId)) {
         // No key of their own: nothing is sent to the free AI until its author says so.
         patchUnit(projectId, unit.key, { state: 'waiting', error: '' }, where);
         write(projectId, (r) => (r ? { ...r, status: 'paused', error: '', asking: { from: '', part: '', reason: '', at: Date.now() } } : r), where);
@@ -616,7 +622,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       if (refused) {
         const next = nextPlan(plan);
         // Their own key is asked again before anything else reads the paper.
-        if (next && askOwnKeyAgain(plan, n, { code: e?.code, retryAt: e?.retryAt })) {
+        if (askOwnKeyAgain(plan, n, { code: e?.code, retryAt: e?.retryAt, only: !next })) {
           const ms = Number(e?.retryAt) ? Math.max(1000, Number(e.retryAt) - Date.now()) : waitFor(n) * 1000;
           setLive(projectId, { unit: unit.key, wait: { until: Date.now() + ms, reason, attempt: n } });
           await sleep(projectId, ms);

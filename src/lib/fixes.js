@@ -1,5 +1,6 @@
 // Fixes for the gaps found in an uploaded manuscript: pure helpers, tested in fixes.test.js.
 
+import { isWorker, ofThemselves } from './proposalpeople.js';
 import { countWords as count } from './wordcount.js';
 import { lastFew } from './lastfew.js';
 
@@ -46,6 +47,12 @@ const MESH = [
   ['Intensive Care Units, Neonatal', /\bnicu\b|neonatal intensive care|newborn unit/i],
   ['Intensive Care Units, Pediatric', /\bpicu\b|paediatric intensive care|pediatric intensive care/i],
   ['Health Knowledge, Attitudes, Practice', /knowledge,? attitudes?|\bkap\b/i],
+  ['Hand Hygiene', /hand ?(?:hygiene|washing)|handwashing/i],
+  ['Guideline Adherence', /adherence to|compliance with/i],
+  ['Infection Control', /infection (?:prevention|control)/i],
+  ['Renal Dialysis', /dialysis/i],
+  ['Health Personnel', /health ?(?:care )?(?:workers?|personnel|staff|providers?|professionals?)/i],
+  ['Nurses', /\bnurses\b/i],
   ['Mothers', /\bmothers?\b|maternal/i],
   ['Caregivers', /caregivers?/i],
   ['Risk Factors', /risk factors?|associated factors|determinants/i],
@@ -63,10 +70,16 @@ const DESIGN_MESH = { 'cross-sectional': 'Cross-Sectional Studies', cohort: 'Coh
 
 /** MeSH-style keywords from the title and abstract, best first. */
 export function suggestKeywords({ title = '', abstract = '', text = '', design = null, places = [] } = {}) {
-  const focus = `${title}\n${abstract}`;
+  // In a study of staff a children's unit names the place: "Child" is not a word to index it under.
+  const staff = isWorker(title);
+  const own = (x) => (staff ? ofThemselves(x) : x);
+  const focus = own(`${title}\n${abstract}`);
   const wide = `${focus}\n${String(text).slice(0, 20000)}`;
   const out = [];
-  for (const [term, re] of MESH) if (re.test(focus)) out.push(term);
+  // Named in the title, or more than once in the abstract: diarrhoea said once in the background is not what the paper is about.
+  const twice = (re) => (focus.match(new RegExp(re.source, 'gi')) || []).length >= 2;
+  for (const [term, re] of MESH) if (re.test(title) || twice(re)) out.push(term);
+  if (!out.length) for (const [term, re] of MESH) if (re.test(focus)) out.push(term);
   // From the body only what the paper keeps coming back to: a condition named once in the background is not its subject.
   const often = (re) => (wide.match(new RegExp(re.source, 'gi')) || []).length >= 4;
   const young = /\b(infants?|newborns?|neonat\w*|bab(y|ies))\b/i.test(focus);
@@ -219,7 +232,7 @@ export const CHECKLISTS = {
     ITEM('9', 'Efforts to address bias', /\bbias\b/i),
     ITEM('10', 'How the sample size was reached', /sample size|calculated using|total coverage|all (eligible )?(infants|children|patients) (were|who)/i),
     ITEM('11', 'How quantitative variables were handled', /categori[sz]ed|grouped|z-?score|cut-?off/i),
-    ITEM('12', 'Statistical methods, including for confounding and missing data', /statistical (analysis|methods)|spss|stata|\br software\b|chi-?square|t-?test|regression/i),
+    ITEM('12', 'Statistical methods, including for confounding and missing data', /statistical (analysis|methods)|spss|stata|\br software\b|chi-?square|t-?test|regression|generali[sz]ed estimating|\bGEE\b|mixed[- ](?:effects|model)|multilevel|random (?:effect|intercept)|\bholm\b|exact test|mann-?\s?whitney/i),
     ITEM('13', 'Numbers of participants at each stage', /(were|was) (enrolled|included|recruited|excluded)|response rate|flow (chart|diagram)/i),
     ITEM('14', 'Characteristics of participants', /characteristics|socio-?demographic|demographic|baseline|\b(mean|median|average) age\b|\baged? (group|between|from)\b|\b(were|was) (fe)?males?\b|\b(fe)?males? (were|was|accounted|made up)\b|\b(were|was) (women|men|girls|boys)\b/i),
     ITEM('15', 'Numbers of outcome events or summary measures', /\d+(\.\d+)?\s?%/),
@@ -324,7 +337,7 @@ const STRONG = {
     18: /(main|key|principal|major) (finding|result)s?|this study (found|showed|revealed|demonstrated)|our (study|results|findings) (found|showed|revealed|demonstrated|indicate)|the present study (found|showed)/i,
     19: /limitations? (of|in) (this|the|our|the present) (study|research)|(this|our|the) study (has|had) (some |several )?limitations?|a (major |main )?limitation|(was|is) limited by|limitations? (include|were|was)/i,
     20: /in conclusion|we conclude|(this|our|the) study (concludes|suggests|indicates)|these findings (suggest|indicate)|should be interpreted with caution/i,
-    12: /confound|missing (data|values|information|records)|incomplete (data|records)|adjust(ed|ing|ment)? for|multivariab|multivariate|multiple (logistic )?regression|logistic regression|stratified analys/i,
+    12: /confound|missing (data|values|information|records)|incomplete (data|records)|adjust(ed|ing|ment)? for|multivariab|multivariate|multiple (logistic )?regression|logistic regression|stratified analys|generali[sz]ed estimating|\bGEE\b|mixed[- ](?:effects|model)|multilevel|random (?:effect|intercept)|missing (?:answers?|entries)|with no (?:answer|value)/i,
     16: /95\s?%\s?(ci|confidence)|\bci\s?[:=]?\s?\d|odds ratio|\b(a?or)\s?[=:]\s?\d|adjusted (odds|for)|p\s?[<=>]\s?0?\.\d/i,
   },
 };
@@ -400,12 +413,15 @@ export function checklistDraft(item, about = '') {
   let text = DRAFT[item.n] || `[${item.en}.]`;
   // The examples follow the people the paper is about: a study of health workers weighs no infants.
   if (about && !INFANTS.test(about)) text = text.replace(/\[infants\]/g, '[participants]').replace(/\[Infants\]/g, '[Participants]').replace('all eligible infants', 'all who were eligible');
+  // The paper names its own test already: the draft asks only for what it leaves out.
+  if (String(item.n) === '12' && TESTS.test(about)) text = '[Say how missing data were handled, and what the analysis was adjusted for.]';
   if (about && !GROWTH.test(about)) {
     text = text.replace(', following [WHO 2006 growth standards]', ' because [the reason, or the guideline that sets them]').replace(', for example weight-for-age Z-score below −2', '')
       .replace(' Weight was measured with [instrument] and length with [instrument].', ' [How each main variable was measured.]');
   }
   return { section, text };
 }
+const TESTS = /generali[sz]ed estimating|\bGEE\b|regression|mixed[- ](?:effects|model)|multilevel|chi-?\s?square|fisher|t-?\s?test|mann-?\s?whitney|anova|kruskal/i;
 const INFANTS = /\b(infants?|newborns?|neonat\w*|bab(y|ies))\b/i;
 const GROWTH = /weight-for-(age|height|length)|height-for-age|z-?scores?|anthropometr|stunt(ed|ing)|wasting|underweight|failure to thrive|growth (standards|charts?|faltering)/i;
 

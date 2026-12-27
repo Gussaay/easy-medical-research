@@ -135,6 +135,7 @@ export function splitTables(text) {
   return { prose: prose.join('\n'), rows };
 }
 
+const GROUP_SHARE = /\b(?:than|versus|vs|compared (?:with|to)|respectively|between the|(?:of|among|in) (?:those|these)|in the [\w -]{2,30} (?:group|shift|arm|ward|unit))\b/i;
 const NOT_A_SUMMARY = /\b(p[- ]?values?|odds|ratio|regression|coefficient|adjusted|model|exploratory|association|correlat\w*|test)\b/i;
 /**
  * What the rows of the summary tables say of each number: the row named after the variable, in a
@@ -198,7 +199,8 @@ export function compareResults(text, facts, crossPcts = [], totalPcts = []) {
       const row = tableSays.find((r) => { const t = wordsOf(r); return (fact.words.some((w) => t.includes(w)) || (fact.levelWords || []).some((w) => t.includes(w))) && [...r.matchAll(PCT)].some((m) => fact.levels.some((l) => near(Number(m[1]), l.pct, 0.15))); });
       if (row) return { fact, status: 'matches', sentence: row };
       // Only a percentage that matches nothing in the data counts against it.
-      const off = about.find((s) => [...s.matchAll(PCT)].some((m) => !allPcts.some((p) => near(Number(m[1]), p, 0.15))));
+      // A share of one group ("45% of those on the morning shift, than …") is a row percentage: it is not set against the share of everyone.
+      const off = about.find((s) => !GROUP_SHARE.test(s) && [...s.matchAll(PCT)].some((m) => !allPcts.some((p) => near(Number(m[1]), p, 0.15))));
       return off ? { fact, status: 'differs', sentence: off } : { fact, status: 'missing' };
     }
     const want = [fact.mean, fact.median].filter(Number.isFinite);
@@ -258,7 +260,7 @@ export function crossPercents(fields, records, totals = false) {
         counts.set(`${a}\u0000${b}`, (counts.get(`${a}\u0000${b}`) || 0) + 1);
         rowT.set(a, (rowT.get(a) || 0) + 1); colT.set(b, (colT.get(b) || 0) + 1);
       }
-      if (rowT.size > 8 || colT.size > 8) continue;
+      if (rowT.size > 30 || colT.size > 30) continue;
       const all = [...rowT.values()].reduce((a, b) => a + b, 0);
       for (const [key, c] of counts) {
         const [a, b] = key.split('\u0000');
@@ -466,6 +468,7 @@ Suggest edits that:
 - where a test below says Fisher's exact test (or Fisher–Freeman–Halton) is reported because expected counts are below 5, report that test's p value and name the test, keep the chapter's chi-square p value beside it with its test named (it is correct for chi-square, never call it wrong), and say again whether the result is significant at 0.05;
 - where a test below is not significant after Holm correction or adjustment, never call that result significant: say it was not significant after correction, with the corrected p value;
 - where a test below gives a weight-adjusted result and says the conclusion changes after adjustment, add that adjusted result next to the unadjusted one;
+- the figures below are shares of everyone. A percentage inside one group (of the nurses, of the morning shift) is a share of that group: never compare the two, and never put one in place of the other;
 - keep the author's wording and order otherwise, and never invent a number, unit or reference.
 For each edit, copy the exact original sentence from the chapter as "find" (word for word) and give the corrected sentence as "replace", with a few words on why.
 You may also add up to 4 new sentences for important results the chapter leaves out, as "add".

@@ -4,12 +4,14 @@
 // on a phone and analysed. Everything here is worked out on the device. Pure.
 import { slugify } from './datacollection.js';
 import { choicesOf } from './projectdata.js';
+import { aboutChildren, isWorker } from './proposalpeople.js';
 
 export const WAYS = [
   { id: 'interview', en: 'I ask the questions', ar: 'أنا أطرح الأسئلة', say: 'An interviewer reads each question out', sayAr: 'يقرأ الباحث كل سؤال' },
   { id: 'self', en: 'People fill it in', ar: 'يملؤه المشاركون', say: 'Each person reads and answers alone', sayAr: 'يقرأ كل شخص ويجيب وحده' },
   { id: 'records', en: 'From hospital records', ar: 'من سجلات المستشفى', say: 'Copied from files, nobody is asked', sayAr: 'تُنقل من الملفات ولا يُسأل أحد' },
 ];
+WAYS.push({ id: 'observe', en: 'I watch and tick', ar: 'أراقب وأسجل', say: 'A checklist filled by an observer', sayAr: 'قائمة يملؤها مراقب' });
 export const PARTS = [
   { id: 'start', en: 'Before you start', ar: 'قبل البدء' },
   { id: 'background', en: 'Background', ar: 'معلومات أساسية' },
@@ -60,6 +62,7 @@ export function questionFor(v, { child = false, way = 'interview' } = {}) {
   }
   const type = v?.type && v.type !== 'text' ? v.type : own.length ? 'choice' : v?.type || 'text';
   if (way === 'records') return { ...base, type, ask: cap(name) };
+  if (way === 'observe') return { ...base, type, ask: type === 'yesno' ? `Was this seen: ${inside(name)}?` : cap(name), check: true };
   const n = inside(name);
   const ask = type === 'yesno' ? (child ? `Has the child had ${n}?` : `Have you had ${n}?`) : type === 'number' ? `What is the ${n}?` : type === 'date' ? `On what date: ${n}?`
     : type === 'choice' && own.length ? `Which of these describes the ${n}?` : `Tell me about the ${n}.`;
@@ -104,7 +107,11 @@ export function varsFromText(text) {
 }
 
 /** Whether a study is about children, from its own words. */
-export const aboutChild = (text) => /\b(child|children|infants?|newborns?|neonat|toddlers?|under[- ]five|paediatric|pediatric|pupils?|adolescents?)\b/i.test(String(text || ''));
+export function aboutChild(text, P = '') {
+  const t = String(text || '');
+  const staff = P || t;
+  return isWorker(staff) ? aboutChildren({ P: staff, question: t }) : /\b(child|children|infants?|newborns?|neonat|toddlers?|under[- ]five|paediatric|pediatric|pupils?|adolescents?)\b/i.test(t);
+}
 
 // ------------------------------------------------------------- on paper
 

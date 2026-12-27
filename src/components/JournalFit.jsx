@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight, BadgeCheck, BookOpenCheck, CircleDollarSign, Copy as CopyIcon, FileText, Globe2, Loader2, Plus, Ruler, Sparkles,
@@ -8,8 +8,9 @@ import { useStore, uid } from '../lib/store.js';
 import { usePaper, useFill, startWith } from '../lib/paper.js';
 import { useCorrections } from '../lib/useOneCheck.js';
 import {
-  CHECKED_ON, SEEDED_PROFILES, allProfiles, articleTypeOf, copySummaryLine, feeWords, fetchGuidelines, paperFacts,
+  SEEDED_PROFILES, allProfiles, articleTypeOf, copySummaryLine, feeWords, fetchGuidelines, paperFacts,
   prepareForJournal, profileFromGuidelines, rankProfiles, submissionCopy, valueOf,
+  localProfile,
 } from '../lib/journalProfiles.js';
 import { copyLine, dropCopy, saveCopy, useCopies } from '../lib/submissionCopies.js';
 
@@ -29,7 +30,7 @@ const INDEXES = ['PubMed', 'Scopus', 'Web of Science', 'DOAJ'];
  * version of the paper when one is chosen. Every fact comes from the journal's
  * guidelines page and says which page and which day.
  */
-export default function JournalFit() {
+export default function JournalFit({ asked = null, onAsked = () => {} }) {
   const paper = usePaper();
   const [saved, setSaved] = useState(() => startWith('', paper?.text || ''));
   useFill(paper, saved, setSaved, 'text');
@@ -51,6 +52,18 @@ export default function JournalFit() {
 
   const text = String(saved || '').trim();
   const profiles = useMemo(() => allProfiles(own), [own]);
+  // "Prepare for this journal" on the regional list opens the same view, with your own reading of its guidelines when you added one.
+  const [wants, setWants] = useState(null);
+  useEffect(() => {
+    if (!asked) return;
+    setWants(asked);
+    onAsked();
+    if (!text) document.querySelector('[data-paper-first]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [asked]);
+  useEffect(() => {
+    if (!wants || text.length < 200) return;
+    setOpen(profiles.find((p) => p.name.toLowerCase() === wants.name.toLowerCase()) || localProfile(wants)); setWants(null);
+  }, [wants, text]); // eslint-disable-line react-hooks/exhaustive-deps
   // The title and the study design the project already names, while this is the project's own text.
   const known = useMemo(() => (paper && text === String(paper.text || '').trim() ? { title: paper.title, design: paper.design } : {}), [paper, text]);
   const facts = useMemo(() => (text ? paperFacts(text, known) : null), [text, known]);
@@ -119,8 +132,9 @@ export default function JournalFit() {
   return (
     <>
       {!text && (
-        <section className="card space-y-2">
+        <section className="card space-y-2" data-paper-first>
           <h2 className="font-extrabold">Start from your paper</h2>
+          {wants && <p className="rounded-[10px] bg-amber-50 p-2 text-[13px] font-semibold text-amber-900">Paste your paper here first. Then it opens for {wants.name}.</p>}
           <p className="muted text-[13px] leading-5">
             Open this page from a project to use its paper, or paste the manuscript here. The ranking reads the title, abstract,
             keywords, statements and length.
@@ -178,7 +192,7 @@ export default function JournalFit() {
               ))}
             </div>
             <p className="muted text-[12px] leading-4">
-              Profiles were read from each journal's own guidelines on {CHECKED_ON} and say so on every field. Prices and limits change:
+              Each profile was read from the journal's own guidelines and shows the day it was checked. Prices and limits change:
               check the linked page before you submit.
             </p>
           </section>
@@ -395,8 +409,9 @@ function Prepared({ prepared, changes: copyChanges = null, ownLimit = '', onLimi
       <section className="card space-y-2">
         <div className="flex items-center justify-between">
           <h3 className="font-extrabold">Limits, as the journal states them</h3>
-          <span className="muted text-[11.5px]">checked {profile.checkedOn}</span>
+          <span className="muted text-[11.5px]">{profile.checkedOn ? `checked ${profile.checkedOn}` : 'not read yet'}</span>
         </div>
+        {(profile.local || profile.id === 'emhj') && <p className="rounded-[10px] bg-amber-50 p-2 text-[12.5px] leading-5 text-amber-900">{profile.notes[0]} {profile.guidelinesUrl && <a href={profile.guidelinesUrl} target="_blank" rel="noreferrer" className="font-semibold underline">Open the journal page</a>}</p>}
         <table className="w-full text-[12.5px]">
           <thead><tr className="text-start text-slate-500"><th className="text-start font-semibold">Item</th><th className="text-start font-semibold">Yours</th><th className="text-start font-semibold">Journal</th></tr></thead>
           <tbody>
@@ -404,7 +419,7 @@ function Prepared({ prepared, changes: copyChanges = null, ownLimit = '', onLimi
               <tr key={l.what} className="border-t border-line">
                 <td className="py-1.5 pe-2 font-semibold">{l.what}</td>
                 <td className="py-1.5 pe-2">{l.value.toLocaleString()}{l.over ? <span className="ms-1 font-bold text-red-700">+{l.over} over</span> : l.under ? <span className="ms-1 font-bold text-amber-700">{l.under} short</span> : null}</td>
-                <td className="py-1.5">{l.limit ? l.limit.toLocaleString() : 'no limit stated'}</td>
+                <td className="py-1.5">{l.limit ? l.limit.toLocaleString() : profile.local ? 'not read yet' : 'no limit stated'}</td>
               </tr>
             ))}
           </tbody>
@@ -497,7 +512,7 @@ function Prepared({ prepared, changes: copyChanges = null, ownLimit = '', onLimi
             </li>
           ))}
         </ul>
-        {profile.notes?.length > 0 && (
+        {(profile.local || profile.id === 'emhj') && (
           <div className="rounded-[10px] bg-surface-wash/70 p-2">
             {profile.notes.map((n) => <p key={n} className="text-[12px] leading-4">{n}</p>)}
           </div>

@@ -193,7 +193,7 @@ export default function Library() {
   // "All" counts each paper once; a paper saved in two folders is two copies (v1.0.59 report).
   const works = useMemo(() => uniqueWorks(library).length, [library]);
   const goneCount = folderCount('gone');
-  const allLabel = works === library.length ? `All (${works})` : `All (${works} papers · ${library.length} copies)`;
+  const allLabel = works === library.length ? `All (${works})` : `All (${works} papers)`;
   // A folder made in the Library (no research pathway) with no papers left in it. Research projects are deleted from Projects.
   const emptyFolder = projects.find((p) => p.id === activeProject && !p.pathway && folderCount(p.id) === 0) || null;
   const allTicked = visible.length > 0 && visible.every((p) => selected.has(p.id));
@@ -308,7 +308,7 @@ export default function Library() {
               {projectName}{tagFilter ? ` · #${tagFilter}` : ''} · {narrowed
                 ? LIBL(`showing ${visible.length} of ${folderTotal}`, `يُعرض ${visible.length} من ${folderTotal}`)
                 : (activeProject === 'all' && !tagFilter && !searchText.trim() && works !== visible.length
-                  ? `${works} papers, saved ${visible.length} times across folders` : visible.length)}
+                  ? `${works} papers in all your folders` : visible.length)}
             </p>
             {filtered && (
               <button className="text-[13px] font-semibold text-brand-800" onClick={() => setTagFilter('')}>Clear filter</button>

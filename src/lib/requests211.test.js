@@ -27,7 +27,7 @@ test('E1: the abstract and the summary never call a result significant that the 
   const hits = overclaims(`Sixty infants were weighed. ${CLAIM}`, corrections);
   assert.equal(hits.length, 1);
   const put = correctText(`Sixty infants were weighed. ${CLAIM} Screening is advised.`, corrections);
-  assert.match(put.text, /No significant association remained after correction between growth and feeding \(uncorrected p=0\.012\)\./); assert.equal(overclaims(put.text, corrections).length, 0);
+  assert.match(put.text, /No significant association remained after correction between growth and feeding \(p=0\.012, uncorrected\)\./); assert.equal(overclaims(put.text, corrections).length, 0);
   assert.match(put.text, /^Sixty infants were weighed\./); assert.match(put.text, /Screening is advised\.$/);
   // The AI left the sentence alone: the correction is made by the app.
   const out = checkReply(JSON.stringify({ summary: 'The abstract is clear. The edits add the Holm correction.', edits: [] }), CLAIM, 'k', '', { paper: CLAIM, corrections });

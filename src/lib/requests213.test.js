@@ -165,7 +165,7 @@ test('M4: the abstract gives the p value Compare recommends, in as many words as
   const [c] = significanceCorrections([{ field: { name: 'feed', label: 'feeding' }, test: "Fisher's exact", p: 0.0196, holmP: 0.183, adjusted: '' }], [{ vars: ['out', 'feed'], written: '0.011', chiP: 0.0109, test: "Fisher's exact test" }]);
   const before = 'Sixty infants were weighed. However, a significant association was identified between growth and feeding (p = 0.011). Screening is advised.';
   const { text, fixed } = correctText(before, [c]);
-  assert.equal(text, 'Sixty infants were weighed. No significant association remained after correction between growth and feeding (uncorrected p=0.020). Screening is advised.');
+  assert.equal(text, 'Sixty infants were weighed. No significant association remained after correction between growth and feeding (p=0.020, uncorrected). Screening is advised.');
   assert.ok(text.split(' ').length <= before.split(' ').length); assert.equal(fixed.length, 1); assert.equal(overclaims(text, [c]).length, 0);
   assert.match(correctSentence('There was a significant association (p = 0.011).', c), /\(p = 0\.020, Fisher's exact test\)\. This result was not/);
 });
