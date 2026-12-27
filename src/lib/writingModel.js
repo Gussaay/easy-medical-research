@@ -41,7 +41,7 @@ const sec = (id) => NORMS.sections?.[id] || {};
 export const SECTION_RULES = {
   introduction: () => `Move from the problem to what is not yet known (the gap) to the aim, and end on the aim. In the library, ${pc(NORMS.introduction?.gap)} of introductions name a gap and ${pc(NORMS.introduction?.aim)} state the aim; ${pc(NORMS.introduction?.aimInLastPart)} of those put the aim in the last part.`,
   methods: () => `Say what was done in the past tense, in the order it was done, with enough detail to repeat it. Sentences average ${sec('methods').meanSentenceWords || 'about 20'} words here.`,
-  results: () => `Report, do not interpret: numbers with their measure (n, %, 95% CI, p). Leave comparison with other studies to the discussion; only ${pc(sec('results').perSentence?.cited)} of results sentences in the library cite a source.`,
+  results: () => `Report, do not interpret: numbers with their measure (n, %, 95% CI, p). Leave comparison with other studies to the discussion (${pc(sec('results').passagesWithMove?.compare)} of the library's results passages compare, against ${pc(sec('discussion').passagesWithMove?.compare)} of its discussions).`,
   discussion: () => `Open with the main finding (${pc(NORMS.discussion?.opensWithMainFinding)} of the library's discussions do). Each paragraph: the finding, how it compares with other studies, why it may have happened, what it means. Only ${pc(NORMS.discussion?.describeOnlyPassages)} of their discussion passages give numbers with no explanation, comparison or implication. Name limitations, then what follows for practice or research.`,
   conclusion: () => 'Answer the question in one or two sentences, with no new results, and say what follows from it. Keep the caution of an observational design.',
   abstract: () => `Background, methods, results with the numbers, conclusion. The library's abstracts have a median of ${NORMS.abstract?.medianWords || 250} words.`,
@@ -126,10 +126,11 @@ export function modelBlocks(paras = []) {
     const t = String(p.text || '').trim();
     if (!t) continue;
     const whole = words(t) >= 25 && splitSentences(t).length >= 2;
-    if (whole) { flush(); out.push({ id: p.id, ids: [p.id], text: t, line: p.line }); continue; }
+    if (whole) { flush(); out.push({ id: p.id, ids: [p.id], parts: [{ id: p.id, text: t }], text: t, line: p.line }); continue; }
     if (cur && (cur.line !== p.line || cur.node !== p.node || words(cur.text) >= 250)) flush();
-    if (!cur) cur = { id: p.id, ids: [], text: '', line: p.line, node: p.node };
+    if (!cur) cur = { id: p.id, ids: [], parts: [], text: '', line: p.line, node: p.node };
     cur.ids.push(p.id);
+    cur.parts.push({ id: p.id, text: t });
     cur.text = cur.text ? `${cur.text} ${t}` : t;
   }
   flush();
@@ -164,7 +165,9 @@ export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
   const intro = [...introOnly, ...of('literature')];
   const disc = of('discussion');
   const results = of('results');
-  const push = (id, p, en, ar, whyEn, whyAr, extra = {}) => out.push({ id: `model:${id}`, line: p.line === 'literature' ? 'introduction' : p.line, level: 'look', kind: 'model', en, ar, whyEn, whyAr, quote: firstSentence(p.text), paraId: p.id, ...extra });
+  // The words shown: the first real sentence of the block's first paragraph of six words or more, so the quote stands in one paragraph of the document.
+  const at = (b) => { const part = (b.parts || [b]).find((x) => words(x.text) >= 6) || (b.parts || [b])[0]; return { quote: firstSentence(part.text), paraId: part.id }; };
+  const push = (id, p, en, ar, whyEn, whyAr, extra = {}) => out.push({ id: `model:${id}`, line: p.line === 'literature' ? 'introduction' : p.line, level: 'look', kind: 'model', en, ar, whyEn, whyAr, ...at(p), ...extra });
   const D = NORMS.discussion || {};
   const I = NORMS.introduction || {};
 
@@ -183,7 +186,9 @@ export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
         `Papers in the library move from the problem to the gap and then to the aim (${pc(I.inOrderOfThoseWithAll)} of those with all three). Put the gap first, so the aim answers it.`,
         `تنتقل أوراق المكتبة من المشكلة إلى الفجوة ثم إلى الهدف (${pc(I.inOrderOfThoseWithAll)} من التي تذكر الثلاثة). قدّم الفجوة ليجيب عنها الهدف.`);
     }
-    if (kind !== 'proposal' && aim >= 0 && aim < intro.length - 2 && intro.length >= 4) {
+    // A thesis states its aims in a chapter of their own, so only a paper's introduction is held to ending on the aim.
+    const long = intro.reduce((n, b) => n + words(b.text), 0) > 2500;
+    if (kind !== 'proposal' && !long && aim >= 0 && aim < intro.length - 2 && intro.length >= 4) {
       push('intro-aim-end', intro[aim], 'The aim is not where the introduction ends', 'الهدف ليس في نهاية المقدمة',
         `${pc(I.aimInLastPart)} of the library's introductions that state an aim put it in their last part, so the reader turns to the methods knowing the question.`,
         `${pc(I.aimInLastPart)} من مقدمات المكتبة التي تذكر الهدف تضعه في آخرها، فيصل القارئ إلى المنهجية وهو يعرف السؤال.`);
@@ -229,8 +234,8 @@ export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
   const discussing = results.filter((p) => { const s = paragraphShape(p.text); return s.moves.compare && cited(p.text); }).slice(0, 2);
   for (const p of discussing) {
     push(`results-discuss:${p.id}`, p, 'A results paragraph compares with other studies', 'فقرة في النتائج تقارن بدراسات أخرى',
-      `Results report what this study found. Only ${pc(sec('results').perSentence?.cited)} of results sentences in the library cite a source; the comparison reads better in the discussion.`,
-      `تعرض النتائج ما وجدته هذه الدراسة. ${pc(sec('results').perSentence?.cited)} فقط من جمل النتائج في المكتبة تستشهد بمصدر؛ والمقارنة مكانها المناقشة.`);
+      `Results report what this study found; the comparison with other studies reads better in the discussion. In the library, ${pc(sec('results').passagesWithMove?.compare)} of results passages compare, against ${pc(sec('discussion').passagesWithMove?.compare)} in discussions.`,
+      `تعرض النتائج ما وجدته هذه الدراسة؛ والمقارنة بالدراسات الأخرى مكانها المناقشة. في المكتبة ${pc(sec('results').passagesWithMove?.compare)} من فقرات النتائج تقارن، مقابل ${pc(sec('discussion').passagesWithMove?.compare)} في المناقشات.`);
   }
   return out;
 }
