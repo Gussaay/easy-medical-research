@@ -36,7 +36,7 @@ export default function NewProject() {
   };
 
   return (
-    <Page title={L('New project', 'مشروع جديد')} back="/">
+    <Page title={L('New project', 'مشروع جديد')} back="/assistant">
       <form onSubmit={create} className="space-y-5">
         {choosing || !picked ? (
           <div className="space-y-2">

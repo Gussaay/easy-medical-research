@@ -17,6 +17,10 @@ import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
 import { oldModuleTo } from './lib/modules.js';
 import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, ScanSearch } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
+const Assistant = lazy(() => import('./pages/Assistant.jsx'));
+const Education = lazy(() => import('./pages/Education.jsx'));
+const Services = lazy(() => import('./pages/Services.jsx'));
+const ServiceRequest = lazy(() => import('./pages/ServiceRequest.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
 const Citation = lazy(() => import('./pages/Citation.jsx'));
@@ -66,7 +70,7 @@ const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 setStore('cloud', { ...getStore('cloud', {}), authChecked: false });
 
 // The pages of the bottom bar and the project page are read ahead once the app is still, so the first tap on each does not wait for its file.
-const AHEAD = [() => import('./pages/Home.jsx'), () => import('./pages/Project.jsx'), () => import('./pages/Library.jsx'), () => import('./pages/Tools.jsx'), () => import('./pages/Check.jsx')];
+const AHEAD = [() => import('./pages/Home.jsx'), () => import('./pages/Assistant.jsx'), () => import('./pages/Project.jsx'), () => import('./pages/Library.jsx'), () => import('./pages/Tools.jsx'), () => import('./pages/Check.jsx')];
 const whenStill = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 1500));
 function readAhead() {
   const next = (i) => { if (i < AHEAD.length) whenStill(() => { AHEAD[i]().catch(() => {}).then(() => next(i + 1)); }); };
@@ -106,7 +110,7 @@ function AuthGate({ children }) {
 // Four tabs (23 Dec 2026). Writing happens inside a project, so it has no tab of its own.
 // `also` names the other pages that belong to a tab, so the bar always shows where you are.
 const ITEMS = [
-  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', also: /^\/(project|projects)(\/|$)/ },
+  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', also: /^\/(assistant|project|projects|education|learn|gallery|services)(\/|$)/ },
   { to: '/literature', icon: ScanSearch, label: 'Find', ar: 'بحث', also: /^\/(ask|clinical|snowball|alerts)$/ },
   { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة', also: /^\/(read|pdf|podcast)$/ },
   { to: '/tools', icon: LayoutGrid, label: 'Tools', ar: 'الأدوات' },
@@ -250,6 +254,11 @@ export default function App() {
       <PageError>
       <Routes>
         <Route path="/" element={<Home />} />
+        {/* The three gates of the main page (27 Dec 2026). */}
+        <Route path="/assistant" element={<Assistant />} />
+        <Route path="/education" element={<Education />} />
+        <Route path="/services" element={<Services />} />
+        <Route path="/services/:id" element={<ServiceRequest />} />
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/literature" element={<Literature />} />
         <Route path="/library" element={<Library />} />

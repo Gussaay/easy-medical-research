@@ -28,11 +28,11 @@ export function Page({ title, subtitle, back, action, pick, menu = null, childre
   // back to the tab it belongs to; the tabs themselves have nothing behind them.
   const guide = back ? null : projectForPath(location.pathname, location.search);
   const place = guide || back ? null : placeForPath(location.pathname, location.search);
-  const home = place?.tab || (place?.id === 'settings' ? '/settings' : '/tools');
+  const home = place?.tab || place?.home || (place?.id === 'settings' ? '/settings' : '/tools');
   const isTab = ['/', '/tools', '/literature', '/library'].includes(location.pathname);
   const target = back === false ? null : back || (guide ? `/project/${guide.project.id}` : isTab ? null : location.pathname === '/settings' ? '/' : home);
   const backTo = guide ? guide.project.name : back || !place ? ''
-    : place.tab || place.id === 'settings' ? (arabic ? place.ar : place.title) : (arabic ? 'الأدوات' : 'Tools');
+    : place.tab || place.home || place.id === 'settings' ? (arabic ? place.ar : place.title) : (arabic ? 'الأدوات' : 'Tools');
   const backLabel = backTo ? (arabic ? `رجوع إلى ${backTo}` : `Back to ${backTo}`) : (arabic ? 'رجوع' : 'Back');
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">

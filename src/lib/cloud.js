@@ -1190,3 +1190,53 @@ export async function deleteBugReport(id) {
   const { F, db } = await fb();
   try { await F.deleteDoc(F.doc(db, 'bugReports', id)); } catch (e) { throw new Error(cloudMessage(e)); }
 }
+
+// ---------- Research services (services.js) ----------
+// serviceRequests/{id}: one per request, written by the person who asks. They read their own; managers read
+// all and change only the status and the reply (firestore.rules).
+
+/** Send one request. Returns its id; throws in plain words when it did not go. */
+export async function sendServiceRequest(request) {
+  if (!online()) throw new Error('You are offline. Your answers are kept here; send them when you are back online.');
+  const { F, db } = await fb();
+  try { return (await F.addDoc(F.collection(db, 'serviceRequests'), request)).id; } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** The signed-in person's own requests. */
+export async function myServiceRequests() {
+  const { F, db, auth } = await fb();
+  await auth.authStateReady();
+  if (!auth.currentUser) return [];
+  try {
+    const snap = await F.getDocs(F.query(F.collection(db, 'serviceRequests'), F.where('uid', '==', auth.currentUser.uid), F.limit(50)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** The newest requests of everyone, for managers. */
+export async function listServiceRequests(max = 200) {
+  const { F, db } = await fb();
+  try {
+    const snap = await F.getDocs(F.query(F.collection(db, 'serviceRequests'), F.orderBy('at', 'desc'), F.limit(max)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) { throw new Error(cloudMessage(e)); }
+}
+
+/** Change where a request stands, or the reply to it. Returns what was changed. */
+export async function updateServiceRequest(id, change) {
+  const { F, db } = await fb();
+  const patch = { ...change, updatedAt: Date.now() };
+  try { await F.updateDoc(F.doc(db, 'serviceRequests', id), patch); } catch (e) { throw new Error(cloudMessage(e)); }
+  newCount = null;
+  return patch;
+}
+
+let newCount = null;
+/** How many requests wait for a first answer, for managers. One read, kept for ten minutes. */
+export async function countNewRequests() {
+  if (newCount && Date.now() - newCount.at < 600000) return newCount.n;
+  const { F, db } = await fb();
+  const snap = await F.getCountFromServer(F.query(F.collection(db, 'serviceRequests'), F.where('status', '==', 'new')));
+  newCount = { n: snap.data().count, at: Date.now() };
+  return newCount.n;
+}
