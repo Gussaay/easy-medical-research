@@ -90,3 +90,18 @@ export function renderCourseFeatures() {
   const fallback=renderToString(<MemoryRouter initialEntries={['/learn?tab=path']}><Learn/></MemoryRouter>);
   return {rendered:html.includes('Example heading')&&html.includes('Example placeholder')&&html.includes('Start exercise')&&html.includes('Private book course management')&&html.includes('Test private course')&&!html.includes('PRIVATE FACILITATOR NOTE'),publicOnly:publicHtml.includes('These public resources are summaries')&&!publicHtml.includes('Example heading'),fallback:fallback.includes('Book companion practice pathway')&&fallback.includes('Locked')};
 }
+
+// The redesigned shell must retain the owner's three entry points, plus direct
+// book/course links and searchable tools. No production Firebase calls run in SSR.
+export function renderUxShell(){
+  const home=renderToString(<MemoryRouter initialEntries={['/']}><Home/></MemoryRouter>);
+  const tools=renderToString(<MemoryRouter initialEntries={['/tools']}><Tools/></MemoryRouter>);
+  const gates=['/assistant','/education','/services'].map(path=>home.indexOf('data-gate="'+path+'"'));
+  return {
+    homeOrder:gates.every(n=>n>=0)&&gates[0]<gates[1]&&gates[1]<gates[2],
+    homeBookAndCourse:home.includes('href="/book"')&&home.includes('href="/learn?tab=path"'),
+    homeSearch:home.includes('Find a research tool'),
+    filters:tools.includes('Filter tools')&&tools.includes('Quick jobs')&&tools.includes('By stage'),
+    allToolsStillAccessible:tools.includes('Every tool, by where it belongs'),
+  };
+}

@@ -181,7 +181,7 @@ function ModuleRedirect() {
   return <Navigate to={oldModuleTo(id)} replace />;
 }
 
-function BottomNav() {
+export function BottomNav() {
   const [settings] = useStore('settings', {});
   const arabic = settings.lang === 'ar';
   const now = useLocation().pathname;
@@ -191,8 +191,8 @@ function BottomNav() {
   if (pathname === '/welcome') return null;
   // Nile and Nubia bottom bar: full width, a soft pill behind the current section.
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" aria-label="Main">
-      <div className="mx-auto grid max-w-2xl grid-cols-4 gap-1 px-2 pb-1.5 pt-1.5">
+    <nav className="ux-tabbar pb-safe fixed inset-x-0 bottom-0 z-30" aria-label="Main">
+      <div className="mx-auto grid max-w-2xl grid-cols-4 gap-1 px-3 py-1.5">
         {ITEMS.map(({ to, icon: Icon, label, ar, also }) => {
           const here = pathname === to || Boolean(also?.test(pathname));
           return (
@@ -200,11 +200,9 @@ function BottomNav() {
               key={to}
               to={to}
               aria-current={here ? 'page' : undefined}
-              className={`flex min-h-tap flex-col items-center justify-center gap-0.5 rounded-[14px] text-[12px] leading-[18px] transition-colors duration-quick ease-standard ${
-                here ? 'font-semibold text-brand-800' : 'text-slate-500 hover:text-brand-800'
-              }`}
+              className="ux-tab flex flex-col items-center justify-center gap-0.5 rounded-[14px] text-[11px] leading-[17px]"
             >
-              <span className={`grid place-items-center rounded-full px-4 py-0.5 transition-colors duration-quick ease-standard ${here ? 'bg-brand-100' : ''}`}>
+              <span className="ux-tab-icon">
                 <Icon size={22} strokeWidth={here ? 2.2 : 1.8} />
               </span>
               <span className="max-w-full truncate">{arabic ? ar : label}</span>

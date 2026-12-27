@@ -10,15 +10,15 @@ export function ToolRow({ tool, tone, sub, L, onOpen }) {
   const Icon = tool.icon;
   const inside = (
     <>
-      <span className="mod-soft grid h-9 w-9 shrink-0 place-items-center rounded-[11px]"><Icon size={18} aria-hidden="true" /></span>
+      <span className="ux-row-icon !h-10 !w-10 !rounded-[13px]"><Icon size={18} aria-hidden="true" /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold leading-6">{L(tool.title, tool.ar)}</span>
-        <span className="muted block text-[12px] leading-4">{sub}</span>
+        <span className="muted block text-[12px] leading-[18px]">{sub}</span>
       </span>
       <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
     </>
   );
-  const look = `mod-${tone} flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash`;
+  const look = `mod-${tone} ux-tool-row flex min-h-[64px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash`;
   return onOpen
     ? <button type="button" onClick={() => onOpen(tool.to)} className={look}>{inside}</button>
     : <Link to={tool.to} className={look}>{inside}</Link>;
@@ -35,6 +35,7 @@ export default function Tools() {
   const show = placeById(params.get('show'))?.id || '';
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(show);
+  const [scope,setScope]=useState('all');
   const matches = useMemo(() => findTools(query, arabic), [query, arabic]);
   const target = useRef(null);
 
@@ -71,15 +72,18 @@ export default function Tools() {
         )
       ) : (
         <>
-          <section className="space-y-2" aria-labelledby="quick-jobs">
+          <div className="ux-segments" role="group" aria-label={L('Filter tools','تصفية الأدوات')}>
+            {[['all',L('All','الكل')],['quick',L('Quick jobs','مهام سريعة')],['stages',L('By stage','حسب المرحلة')]].map(([id,label])=><button key={id} type="button" aria-pressed={scope===id} onClick={()=>setScope(id)}>{label}</button>)}
+          </div>
+          {scope!=='stages'&&<section className="space-y-2" aria-labelledby="quick-jobs">
             <div className="px-1">
               <h2 id="quick-jobs" className="font-display text-[18px] font-semibold leading-6">{L('Quick jobs', 'مهام سريعة')}</h2>
               <p className="muted text-[14px] leading-6">{L('No project needed', 'لا تحتاج إلى مشروع')}</p>
             </div>
             <Rows>{QUICK_JOBS.map((t) => <li key={t.to}><ToolRow tool={t} tone={placeForPath(...split(t.to)).tone} sub={L(t.job, t.jobAr)} L={L} /></li>)}</Rows>
-          </section>
+          </section>}
 
-          <section className="space-y-2 pt-2" aria-labelledby="every-tool">
+          {scope!=='quick'&&<section className="space-y-2 pt-2" aria-labelledby="every-tool">
             <div className="px-1">
               <h2 id="every-tool" className="font-display text-[18px] font-semibold leading-6">{L('Every tool, by where it belongs', 'كل الأدوات، حسب مكانها')}</h2>
               <p className="muted text-[14px] leading-6">{L('The same tools are inside each stage of your project', 'الأدوات نفسها داخل كل مرحلة من مشروعك')}</p>
@@ -101,7 +105,7 @@ export default function Tools() {
                 );
               })}
             </div>
-          </section>
+          </section>}
         </>
       )}
     </Page>

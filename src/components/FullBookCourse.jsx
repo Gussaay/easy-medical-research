@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ChevronDown, Lock, Play, AlertCircle } from 'lucide-react';
+import { BookOpen, CheckCircle2, ChevronDown, GraduationCap, List, Lock, Play, AlertCircle } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { BOOK_COURSE_ID, MODULES } from '../lib/bookCourse.js';
 import { activityKey, gradeQuiz, lessonStates, isFacilitator, orderedLessons } from '../lib/fullBookCourse.js';
@@ -57,10 +57,10 @@ function Check({block,done,save}){
     const ok=selected.length===answers.length&&answers.every(x=>selected.includes(x));
     setFeedback(ok);setBusy(true);try{await save({done:ok,correct:ok,score:ok?100:0});}catch{ /* parent displays save error */ }finally{setBusy(false);}
   };
-  return <fieldset className="card space-y-2 border-brand-200">
+  return <fieldset className="card ux-knowledge space-y-3 border-brand-200">
     <legend className="font-bold text-brand-800">Knowledge check {done&&'✓'}</legend>
     <p className="whitespace-pre-wrap font-semibold">{block.text}</p>
-    {block.options.map((o,i)=><label key={i} className="flex gap-2 rounded-lg border border-line p-2 text-sm"><input type={answers.length===1?'radio':'checkbox'} name={'q-'+block.id} checked={selected.includes(i)} onChange={()=>toggle(i)}/>{o}</label>)}
+    {block.options.map((o,i)=><label key={i} className="ux-choice flex gap-3 rounded-xl border border-line p-3 text-sm"><input type={answers.length===1?'radio':'checkbox'} name={'q-'+block.id} checked={selected.includes(i)} onChange={()=>toggle(i)}/>{o}</label>)}
     <button className="btn-primary" type="button" disabled={!selected.length||busy} onClick={submit}>Check answer</button>
     {feedback!==null&&<p role="status" className={'p-2 rounded-lg text-sm '+(feedback?'bg-emerald-50 text-emerald-900':'bg-amber-50 text-amber-900')}><strong>{feedback?'Correct. ':'Try again. '}</strong>{block.explanation||block.feedback}</p>}
     {done&&<p className="muted text-xs">Activity completed.</p>}
@@ -68,7 +68,7 @@ function Check({block,done,save}){
 }
 function Reveal({block,done,save}){
   const [open,setOpen]=useState(false);
-  return <div className="card space-y-2 border-brand-200"><p className="font-semibold whitespace-pre-wrap">{block.text||block.prompt}</p>
+  return <div className="card ux-knowledge space-y-3 border-brand-200"><p className="font-semibold whitespace-pre-wrap">{block.text||block.prompt}</p>
     <button className="btn-soft" type="button" onClick={()=>{setOpen(!open);if(!open&&!done)save({done:true,correct:true,score:100}).catch(()=>{});}}>{open?'Hide worked answer':'Reveal worked answer'}</button>
     {open&&<p className="rounded-lg bg-brand-50 p-3 whitespace-pre-wrap">{block.answer}</p>}{done&&<p className="muted text-xs">Worked answer reviewed.</p>}
   </div>;
@@ -86,7 +86,7 @@ function Quiz({batch,block,done,save}){
     setBusy(true);setResult(v);
     try{await save({done:v.passed,correct:v.correct===v.total,score:v.score});}catch(e){setError(e.message);}finally{setBusy(false);}
   };
-  return <div className="card space-y-2 border-brand-200">
+  return <div className="card ux-knowledge space-y-3 border-brand-200">
     <p className="font-semibold">{block.note||'Open the exercise'}</p>
     <button className="btn-primary" onClick={load} type="button">{done?'Review completed exercise':'Start exercise'} {done&&'✓'}</button>
     <Sheet open={open} onClose={()=>setOpen(false)} title={exercise?.title||'Loading exercise'}>
@@ -96,7 +96,7 @@ function Quiz({batch,block,done,save}){
         {exercise.questions.map((q,i)=><fieldset key={q.id} className="space-y-2 border-t border-line pt-2">
           <legend className="font-semibold">{i+1}. {q.question||q.text||q.title}</legend>
           {q.video&&<Video video={q.video}/>}
-          {q.options.map((o,j)=><label key={j} className="flex gap-2 p-2 border border-line rounded-lg text-sm"><input name={q.id} type={correct(q).length===1?'radio':'checkbox'} disabled={!!result} checked={(responses[q.id]||[]).includes(j)} onChange={()=>toggle(q,j)}/>{o}</label>)}
+          {q.options.map((o,j)=><label key={j} className="ux-choice flex gap-3 p-3 border border-line rounded-xl text-sm"><input name={q.id} type={correct(q).length===1?'radio':'checkbox'} disabled={!!result} checked={(responses[q.id]||[]).includes(j)} onChange={()=>toggle(q,j)}/>{o}</label>)}
           {result&&<div className="p-2 bg-brand-50 rounded-lg text-sm"><strong>{result.feedback[i].correct?'Correct.':'Incorrect.'}</strong> Correct answer: {correct(q).map(j=>q.options[j]).join('; ')}. {q.explanation}{q.answerVideo&&<Video video={q.answerVideo}/>}</div>}
         </fieldset>)}
         {result?<div className="space-y-2"><p role="status" className="font-bold">{result.correct}/{result.total} correct ({Math.round(result.score)}%). {result.passed?'Activity complete.':'Review the answers and repeat the exercise.'}</p>
@@ -128,11 +128,11 @@ function Contents({course,lessonId,progress,setLesson}){
   return <div className="space-y-2">{course.modules.map((m,mi)=>{
     const current=m.sections.some(l=>l.id===lessonId),first=states[m.sections[0].id],complete=m.sections.every(l=>states[l.id]?.completed);
     const show=expanded===null?current:expanded===m.id;
-    return <section key={m.id} className="card p-3">
-      <button type="button" onClick={()=>setExpanded(show?'':m.id)} className="flex w-full items-center gap-2 text-start font-bold"><span className="rounded-lg bg-brand-50 p-2">{complete?<CheckCircle2 size={17}/>:first?.locked?<Lock size={16}/>:mi+1}</span><span className="flex-1">{m.title}</span><ChevronDown size={17}/></button>
+    return <section key={m.id} className="card ux-module p-3">
+      <button type="button" onClick={()=>setExpanded(show?'':m.id)} aria-expanded={show} className="flex min-h-[48px] w-full items-center gap-3 text-start font-semibold"><span className="rounded-lg bg-brand-50 p-2">{complete?<CheckCircle2 size={17}/>:first?.locked?<Lock size={16}/>:mi+1}</span><span className="flex-1">{m.title}</span><ChevronDown size={17}/></button>
       {show&&<ul className="mt-2 space-y-1">{m.sections.map(l=>{
         const state=states[l.id]||{};
-        return <li key={l.id}><button disabled={state.locked} onClick={()=>setLesson(l.id)} className={'w-full flex items-center gap-2 text-start p-2 rounded-lg border border-line '+(lessonId===l.id?'bg-brand-50':'')+(state.locked?' opacity-60':'')}>
+        return <li key={l.id}><button disabled={state.locked} onClick={()=>setLesson(l.id)} className={'w-full min-h-[48px] flex items-center gap-3 text-start p-3 rounded-xl border border-line '+(lessonId===l.id?'bg-brand-50':'')+(state.locked?' opacity-60':'')}>
           <span>{state.completed?<CheckCircle2 size={16}/>:state.locked?<Lock size={16}/>:<Play size={16}/>}</span>
           <span className="flex-1 text-sm">{l.title}</span><span className="muted text-xs">{state.locked?'Locked':state.completed?'Complete':state.done+'/'+state.total}</span></button></li>;
       })}</ul>}
@@ -140,7 +140,7 @@ function Contents({course,lessonId,progress,setLesson}){
   })}</div>;
 }
 export default function FullBookCourse({course}){
-  const [progress,setProgress]=useState(null),[lessonId,setLessonId]=useState(''),[lesson,setLesson]=useState(null),[error,setError]=useState(''),[showContents,setShowContents]=useState(true);
+  const [progress,setProgress]=useState(null),[lessonId,setLessonId]=useState(''),[lesson,setLesson]=useState(null),[error,setError]=useState(''),[showContents,setShowContents]=useState(false);
   const [projects]=useStore('projects',[]),[datasets]=useStore('datasets',[]);
   const project=projects.find(p=>p?.syntheticTeaching===BOOK_COURSE_ID&&datasets.some(d=>d?.id===p.dataId&&d.syntheticTeaching===BOOK_COURSE_ID));
   const lessons=orderedLessons(course.modules);
@@ -161,7 +161,7 @@ export default function FullBookCourse({course}){
     loadCourseLesson(course.id,lessonId).then(l=>{if(live)setLesson(l);}).catch(e=>{if(live)setError(e.message);});
     return()=>{live=false;};
   },[lessonId,course.id]);
-  const choose=id=>{if(progress&&!states[id]?.locked){setLessonId(id);setShowContents(false);}};
+  const choose=id=>{if(progress&&!states[id]?.locked){setLessonId(id);setShowContents(false);if(typeof window!=='undefined')requestAnimationFrame(()=>document.getElementById('active-book-lesson')?.scrollIntoView({block:'start'}));}};
   const save=async(block,attempt)=>{
     if(!lesson||states[lesson.id]?.locked)return;
     try{
@@ -174,9 +174,13 @@ export default function FullBookCourse({course}){
   const chapterNo=Number(String(current?.moduleId||'').match(/(?:chapter|module)[-_]?(\d+)/i)?.[1]);
   const task=MODULES.find(m=>m.id===chapterNo);
   return <section className="space-y-3">
-    <div className="card bg-brand-800 text-white space-y-2"><p className="font-semibold">Full book course</p><h2 className="font-display text-xl font-bold">{course.title}</h2>
-      <p className="text-sm">{completed} of {lessons.length} lessons complete</p><progress max={lessons.length} value={completed} className="w-full"/>
-      <p className="text-brand-100 text-xs">Work through activities in order. Managers use Course Management to preview or edit drafts; Learn mode applies the same locks to everyone.</p>
+    <div className="ux-feature ux-course-hero space-y-2">
+      <p className="ux-feature-label"><GraduationCap size={16}/> Main training course</p>
+      <h2 className="ux-feature-heading">{course.title}</h2>
+      <div className="flex items-center justify-between text-sm font-semibold"><span>Your progress</span><span>{lessons.length?Math.round(completed/lessons.length*100):0}%</span></div>
+      <progress max={lessons.length||1} value={completed} className="ux-progress w-full" aria-label="Course progress"/>
+      <p className="ux-feature-copy">{completed} of {lessons.length} lessons completed. Continue at your next unlocked lesson.</p>
+      <div className="ux-feature-actions"><button type="button" className="ux-feature-primary" aria-expanded={showContents} onClick={()=>setShowContents(v=>!v)}><List size={17}/>{showContents?'Hide outline':'Chapter outline'}</button><Link className="ux-feature-secondary" to="/book"><BookOpen size={16}/> Read book</Link></div>
     </div>
       <details className="card space-y-2"><summary className="font-semibold">Synthetic register and companion downloads</summary>
       <ResourceDownloads/>
@@ -185,10 +189,9 @@ export default function FullBookCourse({course}){
     </details>
     {error&&<p role="alert" className="rounded-xl bg-red-50 text-red-800 p-3 text-sm"><AlertCircle size={16} className="inline"/> {error}</p>}
     {!progress?<p className="card text-sm">Loading your personal course progress…</p>:<>
-      <button className="btn-soft" onClick={()=>setShowContents(!showContents)}>{showContents?'Hide chapter outline':'Show chapter outline'}</button>
       {showContents&&<Contents course={course} lessonId={lessonId} progress={progress} setLesson={choose}/>}
-      {current&&!states[lessonId]?.locked&&<article className="card space-y-4">
-        <p className="eyebrow">{current.moduleTitle} · Lesson {index+1} of {lessons.length}</p><h2 className="font-display text-xl font-bold">{current.title}</h2>
+      {current&&!states[lessonId]?.locked&&<article id="active-book-lesson" className="card ux-lesson space-y-4 scroll-mt-24">
+        <div className="ux-lesson-heading"><p className="eyebrow">{current.moduleTitle} · Lesson {index+1} of {lessons.length}</p><h2 className="font-display text-xl font-bold mt-1">{current.title}</h2></div>
         {lesson?.id===lessonId?<div className="space-y-4">{lesson.read.map(b=>{const activity=progress[activityKey(lesson.id,b)];return <div key={b.id}><LessonBlock batch={course.id} block={b} done={activity?.done===true} save={a=>save(b,a)}/>{activity&&<p className="muted text-xs mt-1">{activity.attempts} attempt{activity.attempts===1?'':'s'} · {activity.done?'Complete':'Review and retry'}</p>}</div>;})}</div>:<p className="muted">Loading lesson…</p>}
         {task&&<div className="rounded-xl bg-brand-50 p-3 space-y-2"><p className="font-semibold">Linked practical tool: {task.tool}</p>{project?<Link to={task.to+(task.to==='/analysis'?'?data='+encodeURIComponent(project.dataId):task.to==='/data'?'?form='+encodeURIComponent(project.dataId):'')} onClick={()=>setActiveProject(project.id)} className="btn-soft">Open practice tool</Link>:<button className="btn-soft" onClick={()=>{try{openTeachingProject();}catch(e){setError(e.message);}}}>Create synthetic practice project</button>}</div>}
         <div className="border-t border-line pt-3"><p className="font-semibold text-sm">{states[lessonId].done}/{states[lessonId].total} required activities completed</p>
