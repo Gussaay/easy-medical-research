@@ -12,7 +12,7 @@ import {
   logisticRegression, mannWhitney, oddsRiskRatios, rocAuc, tTestIndependent,
   tTestPaired, wilcoxon,
 } from '../lib/stats.js';
-import { CLEAN_OPS, auditData, cleanData, rankPlan, saidOnce, suggestPlan } from '../lib/quality.js';
+import { CLEAN_OPS, auditData, cleaningRevision, rankPlan, saidOnce, suggestPlan } from '../lib/quality.js';
 import GuidedOutliers from '../components/GuidedOutliers.jsx';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
 import { normalizeDataset, summarize } from '../lib/datacollection.js';
@@ -29,6 +29,7 @@ import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
 import { levelsOf, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
 import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
+import { AiUseNote } from '../components/AiLocked.jsx';
 
 // Tests that run through the checked engine: group tables, direction in words, weight and outlier checks.
 const CHECKED = new Set(['compare', 'paired', 'categorical', 'correlation', 'linear', 'logistic']);
@@ -93,7 +94,8 @@ export default function Analysis() {
   const [busy, setBusy] = useState('');
   const [aiOut, setAiOut] = useState('');
   const [undo, setUndo] = useState(null);
-  const [cleanLog, setCleanLog] = useState([]);
+  const [cleanReason, setCleanReason] = useState('');
+  const [aiPermission, setAiPermission] = useState(false);
   const [test, setTest] = useState('compare');
   const [varA, setVarA] = useState('');
   const [varB, setVarB] = useState('');
@@ -117,6 +119,9 @@ export default function Analysis() {
   const every = [...files.mine, ...files.others];
   const storedSet = (byHand && every.find((d) => d.id === activeId)) || openFirst(files.mine.some((d) => d.id === activeId) || !activeId ? files.mine : every, activeId);
   const dataset = useMemo(() => normalizeDataset(storedSet), [storedSet]);
+  useEffect(()=>{ setAiPermission(false); setCleanReason(''); setUndo(null); },[dataset?.id]);
+  const maySend = !!dataset?.syntheticTeaching || aiPermission;
+  const cleanLog = (dataset?.cleaningAudit || []).map(entry => entry.at+' · '+entry.operation+' · '+entry.detail+' · '+entry.reason);
   const numericFields = dataset?.fields.filter((f) => f.type === 'number' || f.type === 'scale') || [];
   const catFields = dataset?.fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type)) || [];
 
@@ -187,7 +192,7 @@ export default function Analysis() {
           const ratios = oddsRiskRatios(table);
           out = {
             ...out,
-            _note: `Table ${JSON.stringify(table)} (${rowLevels.join('/')} × ${colLevels.join('/')}). Fisher exact ${fmtP(fisher.p)}. OR = ${fmt(ratios.oddsRatio)} (95% CI ${fmt(ratios.orCi95[0])}–${fmt(ratios.orCi95[1])}), RR = ${fmt(ratios.riskRatio)} (95% CI ${fmt(ratios.rrCi95[0])}–${fmt(ratios.rrCi95[1])})${ratios.haldane ? ' (one cell is zero, so 0.5 was added to every cell (Haldane correction) for OR and RR)' : ''}.${fisher.p < 0.05 && ratios.nnt ? ` NNT ≈ ${fmt(ratios.nnt, 1)}.` : ' NNT not reported because the difference is not significant.'}`,
+            _note: `Table ${JSON.stringify(table)} (${rowLevels.join('/')} × ${colLevels.join('/')}). Fisher exact ${fmtP(fisher.p)}. OR = ${fmt(ratios.oddsRatio)} (95% CI ${fmt(ratios.orCi95[0])}–${fmt(ratios.orCi95[1])}), RR = ${fmt(ratios.riskRatio)} (95% CI ${fmt(ratios.rrCi95[0])}–${fmt(ratios.rrCi95[1])})${ratios.haldane ? ' (one cell is zero, so 0.5 was added to every cell (Haldane correction) for OR and RR)' : ''}. Risk/prevalence measures depend on design; NNT/NNH requires a causal estimate.`,
           };
         }
       } else if (test === 'correlation') {
@@ -277,11 +282,13 @@ export default function Analysis() {
   useEffect(() => { if (pending) run(); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyClean = (opId) => {
-    const { records, log } = cleanData(dataset.fields, dataset.records, opId);
-    setUndo(dataset.records);
-    setDatasets(datasets.map((d) => (d.id === dataset.id ? { ...d, records } : d)));
-    setCleanLog([...log, ...cleanLog]);
-    setNote(`${log.join('; ')}. Undo is available.`);
+    try {
+      const revised = cleaningRevision(dataset, opId, cleanReason);
+      setUndo({ id:dataset.id, records:dataset.records });
+      setDatasets(datasets.map(d=>d.id===dataset.id?revised:d));
+      setNote('Applied with audit trail. Source snapshot retained.');
+      setCleanReason('');
+    } catch(e){setError(e.message);}
   };
 
   const fieldSelect = (value, setValue, fields, placeholder) => (
@@ -421,17 +428,20 @@ export default function Analysis() {
               </>
             );
           })()}
+          <AiUseNote/>
+          {!dataset.syntheticTeaching && <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={aiPermission} onChange={e=>setAiPermission(e.target.checked)}/> I confirm selected variable labels, summaries and results contain no identifying or sensitive information and my institution authorises this AI processing.</label>}
           <button
             className="btn-primary w-full"
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy)||!maySend}
             onClick={async () => {
+              if(!maySend)return;
               setBusy('plan'); setError(''); setAiOut('');
               try {
                 const fieldsSummary = summarize(dataset.fields, dataset.records)
                   .map((s) => `${s.field.label} (${s.field.type}, n=${s.n}, missing=${s.missing})`)
                   .join('\n');
                 setAiOut(await analysisPlan({
-                  datasetName: dataset.name, fieldsSummary, planSteps: rankPlan(plan, outcome),
+                  datasetName: dataset.syntheticTeaching ? 'Synthetic teaching dataset' : 'Research dataset', fieldsSummary, planSteps: rankPlan(plan, outcome),
                 }));
               } catch (e) { setError(e.message); }
               setBusy('');
@@ -490,26 +500,24 @@ export default function Analysis() {
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
             <Wand2 size={20} className="text-brand-700" /> Clean data
           </h2>
-          <p className="muted text-sm font-semibold leading-relaxed">
-            Each operation applies immediately and can be undone. Report what you did in your
-            methods — the log below is your audit trail.
+          <p className="muted text-sm leading-relaxed">
+            Investigate implausible values against the source, retain real extremes and record missingness by group.
+            This tool does not bulk-impute values, winsorise outliers or delete incomplete records. Use guided
+            review and prespecified sensitivity analysis. A snapshot of the original imported or pre-cleaning records is retained.
           </p>
-          {CLEAN_OPS.map((op) => (
-            <button key={op.id} className="btn-soft w-full justify-between px-4" onClick={() => applyClean(op.id)}>
-              <span>{op.name}</span>
-            </button>
-          ))}
-          {undo && (
-            <button
-              className="btn-ghost w-full"
-              onClick={() => {
-                setDatasets(datasets.map((d) => (d.id === dataset.id ? { ...d, records: undo } : d)));
-                setUndo(null);
-                setNote('Cleaning undone.');
-              }}
-            >
-              <Undo2 size={17} /> Undo last cleaning
-            </button>
+          <label className="block text-sm font-semibold">Reason verified against the source / protocol
+            <textarea className="input mt-1 w-full" value={cleanReason} onChange={e=>setCleanReason(e.target.value)} placeholder="Explain the verified reason before making a change."/>
+          </label>
+          {CLEAN_OPS.map(op=>cleanReason.trim() ?
+            <SureButton key={op.id} className="btn-soft w-full justify-between px-4" question={op.name+'? Change the working copy only; keep the source and document why.'} yes="Confirm change" no="Cancel" onYes={()=>applyClean(op.id)}>{op.name}</SureButton> :
+            <button key={op.id} className="btn-soft w-full opacity-60" disabled>{op.name}</button>)}
+          {dataset.sourceSnapshot && <button className="btn-soft w-full" onClick={async()=>{try{setNote(await saveToDevice(new Blob([datasetCsv(dataset.sourceSnapshot)],{type:'text/csv'}),'source-'+csvFileName(dataset),{offer:false}));}catch(e){setError(e.message);}}}><Download size={17}/> Download preserved source snapshot</button>}
+          {undo?.id===dataset.id && (
+            <button className="btn-ghost w-full" onClick={()=>{
+              const entry={at:new Date().toISOString(),operation:'undo',reason:'User reversed last cleaning',detail:'Restored prior working records',before:dataset.records.length,after:undo.records.length};
+              setDatasets(datasets.map(d=>d.id===dataset.id?{...d,records:undo.records,cleaningAudit:[...(d.cleaningAudit||[]),entry]}:d));
+              setUndo(null);setNote('Cleaning undone; original snapshot and audit retained.');
+            }}><Undo2 size={17}/> Undo last cleaning</button>
           )}
           {cleanLog.length > 0 && (
             <div className="rounded-2xl bg-slate-50 p-3.5">
@@ -528,6 +536,13 @@ export default function Analysis() {
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
             <FlaskConical size={20} className="text-brand-700" /> Add new analysis
           </h2>
+          {dataset.syntheticTeaching && <div className="rounded-xl bg-brand-50 p-3 text-sm space-y-2">
+            <p className="font-bold">Book workshop · synthetic teaching data</p>
+            <p>Outgoing transfers have blank derived death status. Inspect all 420 exit-status records before analysing the 400 resolved outcomes.</p>
+            <button className="btn-soft w-full" onClick={()=>runSuggested({test:'categorical',a:'referred',b:'exit_status'})}>1. Count all exit statuses</button>
+            <button className="btn-soft w-full" onClick={()=>runSuggested({test:'categorical',a:'referred',b:'death'})}>2. Compare resolved mortality</button>
+            <button className="btn-soft w-full" onClick={()=>runSuggested({test:'logistic',a:'death',predictors:['referred','low_bw'],event:'1'})}>3. Adjust for low birth weight</button>
+          </div>}
           {suggestions.length > 0 && (
             <div className="space-y-1.5">
               <p className="eyebrow">{outcome ? `Suggested for ${dataset.fields.find((f) => f.name === outcome)?.label || outcome}` : 'Suggested from your analysis plan'}</p>
@@ -651,12 +666,15 @@ export default function Analysis() {
               )}
               <div className="mt-2 flex flex-wrap gap-2">
                 <CopyButton text={[result._note, result.view?.direction, resultLines(result).replace(/\*\*/g, ''), ...(result.view?.notes || []), result.view?.adjusted?.message, result._fp && `Result fingerprint ${result._fp.input}-${result._fp.result} (statistics v${result._fp.version}, seed ${result._fp.seed}, ${result._fp.records} records)`].filter(Boolean).join('\n')} label="Copy result" />
+                <AiUseNote/>
+                {!dataset.syntheticTeaching && <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={aiPermission} onChange={e=>setAiPermission(e.target.checked)}/> I confirm these summaries are non-identifying and the AI processing is authorised.</label>}
                 <button
                   className="btn-soft px-3 text-sm"
-                  disabled={Boolean(busy)}
+                  disabled={Boolean(busy)||!maySend}
                   onClick={async () => {
+                    if(!maySend)return;
                     setBusy('interpret'); setError('');
-                    try { setAiOut(await interpretResult(resultLines(result), dataset.name)); }
+                    try { setAiOut(await interpretResult([resultLines(result),...(result.view?.notes||[])].join('\n'), dataset.syntheticTeaching ? 'Synthetic teaching data' : 'Research dataset')); }
                     catch (e) { setError(e.message); }
                     setBusy('');
                   }}

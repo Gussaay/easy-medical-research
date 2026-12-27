@@ -58,7 +58,7 @@ const TO_PUBLISH = [
     id: 'journal', stage: 'publish', en: 'Find the right journal', ar: 'اختر المجلة المناسبة',
     say: 'Start with the journal. Compare fit, fees, waivers and how long they take to decide.',
     sayAr: 'ابدأ بالمجلة. قارن الملاءمة، والرسوم، والإعفاءات، ومدة اتخاذ القرار.',
-    tips: ['Check for a fee waiver for authors from your country.', 'Avoid journals that are not indexed in PubMed or Scopus.'],
+    tips: ['Check for a fee waiver for authors from your country.', 'Verify the journal’s scope, peer review, editorial integrity and indexing claims independently; lack of PubMed or Scopus indexing alone does not establish predatory practice.'],
     tipsAr: ['تحقق من الإعفاء من الرسوم لمؤلفي بلدك.', 'تجنب المجلات غير المفهرسة في PubMed أو Scopus.'],
     tools: [tool('/publishing?tab=journals', 'Journal finder', 'اختيار المجلة')],
   },
@@ -152,8 +152,8 @@ export const PATHWAYS = [
     steps: [
       {
         id: 'question', stage: 'question', en: 'Sharpen your question', ar: 'حدّد سؤالك بدقة',
-        say: 'First, turn the idea into one answerable question. Write it as PICO: who, what you compare, and the outcome.',
-        sayAr: 'أولًا، حوّل الفكرة إلى سؤال واحد قابل للإجابة. اكتبه بصيغة PICO: الفئة، والمقارنة، والنتيجة.',
+        say: 'First, turn the idea into one answerable question. Use PICO for interventions, PECO for exposures; use a design-appropriate framework for descriptive, diagnostic or qualitative questions. Specify the population, comparison when relevant, outcome and timeframe.',
+        sayAr: 'حوّل الفكرة إلى سؤال قابل للإجابة: PICO للتدخلات وPECO للتعرضات، وإطار مناسب للتصاميم الأخرى.',
         tips: ['Keep it to one sentence.', 'Choose an outcome you can actually measure.', 'Let the research council suggest and critique hypotheses.'],
         tipsAr: ['اجعله جملة واحدة.', 'اختر نتيجة يمكنك قياسها فعلًا.', 'دع مجلس البحث يقترح الفرضيات وينقدها.'],
         tools: [tool('/council', 'Research council', 'مجلس البحث')],

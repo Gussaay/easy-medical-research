@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import DocButton from './components/DocButton.jsx';
 import NewVersionBar from './components/NewVersionBar.jsx';
 import ErrorPopup from './components/ErrorPopup.jsx';
@@ -19,6 +19,7 @@ import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, ScanSearch } from '
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Assistant = lazy(() => import('./pages/Assistant.jsx'));
 const Education = lazy(() => import('./pages/Education.jsx'));
+const Companion = lazy(() => import('./pages/Companion.jsx'));
 const Services = lazy(() => import('./pages/Services.jsx'));
 const ServiceRequest = lazy(() => import('./pages/ServiceRequest.jsx'));
 const Literature = lazy(() => import('./pages/Literature.jsx'));
@@ -98,10 +99,28 @@ function Paused() {
   );
 }
 
-/** No page of the app opens without an account: the sign-in page stands in for all of them. */
+/** Only the book companion is public. All private tools and projects still require an account. */
 function AuthGate({ children }) {
   const [account] = useStore('account', null);
   const [cloud] = useStore('cloud', {});
+  const { pathname } = useLocation();
+  const started = useRef(false);
+  // Public visitors need neither Firebase authentication nor private background jobs.
+  // Starting a gated tool starts the usual app lifecycle once.
+  useEffect(() => {
+    if (pathname === '/companion' || started.current) return;
+    started.current = true;
+    import('./lib/cloud.js').then(m => m.resumeCloud());
+    import('./lib/reviewrunner.js').then(m => m.resumeReviews());
+    import('./lib/panelrunner.js').then(m => m.resumePanels());
+    import('./lib/readingrunner.js').then(m => m.resumeReading());
+    import('./lib/pipelinerunner.js').then(m => m.resumePipelines());
+    import('./lib/analysisrunner.js').then(m => m.resumeAnalyses());
+    import('./lib/progresskeeper.js').then(m => m.startProgress());
+    import('./lib/reminders.js').then(m => m.listenForReminderTaps());
+    readAhead();
+  }, [pathname]);
+  if (pathname === '/companion') return <PageError><Companion /></PageError>;
   if (account?.uid) return account.status === 'blocked' ? <Paused /> : children;
   if (!cloud.authChecked) return <Splash />;
   return <SignIn />;
@@ -231,22 +250,6 @@ export default function App() {
   // technical values (owner, 18 Dec 2026). One pass over the screen, then
   // again for whatever the app renders next.
   useEffect(() => watchNumerals(), []);
-  // Firebase starts on every launch: the app needs to know who is signed in.
-  useEffect(() => { import('./lib/cloud.js').then((m) => m.resumeCloud()); }, []);
-  // A full review that was running when the app closed carries on.
-  useEffect(() => {
-    import('./lib/reviewrunner.js').then((m) => m.resumeReviews());
-    import('./lib/panelrunner.js').then((m) => m.resumePanels());
-    import('./lib/readingrunner.js').then((m) => m.resumeReading());
-    import('./lib/pipelinerunner.js').then((m) => m.resumePipelines());
-    // The one analysis of each uploaded paper (references, review, originality) carries on too.
-    import('./lib/analysisrunner.js').then((m) => m.resumeAnalyses());
-  }, []);
-  useEffect(readAhead, []);
-  // Finished work marks its own step, whichever page finished it.
-  useEffect(() => { import('./lib/progresskeeper.js').then((m) => m.startProgress()); }, []);
-  // A tapped stall reminder (Android) opens its project.
-  useEffect(() => { import('./lib/reminders.js').then((m) => m.listenForReminderTaps()); }, []);
   return (
     <AppRouter>
       <Suspense fallback={<Splash />}>

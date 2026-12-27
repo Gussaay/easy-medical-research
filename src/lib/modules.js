@@ -96,9 +96,9 @@ export const PLACES = [
     // Its functions are laid out on the education gate, so they lead back there.
     id: 'learn', home: '/education', tone: 'learning', icon: GraduationCap, title: 'Learning', ar: 'التعلم',
     tools: [
-      f('/learn?tab=path', Compass, 'Learning path', 'مسار التعلم', 'What to learn, in what order', 'ماذا تتعلم وبأي ترتيب'),
-      f('/learn?tab=videos', MonitorPlay, 'Video lessons', 'دروس مصورة', 'Short lessons for each step of a review', 'دروس قصيرة لكل خطوة في المراجعة'),
-      f('/learn?tab=books', BookCopy, 'Books & courses', 'كتب ودورات', 'Open books and free courses', 'كتب مفتوحة ودورات مجانية'),
+      f('/learn?tab=path', Compass, 'Easy Paediatric Research Guide', 'مسار التعلم', '11 chapters and the guided synthetic neonatal project', 'ماذا تتعلم وبأي ترتيب'),
+      f('/learn?tab=videos', MonitorPlay, 'Supplementary video outlines', 'دروس مصورة', 'Systematic-review lesson outlines; videos as completed', 'دروس قصيرة لكل خطوة في المراجعة'),
+      f('/learn?tab=books', BookCopy, 'Supplementary books & courses', 'كتب ودورات', 'Open books and free courses', 'كتب مفتوحة ودورات مجانية'),
       f('/learn?tab=sprint', Timer, 'Systematic review sprint', 'تحدي المراجعة المنهجية', 'Short daily tasks to a finished review', 'مهام يومية قصيرة حتى تكتمل المراجعة'),
       f('/learn?tab=checklists', ListChecks, 'Checklists & forms', 'قوائم التحقق والنماذج', 'Proposal, manuscript and review checklists, consent form', 'قوائم المقترح والمخطوطة والمراجعة ونموذج الموافقة'),
       f('/gallery', Image, 'Illustration gallery', 'بطاقات تعليمية مصورة', 'Research concepts as teaching cards', 'مفاهيم البحث في بطاقات'),

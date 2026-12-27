@@ -79,7 +79,13 @@ export function reconcileRecords(fields, records) {
 export const normalizeDataset = (dataset) => {
   if (!dataset) return null;
   const fields = normalizeFields(dataset.fields);
-  return { ...dataset, fields, records: reconcileRecords(fields, normalizeRecords(dataset.records)) };
+  const records = reconcileRecords(fields, normalizeRecords(dataset.records));
+  if (dataset.syntheticTeaching === 'easy-paediatric-research-v1') {
+    return { ...dataset, fields, records: records.map(r => ({
+      ...r, values:{...r.values, death:r.values.exit_status==='death'?'1':r.values.exit_status==='discharged'?'0':null},
+    })) };
+  }
+  return { ...dataset, fields, records };
 };
 
 export const slugify = (name) =>

@@ -11,7 +11,7 @@ export const TEMPLATES = [
       { id: 'title', name: 'Title', hint: 'Specific, searchable, names population and outcome', words: 25 },
       { id: 'background', name: 'Background & rationale', hint: 'The problem, its size, why now, why here', words: 400 },
       { id: 'gap', name: 'Research gap', hint: 'What is not known — the sentence your study exists for', words: 120 },
-      { id: 'question', name: 'Research question & objectives', hint: 'One primary question (PICO), specific objectives under it', words: 150 },
+      { id: 'question', name: 'Research question & objectives', hint: 'One primary question (PICO for interventions, PECO for exposures, or another suitable framework), specific objectives under it', words: 150 },
       { id: 'litreview', name: 'Literature review', hint: 'Thematic synthesis of what is known, ending at the gap', words: 800 },
       { id: 'methods', name: 'Methodology', hint: 'Design, setting, population, sampling, variables, tools, analysis', words: 700 },
       { id: 'ethics', name: 'Ethical considerations', hint: 'Consent, confidentiality, approvals, vulnerable groups', words: 150 },
@@ -25,7 +25,7 @@ export const TEMPLATES = [
     sections: [
       { id: 'title', name: 'Title', hint: 'Identify it as a systematic review protocol', words: 25 },
       { id: 'rationale', name: 'Rationale', hint: 'Why this review, why now, what previous reviews missed', words: 300 },
-      { id: 'question', name: 'Review question (PICO)', hint: 'Population, intervention/exposure, comparator, outcomes', words: 120 },
+      { id: 'question', name: 'Review question (appropriate framework)', hint: 'Population, intervention/exposure, comparator, outcomes', words: 120 },
       { id: 'eligibility', name: 'Eligibility criteria', hint: 'Designs, populations, interventions, outcomes, languages, dates', words: 250 },
       { id: 'sources', name: 'Information sources & search', hint: 'Databases, grey literature, draft strategy for one database', words: 250 },
       { id: 'selection', name: 'Selection & data extraction', hint: 'Dual screening, conflict resolution, extraction fields', words: 250 },
@@ -191,7 +191,7 @@ export function assembleDocument(proposal, references = []) {
   const lines = [`# ${proposal.title || 'Research Proposal'}`, ''];
   if (proposal.pico?.population) {
     const { population, intervention, comparator, outcome } = proposal.pico;
-    lines.push(`**PICO** — Population: ${population}; Intervention/Exposure: ${intervention || '—'}; Comparator: ${comparator || '—'}; Outcome: ${outcome || '—'}`, '');
+    lines.push(`**Question elements** — Population: ${population}; Intervention/Exposure: ${intervention || '—'}; Comparator: ${comparator || '—'}; Outcome: ${outcome || '—'}`, '');
   }
   for (const section of template.sections) {
     const body = proposal.sections?.[section.id]?.trim();

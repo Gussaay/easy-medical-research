@@ -8,7 +8,7 @@ const tool = (to, en, ar) => ({ to, en, ar });
 export const REVIEW_STEPS = [
   {
     id: 'question', en: 'Set the question and write the protocol', ar: 'حدّد السؤال واكتب البروتوكول',
-    say: 'Write the question as PICO and draft the protocol: eligibility, databases, outcomes and how you will combine results.',
+    say: 'Use PICO for intervention reviews, PECO for exposure reviews, or another appropriate framework. Draft the protocol: eligibility, databases, outcomes and how you will combine results.',
     sayAr: 'اكتب السؤال بصيغة PICO وجهّز مسودة البروتوكول: معايير الاشتمال، وقواعد البيانات، والنتائج، وطريقة دمج النتائج.',
     tools: [tool('/proposal', 'Proposal builder (review protocol)', 'بناء المقترح (بروتوكول المراجعة)')],
   },
@@ -77,7 +77,7 @@ export const REVIEW_TEMPLATES = [
 // The current form on the PROSPERO site is the one to follow.
 export const PROSPERO_ITEMS = [
   ['Review title', 'عنوان المراجعة'],
-  ['Review question (PICO)', 'سؤال المراجعة (PICO)'],
+  ['Review question (appropriate framework)', 'سؤال المراجعة (PICO)'],
   ['Anticipated start and completion dates', 'تاريخا البدء والانتهاء المتوقعان'],
   ['Stage of the review when you register', 'مرحلة المراجعة عند التسجيل'],
   ['Review team, affiliations and named contact', 'فريق المراجعة وجهاتهم وجهة الاتصال'],

@@ -27,7 +27,8 @@ export function datasetFromRows(name, rows) {
       return [fields[i].name, value];
     })),
   }));
-  return normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
+  const dataset = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
+  return { ...dataset, sourceSnapshot:{fields:JSON.parse(JSON.stringify(dataset.fields)),records:JSON.parse(JSON.stringify(dataset.records))} };
 }
 
 const answered = (records, name) => records.map((r) => r.values[name]).filter((v) => v !== null && v !== undefined && v !== '');
@@ -86,7 +87,7 @@ export function fillForm(form, file) {
     ]),
   }));
   return {
-    dataset: normalizeDataset({ ...form, fields: [...fields, ...extra.map((x) => x.field)], records }),
+    dataset: normalizeDataset({ ...form, fields: [...fields, ...extra.map((x) => x.field)], records, sourceSnapshot:file.sourceSnapshot || { fields:JSON.parse(JSON.stringify(file.fields)), records:JSON.parse(JSON.stringify(file.records)) } }),
     filled: from.size, empty: form.fields.filter((f) => !from.has(f.name)).map((f) => f.label), added: extra.length,
   };
 }
@@ -122,7 +123,7 @@ export function openFirst(list, wanted = '') {
 }
 
 /** One line on where the data are, the same wherever data go in. */
-export const DATA_PRIVACY = 'Your data are saved on this device and, when you are signed in, privately in your account, so your other devices have them. Remove names, phone numbers and hospital numbers first, and use study IDs.';
+export const DATA_PRIVACY = 'Data are saved on this device and synced to your account when signed in. Use independently invented data for practice. Real child health data require institutional authorisation, appropriate consent/legal basis, controlled access and an approved storage workflow. Removing names, numbers and dates alone does not prevent re-identification: indirect identifiers and rare combinations also matter. Never send identifiable or unauthorised patient data to AI services.';
 
 /** Reads an Excel, CSV or SPSS .sav file into a dataset. */
 export async function readDataFile(file) {
@@ -144,7 +145,8 @@ export async function readDataFile(file) {
         return [fields[i].name, labelled ? labelled.label : raw];
       })),
     }));
-    return normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
+    const dataset = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now() });
+  return { ...dataset, sourceSnapshot:{fields:JSON.parse(JSON.stringify(dataset.fields)),records:JSON.parse(JSON.stringify(dataset.records))} };
   }
   if (!kind) throw new Error(`"${file.name}" is not a data file this app can read. Choose SPSS (.sav), Excel (.xlsx, .xls) or CSV.`);
   const XLSX = await import('xlsx');

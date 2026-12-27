@@ -125,14 +125,11 @@ export function auditData(fields, records) {
 export const CLEAN_OPS = [
   { id: 'dedupe', name: 'Remove exact duplicate records' },
   { id: 'trim', name: 'Trim spaces & normalise text case in choices' },
-  { id: 'impute-median', name: 'Impute missing numbers with the median' },
-  { id: 'impute-mode', name: 'Impute missing choices with the mode' },
-  { id: 'winsorize', name: 'Winsorise outliers to 1.5×IQR fences' },
-  { id: 'drop-outliers', name: 'Drop records with numeric outliers' },
-  { id: 'drop-missing', name: 'Drop records missing any required field' },
 ];
 
 export function cleanData(fields, records, opId) {
+  if (!CLEAN_OPS.some(op => op.id === opId)) throw new Error('Automatic imputation, winsorisation and mass exclusion are not permitted. Review the source, document missingness and plan sensitivity analysis.');
+
   const log = [];
   let out = records.map((r) => ({ ...r, values: { ...r.values } }));
 
@@ -162,65 +159,6 @@ export function cleanData(fields, records, opId) {
       }
     }
     log.push(`Normalised ${changed} text values`);
-  }
-
-  if (opId === 'impute-median' || opId === 'impute-mode') {
-    let filled = 0;
-    for (const field of fields) {
-      const present = out.map((r) => r.values[field.name]).filter((v) => !isEmpty(v));
-      if (!present.length) continue;
-      let fill;
-      if (opId === 'impute-median') {
-        if (field.type !== 'number' && field.type !== 'scale') continue;
-        fill = describe(present.map(Number)).median;
-      } else {
-        if (field.type === 'number' || field.type === 'scale') continue;
-        const counts = new Map();
-        present.forEach((v) => counts.set(String(v), (counts.get(String(v)) || 0) + 1));
-        fill = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      }
-      for (const record of out) {
-        if (isEmpty(record.values[field.name])) { record.values[field.name] = fill; filled += 1; }
-      }
-    }
-    log.push(`Imputed ${filled} missing values (${opId === 'impute-median' ? 'median' : 'mode'}) — report this in your methods`);
-  }
-
-  if (opId === 'winsorize' || opId === 'drop-outliers') {
-    const fences = new Map();
-    for (const field of fields) {
-      if (field.type !== 'number' && field.type !== 'scale') continue;
-      const nums = out.map((r) => Number(r.values[field.name])).filter((v) => !Number.isNaN(v));
-      if (nums.length < 8) continue;
-      const d = describe(nums);
-      fences.set(field.name, [d.q1 - 1.5 * d.iqr, d.q3 + 1.5 * d.iqr]);
-    }
-    if (opId === 'winsorize') {
-      let changed = 0;
-      for (const record of out) {
-        for (const [name, [lo, hi]] of fences) {
-          const value = Number(record.values[name]);
-          if (Number.isNaN(value)) continue;
-          const next = Math.min(hi, Math.max(lo, value));
-          if (next !== value) { record.values[name] = next; changed += 1; }
-        }
-      }
-      log.push(`Winsorised ${changed} outlying values`);
-    } else {
-      const before = out.length;
-      out = out.filter((record) => [...fences.entries()].every(([name, [lo, hi]]) => {
-        const value = Number(record.values[name]);
-        return Number.isNaN(value) || (value >= lo && value <= hi);
-      }));
-      log.push(`Dropped ${before - out.length} records with outliers`);
-    }
-  }
-
-  if (opId === 'drop-missing') {
-    const required = fields.filter((f) => f.required);
-    const before = out.length;
-    out = out.filter((r) => required.every((f) => !isEmpty(r.values[f.name])));
-    log.push(`Dropped ${before - out.length} records missing required fields`);
   }
 
   return { records: out, log };
@@ -324,7 +262,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
       plan.push({
         step: `Main model: ${main.label} by ${label(roles.exposure)}`,
         run: { test: isBinary ? 'logistic' : 'linear', a: main.name, predictors: [...own], ...(roles.cluster ? { cluster: roles.cluster } : {}) },
-        detail: `${isBinary ? 'Logistic' : 'Linear'} regression of ${main.label} on ${label(roles.exposure)}${own.length > 1 ? `, adjusted for ${own.slice(1).map(label).join(', ')}` : ''}.${roles.cluster ? ` The records come from ${placesOf({ fields }, roles.cluster, groups)}, so the model is one for clustered records (GEE, which answers the same question as a multilevel model); an ordinary regression would give a p value that is too small.` : ''}${own.left?.length ? ` Left out because there are too few ${isBinary ? 'events' : 'records'}${roles.cluster ? ' or places' : ''} for them: ${own.left.map(label).join(', ')}.` : ''} Report the ${isBinary ? 'adjusted odds ratio' : 'adjusted difference'} with its 95% CI.`,
+        detail: `${isBinary ? 'Logistic' : 'Linear'} regression of ${main.label} on ${label(roles.exposure)}${own.length > 1 ? `, adjusted for ${own.slice(1).map(label).join(', ')}` : ''}.${roles.cluster ? ` The records come from ${placesOf({ fields }, roles.cluster, groups)}, so the model is one for clustered records (GEE estimates population-averaged effects, unlike the usual conditional multilevel model); ignoring clustering may distort standard errors.` : ''}${own.left?.length ? ` Exploratory candidates omitted by a conservative screening heuristic (not a formal sample-size rule): ${own.left.map(label).join(', ')}.` : ''} Report the ${isBinary ? 'adjusted odds ratio' : 'adjusted difference'} with its 95% CI.`,
       });
     } else if (isBinary && kept.length) {
       const counts = new Map();
@@ -334,7 +272,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
       plan.push({
         step: `Model ${main.label}`,
         run: { test: 'logistic', a: main.name, predictors: take.map((f) => f.name) },
-        detail: `Logistic regression of ${main.label} on ${take.map((f) => f.label).join(', ')}; ${take.length} ${take.length === 1 ? 'predictor' : 'predictors'} for ${events} events in the smaller group keeps 10 events per predictor. Report adjusted odds ratios with 95% CIs.`,
+        detail: `Logistic regression of ${main.label} on ${take.map((f) => f.label).join(', ')}; ${take.length} ${take.length === 1 ? 'predictor' : 'predictors'} for ${events} events in the smaller group is an exploratory conservative candidate set, not a universal events-per-parameter threshold or a defensible confounder selection rule. Prespecify scientifically justified covariates and evaluate sparse data, separation and estimation precision. Report adjusted odds ratios with 95% CIs.`,
       });
     } else if (numeric.includes(main) && kept.length) {
       const take = kept.slice(0, 4);
@@ -349,7 +287,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
     if (from.length) plan.push({
       step: `Model ${binary[0].label}`,
       run: { test: 'logistic', a: binary[0].name, predictors: from.map((f) => f.name) },
-      detail: `Logistic regression with ${from.map((f) => f.label).join(', ')} as predictors; report adjusted odds ratios with 95% CIs, check events-per-variable ≥ 10.`,
+      detail: `Logistic regression with ${from.map((f) => f.label).join(', ')} as predictors; report adjusted odds ratios with 95% CIs. Explore sparse levels, separation and precision; no universal events-per-variable rule establishes adequate sample size.`,
     });
   }
   if (!main && numeric.length >= 2) {
@@ -388,4 +326,18 @@ export function rankPlan(plan = [], outcome = '') {
     .map((s, i) => ({ ...s, tier: tierOf(s), i }))
     .sort((x, y) => order.indexOf(x.tier) - order.indexOf(y.tier) || x.i - y.i)
     .map(({ i, ...s }) => s);
+}
+
+/** Snapshot the pre-cleaning file and persist an audit trail. A reviewer must
+ * explicitly confirm a reason; unknown outcomes are never imputed. */
+export function cleaningRevision(dataset, opId, reason) {
+  if (!String(reason || '').trim()) throw new Error('Record why this change is justified.');
+  const { records, log } = cleanData(dataset.fields, dataset.records, opId);
+  const sourceSnapshot = dataset.sourceSnapshot || {
+    fields: JSON.parse(JSON.stringify(dataset.fields)),
+    records: JSON.parse(JSON.stringify(dataset.records)),
+  };
+  const entry = { at: new Date().toISOString(), operation:opId, reason:String(reason).trim(),
+    detail:log.join('; '), before:dataset.records.length, after:records.length };
+  return { ...dataset, records, sourceSnapshot, cleaningAudit:[...(dataset.cleaningAudit || []),entry] };
 }

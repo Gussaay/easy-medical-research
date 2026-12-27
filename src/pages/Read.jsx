@@ -373,7 +373,7 @@ export default function Read() {
 
         {/* 7. Critical appraisal (it was in the Writing studio until 23 Dec 2026) */}
         <Fold icon={Scale} title={L('7. Critical appraisal', '٧. التقييم النقدي')}
-          note={L('PICO, risks of bias, how far to trust it, and how it applies to a clinic in Egypt or Sudan.', 'صياغة PICO ومخاطر التحيز ومدى الثقة وكيف ينطبق على عيادة في مصر أو السودان.')}
+          note={L('Study-appropriate question framework, risks of bias, how far to trust it, and applicability to your setting.', 'صياغة PICO ومخاطر التحيز ومدى الثقة وكيف ينطبق على عيادة في مصر أو السودان.')}
           open={open.has('appraise')} onToggle={() => toggle('appraise')}>
           <Appraise start={params.get('paper') || ''} />
         </Fold>

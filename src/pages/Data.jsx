@@ -104,7 +104,7 @@ export default function Data() {
         setBusy('');
         return;
       }
-      newDataset(created.name, created.fields, created.records);
+      newDataset(created.name, created.fields, created.records, {sourceSnapshot:created.sourceSnapshot});
       setNote(/\.sav$/i.test(file.name)
         ? `Imported ${created.records.length} records and ${created.fields.length} variables from SPSS, value labels kept as choices.`
         : `Imported ${created.records.length} records and ${created.fields.length} columns from ${file.name}.`);
