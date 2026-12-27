@@ -7,6 +7,22 @@ import { isIdColumn } from './studyroles.js';
 const isEmpty = (v) => v === null || v === undefined || v === ''
   || (Array.isArray(v) && !v.length);
 
+// An outcome that is read from a measurement, and the measurement it is read from.
+const READ_FROM = [
+  [/\bFTT\b|failure to thrive|growth falter|underweight|\bwasting\b|\bwasted\b|malnutrition|malnourish|overweight|obes/i, /\bweight\b|\bwt\b|\bBMI\b|\bWAZ\b|\bWHZ\b|z.?score|\bMUAC\b|percentile/i],
+  [/\bstunt/i, /\bheight\b|\blength\b|\bHAZ\b|z.?score/i], [/\ban(?:a)?emi/i, /h(?:a)?emoglobin|\bhb\b/i],
+  [/hypertensi/i, /blood pressure|systolic|diastolic|\b[sd]bp\b/i], [/low birth ?weight|\bLBW\b/i, /birth ?weight/i],
+  [/\bfever|febrile/i, /temperature/i], [/hypoglyc|hyperglyc|diabet/i, /glucose|sugar|hba1c/i], [/hypox/i, /spo2|saturation/i], [/preterm|prematur/i, /gestation/i],
+];
+/** Is this outcome worked out from this measurement? Birth weight is a cause of failure to thrive, not its definition. */
+export function definedBy(outcome, field, about = '') {
+  const o = `${outcome?.label || ''} ${outcome?.name || ''} ${about || ''}`.replace(/_/g, ' '); const m = `${field?.label || ''} ${field?.name || ''}`.replace(/_/g, ' ');
+  const birth = /birth|maternal|mother|gain/i.test(m) && !/low birth ?weight|\bLBW\b/i.test(o);
+  return !birth && READ_FROM.some(([a, b]) => a.test(o) && b.test(m));
+}
+/** The issues of the audit without those the list of unlabelled codes says better: one fault, one line. */
+export const saidOnce = (issues, codes = []) => issues.filter((x) => !(x.kind === 'option' && codes.some((c) => c.field === x.field)));
+
 /** Full quality audit: missingness, duplicates, outliers, ranges,
  *  straight-lining, constant columns, type violations. */
 export function auditData(fields, records) {
@@ -58,7 +74,7 @@ export function auditData(fields, records) {
       const invalid = present.filter((v) => !field.options.includes(String(v)));
       if (invalid.length) {
         issues.push({
-          severity: 'high', field: field.name,
+          severity: 'high', field: field.name, kind: 'option',
           message: `${field.label}: ${invalid.length} values outside the option list (${[...new Set(invalid.map(String))].slice(0, 4).join(', ')})`,
         });
       }
@@ -218,7 +234,9 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
   // Nothing is planned from an empty form: there is nothing to look at yet.
   if (!records.length) return [];
   const apart = (f) => f.name === roles.cluster || (isIdColumn(f) && new Set(records.map((r) => String(r.values[f.name] ?? ''))).size > 10);
-  const usable = fields.filter((f) => !apart(f));
+  // Everyone gave the same answer (consent: all yes), so there is nothing to test it against.
+  const same = (f) => records.length > 1 && new Set(records.map((r) => String(r.values[f.name] ?? '')).filter(Boolean)).size <= 1;
+  const usable = fields.filter((f) => !apart(f) && (f.name === outcome || !same(f)));
   const numeric = usable.filter((f) => f.type === 'number' || f.type === 'scale');
   const categorical = usable.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type));
   const binary = categorical.filter((f) => {
@@ -254,7 +272,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
   // One part of the outcome is not tested against the whole: it is in it by definition.
   let parts = new Set();
   let defines = new Set();
-  if (outcome) try { const { skipped } = outcomePlan({ fields, records }, outcome, roles); defines = new Set(skipped.filter((s) => /definition|nearly the same|same values|defines the outcome/.test(s.why)).map((s) => s.field.name)); parts = new Set(skipped.filter((s) => /one of the parts that make up the outcome/.test(s.why)).map((s) => s.field.name)); } catch { /* none known */ }
+  if (outcome) try { const { skipped } = outcomePlan({ fields, records }, outcome, roles); defines = new Set(skipped.filter((s) => /definition|nearly the same|same values|defines the outcome/.test(s.why)).map((s) => s.field.name)); parts = new Set(skipped.filter((s) => /one of the parts that make up the outcome|only when the outcome/.test(s.why)).map((s) => s.field.name)); } catch { /* none known */ }
   for (let i = 0; i < categorical.length; i += 1) {
     for (let j = i + 1; j < categorical.length; j += 1) {
       const pair = [categorical[i].name, categorical[j].name];
@@ -292,6 +310,8 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
         try { const r = runAnalysis(ds, s.spec); if (Number.isFinite(r.p)) pv = r.p; } catch { /* stays last */ }
         return { f: s.field, pv, i };
       }).sort((a, b) => a.pv - b.pv || a.i - b.i).map((x) => x.f)
+        // What the outcome is worked out from never predicts it: failure to thrive is read from the weight itself.
+        .filter((f) => !definedBy(main, f, roles.about))
         // One visit of a repeated measure: weight at two visits in one model say the same thing twice.
         .filter((f, i, all) => all.findIndex((g) => stemOf(g.name) === stemOf(f.name)) === i);
     } catch { kept = []; }
@@ -325,10 +345,11 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
       });
     }
   } else if (binary.length && numeric.length) {
-    plan.push({
+    const from = numeric.filter((f) => !definedBy(binary[0], f)).slice(0, 4);
+    if (from.length) plan.push({
       step: `Model ${binary[0].label}`,
-      run: { test: 'logistic', a: binary[0].name, predictors: numeric.slice(0, 4).map((f) => f.name) },
-      detail: `Logistic regression with ${numeric.slice(0, 4).map((f) => f.label).join(', ')} as predictors; report adjusted odds ratios with 95% CIs, check events-per-variable ≥ 10.`,
+      run: { test: 'logistic', a: binary[0].name, predictors: from.map((f) => f.name) },
+      detail: `Logistic regression with ${from.map((f) => f.label).join(', ')} as predictors; report adjusted odds ratios with 95% CIs, check events-per-variable ≥ 10.`,
     });
   }
   if (!main && numeric.length >= 2) {

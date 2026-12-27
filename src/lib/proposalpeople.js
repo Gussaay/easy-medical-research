@@ -8,6 +8,7 @@ const UNITS = [
   [/\bhealth\s+posts?\b/i, 'health post', 'health posts'],
   [/\b(?:health\s+(?:care\s+)?)?facilit(?:y|ies)\b/i, 'health facility', 'health facilities'],
   [/\bwards?\b/i, 'ward', 'wards'],
+  [/\b(?:care|dialysis|ha?emodialysis|nursery|surgical|emergency|burns?|oncology|maternity|neonatal|children['’]?s|pa?ediatric|intensive|hospital) (?:[a-z]+ )?units?\b/i, 'unit', 'units'],
   [/\bclinics?\b/i, 'clinic', 'clinics'],
   [/\bschools?\b|\bpupils?\b|\bteachers?\b/i, 'school', 'schools'],
   [/\bkindergartens?\b|\bnurser(?:y|ies)\b/i, 'kindergarten', 'kindergartens'],
@@ -29,6 +30,20 @@ const PRODUCT = /\b(\d+\s?(?:mg|mcg|µg|g|ml|iu|units?)\b|drugs?|tablets?|capsul
 // Words that say the intervention goes to a whole place or to its staff.
 const TO_A_GROUP = /\b(train(?:ing)?|mentor\w*|supervis\w*|coach\w*|audits?|guidelines?|checklists?|protocols?|bundles?|quality improvement|programmes?|programs?|campaigns?|curriculum|chart booklets?|job aids?|task[- ]shifting|triage|school|village|community|ward|facility|hospital[- ]wide|water|sanitation|mass)\b/i;
 
+const PLACE = "(?:units?|wards?|hospitals?|cent(?:re|er)s?|clinics?|departments?|facilit(?:y|ies)|icus?|nicus?|picus?|services?|nurses?|staff|doctors?|physicians?|workers?|homes?|dialysis|ha?emodialysis)";
+const PEOPLE = "(?:child(?:ren)?|infants?|neonat(?:es?|al)|newborns?|toddlers?|adolescents?|pa?ediatric|under[- ]?fives?|patients?|clients?)";
+const NAMES_PLACE = new RegExp(`\\b${PEOPLE}(?:['’]s?)?\\s+(?:[a-z-]+\\s+){0,3}?${PLACE}\\b`, 'gi');
+// Hand hygiene "before touching the child", workers "caring for children": still nothing about the child itself.
+const NEAR = new RegExp(`\\b(?:touch\\w*|contact with|car(?:e|es|ing) (?:for|of)|look(?:ing)? after|work(?:ing|s)? with|serv(?:e|es|ing)|treat(?:ing|s)?|in charge of|responsible for)\\s+(?:the\\s+|a\\s+|sick\\s+|young\\s+)*${PEOPLE}\\b|\\b${PEOPLE}['’]?s?\\s+(?:contact|surroundings|zone|bedside)\\b`, 'gi');
+/** The words of a study of staff without those that only name where they work or whom they look after. */
+export const ofThemselves = (text) => str(text).replace(NEAR, ' ').replace(NAMES_PLACE, ' ');
+/** Is anything recorded about children? In a study of health workers a children's unit is only a place (report on 1.0.228, H7, H10). */
+export function aboutChildren(f = {}) {
+  if (!WORKERS.test(str(f.P))) return CHILD.test(`${str(f.P)} ${str(f.question)}`);
+  return CHILD.test(ofThemselves([f.P, f.question, f.O, f.include].map(str).join('. ')))
+    || (Array.isArray(f.vars) ? f.vars : []).some((x) => /\b(?:child|infant|baby|newborn)(?:['’]s)?\b/i.test(words(x?.name)) && !isIdName(x?.name));
+}
+
 /** What is randomised in a cluster trial, from the words of the question and the place: { one, many }. */
 export function clusterUnit(f = {}) {
   const own = str(f.unit);
@@ -43,6 +58,18 @@ export function clusterUnit(f = {}) {
   }
   return { one: 'cluster', many: 'clusters' };
 }
+
+const ONE_PLACE = /\b(?:an?|one|the|single|this)\s+(?:[\w'’-]+\s+){0,4}?(?:unit|ward|hospital|clinic|cent(?:re|er)|facility|department|school)\b/i;
+const MANY_PLACES = /\b(?:units|wards|hospitals|clinics|cent(?:re|er)s|facilities|departments|schools|PHCs|villages|districts|localities|states)\b/i;
+/** The same few workers watched again and again in one place: records are alike inside a worker, not inside a place. */
+export function isRepeated(f = {}) {
+  if (isCluster(f) || str(f.unit) || !WORKERS.test(str(f.P))) return false;
+  const text = [f.P, f.question, f.setting, f.title, f.include].map(str).join(' . ');
+  if (MANY_PLACES.test(text) || !ONE_PLACE.test(text)) return false;
+  return !(Array.isArray(f.vars) ? f.vars : []).some((x) => isPlaceId(x?.name));
+}
+/** What the records of the study are grouped in: the places, or the workers when all of them work in one place. */
+export const groupUnit = (f = {}) => (isRepeated(f) ? (/teacher/i.test(str(f.P)) ? { one: 'teacher', many: 'teachers' } : { one: 'health worker', many: 'health workers' }) : clusterUnit(f));
 
 /** Is the intervention given to a whole place or to its staff, so that places and not people must be randomised? */
 export function givenToAGroup(f = {}) {
@@ -64,13 +91,13 @@ export const isCluster = (f = {}) => f.design === 'crct' || f.design === 'steppe
 /** Whose consent the study needs, in the order the forms are printed: 'head', 'worker', 'caregiver', 'patient'. */
 export function participantsOf(f = {}) {
   const P = str(f.P);
-  const about = `${P} ${str(f.question)} ${str(f.O)}`;
+  const about = ofThemselves(`${P}. ${str(f.question)}. ${str(f.O)}`);
   const out = [];
   if (isCluster(f)) out.push('head');
   const worker = WORKERS.test(P);
   if (worker) out.push('worker');
   if (CAREGIVERS.test(P)) out.push('patient');
-  else if (CHILD.test(worker ? about : `${P} ${str(f.question)}`)) out.push('caregiver');
+  else if (aboutChildren(f)) out.push('caregiver');
   else if (worker ? /\b(patients?|women|clients?|attendees)\b/i.test(about) : (ADULTS.test(P) || !worker)) out.push('patient');
   return out;
 }
@@ -96,10 +123,10 @@ export const isPlaceId = (name) => isIdName(name) && CLUSTER_NAME.test(words(nam
 export function isNested(f = {}) {
   if (!['cross', 'cohort', 'beforeafter', 'casecontrol'].includes(f.design)) return false;
   const text = [f.P, f.setting, f.include, f.sampling, f.collect].map(str).join(' ');
-  if ((Array.isArray(f.vars) ? f.vars : []).some((x) => isPlaceId(x?.name))) return true;
+  if ((Array.isArray(f.vars) ? f.vars : []).some((x) => isPlaceId(x?.name) || /\b(?:worker|nurse|observer|provider|teacher)\s+(?:number|id|code|no)\b/i.test(words(x?.name)))) return true;
   if (/\bmulti-?stage\b|\bcluster (?:sampl|survey)|\b(?:each|every|per) (?:health )?(?:cent(?:re|er)|facility|clinic|ward|school|village|worker|provider)\b/i.test(text)) return true;
   // Staff work in more than one place, and more than one of their visits is watched.
-  return WORKERS.test(str(f.P)) && (/\b(?:facilities|cent(?:re|er)s|clinics|hospitals|wards|schools|states?|localit|districts?)\b/i.test(text) || /\bobserv|consultation|visits?\b/i.test(`${text} ${str(f.O)}`));
+  return WORKERS.test(str(f.P)) && (/\b(?:facilities|cent(?:re|er)s|clinics|hospitals|wards|schools|states?|localit|districts?)\b/i.test(text) || /\bobserv|consultation|visits?\b|\badher|\bcomplian|\bhygiene\b|\bpractices?\b/i.test(`${text} ${str(f.O)}`));
 }
 
 const STOP = /^(?:number|visits?|sessions?|times?|total|level|health|care|clinical|status|group|programme|program|quality|structured|monthly|weekly|exposure|exposed|received|having|with|without|standard|routine|usual|children|child|workers?|training|months?|years?|days?|score|rate)$/i;

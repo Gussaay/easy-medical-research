@@ -50,7 +50,7 @@ function AddAll({ list, L, on, whole }) {
       {did && <DoneLine key={did.n || did.text} text={did.text} undo={did.undo} tone={did.tone} L={L} />}
       {ready.length > 0 && (
         <BusyButton onClick={() => run(ready)} icon={Wand2} size={17} busyLabel={L(`Adding ${ready.length}…`, `أضيف ${ready.length}…`)} className="mod-solid flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[15px] font-semibold">
-          {ready.length === 1 ? L('Add the suggestion that is ready', 'أضف الاقتراح الجاهز') : L(`Add all ${ready.length} suggestions`, `أضف كل الاقتراحات (${ready.length})`)}
+          {ready.length === 1 ? L('Add the suggestion that is ready', 'أضف الاقتراح الجاهز') : (rest + look.length ? L(`Add the ${ready.length} ready ones, of ${list.length}`, `أضف الجاهز: ${ready.length} من ${list.length}`) : L(`Add all ${ready.length} suggestions`, `أضف كل الاقتراحات (${ready.length})`))}
         </BusyButton>
       )}
       {look.length > 0 && (

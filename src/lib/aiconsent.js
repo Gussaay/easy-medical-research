@@ -5,10 +5,15 @@
 // 24 Dec 2026: a busy key sent most of an unpublished thesis to the free AI unasked).
 // Moving from one of their own keys to another of their own needs no question.
 
+import { getStore, setStore } from './store.js';
+
 const OWN = ['gemini', 'groq'];
 
 /** How many times the person's own key is asked for one part before anything else happens. */
 export const OWN_KEY_TRIES = 3;
+
+/** With no other AI to go to, a busy key is waited for longer before the review stops. */
+export const ONLY_KEY_TRIES = 6;
 
 export const isOwnKey = (plan) => OWN.includes(plan?.provider);
 
@@ -26,7 +31,51 @@ export function asksBeforeStart(plan, review = null) {
 }
 
 /** Is the person's own key worth asking once more now? A limit that ends hours from now is not. */
-export function askOwnKeyAgain(plan, tries, { code = '', retryAt = 0 } = {}, now = Date.now(), patience = 180000) {
-  if (!isOwnKey(plan) || tries >= OWN_KEY_TRIES || code === 'exhausted' || code === 'no-allowance') return false;
+export function askOwnKeyAgain(plan, tries, { code = '', retryAt = 0, only = false } = {}, now = Date.now(), patience = 180000) {
+  if (!isOwnKey(plan) || tries >= (only ? ONLY_KEY_TRIES : OWN_KEY_TRIES) || code === 'exhausted' || code === 'no-allowance') return false;
   return !(Number(retryAt) && Number(retryAt) - now > patience);
+}
+
+// ---------- the same question everywhere else ----------
+// Every other tool that sends a paper or a proposal to an AI (language polish, one step, a figure's
+// caption) asks here before the app's free AI is used: once for a project, and a no stands for a while
+// so that work in the background does not ask again and again (report on 1.0.228, C3).
+const REST = 15 * 60000;
+let listener = null; // the card on the screen (AiNotice.jsx)
+let pending = null; // { promise, settle, ask }
+const refused = new Map(); // project -> until when a no stands
+
+/** Has its author said that the free AI may read this project? */
+export const freeAllowed = (projectId) => Boolean((getStore('freeAiOk', {}) || {})[projectId || 'none']);
+export function allowFree(projectId) { setStore('freeAiOk', { ...(getStore('freeAiOk', {}) || {}), [projectId || 'none']: Date.now() }); refused.delete(projectId || 'none'); }
+
+/** Must the free AI wait for a yes? own: a key of the person's was asked before it. paper: the project holds an unpublished paper. */
+export const asksForTool = ({ own = false, paper = false, allowed = false } = {}) => !allowed && (own || paper);
+
+/** The screen that shows the question. Returns a function that takes it away. */
+export function onFreeAiAsk(fn) {
+  listener = fn;
+  if (pending) fn(pending.ask);
+  return () => { if (listener === fn) listener = null; };
+}
+/** 'yes' lets the free AI read it, 'again' asks the person's own key once more, 'no' stops here. */
+export function answerFreeAiAsk(answer) {
+  const p = pending;
+  pending = null;
+  listener?.(null);
+  if (!p) return;
+  if (answer === 'yes') allowFree(p.ask.projectId);
+  if (answer === 'no') refused.set(p.ask.projectId || 'none', Date.now() + REST);
+  p.settle(answer);
+}
+/** Asks, and waits for the answer. With no screen to ask on, the answer is no. Several tools share one question. */
+export function askForFreeAi({ projectId = '', from = '', why = '' } = {}) {
+  if (!listener || (refused.get(projectId || 'none') || 0) > Date.now()) return Promise.resolve('no');
+  if (pending && pending.ask.projectId === projectId) return pending.promise;
+  if (pending) return pending.promise.then(() => (freeAllowed(projectId) ? 'yes' : askForFreeAi({ projectId, from, why })));
+  let settle;
+  const promise = new Promise((ok) => { settle = ok; });
+  pending = { promise, settle, ask: { projectId, from, why, at: Date.now() } };
+  listener(pending.ask);
+  return promise;
 }

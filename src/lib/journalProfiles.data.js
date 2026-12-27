@@ -49,6 +49,9 @@ const VANCOUVER = (src, example) => ({
   src,
 });
 
+const EMHJ_PAGE = 'https://www.emro.who.int/emh-journal/authors/authors-information.html';
+const EMHJ_2019 = 'https://joomla.emro.who.int/images/stories/emhj/documents/emhj_guidelines_for_authors_2019.pdf';
+
 export const SEEDED_PROFILES = [
   {
     id: 'pamj',
@@ -989,4 +992,55 @@ export const SEEDED_PROFILES = [
     own: false,
   },
 
+  // Read from the journal's guidelines for authors of 2019, as quoted by a web search on 27 December 2026: the page
+  // itself could not be opened from here, so what may have changed since is marked to be confirmed.
+  {
+    id: 'emhj',
+    name: 'Eastern Mediterranean Health Journal',
+    short: 'EMHJ',
+    publisher: 'WHO Regional Office for the Eastern Mediterranean',
+    issns: ['1020-3397', '1687-1634'],
+    guidelinesUrl: EMHJ_PAGE,
+    checkedOn: '2026-12-27',
+    scope: f('Public health, health policy, epidemiology and medical research of relevance to the Eastern Mediterranean Region of the World Health Organization, including Sudan, Egypt and the Arab countries, child health and nutrition.', EMHJ_PAGE),
+    language: f('English, Arabic or French. Authors who write in English or French give their full names in Arabic too.', EMHJ_PAGE),
+    articleTypes: [
+      {
+        id: 'research',
+        name: 'Research article',
+        words: f(3000, EMHJ_2019, 'The text should not exceed 3000 words, excluding references.'),
+        abstractWords: f(250, EMHJ_2019, 'A structured abstract should not exceed 250 words.'),
+        abstractStyle: f('structured', EMHJ_2019),
+        abstractSections: ['Background', 'Aims', 'Methods', 'Results', 'Conclusion'],
+        keywords: null,
+        references: f(35, EMHJ_2019, 'At most 35, with DOIs where they exist.'),
+        figures: f(5, EMHJ_2019, 'Five tables and figures together at most.'),
+      },
+      { id: 'short', name: 'Short research communication', words: unconfirmed(1500, EMHJ_2019, 'Confirm on the journal page.'), abstractWords: null },
+      { id: 'review', name: 'Review', words: null, abstractWords: null },
+    ],
+    statements: [
+      { key: 'funding', required: true, src: EMHJ_PAGE, note: 'Authors declare how the work was funded.' },
+      { key: 'conflicts', required: true, src: EMHJ_PAGE, note: 'Competing interests, as the ICMJE recommends.' },
+      { key: 'ethics', required: true, src: EMHJ_PAGE, note: 'For research on people. Confirm the wording on the journal page.' },
+      { key: 'acknowledgements', required: false, src: EMHJ_PAGE },
+    ],
+    referenceStyle: VANCOUVER(EMHJ_PAGE, 'Vancouver style. With more than six authors, the first six and then et al.'),
+    figures: null,
+    tables: f('Five tables and figures together at most.', EMHJ_2019),
+    apc: { usd: null, short: 'Fee not stated', text: unconfirmed('No author fee is known for this WHO journal. Confirm before you submit.', EMHJ_PAGE, 'The fee line of the page was not read.') },
+    indexing: [],
+    review: f('Double-blind peer review: authors and reviewers do not know each other. Sent through Editorial Manager.', EMHJ_PAGE),
+    checklist: [
+      'Main text of 3,000 words or fewer, without the references',
+      'Structured abstract of 250 words or fewer: Background, Aims, Methods, Results, Conclusion',
+      'Five tables and figures together at most',
+      '35 references or fewer, Vancouver style, with DOIs where they exist',
+      'Full names of all authors in Arabic as well',
+      'Funding and competing-interest statements',
+      'No author names in the manuscript file, for blind review',
+    ],
+    notes: ['These limits are those of the 2019 guidelines. Open the journal page and confirm them before you send the paper.'],
+    own: false,
+  },
 ];

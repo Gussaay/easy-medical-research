@@ -41,7 +41,7 @@ test('the seeded journals each carry a source page and a date', () => {
   assert.ok(SEEDED_PROFILES.length >= 13, 'the seeded set is meant to grow');
   for (const p of SEEDED_PROFILES) {
     assert.match(p.guidelinesUrl, /^https:\/\//);
-    assert.equal(p.checkedOn, '2026-12-17');
+    assert.equal(p.checkedOn, p.id === 'emhj' ? '2026-12-27' : '2026-12-17');
     assert.ok(p.scope && p.scope.src, `${p.id} states its scope with a source`);
     assert.ok(p.articleTypes.some((t) => t.id === 'research'), `${p.id} has a research article type`);
     assert.ok(Array.isArray(p.statements), `${p.id} says which statements it requires (an empty list when none were read)`);
@@ -212,7 +212,7 @@ test('the abstract is put in the journal shape from the paper own sentences', ()
   assert.match(out.shaped, /^Background: /);
   assert.match(out.shaped, /Methods: /);
   assert.match(out.shaped, /Results: /);
-  assert.match(out.shaped, /Conclusions: /);
+  assert.match(out.shaped, /Conclusion: /);
   assert.ok(out.changes.length, 'the change is stated');
 });
 

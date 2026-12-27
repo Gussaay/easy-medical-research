@@ -12,7 +12,7 @@
 //   chain.made  { section: text the steps wrote into the proposal }, by the same rule as auto
 // Nothing here calls an AI or invents a fact: a blank only you can fill stays in [square brackets].
 import { DEFAULT_PHASES, TEMPLATES, assembleDocument, buildTimeline, endMonth, money } from './proposal.js';
-import { FORM_NAMES, clusterUnit, givenToAGroup, isCluster, isIdName, isNested, isProduct, isWorker, measuresExposure, participantsOf } from './proposalpeople.js';
+import { FORM_NAMES, aboutChildren, clusterUnit, givenToAGroup, groupUnit, isCluster, isIdName, isNested, isProduct, isRepeated, isWorker, measuresExposure, participantsOf } from './proposalpeople.js';
 import { isCited, listedPapers, numberCitations, withoutMarks } from './proposalcites.js';
 import { claimFlags, ruleFlags } from './proposalclaims.js';
 import { gapOnce } from './asdone.js';
@@ -140,14 +140,17 @@ export function titleFrom({ P, I, O } = {}) {
   return str(I) ? `${cap(mid(I))} and ${mid(O)} among ${mid(P)}` : `${cap(mid(O))} among ${mid(P)}`;
 }
 const JOIN = /[,;/]|\bor\b|\band\b/i;
-const SKIP = /^(a|an|the|of|in|on|with|for|to|from|under|over|among|between|aged?|who|have|has|had|no|not|than|their|at|by|or|and|years?|months?)$/i;
+const SKIP = /^(a|an|the|of|in|on|with|for|to|from|under|over|among|between|aged?|who|have|has|had|no|not|than|their|at|by|or|and|years?|months?|caring|working|attending|living|receiving|admitted|seen)$/i;
 // Words that describe the study and not its subject: a search that asks for them finds little.
 const WEAK = /^(?:structured|on-?site|monthly|weekly|daily|routine|usual|standard|clinical|acute|chronic|severe|mild|new|local|correct|complete|proper|appropriate|quality|level|levels|rates?|proportion|percentage|number|duration|length|prevalence|incidence|frequency|mean|average|change|changes|improvement|effect|effects|effectiveness|impact|use|using|months?|weeks?|days?|years?|only|high|low|early|late|primary|secondary|general|specific|based|given|trained|between|after|before|during|within|all|any|sick|other|oral|intensive|programme|program|intervention|outcomes?)$/i;
+const MEASURED = /^(?:adherence|compliance|knowledge|attitudes?|practices?|awareness|uptake|utili[sz]ation|coverage)$/i;
 /** One part of the question as its concepts: a short form on its own (IMCI), and the last words of its first phrase. */
 function conceptsOf(value) {
   const phrase = str(value).replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ').split(JOIN)[0].split(/\b(?:among|in|at|for|with|on|by|to|from|during|after|who|that|than|aged?|versus|compared)\b/i).map((x) => x.trim()).filter(Boolean);
   const tidy = (x) => x.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}-]/gu, '')).filter((w) => w && !SKIP.test(w) && !WEAK.test(w));
-  const head = phrase.map(tidy).find((x) => x.length) || [];
+  // "Adherence to hand hygiene": the subject is hand hygiene, and adherence is only what is measured of it.
+  const all = phrase.map(tidy).filter((x) => x.length);
+  const head = all.find((x) => !x.every((w) => MEASURED.test(w))) || all[0] || [];
   const short = head.filter((w) => /^[A-Z][A-Z0-9-]{1,9}s?$/.test(w));
   const rest = head.filter((w) => !short.includes(w) && !/-trained$/i.test(w));
   return [...short, rest.slice(short.length ? -1 : -2).join(' ')].filter(Boolean);
@@ -209,8 +212,7 @@ export function widerSearches(q) {
   if (parts.length === 1) { const w = parts[0].replace(/[()"]/g, '').split(/\s+/).filter((x) => !SKIP.test(x)); for (let k = w.length - 1; k >= 1; k -= 1) add(w.slice(-k).join(' ')); }
   return out.slice(0, 4);
 }
-const CHILD = /child|infant|neonat|newborn|under[- ]?five|toddler|adolesc|paediatric|pediatric|طفل|أطفال|رضيع|رضع|مواليد/i;
-export const aboutChildren = (f = {}) => CHILD.test(`${str(f.P)} ${str(f.question)}`);
+export { aboutChildren };
 export const isTrial = (f = {}) => ['rct', 'crct', 'stepped', 'beforeafter'].includes(f.design);
 export const isRandomised = (f = {}) => ['rct', 'crct', 'stepped'].includes(f.design);
 
@@ -223,6 +225,7 @@ const typeOf = (name) => (!/^\s*(proportion|percentage|prevalence|coverage)\b/i.
 const SEX = 'Male, Female';
 /** The two numbers that tie a record to its place: without them no model can know the clusters. */
 function idVars(f) {
+  if (isRepeated(f)) { const one = groupUnit(f).one; return [v(`${cap(one)} number`, 'id', 'text', `The same number for one ${one} every time, never a name`), v('Observation number', 'id', 'text', 'One number for each time something is observed')]; }
   const u = clusterUnit(f);
   return [v(`${cap(u.one)} number`, 'id', 'text', `The same number for everyone in one ${u.one}`), v('Participant number', 'id', 'text', 'One number for each person, never a name')];
 }
@@ -233,8 +236,8 @@ export function withIds(vars, f) {
   const [cluster, person] = idVars(f);
   const names = list(vars).map((x) => str(x.name).replace(/_/g, ' '));
   return [
-    ...(names.some((n) => CLUSTER_ID.test(n)) ? [] : [cluster]),
-    ...(names.some((n) => /\b(participant|patient|child|record|study|observation|person|worker)\b.*\b(id|number|code|identifier)\b/i.test(n)) ? [] : [person]),
+    ...(names.some((n) => (isRepeated(f) ? /\b(?:worker|nurse|provider|staff|teacher)\b.*\b(?:id|number|code|identifier)\b/i : CLUSTER_ID).test(n)) ? [] : [cluster]),
+    ...(names.some((n) => isRepeated(f) ? /\b(?:observation|opportunity|record|visit)\b.*\b(?:id|number|code|identifier)\b/i.test(n) : /\b(participant|patient|child|record|study|observation|person|worker)\b.*\b(id|number|code|identifier)\b/i.test(n)) ? [] : [person]),
     ...list(vars),
   ];
 }
@@ -248,19 +251,20 @@ function clusterVars(f) {
     v(f.design === 'stepped' ? 'Has the intervention started here?' : 'Arm', 'exposure', f.design === 'stepped' ? 'yesno' : 'choice', '', f.design === 'stepped' ? '' : arm),
     worker && v(teacher ? 'Post' : 'Job of the health worker', 'background', 'choice', '', teacher ? '' : 'Medical assistant, Nurse, Doctor, Other'),
     worker && v('Years of work', 'background', 'number'),
-    v(aboutChildren(f) ? 'Age of the child in months' : 'Age in years', 'background', 'number'), v(aboutChildren(f) ? 'Sex of the child' : 'Sex', 'background', 'choice', '', SEX),
+    (!(worker || teacher) || aboutChildren(f)) && v(aboutChildren(f) ? 'Age of the child in months' : 'Age in years', 'background', 'number'), (!(worker || teacher) || aboutChildren(f)) && v(aboutChildren(f) ? 'Sex of the child' : 'Sex', 'background', 'choice', '', SEX),
   ].filter(Boolean), f);
 }
 /** The variables of a study that compares people inside places without sharing them out by chance. */
 function nestedVars(f) {
   const O = mid(f.O).replace(/^the /, ''); const I = mid(f.I);
-  const worker = isWorker(f.P); const child = aboutChildren(f) || (worker && aboutChildren({ P: `${str(f.O)} ${str(f.include)} ${str(f.question)}` }));
+  const worker = isWorker(f.P); const child = aboutChildren(f);
   const other = I ? 'confounder' : 'background';
   return withIds([
     O && v(cap(O), 'outcome', typeOf(O)),
     I && v(cap(I), 'exposure', 'yesno'),
     worker && v('Job of the health worker', other, 'choice', '', 'Medical assistant, Nurse, Doctor, Other'),
     worker && v('Years of work', other, 'number'),
+    isRepeated(f) && v('Shift', other, 'choice', '', 'Morning, Evening, Night'),
     (!worker || child) && v(child ? 'Age of the child in months' : 'Age in years', other, 'number'),
     (!worker || child) && v(child ? 'Sex of the child' : 'Sex', other, 'choice', '', SEX),
   ].filter(Boolean), f);
@@ -329,9 +333,9 @@ function clusterAnalysis(f, outcome, others) {
 }
 /** The same model where nothing is randomised: the groups are compared, and what differs between them is adjusted for. */
 function nestedAnalysis(f, outcome, exposure, others) {
-  const u = clusterUnit(f);
+  const u = groupUnit(f);
   const number = outcome.type === 'number';
-  const visits = isWorker(f.P) && /\bobserv|consultation|visits?\b/i.test([f.P, f.O, f.include, f.sampling, f.collect].map(str).join(' '));
+  const visits = !isRepeated(f) && isWorker(f.P) && /\bobserv|consultation|visits?\b/i.test([f.P, f.O, f.include, f.sampling, f.collect].map(str).join(' '));
   const effects = `a random effect for the ${u.one}${visits ? ' and for the health worker within it' : ''}`;
   const out = ['Numbers will be described with the mean and standard deviation, or the median and interquartile range when they are skewed. Categories will be given as counts and percentages.'];
   const why = visits ? `because the records of one health worker, and of one ${u.one}, are not independent` : `because records from the same ${u.one} are not independent`;
@@ -422,7 +426,7 @@ export function draftOf(stepId, p) {
         general: `To find out whether ${I}${C ? `, compared with ${C},` : ''} changes ${O} among ${P}.`,
         aims: [`To measure ${O} among ${P}.`, `To compare ${O} between those with ${I} and those with ${C || `no ${I}`}.`, `To describe what else goes with ${O}.`],
         hypothesis: `${cap(I)} changes ${O} among ${P}${C ? `, compared with ${C}` : ''}.`,
-      } : { general: `To measure the ${O} among ${P}.`, aims: [`To measure the ${O} among ${P}.`, `To describe how the ${O} differs by age and sex.`] };
+      } : { general: `To describe the ${O} among ${P} and what goes with it.`, aims: [`To estimate the ${O}, with its 95% confidence interval.`, `To compare the ${O} by ${isWorker(f.P) && !aboutChildren(f) ? `the job and years of work of the ${/teacher/i.test(P) ? 'teachers' : 'health workers'}` : `age and sex${aboutChildren(f) ? ' of the child' : ''}`}.`] };
     }
     case 'design': return { design: suggestDesign(f).id, unit: isCluster(f) ? clusterUnit({ ...f, unit: '' }).many : '', include: P ? `${cap(P)} at the study site during the study period.` : '', sampling: samplingFrom(f) };
     case 'measures': {
@@ -874,7 +878,7 @@ export function mismatches(p, now = Date.now()) {
   if (oldPlan.analysis || oldPlan.weak) add('measures', `${oldPlan.analysis && oldPlan.weak ? 'The analysis and the limitations were' : oldPlan.analysis ? 'The analysis was' : 'The limitations were'} written before a variable changed its role. The step has them ready, updated`, 'كُتب التحليل أو المحددات قبل تغيير دور أحد المتغيرات. الخطوة تعرضها محدّثة');
   for (const name of adjustsForExposure(f.analysis, f)) add('measures', `The analysis adjusts for “${name}”, which measures the exposure itself. Take it out`, `يضبط التحليل «${name}» وهو يقيس التعرض نفسه. احذفه`);
   for (const name of isRandomised(f) ? [] : notAdjusted(f)) add('measures', `“${name}” is marked “May confuse the result”, but the analysis does not adjust for it`, `«${name}» مُعلَّم أنه قد يشوش النتيجة، لكن التحليل لا يضبطه`);
-  if (isNested(f) && forgetsClusters(f.analysis)) add('measures', `Records from one ${u.one} are alike, and the analysis does not take that into account. Use a multilevel model or GEE`, `سجلات ${u.one} الواحد متشابهة، والتحليل لا يأخذ ذلك في الحسبان. استخدم نموذجًا متعدد المستويات أو GEE`);
+  if (isNested(f) && forgetsClusters(f.analysis)) add('measures', `Records from one ${groupUnit(f).one} are alike, and the analysis does not take that into account. Use a multilevel model or GEE`, `سجلات ${groupUnit(f).one} الواحد متشابهة، والتحليل لا يأخذ ذلك في الحسبان. استخدم نموذجًا متعدد المستويات أو GEE`);
   const begins = monthOf(list(p.timeline)[0]?.start);
   if (begins != null && begins < monthOf(now)) add('plan', `The timeline starts in ${monthName(begins)}, which has passed`, `يبدأ الجدول الزمني في ${monthName(begins)}، وقد مضى`);
   if (isCluster(f) && forgetsClusters(f.analysis)) add('measures', `The analysis does not take the ${u.many} into account. Use a mixed model or GEE`, `التحليل لا يأخذ ${u.many} في الحسبان. استخدم نموذجًا مختلطًا أو GEE`);
@@ -940,7 +944,7 @@ export function measureFor(f = {}) {
   return str(f?.O) && (outcome?.type || typeOf(str(f.O))) === 'number' ? 'means' : 'proportions';
 }
 /** What the clusters of this study are called, for the sample size sentence. */
-export const clusterWords = (f = {}) => (grouped(f || {}) ? clusterUnit(f).many : '');
+export const clusterWords = (f = {}) => (grouped(f || {}) ? groupUnit(f).many : '');
 
 // ---------- the documents ----------
 
@@ -1027,7 +1031,7 @@ function whatHappens(f, who, recorded) {
   if (/interview|questionnaire|\bask|survey|focus group|test of knowledge/i.test(how) || f.design === 'qualitative') out.push(f.design === 'qualitative' || /focus group/i.test(how) ? `We will talk with ${you} and record the conversation.` : 'We will ask you some questions.');
   if (/\bweigh|\bweight|\bheight|\blength|measur|anthropom/i.test(how) && who !== 'worker') out.push(`We will measure ${you}, which does not hurt.`);
   if (/\bblood|\burine|\bstool|\bsample of|\bswab/i.test(how)) out.push(`We will take a small sample from ${you}: [what is taken, how much and how].`);
-  if (/\brecords?\b|register|\bfiles?\b|charts?/i.test(how)) out.push(who === 'worker' ? 'We will look at the records of the place where you work.' : `We will look at the clinic record of ${you}.`);
+  if (/\b(?:patients?|clinic|clinical|hospital|medical|health|ward|unit|training|case|duty|their|the|from|of|existing|routine|and)\s+(?:records\b|files?\b)|\brecord review\b|\bregisters?\b|\bcharts\b/i.test(how)) out.push(who === 'worker' ? 'We will look at the records of the place where you work.' : `We will look at the clinic record of ${you}.`);
   if (!out.length && who !== 'worker') out.push('We will ask some questions.');
   return `${out.join(' ')}${out.length ? ' ' : ''}We will record: ${recorded}.`;
 }

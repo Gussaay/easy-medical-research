@@ -6,7 +6,9 @@ import { studyOf } from './studies.js';
 import { countWords } from './checkcount.js';
 import { uniqueWorks } from './recordQuality.js';
 
-// Extra copies, not "saved twice": a paper kept in three projects is two extra copies.
+// A paper filed in two projects is not an extra copy: each project keeps its own reference numbers and checks. Only a
+// second record in the same folder, or one left by a deleted project, is (report on 1.0.228, C1: 32 rose to 108 when
+// the same thesis was uploaded in a second project).
 const extraCopies = (n) => `${n} extra ${n === 1 ? 'copy' : 'copies'}`;
 
 /** Good morning / afternoon / evening, with the first name when there is one. */
@@ -80,6 +82,13 @@ export function homeKpis({ projects = [], library = [], progress = {} } = {}) {
   const underway = started.filter((s) => s.step).length;
   const works = uniqueWorks(library);
   const inProjects = uniqueWorks(library.filter((p) => p.projectId)).length;
+  const live = new Set(projects.map((x) => x?.id));
+  const folders = new Map();
+  for (const p of library) { const k = p?.projectId && live.has(p.projectId) ? p.projectId : ''; folders.set(k, [...(folders.get(k) || []), p]); }
+  const inLive = uniqueWorks([...folders].filter(([k]) => k).flatMap(([, x]) => x)).length;
+  // Loose records of a paper that a project also holds are copies too.
+  const loose = uniqueWorks([...(folders.get('') || [])]).length;
+  const extra = library.length - [...folders].filter(([k]) => k).reduce((n, [, x]) => n + uniqueWorks(x).length, 0) - Math.max(0, Math.min(loose, works.length - inLive));
   const stepsDone = started.reduce((n, s) => n + s.done, 0);
   const stepsAll = started.reduce((n, s) => n + s.route.length, 0);
   // The share each project page shows (chapter work counts before a step is finished),
@@ -93,8 +102,8 @@ export function homeKpis({ projects = [], library = [], progress = {} } = {}) {
     papers: { n: works.length, en: works.length === 1 ? 'paper in your library' : 'papers in your library', ar: 'ورقة في مكتبتك',
       // One number on top, and the sub-line says what differs from it in words, not a second and
       // third count (testers on 1.0.68: "67 papers / 69 copies · 67 in your projects").
-      subEn: [library.length > works.length ? extraCopies(library.length - works.length) : '', inProjects === works.length && works.length ? 'all in your projects' : `${inProjects} in your projects`].filter(Boolean).join(' · '),
-      subAr: [library.length > works.length ? `${library.length - works.length} نسخة إضافية` : '', inProjects === works.length && works.length ? 'كلها في مشاريعك' : `${inProjects} في مشاريعك`].filter(Boolean).join(' · ') },
+      subEn: [extra > 0 ? extraCopies(extra) : '', inProjects === works.length && works.length ? 'all in your projects' : `${inProjects} in your projects`].filter(Boolean).join(' · '),
+      subAr: [extra > 0 ? `${extra} نسخة إضافية` : '', inProjects === works.length && works.length ? 'كلها في مشاريعك' : `${inProjects} في مشاريعك`].filter(Boolean).join(' · ') },
     steps: { n: `${stepsDone}/${stepsAll}`, en: 'steps done', ar: 'خطوات منجزة',
       subEn: started.length ? `${withWork ? `${routePct}% of the route with chapter work · ` : ''}in ${started.length} started ${started.length === 1 ? 'project' : 'projects'}` : 'no project started yet',
       subAr: started.length ? `${withWork ? `${routePct}% من المسار مع عمل الفصول · ` : ''}في ${started.length} مشاريع بدأت` : 'لم يبدأ مشروع بعد',

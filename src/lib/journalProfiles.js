@@ -20,6 +20,7 @@ import { detectDesign, sectionSpans, splitSections, unmatchedHeadings } from './
 import { STATEMENT_TESTS, bodyLines, figureCounts, needsRegistration, paperTitle, statementsIn, stripPageMarks } from './papertext.js';
 import { abstractBody, paperCounts } from './wordcount.js';
 import { correctText } from './suggestguard.js';
+import { layerA } from './writingLayers.js';
 import { parseReferenceList } from './verifier.js';
 import { statementDrafts, suggestKeywords } from './fixes.js';
 
@@ -32,6 +33,20 @@ export { CHECKED_ON, SEEDED_PROFILES, STATEMENT_KEYS, STATEMENT_TESTS, emptyProf
 /** One fact with its source page, as the profiles in the data file use it. */
 const f = (v, src, note = '') => ({ v, src, ...(note ? { note } : {}) });
 
+
+/**
+ * A journal of the regional list as a profile: its name and address, and nothing said of its limits, because
+ * its guidelines were not read. It is prepared like any other, and the author fills in what its page says.
+ */
+export function localProfile(j) {
+  const known = SEEDED_PROFILES.find((p) => p.id === j.id || p.name.toLowerCase() === j.name.toLowerCase());
+  return known || {
+    ...emptyProfile(), id: `local-${j.id}`, name: j.name, short: j.name, publisher: j.publisher || '', guidelinesUrl: j.url, local: true,
+    articleTypes: [{ id: 'research', name: 'Research article', words: null, abstractWords: null }],
+    indexing: (j.seenIn || []).filter((n) => n !== 'PubMed Central').map((name) => ({ name, verified: false })),
+    notes: ['The limits of this journal have not been read yet: open its page, or add its guidelines below, and they are checked too.'],
+  };
+}
 
 /** Every profile on the device: the seeded ones, then any the author added. */
 export function allProfiles(own = []) {
@@ -323,13 +338,31 @@ export function shapeAbstract(abstract, profile, articleType = 'research', { own
   // The paper's labels, whether each starts a line or sits inside a paragraph.
   const labels = text.match(/(?:^|[\n.])\s*(background|introduction|objectives?|aims?|methods?|materials and methods|results?|findings|conclusions?)\s*[:：]/gi) || [];
   const alreadyStructured = labels.length >= 3;
+  // The headings this journal asks for, in its own words: EMHJ says Aims, PAMJ says Conclusion.
+  const asked = type?.abstractSections?.length >= 4 ? type.abstractSections : ['Background', 'Methods', 'Results', 'Conclusions'];
+  const headed = (key) => asked.find((x) => (key === 'Aims' ? /^(aims?|objectives?)$/i : new RegExp(`^${key.slice(0, 6)}`, 'i')).test(x)) || (key === 'Aims' ? headed('Background') : key);
+  const aimsApart = headed('Aims') !== headed('Background');
+  const AIM = /\b(?:aim(?:s|ed)?|objectives?|purpose|sought|set out)\b|^(?:we|this study|the study) (?:assess|examin|determin|investigat|estimat|evaluat|measur)\w*\b/i;
+  const under = (groups) => {
+    const parts = {};
+    for (const [key, words1] of Object.entries(groups)) { const h = headed(key); if (words1) parts[h] = `${parts[h] || ''} ${words1}`.trim(); }
+    // The aim, said in the background, stands under the heading the journal gives it.
+    for (const from of aimsApart ? [headed('Background'), headed('Methods')] : []) {
+      if (!parts[from] || parts[headed('Aims')]) continue;
+      const all = parts[from].split(/(?<=[.!?])\s+/);
+      const aims = all.filter((x) => AIM.test(x));
+      if (aims.length && aims.length < all.length) { parts[from] = all.filter((x) => !aims.includes(x)).join(' '); parts[headed('Aims')] = aims.join(' '); }
+    }
+    return asked.filter((h) => parts[h]).map((h) => [h, parts[h]]);
+  };
+  let parted = null;
+  const print = (rows) => rows.map(([h, x]) => `${h}: ${x}`).join('\n');
 
   if (style === 'structured') {
-    const sections = ['Background', 'Methods', 'Results', 'Conclusions'];
     if (alreadyStructured) {
       // The paper's own labels are read wherever they sit, in one line or
       // several, and each part keeps the paper's words without the label.
-      const map = { background: 'Background', introduction: 'Background', objective: 'Background', objectives: 'Background', aim: 'Background', aims: 'Background', method: 'Methods', methods: 'Methods', 'materials and methods': 'Methods', result: 'Results', results: 'Results', findings: 'Results', conclusion: 'Conclusions', conclusions: 'Conclusions' };
+      const map = { background: 'Background', introduction: 'Background', objective: 'Aims', objectives: 'Aims', aim: 'Aims', aims: 'Aims', method: 'Methods', methods: 'Methods', 'materials and methods': 'Methods', result: 'Results', results: 'Results', findings: 'Results', conclusion: 'Conclusions', conclusions: 'Conclusions' };
       const LABEL = /(?:^|\s)(background|introduction|objectives?|aims?|methods?|materials and methods|results?|findings|conclusions?)\s*[:：]\s*/gi;
       const marks = [...text.matchAll(LABEL)];
       const parts = {};
@@ -340,10 +373,9 @@ export function shapeAbstract(abstract, profile, articleType = 'research', { own
         const body = text.slice(from, to).trim();
         if (key && body) parts[key] = `${parts[key] || ''} ${body}`.trim();
       });
-      // A label the paper already had is not repeated under the new one.
-      const bare = (v) => String(v || '').replace(/^\s*(background|methods|results|conclusions)\s*[:：]\s*/i, '').trim();
-      out.shaped = sections.map((s) => `${s}: ${bare(parts[s])}`).filter((line) => !/: $/.test(line)).join('\n');
-      out.changes.push({ what: 'Abstract headings', note: `Kept the paper's own sentences under ${sections.join(', ')}.` });
+      parted = under(parts);
+      out.shaped = print(parted);
+      out.changes.push({ what: 'Abstract headings', note: `Kept the paper's own sentences under ${parted.map(([h]) => h).join(', ')}.` });
     } else {
       // One paragraph: put the paper's own sentences under the headings the journal wants.
       const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
@@ -358,7 +390,8 @@ export function shapeAbstract(abstract, profile, articleType = 'research', { own
         ? { Background: cut(0, b), Methods: cut(b, m), Results: cut(m, r), Conclusions: cut(r, n) }
         : { Background: cut(0, 1), Methods: cut(1, Math.max(1, n - 1)), Conclusions: cut(Math.max(1, n - 1), n) };
       const bare = (v) => String(v || '').replace(/^\s*(background|introduction|objectives?|aims?|methods?|results?|findings|conclusions?)\s*[:：]\s*/i, '').trim();
-      out.shaped = sections.map((s) => `${s}: ${bare(groups[s])}`.trim()).filter((line) => !/: $/.test(line)).join('\n');
+      parted = under(Object.fromEntries(Object.entries(groups).map(([k, x]) => [k, bare(x)])));
+      out.shaped = print(parted);
       out.changes.push({
         what: 'Abstract structure',
         note: `The abstract was one paragraph. The app placed its own sentences under the headings the journal asks for: check that each sentence sits under the right one${n < 4 ? ', and write a Results sentence if the paper has one' : ''}.`,
@@ -369,6 +402,14 @@ export function shapeAbstract(abstract, profile, articleType = 'research', { own
     out.changes.push({ what: 'Abstract structure', note: 'The journal asks for an unstructured abstract: the headings were taken out and the sentences kept.' });
   }
 
+  // The writing rules the language check uses, on the words the journal will read first: Zscores is Z-scores.
+  const tidy = layerA(out.shaped.replace(/\n/g, ' \u2029 '));
+  if (tidy.fixes.length) {
+    out.shaped = tidy.text.replace(/ ?\u2029 ?/g, '\n');
+    if (parted) parted = parted.map(([h, x]) => [h, layerA(x).text]);
+    out.changes.push({ what: 'Abstract wording', note: `Put right by the writing rules: ${[...new Set(tidy.fixes.filter((x) => x.rule !== 'double-space').map((x) => `${x.from.trim()} to ${x.to.trim()}`))].slice(0, 6).join(', ')}.` });
+  }
+
   // The shaped abstract is what the copy carries, so the count that decides the
   // limit is the count of the shaped text, not of the text that went in. A
   // structured abstract is longer than its source by the headings it gained, and
@@ -376,8 +417,27 @@ export function shapeAbstract(abstract, profile, articleType = 'research', { own
   // limit while the note said it had stopped at the limit.
   out.words = countWords(out.shaped);
   out.over = limit ? Math.max(0, out.words - limit) : 0;
+  // Sentences go one by one, from the longest part, and every heading the journal asks for stays.
+  if (limit && out.over > 0 && parted?.length) {
+    const rows = parted.map(([h, x]) => [h, x.split(/(?<=[.!?])\s+/).filter(Boolean)]);
+    const count = () => countWords(print(rows.map(([h, x]) => [h, x.join(' ')])));
+    // The first sentence of a part and any with the main p value or interval go last.
+    const weight = (s, i) => (i === 0 ? 4 : 0) + (/\bp\s*[=<>]|\bCI\b|\d%/i.test(s) ? 2 : 0);
+    while (count() > limit) {
+      const options = rows.flatMap(([, x], r) => (x.length > 1 ? x.map((s, i) => ({ r, i, w: weight(s, i), size: countWords(x.join(' ')) })) : []));
+      if (!options.length) break;
+      const go = options.sort((a, b) => a.w - b.w || b.size - a.size || b.i - a.i)[0];
+      rows[go.r][1].splice(go.i, 1);
+    }
+    if (count() <= limit) {
+      const was = out.words;
+      out.shaped = print(rows.map(([h, x]) => [h, x.join(' ')]));
+      out.trimmed = out.shaped; out.words = countWords(out.shaped); out.over = 0;
+      out.changes.push({ what: 'Abstract length', note: `${was} words against a ${limit}-word limit. Whole sentences were left out, the least needed first, and it now has ${out.words} words under every heading: read it before using it, because something will be missing.` });
+    }
+  }
   if (limit && out.over > 0) {
-    const trimmed = trimTo(out.shaped.replace(/^(Background|Methods|Results|Conclusions): /gm, ''), limit);
+    const trimmed = trimTo(out.shaped.replace(/^(Background|Aims?|Objectives?|Methods|Results|Conclusions?): /gm, ''), limit);
     const trimmedWords = countWords(trimmed);
     if (trimmedWords > 0 && trimmedWords <= limit) {
       // The cut version is the copy's abstract, and the note says what it did.
@@ -423,6 +483,19 @@ const ASKED_OF_AUTHOR = {
   consent: '[Say who gave consent and how, or why none was asked.]',
 };
 const ifTrue = (draft) => (/\[/.test(draft) ? `[Add if true] ${draft}` : `[Add if true: ${draft}]`);
+
+/** Which tables and figures a journal with a low limit should see: who took part, then those that name what the title names. */
+export function tablesToKeep(text, title = '', most = 5) {
+  const seen = new Set();
+  const all = String(text || '').split('\n').map((l) => l.trim().match(/^((?:Table|Figure)\s*\(?\d+(?:\.\d+)?\)?)\s*[:.\-–]?\s*(\S.{4,140})/i)).filter(Boolean)
+    .map((m) => ({ id: m[1].replace(/\s+/g, ' '), says: m[2].replace(/\s*\|.*$/, '').replace(/[.\s]+$/, '') }))
+    // The list of tables on the first pages gives each caption with its page number.
+    .filter((x) => !/\.{3,}|\s\d{1,3}$/.test(x.says)).filter((x) => { const k = x.id.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  const main = new Set(String(title).toLowerCase().match(/[a-z]{5,}/g)?.map((w) => w.slice(0, 6)) || []);
+  const score = (x) => (/characteristic|participants|demographic|socio/i.test(x.says) ? 1 : 0) + (x.says.toLowerCase().match(/[a-z]{5,}/g) || []).filter((w) => main.has(w.slice(0, 6))).length + (/regression|adjusted|associat|predict|factor/i.test(x.says) ? 1 : 0);
+  const best = all.map((x, i) => ({ ...x, i, s: score(x) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, most).sort((a, b) => a.i - b.i);
+  return { total: all.length, keep: best.map((x) => `${x.id}, ${x.says.slice(0, 70)}`) };
+}
 
 /**
  * The journal-specific version of the manuscript: what to send, and what changes.
@@ -475,6 +548,9 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
     { what: 'Figures and tables', value: facts.figures + facts.tables, limit: Number(valueOf(type?.figures)) || null },
   ].map((row) => ({ ...row, over: row.limit ? Math.max(0, row.value - row.limit) : 0, under: row.min ? Math.max(0, row.min - row.value) : 0 }));
 
+  const shown = facts.figures + facts.tables;
+  const most = Number(valueOf(type?.figures)) || 0;
+  const choice = most && shown > most ? tablesToKeep(t, facts.title, most) : null;
   const checklist = (profile.checklist || []).map((item) => ({ item, done: null }));
   const titlePage = [
     `Title: ${facts.title || '[title]'}`,
@@ -485,12 +561,13 @@ export function prepareForJournal(text, profile, { articleType = 'research', the
     // The copy's abstract is only its own number when the journal's limit made it
     // a different length from the document's; then it is said so, here.
     ...(replaceAbstractNote(abstract, facts) ? [replaceAbstractNote(abstract, facts)] : []),
-    `Keywords: ${facts.keywords.length || '[to add]'}`,
+    `Number of keywords: ${facts.keywords.length || '[to add]'}`,
     `Figures: ${facts.figures}; Tables: ${facts.tables}; References: ${facts.references}`,
   ].join('\n');
 
   const changes = [
     ...abstract.changes,
+    ...(most && shown > most ? [{ what: 'Tables and figures', note: `Your paper has ${shown} tables and figures and this journal takes ${most}. The copy still holds all of them, because which to keep is yours to choose.${choice.keep.length ? ` To keep, going by your title: ${choice.keep.join('; ')}. The others can go to a supplementary file, with their main numbers said in the text.` : ''}` }] : []),
     ...(keywords ? [{ what: 'Keywords', note: `The journal asks for ${keywords.min ? `at least ${keywords.min}` : 'up to'} ${keywords.max ? `and at most ${keywords.max}` : ''} keywords${keywords.note ? ` (${keywords.note})` : ''}; the paper lists ${facts.keywords.length}.`, after: keywordLine }] : []),
     ...statements.filter((s) => s.needed && !s.present).map((s) => ({ what: `${s.label} statement`, note: `Required by the journal and missing from the paper.`, after: s.draft })),
     ...(profile.referenceStyle ? [{ what: 'Reference style', note: profile.referenceStyle.name }] : []),
@@ -722,7 +799,9 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
 
   const blocks = ['TITLE PAGE', prepared.titlePage];
   if (replaceAbstract) blocks.push('ABSTRACT', prepared.abstract.shaped || '[no abstract was found in your paper]');
-  blocks.push(prepared.keywords);
+  // The author's own keywords line, kept in the text below, is the only one: a journal gets the list once.
+  const ownLineStays = !replaceKeywords && kept.some((x) => /(?:^|\n)\s*key\s?-?words?\s*(?:[:：.\-–]|\n)\s*\S/i.test(keptText(x)));
+  if (!ownLineStays) blocks.push(prepared.keywords);
   if (frontRest) blocks.push(frontRest);
   const declarations = prepared.statements
     .filter((s) => s.needed)
@@ -801,7 +880,9 @@ export function submissionCopy(canonicalText, profile, { articleType = 'research
   if (!replaceKeywords) {
     changes.push({
       what: 'Keywords',
-      note: 'The app could not tell which line of your document holds the keywords, so your own text is in the copy untouched and a keywords line for this journal is at the front. Check it against the journal\'s list.',
+      note: ownLineStays
+        ? 'Your own keywords line is kept as you wrote it. Check it against what this journal asks for.'
+        : 'The app could not tell which line of your document holds the keywords, so your own text is in the copy untouched and a keywords line for this journal is at the front. Check it against the journal\'s list.',
     });
   }
   changes.push(dropped.length

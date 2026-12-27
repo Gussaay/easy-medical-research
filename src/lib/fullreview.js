@@ -7,6 +7,7 @@ import { spells } from './fixengine.js';
 import { applyFix, insertAfter, isHeading } from './tracked.js';
 import { allIds, flatten, outline, sectionKind } from './outline.js';
 import { parseJsonReply } from './fixes.js';
+import { plainNumbers } from './passagefit.js';
 import { correctBriefly, correctSentence, guardContext, guardItem, honestSummary, overclaims, plainHyphens, sameToReader } from './suggestguard.js';
 import { figureForReview, figureNumber, isFigure } from './figures.js';
 
@@ -262,9 +263,10 @@ function newNames(before, after, abbrs) {
  * or accepted with the rest: its numbers are not the same numbers in the same
  * order (45 of 70 -> 70 of 45 counts), or it brings in a name (review 1.0.55).
  */
+const valuesIn = (s) => numbersIn(plainNumbers(s)).map(Number);
 export function needsOwnCheck(before, after, abbrs = null) {
-  const a = numbersIn(before);
-  const b = numbersIn(after);
+  const a = valuesIn(before);
+  const b = valuesIn(after);
   if (a.length !== b.length || a.some((n, i) => n !== b[i])) return true;
   return addedNames(before, after, abbrs).length > 0;
 }
@@ -308,10 +310,10 @@ export function checkReply(reply, passage, unitKey = '', known = '', { paper = '
     if (citesIn(find).some((c) => !replace.includes(c))) { dropped += 1; return; }
     const added = numbersIn(replace).filter((n) => !passageNumbers.has(n));
     if (added.length) { dropped += 1; return; }
-    const lost = numbersIn(find).filter((n) => !numbersIn(replace).includes(n));
+    const lost = valuesIn(find).filter((n) => !valuesIn(replace).includes(n));
     seen.add(plain(find));
     // Any change to the numbers, their order included, is checked one by one; so is a name brought in.
-    const flag = lost.length || numbersIn(find).join('|') !== numbersIn(replace).join('|') ? 'numbers' : addedNames(find, replace, abbrs).length ? 'name' : '';
+    const flag = lost.length || valuesIn(find).join('|') !== valuesIn(replace).join('|') ? 'numbers' : addedNames(find, replace, abbrs).length ? 'name' : '';
     const item = allowed({ id: `${unitKey}#${items.length}`, kind: 'replace', find, replace, type, why, flag });
     if (item) items.push(item); else dropped += 1;
   });

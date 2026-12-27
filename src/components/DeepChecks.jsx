@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BadgeCheck, Loader2, PenLine } from 'lucide-react';
 import { AiText, CopyButton, ErrorNote, NeedKeyNote } from './ui.jsx';
-import { askPinnedOnce, editManuscript, editorReview, hasKey, pinnedPlan } from '../lib/ai.js';
+import { askPinnedTool, editManuscript, editorReview, hasKey, pinnedPlan } from '../lib/ai.js';
 import { readLine } from '../lib/editorreview.js';
 import { checklistLine, checklistMerge, checklistPrompt, checklistSplit } from '../lib/checklistpass.js';
 import { route } from '../lib/routing.js';
@@ -43,7 +43,7 @@ export default function DeepChecks({ text, guideline = '', L }) {
     const want = route('checklistReview', { chars: text.length });
     record({ task: 'checklistReview', answeredBy: 'rules', why: `${split.found.length} of ${split.items.length} items found in the text by rule`, chars: text.length });
     const plan = pinnedPlan();
-    const res = await askPinnedOnce(checklistPrompt(picked, split), plan);
+    const res = await askPinnedTool(checklistPrompt(picked, split), plan);
     const model = plan.model || plan.provider || 'the model';
     record({ task: 'checklistReview', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: text.length });
     const merged = checklistMerge(split, res.text, model);

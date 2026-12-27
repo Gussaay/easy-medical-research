@@ -39,7 +39,11 @@ export function onlyItsOwn(find, replace, why = '') {
 
 const NUM = /\d+(?:[.,]\d+)*\s?%?/g;
 const bare = (s) => String(s).replace(/\[\s*\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\s*\]/g, ' ');
-const numbers = (s) => (bare(s).match(NUM) || []).map((n) => n.replace(/\s/g, ''));
+const COUNTED = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+/** A text with its numbers written one way: 1,663 is 1663, "seven" is 7, and a raised citation ("infants.7") is no number. */
+export const plainNumbers = (s) => String(s || '').replace(/(?<=\d)[,\u00A0\u202F ](?=\d{3}(?!\d))/g, '').replace(/(?<=[a-z)][.,;])\d{1,3}(?:[,–-]\d{1,3})*(?=\s|$)/g, '')
+  .replace(new RegExp(`\\b(${COUNTED.slice(2).join('|')})\\b`, 'gi'), (w) => String(COUNTED.indexOf(w.toLowerCase())));
+const numbers = (s) => (plainNumbers(bare(s)).match(NUM) || []).map((n) => { const x = n.replace(/\s/g, ''); return /^\d+\.\d+%?$/.test(x) ? `${Number(x.replace('%', ''))}${x.endsWith('%') ? '%' : ''}` : x; });
 /** What stands before a number, so "Table 5" is told from "5". */
 const named = (s) => [...bare(s).matchAll(/\b(Table|Figure|Fig\.)\s*\(?(\d+)/gi)].map((m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}`);
 
@@ -53,7 +57,8 @@ export function numbersChanged(before, after) {
   const strip = (s) => bare(s).replace(/\b(?:Table|Figure|Fig\.)\s*\(?\d+/gi, ' ');
   const a = numbers(strip(before));
   const b = numbers(strip(after));
-  const less = (x, y) => { const left = [...y]; return [...new Set(x.filter((n) => { const k = left.indexOf(n); if (k < 0) return true; left.splice(k, 1); return false; }))]; };
+  // As values, not as words: a number said twice and now once is still there.
+  const less = (x, y) => { const has = new Set(y); return [...new Set(x.filter((n) => !has.has(n)))]; };
   return { gone: less(a, b), fresh: less(b, a), tables: { gone: less(t1, t2), fresh: less(t2, t1) } };
 }
 

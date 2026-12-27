@@ -12,7 +12,7 @@ import {
   logisticRegression, mannWhitney, oddsRiskRatios, rocAuc, tTestIndependent,
   tTestPaired, wilcoxon,
 } from '../lib/stats.js';
-import { CLEAN_OPS, auditData, cleanData, rankPlan, suggestPlan } from '../lib/quality.js';
+import { CLEAN_OPS, auditData, cleanData, rankPlan, saidOnce, suggestPlan } from '../lib/quality.js';
 import GuidedOutliers from '../components/GuidedOutliers.jsx';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
 import { normalizeDataset, summarize } from '../lib/datacollection.js';
@@ -121,7 +121,7 @@ export default function Analysis() {
   const catFields = dataset?.fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type)) || [];
 
   const audit = useMemo(
-    () => (dataset ? auditData(dataset.fields, dataset.records) : null),
+    () => { if (!dataset) return null; const a = auditData(dataset.fields, dataset.records); return { ...a, issues: saidOnce(a.issues, unlabelledCodes(dataset)) }; },
     [dataset],
   );
   const column = (name) => dataset.records.map((r) => r.values[name]);

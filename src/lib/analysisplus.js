@@ -525,6 +525,10 @@ export function outcomePlan(dataset, outcome, roles = {}) {
     const key = dataset.records.map((r) => String(r.values[f.name] ?? '')).join('|');
     if (seenColumns.has(key)) { skipped.push({ field: f, why: `same values as ${seenColumns.get(key)}` }); continue; }
     seenColumns.set(key, f.label);
+    const given = dataset.records.filter((r) => !isEmpty(r.values[f.name]));
+    if (given.length > 1 && new Set(given.map((r) => String(r.values[f.name]))).size === 1) { skipped.push({ field: f, why: 'everyone has the same answer, so there is nothing to compare' }); continue; }
+    // "Correct technique" is asked only when hands were cleaned: it cannot explain whether they were.
+    if (outcomeIsCat && f.name !== roles.exposure && onlyWhenDone(dataset, f, outcome)) { skipped.push({ field: f, why: 'it exists only when the outcome happened, so it cannot be a cause of it' }); continue; }
     const isNum = ['number', 'scale'].includes(f.type);
     let spec;
     if (outcomeIsCat && isNum) spec = { test: 'compare', varA: f.name, varB: outcome };
@@ -563,6 +567,20 @@ export function outcomePlan(dataset, outcome, roles = {}) {
     else keep.push(step);
   }
   return { outcome: of, plan: keep, skipped };
+}
+
+const OF_THE_ACT = /technique|correct|duration|\bsteps?\b|quality|\btype of\b|\bkind of\b|\bproduct\b|\bmethod\b|how (?:long|well)|agent used|\bused\b/i;
+/** Is this answered, or ever yes, only in the records where the two-level outcome happened? */
+function onlyWhenDone(dataset, field, outcome) {
+  const { levels } = levelsOf(dataset, outcome);
+  if (levels.length !== 2) return false;
+  const none = dataset.records.filter((r) => String(r.values[outcome]) === levels[0]);
+  const done = dataset.records.filter((r) => String(r.values[outcome]) === levels[1]);
+  if (none.length < 5 || done.length < 5) return false;
+  const v = (r) => String(r.values[field.name] ?? '').trim();
+  const empty = (x) => !x || /^(?:n\/?a|not applicable|-+)$/i.test(x);
+  if (none.every((r) => empty(v(r))) && done.filter((r) => !empty(v(r))).length >= done.length / 2) return true;
+  return OF_THE_ACT.test(`${field.label} ${String(field.name).replace(/_/g, ' ')}`) && none.every((r) => empty(v(r)) || /^(?:no|0|false)$/i.test(v(r))) && done.some((r) => !empty(v(r)) && !/^(?:no|0|false)$/i.test(v(r)));
 }
 
 /** Is this 2 x 2 table that of an outcome (columns) and one of its own parts (rows)? */

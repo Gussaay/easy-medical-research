@@ -18,7 +18,7 @@ test('a plan with no model starts at the first of the line-up', () => {
 
 test('a provider outage is not called a quota', () => {
   const words = stopWords({ name: 'Gemini (your key)', down: true, status: 503, appAi: 'on' });
-  assert.match(words, /not answering right now/);
+  assert.match(words, /Your key is fine\. Google is busy/);
   assert.match(words, /503/);
   assert.doesNotMatch(words, /allowance/i);
   assert.doesNotMatch(words, /quota/i);
@@ -29,10 +29,11 @@ test('a spent allowance says so, and never claims no AI is switched on while the
   assert.match(off, /used today’s allowance/);
   assert.match(off, /switched off/);
   assert.doesNotMatch(off, /No other AI is switched on/);
-  const signedOut = stopWords({ name: 'Gemini (your key)', spent: true, appAi: 'signed-out' });
+  const signedOut = stopWords({ name: 'Claude', spent: true, appAi: 'signed-out' });
   assert.match(signedOut, /Sign in/);
-  const on = stopWords({ name: 'Gemini (your key)', spent: true, appAi: 'on' });
+  const on = stopWords({ name: "The app's free AI", spent: true, appAi: 'on' });
   assert.match(on, /Add your own Gemini or Groq key/);
+  for (const x of [{ spent: true }, { status: 429 }, { down: true, status: 503 }]) assert.doesNotMatch(stopWords({ name: 'Gemini (your key)', ...x }), /add your own/i);
 });
 
 test('a rate limit is named as a rate limit', () => {
