@@ -70,7 +70,7 @@ const SECTION_SIGNALS = {
   title: ['title'],
   background: ['background', 'introduction', 'rationale', 'burden'],
   gap: ['gap', 'not known', 'unknown', 'limited evidence', 'no studies'],
-  question: ['research question', 'objective', 'aim', 'pico', 'hypothesis'],
+  question: ['research question', 'objective', 'aim', 'pico', 'peco', 'hypothesis'],
   litreview: ['literature review', 'previous studies', 'evidence'],
   methods: ['methodology', 'methods', 'study design', 'sampling', 'data collection'],
   ethics: ['ethic', 'consent', 'confidential', 'approval'],
@@ -191,7 +191,19 @@ export function assembleDocument(proposal, references = []) {
   const lines = [`# ${proposal.title || 'Research Proposal'}`, ''];
   if (proposal.pico?.population) {
     const { population, intervention, comparator, outcome } = proposal.pico;
-    lines.push(`**Question elements** — Population: ${population}; Intervention/Exposure: ${intervention || '—'}; Comparator: ${comparator || '—'}; Outcome: ${outcome || '—'}`, '');
+    // The saved four slots are shared by legacy intervention/exposure questions.
+    // Use an explicit framework or known design; do not infer it from a title.
+    const explicit = String(proposal.pico.framework || proposal.framework || '').toUpperCase();
+    const design = proposal.chain?.f?.design || proposal.design;
+    const trial = ['rct', 'crct', 'stepped', 'beforeafter'].includes(design);
+    const exposure = ['cohort', 'casecontrol', 'cross'].includes(design) && intervention && comparator;
+    const framework = ['PICO', 'PECO'].includes(explicit) ? explicit
+      : explicit ? 'Question elements'
+        : trial || (!design && template.id === 'clinical') ? 'PICO'
+          : exposure ? 'PECO' : !design && intervention && comparator ? 'PICO/PECO (as appropriate)' : 'Question elements';
+    const measure = framework === 'PICO' ? 'Intervention' : framework === 'PECO' ? 'Exposure' : 'Intervention/Exposure';
+    const entries = [`Population: ${population}`, intervention && `${measure}: ${intervention}`, comparator && `Comparator: ${comparator}`, outcome && `Outcome: ${outcome}`].filter(Boolean);
+    lines.push(`**${framework}** — ${entries.join('; ')}`, '');
   }
   for (const section of template.sections) {
     const body = proposal.sections?.[section.id]?.trim();

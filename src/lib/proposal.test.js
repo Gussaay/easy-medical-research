@@ -43,7 +43,21 @@ test('timeline is sequential and document assembles', () => {
     budget: [{ name: 'Zinc tablets', qty: 100, cost: 2 }],
   }, ['Smith J. Zinc. Lancet. 2020.']);
   assert.match(doc, /# Zinc trial/);
-  assert.match(doc, /PICO/);
+  assert.match(doc, /\*\*PICO\/PECO \(as appropriate\)\*\*/);
   assert.match(doc, /Total: 200/);
   assert.match(doc, /References/);
+});
+
+test('assembled question framework distinguishes intervention, exposure and noncomparative questions', () => {
+  const pico = { population:'admitted neonates', intervention:'incoming referral', comparator:'inborn', outcome:'death before discharge' };
+  const trial = assembleDocument({ title:'Zinc study', templateId:'clinical', pico:{population:'under-fives', intervention:'zinc', comparator:'placebo', outcome:'duration'} });
+  assert.match(trial, /\*\*PICO\*\* — Population: under-fives; Intervention: zinc; Comparator: placebo; Outcome: duration/);
+  const cohort = assembleDocument({ templateId:'thesis', design:'cohort', pico });
+  assert.match(cohort, /\*\*PECO\*\* — Population: admitted neonates; Exposure: incoming referral; Comparator: inborn; Outcome: death before discharge/);
+  const explicit = assembleDocument({ templateId:'thesis', pico:{...pico, framework:'PECO'} });
+  assert.match(explicit, /\*\*PECO\*\*/);
+  const descriptive = assembleDocument({ templateId:'thesis', design:'cross', pico:{population:'children', outcome:'anaemia'} });
+  assert.match(descriptive, /\*\*Question elements\*\* — Population: children; Outcome: anaemia/);
+  assert.doesNotMatch(descriptive, /Comparator:|Intervention\/Exposure:/);
+  assert.equal(detectSections('PECO — Population: neonates', TEMPLATES[0]).find(s=>s.id==='question').present,true);
 });
