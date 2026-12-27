@@ -1,1 +1,1 @@
-{"run": 1, "inventory": true, "probe": true, "note": "Probe: which library files carry passage text, and their shape. Counts only."}
+{"run": 2, "minPapers": 40, "note": "Full run: every passage of the live library (46,318 papers, 1,130,022 passages). Counts and frames used by 40+ papers only."}

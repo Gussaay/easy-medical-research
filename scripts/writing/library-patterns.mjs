@@ -234,8 +234,10 @@ for (const s of SECTIONS) {
   };
 }
 const P = paperFacts;
+const types = {};
+for (const x of papers) types[x.type || x.sourceClass || 'none'] = (types[x.type || x.sourceClass || 'none'] || 0) + 1;
 const report = {
-  run: RUN.run || null,
+  run: RUN.run || null, paperTypes: types,
   read: n, withText, papersWithText: P.papers, seconds: Math.round((Date.now() - t0) / 1000), minPapersForAFrame: MIN_PAPERS,
   introduction: { papers: P.withIntro, medianWords: median(P.introWords), q1Words: q(P.introWords, 0.25), q3Words: q(P.introWords, 0.75), problem: pct(P.introProblem, P.withIntro), gap: pct(P.introGap, P.withIntro), aim: pct(P.introAim, P.withIntro), allThree: pct(P.introAll, P.withIntro), inOrderOfThoseWithAll: pct(P.introOrdered, P.introAll), gapBeforeAim: pct(P.gapBeforeAim, P.withIntro), aimInLastPart: pct(P.aimInLastIntroPassage, P.introAim) },
   discussion: { papers: P.withDiscussion, medianWords: median(P.discWords), q1Words: q(P.discWords, 0.25), q3Words: q(P.discWords, 0.75), opensWithMainFinding: pct(P.discMainFirst, P.withDiscussion), limitations: pct(P.discLimit, P.withDiscussion), limitationsInSecondHalf: pct(P.discLimitLate, P.discLimit), futureResearch: pct(P.discFuture, P.withDiscussion), allFiveMoves: pct(P.discAll5, P.withDiscussion),
