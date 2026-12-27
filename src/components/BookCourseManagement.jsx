@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { parseCourseZip } from '../lib/fullBookCourse.js';
-import { listCourseImports, importCourseDraft, activateCourseBatch, revertCourseBatch, undoCourseBatch, loadCourseExercise, editDraftExercise, loadCourseLesson, loadFacilitatorNotes } from '../lib/fullBookCourseStore.js';
+import { listCourseImports, importCourseDraft, activateCourseBatch, revertCourseBatch, undoCourseBatch, loadCourseExercise, editDraftExercise, loadCourseLesson, loadFacilitatorNotes, loadInteractiveSection, loadInteractiveBook } from '../lib/fullBookCourseStore.js';
+import { BookContent } from './InteractiveBook.jsx';
 import { LessonBlock } from './FullBookCourse.jsx';
 function Confirmation({phrase,label,onConfirm,disabled=false}){
   const [input,setInput]=useState('');
@@ -13,10 +14,11 @@ function Confirmation({phrase,label,onConfirm,disabled=false}){
 }
 export default function BookCourseManagement(){
   const [preview,setPreview]=useState(null),[filename,setFilename]=useState(''),[status,setStatus]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[imports,setImports]=useState({imports:[],active:null}),[selected,setSelected]=useState(''),[exerciseId,setExerciseId]=useState(''),[exercise,setExercise]=useState(''),[lessonId,setLessonId]=useState(''),[lesson,setLesson]=useState(null),[notes,setNotes]=useState([]);
+  const [bookPreview,setBookPreview]=useState(null);
   const refresh=async()=>{try{setImports(await listCourseImports());}catch(e){setError(e.message);}};
   useEffect(()=>{refresh();},[]);
   const current=imports.imports.find(b=>b.id===selected);
-  const select=id=>{setSelected(id);setExerciseId('');setExercise('');setLessonId('');setLesson(null);setNotes([]);};
+  const select=id=>{setBookPreview(null);setSelected(id);setExerciseId('');setExercise('');setLessonId('');setLesson(null);setNotes([]);};
   const run=async(name,fn)=>{if(busy)return;setBusy(name);setError('');setStatus(null);try{const id=await fn();await refresh();if(typeof id==='string')select(id);setStatus({message:'Completed: '+name});}catch(e){setError(e.message);}finally{setBusy('');}};
   const parse=async(file)=>{
     if(!file)return;setBusy('dry run');setError('');setPreview(null);setFilename(file.name);
@@ -40,6 +42,7 @@ export default function BookCourseManagement(){
       <p className="text-sm">Active edition: {imports.active||'none'}. New version is independent and does not replace this automatically.</p>
       {(preview.report.errors.length>0||preview.report.warnings.length>0)&&<details open={!preview.report.valid}><summary>Validation details ({preview.report.errors.length} errors; {preview.report.warnings.length} review warnings)</summary><ul className="text-sm list-disc ps-5">{[...preview.report.errors,...preview.report.warnings].map((v,i)=><li key={i}>{v}</li>)}</ul></details>}
       {preview.pkg.modules?.map(m=><details key={m.id}><summary className="font-semibold">{m.title} · {m.sections?.length||0} lessons</summary><ol className="text-sm list-decimal ps-5">{m.sections?.map(l=><li key={l.id}>{l.title}</li>)}</ol></details>)}
+      {preview.book&&<details><summary className="font-semibold">Interactive book · {preview.book.sections.length} sections</summary><ul className="text-sm list-disc ps-5">{preview.book.sections.map(s=><li key={s.id}>{s.title} · pp. {s.startPage}–{s.endPage}</li>)}</ul></details>}
       {preview.report.valid&&<Confirmation phrase="IMPORT DRAFT" label="Upload unpublished draft (confirmed)" disabled={!!busy} onConfirm={confirm=>run('Import draft',async()=>{const id=await importCourseDraft(preview,confirm,setStatus);setPreview(null);return id;})}/>}
     </div>}
     <div className="card space-y-2"><h3 className="font-bold">Imported editions</h3><button className="btn-soft" onClick={refresh} disabled={!!busy}>Refresh editions</button>{!imports.imports.length&&<p className="muted text-sm">No imported versions detected.</p>}
@@ -50,6 +53,7 @@ export default function BookCourseManagement(){
       {current.status==='draft'&&<Confirmation phrase="PUBLISH COURSE" label="Activate this complete draft for signed-in learners" disabled={!!busy} onConfirm={c=>run('Publish course',()=>activateCourseBatch(current.id,c))}/>}
       {current.id===imports.active&&<Confirmation phrase="REVERT PUBLICATION" label="Restore previous edition / withdraw current" disabled={!!busy} onConfirm={c=>run('Revert publication',()=>revertCourseBatch(current.id,c))}/>}
       {['staging','draft','undoing'].includes(current.status)&&current.id!==imports.active&&<Confirmation phrase="UNDO IMPORT" label="Undo exact unpublished batch; keep learner progress" disabled={!!busy} onConfirm={c=>run('Undo import',async()=>{await undoCourseBatch(current.id,c,setStatus);select('');})}/>}
+      {current.hasBook&&<><h4 className="font-semibold">Manager-only interactive book preview</h4><select aria-label="Book section to preview" className="input w-full" onChange={async e=>{const id=e.target.value;setBookPreview(null);if(id)try{const [section,index]=await Promise.all([loadInteractiveSection(current.id,id),loadInteractiveBook(current.id)]);setBookPreview({section,index});}catch(err){setError(err.message);}}}><option value="">Choose book section</option>{current.bookSectionIds.map(id=><option key={id} value={id}>{id}</option>)}</select>{bookPreview&&<BookContent {...bookPreview} batch={current.id}/>}</>}
       <h4 className="font-semibold">Manager-only lesson preview</h4><select className="input w-full" value={lessonId} disabled={!!busy} onChange={async e=>{
         const id=e.target.value;setLessonId(id);setLesson(null);setNotes([]);if(!id)return;
         try{setLesson(await loadCourseLesson(current.id,id));setNotes(await loadFacilitatorNotes(current.id,id));}catch(er){setError(er.message);}

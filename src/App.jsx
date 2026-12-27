@@ -44,6 +44,7 @@ const Read = lazy(() => import('./pages/Read.jsx'));
 const Studies = lazy(() => import('./pages/Studies.jsx'));
 const Limits = lazy(() => import('./pages/Limits.jsx'));
 const Snowball = lazy(() => import('./pages/Snowball.jsx'));
+const InteractiveBook = lazy(() => import('./components/InteractiveBook.jsx'));
 const Learn = lazy(() => import('./pages/Learn.jsx'));
 const Gallery = lazy(() => import('./pages/Gallery.jsx'));
 const Council = lazy(() => import('./pages/Council.jsx'));
@@ -129,7 +130,7 @@ function AuthGate({ children }) {
 // Four tabs (23 Dec 2026). Writing happens inside a project, so it has no tab of its own.
 // `also` names the other pages that belong to a tab, so the bar always shows where you are.
 const ITEMS = [
-  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', also: /^\/(assistant|project|projects|education|learn|gallery|services)(\/|$)/ },
+  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', also: /^\/(assistant|project|projects|education|learn|book|gallery|services)(\/|$)/ },
   { to: '/literature', icon: ScanSearch, label: 'Find', ar: 'بحث', also: /^\/(ask|clinical|snowball|alerts)$/ },
   { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة', also: /^\/(read|pdf|podcast)$/ },
   { to: '/tools', icon: LayoutGrid, label: 'Tools', ar: 'الأدوات' },
@@ -300,6 +301,7 @@ export default function App() {
         <Route path="/limits" element={<Limits />} />
         <Route path="/snowball" element={<Snowball />} />
         <Route path="/learn" element={<Learn />} />
+        <Route path="/book" element={<InteractiveBook />} />
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/council" element={<Council />} />
         <Route path="/portfolio" element={<Portfolio />} />
