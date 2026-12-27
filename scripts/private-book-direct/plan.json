@@ -1,0 +1,1947 @@
+{
+  "project": "easy-medical-research",
+  "courseId": "easy-paediatric-research-v1",
+  "batchId": "book-direct-20261227-v1-783c45b9",
+  "zipSha256": "b431c30d6fb6105fd7272848efdef0c413611b544aaa7d07cc67a9b86fa90491",
+  "zipBytes": 47413216,
+  "counts": {
+    "bookSections": 96,
+    "bookBlocks": 2359,
+    "bookReferences": 365,
+    "bookGlossary": 55,
+    "modules": 13,
+    "lessons": 198,
+    "blocks": 1763,
+    "activities": 238,
+    "exercises": 2,
+    "figures": 87,
+    "videos": 48,
+    "placeholders": 48,
+    "facilitator": 0
+  },
+  "documents": [
+    {
+      "path": "bookIndex/index",
+      "sha256": "4732cec985d47037b7f84bd9566c03dc29dd70bd6555ad36156ed136660d7222",
+      "bytes": 71747
+    },
+    {
+      "path": "bookSections/book-1-1",
+      "sha256": "a4efb3a4c4438579f228de9dbfaeff66072884d166a27816865aec4befe6d600",
+      "bytes": 7290
+    },
+    {
+      "path": "bookSections/book-1-2",
+      "sha256": "bbc54ff5ab9743c7d11d6cf9ae23b705872e059d514f377c0b1517bb4b1b6e0a",
+      "bytes": 10566
+    },
+    {
+      "path": "bookSections/book-1-3",
+      "sha256": "111c4b652451e97a9140126e4d7b70280dca080fda961d514e582610a9d09b34",
+      "bytes": 7999
+    },
+    {
+      "path": "bookSections/book-1-4",
+      "sha256": "91d37811c027828f59b1ee5054d18c46b56be6a85ce5dbd73d40f5dbd365b7fe",
+      "bytes": 10749
+    },
+    {
+      "path": "bookSections/book-10-1",
+      "sha256": "5249da0fa060ae08b69f96f416937cb8d82caad88ac8f7e4fb8a67180c8aa51c",
+      "bytes": 11079
+    },
+    {
+      "path": "bookSections/book-10-2",
+      "sha256": "8d06e91b15a553429934e2206a018a9eedc1dfeab9d365974b86b2203f748f64",
+      "bytes": 11019
+    },
+    {
+      "path": "bookSections/book-11-1",
+      "sha256": "17ddb9dd2644289b55c479931b3a446fb74181a256cd7eee58f217ff65d7d7a3",
+      "bytes": 7761
+    },
+    {
+      "path": "bookSections/book-11-2",
+      "sha256": "3945f0b3622d70ad46afd785f436ce4f9df8be9dc59ddfa48d0d927305b84d8a",
+      "bytes": 4355
+    },
+    {
+      "path": "bookSections/book-11-3",
+      "sha256": "8c25f34e9c5c700369a571b58060660c58ea50bd628ecc9b08d9f60a34fa2ced",
+      "bytes": 4444
+    },
+    {
+      "path": "bookSections/book-11-4",
+      "sha256": "f9830a2233818a49c68816ea9c4b2adcb5893e2ceba42089fa55dfe56c778b88",
+      "bytes": 4297
+    },
+    {
+      "path": "bookSections/book-11-5",
+      "sha256": "dcf9526d763521b79ebdbdc8608f3a545442eac3a3c67f35bf14e01119a09c6a",
+      "bytes": 7773
+    },
+    {
+      "path": "bookSections/book-2-1",
+      "sha256": "8e20b1db1c6d4752ed24a98688e5c3256ed86624c42e7513666f3a54b8023670",
+      "bytes": 7748
+    },
+    {
+      "path": "bookSections/book-2-2",
+      "sha256": "6d0eecb35caa68084560eeb9ac3306cf2a7d9b40850a814c5a77eebf8592844a",
+      "bytes": 6600
+    },
+    {
+      "path": "bookSections/book-2-3",
+      "sha256": "3b8414837da3269add4838a0ad5fe801302b2e40a3a68d6175577d7140cdafbc",
+      "bytes": 8089
+    },
+    {
+      "path": "bookSections/book-2-4",
+      "sha256": "238436d2aa692b8b7fef72ee99e8d2bb23e296e3106ee0d8369c6afe242b40f6",
+      "bytes": 8240
+    },
+    {
+      "path": "bookSections/book-2-5",
+      "sha256": "70e79fd00387434c9e2c4aef411737903ae2f01668de85980e7bbb7b40903207",
+      "bytes": 8093
+    },
+    {
+      "path": "bookSections/book-3-1",
+      "sha256": "f10e89ec79b38c65e91ab7294c021216f076dda472987bf85e772175cf7895f1",
+      "bytes": 7388
+    },
+    {
+      "path": "bookSections/book-3-2",
+      "sha256": "01e334ef135337ccaed7fc350588bfe2dc4fad8b3af1a2e5a0e24f3711733eef",
+      "bytes": 7677
+    },
+    {
+      "path": "bookSections/book-3-3",
+      "sha256": "b99b090efc3cbf09d09ea29f9f39242590a1d01c33b2f73c0b36d385055726ab",
+      "bytes": 8630
+    },
+    {
+      "path": "bookSections/book-3-4",
+      "sha256": "0a3e3aa52f4a4a196a20a50c47c355a342c3e8f660d1a34bc0bcee52368b580d",
+      "bytes": 10245
+    },
+    {
+      "path": "bookSections/book-3-5",
+      "sha256": "c75e629cfb585318147325448d4222e54c848d2eabeab51b8d9fee40b288193c",
+      "bytes": 9128
+    },
+    {
+      "path": "bookSections/book-4-1",
+      "sha256": "5e38039784034437b4d80ffc9bd88ab2172c8e885c639e78459a035bae2a1275",
+      "bytes": 9625
+    },
+    {
+      "path": "bookSections/book-4-2",
+      "sha256": "4348e96e25af9662e064358c67f5bf1586775a812cb819e8f250747b84ed0229",
+      "bytes": 11398
+    },
+    {
+      "path": "bookSections/book-4-3",
+      "sha256": "f983a5f341ea0ce80ab83d23a1c6a443a06ec023cb4106453981c224a4a94fc6",
+      "bytes": 11012
+    },
+    {
+      "path": "bookSections/book-4-4",
+      "sha256": "9493e8767361f74c04ac84a4c10a3f030cbcc588ab19248b93bee2f8fdc9dff8",
+      "bytes": 11459
+    },
+    {
+      "path": "bookSections/book-5-1",
+      "sha256": "bd357683eec8e9794ac596edb38891c8da4fd485e194f0d8eedc38aa384d815f",
+      "bytes": 9831
+    },
+    {
+      "path": "bookSections/book-5-10",
+      "sha256": "c7afb9bf66ec9ca07adda9a8504129e039c50bd2d25bff1a61e849ecbba1e25e",
+      "bytes": 12260
+    },
+    {
+      "path": "bookSections/book-5-11",
+      "sha256": "a15f52330a3c3cc3e07b95b6a64bdafc8dbb0ebaae12b266c9c03d1d048de237",
+      "bytes": 8990
+    },
+    {
+      "path": "bookSections/book-5-12",
+      "sha256": "e543c01a973e8e83779628486bcc4a83f0937545b6bd75640602158c99e930e3",
+      "bytes": 8197
+    },
+    {
+      "path": "bookSections/book-5-2",
+      "sha256": "4142aaea04462c1446155b10dccb979b01c1655a38361e6439589c402a1b0ad7",
+      "bytes": 8709
+    },
+    {
+      "path": "bookSections/book-5-3",
+      "sha256": "a2c11fb03e2d2c3a35af4e500912be1d538ebbf2d0fbca019cb085d662bf4a25",
+      "bytes": 10608
+    },
+    {
+      "path": "bookSections/book-5-4",
+      "sha256": "6d36369318a1af959a5bf9bbc02a465659082f7b6e157f2a7dcb93bdcfb06f50",
+      "bytes": 10498
+    },
+    {
+      "path": "bookSections/book-5-5",
+      "sha256": "672e38e08ceb1e49c009774ad9f9866ea7512a33ea322de63854f0e7be7a3716",
+      "bytes": 10399
+    },
+    {
+      "path": "bookSections/book-5-6",
+      "sha256": "4a22fa32b163ced92147039d8491d513178b66ec7f4b2ca2e5ed12c073235037",
+      "bytes": 9480
+    },
+    {
+      "path": "bookSections/book-5-7",
+      "sha256": "13b4d0b46e34ccd5616e7d09ff1d6dafb2bfcb393092d2bf61f68333262289ee",
+      "bytes": 11798
+    },
+    {
+      "path": "bookSections/book-5-8",
+      "sha256": "ce1f898f6b5e1e7c7884cbbbd4f333404cd0fa811cf36348fc0da5748f687b6c",
+      "bytes": 10159
+    },
+    {
+      "path": "bookSections/book-5-9",
+      "sha256": "6cc60db0ddc5a497e040c1b8481692583c98c708e0fbbecebd5a18d3c61ee7a7",
+      "bytes": 8219
+    },
+    {
+      "path": "bookSections/book-6-1",
+      "sha256": "5da4fa2041c10f8ede1aaebe6925a8d0aaf3269c18cb56405a5b93b54ff60c01",
+      "bytes": 15568
+    },
+    {
+      "path": "bookSections/book-6-2",
+      "sha256": "7db954b5366e8395f5b2faeb3ae77461a860a62a583b95c9de1bf3c292def45b",
+      "bytes": 15226
+    },
+    {
+      "path": "bookSections/book-6-3",
+      "sha256": "13d2523635b8ce17e69581ac2a93f8d51750bdaa108840ab734e9dfebc52d4ae",
+      "bytes": 12970
+    },
+    {
+      "path": "bookSections/book-7-1",
+      "sha256": "43cc12354902f07369c380204ad5da1ba811cf9e79036d81374129fda4a19adb",
+      "bytes": 8789
+    },
+    {
+      "path": "bookSections/book-7-2",
+      "sha256": "117ea0adb718d52f4902de82e46c25ced248ba22ac088a2a61c252ac0279bfac",
+      "bytes": 12605
+    },
+    {
+      "path": "bookSections/book-7-3",
+      "sha256": "caf6ba7cb311d5c6b05702ec948ea8678ace86c0b7b4b601e73e618fd7b15858",
+      "bytes": 10390
+    },
+    {
+      "path": "bookSections/book-8-1",
+      "sha256": "c6d28f94893fad699ebbdce6700264787e205b0efce59b73270c9a01de350ad6",
+      "bytes": 11721
+    },
+    {
+      "path": "bookSections/book-8-2",
+      "sha256": "0a6550bdd0e5b9a0f717ab2739ddda9033ef41c22ec0a26a92307c02f7753de9",
+      "bytes": 9143
+    },
+    {
+      "path": "bookSections/book-8-3",
+      "sha256": "af5113bb598f786fbf2d589c113985e0b4069b6ad0d6fa91b4213d187d298547",
+      "bytes": 8991
+    },
+    {
+      "path": "bookSections/book-9-1",
+      "sha256": "a06d7777619994482dd70eb32d9a5d83b3eec950a5ec037ae538fa50c27419f7",
+      "bytes": 8512
+    },
+    {
+      "path": "bookSections/book-9-2",
+      "sha256": "9c906382b6f7e441c2e22f23450c861138b99fd6e2c51d9e436868c03f91f454",
+      "bytes": 10542
+    },
+    {
+      "path": "bookSections/book-analysis-guide-5",
+      "sha256": "d2e39604cccdb4a79e65122c328ccfbf99bf62a27db4f53716d0f660a6ef507d",
+      "bytes": 2502
+    },
+    {
+      "path": "bookSections/book-appendix-a",
+      "sha256": "d3c49caf31bc81f136414c54e2c0677f66466b6485bb584cf70718b2af18b8f4",
+      "bytes": 2251
+    },
+    {
+      "path": "bookSections/book-appendix-b",
+      "sha256": "da94ee69d0b260cca695d7f2b1c23154fd4232ee8eb4bfb5c4356e8f34fd8408",
+      "bytes": 2445
+    },
+    {
+      "path": "bookSections/book-appendix-c",
+      "sha256": "9ee86ea6ab87a019d99e2e297329e9fb20e85fd908595d15d5accadcef1d5b3a",
+      "bytes": 2368
+    },
+    {
+      "path": "bookSections/book-appendix-d",
+      "sha256": "f91ea580dd2090b3f65bfe4fdc3d2b21e2abfa53960ed92e4b8b0803a3dbd6ac",
+      "bytes": 2050
+    },
+    {
+      "path": "bookSections/book-appendix-e",
+      "sha256": "0b6ea5cd1d9310dedc40ee205da39a9c898d24d7951bf58685ee8997357397bf",
+      "bytes": 3062
+    },
+    {
+      "path": "bookSections/book-appendix-f",
+      "sha256": "d9a459fe156ca1282e9084746a341804099efca340209092e1aee897dd722aba",
+      "bytes": 4795
+    },
+    {
+      "path": "bookSections/book-appendix-g",
+      "sha256": "fe42aabb6fe0150515504e066c48b1b0b9d939ae038da8bf710d1aa3c1b50b5c",
+      "bytes": 13647
+    },
+    {
+      "path": "bookSections/book-intro-contents",
+      "sha256": "44087704d572689082ac7ee426ed33d14ebcf1fe15e97e2231c5721f7f8176bb",
+      "bytes": 6217
+    },
+    {
+      "path": "bookSections/book-intro-contents-ref",
+      "sha256": "1121b1f6cdad93655614fbf78df0abffc92228fa06a6296d0f15f26ac5520686",
+      "bytes": 5603
+    },
+    {
+      "path": "bookSections/book-intro-how-to-study",
+      "sha256": "8a1fa981cbeedb557fcaf8841d78d7b14cc4a2c7a50241cc79887d0956824e7e",
+      "bytes": 6844
+    },
+    {
+      "path": "bookSections/book-intro-project",
+      "sha256": "21924739e2e45b2778bd73049e9fe1112c3c4b6e78ffd7d59ed5642796c7a897",
+      "bytes": 2716
+    },
+    {
+      "path": "bookSections/book-opening-1",
+      "sha256": "582e6be572492103739ea37148d8fa4ea9bb5933fc71cfc93cd7914bf6bf76ec",
+      "bytes": 2358
+    },
+    {
+      "path": "bookSections/book-opening-10",
+      "sha256": "b59501002e5f4d9ad593e24fe58d990b6d8b938235dd8b937ecb8e0510c44d9f",
+      "bytes": 2414
+    },
+    {
+      "path": "bookSections/book-opening-11",
+      "sha256": "35b774464fee7b308597c565bbd87f3e0336a65293cfc7ae97e052c888681962",
+      "bytes": 2677
+    },
+    {
+      "path": "bookSections/book-opening-2",
+      "sha256": "b85f58e4ec4730a37081f53a482e00b98a9483fe1316031313c6142c25f2d097",
+      "bytes": 2381
+    },
+    {
+      "path": "bookSections/book-opening-3",
+      "sha256": "00892767a70014aa029e8821de07ae2c8fab6ca7ebd9a9fc1a45744ee38bd291",
+      "bytes": 2241
+    },
+    {
+      "path": "bookSections/book-opening-4",
+      "sha256": "26783376fab24f0628eed3b5b05ad43b59245fde2f5c49d5daa6d1a1b585c760",
+      "bytes": 2207
+    },
+    {
+      "path": "bookSections/book-opening-5",
+      "sha256": "6f7fad2ab786d8f8e5055c3df981f4a0e314ede31adf9aa47687b1d17b8c6823",
+      "bytes": 3312
+    },
+    {
+      "path": "bookSections/book-opening-6",
+      "sha256": "a0e5701f3560473c3b78080a90c2f9d34eb3792291a68ecfcd71443a0d3515a8",
+      "bytes": 2594
+    },
+    {
+      "path": "bookSections/book-opening-7",
+      "sha256": "23a7b41fc3b164e9129b9f5641c8f4c20a3ad01d37f2a46b8abfca30b2670496",
+      "bytes": 2575
+    },
+    {
+      "path": "bookSections/book-opening-8",
+      "sha256": "71842b72fed0c6a3c757a2b40e8da0fdec094315fb45d9c0140125174f1130af",
+      "bytes": 2479
+    },
+    {
+      "path": "bookSections/book-opening-9",
+      "sha256": "a8d0f07dada48308d6d494f17251598448df0ebd551d53af92e43ee4845b824b",
+      "bytes": 2445
+    },
+    {
+      "path": "bookSections/book-review-1",
+      "sha256": "0d7191365db6137bcdb1e53909a53711a104da15e0992614b1f866e2b7b54afd",
+      "bytes": 4717
+    },
+    {
+      "path": "bookSections/book-review-10",
+      "sha256": "dfeaf635429b3c304fb9c5dd18bfbeb28d0c603279695eb20054f12d0bc0de8b",
+      "bytes": 1971
+    },
+    {
+      "path": "bookSections/book-review-11",
+      "sha256": "38b7ba3b207ad0b0f4fc9c5c9adf75cb3b5118d403d01ffbe78096e48a674cc2",
+      "bytes": 5707
+    },
+    {
+      "path": "bookSections/book-review-2",
+      "sha256": "d5ee8cc28a6d4d8ebd151a14d9bcaba62423797833064deacd7d15f866f6e8ca",
+      "bytes": 5917
+    },
+    {
+      "path": "bookSections/book-review-3",
+      "sha256": "2be680bb74fea941c6786a982905791d8439a8334733225fabab870cd0355950",
+      "bytes": 5795
+    },
+    {
+      "path": "bookSections/book-review-4",
+      "sha256": "a5aeef6326de1bb445d96dbe7b3a562fb5c1dc9c6ceb74069c39d983851a8594",
+      "bytes": 4373
+    },
+    {
+      "path": "bookSections/book-review-5",
+      "sha256": "ef2b1ecc2f55a97a6d077c6065f17db1865fad994b061f91296fe96f4a8578a0",
+      "bytes": 10985
+    },
+    {
+      "path": "bookSections/book-review-6",
+      "sha256": "a6606e015592199fb3f17a73cf2e5a0f027b0cdadc07c74e4e8396190d707f48",
+      "bytes": 6492
+    },
+    {
+      "path": "bookSections/book-review-7",
+      "sha256": "1c33903d7f4d6b0b712e58822c4dedc4de357bcd06d55e5edbec47584cce927b",
+      "bytes": 2776
+    },
+    {
+      "path": "bookSections/book-review-8",
+      "sha256": "65411ddba319894fec03826b425e188cb04a46de477c41141a8a2df3896f3849",
+      "bytes": 5022
+    },
+    {
+      "path": "bookSections/book-review-9",
+      "sha256": "e9f76ee3339b6c9e28f124abf7ec2a169f742b822b82e5becef2d74b2b1bc3de",
+      "bytes": 4446
+    },
+    {
+      "path": "bookSections/book-study-index",
+      "sha256": "116a2699060377ab34325724f49b71401e222a0df395431357bb50dca903546f",
+      "bytes": 3112
+    },
+    {
+      "path": "bookSections/book-subject-index",
+      "sha256": "2612ce3e6449e3b345e43f5e508c80dfaa468cabba8559acfd00f448a59ebd6b",
+      "bytes": 2213
+    },
+    {
+      "path": "bookSections/book-worked-answers",
+      "sha256": "68c134acc74e43c83f6d593d1bfa0435930ad21d73a8f7432ea332ee8f46dac0",
+      "bytes": 24310
+    },
+    {
+      "path": "bookSections/book-workshop-1",
+      "sha256": "e47582f16f8f28e883ceff9cd8f9700e9dc2fd982655e06a4d06efce435a35bf",
+      "bytes": 3651
+    },
+    {
+      "path": "bookSections/book-workshop-10",
+      "sha256": "28528fa09b3149374f6c3a75088e55f164bb8fa7531750eb67d75baa56d55deb",
+      "bytes": 3317
+    },
+    {
+      "path": "bookSections/book-workshop-11",
+      "sha256": "c39dc5c3ced94fecbb75e87bad5844f9a12c5625911eafbcd809dd8133b8967e",
+      "bytes": 3931
+    },
+    {
+      "path": "bookSections/book-workshop-2",
+      "sha256": "5273c84340b68cc665edd43b9ee8e36562f9f33a31aaef69fc8ab0e7862ae684",
+      "bytes": 3245
+    },
+    {
+      "path": "bookSections/book-workshop-3",
+      "sha256": "2d7f1bcedca82c4051a19b5910852b2975823d62ca1bd877430589fcd6d40227",
+      "bytes": 4060
+    },
+    {
+      "path": "bookSections/book-workshop-4",
+      "sha256": "cb3f3dc85032757a7f0f08fad62550bb6b42455480b4186f004cff1154b0c4df",
+      "bytes": 4199
+    },
+    {
+      "path": "bookSections/book-workshop-5",
+      "sha256": "3f0c7e7e0913ac8840e1c8923d514317ed0cca550116e9bccf9d28ea27be2974",
+      "bytes": 6595
+    },
+    {
+      "path": "bookSections/book-workshop-6",
+      "sha256": "c8dc062ad8bd3420c910551aaad57344be0ddca6eb48b406f0dce6a3db6af870",
+      "bytes": 3370
+    },
+    {
+      "path": "bookSections/book-workshop-7",
+      "sha256": "5dc6add4a881d2fd1827435c8bdc957332cf3f1c3344730956ae1acf655b2fa6",
+      "bytes": 3275
+    },
+    {
+      "path": "bookSections/book-workshop-8",
+      "sha256": "72279334646734e54af23120d2f01f6ada5241e55b2840cd9238290c35c000b0",
+      "bytes": 7892
+    },
+    {
+      "path": "bookSections/book-workshop-9",
+      "sha256": "08bf3412941f9f4a81aa17a4ab87fc6bb09663090624ac8cf489912be4f393d2",
+      "bytes": 4635
+    },
+    {
+      "path": "exercises/epr-posttest",
+      "sha256": "60e80dc0b09bb816ffd4ec5595df0d2729041c8d0f99f55dfc8f1a3a85237de0",
+      "bytes": 7403
+    },
+    {
+      "path": "exercises/epr-pretest",
+      "sha256": "d9b675fc9b4a590d054f30d7caa31dcf58db1d6de3b75bd3a7de45f27dae0188",
+      "bytes": 6283
+    },
+    {
+      "path": "lessons/epr-1-1-01",
+      "sha256": "bff20b8240cba50bfc4921200f9c81963afccdd7d7e03b9e543e31c8aec00df2",
+      "bytes": 4079
+    },
+    {
+      "path": "lessons/epr-1-1-02",
+      "sha256": "1065c1ff83469e98a40ebbe958e450ecf04d4e837e29a4c65ca4628fa4a3703e",
+      "bytes": 3488
+    },
+    {
+      "path": "lessons/epr-1-2-01",
+      "sha256": "97f5a214d106f83a9ed99f7b3ca033ddde333d0eb2de1f5cc93877d19819bd43",
+      "bytes": 6778
+    },
+    {
+      "path": "lessons/epr-1-2-02",
+      "sha256": "864143fbfd7fc07e3645b694e23ba651ed8c7603279813ed4d53866c63754294",
+      "bytes": 3370
+    },
+    {
+      "path": "lessons/epr-1-3-01",
+      "sha256": "618c2d49203a965b1e1670b572f39d22f7736715ea8a3d57d6702a3ae64ec371",
+      "bytes": 4722
+    },
+    {
+      "path": "lessons/epr-1-3-02",
+      "sha256": "83fa7a4935c2c57e1dc07d6acad65b4579b0477236fa986827f6a02388240b80",
+      "bytes": 3209
+    },
+    {
+      "path": "lessons/epr-1-4-01",
+      "sha256": "9ffc7d650d406a86da944710424062664da6aba0cad9d6dc80f8e1d53dabc945",
+      "bytes": 2865
+    },
+    {
+      "path": "lessons/epr-1-4-02",
+      "sha256": "f92d74dcd00b94cf32e9a130143fa6eab864064279bd442b8b7a58adb739f4ba",
+      "bytes": 3170
+    },
+    {
+      "path": "lessons/epr-1-4-03",
+      "sha256": "4c14547429c0f5140375710b8f44935ecd8ee8c1c2d5c49222191fb3f979bb69",
+      "bytes": 3741
+    },
+    {
+      "path": "lessons/epr-1-4-04",
+      "sha256": "a138d190eea79d83c317393ccfefe03e005e8e76e20b75b3626053b2448480bd",
+      "bytes": 1380
+    },
+    {
+      "path": "lessons/epr-10-1-01",
+      "sha256": "d51f2aec5528400e7df92c3e816834060ddb56060a8336036b2c173b0186323f",
+      "bytes": 3065
+    },
+    {
+      "path": "lessons/epr-10-1-02",
+      "sha256": "a40ec209b06fe81744a9ef1b0a491f77ad3b23dbcf4aeb49aaeaf67a19e16906",
+      "bytes": 3427
+    },
+    {
+      "path": "lessons/epr-10-1-03",
+      "sha256": "d67f0e8bd85e3682b386d27162c9d033010db96399bd4dd1aefb16fd3f609371",
+      "bytes": 4295
+    },
+    {
+      "path": "lessons/epr-10-2-01",
+      "sha256": "0cbeaa0d714e250348ff0adec935cadaee305b57349f1a94fc1abeea37648429",
+      "bytes": 5622
+    },
+    {
+      "path": "lessons/epr-10-2-02",
+      "sha256": "e229636992154eb790c836465a64a1d85d845eb2d66f2ff5c87cf85f8801eb18",
+      "bytes": 4496
+    },
+    {
+      "path": "lessons/epr-11-1-01",
+      "sha256": "56665d573276b2484148844fa92f0d6a9061dc549cc34b9494d3edf2211e0876",
+      "bytes": 3214
+    },
+    {
+      "path": "lessons/epr-11-1-02",
+      "sha256": "0a9fc813ef38a6be917c0c6bfeace1856e8fdbca5807bb6c2d1fa9c6b02bec8c",
+      "bytes": 3846
+    },
+    {
+      "path": "lessons/epr-11-2-01",
+      "sha256": "156033bea02e953074719ab2ae4e576e677fb185072821e45d6ef192f8c48e57",
+      "bytes": 2802
+    },
+    {
+      "path": "lessons/epr-11-2-02",
+      "sha256": "27ad646e4a49fcbed54e109eedd2866591c3efadde7cf38dc6b1d5f042eee39d",
+      "bytes": 2186
+    },
+    {
+      "path": "lessons/epr-11-3-01",
+      "sha256": "87406663e4b6ecd7c124c66fba21e39aeaa595edb271ade3dad207ae9640829f",
+      "bytes": 4734
+    },
+    {
+      "path": "lessons/epr-11-4-01",
+      "sha256": "03e409491c49405e6bcdb2aecb7e3113f02d9c28e15eedafe516ffce1b42ba9b",
+      "bytes": 3098
+    },
+    {
+      "path": "lessons/epr-11-4-02",
+      "sha256": "7840dfafc60b8e86f167d31a87fba6cde4bd1b6b2f3bca3587186cf7e9f64f3b",
+      "bytes": 1739
+    },
+    {
+      "path": "lessons/epr-11-5-01",
+      "sha256": "81677aef8a1bad9e520ff40aff06dbd8a9d111084e7699e942ff45ce57ea8386",
+      "bytes": 3743
+    },
+    {
+      "path": "lessons/epr-11-5-02",
+      "sha256": "76f3fcc98a1d2182bacb5f856e5fe371d17ab33b39cb88ce8b3bee03f77fa44a",
+      "bytes": 4585
+    },
+    {
+      "path": "lessons/epr-2-1-01",
+      "sha256": "36c1c1f3d19e6e58bb68961054e255e3b039d7aea04776c149361d30505ce6d6",
+      "bytes": 3507
+    },
+    {
+      "path": "lessons/epr-2-1-02",
+      "sha256": "fc9dbd8e85ef88744668516925712a3b0a08f3971358346e7d7aac10074d174e",
+      "bytes": 4124
+    },
+    {
+      "path": "lessons/epr-2-2-01",
+      "sha256": "61becb8b0dd1c641c4aa602e64f3500c5f9b92bb8918cd486238174ab0dec0a1",
+      "bytes": 3690
+    },
+    {
+      "path": "lessons/epr-2-2-02",
+      "sha256": "76e1fe0f469ddd7c77b59e1dbc555a525853e100df0a3f58cd59c22f48636a09",
+      "bytes": 3224
+    },
+    {
+      "path": "lessons/epr-2-3-01",
+      "sha256": "f6ae9f9c353370d2ee5b169ba7dc7306ba18a615b61b84173bd23910f2482ace",
+      "bytes": 4407
+    },
+    {
+      "path": "lessons/epr-2-3-02",
+      "sha256": "dcc39d735e2178e277d1850e8fa4eef43275fd7a71c1483255585122d5202c43",
+      "bytes": 4019
+    },
+    {
+      "path": "lessons/epr-2-4-01",
+      "sha256": "d14c892d02b349a3212dafc2066f2a96bee253ad0fd00b15a5f4b112134a6671",
+      "bytes": 3595
+    },
+    {
+      "path": "lessons/epr-2-4-02",
+      "sha256": "6acd7758e39bdfcc1b84f571e0938c476fa1b51805eacb8fa56cd25da9fe85d9",
+      "bytes": 2861
+    },
+    {
+      "path": "lessons/epr-2-4-03",
+      "sha256": "21d714b6cad06b5f614539fdac6571f77158ccdd19d78ea1174f92bf7e9bb4fb",
+      "bytes": 2356
+    },
+    {
+      "path": "lessons/epr-2-5-01",
+      "sha256": "cc41be2ab6aefdfe688b53e5233357dc2fc2dd7835651a0aff3ebbcf7e151533",
+      "bytes": 4003
+    },
+    {
+      "path": "lessons/epr-2-5-02",
+      "sha256": "23cb7b2cd74afb422ba2bcf3159b352cc793994ded6239440b42fc1c3cb7981b",
+      "bytes": 4561
+    },
+    {
+      "path": "lessons/epr-3-1-01",
+      "sha256": "e6fe4583203bb8414405452800e0c30d811989f7314f33952e09770b13c88ea9",
+      "bytes": 3805
+    },
+    {
+      "path": "lessons/epr-3-1-02",
+      "sha256": "806c03afc30f8c4b18932385064b43f6860b84c6ba827511f3cee41c5bbeb9bf",
+      "bytes": 3723
+    },
+    {
+      "path": "lessons/epr-3-2-01",
+      "sha256": "1a61c9b514cb7783df0930152d1bd291f1e1797ec939e46c92dce9d878f03b04",
+      "bytes": 2915
+    },
+    {
+      "path": "lessons/epr-3-2-02",
+      "sha256": "79c92a2602eec4e0e8dec7c7ed10139a79d6cbd9a235048a7d35f8cc8a219895",
+      "bytes": 3334
+    },
+    {
+      "path": "lessons/epr-3-2-03",
+      "sha256": "0ec6c6be167ead7bd2af88797d9fd8e25fd638162d545f15db7bbea6a2fa97db",
+      "bytes": 1878
+    },
+    {
+      "path": "lessons/epr-3-3-01",
+      "sha256": "58778d572bf91cdc3a98222c19dd66d1956d3968944c0adb92dcde8baad176fd",
+      "bytes": 3879
+    },
+    {
+      "path": "lessons/epr-3-3-02",
+      "sha256": "314104bd81e61725c59d9aa82f22efc31f1ac60a573013d3144068c8c7209d02",
+      "bytes": 4818
+    },
+    {
+      "path": "lessons/epr-3-4-01",
+      "sha256": "4d252fdc8bbdc6e536dfd918235bd8f376d8e4e0fe43dea83ad13ae488111d9f",
+      "bytes": 4028
+    },
+    {
+      "path": "lessons/epr-3-4-02",
+      "sha256": "84316562e646a6c4af68fa14043e979adb797e0da05540b8e16cdc17d5074cd0",
+      "bytes": 3149
+    },
+    {
+      "path": "lessons/epr-3-4-03",
+      "sha256": "cdae3458783451d74ea03240c067927e7477f0c2b3e1cafc885fed32f52889b6",
+      "bytes": 3577
+    },
+    {
+      "path": "lessons/epr-3-5-01",
+      "sha256": "293dcf2273f8fb3616a630c93eecf689e1e17cdf860fffde153ed7ab6a369275",
+      "bytes": 4287
+    },
+    {
+      "path": "lessons/epr-3-5-02",
+      "sha256": "bb52ece68a914f0db25be28c8ed0280716308ee8e6cd68299b648cebb8d10604",
+      "bytes": 3460
+    },
+    {
+      "path": "lessons/epr-3-5-03",
+      "sha256": "5d96eef7c7fe2a5c8e0f93e24c4308890164941ff31cc84e30f3cebfb62f0490",
+      "bytes": 1888
+    },
+    {
+      "path": "lessons/epr-4-1-01",
+      "sha256": "82d4d147cf5d03f2eb3100c70ca285605bcdd1287ddc7377a4d1a046ff5e3a0b",
+      "bytes": 3946
+    },
+    {
+      "path": "lessons/epr-4-1-02",
+      "sha256": "2018378740d44038c09f7bb0548fd1cb221c5d914acf05855f381c7d060c95cb",
+      "bytes": 3509
+    },
+    {
+      "path": "lessons/epr-4-1-03",
+      "sha256": "c6612997ec9774e9f3cdfcadf94eab9e3c0d9c1f30769ba3003a43152bb2c298",
+      "bytes": 3187
+    },
+    {
+      "path": "lessons/epr-4-2-01",
+      "sha256": "e14ab1cc4713aca6b21df0f81f54fc9850d30e3385a0f768efdc946678295d11",
+      "bytes": 4289
+    },
+    {
+      "path": "lessons/epr-4-2-02",
+      "sha256": "7ababb0eb11f2ad6ff579df40beee2e31e2571dc390cd6f03ef1df3fde51ccd3",
+      "bytes": 3628
+    },
+    {
+      "path": "lessons/epr-4-2-03",
+      "sha256": "80821c2770f9cf5031dcd3b5b00d5fed826012eecadb057428e1f5067a128bbd",
+      "bytes": 3613
+    },
+    {
+      "path": "lessons/epr-4-3-01",
+      "sha256": "735bf987d97decd11443d5b40e32c484ade129fb28ea00f6821bbdecf3b0b1f8",
+      "bytes": 5599
+    },
+    {
+      "path": "lessons/epr-4-3-02",
+      "sha256": "f5eeca5a3f6fae9e8fe538fa3d70d1bc2570fbf4fccc3ccf24323b1b9d49a2cd",
+      "bytes": 5063
+    },
+    {
+      "path": "lessons/epr-4-4-01",
+      "sha256": "fd7a9ff610654ab56a1decc971aaeaaaae0c283e6dccc2e332d3a307f4acfe5a",
+      "bytes": 5617
+    },
+    {
+      "path": "lessons/epr-4-4-02",
+      "sha256": "50ad925232f2f13463d602d05d809b4fbebff2594cc175fd50e2a55d565f35c7",
+      "bytes": 3100
+    },
+    {
+      "path": "lessons/epr-4-4-03",
+      "sha256": "023352c9ab36c6ae4d41310d136c52e2c327008e7bb0f3646d7ebba20d3c791d",
+      "bytes": 2869
+    },
+    {
+      "path": "lessons/epr-5-1-01",
+      "sha256": "7ed0d2246d7866c40f57135e73c6efada2de6ea450c6887e651d5145e6cc8540",
+      "bytes": 4240
+    },
+    {
+      "path": "lessons/epr-5-1-02",
+      "sha256": "bf33a84d890681151598bc776c81e1266129686edba8e73944945a88894be90c",
+      "bytes": 3608
+    },
+    {
+      "path": "lessons/epr-5-1-03",
+      "sha256": "ae050015863b5d312806beb2f3b3a3bd33720f947847cfe7d9ff4c4093f2f165",
+      "bytes": 2459
+    },
+    {
+      "path": "lessons/epr-5-10-01",
+      "sha256": "90dc7996f3702578e0051c4ab771a8c402930135d954196ed2c805f473666fed",
+      "bytes": 4589
+    },
+    {
+      "path": "lessons/epr-5-10-02",
+      "sha256": "563c0cd949cf6c8dc6328e18faf3691d3f5933976cc70eb81cd18c751ebffb0d",
+      "bytes": 3855
+    },
+    {
+      "path": "lessons/epr-5-10-03",
+      "sha256": "45c341f2a2c5267f7fd053d80fcbc2e5fc60448063d41e448e95f5b02a948895",
+      "bytes": 3623
+    },
+    {
+      "path": "lessons/epr-5-11-01",
+      "sha256": "b3fdcf2cca6893283410466a6e26c59f4a0384b13a274ac418706ccaa54ca95d",
+      "bytes": 5528
+    },
+    {
+      "path": "lessons/epr-5-11-02",
+      "sha256": "0e048a33a5bbce88c3180a61714779ff18554cae42f1c89809c79fd98a364654",
+      "bytes": 3499
+    },
+    {
+      "path": "lessons/epr-5-12-01",
+      "sha256": "1792e1b5ad8b9d0269d04261331b8ab334b5a29ab89dab53637ec74cf8fc2e29",
+      "bytes": 4013
+    },
+    {
+      "path": "lessons/epr-5-12-02",
+      "sha256": "5eb62890919a6666e907771565f3ab4e323b4eb6b42b4717f2b568d5abd40f11",
+      "bytes": 4141
+    },
+    {
+      "path": "lessons/epr-5-2-01",
+      "sha256": "39cbbd07ca592bd67bbdd77a1baff6976c981fda8f79fe044bcd24d2c84abc46",
+      "bytes": 3153
+    },
+    {
+      "path": "lessons/epr-5-2-02",
+      "sha256": "e2f3ab5da2221b5cf3c65bf396b6648a5c594b787ae600aa17bad4d7f56b80d6",
+      "bytes": 3107
+    },
+    {
+      "path": "lessons/epr-5-2-03",
+      "sha256": "c6a2f1bceef8674ad5e9b98a63ae3774bfddaa4411b02adbaf9c3865db3fa17a",
+      "bytes": 2451
+    },
+    {
+      "path": "lessons/epr-5-3-01",
+      "sha256": "521661d06aa284c8419e1341fa2002ae4f4b3fc201d185c4da795007022587ae",
+      "bytes": 2615
+    },
+    {
+      "path": "lessons/epr-5-3-02",
+      "sha256": "b61ef929bdf4b221ddd55035415d77037fc047fa4bc3606691d15f818d8d0c20",
+      "bytes": 4275
+    },
+    {
+      "path": "lessons/epr-5-3-03",
+      "sha256": "7bbac373f24a0e31ef8cbc2419dd4dcd3441f8568884a4af1a3bc7696b347fc5",
+      "bytes": 3458
+    },
+    {
+      "path": "lessons/epr-5-4-01",
+      "sha256": "badbf7e1a62e8bbf808520af6c085132667471865f0c9b7f2432bf15de898d42",
+      "bytes": 3346
+    },
+    {
+      "path": "lessons/epr-5-4-02",
+      "sha256": "97d2a6cd93f6b997c89b25dcaa767bacd255140819434a199de24755101e3407",
+      "bytes": 3926
+    },
+    {
+      "path": "lessons/epr-5-4-03",
+      "sha256": "dc9edbccd4af118f11363931c125d3a91b781373adb0efa76be5584000a9507b",
+      "bytes": 3104
+    },
+    {
+      "path": "lessons/epr-5-5-01",
+      "sha256": "f09dd80275a037431735dc2ab4a024c72a318ceedf91dc4ee34cf14a2d959175",
+      "bytes": 5481
+    },
+    {
+      "path": "lessons/epr-5-5-02",
+      "sha256": "284847e9d13c9633b4a4d71e4a347cfa7c055d76160b27b35715815b7fbd4e22",
+      "bytes": 4426
+    },
+    {
+      "path": "lessons/epr-5-6-01",
+      "sha256": "b5dd71631bdfb94d84f18b9debb3a15bf4d7c12a8a4cd469478348d478df544a",
+      "bytes": 3483
+    },
+    {
+      "path": "lessons/epr-5-6-02",
+      "sha256": "ae4a6b9755eee8200111c451ae93d15b586bd2aaa3e7d5a95f604ed1048159f5",
+      "bytes": 4200
+    },
+    {
+      "path": "lessons/epr-5-6-03",
+      "sha256": "97244083d969982eb6b63e907d15c4f93e8bc87fd457d764d2b2557b651fad2b",
+      "bytes": 2572
+    },
+    {
+      "path": "lessons/epr-5-7-01",
+      "sha256": "ca24c67f3941cdf4e1633835968a71a5731341b61db2a8bf84ab75d716bb7956",
+      "bytes": 6207
+    },
+    {
+      "path": "lessons/epr-5-7-02",
+      "sha256": "a7b89548819a498427db95be4d58ff66c60cce1614449c3bb482356bc5f65b4d",
+      "bytes": 3741
+    },
+    {
+      "path": "lessons/epr-5-7-03",
+      "sha256": "a9be1b2c6b226ec6a8a3823f153ef4cbb2711bcf109ff3ea33ae0ea615198c0f",
+      "bytes": 2071
+    },
+    {
+      "path": "lessons/epr-5-8-01",
+      "sha256": "9719d971e9b904770cffe1298919977c8f46f180610e8ce2b69c7f078a3f19af",
+      "bytes": 5920
+    },
+    {
+      "path": "lessons/epr-5-8-02",
+      "sha256": "02750309a89968a467610ce47002fdfc53632cc469bc13e9aa87894905dbaa0d",
+      "bytes": 3854
+    },
+    {
+      "path": "lessons/epr-5-9-01",
+      "sha256": "fc96810a7ebed3024ac8c853dba148b8fad3ce80147d929524d969008abde51c",
+      "bytes": 5356
+    },
+    {
+      "path": "lessons/epr-5-9-02",
+      "sha256": "c7b1690b0cc618c5839d9d54edc0b30341919957811696ab786970c24bb9e3d9",
+      "bytes": 2778
+    },
+    {
+      "path": "lessons/epr-6-1-01",
+      "sha256": "c59e9f355eea2d3fadca0a17ee8dba769a04315e384d1661255363d0ebb36bd9",
+      "bytes": 3739
+    },
+    {
+      "path": "lessons/epr-6-1-02",
+      "sha256": "c190673b1ba7debe35fb48e0b1da893ce0873d243a0c5b92dee0116fbc8d5f50",
+      "bytes": 4439
+    },
+    {
+      "path": "lessons/epr-6-1-03",
+      "sha256": "746f91c5d8209acafad7d9a7f7d855b98d65ecd606a4ac0bafcc9f375e730982",
+      "bytes": 3643
+    },
+    {
+      "path": "lessons/epr-6-1-04",
+      "sha256": "6b01421aac2601985adf8481a47b66707723cdd512117a27eefb6fd79d6191a1",
+      "bytes": 3406
+    },
+    {
+      "path": "lessons/epr-6-2-01",
+      "sha256": "32329da7db3ad0290206f24ef5c5b205f3fc05126d524ca3cc96f65e81a6ab2c",
+      "bytes": 4421
+    },
+    {
+      "path": "lessons/epr-6-2-02",
+      "sha256": "ac4e70f485c54d7369a192147758287fb5d939f345ccb559418d00e94ff1730e",
+      "bytes": 2812
+    },
+    {
+      "path": "lessons/epr-6-2-03",
+      "sha256": "ffe8f1d9e3de295b1bc3dccda74b214ec1c2681a274f0d321f2575e284a869e7",
+      "bytes": 2611
+    },
+    {
+      "path": "lessons/epr-6-2-04",
+      "sha256": "70839e7201314c58b414905a6037ab07d841bcae9df227e055873ade6bff22fb",
+      "bytes": 2685
+    },
+    {
+      "path": "lessons/epr-6-2-05",
+      "sha256": "6acf4ad32abb47a4ba67a0fe98c3f2f653f423951e3fdaf1cf105e9bf599aa8e",
+      "bytes": 3567
+    },
+    {
+      "path": "lessons/epr-6-3-01",
+      "sha256": "63774d8e53fcebc15ca36d77b72fb10fd83730428f8a4fa8cfad2750aae433b8",
+      "bytes": 3766
+    },
+    {
+      "path": "lessons/epr-6-3-02",
+      "sha256": "15668e4d40b6db638eca8b49d94955668090ebe1623ac3299814eb98cd0ce02e",
+      "bytes": 3139
+    },
+    {
+      "path": "lessons/epr-6-3-03",
+      "sha256": "8647023b778fb85189e5b617d2ae60395d9ad0c4ea8b9ce7c9870fd70f2299b0",
+      "bytes": 3275
+    },
+    {
+      "path": "lessons/epr-6-3-04",
+      "sha256": "3cb5d53642d5cf8bc9ded769a32cfc0dcbe42297364fd9b663c58d80b7afbea3",
+      "bytes": 3559
+    },
+    {
+      "path": "lessons/epr-7-1-01",
+      "sha256": "cfd42e2975e53b12bf4087fa8686adc6c95da522c31a6c8b40b03376ff2ca623",
+      "bytes": 3957
+    },
+    {
+      "path": "lessons/epr-7-1-02",
+      "sha256": "96114b7ca8bf1d53fdcd98671fe8e8aa907f6dacc997a33f9ceff5e6ae869d1a",
+      "bytes": 3005
+    },
+    {
+      "path": "lessons/epr-7-1-03",
+      "sha256": "5581f6de98ddf9bd57ec1e264fc8b3d3398b2d35a9b653b8499f983ae6ab78a4",
+      "bytes": 2444
+    },
+    {
+      "path": "lessons/epr-7-2-01",
+      "sha256": "a8663992ecac6fbe6c1f5ffbccefc87d34d899c812b814e30cd516d7102b336c",
+      "bytes": 4032
+    },
+    {
+      "path": "lessons/epr-7-2-02",
+      "sha256": "58c80f4571aaad982005b97d6b4e22c473afef995bbec0b58d3cf3d9e9270a44",
+      "bytes": 3528
+    },
+    {
+      "path": "lessons/epr-7-2-03",
+      "sha256": "cdddb59b09f7be3ffdce19c9d9a52284c25e8ffcc2696694b7c002ee44d6f284",
+      "bytes": 3270
+    },
+    {
+      "path": "lessons/epr-7-2-04",
+      "sha256": "575b85d629a6ae012e4bc2f41eeda44f29c34961ba36ac2291063f01e4efb047",
+      "bytes": 2785
+    },
+    {
+      "path": "lessons/epr-7-3-01",
+      "sha256": "54f142b1151e53fc67e105bddef0d124ef725c1e8ad8365f771f5b602573b68a",
+      "bytes": 4074
+    },
+    {
+      "path": "lessons/epr-7-3-02",
+      "sha256": "62c3367d0f4c288b0f5e977c66aaf4683de9d09b1b26f76b6a9349a057b2d13f",
+      "bytes": 3568
+    },
+    {
+      "path": "lessons/epr-7-3-03",
+      "sha256": "c81efbc6cfd864f548c42b2d9a8ec1123d0c49e643c858a5868d81d76291c860",
+      "bytes": 2614
+    },
+    {
+      "path": "lessons/epr-8-1-01",
+      "sha256": "69a46678ef124785ba53df9a35556a9d35254d3ebc641583b53be95bbd4cffee",
+      "bytes": 3709
+    },
+    {
+      "path": "lessons/epr-8-1-02",
+      "sha256": "1d62c955d6c0f3173467d6dddd0d567ab1730deb4544ad5620020827fc2bc0f9",
+      "bytes": 3268
+    },
+    {
+      "path": "lessons/epr-8-1-03",
+      "sha256": "dd5f5e47b9518ac6a68c5c371c57177da5d4c9a90922af03a2edda6278d6d1b0",
+      "bytes": 4260
+    },
+    {
+      "path": "lessons/epr-8-2-01",
+      "sha256": "b2c445fe8cd044c11f6bd54b1b94de7f54d81f3c53c163e8afe0699d47d0b949",
+      "bytes": 5619
+    },
+    {
+      "path": "lessons/epr-8-2-02",
+      "sha256": "9f1826ca8c08d25b336bdf607da7632f06893aca0ff0e3551eb8b807b4b1889d",
+      "bytes": 3713
+    },
+    {
+      "path": "lessons/epr-8-3-01",
+      "sha256": "a859dfc29ef868ba673339f4e56ca75381c97c0afb45f7e3d9395d8f1270ec2a",
+      "bytes": 6280
+    },
+    {
+      "path": "lessons/epr-8-3-02",
+      "sha256": "a25ece3b8875d3db51c6c0f147027c75d600eb6b08caf13515a1eb622cff049d",
+      "bytes": 3159
+    },
+    {
+      "path": "lessons/epr-9-1-01",
+      "sha256": "d29aba10fa3e1293bedc07b5ec9b8bd7ef11a9eac9d31eb7ea1c42fa3f551fd2",
+      "bytes": 3723
+    },
+    {
+      "path": "lessons/epr-9-1-02",
+      "sha256": "1f0c353f60522ce297f81fc40d2d63804db7c1b92586857d3def657e62a1cab2",
+      "bytes": 3229
+    },
+    {
+      "path": "lessons/epr-9-1-03",
+      "sha256": "2de09ea4872e8aa199506243a303be217a1d7bbf7488e322074f6c27c4368fb6",
+      "bytes": 1883
+    },
+    {
+      "path": "lessons/epr-9-2-01",
+      "sha256": "e0f9355f4f82c41d492fea6542a405cc89baff3ba270766f953b63b02de6d977",
+      "bytes": 3252
+    },
+    {
+      "path": "lessons/epr-9-2-02",
+      "sha256": "8f92812837da11168ad84ee26b275aff389f150238cfca325acafa81be8035ee",
+      "bytes": 3168
+    },
+    {
+      "path": "lessons/epr-9-2-03",
+      "sha256": "1d0aa6aec35684daa45e62991022c73cf10c1b0434804a69a14536a3d53a1b63",
+      "bytes": 3123
+    },
+    {
+      "path": "lessons/epr-9-2-04",
+      "sha256": "cb0fd9b1bbe5f410d9da0fbe716175361752f825dc6209d3965d592430ec37ab",
+      "bytes": 2006
+    },
+    {
+      "path": "lessons/epr-analysis-guide-5-01",
+      "sha256": "bc37cea6e4152c9683bb4d4c753b5dabd484b9fe189b079c686d5d356fbf0b21",
+      "bytes": 2678
+    },
+    {
+      "path": "lessons/epr-appendix-a-01",
+      "sha256": "09deb9d9cb9c8ff0e6a9ab44795ffe6dde5ac6200a273f31e7dedf5765748d68",
+      "bytes": 2563
+    },
+    {
+      "path": "lessons/epr-appendix-b-01",
+      "sha256": "bdf0d010ccf38b04699bfbc510f93536c640cafa906ef9d4084ebb6f7b9b9477",
+      "bytes": 2681
+    },
+    {
+      "path": "lessons/epr-appendix-c-01",
+      "sha256": "91b422ca6a700196c7c3687f63fb86397cb7fcac3003a9313801b2957f86efec",
+      "bytes": 2549
+    },
+    {
+      "path": "lessons/epr-appendix-d-01",
+      "sha256": "d01831189f4d7bc0037813d28616ef66cc6d12722ec78bdda94ef6a87b86ce23",
+      "bytes": 2288
+    },
+    {
+      "path": "lessons/epr-appendix-e-01",
+      "sha256": "38b0bcd080f0c37936d495f9ebc8fb9ec7ae889f8dfc11fc52d443a02632c124",
+      "bytes": 3327
+    },
+    {
+      "path": "lessons/epr-appendix-f-01",
+      "sha256": "70779f24a07d8bf25821f37014ca1f28a9b4a9902223e1568b99fd2bf9a7ff52",
+      "bytes": 3013
+    },
+    {
+      "path": "lessons/epr-appendix-f-02",
+      "sha256": "343a88b55e5dc4f7c27df84cbd1162438f7a8d2119c298cbbf7fc61ce5389b79",
+      "bytes": 2447
+    },
+    {
+      "path": "lessons/epr-appendix-g-01",
+      "sha256": "5f6899c929a146fdb30199567210a01cd5fea67ca339277909c7e197864e7cc6",
+      "bytes": 3350
+    },
+    {
+      "path": "lessons/epr-appendix-g-02",
+      "sha256": "4778f0252380cd194237e22be1982d9819797861f2df451de5e282a3f22402f2",
+      "bytes": 3303
+    },
+    {
+      "path": "lessons/epr-appendix-g-03",
+      "sha256": "c2d8c1209682092ddcbfd65f715ad68a2c94ad527ff78025dda6f9c285d5e0ff",
+      "bytes": 3321
+    },
+    {
+      "path": "lessons/epr-final-assessment",
+      "sha256": "67c458d4a1b5e381c2671a4410ef1b6c2f2c42152cace473df257914cbeed342",
+      "bytes": 405
+    },
+    {
+      "path": "lessons/epr-intro-contents-01",
+      "sha256": "a4caa9fbcd8a117c3ffb7aa40287910f1a6132431a589fcba329e1522dace15b",
+      "bytes": 2870
+    },
+    {
+      "path": "lessons/epr-intro-contents-ref-01",
+      "sha256": "23c15020f5de0e346d7f1a3b1f446a91f41cd09e3996205f6297a8db4e5f3bbe",
+      "bytes": 2603
+    },
+    {
+      "path": "lessons/epr-intro-how-to-study-01",
+      "sha256": "c4c3ff0e1051aaea7f65f09212c3e2a7e6691e6637084e9844ba3a7d7616425e",
+      "bytes": 5910
+    },
+    {
+      "path": "lessons/epr-intro-project-01",
+      "sha256": "c3aa210f02406fa0c08f1e76dd6b6e6ad21bee97d5af34be36e02c54897d4d1c",
+      "bytes": 2653
+    },
+    {
+      "path": "lessons/epr-opening-1-01",
+      "sha256": "f4abf8cca80dea2c966650993910b6ac59c548ca7647028d2db56000bb9ff1bd",
+      "bytes": 1923
+    },
+    {
+      "path": "lessons/epr-opening-10-01",
+      "sha256": "1f884ccb29108cec6afe357b6f3519b62be1e3ad82d70f5c25f103a8c7311c4b",
+      "bytes": 2075
+    },
+    {
+      "path": "lessons/epr-opening-11-01",
+      "sha256": "ab699bf62f13d82a3e942b2c0dc7aeca8f69caf9198e542e0ebb2fdaa94dc52c",
+      "bytes": 1902
+    },
+    {
+      "path": "lessons/epr-opening-2-01",
+      "sha256": "c803be53c51ec8135d601c65886ab9c668a00474a1f707f816467979536bacfd",
+      "bytes": 1740
+    },
+    {
+      "path": "lessons/epr-opening-3-01",
+      "sha256": "81be4c1edaab4c4563c9ba7b99464cc30f71da59570ac5d784bdf804da5d3cc2",
+      "bytes": 1622
+    },
+    {
+      "path": "lessons/epr-opening-4-01",
+      "sha256": "b834f58d49cc70c4c9a7fc5b8ddcbb09431f91c3bed9d44eb9c1f6dc00e53733",
+      "bytes": 1667
+    },
+    {
+      "path": "lessons/epr-opening-5-01",
+      "sha256": "e5760df3825313423dd364a8ce05fb67b2f3588e8a65e1c3f4847369833f2718",
+      "bytes": 2012
+    },
+    {
+      "path": "lessons/epr-opening-6-01",
+      "sha256": "f0bbf8b7b34821f9e2da18669a3aca921a54f57422c6da5c4c6f0bf9fc3b1589",
+      "bytes": 2390
+    },
+    {
+      "path": "lessons/epr-opening-7-01",
+      "sha256": "b067491a8a2badabf322c9c1cfa676af5216924b35f446877d24d8eebc67c47d",
+      "bytes": 2354
+    },
+    {
+      "path": "lessons/epr-opening-8-01",
+      "sha256": "9d395e6dd04fac92bd15d61088c60051304cb840b33506885fb329253f9221b5",
+      "bytes": 2307
+    },
+    {
+      "path": "lessons/epr-opening-9-01",
+      "sha256": "eb35fcfed74660de69362c089ba233a359d62166d032dae5d0992cf4f4377ac9",
+      "bytes": 2134
+    },
+    {
+      "path": "lessons/epr-review-1-01",
+      "sha256": "0beb82ed718d3661d816086bc417ff8d42ee4d87efb073fc8103f496359890fe",
+      "bytes": 3710
+    },
+    {
+      "path": "lessons/epr-review-1-02",
+      "sha256": "fd51d90b5a0b99b52965522cdf0727a8cac0a2890616fd10f3801518b925cd64",
+      "bytes": 1043
+    },
+    {
+      "path": "lessons/epr-review-10-01",
+      "sha256": "0ba90e1359bf4fada4fb1dd593ee7ffcac5cd8387a7848904e7ba1d985aee351",
+      "bytes": 2012
+    },
+    {
+      "path": "lessons/epr-review-11-01",
+      "sha256": "fc334a13014fe627484b7648e910a757db8d3dcbdc41887c1b904651cca792e0",
+      "bytes": 3052
+    },
+    {
+      "path": "lessons/epr-review-11-02",
+      "sha256": "8872275501c9333537121e18d62175b4eb0021873a9cd2d358bc8e6b498ccfb8",
+      "bytes": 2567
+    },
+    {
+      "path": "lessons/epr-review-2-01",
+      "sha256": "4da0f30bea2e9d8a169f9ad0f72999751a417905760b51be1d28ca65d92f49f3",
+      "bytes": 3044
+    },
+    {
+      "path": "lessons/epr-review-2-02",
+      "sha256": "00bdd4ab39811e4abb8e905c76f9bf7df307a4dfb64e3ee743920ccd7a03d644",
+      "bytes": 2603
+    },
+    {
+      "path": "lessons/epr-review-3-01",
+      "sha256": "f92a4a4115c176bdb510cd0762b1ab2ca568ca1bcb866b34f5fc403bbc5725fc",
+      "bytes": 3371
+    },
+    {
+      "path": "lessons/epr-review-3-02",
+      "sha256": "b0a7e17b4e7ffe41e8da99d04e415a393721db0fed9530a9216708b3e07802f0",
+      "bytes": 2082
+    },
+    {
+      "path": "lessons/epr-review-4-01",
+      "sha256": "4a59aed001b56dba23582b662c4d40ff3d6639592578cedc5e2b3da18b2d0ce8",
+      "bytes": 3737
+    },
+    {
+      "path": "lessons/epr-review-5-01",
+      "sha256": "e3bbe6294b4b4563e5046aa8dbf14ca24da7e6bc60acd7bc78e5d32b4faef59d",
+      "bytes": 3083
+    },
+    {
+      "path": "lessons/epr-review-5-02",
+      "sha256": "ae73846ed1000e7d700c762f28dc123679c9abc5065ea6cb8ccb6e10bb3a4371",
+      "bytes": 3421
+    },
+    {
+      "path": "lessons/epr-review-5-03",
+      "sha256": "6065100ddfdaaf80c7f402e283b8c3b2dc7977c9ab9e09e69825f3ec4b79ffb7",
+      "bytes": 2943
+    },
+    {
+      "path": "lessons/epr-review-6-01",
+      "sha256": "074e492c86254eddf9854f4d76fe3cd919f058ef3a930368771ea5b354a1480a",
+      "bytes": 3248
+    },
+    {
+      "path": "lessons/epr-review-6-02",
+      "sha256": "39ae6d727f8f0ec74d1800215e9921679ac704b36fdba8cfd880cc226bd32a19",
+      "bytes": 2802
+    },
+    {
+      "path": "lessons/epr-review-7-01",
+      "sha256": "5c94e0729a954fe5632c093c74314cae3afda7614a7dcf84c3b237741e2f0db3",
+      "bytes": 2530
+    },
+    {
+      "path": "lessons/epr-review-8-01",
+      "sha256": "c9a865401d4882e0439c8aa09d3e6404f3439e1c7b984bc29c8423767008c254",
+      "bytes": 3071
+    },
+    {
+      "path": "lessons/epr-review-8-02",
+      "sha256": "5b53b6c5a5b3831d96f81e7f9b5f0a3c25217227b71b0e0c0234e5108840dd01",
+      "bytes": 1752
+    },
+    {
+      "path": "lessons/epr-review-9-01",
+      "sha256": "0e3fe766a3ba8ebfabcb056835148851ae3756cb6261b2aa1335551c1d627cf2",
+      "bytes": 3665
+    },
+    {
+      "path": "lessons/epr-study-index-01",
+      "sha256": "33faa75f27245216c169900dde8e4cc1002f0857b398a5e5766c0dae2aa79f6f",
+      "bytes": 3309
+    },
+    {
+      "path": "lessons/epr-subject-index-01",
+      "sha256": "91d8e5d534c775feb4e992730d7778083b96b55d347b66baf1c000f38fe2385d",
+      "bytes": 2353
+    },
+    {
+      "path": "lessons/epr-worked-answers-01",
+      "sha256": "32386b76275288817cfa3afa7198f1bafac0b36159d67945055095b82255fada",
+      "bytes": 4776
+    },
+    {
+      "path": "lessons/epr-worked-answers-02",
+      "sha256": "2926ac7fcf385072e80a8e1bbe47c9f7d4f1760fc9d578420de2c9c7a0d2c7c2",
+      "bytes": 4988
+    },
+    {
+      "path": "lessons/epr-worked-answers-03",
+      "sha256": "682a98de31fba066994fff9aaf65978bed162717828080e16b41bd796113a55d",
+      "bytes": 4407
+    },
+    {
+      "path": "lessons/epr-worked-answers-04",
+      "sha256": "a1083f6b56efa1c57bb062dd0f29389242f85539af143f8af066ff5ae83a6065",
+      "bytes": 4460
+    },
+    {
+      "path": "lessons/epr-worked-answers-05",
+      "sha256": "4c6123612ee837740ac99f3bd10fda4dd420e73528490f2ae1ba32704c28a8b0",
+      "bytes": 4555
+    },
+    {
+      "path": "lessons/epr-worked-answers-06",
+      "sha256": "ed5ce684a4c93fda9dd71cce7b3951cb8ec834bab6d9849cc6aed5ee5794b4c1",
+      "bytes": 2675
+    },
+    {
+      "path": "lessons/epr-workshop-1-01",
+      "sha256": "182b27bec81482106bd37759e3111a3a69f853929bc6b814f695625f21ac8d82",
+      "bytes": 2837
+    },
+    {
+      "path": "lessons/epr-workshop-1-02",
+      "sha256": "fc2c8b9efc3a4b7b63ef520ab0319410707325ec9e4fcec215315bdd5d318040",
+      "bytes": 1956
+    },
+    {
+      "path": "lessons/epr-workshop-10-01",
+      "sha256": "d50b283f6681836efb00d70d863f43f780e7a53a6e5c402bd3ee003bfcfba231",
+      "bytes": 4264
+    },
+    {
+      "path": "lessons/epr-workshop-11-01",
+      "sha256": "d9e9d28ec8655e43a57bb4f6d5db7e50fbbefa7a894b5aff0b7a7ce0684953d3",
+      "bytes": 4691
+    },
+    {
+      "path": "lessons/epr-workshop-2-01",
+      "sha256": "dd77216eef4f51b7cbd44b5003200fbd6acfd5898f5917826588eb3001a1edbf",
+      "bytes": 4144
+    },
+    {
+      "path": "lessons/epr-workshop-3-01",
+      "sha256": "03f0af560416915f9ea362ee557a517f1d7c2228e1119a493f4906f9744982e6",
+      "bytes": 3531
+    },
+    {
+      "path": "lessons/epr-workshop-3-02",
+      "sha256": "1496304fb2b65448b7aafcd3e2661c7c1b4ca2006867aa80077109d34ddbd5f8",
+      "bytes": 1777
+    },
+    {
+      "path": "lessons/epr-workshop-4-01",
+      "sha256": "6033ab2a887dddec93d74146c250066380ea4dc9998a6fc6c67a651a49e814fb",
+      "bytes": 3264
+    },
+    {
+      "path": "lessons/epr-workshop-4-02",
+      "sha256": "7556af9112a737ca2a63cd470788af5e8ea288d40b4bc79904f90c7a3da9dcc1",
+      "bytes": 1838
+    },
+    {
+      "path": "lessons/epr-workshop-5-01",
+      "sha256": "aec338ba1223cb6287a11756c987f2bf220759bc3a5e1e656e3d25602d0e738f",
+      "bytes": 3466
+    },
+    {
+      "path": "lessons/epr-workshop-5-02",
+      "sha256": "444a8dbe99cc3fb9e92037b39ba81dd05d60e72585de039d71a98819ec7369a0",
+      "bytes": 3907
+    },
+    {
+      "path": "lessons/epr-workshop-6-01",
+      "sha256": "d465f5ed402a550da84facc3164cbabfe0234db6dbd7e41b971ba23bba001e19",
+      "bytes": 3094
+    },
+    {
+      "path": "lessons/epr-workshop-6-02",
+      "sha256": "7d5ae43eef2b82d32b50e80bbc5eac483c3dff4051569374dd043a692eb3487d",
+      "bytes": 1481
+    },
+    {
+      "path": "lessons/epr-workshop-7-01",
+      "sha256": "4e936a868aa52d812bc8e83e129b640d4e441538de3bc4a57440e4bf0267a7c9",
+      "bytes": 4365
+    },
+    {
+      "path": "lessons/epr-workshop-8-01",
+      "sha256": "e5af8001684a8dc04323107e4f5d4ed2fee30a3a5051c401e71857aa6d70e1e5",
+      "bytes": 3282
+    },
+    {
+      "path": "lessons/epr-workshop-8-02",
+      "sha256": "778baaf36a0167437f353579fcd38431f4f69e2f4a728ec7763c3ce8d36643be",
+      "bytes": 5527
+    },
+    {
+      "path": "lessons/epr-workshop-9-01",
+      "sha256": "0161e5514f714c9ce4f6a0e2b12afd640b4b56e5d38c29f84e90b42d597d62a2",
+      "bytes": 5258
+    }
+  ],
+  "assets": [
+    {
+      "path": "assets/image1.png",
+      "bytes": 173560,
+      "sha256": "1cfbc32658975c06b05540fec4498fc2d287b94d0a64c84938646e8d368fb6eb"
+    },
+    {
+      "path": "assets/image10.png",
+      "bytes": 2325863,
+      "sha256": "ea4c21cd61c94f0aefcc08b87aa2738c6afdda2d4fad178655c12fb80fd6f020"
+    },
+    {
+      "path": "assets/image11.png",
+      "bytes": 2359198,
+      "sha256": "60f0a55c7148e7ef95af93682f91c8b5334de426a35265c6692151437905f16e"
+    },
+    {
+      "path": "assets/image12.png",
+      "bytes": 2193446,
+      "sha256": "396ed0399327b30250d9de63c2e247cb39a49736aa778b2bf1b146de03e918c1"
+    },
+    {
+      "path": "assets/image13.png",
+      "bytes": 1645948,
+      "sha256": "f9f26396dcf47e46b775d74afd3b4e2b5778c8208180eeae4ec700725bba340f"
+    },
+    {
+      "path": "assets/image17.png",
+      "bytes": 4624,
+      "sha256": "e9385d788849fe3f82d99c9925f72349cddbcb27d2c65d77ede7a3d177944e30"
+    },
+    {
+      "path": "assets/image18.png",
+      "bytes": 424997,
+      "sha256": "8608a3969c008990b06b56b98cc6056f7d60c7bf1ed1be4c565cb0af7b6fb6f8"
+    },
+    {
+      "path": "assets/image2.png",
+      "bytes": 163949,
+      "sha256": "603cd8b92d0b732fc0a317e6405fd9c12b39ef01809834ffb4763a3da6911547"
+    },
+    {
+      "path": "assets/image3.png",
+      "bytes": 2151561,
+      "sha256": "9ebf75fb43c8f2ce3eb94c20135a2bd57b6f8930c6c7b2df36957a7923d0a8d6"
+    },
+    {
+      "path": "assets/image4.png",
+      "bytes": 2165026,
+      "sha256": "6833681da0bd602aac9de8b6b667131a42ee9191cd2351a44308ef485c308d11"
+    },
+    {
+      "path": "assets/image5.png",
+      "bytes": 2255802,
+      "sha256": "5eee98cb6ad099d7d50022c47013ba4e752a191ff946b74fdb51e1994a60039a"
+    },
+    {
+      "path": "assets/image6.png",
+      "bytes": 2038594,
+      "sha256": "0d751be4df5f3d4f70a272adb7f8e9f7a8e51b3fa8cb1b17d41dc298181cafbe"
+    },
+    {
+      "path": "assets/image7.png",
+      "bytes": 1737776,
+      "sha256": "1813da434ca3dbac87ac2571e6fd84477a5b2472444313a67eaf889c03371631"
+    },
+    {
+      "path": "assets/image8.png",
+      "bytes": 2427228,
+      "sha256": "b591d0efd26337187fe44b77930635165ff20cffe650b1c41838b0bbc1ba8244"
+    },
+    {
+      "path": "assets/image9.png",
+      "bytes": 2478907,
+      "sha256": "6e1edc5b3526c6b64bb0e19d68dc6cf7b8f1ca4c874293177e3ac07957fd632f"
+    },
+    {
+      "path": "assets/kdp_cast.png",
+      "bytes": 1198909,
+      "sha256": "4f4e562e77fec9f1b92271a068b125d0ad076a19eb501dcd10c8dd24fcf689ea"
+    },
+    {
+      "path": "assets/kdp_figure_10.png",
+      "bytes": 314008,
+      "sha256": "0ac824608f9acffba1410747b493e2527bf39ad86310075ea850eedbe7650ec3"
+    },
+    {
+      "path": "assets/kdp_figure_11.png",
+      "bytes": 268304,
+      "sha256": "2496a5cd9136d3e2f87f668c944d29c19b28173f7efae9d59ed461a2e37971b3"
+    },
+    {
+      "path": "assets/kdp_figure_12.png",
+      "bytes": 302499,
+      "sha256": "07f55b744c25f697bf618edb0bb3a7dc8be3c22b716a174eaf130ed4585601b4"
+    },
+    {
+      "path": "assets/kdp_figure_14.png",
+      "bytes": 360680,
+      "sha256": "d4e6ac5e493a102d27d9cafbbbfe3e91be48aae4d8fc3bb61205494316670ddc"
+    },
+    {
+      "path": "assets/kdp_figure_15.png",
+      "bytes": 148605,
+      "sha256": "2d70c7a879c90bfd876b12fdc107e75b0f7ff876e4fe7a851cf71cffa6471a61"
+    },
+    {
+      "path": "assets/kdp_figure_16.png",
+      "bytes": 579939,
+      "sha256": "eafb8b9b8f62692c53769fb7004b3baf37f87969a9816f37964759db3fe8d3aa"
+    },
+    {
+      "path": "assets/kdp_figure_17.png",
+      "bytes": 365326,
+      "sha256": "c115c4453e88ef117e18c7fe223ad4be0f49913d2e4c95c86fe5808b1923e042"
+    },
+    {
+      "path": "assets/kdp_figure_18.png",
+      "bytes": 211046,
+      "sha256": "bcbe8b4f2df1582baaed576cb6eade39e922cd97c15e732a629ca766be9eb855"
+    },
+    {
+      "path": "assets/kdp_figure_19.png",
+      "bytes": 328534,
+      "sha256": "8958924e2dd0d08af5296fb846b1d5f93cf30c79eae3365ced22208078db5596"
+    },
+    {
+      "path": "assets/kdp_figure_20.png",
+      "bytes": 247118,
+      "sha256": "0a3a493df298bee635116f4e7fa786f449ef986c01b4c2cae4c67f462cb4140c"
+    },
+    {
+      "path": "assets/kdp_figure_21.png",
+      "bytes": 282349,
+      "sha256": "c330db844d8f1438f5c626c62867cc7d4d766a63355f8fdeba0815ca998c164b"
+    },
+    {
+      "path": "assets/kdp_figure_22.png",
+      "bytes": 272931,
+      "sha256": "9fefb048432e21932416e7278c0765ce14280871d3da2238ad53bd945b0e2a1f"
+    },
+    {
+      "path": "assets/kdp_figure_24.png",
+      "bytes": 234527,
+      "sha256": "94b07ad5343be9bf2c3fd88511a40303adcee45053387d3fb1c1892ef63ffbb1"
+    },
+    {
+      "path": "assets/kdp_figure_26.png",
+      "bytes": 433348,
+      "sha256": "77c49f4027f6e0a2f255eadd9e8992bfd47cfd6a0799ec11a77023bba7182cd6"
+    },
+    {
+      "path": "assets/kdp_figure_27.png",
+      "bytes": 336184,
+      "sha256": "7037e13cbcdba653f0deec532f992298441ddfb0674fcc91981acaf02f6ab0ff"
+    },
+    {
+      "path": "assets/kdp_figure_28.png",
+      "bytes": 216974,
+      "sha256": "274dcac219433d8f103bd838b4364139beaea6791c7feec465dabe6f652061f4"
+    },
+    {
+      "path": "assets/kdp_figure_30.png",
+      "bytes": 464749,
+      "sha256": "7b098425fef5ab44b414b88127adb50e4b32907c454b99221b76be83db925128"
+    },
+    {
+      "path": "assets/kdp_figure_31.png",
+      "bytes": 152438,
+      "sha256": "689d68d6b3935d1ec62158d7a91379b619e8ef839aad21e403e4927615433722"
+    },
+    {
+      "path": "assets/kdp_figure_32.png",
+      "bytes": 102076,
+      "sha256": "d98592ad854ca5902827b00d3c561224ba8eb238bd91e0f8ad1190c44f0c3993"
+    },
+    {
+      "path": "assets/kdp_figure_34.png",
+      "bytes": 243758,
+      "sha256": "a06a5537fbe3d172ad404392dc316b032cb3b7214a261538df4c5ebc411b72ba"
+    },
+    {
+      "path": "assets/kdp_figure_35.png",
+      "bytes": 287970,
+      "sha256": "58061ba177fa569d173272b7ab7d5f61ae75785b996b001c781450b1bd3331fd"
+    },
+    {
+      "path": "assets/kdp_figure_36.png",
+      "bytes": 175143,
+      "sha256": "7c4c4a95e0944d011f3fcdab1f2a3705fd67373621481f4659527aecd78ea242"
+    },
+    {
+      "path": "assets/kdp_figure_37.png",
+      "bytes": 297517,
+      "sha256": "7f3ff8434f8b8a51f185293ba0a062585ee7223eff94893d45ad320fcc998f80"
+    },
+    {
+      "path": "assets/kdp_figure_38.png",
+      "bytes": 356735,
+      "sha256": "40ef7dfe5ab7e051f87618a8c163a113893dd789244927a761c9d4c55bc7b1de"
+    },
+    {
+      "path": "assets/kdp_figure_39.png",
+      "bytes": 466781,
+      "sha256": "a9f0f7497705541da0b68fb9e005c05936ca73cbfecfb41302c5f87da6c49f0c"
+    },
+    {
+      "path": "assets/kdp_figure_40.png",
+      "bytes": 369094,
+      "sha256": "da9e1a391aa995710fff9be8d26389a04c32d37c602ea228698299586dbb3ca7"
+    },
+    {
+      "path": "assets/kdp_figure_41.png",
+      "bytes": 192674,
+      "sha256": "89bd51726877076a998bcfb7df13de23894100107146f7542c24a81f402fed99"
+    },
+    {
+      "path": "assets/kdp_figure_42.png",
+      "bytes": 267341,
+      "sha256": "71e05cf996ddde4ccd43ec4afa4a5decdf134c7b1dee3cd443da1746e4ae501b"
+    },
+    {
+      "path": "assets/kdp_figure_43.png",
+      "bytes": 127976,
+      "sha256": "2baaadf95508a97c071c72bccca530971bdba874993b7c25467fb913ba59b863"
+    },
+    {
+      "path": "assets/kdp_figure_44.png",
+      "bytes": 297678,
+      "sha256": "69837d0a69af556870779bacadafe317892bc08c43383965fb39ede0ede233a9"
+    },
+    {
+      "path": "assets/kdp_figure_45.png",
+      "bytes": 245404,
+      "sha256": "99e456c52993dc995e6b99d08ecb0456e8e49beba1bd3d996b5106de4e182247"
+    },
+    {
+      "path": "assets/kdp_figure_46.png",
+      "bytes": 283904,
+      "sha256": "3e3f18e00365a1423e0191534227530897285810265bb8fe4ea7a84b6d22e122"
+    },
+    {
+      "path": "assets/kdp_figure_47.png",
+      "bytes": 281495,
+      "sha256": "a011864cfac08e55d8fc5bc485a23c31fbdb4b86a744af14a345233fd8ea1d90"
+    },
+    {
+      "path": "assets/kdp_figure_48.png",
+      "bytes": 130613,
+      "sha256": "839a22960b0608e3b2f7c5056b0633cd1cd847c6068c74c23a126d06382b9141"
+    },
+    {
+      "path": "assets/kdp_figure_49.png",
+      "bytes": 139415,
+      "sha256": "a530549cc49e4d316b2ae5a8b3599260b8c6e535e7902bde7ff1deed44216cc3"
+    },
+    {
+      "path": "assets/kdp_figure_5.png",
+      "bytes": 388585,
+      "sha256": "ae97e7e82e8c80375878bb040e4de9b957aff5bba620fb2e8d82463685ec204a"
+    },
+    {
+      "path": "assets/kdp_figure_51.png",
+      "bytes": 406970,
+      "sha256": "ed70a3c2951b33cd00afdd415435b86019a0cd2250c51f36c856f3a41ffed9df"
+    },
+    {
+      "path": "assets/kdp_figure_52.png",
+      "bytes": 138515,
+      "sha256": "f9f5b821d608f4c0e93ccb16521d1c9ca90906a1aa5b7f2d03b62d7ca9704879"
+    },
+    {
+      "path": "assets/kdp_figure_53.png",
+      "bytes": 313189,
+      "sha256": "b78ab442170a4249c9bf6effb28606df22a81cfe0940308b5a3618f8ec4d9887"
+    },
+    {
+      "path": "assets/kdp_figure_54.png",
+      "bytes": 184783,
+      "sha256": "ccadaf7f232358dc0ea62f07d6b2a88fad24ff486cc7eab6fdbf190b04bc6f3e"
+    },
+    {
+      "path": "assets/kdp_figure_55.png",
+      "bytes": 339502,
+      "sha256": "28e959b547b08cd3846026d1012d8ab66813f4f96222bbcc69771f12adc734c7"
+    },
+    {
+      "path": "assets/kdp_figure_58.png",
+      "bytes": 249203,
+      "sha256": "94803ca443413bbbeea445c7bcc9582419ed8467b417b5e498d9a6edce1796d0"
+    },
+    {
+      "path": "assets/kdp_figure_59.png",
+      "bytes": 114627,
+      "sha256": "4b1a4a22a94c83bc0b573978c26b5c213397791995e17b39c79d1f49ca944af4"
+    },
+    {
+      "path": "assets/kdp_figure_6.png",
+      "bytes": 81481,
+      "sha256": "c9f09034717066f7640eb78a57127d2e9fca14f07030a9d754afe3381fd1c2bf"
+    },
+    {
+      "path": "assets/kdp_figure_60.png",
+      "bytes": 211404,
+      "sha256": "3130a8cac4befb0f67e18005068adfda8f29d8ad231ebb07a4601f0eb8f3a750"
+    },
+    {
+      "path": "assets/kdp_figure_61.png",
+      "bytes": 414170,
+      "sha256": "0fb12df233b75ccd5dd8be05c2c6a024a6268b8f2c83a93174688632b93bc786"
+    },
+    {
+      "path": "assets/kdp_figure_62.png",
+      "bytes": 298314,
+      "sha256": "449152a7cff4c2dbfcd916b5a711f4a9ef88111a308632b098324878a34db896"
+    },
+    {
+      "path": "assets/kdp_figure_64.png",
+      "bytes": 408459,
+      "sha256": "0e622c5d7dbb5ad79260ce206b97e8bac3d8c1aae10ac2fa8fda32d462d2b7eb"
+    },
+    {
+      "path": "assets/kdp_figure_65.png",
+      "bytes": 351161,
+      "sha256": "46cbc74cce4deefcab4b97e619d4273ba7f210bd0fe3b3b219a05c044a6d0216"
+    },
+    {
+      "path": "assets/kdp_figure_66.png",
+      "bytes": 422206,
+      "sha256": "7a3b74b2f61c79046e6680010aec03f64e702ccea71b18b5d3a8b75534d3192a"
+    },
+    {
+      "path": "assets/kdp_figure_67.png",
+      "bytes": 408541,
+      "sha256": "6417995635ef21ccae0eca0613717bebcd2e2692ee2767657c78a7f76d29efd5"
+    },
+    {
+      "path": "assets/kdp_figure_68.png",
+      "bytes": 423282,
+      "sha256": "4ae7afd3417d222c43c84569997ab45eec7da7d0ad9dce019edaed8a41ff414e"
+    },
+    {
+      "path": "assets/kdp_figure_69.png",
+      "bytes": 578539,
+      "sha256": "288df2f05bbf9f5736512ddf8fb467d4e66792ff7f86521365155cd5380d8638"
+    },
+    {
+      "path": "assets/kdp_figure_7.png",
+      "bytes": 298617,
+      "sha256": "28edafb36953eca9981a9abdd1885a21786b32c6763980846c9552c3e9d98bb9"
+    },
+    {
+      "path": "assets/kdp_figure_71.png",
+      "bytes": 340028,
+      "sha256": "61b38973f57711b77a0c72bf3a0cbf64997bcb6e39c4e1f74a7f868344051bbb"
+    },
+    {
+      "path": "assets/kdp_figure_72.png",
+      "bytes": 270112,
+      "sha256": "2f47a643bcfa4a020dd3e65f9e3170c011c5fce573e352bb7a0f95719a50d344"
+    },
+    {
+      "path": "assets/kdp_figure_74.png",
+      "bytes": 312452,
+      "sha256": "e760100af005c8a13749a2772cc93a1c51cb3b560dca46e4dd6883bd4dee9b91"
+    },
+    {
+      "path": "assets/kdp_figure_76.png",
+      "bytes": 366613,
+      "sha256": "f42ca1b21036c98b696689d167cb11a5507666594cb57177a0c6795a20c79255"
+    },
+    {
+      "path": "assets/kdp_figure_77.png",
+      "bytes": 227304,
+      "sha256": "f090a5c5b915a5e87314979c93c2a8a07fb32124557b81c67d6ad0c316f09e89"
+    },
+    {
+      "path": "assets/kdp_figure_79.png",
+      "bytes": 337884,
+      "sha256": "32dff8c97ddd0938cc2d6bd519dd7c8b75ef4923f6db51b19cc24c1ec313922a"
+    },
+    {
+      "path": "assets/kdp_figure_8.png",
+      "bytes": 345073,
+      "sha256": "17504336357aba3c871edcb1b3832f1e2f7d6c36dce346ef92c84d94b239cded"
+    },
+    {
+      "path": "assets/kdp_figure_9.png",
+      "bytes": 395983,
+      "sha256": "94b8992daf8ec17f37d932ecd6909218f73d33a0cd968865e165ca9ce51dd9e2"
+    },
+    {
+      "path": "assets/kdp_figure_fig414.png",
+      "bytes": 138253,
+      "sha256": "87300292519113b17f3578e116261eae3e5165aeb4ee433294ea77306df21402"
+    },
+    {
+      "path": "assets/kdp_figure_fig416.png",
+      "bytes": 131933,
+      "sha256": "16ea9f703599abb148fc74e746b6c71bcbeb9c2b66cf985f7304718f5671d049"
+    },
+    {
+      "path": "assets/print_art_80.png",
+      "bytes": 1625154,
+      "sha256": "05a8c2c3f10f2777fde74242240df3ba419859a5f7e022e737267b33e8ee0646"
+    },
+    {
+      "path": "assets/print_art_83.png",
+      "bytes": 398403,
+      "sha256": "74cae10f7acdb963ae65f8eea30ba01fd614cc4a68dc1748e14f93a94906a65d"
+    },
+    {
+      "path": "assets/print_art_85.png",
+      "bytes": 395079,
+      "sha256": "d0ee5eb737dbb1eaeaa680e428d2c34e27a5114e67ea7d61663762218fdd7fdb"
+    },
+    {
+      "path": "assets/print_art_87.png",
+      "bytes": 390140,
+      "sha256": "6d34d5dfe423f451997e0926d2a79b10b959beb2a885a7bbd272305f2db30a5c"
+    },
+    {
+      "path": "assets/print_art_90.png",
+      "bytes": 403898,
+      "sha256": "5a95c37adcdb8d232ad513f394f6168269dec51a8c9c5b00f88b47fed524a781"
+    },
+    {
+      "path": "assets/print_art_94.png",
+      "bytes": 402051,
+      "sha256": "848ea5c4a117b6ad3a3f02640f7a7d01ee4ac8133255139276c770e3c4ccc693"
+    },
+    {
+      "path": "assets/print_art_96.png",
+      "bytes": 415568,
+      "sha256": "014e257ffc4e3ac577e4375fd3f4192ed6cd261feac939aa24370a42f5de4431"
+    }
+  ],
+  "manifestBytes": 30277
+}
