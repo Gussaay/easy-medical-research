@@ -1,6 +1,7 @@
 // Only called by signed-in UI actions. No service credentials, no automatic
 // imports, and no use of existing research projects or library collections.
 import { COURSE_ID, inspectCoursePackage, firestoreLesson, lessonActivities, isFacilitator, imageType, validateExercise } from './fullBookCourse.js';
+import { bookManifest, normalizeBookSection } from './interactiveBook.js';
 import { firebaseApp } from './firebase.js';
 const CATALOG='bookCourseCatalog', BATCHES='bookCourseBatches';
 const uidFor = async () => {
@@ -67,19 +68,20 @@ export async function readCourseAsset(batch,path){
   const bytes=await S.getBytes(S.ref(storage,storagePath(batch,path)),10*1024*1024);
   return new Blob([bytes],{type:imageType(path)});
 }
-export async function importCourseDraft({pkg,assets},confirmation,onProgress=()=>{}){
+export async function importCourseDraft({pkg,book,assets},confirmation,onProgress=()=>{}){
   if(confirmation!=='IMPORT DRAFT')throw Error('Preview the private ZIP and type IMPORT DRAFT to confirm staging.');
-  const report=inspectCoursePackage(pkg,assets);
+  const report=inspectCoursePackage(pkg,assets,book);
   if(!report.valid)throw Error('Import validation failed: '+report.errors.slice(0,5).join('; '));
   const importedBy=await uidFor(), {F,db}=await dbFor(), {S,storage}=await storageFor();
   const id=batchId(), manifest=summaryOf(pkg,report,id,importedBy);
+  if(book){manifest.hasBook=true;manifest.bookSectionIds=book.sections.map(s=>s.id);}
   const ref=batchRef(F,db,id);
   // Create only; never overwrite a prior batch or publication pointer.
   await F.runTransaction(db,async tx=>{
     if((await tx.get(ref)).exists())throw Error('Import ID already exists.');
     tx.set(ref,manifest);
   });
-  let n=0,total=report.counts.lessons+report.counts.exercises+report.assetPaths.length+manifest.facilitatorIds.length;
+  let n=0,total=report.counts.lessons+report.counts.exercises+report.assetPaths.length+manifest.facilitatorIds.length+(book?book.sections.length+1:0);
   const tick=()=>onProgress({done:++n,total,importBatch:id});
   try{
     for(const path of report.assetPaths){
@@ -96,6 +98,10 @@ export async function importCourseDraft({pkg,assets},confirmation,onProgress=()=
     for(const e of pkg.exercises){
       const assessment=e.assessment||(/pre-?test/i.test(e.id)?'pre':/post-?test/i.test(e.id)?'post':'practice');
       await F.setDoc(itemRef(F,db,id,'exercises',e.id),{...e,assessment,importBatch:id});tick();
+    }
+    if(book){
+      await F.setDoc(itemRef(F,db,id,'bookIndex','index'),{...bookManifest(book),importBatch:id});tick();
+      for(const s of book.sections){await F.setDoc(itemRef(F,db,id,'bookSections',s.id),{...normalizeBookSection(s),importBatch:id});tick();}
     }
     await F.updateDoc(ref,{status:'draft',finishedAt:Date.now()});
     return id;
@@ -156,7 +162,7 @@ export async function undoCourseBatch(batch,confirmation,onProgress=()=>{}){
   // Only exact objects from this import manifest. No recursive collection
   // deletes, no learner progress, no unrelated course or research records.
   let n=0;const ids=manifest.modules.flatMap(m=>m.sections.map(l=>l.id));
-  const members=[...ids.map(id=>['lessons',id]),...manifest.exerciseIds.map(id=>['exercises',id]),...manifest.facilitatorIds.map(id=>['facilitator',id])];
+  const members=[...ids.map(id=>['lessons',id]),...manifest.exerciseIds.map(id=>['exercises',id]),...manifest.facilitatorIds.map(id=>['facilitator',id]),...(manifest.bookSectionIds||[]).map(id=>['bookSections',id]),...(manifest.hasBook?[['bookIndex','index']]:[])];
   const total=members.length+manifest.assetPaths.length;
   for(const path of manifest.assetPaths){
     try {await S.deleteObject(S.ref(storage,storagePath(batch,path)));}
@@ -189,4 +195,17 @@ export async function recordCourseActivity(key,attempt){
       firstTry:prior.firstTry??(attempt.correct===true),score:Number.isFinite(attempt.score)?Math.max(0,Math.min(100,attempt.score)):0,updatedAt:Date.now()};
     tx.set(ref,value);return value;
   });
+}
+
+export async function loadInteractiveBook(batch){
+  await uidFor();const {F,db}=await dbFor();const snap=await F.getDoc(itemRef(F,db,batch,'bookIndex','index'));
+  if(!snap.exists())throw Error('Interactive book is not published in this edition.');return snap.data();
+}
+export async function loadInteractiveSection(batch,id){
+  await uidFor();const {F,db}=await dbFor();const snap=await F.getDoc(itemRef(F,db,batch,'bookSections',id));
+  if(!snap.exists())throw Error('Book section unavailable.');return snap.data();
+}
+export async function loadInteractiveSections(batch){
+  await uidFor();const {F,db}=await dbFor();const snapshot=await F.getDocs(F.collection(db,BATCHES,assertId(batch),'bookSections'));
+  return snapshot.docs.map(d=>d.data()).sort((a,b)=>a.order-b.order);
 }

@@ -26,6 +26,7 @@ export default function Education() {
         <p className="text-sm leading-relaxed text-brand-100">11 chapters, the same synthetic neonatal register project, practical app tools and knowledge checks.</p>
         <Link to="/learn?tab=path" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 font-semibold text-brand-900">Learn and practise <ArrowRight size={18}/></Link>
       </section>
+      <section className="card space-y-2"><h2 className="font-display text-xl font-bold">Interactive electronic book</h2><p className="text-sm">Read or search the complete authorised edition in any order. Bookmarks, printed-page navigation, figures and tables are separate from course progress.</p><Link to="/book" className="btn-primary">Open interactive book <ArrowRight size={18}/></Link></section>
       <Link to="/companion" className="btn-soft">Public book companion & downloads</Link>
       {GROUPS.map((g) => (
         <section key={g.id} className="space-y-2" aria-labelledby={`edu-${g.id}`}>

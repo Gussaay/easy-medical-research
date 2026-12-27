@@ -273,6 +273,16 @@ service cloud.firestore {
         allow update: if courseManager() && bookStatus(batch) == 'draft' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }
+      match /bookIndex/{id} {
+        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow create: if courseManager() && bookStatus(batch) == 'staging' && id == 'index' && request.resource.data.importBatch == batch;
+        allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
+      }
+      match /bookSections/{id} {
+        allow get, list: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
+        allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
+      }
       match /facilitator/{id} {
         allow get: if courseManager();
         allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;

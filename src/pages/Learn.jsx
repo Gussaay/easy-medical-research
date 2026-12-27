@@ -207,6 +207,7 @@ export default function Learn() {
         ))}
       </div>
 
+      <Link className="btn-soft" to="/book"><BookOpen size={18}/> Interactive electronic book (free reading)</Link>
       {tab === 'path' && <BookCourse />}
 
       {tab === 'books' && (

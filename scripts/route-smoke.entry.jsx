@@ -29,9 +29,10 @@ import Companion from '../src/pages/Companion.jsx';
 import Learn from '../src/pages/Learn.jsx';
 import Analysis from '../src/pages/Analysis.jsx';
 import FullBookCourse, { LessonBlock } from '../src/components/FullBookCourse.jsx';
+import InteractiveBook, {BookContent, BookCalculator} from '../src/components/InteractiveBook.jsx';
 import BookCourseManagement from '../src/components/BookCourseManagement.jsx';
 
-const pages = { '/companion': Companion, '/learn': Learn, '/learn?tab=path&chapter=5': Learn, '/learn?tab=books':Learn, '/analysis':Analysis, '/': Home, '/assistant': Assistant, '/education': Education, '/services': Services, '/projects': Projects, '/comments': Comments, '/comments?part=word': Comments, '/comments?part=reviewers': Comments, '/studies': Studies, '/studies?at=extract&show=rob': Studies, '/studies?at=combine&show=prisma': Studies, '/studies?at=combine&show=meta': Studies, '/studies?at=combine&show=advanced': Studies, '/read?open=appraise,arabic,ask': Read, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask, '/proposal': Proposal, '/proposal?step=gap': Proposal, '/specific-aims': SpecificAims, '/sample-size': SampleSizePage, '/data': Data };
+const pages = { '/book':InteractiveBook, '/companion': Companion, '/learn': Learn, '/learn?tab=path&chapter=5': Learn, '/learn?tab=books':Learn, '/analysis':Analysis, '/': Home, '/assistant': Assistant, '/education': Education, '/services': Services, '/projects': Projects, '/comments': Comments, '/comments?part=word': Comments, '/comments?part=reviewers': Comments, '/studies': Studies, '/studies?at=extract&show=rob': Studies, '/studies?at=combine&show=prisma': Studies, '/studies?at=combine&show=meta': Studies, '/studies?at=combine&show=advanced': Studies, '/read?open=appraise,arabic,ask': Read, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask, '/proposal': Proposal, '/proposal?step=gap': Proposal, '/specific-aims': SpecificAims, '/sample-size': SampleSizePage, '/data': Data };
 
 export function renderAll(projectId) {
   const out = [];
@@ -83,6 +84,8 @@ export function renderCourseFeatures() {
     {id:'e',type:'exercise',exerciseId:'example'}
   ];
   const html=renderToString(<MemoryRouter><>{blocks.map(b=><LessonBlock key={b.id} batch={base} block={b} save={async()=>{}}/>)}<BookCourseManagement/><FullBookCourse course={{id:base,title:'Test private course',modules:[{id:'chapter-01',title:'Synthetic test module',sections:[{id:'lesson',title:'Example lesson',activityIds:['q']}]}]}}/></></MemoryRouter>);
+  const ebook=renderToString(<MemoryRouter><BookContent section={{id:'sec',chapter:1,startPage:1,blocks:[{id:'h',type:'heading',text:'Original section'},{id:'t',type:'table',rows:[{cells:['A','B','C']},{cells:['1','2','3']}],caption:'Original table'},{id:'p',type:'paragraph',text:'Printed text'}]}} batch={base}/><BookCalculator kind="transfers"/></MemoryRouter>);
+  if(!ebook.includes('Original section')||!ebook.includes('Original table')||!ebook.includes('Printed text')||!ebook.includes('sensitivity scenario'))throw Error('Book renderer failed.');
   const publicHtml=renderToString(<MemoryRouter initialEntries={['/companion']}><Companion/></MemoryRouter>);
   const fallback=renderToString(<MemoryRouter initialEntries={['/learn?tab=path']}><Learn/></MemoryRouter>);
   return {rendered:html.includes('Example heading')&&html.includes('Example placeholder')&&html.includes('Start exercise')&&html.includes('Private book course management')&&html.includes('Test private course')&&!html.includes('PRIVATE FACILITATOR NOTE'),publicOnly:publicHtml.includes('These public resources are summaries')&&!publicHtml.includes('Example heading'),fallback:fallback.includes('Book companion practice pathway')&&fallback.includes('Locked')};

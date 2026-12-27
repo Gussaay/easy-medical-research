@@ -1,6 +1,7 @@
 // The private course contract is content-agnostic; the copyrighted book is
 // imported by its owner from a local ZIP, never bundled or committed here.
 import { unzipSync, strFromU8 } from 'fflate';
+import { inspectBook } from './interactiveBook.js';
 import { BOOK_COURSE_ID } from './bookCourse.js';
 export const COURSE_FORMAT = 'easy-medical-research-course';
 export const COURSE_VERSION = 1;
@@ -131,7 +132,7 @@ function validateBlock(b,label,errors,usedAssets,linkedExercises){
     else linkedExercises.add(b.exerciseId);
   }
 }
-export function inspectCoursePackage(pkg,assets={}){
+export function inspectCoursePackage(pkg,assets={},book=null){
   const errors=[], warnings=[], usedAssets=new Set(), linkedExercises=new Set(), lessonIds=new Set(), moduleIds=new Set(), eids=new Set();
   let lessons=0, blocks=0, activities=0, videos=0, placeholders=0, facilitator=0;
   if(!pkg||pkg.format!==COURSE_FORMAT||pkg.version!==COURSE_VERSION)errors.push('Unsupported course format/version.');
@@ -187,13 +188,15 @@ export function inspectCoursePackage(pkg,assets={}){
   const assessment = (l, kind) => arr(l?.read).at(-1)?.type==='exercise' && exercises.some(e=>e.id===arr(l?.read).at(-1).exerciseId&&(e.assessment===kind||new RegExp(kind+'-?test','i').test(e.id||'')));
   if(!assessment(first,'pre'))errors.push('The first lesson must end with the pre-test exercise.');
   if(!assessment(last,'post'))errors.push('The last lesson must end with the post-test exercise.');
+  const bookReport=book?inspectBook(book,assets):null;
+  if(bookReport){errors.push(...bookReport.errors);warnings.push(...bookReport.warnings);bookReport.assetPaths.forEach(p=>usedAssets.add(p));}
   for(const path of usedAssets){
     const asset=assets[path];
     if(!asset||!asset.length||asset.length>IMPORT_LIMITS.image||!fileMatches(asset,imageType(path)))errors.push('Missing, invalid or oversized image '+path);
   }
   for(const path of Object.keys(assets))if(!usedAssets.has(path))errors.push('Unreferenced image: '+path);
   if(usedAssets.size>IMPORT_LIMITS.assetCount)errors.push('Too many images.');
-  return {valid:errors.length===0,errors,warnings,counts:{modules:modules.length,lessons,blocks,activities,exercises:exercises.length,figures:usedAssets.size,videos,placeholders,facilitator},assetPaths:[...usedAssets]};
+  return {valid:errors.length===0,errors,warnings,counts:{...(bookReport?.counts||{}),modules:modules.length,lessons,blocks,activities,exercises:exercises.length,figures:usedAssets.size,videos,placeholders,facilitator},assetPaths:[...usedAssets]};
 }
 export function parseCourseZip(bytes){
   if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>IMPORT_LIMITS.zip)throw Error('Choose a course ZIP up to 150 MB.');
@@ -201,15 +204,16 @@ export function parseCourseZip(bytes){
   const files=unzipSync(bytes,{filter:info=>{
     if(names.has(info.name))throw Error('Duplicate ZIP path: '+info.name);names.add(info.name);
     if(info.name.endsWith('/') && /^assets\/(?:[a-zA-Z0-9_.-]+\/)*$/.test(info.name) && !info.name.split('/').some(x=>x==='.'||x==='..'))return false;
-    if(info.name!=='course.json'&&!assetPathOk(info.name))throw Error('Unexpected/private unsafe ZIP entry: '+info.name);
-    if(++num>IMPORT_LIMITS.assetCount+1)throw Error('Too many ZIP entries.');
-    if(info.originalSize>(info.name==='course.json'?IMPORT_LIMITS.json:IMPORT_LIMITS.image))throw Error('Oversized ZIP entry: '+info.name);
+    if(!['course.json','book.json'].includes(info.name)&&!assetPathOk(info.name))throw Error('Unexpected/private unsafe ZIP entry: '+info.name);
+    if(++num>IMPORT_LIMITS.assetCount+2)throw Error('Too many ZIP entries.');
+    if(info.originalSize>(['course.json','book.json'].includes(info.name)?IMPORT_LIMITS.json:IMPORT_LIMITS.image))throw Error('Oversized ZIP entry: '+info.name);
     total+=info.originalSize;if(total>IMPORT_LIMITS.expanded)throw Error('Expanded package exceeds 300 MB.');
     return true;
   }});
   if(!files['course.json'])throw Error('ZIP must contain course.json at its root.');
   let pkg;try{pkg=JSON.parse(strFromU8(files['course.json']));}catch{throw Error('Invalid course.json.');}
-  const assets=Object.fromEntries(Object.entries(files).filter(([path])=>path!=='course.json'));
-  const report=inspectCoursePackage(pkg,assets);
-  return {pkg,assets,report};
+  let book=null;if(files['book.json']){try{book=JSON.parse(strFromU8(files['book.json']));if(!book)throw Error();}catch{throw Error('Invalid book.json.');}}
+  const assets=Object.fromEntries(Object.entries(files).filter(([path])=>!['course.json','book.json'].includes(path)));
+  const report=inspectCoursePackage(pkg,assets,book);
+  return {pkg,book,assets,report};
 }

@@ -31,6 +31,7 @@ export default function Companion() {
       <h1 className="font-display text-3xl font-bold">{BOOK_TITLE}</h1>
       <p className="max-w-2xl leading-6 text-white/90">Learn the method, practise it, check your result. Eleven chapters, one simulated neonatal register project.</p>
       <Link to="/learn?tab=path" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 font-semibold text-brand-900"><GraduationCap size={20}/> Open course and practical tools <ArrowRight size={18}/></Link>
+      <Link to="/book" className="inline-flex items-center gap-2 ms-2 rounded-xl bg-white px-4 py-3 font-semibold text-brand-900"><BookOpen size={20}/> Interactive book (sign in)</Link>
     </div></header><span className="er-band" aria-hidden="true"/>
     <div className="mx-auto max-w-5xl space-y-4 px-4 pt-5">
       <section className="card space-y-3"><p className="eyebrow">The teaching case</p><h2 className="font-display text-xl font-semibold">420 newborns · 20 unknown outcomes</h2>
