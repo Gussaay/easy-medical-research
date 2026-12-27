@@ -37,7 +37,7 @@ function build(bytes){
 if(mode==='plan'){
   console.log(JSON.stringify(build(readFileSync(process.argv[3])).plan,null,2));process.exit(0);
 }
-if(!['dry','commit','undo'].includes(mode))fail('Invalid mode');
+if(!['dry','commit','undo','activate'].includes(mode))fail('Invalid mode');
 const plan=JSON.parse(read('plan.json'));
 if(plan.project!==project||plan.courseId!==COURSE_ID||plan.batchId!==id)fail('Wrong plan target');
 if(!process.env.KEY_FILE)fail('Missing authorized CI credentials');
@@ -55,8 +55,8 @@ const [stageExists]=await bucket.file(stage).exists();
 console.log(JSON.stringify({mode,batch:id,activeEditionExists:Boolean(pointer),activeIsThisBatch:pointer===id,existingManifest:prior.exists,existingPlannedDocs:existingDocs.length,existingBatchFiles:existingFiles.length,privateStagingExists:stageExists,plannedDocs:plan.documents.length+1,plannedImages:plan.assets.length,counts:plan.counts,undoTag:id}));
 if(mode==='dry'){
   if(prior.exists||existingDocs.length||existingFiles.length){
-    if(prior.data()?.importBatch===id&&prior.data()?.status==='draft'&&existingDocs.length===plan.documents.length&&existingFiles.length===plan.assets.length){
-      console.log('Existing verified draft; no writes requested.');process.exit(0);
+    if(prior.data()?.importBatch===id&&((prior.data()?.status==='draft'&&pointer!==id)||(prior.data()?.status==='published'&&pointer===id))&&existingDocs.length===plan.documents.length&&existingFiles.length===plan.assets.length){
+      console.log('Existing verified '+prior.data().status+'; no writes requested.');process.exit(0);
     }
     fail('Target is not empty; inspect or undo this exact batch before retrying');
   }
@@ -74,6 +74,29 @@ if(mode==='dry'){
     console.log('SEALED_UPLOAD='+JSON.stringify({key:wrapped.toString('base64'),iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),ciphertext:ciphertext.toString('base64')}));
     console.log('Read-only dry run complete. Package transfer is private and requires approval.');
   }
+  process.exit(0);
+}
+if(mode==='activate'){
+  if(pointer!==null)fail('An active edition already exists; refusing unexpected replacement');
+  const manifest=prior.data();
+  if(!prior.exists||manifest?.importBatch!==id||manifest.courseId!==COURSE_ID||manifest.status!=='draft'||manifest.hasBook!==true||stageExists)fail('Completed, verified private draft required');
+  if(existingDocs.length!==plan.documents.length||existingDocs.some(d=>d.data().importBatch!==id)||existingFiles.length!==plan.assets.length)fail('Draft membership mismatch');
+  if(Object.keys(plan.counts).some(k=>manifest.counts?.[k]!==plan.counts[k]))fail('Draft counts mismatch');
+  const assetPlan=new Map(plan.assets.map(a=>[prefix+a.path,a]));
+  for(const file of existingFiles){
+    const a=assetPlan.get(file.name);if(!a)fail('Unexpected asset in draft');
+    const [metadata]=await file.getMetadata();if(metadata.metadata?.importBatch!==id||Number(metadata.size)!==a.bytes)fail('Draft asset metadata mismatch');
+  }
+  await db.runTransaction(async tx=>{
+    const p=await tx.get(ptr);const b=await tx.get(br);
+    if(p.data()?.publishedBatch||b.data()?.status!=='draft'||b.data()?.importBatch!==id)fail('Publication state changed; stop');
+    const now=Date.now();
+    tx.update(br,{status:'published',publishedAt:now,previousBatch:null});
+    tx.set(ptr,{courseId:COURSE_ID,publishedBatch:id,updatedAt:now});
+  });
+  const verifiedManifest=(await br.get()).data();const verifiedPointer=(await ptr.get()).data();
+  if(verifiedManifest?.status!=='published'||verifiedPointer?.publishedBatch!==id||verifiedPointer?.courseId!==COURSE_ID)fail('Publication pointer readback mismatch');
+  console.log('PUBLICATION_VERIFIED '+JSON.stringify({batch:id,status:verifiedManifest.status,publishedBatch:verifiedPointer.publishedBatch,documents:plan.documents.length+1,images:plan.assets.length,bookSections:plan.counts.bookSections,lessons:plan.counts.lessons}));
   process.exit(0);
 }
 if(pointer===id)fail('Refusing to modify active publication');
