@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { GraduationCap, ArrowRight } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import { ToolRow } from './Tools.jsx';
 import { placeById } from '../lib/modules.js';
@@ -6,8 +8,8 @@ import { useArabic } from '../lib/lang.js';
 
 // The second gate of the main page. The functions are those of the Learning place (modules.js), in two groups.
 const GROUPS = [
-  { id: 'learn', en: 'Learn', ar: 'تعلّم', to: ['/learn?tab=path', '/learn?tab=videos', '/learn?tab=books', '/gallery'] },
-  { id: 'train', en: 'Practise', ar: 'تدرّب', to: ['/learn?tab=sprint', '/learn?tab=checklists'] },
+  { id: 'learn', en: 'Supplementary learning', ar: 'تعلّم تكميلي', to: ['/learn?tab=videos', '/learn?tab=books', '/gallery'] },
+  { id: 'train', en: 'Supplementary practice', ar: 'تدرّب', to: ['/learn?tab=sprint', '/learn?tab=checklists'] },
 ];
 
 export default function Education() {
@@ -18,6 +20,13 @@ export default function Education() {
   useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } }, []);
   return (
     <Page title={L('Research education and training', 'تعليم البحث والتدريب عليه')} back="/">
+      <section className="card space-y-3 bg-brand-800 text-white">
+        <p className="flex items-center gap-2 font-semibold"><GraduationCap size={20}/> Main course</p>
+        <h2 className="font-display text-xl font-bold">Easy Paediatric Research Guide</h2>
+        <p className="text-sm leading-relaxed text-brand-100">11 chapters, the same synthetic neonatal register project, practical app tools and knowledge checks.</p>
+        <Link to="/learn?tab=path" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 font-semibold text-brand-900">Learn and practise <ArrowRight size={18}/></Link>
+      </section>
+      <Link to="/companion" className="btn-soft">Public book companion & downloads</Link>
       {GROUPS.map((g) => (
         <section key={g.id} className="space-y-2" aria-labelledby={`edu-${g.id}`}>
           <h2 id={`edu-${g.id}`} className="font-display px-1 text-[18px] font-semibold leading-6">{L(g.en, g.ar)}</h2>

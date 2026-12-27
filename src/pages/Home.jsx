@@ -14,7 +14,7 @@ const GATES = [
   { to: '/assistant', icon: Sparkles, en: 'AI research assistant', ar: 'مساعد البحث الذكي',
     say: 'Take your study from an idea to a published paper, step by step.', sayAr: 'خذ دراستك من الفكرة إلى النشر خطوة بخطوة.' },
   { to: '/education', icon: GraduationCap, en: 'Research education and training', ar: 'تعليم البحث والتدريب عليه',
-    say: 'Learn with video lessons, books and courses, then practise.', sayAr: 'تعلّم بالدروس المصورة والكتب والدورات، ثم تدرّب.' },
+    say: 'Learn with Easy Paediatric Research Guide, then practise in the app.', sayAr: 'تعلّم بالدروس المصورة والكتب والدورات، ثم تدرّب.' },
   { to: '/services', icon: HeartHandshake, en: 'Research services', ar: 'خدمات البحث',
     say: 'Ask our team to write a proposal, collect and analyse data, or revise or publish a thesis.', sayAr: 'اطلب من فريقنا كتابة مقترح، أو جمع البيانات وتحليلها، أو مراجعة رسالة أو نشرها.' },
 ];

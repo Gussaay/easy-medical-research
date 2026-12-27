@@ -25,7 +25,7 @@ export const PROMPT_SECTIONS = [
     taskEn: 'Using my main findings pasted below, compare them with published studies, give possible reasons for any difference, and list strengths, limitations and implications for {setting}. Change none of my numbers.',
     taskAr: 'باستخدام نتائجي الرئيسية الملصقة أدناه، قارنها بالدراسات المنشورة، واذكر الأسباب المحتملة لأي اختلاف، ونقاط القوة والقيود والآثار على {setting}. لا تغيّر أيًا من أرقامي.' },
   { id: 'sr', en: 'Systematic review protocol', ar: 'بروتوكول مراجعة منهجية',
-    taskEn: 'Help me draft a systematic review protocol: the PICO question, eligibility criteria, databases, a draft search string, screening, data extraction, risk of bias tool and synthesis plan, following PRISMA-P.',
+    taskEn: 'Help me draft a systematic review protocol: the design-appropriate review question (PICO for interventions, PECO for exposures), eligibility criteria, databases, a draft search string, screening, data extraction, risk of bias tool and synthesis plan, following PRISMA-P.',
     taskAr: 'ساعدني في صياغة بروتوكول مراجعة منهجية: سؤال PICO، ومعايير الأهلية، وقواعد البيانات، ومسودة عبارة البحث، والفرز، واستخراج البيانات، وأداة خطر التحيز، وخطة التجميع، وفق PRISMA-P.' },
 ];
 

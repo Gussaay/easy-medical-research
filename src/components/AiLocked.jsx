@@ -43,7 +43,7 @@ export function AiLockedNote({ keepsEn, keepsAr }) {
 export const AI_USE_NOTE = {
   en: {
     sent: 'This sends your text to the AI chosen in Settings, an outside service such as Google Gemini or Groq. Free AI services may use what they receive to improve their products.',
-    patients: 'Never include patient names, file numbers, phone numbers or dates of birth.',
+    patients: 'Do not upload patient records or direct/indirect identifiers to public AI services. Removing names is not anonymisation; combinations of dates, sites and rare diagnoses can identify patients. Use independently invented data or an institutionally authorised and approved workflow. Verify outputs and disclose actual AI use.',
     accept: 'Nothing is saved until you accept the result.',
   },
   ar: {

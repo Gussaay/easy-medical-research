@@ -260,12 +260,13 @@ export function runAnalysis(dataset, spec, options = {}) {
         riskRatio: ratios.riskRatio, rrCi95: ratios.rrCi95, riskDifference: ratios.riskDifference, nnt: ratios.nnt,
       };
       view.notes.push(`Odds ratio: odds of "${event}" in ${exposed} compared with ${ref} (reference).${ratios.haldane ? ' A cell is zero, so 0.5 was added to every cell (Haldane–Anscombe correction) for the ratios and their intervals.' : ''}`);
-      if (out.p < 0.05) {
-        const extra = Math.round(ratios.nnt);
-        view.notes.push(`Risk ratio ${nice(ratios.riskRatio)} (95% CI ${nice(ratios.rrCi95[0])} to ${nice(ratios.rrCi95[1])}). Number needed: for about every ${extra} records in "${exposed}" instead of "${ref}", one ${ratios.riskDifference > 0 ? 'more' : 'fewer'} has "${event}".`);
-      } else {
-        view.notes.push('Risk ratio and number needed are not shown because the difference is not significant.');
-      }
+      const rd = ratios.riskDifference;
+      const p1 = pctExp / 100; const p0 = pctRef / 100;
+      const rdSE = Math.sqrt(p1*(1-p1)/ct.rowTotals[1] + p0*(1-p0)/ct.rowTotals[0]);
+      const rdCI = [rd-1.96*rdSE, rd+1.96*rdSE];
+      view.effect = { ...view.effect, rdCi95:rdCI, nnt:null };
+      view.notes.push(`Observed proportions: ${ct.table[1][1]}/${ct.rowTotals[1]} (${nice(pctExp,1)}%) in "${exposed}" versus ${ct.table[0][1]}/${ct.rowTotals[0]} (${nice(pctRef,1)}%) in "${ref}". ${dataset.records.length-ct.total} records have missing values in the selected variables and are excluded from this table.`);
+      view.notes.push(`Risk (or prevalence) difference ${nice(100*rd,1)} percentage points (approximate Wald 95% CI ${nice(100*rdCI[0],1)} to ${nice(100*rdCI[1],1)}), ratio ${nice(ratios.riskRatio)} (95% CI ${nice(ratios.rrCi95[0])} to ${nice(ratios.rrCi95[1])}). Estimates and intervals are reported regardless of statistical significance. For case-control sampling, risk/prevalence estimates can be invalid; interpret measures according to design. The association is not a treatment effect; NNT/NNH requires a causal effect estimate and specified follow-up.`);
       // Groups named by their variable too, so "yes" and "no" read clearly.
       const grp = (level) => `the "${level}" group of ${lower1(labelOf(ds, varA))}`;
       view.direction = out.p < 0.05
@@ -305,13 +306,12 @@ export function runAnalysis(dataset, spec, options = {}) {
       out = groups ? geeRegression(y, X, names, groups, { logistic: true }) : logisticRegression(y, X, names);
       out = { ...out, event, reference: other };
       view.notes.push(`Outcome modelled: ${labelOf(ds, varA)} = "${event}" (vs "${other}"). Odds ratios above 1 mean higher odds of "${event}".`);
+      view.notes.push(`Complete-case model: ${out.n} of ${records.length} records analysed. Missing outcomes or predictors are not recoded as non-events. Distinguish competing events, record unresolved outcomes and assess selection and sensitivity.`);
       const events = y.filter((v) => v === 1).length; const nonEvents = y.filter((v) => v === 0).length;
       const epv = Math.min(events, nonEvents) / names.length;
-      if (epv < 10) view.notes.push(`Only ${nice(epv, 1)} events per predictor (fewer than 10): the model may be unstable; keep predictors few.`);
-      const sig = out.terms.filter((t) => t.name !== '(Intercept)' && t.p < 0.05);
-      view.direction = sig.length
-        ? sig.map((t) => (isLevel(t.name) ? `${t.name} goes with ${t.oddsRatio > 1 ? 'higher' : 'lower'} odds of "${event}" (OR ${nice(t.oddsRatio)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}).` : `Each one-unit increase in ${t.name} ${t.oddsRatio > 1 ? 'raises' : 'lowers'} the odds of "${event}" (OR ${nice(t.oddsRatio)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}).`)).join(' ')
-        : `None of the predictors is clearly linked to "${event}".`;
+      if (epv < 10) view.notes.push(`Only ${nice(epv, 1)} events in the smaller outcome group per model parameter (rough diagnostic): instability or separation may be a concern. This is not a universal minimum. Review the targeted precision, number of parameters, sparse levels and model assumptions.`);
+      const terms = out.terms.filter((t) => t.name !== '(Intercept)');
+      view.direction = terms.map(t => `${t.name}: adjusted odds ratio for "${event}" ${nice(t.oddsRatio)}, 95% CI ${nice(t.ci95[0])} to ${nice(t.ci95[1])}. ${t.ci95[0] <= 1 && t.ci95[1] >= 1 ? 'Interval includes 1. ' : ''}`).join(' ') + 'These are associations, not necessarily causal effects.';
     }
     if (test === 'linear') {
       const sig = out.terms.filter((t) => t.name !== '(Intercept)' && t.p < 0.05);
@@ -372,7 +372,7 @@ export function placesOf(dataset, cluster, n) {
   if (!bare) return `${n} groups`;
   return `${n} ${/[^aeiou]y$/.test(bare) ? bare.replace(/y$/, 'ies') : /s$/.test(bare) ? bare : `${bare}s`}`;
 }
-const clusterNote = (dataset, cluster, out) => `The ${out.n} records come from ${placesOf(dataset, cluster, out.clusters)}, ${out.clusterSizes[0]} to ${out.clusterSizes[1]} records each, and records of the same one are alike (correlation ${nice(out.icc)}). The model takes this into account: GEE with an exchangeable correlation, and robust standard errors corrected for a small number of groups.${out.clusters < 10 ? ' With fewer than 10 groups even this result is uncertain.' : ''} It answers the same question as a multilevel model, for the average of the groups.${innerNote(dataset, cluster) ? ` ${innerNote(dataset, cluster)}` : ''} Name in your methods the one you used.`;
+const clusterNote = (dataset, cluster, out) => `The ${out.n} records come from ${placesOf(dataset, cluster, out.clusters)}, ${out.clusterSizes[0]} to ${out.clusterSizes[1]} records each, and records of the same one are alike (correlation ${nice(out.icc)}). The model takes this into account: GEE with an exchangeable correlation, and robust standard errors corrected for a small number of groups.${out.clusters < 10 ? ' With fewer than 10 groups even this result is uncertain.' : ''} GEE estimates population-averaged associations. A multilevel model generally estimates conditional, cluster-specific effects (especially for logistic regression), so its coefficients need not coincide.${innerNote(dataset, cluster) ? ` ${innerNote(dataset, cluster)}` : ''} Name in your methods the one you used.`;
 const said = (x) => lower1(String(x).replace(/_/g, ' '));
 
 /**
@@ -645,7 +645,7 @@ export function modelPredictors(dataset, outcome, roles = {}, others = []) {
   // cannot be told apart from them: it is left out by name, and the model is still made.
   const tied = [];
   for (const n of wanted) {
-    if (used + terms(n) > room) left.push(n);
+    if (!(roles.adjust || []).includes(n) && used + terms(n) > room) left.push(n);
     else if (!independent(dataset, [...kept, n])) tied.push(n);
     else { kept.push(n); used += terms(n); }
   }

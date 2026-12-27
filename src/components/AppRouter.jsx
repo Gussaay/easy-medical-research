@@ -12,7 +12,13 @@ export const useNextPage = () => useContext(Next);
  */
 export default function AppRouter({ children }) {
   const held = useRef(null);
-  if (!held.current) held.current = createHashHistory({ window, v5Compat: true });
+  if (!held.current) {
+    // Also accept /companion as a printed link; use the app's canonical hash route.
+    if (window.location.pathname === '/companion' && !window.location.hash) {
+      window.history.replaceState(window.history.state, '', '/#/companion');
+    }
+    held.current = createHashHistory({ window, v5Compat: true });
+  }
   const history = held.current;
   const [at, setAt] = useState({ action: history.action, location: history.location });
   const [next, setNext] = useState('');

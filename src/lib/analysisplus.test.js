@@ -72,11 +72,13 @@ test('compare: group table, direction in words and a weight check for a per-kg m
   assert.ok(r.view.adjusted, 'per-kg measure between groups that differ in weight is adjusted');
 });
 
-test('categorical: labels in file order, reference named, no ratios when not significant', () => {
+test('categorical: labels in file order, reference named, ratios reported even when not significant', () => {
   const r = runAnalysis(cohort(), { test: 'categorical', varA: 'sex', varB: 'status' });
   assert.deepEqual(r.view.table.rows, ['female', 'male']);
   assert.deepEqual(r.view.table.cols, ['normal', 'underweight']);
-  assert.ok(r.view.notes.some((n) => /not shown because the difference is not significant/.test(n)));
+  assert.ok(r.view.notes.some((n) => /reported regardless of statistical significance/.test(n)));
+  assert.equal(r.view.effect.nnt,null);
+  assert.equal(r.view.effect.rrCi95.length,2);
 });
 
 test('data checks: a jump and back, and a code with no label', () => {

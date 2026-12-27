@@ -33,7 +33,7 @@ export function csvFileName(dataset) {
   return `${String(dataset?.name || 'dataset').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'dataset'}.csv`;
 }
 
-// Records that come in groups: the GEE the app runs, and the multilevel model of the same question.
+// Records that come in groups: the GEE the app runs, and an alternative multilevel model with a distinct estimand.
 function clusteredCode({ rows, left, preds, cluster, logistic }) {
   const g = rName(cluster); const right = preds.join(' + ') || '1';
   const use = [left, ...preds, g].map((n) => rString(n.replace(/`/g, ''))).join(', ');
@@ -47,7 +47,7 @@ function clusteredCode({ rows, left, preds, cluster, logistic }) {
     'summary(fit)  # the app also corrects the standard errors for a small number of groups (Mancl-DeRouen) and uses t tests, so its intervals are a little wider',
     ...(logistic ? ['exp(coef(fit))  # odds ratios'] : []),
     '',
-    '# The multilevel model of the same question, with a random effect for each group:',
+    '# Alternative conditional multilevel model (not generally the same estimand as GEE):',
     'library(lme4)',
     logistic ? `summary(glmer(${left} ~ ${right} + (1 | ${g}), data = d, family = binomial))` : `summary(lmer(${left} ~ ${right} + (1 | ${g}), data = d))`,
   ];

@@ -6,6 +6,7 @@ import { tabFromUrl } from '../lib/modules.js';
 import { useStore } from '../lib/store.js';
 import VideoLessons from '../components/VideoLessons.jsx';
 import SprintMode from '../components/SprintMode.jsx';
+import BookCourse from '../components/BookCourse.jsx';
 
 // Curated open resources. Licences checked Dec 2026: NC licences mean
 // link/share with attribution in the free app; do not sell the content
@@ -118,14 +119,6 @@ function ResourceCard({ item, done, onToggle, icon: Icon }) {
   );
 }
 
-const PATH = [
-  { part: 'Part I · Foundations', chapters: 'Research journey · Ethics & integrity · Paradigms', module: 'Learn + Limits', to: '/limits', task: 'Read the ethics chapter; write your integrity rules.' },
-  { part: 'Part II · Idea to question', chapters: 'Choosing a topic · Literature search · Problem, question, objectives', module: 'Literature + Proposal', to: '/literature', task: 'Run a search strategy; draft a PICO question.' },
-  { part: 'Part III · Designing the study', chapters: 'Design · Sampling & sample size · Instruments · Proposal', module: 'Proposal + Data', to: '/proposal', task: 'Build a proposal; justify the sample size.' },
-  { part: 'Part IV · Analysing data', chapters: 'Descriptives · Inferential tests · Regression · Qualitative', module: 'Data + Analysis', to: '/analysis', task: 'Clean a dataset; run the suggested plan.' },
-  { part: 'Part V · Writing & publishing', chapters: 'IMRaD · Abstract · References · Submission', module: 'Studio + Publishing + Verify', to: '/publishing', task: 'Readiness scan; verify every reference.' },
-];
-
 const SPRINT = [
   { level: 'Easy', color: '#16A34A', tasks: [
     ['Import 50 records and remove duplicates', '/studies?at=screen'],
@@ -170,7 +163,7 @@ const CHECKLISTS = {
     'Cover letter and waiver letter ready',
   ],
   'Systematic review checklist': [
-    'Protocol registered (PROSPERO) before screening',
+    'Protocol registered before screening when eligible (e.g. PROSPERO), otherwise record the protocol',
     'Search translated per database, log kept (PRISMA-S)',
     'Duplicates removed and counted',
     'Exclusion reasons recorded at full text',
@@ -186,8 +179,7 @@ export default function Learn() {
   const [tab, setTab] = useState(() => tabFromUrl(['path', 'videos', 'books', 'sprint', 'checklists', 'cards'], 'path'));
   const [consent, setConsent] = useState({ title: '', researcher: '', institution: '' });
   const toggle = (title) => setDone({ ...done, [title]: !done[title] });
-  const total = BOOKS.length + COURSES.length;
-  const finished = [...BOOKS, ...COURSES].filter((item) => done[item.title]).length;
+
   const sprintTotal = SPRINT.flatMap((g) => g.tasks).length;
   const sprintDone = SPRINT.flatMap((g) => g.tasks).filter(([task]) => checks[task]).length;
 
@@ -204,25 +196,9 @@ export default function Learn() {
   );
 
   return (
-    <Page title="Learning module" subtitle="Path, open books, video courses, sprint tasks, checklists">
-      <div className="card bg-brand-800 text-white">
-        <p className="flex items-center gap-2 font-extrabold">
-          <GraduationCap size={20} /> Learn research, then do it here
-        </p>
-        <p className="mt-1 text-sm text-brand-100">
-          {finished} of {total} resources done · {sprintDone} of {sprintTotal} sprint tasks done.
-          Structure follows the five-part path of The Researcher's Masterguide
-          (Dr Gazy A.A. Ebrahim, Omdurman) — chapter map only; read the book itself
-          for the teaching.
-        </p>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20">
-          <div className="h-full bg-gold-400"
-            style={{ width: `${((finished + sprintDone) / (total + sprintTotal)) * 100}%` }} />
-        </div>
-      </div>
-
+    <Page title="Research education and training" subtitle="Book-led main curriculum and supplementary learning">
       <div className="flex flex-wrap gap-1.5">
-        {[['path', 'Learning path'], ['videos', 'Video lessons'], ['books', 'Books & courses'], ['sprint', 'SR Sprint'],
+        {[['path', 'Main course'], ['videos', 'Supplementary video outlines'], ['books', 'Supplementary books & courses'], ['sprint', 'Review sprint'],
           ['checklists', 'Checklists & forms'], ['cards', 'Illustration cards']].map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)}
             className={`chip ${tab === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}>
@@ -231,23 +207,16 @@ export default function Learn() {
         ))}
       </div>
 
-      {tab === 'path' && PATH.map((step) => (
-        <section key={step.part} className="card space-y-2">
-          <h3 className="font-extrabold">{step.part}</h3>
-          <p className="muted text-sm">{step.chapters}</p>
-          <p className="text-sm font-semibold">In this app: {step.module}</p>
-          {checkRow(step.task, step.to)}
-        </section>
-      ))}
+      {tab === 'path' && <BookCourse />}
 
       {tab === 'books' && (
         <>
-          <h2 className="px-1 pt-1 text-lg font-extrabold">Open books</h2>
+          <h2 className="px-1 pt-1 text-lg font-extrabold">Supplementary open books</h2>
           {BOOKS.map((item) => (
             <ResourceCard key={item.title} item={item} icon={BookOpen}
               done={!!done[item.title]} onToggle={() => toggle(item.title)} />
           ))}
-          <h2 className="px-1 pt-1 text-lg font-extrabold">Free video courses</h2>
+          <h2 className="px-1 pt-1 text-lg font-extrabold">Supplementary video courses</h2>
           {COURSES.map((item) => (
             <ResourceCard key={item.title} item={item} icon={PlayCircle}
               done={!!done[item.title]} onToggle={() => toggle(item.title)} />
@@ -259,7 +228,7 @@ export default function Learn() {
         </>
       )}
 
-      {tab === 'videos' && <VideoLessons />}
+      {tab === 'videos' && <><p className="muted text-sm">Supplementary systematic-review lesson outlines. Video recordings are not yet available for these lessons.</p><VideoLessons /></>}
       {tab === 'sprint' && <SprintMode />}
       {tab === 'sprint' && (
         <>
