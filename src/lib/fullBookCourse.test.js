@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {zipSync,strToU8} from 'fflate';
 import {readFileSync} from 'node:fs';
-import {COURSE_FORMAT,COURSE_ID,parseCourseZip,inspectCoursePackage,isActivity,learnerLesson,lessonStates,gradeQuiz,activityKey,validateExercise} from './fullBookCourse.js';
+import {COURSE_FORMAT,COURSE_ID,parseCourseZip,inspectCoursePackage,isActivity,learnerLesson,firestoreLesson,lessonStates,gradeQuiz,activityKey,validateExercise} from './fullBookCourse.js';
 // This is invented test fixture material, not the book.
 const quiz=(id,assessment)=>({id,kind:'quiz',assessment,title:id,passMark:80,questions:[{id:'question-a',question:'Example question?',kind:'mcq',options:['Yes','No'],correct:[0],explanation:'Example feedback'}]});
 const fixture=()=>({format:COURSE_FORMAT,version:1,course:{id:COURSE_ID,title:'Synthetic test'},modules:[
@@ -32,6 +32,13 @@ test('private course dry run validates schema, references, mixed table represent
   assert.ok(original.read.some(b=>b.id==='fac1'));
   assert.ok(!learnerLesson(original).read.some(b=>b.id==='fac1'));
   assert.equal(isActivity(original.read.find(b=>b.id==='video1')),false);
+  const lesson=result.pkg.modules[1].sections[0];
+  const originalTable=lesson.read.find(b=>b.type==='table');
+  originalTable.colSpans=[[1,1],[1,2]];
+  const stored=firestoreLesson(lesson).read.find(b=>b.type==='table');
+  assert.equal('colSpans' in stored,false);
+  assert.deepEqual(stored.rows,[{cells:['Column 1','Column 2'],spans:[1,1]},{cells:['Example','10'],spans:[1,2]}]);
+  assert.deepEqual(originalTable.colSpans,[[1,1],[1,2]],'source unchanged');
 });
 test('reject duplicate IDs, missing links, invalid answers, unsafe ZIP paths, and lessons completed only by placeholder video',()=>{
   let p=fixture();p.modules[1].sections[0].read.at(-1).answer=10;

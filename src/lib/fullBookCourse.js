@@ -80,6 +80,21 @@ export function lessonStates(modules,progress={}){
 // Expose only learner content to reader documents. Facilitator notes are separate
 // manager-only documents, not merely hidden by JSX.
 export function learnerLesson(l){return {...l,read:arr(l.read).filter(b=>!isFacilitator(b))};}
+// Firestore supports arrays of maps, but not nested arrays. Preserve exact
+// table cells and merged-column information inside row maps; no source text
+// is changed or omitted. Facilitator notes are separately stored.
+export function firestoreLesson(l){
+  const lesson=learnerLesson(l);
+  return {...lesson,read:lesson.read.map(b=>{
+    if(b.type!=='table')return b;
+    const {rows,colSpans,...rest}=b;
+    return {...rest,rows:rows.map((r,i)=>({
+      ...(Array.isArray(r)?{cells:r}:r),
+      ...((Array.isArray(colSpans?.[i]))?{spans:colSpans[i]}:{})
+    }))};
+  })};
+}
+
 export function gradeQuiz(exercise,responses){
   const questions=arr(exercise.questions);
   const attempted=questions.every(q=>Array.isArray(responses[q.id])&&responses[q.id].length>0);
@@ -102,6 +117,7 @@ function validateBlock(b,label,errors,usedAssets,linkedExercises){
   if(b.type==='table'){
     const rows=arr(b.rows).map(r=>Array.isArray(r)?r:r?.cells);
     if(!rows.length||rows.some(r=>!Array.isArray(r)||!r.length||r.length>30||r.some(c=>typeof c!=='string'&&typeof c!=='number'&&c!=null&&!text(c?.text))))errors.push(label+': invalid table rows.');
+    if(b.colSpans!=null && (!Array.isArray(b.colSpans)||b.colSpans.length!==rows.length||b.colSpans.some((span,i)=>!Array.isArray(span)||span.length!==rows[i]?.length||span.some(n=>!Number.isInteger(n)||n<1||n>30))))errors.push(label+': invalid table column spans.');
   }
   if(['image','page'].includes(b.type)){
     if(!assetPathOk(b.path))errors.push(label+': invalid relative asset path.');

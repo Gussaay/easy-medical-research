@@ -1,6 +1,6 @@
 // Only called by signed-in UI actions. No service credentials, no automatic
 // imports, and no use of existing research projects or library collections.
-import { COURSE_ID, inspectCoursePackage, learnerLesson, lessonActivities, isFacilitator, imageType, validateExercise } from './fullBookCourse.js';
+import { COURSE_ID, inspectCoursePackage, firestoreLesson, lessonActivities, isFacilitator, imageType, validateExercise } from './fullBookCourse.js';
 import { firebaseApp } from './firebase.js';
 const CATALOG='bookCourseCatalog', BATCHES='bookCourseBatches';
 const uidFor = async () => {
@@ -87,9 +87,7 @@ export async function importCourseDraft({pkg,assets},confirmation,onProgress=()=
       tick();
     }
     for(const m of pkg.modules)for(const lesson of m.sections){
-      const publicPart=learnerLesson(lesson);
-      // Firestore rejects nested arrays (array of rows). Use equivalent maps of cells.
-      publicPart.read=publicPart.read.map(b=>b.type==='table'?{...b,rows:b.rows.map(r=>Array.isArray(r)?{cells:r}:r)}:b);
+      const publicPart=firestoreLesson(lesson);
       await F.setDoc(itemRef(F,db,id,'lessons',lesson.id),{...publicPart,importBatch:id,moduleId:m.id});
       tick();
       const notes=lesson.read.filter(isFacilitator);

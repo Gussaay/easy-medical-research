@@ -46,7 +46,8 @@ function Video({video}){
 const plainCell=c=>typeof c==='object'&&c!==null?(c.text??''):String(c??'');
 function Table({block}){
   const rows=block.rows.map(r=>Array.isArray(r)?r:r.cells);
-  return <div className="overflow-x-auto rounded-xl border border-line">{block.caption&&<p className="p-2 font-semibold">{block.caption}</p>}<table className="w-full text-sm border-collapse"><tbody>{rows.map((row,i)=><tr key={i} className={i===0?'bg-brand-50 font-semibold':'border-t border-line'}>{row.map((c,j)=>i===0?<th key={j} scope="col" className="p-2 text-start align-top border-e border-line whitespace-pre-wrap">{plainCell(c)}</th>:<td key={j} className="p-2 align-top border-e border-line whitespace-pre-wrap">{plainCell(c)}</td>)}</tr>)}</tbody></table></div>;
+  const colSpan=(i,j)=>block.rows[i]?.spans?.[j]||block.colSpans?.[i]?.[j]||1;
+  return <div className="overflow-x-auto rounded-xl border border-line">{block.caption&&<p className="p-2 font-semibold">{block.caption}</p>}<table className="w-full text-sm border-collapse"><tbody>{rows.map((row,i)=><tr key={i} className={i===0?'bg-brand-50 font-semibold':'border-t border-line'}>{row.map((c,j)=>i===0?<th key={j} colSpan={colSpan(i,j)} scope="col" className="p-2 text-start align-top border-e border-line whitespace-pre-wrap">{plainCell(c)}</th>:<td key={j} colSpan={colSpan(i,j)} className="p-2 align-top border-e border-line whitespace-pre-wrap">{plainCell(c)}</td>)}</tr>)}</tbody></table></div>;
 }
 function Check({block,done,save}){
   const [selected,setSelected]=useState([]),[feedback,setFeedback]=useState(null),[busy,setBusy]=useState(false);
