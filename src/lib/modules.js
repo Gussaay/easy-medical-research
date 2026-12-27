@@ -93,7 +93,8 @@ export const PLACES = [
     ],
   },
   {
-    id: 'learn', tone: 'learning', icon: GraduationCap, title: 'Learning', ar: 'التعلم',
+    // Its functions are laid out on the education gate, so they lead back there.
+    id: 'learn', home: '/education', tone: 'learning', icon: GraduationCap, title: 'Learning', ar: 'التعلم',
     tools: [
       f('/learn?tab=path', Compass, 'Learning path', 'مسار التعلم', 'What to learn, in what order', 'ماذا تتعلم وبأي ترتيب'),
       f('/learn?tab=videos', MonitorPlay, 'Video lessons', 'دروس مصورة', 'Short lessons for each step of a review', 'دروس قصيرة لكل خطوة في المراجعة'),

@@ -3,6 +3,9 @@
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Home from '../src/pages/Home.jsx';
+import Assistant from '../src/pages/Assistant.jsx';
+import Education from '../src/pages/Education.jsx';
+import Services from '../src/pages/Services.jsx';
 import Projects from '../src/pages/Projects.jsx';
 import Comments from '../src/pages/Comments.jsx';
 import Studies from '../src/pages/Studies.jsx';
@@ -23,7 +26,7 @@ import SampleSizePage from '../src/pages/SampleSizePage.jsx';
 import Data from '../src/pages/Data.jsx';
 import Ask from '../src/pages/Ask.jsx';
 
-const pages = { '/': Home, '/projects': Projects, '/comments': Comments, '/comments?part=word': Comments, '/comments?part=reviewers': Comments, '/studies': Studies, '/studies?at=extract&show=rob': Studies, '/studies?at=combine&show=prisma': Studies, '/studies?at=combine&show=meta': Studies, '/studies?at=combine&show=advanced': Studies, '/read?open=appraise,arabic,ask': Read, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask, '/proposal': Proposal, '/proposal?step=gap': Proposal, '/specific-aims': SpecificAims, '/sample-size': SampleSizePage, '/data': Data };
+const pages = { '/': Home, '/assistant': Assistant, '/education': Education, '/services': Services, '/projects': Projects, '/comments': Comments, '/comments?part=word': Comments, '/comments?part=reviewers': Comments, '/studies': Studies, '/studies?at=extract&show=rob': Studies, '/studies?at=combine&show=prisma': Studies, '/studies?at=combine&show=meta': Studies, '/studies?at=combine&show=advanced': Studies, '/read?open=appraise,arabic,ask': Read, '/check': Check, '/library': Library, '/council': Council, '/thesis': Thesis, '/portfolio': Portfolio, '/tools': Tools, '/project/new': NewProject, '/literature': Literature, '/ask': Ask, '/proposal': Proposal, '/proposal?step=gap': Proposal, '/specific-aims': SpecificAims, '/sample-size': SampleSizePage, '/data': Data };
 
 export function renderAll(projectId) {
   const out = [];

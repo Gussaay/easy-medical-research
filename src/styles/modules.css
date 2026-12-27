@@ -42,3 +42,45 @@
 .mod-tile:hover { border-color: rgb(var(--mod-solid) / 0.5); }
 .mod-tile:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) { .mod-tile:active { transform: none; } }
+
+/* A gate on the main page: a doorway standing on the card's floor, its name beside it (above it on a wide screen). */
+.gate {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  min-height: 136px;
+  padding: 16px 16px 0;
+  border-radius: 20px;
+  border: 1px solid rgb(var(--c-line));
+  background-color: rgb(var(--c-app-card));
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  transition: border-color var(--duration-quick) var(--ease-standard);
+}
+.gate:hover { border-color: rgb(var(--mod-solid) / 0.6); }
+.gate-door {
+  flex: none;
+  align-self: flex-end;
+  width: 84px;
+  height: 116px;
+  padding: 7px 7px 0;
+  border-radius: 999px 999px 0 0;
+  background-color: rgb(var(--mod-soft));
+}
+.gate-door > span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: inherit;
+  background-color: rgb(var(--mod-solid));
+  color: #fff;
+}
+.gate-words { flex: 1; min-width: 0; align-self: center; padding-bottom: 16px; }
+.gate-go { flex: none; align-self: center; margin-bottom: 16px; color: rgb(var(--c-app-slate-400)); }
+@media (min-width: 768px) {
+  .gate { flex-direction: column-reverse; gap: 24px; padding: 24px 24px 0; position: relative; }
+  .gate-door { align-self: center; width: 148px; height: 188px; padding: 10px 10px 0; }
+  .gate-door svg { width: 48px; height: 48px; }
+  .gate-words { align-self: stretch; padding-bottom: 0; padding-inline-end: 28px; }
+  .gate-go { position: absolute; inset-inline-end: 20px; top: 27px; margin: 0; }
+}

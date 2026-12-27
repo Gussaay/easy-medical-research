@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc, query, where, orderBy, limit, getCountFromServer } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -119,4 +119,28 @@ test('error reports: people send their own, only the super user reads or deletes
   await assertSucceeds(getDoc(doc(as('super1', 's@x.org'), 'bugReports/r1')));
   await assertFails(updateDoc(doc(as('super1', 's@x.org'), 'bugReports/r1'), { kind: 'notice' }));
   await assertSucceeds(deleteDoc(doc(as('super1', 's@x.org'), 'bugReports/r1')));
+});
+
+test('service requests: people send and see their own, managers answer them', async () => {
+  const ask = (extra = {}) => ({ uid: 'u2', email: 'u2@x.org', name: 'U2', service: 'proposal', answers: { topic: 'T' }, by: 'whatsapp', phone: '+249912345678', deadline: '', note: '', status: 'new', reply: '', at: 1, updatedAt: 1, ...extra });
+  const mine = as('u2');
+  await assertSucceeds(setDoc(doc(mine, 'serviceRequests/r1'), ask()));
+  await assertFails(setDoc(doc(mine, 'serviceRequests/r2'), ask({ uid: 'u1' })));
+  await assertFails(setDoc(doc(mine, 'serviceRequests/r2'), ask({ email: 'other@x.org' })));
+  await assertFails(setDoc(doc(mine, 'serviceRequests/r2'), ask({ status: 'done' })));
+  await assertFails(setDoc(doc(mine, 'serviceRequests/r2'), ask({ service: 'other' })));
+  await assertFails(setDoc(doc(as('blocked', 'k@x.org'), 'serviceRequests/r2'), ask({ uid: 'blocked', email: 'k@x.org' })));
+  await assertSucceeds(getDocs(query(collection(mine, 'serviceRequests'), where('uid', '==', 'u2'), limit(50))));
+  await assertFails(getDocs(collection(mine, 'serviceRequests')));
+  await assertFails(getDoc(doc(as('u1'), 'serviceRequests/r1')));
+  await assertFails(updateDoc(doc(mine, 'serviceRequests/r1'), { reply: 'x', updatedAt: 2 }));
+  await assertFails(updateDoc(doc(as('u1'), 'serviceRequests/r1'), { status: 'cancelled', updatedAt: 2 }));
+  const admin = as('admin1', 'a@x.org');
+  await assertSucceeds(getDocs(query(collection(admin, 'serviceRequests'), orderBy('at', 'desc'), limit(200))));
+  await assertSucceeds(getCountFromServer(query(collection(admin, 'serviceRequests'), where('status', '==', 'new'))));
+  await assertFails(updateDoc(doc(admin, 'serviceRequests/r1'), { note: 'changed', updatedAt: 2 }));
+  await assertSucceeds(updateDoc(doc(admin, 'serviceRequests/r1'), { status: 'talking', reply: 'Hello', updatedAt: 2 }));
+  await assertSucceeds(updateDoc(doc(mine, 'serviceRequests/r1'), { status: 'cancelled', updatedAt: 3 }));
+  await assertSucceeds(updateDoc(doc(admin, 'serviceRequests/r1'), { status: 'working', updatedAt: 4 }));
+  await assertFails(updateDoc(doc(mine, 'serviceRequests/r1'), { status: 'cancelled', updatedAt: 5 }));
 });

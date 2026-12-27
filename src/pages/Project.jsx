@@ -147,7 +147,7 @@ export default function Project() {
   // Every hook stays above the early returns: one below them made React stop with error 300
   // the moment the project was deleted (test on a real thesis, 24 Dec 2026).
   const [notes] = useStore('workNotes', {});
-  if (!project) return <Navigate to="/" replace />;
+  if (!project) return <Navigate to="/assistant" replace />;
   if (!path) return <ChooseBeginning project={project} L={L} />;
 
   const save = (next) => updateProject(id, { guide: { ...state, ...next } });
@@ -335,7 +335,7 @@ export default function Project() {
   return (
     <div className={`mod-${path.tone}`}>
       <Page title={enhancing ? <span dir="auto" title={project.manuscript.analysis.facts.title || project.name}>{shortTitle(project.manuscript.analysis.facts.title) || project.name}</span> : project.name}
-        back={onCheck || (enhancing && pageNow === 'finish') ? `/project/${id}?stage=write` : onStage ? `/project/${id}` : '/'}
+        back={onCheck || (enhancing && pageNow === 'finish') ? `/project/${id}?stage=write` : onStage ? `/project/${id}` : '/assistant'}
         menu={enhancing ? (
           <button type="button" data-open-menu onClick={() => openPanel('paper-menu')} aria-label={L('More for this paper', 'المزيد لهذه الورقة')} className="-me-2 grid h-11 w-9 shrink-0 place-items-center rounded-full text-brand-800 hover:bg-brand-100">
             <EllipsisVertical size={22} aria-hidden="true" />

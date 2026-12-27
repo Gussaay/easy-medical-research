@@ -186,6 +186,36 @@ service cloud.firestore {
         && request.resource.data.at is number;
     }
 
+    // Research services: a person asks the team for work (src/lib/services.js). They read
+    // only their own requests and may only cancel one before the work begins; managers
+    // read them all and change only where a request stands and the reply. Nobody edits
+    // what was asked.
+    match /serviceRequests/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn() && active()
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'service', 'answers', 'by', 'phone', 'deadline', 'note', 'status', 'reply', 'at', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.get('email', '')
+        && request.resource.data['service'] in ['proposal', 'data', 'revise', 'publish']
+        && request.resource.data.answers is map && request.resource.data.answers.size() <= 12
+        && request.resource.data.by in ['whatsapp', 'email']
+        && request.resource.data.name is string && request.resource.data.name.size() <= 120
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 40
+        && request.resource.data.deadline is string && request.resource.data.deadline.size() <= 10
+        && request.resource.data.note is string && request.resource.data.note.size() <= 3000
+        && request.resource.data.status == 'new' && request.resource.data.reply == ''
+        && request.resource.data.at is number && request.resource.data.updatedAt is number;
+      allow update: if request.resource.data.updatedAt is number && (
+        (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reply', 'updatedAt'])
+          && request.resource.data.status in ['new', 'talking', 'working', 'done', 'declined', 'cancelled']
+          && request.resource.data.reply is string && request.resource.data.reply.size() <= 2000)
+        || (signedIn() && active() && resource.data.uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && resource.data.status in ['new', 'talking']
+          && request.resource.data.status == 'cancelled'));
+    }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;

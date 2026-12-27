@@ -30,7 +30,7 @@ export default function Projects() {
   const n = projects.length;
   const kpis = homeKpis({ projects, library, progress });
   return (
-    <Page title={L('Your projects', 'مشاريعك')} back="/">
+    <Page title={L('Your projects', 'مشاريعك')} back="/assistant">
       <div className="space-y-4 px-4 pt-4">
         {gone?.name && (
           <div role="status" data-project-gone="true" className="flex items-start gap-2 rounded-[14px] border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[14px] leading-6 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-100">
