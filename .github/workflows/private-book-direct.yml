@@ -1,0 +1,38 @@
+name: Private book direct import
+on:
+  push:
+    branches: [claude/private-book-direct-upload-20261227]
+    paths:
+      - 'scripts/private-book-direct/**'
+      - '.github/workflows/private-book-direct.yml'
+permissions:
+  contents: read
+concurrency:
+  group: private-book-direct-20261227
+  cancel-in-progress: false
+jobs:
+  direct-import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false firebase-admin@14.6.0
+      - name: Execute pinned mode
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SA"
+          umask 077
+          KEY_FILE="$RUNNER_TEMP/private-book-direct-sa.json"
+          export KEY_FILE
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$FIREBASE_SA" > "$KEY_FILE"
+          mode="$(cat scripts/private-book-direct/mode.txt)"
+          node scripts/private-book-direct/upload.mjs "$mode"
