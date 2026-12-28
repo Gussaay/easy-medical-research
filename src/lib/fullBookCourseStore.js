@@ -3,6 +3,7 @@
 import { COURSE_ID, inspectCoursePackage, firestoreLesson, lessonActivities, isFacilitator, imageType, validateExercise } from './fullBookCourse.js';
 import { bookManifest, normalizeBookSection } from './interactiveBook.js';
 import { firebaseApp } from './firebase.js';
+import { BOOK_DISTRIBUTION_PAUSED } from './bookDistribution.js';
 const CATALOG='bookCourseCatalog', BATCHES='bookCourseBatches';
 const uidFor = async () => {
   const {getAuth}=await import('firebase/auth');
@@ -40,6 +41,7 @@ export async function listCourseImports(){
   return {imports:snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.createdAt-a.createdAt),active: pointer.data()?.publishedBatch||null};
 }
 export async function publishedCourse(){
+  if(BOOK_DISTRIBUTION_PAUSED)return null;
   await uidFor();const {F,db}=await dbFor();
   const pointer=await F.getDoc(catalogRef(F,db));
   const id=pointer.data()?.publishedBatch;

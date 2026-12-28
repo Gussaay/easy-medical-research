@@ -311,11 +311,15 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/bookCourseCatalog/easy-paediatric-research-v1)
         && get(/databases/$(database)/documents/bookCourseCatalog/easy-paediatric-research-v1).data.publishedBatch == batch;
     }
+    // KDP Select trial: keep the edition and progress intact; suspend learner distribution.
+    // Resume only after the author confirms the KDP exclusivity term has ended.
+    function bookDistributionOpen() { return false; }
+    function learnerBookBatch(batch) { return bookDistributionOpen() && activeBookBatch(batch); }
     function bookStatus(batch) {
       return get(/databases/$(database)/documents/bookCourseBatches/$(batch)).data.status;
     }
     match /bookCourseCatalog/{course} {
-      allow get: if active() && course == 'easy-paediatric-research-v1';
+      allow get: if course == 'easy-paediatric-research-v1' && (courseManager() || (bookDistributionOpen() && active()));
       allow create, update: if courseManager() && course == 'easy-paediatric-research-v1'
         && request.resource.data.keys().hasOnly(['courseId','publishedBatch','updatedAt'])
         && request.resource.data.courseId == course
@@ -324,7 +328,7 @@ service cloud.firestore {
       allow delete: if courseManager() && course == 'easy-paediatric-research-v1';
     }
     match /bookCourseBatches/{batch} {
-      allow get: if courseManager() || (resource.data.status == 'published' && activeBookBatch(batch));
+      allow get: if courseManager() || (resource.data.status == 'published' && learnerBookBatch(batch));
       allow list: if courseManager();
       allow create: if courseManager() && request.resource.data.importBatch == batch
         && request.resource.data.importedBy == request.auth.uid
@@ -339,23 +343,23 @@ service cloud.firestore {
           || (resource.data.status == 'undoing' && request.resource.data.status == 'undoing'));
       allow delete: if courseManager() && resource.data.status == 'undoing';
       match /lessons/{id} {
-        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }
       match /exercises/{id} {
-        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
         allow update: if courseManager() && bookStatus(batch) == 'draft' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }
       match /bookIndex/{id} {
-        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && id == 'index' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }
       match /bookSections/{id} {
-        allow get, list: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get, list: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }

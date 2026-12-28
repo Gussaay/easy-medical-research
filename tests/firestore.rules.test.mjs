@@ -144,3 +144,29 @@ test('service requests: people send and see their own, managers answer them', as
   await assertSucceeds(updateDoc(doc(admin, 'serviceRequests/r1'), { status: 'working', updatedAt: 4 }));
   await assertFails(updateDoc(doc(mine, 'serviceRequests/r1'), { status: 'cancelled', updatedAt: 5 }));
 });
+
+test('KDP pause denies ordinary learners all full book and matching course reads; admin preview and personal progress are retained', async () => {
+  const batch='kdp-pause-test';
+  const catalog='bookCourseCatalog/easy-paediatric-research-v1';
+  const root='bookCourseBatches/'+batch;
+  const children=['lessons/lesson-1','exercises/exercise-1','bookIndex/index','bookSections/section-1','facilitator/note-1'];
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    await setDoc(doc(db,catalog),{courseId:'easy-paediatric-research-v1',publishedBatch:batch,updatedAt:1});
+    await setDoc(doc(db,root),{courseId:'easy-paediatric-research-v1',status:'published',importBatch:batch});
+    for(const path of children) await setDoc(doc(db,root+'/'+path),{importBatch:batch});
+  });
+  const learner=as('u2','u2@x.org'), manager=as('admin1','a@x.org'),anon=env.unauthenticatedContext().firestore();
+  for(const path of [catalog,root,...children.map(p=>root+'/'+p)]){
+    await assertFails(getDoc(doc(learner,path)));await assertFails(getDoc(doc(anon,path)));
+    await assertSucceeds(getDoc(doc(manager,path)));
+  }
+  await assertFails(getDocs(collection(learner,root+'/bookSections')));
+  await assertSucceeds(getDocs(collection(manager,root+'/bookSections')));
+  await assertSucceeds(getDoc(doc(learner,'users/u2')));
+  await assertSucceeds(getDoc(doc(learner,'users/u2/private/keys')));
+  const progress=doc(learner,'users/u2/bookProgress/easy-paediatric-research-v1/activities/pause-test');
+  await assertSucceeds(setDoc(progress,{done:true,attempts:1,firstTry:true,score:100,updatedAt:1}));
+  await assertSucceeds(getDoc(progress));
+  await assertFails(getDoc(doc(manager,'users/u2/bookProgress/easy-paediatric-research-v1/activities/pause-test')));
+});

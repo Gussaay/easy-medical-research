@@ -27,7 +27,7 @@ test('sample size flags extreme approximation, risk and diagnostic counts, trans
 });
 test('book rules restrict private sections and index to active publication and admin staging/undo',()=>{
  const rules=readFileSync(new URL('../../firestore.rules',import.meta.url),'utf8');
- assert.match(rules,/match \/bookSections\/\{id\} \{\s*allow get, list: if courseManager\(\) \|\| \(activeBookBatch\(batch\) && bookStatus\(batch\) == 'published'\)/);
+ assert.match(rules,/match \/bookSections\/\{id\} \{\s*allow get, list: if courseManager\(\) \|\| \(learnerBookBatch\(batch\) && bookStatus\(batch\) == 'published'\)/);
  assert.match(rules,/match \/bookIndex\/\{id\} \{\s*allow get: if courseManager\(\)/);
 });
 

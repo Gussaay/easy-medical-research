@@ -13,6 +13,7 @@ import { standaloneToolUrl } from './Tools.jsx';
 import { clearPick } from '../lib/pick.js';
 import {useServiceInbox} from '../components/ServiceInbox.jsx';
 import {isUnread} from '../lib/serviceChat.js';
+import { BOOK_DISTRIBUTION_PAUSED } from '../lib/bookDistribution.js';
 
 // Primary destinations; the book companion is a separate public resource module.
 const GATES = [
@@ -143,10 +144,10 @@ export default function Home() {
             <div className="ux-feature">
               <p className="ux-feature-label"><BookOpen size={15}/>{L('Main training course','الدورة التدريبية الرئيسية')}</p>
               <h2 className="ux-feature-heading">Easy Paediatric<br className="hidden sm:inline"/> Research Guide</h2>
-              <p className="ux-feature-copy">{L('Read the full illustrated book or practise step by step.', 'اقرأ الكتاب المصوّر أو تابع الدورة خطوة بخطوة مع التمارين العملية.')}</p>
+              <p className="ux-feature-copy">{BOOK_DISTRIBUTION_PAUSED?L('Full digital book and matching course temporarily paused; the independent workshops remain open.', 'الكتاب الإلكتروني الكامل والدورة المطابقة متوقفان مؤقتاً؛ والورش المستقلة متاحة.'):L('Read the full illustrated book or practise step by step.', 'اقرأ الكتاب المصوّر أو تابع الدورة خطوة بخطوة مع التمارين العملية.')}</p>
               <div className="ux-feature-actions">
-                <Link to="/book" className="ux-feature-primary"><BookOpen size={16}/>{L('Read book','اقرأ الكتاب')}</Link>
-                <Link to="/learn?tab=path" className="ux-feature-secondary"><GraduationCap size={17}/>{L('Open course','افتح الدورة')}<ArrowRight size={15} className="flip-rtl"/></Link>
+                <Link to="/book" className="ux-feature-primary"><BookOpen size={16}/>{BOOK_DISTRIBUTION_PAUSED?L('Book status','حالة الكتاب'):L('Read book','اقرأ الكتاب')}</Link>
+                <Link to="/learn?tab=path" className="ux-feature-secondary"><GraduationCap size={17}/>{BOOK_DISTRIBUTION_PAUSED?L('Course status','حالة الدورة'):L('Open course','افتح الدورة')}<ArrowRight size={15} className="flip-rtl"/></Link>
               </div>
             </div>
 

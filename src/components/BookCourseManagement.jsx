@@ -1,3 +1,4 @@
+import { BOOK_DISTRIBUTION_PAUSED } from '../lib/bookDistribution.js';
 import { useEffect, useState } from 'react';
 import { parseCourseZip } from '../lib/fullBookCourse.js';
 import { listCourseImports, importCourseDraft, activateCourseBatch, revertCourseBatch, undoCourseBatch, loadCourseExercise, editDraftExercise, loadCourseLesson, loadFacilitatorNotes, loadInteractiveSection, loadInteractiveBook } from '../lib/fullBookCourseStore.js';
@@ -28,7 +29,7 @@ export default function BookCourseManagement(){
   return <section className="space-y-3">
     <div className="card space-y-2"><h2 className="font-display text-xl font-bold">Private book course management</h2>
       <p className="text-sm">Choose the author-approved course ZIP from your device. Preview validates every lesson, quiz, image and reference locally; nothing is uploaded during the dry run. Import creates an unpublished batch. Publish is a separate confirmed action.</p>
-      <p className="muted text-xs">Only course managers can write. Unpublished lessons and facilitator notes are never visible to learners. No existing projects or learner progress are modified by any import.</p>
+      <p className="muted text-xs">{BOOK_DISTRIBUTION_PAUSED?'Learner distribution is paused for the publishing trial. The stored publication pointer and all learner progress remain intact. Only managers can preview.':'Only course managers can write. Unpublished lessons and facilitator notes are never visible to learners. No existing projects or learner progress are modified by any import.'}</p>
       <input aria-label="Private course package ZIP" type="file" accept=".zip,application/zip" disabled={!!busy} onChange={e=>parse(e.target.files?.[0])}/>
     </div>
     {busy&&<p role="status" className="card font-semibold text-sm">{busy}…</p>}
@@ -50,8 +51,8 @@ export default function BookCourseManagement(){
     </div>
     {current&&<div className="card space-y-3">
       <h3 className="font-bold">Manage {current.title}</h3><p className="muted text-xs">{current.id} · {current.status}</p>
-      {current.status==='draft'&&<Confirmation phrase="PUBLISH COURSE" label="Activate this complete draft for signed-in learners" disabled={!!busy} onConfirm={c=>run('Publish course',()=>activateCourseBatch(current.id,c))}/>}
-      {current.id===imports.active&&<Confirmation phrase="REVERT PUBLICATION" label="Restore previous edition / withdraw current" disabled={!!busy} onConfirm={c=>run('Revert publication',()=>revertCourseBatch(current.id,c))}/>}
+      {!BOOK_DISTRIBUTION_PAUSED&&current.status==='draft'&&<Confirmation phrase="PUBLISH COURSE" label="Activate this complete draft for signed-in learners" disabled={!!busy} onConfirm={c=>run('Publish course',()=>activateCourseBatch(current.id,c))}/>}
+      {!BOOK_DISTRIBUTION_PAUSED&&current.id===imports.active&&<Confirmation phrase="REVERT PUBLICATION" label="Restore previous edition / withdraw current" disabled={!!busy} onConfirm={c=>run('Revert publication',()=>revertCourseBatch(current.id,c))}/>}
       {['staging','draft','undoing'].includes(current.status)&&current.id!==imports.active&&<Confirmation phrase="UNDO IMPORT" label="Undo exact unpublished batch; keep learner progress" disabled={!!busy} onConfirm={c=>run('Undo import',async()=>{await undoCourseBatch(current.id,c,setStatus);select('');})}/>}
       {current.hasBook&&<><h4 className="font-semibold">Manager-only interactive book preview</h4><select aria-label="Book section to preview" className="input w-full" onChange={async e=>{const id=e.target.value;setBookPreview(null);if(id)try{const [section,index]=await Promise.all([loadInteractiveSection(current.id,id),loadInteractiveBook(current.id)]);setBookPreview({section,index});}catch(err){setError(err.message);}}}><option value="">Choose book section</option>{current.bookSectionIds.map(id=><option key={id} value={id}>{id}</option>)}</select>{bookPreview&&<BookContent {...bookPreview} batch={current.id}/>}</>}
       <h4 className="font-semibold">Manager-only lesson preview</h4><select className="input w-full" value={lessonId} disabled={!!busy} onChange={async e=>{
