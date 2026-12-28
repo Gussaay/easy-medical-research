@@ -43,11 +43,44 @@ export function askOwnKeyAgain(plan, tries, { code = '', retryAt = 0, only = fal
 const REST = 15 * 60000;
 let listener = null; // the card on the screen (AiNotice.jsx)
 let pending = null; // { promise, settle, ask }
-const refused = new Map(); // project -> until when a no stands
+const refused = new Map();
+const temporary = new Set();
+let nextScope = 0;
+const scopeOwners = new Map();
+const accountKey = () => getStore('account', null)?.uid || 'local';
+export function requestScope() {
+  const scope = '@request:' + Date.now() + ':' + (++nextScope);
+  scopeOwners.set(scope, accountKey());
+  return scope;
+}
+const consentKey = (id) => accountKey() + ':' + id;
+const isTemporary = (id) => String(id).startsWith('@request:');
+export const CONSENT_ERROR = 'AI was not used because you have not approved sending this work. Nothing was sent to it.';
+export function assertNoPatientIdentifiers(text) {
+  // Deliberately narrow: a warning/guard is not reliable anonymisation.
+  if (/\b(?:patient(?:[ _-]+(?:full))?[ _-]+name|patient[ _-]+(?:id|identifier|phone|address|email)|(?:medical[ _-]+record|hospital[ _-]+record)[ _-]+(?:number|no\.?|id)|MRN)\s*[:=]\s*(?!\[|redacted\b|anonymous\b|unknown\b|not collected\b)[^\s,;\n]+/i.test(String(text || ''))) {
+    throw new Error('Possible identifiable patient information detected. Remove the identifiers before sending any text to AI.');
+  }
+}
+export async function requireAiConsent(scope = requestScope(), info = {}) {
+  // Personal-key consent never authorises transfer to the app's provider pool.
+  const account = accountKey();
+  if (isTemporary(scope) && scopeOwners.get(scope) !== account) throw new Error(CONSENT_ERROR);
+  if (info.channel === 'own') scope += ':own';
+  if (!freeAllowed(scope) && await askForFreeAi({ ...info, projectId: scope }) !== 'yes') throw new Error(CONSENT_ERROR);
+  if (account !== accountKey() || !freeAllowed(scope)) throw new Error(CONSENT_ERROR);
+}
+ // project -> until when a no stands
 
 /** Has its author said that the free AI may read this project? */
-export const freeAllowed = (projectId) => Boolean((getStore('freeAiOk', {}) || {})[projectId || 'none']);
-export function allowFree(projectId) { setStore('freeAiOk', { ...(getStore('freeAiOk', {}) || {}), [projectId || 'none']: Date.now() }); refused.delete(projectId || 'none'); }
+export const freeAllowed = (projectId) => Boolean(projectId && (isTemporary(projectId) ? temporary.has(consentKey(projectId)) : (getStore('externalAiConsent', {}) || {})[consentKey(projectId)]));
+export function allowFree(projectId) {
+  if (!projectId) return;
+  const key = consentKey(projectId);
+  if (isTemporary(projectId)) temporary.add(key);
+  else setStore('externalAiConsent', { ...(getStore('externalAiConsent', {}) || {}), [key]: Date.now() });
+  refused.delete(key);
+}
 
 /** Must the free AI wait for a yes? own: a key of the person's was asked before it. paper: the project holds an unpublished paper. */
 export const asksForTool = ({ own = false, paper = false, allowed = false } = {}) => !allowed && (own || paper);
@@ -56,7 +89,14 @@ export const asksForTool = ({ own = false, paper = false, allowed = false } = {}
 export function onFreeAiAsk(fn) {
   listener = fn;
   if (pending) fn(pending.ask);
-  return () => { if (listener === fn) listener = null; };
+  return () => {
+    if (listener === fn) {
+      listener = null;
+      const p = pending;
+      pending = null;
+      p?.settle('no');
+    }
+  };
 }
 /** 'yes' lets the free AI read it, 'again' asks the person's own key once more, 'no' stops here. */
 export function answerFreeAiAsk(answer) {
@@ -64,18 +104,19 @@ export function answerFreeAiAsk(answer) {
   pending = null;
   listener?.(null);
   if (!p) return;
+  if (p.account !== accountKey()) { p.settle('no'); return; }
   if (answer === 'yes') allowFree(p.ask.projectId);
-  if (answer === 'no') refused.set(p.ask.projectId || 'none', Date.now() + REST);
+  if (answer === 'no') refused.set(consentKey(p.ask.projectId), Date.now() + REST);
   p.settle(answer);
 }
 /** Asks, and waits for the answer. With no screen to ask on, the answer is no. Several tools share one question. */
-export function askForFreeAi({ projectId = '', from = '', why = '' } = {}) {
-  if (!listener || (refused.get(projectId || 'none') || 0) > Date.now()) return Promise.resolve('no');
-  if (pending && pending.ask.projectId === projectId) return pending.promise;
-  if (pending) return pending.promise.then(() => (freeAllowed(projectId) ? 'yes' : askForFreeAi({ projectId, from, why })));
+export function askForFreeAi({ projectId = requestScope(), from = '', why = '', channel = 'app' } = {}) {
+  if (!listener || (refused.get(consentKey(projectId)) || 0) > Date.now()) return Promise.resolve('no');
+  if (pending && pending.ask.projectId === projectId && pending.account === accountKey()) return pending.promise;
+  if (pending) return pending.promise.then(() => (freeAllowed(projectId) ? 'yes' : askForFreeAi({ projectId, from, why, channel })));
   let settle;
   const promise = new Promise((ok) => { settle = ok; });
-  pending = { promise, settle, ask: { projectId, from, why, at: Date.now() } };
+  pending = { promise, settle, account: accountKey(), ask: { projectId, from, why, channel, at: Date.now() } };
   listener(pending.ask);
   return promise;
 }

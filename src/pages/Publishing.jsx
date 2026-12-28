@@ -19,11 +19,11 @@ import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge,
 import { route as taskRoute } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
 import { anonymize, fieldJournals, matchScore, topTerms } from '../lib/publishing2.js';
-import { projectForPath } from '../lib/projects.js';
+
 import { useStore, uid } from '../lib/store.js';
 import { downloadDocx } from '../lib/docx.js';
 import { ConferenceAbstractSection } from '../components/round2b.jsx';
-import { usePaper, useFill, searchTerms } from '../lib/paper.js';
+import { currentProject, usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { ScopusCheck, ScopusNote, useScopusIndex } from '../components/ScopusWarning.jsx';
 import { findJournal } from '../lib/scopus.js';
@@ -42,7 +42,7 @@ export default function Publishing() {
   useEffect(() => { setTab(route.tab); }, [route.tab]);
   const pickTab = (id) => {
     setTab(id);
-    const next = publishingUrl({ tab: id, projectId: route.projectId });
+    const next = publishingUrl({ tab: id, projectId: route.projectId }) + (new URLSearchParams(search).get('text') === '1' ? '&text=1' : '');
     if (`${pathname}${search}` !== next) navigate(next, { replace: true });
   };
   const [keywords, setKeywords] = useState('');
@@ -66,7 +66,7 @@ export default function Publishing() {
   const paper = usePaper();
   const [projects] = useStore('projects', []);
   // A submission belongs to the project it was opened from, so the project knows it was sent.
-  const forProject = paper?.projectId || projectForPath('/publishing', '')?.project?.id || null;
+  const forProject = paper?.projectId || currentProject(pathname, search)?.id || null;
   useFill(paper, keywords, setKeywords, searchTerms);
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, manuscript, setManuscript, 'text');

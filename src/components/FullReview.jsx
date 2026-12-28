@@ -147,7 +147,7 @@ export function FreeAiAsk({ project, asking, L }) {
     return (
       <section className="rounded-[18px] border-2 border-amber-400 bg-card p-4" role="alert" data-testid="free-ai-ask" data-free-ai-ask="start">
         <h3 className="text-[16px] font-semibold leading-6">{L('May the free AI read this paper?', 'هل يقرأ الذكاء المجاني هذه الورقة؟')}</h3>
-        <p className="mt-1 text-[14px] leading-6">{L('You have no AI key of your own here, so the app would use its free AI. Your paper is not published, and nothing has been sent yet. Free AI services may keep what they are sent.', 'لا يوجد لديك مفتاح خاص هنا، فسيستخدم التطبيق ذكاءه المجاني. ورقتك غير منشورة، ولم يُرسل شيء بعد. قد تحتفظ خدمات الذكاء المجانية بما يُرسل إليها.')}</p>
+        <p className="mt-1 text-[14px] leading-6">{L('You have no AI key of your own here, so the app would use its free AI. Your paper is not published, and nothing has been sent yet. Free AI services may keep what they are sent. Continue only with authorised, de-identified material; never send identifiable patient data.', 'لا يوجد لديك مفتاح خاص هنا، فسيستخدم التطبيق ذكاءه المجاني. ورقتك غير منشورة، ولم يُرسل شيء بعد. قد تحتفظ خدمات الذكاء المجانية بما يُرسل إليها. لا ترسل بيانات تعريف المرضى، وتابع فقط للمواد المصرح بها والمنزوعة الهوية.')}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={() => answerFreeAi(project.id, true)} className="mod-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] font-semibold">{L('Yes, let the free AI read it', 'نعم، ليقرأها الذكاء المجاني')}</button>
           {hasOwnKey()
@@ -166,7 +166,7 @@ export function FreeAiAsk({ project, asking, L }) {
         <p className="mt-1 text-[14px] leading-6" dir="auto">{asking.reason}</p>
         <p className="mt-1 text-[14px] leading-6">{asking.later
           ? 'It carries on with the same key from where it stopped. The app has to be open then. If it is closed, the review carries on the next time you open it.'
-          : `What was read is kept${asking.part ? `, and ${asking.part} is next` : ''}.${asking.only ? '' : ' Nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent.'}`}</p>
+          : `What was read is kept${asking.part ? `, and ${asking.part} is next` : ''}.${asking.only ? '' : ' Nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent. Continue only with authorised, de-identified material; never send identifiable patient data.'}`}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {at && !asking.later && <button type="button" onClick={() => finishLater(project.id)} data-testid="finish-later" className="mod-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] font-semibold">{`Finish by itself ${at}`}</button>}
           {asking.later ? <button type="button" onClick={() => finishLater(project.id, false)} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">Do not finish by itself</button> : null}
@@ -180,8 +180,8 @@ export function FreeAiAsk({ project, asking, L }) {
     <section className="rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100" role="alert" data-testid="free-ai-ask">
       <p className="text-[14px] font-bold leading-6">{L("May the app's free AI read the rest of your paper?", 'هل يقرأ ذكاء التطبيق المجاني بقية ورقتك؟')}</p>
       <p className="mt-1 text-[13px] leading-5">
-        {L(`${asking.from} did not answer${asking.part ? ` at ${asking.part}` : ''}, even after I asked it again. Your paper is not published, so nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent.`,
-          `${asking.from} لم يُجب${asking.part ? ` عند ${asking.part}` : ''} حتى بعد أن سألته مجددًا. ورقتك غير منشورة، فلن يُرسل شيء إلى الذكاء المجاني إلا بموافقتك. قد تحتفظ خدمات الذكاء المجانية بما يُرسل إليها.`)}
+        {L(`${asking.from} did not answer${asking.part ? ` at ${asking.part}` : ''}, even after I asked it again. Your paper is not published, so nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent. Continue only with authorised, de-identified material; never send identifiable patient data.`,
+          `${asking.from} لم يُجب${asking.part ? ` عند ${asking.part}` : ''} حتى بعد أن سألته مجددًا. ورقتك غير منشورة، فلن يُرسل شيء إلى الذكاء المجاني إلا بموافقتك. قد تحتفظ خدمات الذكاء المجانية بما يُرسل إليها. لا ترسل بيانات تعريف المرضى، وتابع فقط للمواد المصرح بها والمنزوعة الهوية.`)}
       </p>
       {asking.reason && <p className="muted mt-1 text-[12px] leading-4 [overflow-wrap:anywhere]" dir="auto">{L(`It said: ${asking.reason}`, `قال: ${asking.reason}`)}</p>}
       <div className="mt-2 flex flex-wrap gap-2">

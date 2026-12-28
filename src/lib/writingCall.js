@@ -1,3 +1,16 @@
+import { getStore } from './store.js';
+import { permissionsFor } from './permissions.js';
+import { requestScope, requireAiConsent, assertNoPatientIdentifiers } from './aiconsent.js';
+
+/** All writing tasks can carry private text, even paper-summary prompts. */
+export async function callWritingTask(task, prompt, consentScope = requestScope()) {
+  assertNoPatientIdentifiers(prompt);
+  if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
+  await requireAiConsent(consentScope);
+  const { callFunction } = await import('./cloud.js');
+  return callFunction('aiWrite', { task, prompt, dataConsent: true }, 540000);
+}
+
 // Which AI answers each layer of writing help (owner, 23 Dec 2026):
 //   (b) languageRepair   the app's writing gateway (aiWrite): the account's free or paid keys
 //   (c) designJudgement  the person's OWN key from Settings, for every user, managers included
@@ -28,10 +41,11 @@ export const waitingWords = {
 
 /** The app's wiring: aiWrite through the cloud, the own key through ai.js on this device. */
 export async function appWritingCall() {
-  const [{ callFunction }, ai] = await Promise.all([import('./cloud.js'), import('./ai.js')]);
+  const ai = await import('./ai.js');
+  const consentScope = requestScope();
   return makeWritingCall({
-    aiWrite: async (task, prompt) => (await callFunction('aiWrite', { task, prompt }, 540000)).text,
-    askOwn: (prompt, provider) => ai.ask(prompt, { provider }),
+    aiWrite: async (task, prompt) => (await callWritingTask(task, prompt, consentScope)).text,
+    askOwn: (prompt, provider) => ai.ask(prompt, { provider, consentScope }),
     ownOrder: () => ai.ownKeyOrder(),
   });
 }

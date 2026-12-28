@@ -87,7 +87,7 @@ export default function Analysis() {
   const [datasets, setDatasets] = useStore('datasets', []);
   const [params] = useSearchParams();
   // A project's "Analyse it from the start" opens here with its data chosen.
-  const [activeId, setActiveId] = useState(() => params.get('data'));
+  const [activeId, setActiveId] = useState(() => { const wanted = params.get('data'); const owner = params.get('project'); return !owner || datasets.some(d => d?.id === wanted && d.projectId === owner) ? wanted : null; });
   const [tab, setTab] = useState('plan');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -112,6 +112,8 @@ export default function Analysis() {
   useEffect(() => { if (pickedData?.dataId) { setActiveId(pickedData.dataId); setResult(null); } }, [pickedData?.id, pickedData?.dataId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const home = useDataProject();
+  const [priorScope, setPriorScope] = useState(home?.id);
+  if (priorScope !== home?.id) { setPriorScope(home?.id); setActiveId(pickedData?.dataId || null); setResult(null); }
   const [projects] = useStore('projects', []);
   const files = useMemo(() => filesFor(home?.id || '', datasets, projects), [home?.id, datasets, projects]);
   // The one chosen, or the first of the project that has records: never an empty form beside a full file.
@@ -267,7 +269,7 @@ export default function Analysis() {
       }
       // The graphical abstract builder offers this as the key result.
       const summary = out.view?.cluster?.direction || resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
-      setStore('lastResult', { line: summary, test: out.test || test, dataset: dataset?.name || '', at: Date.now() });
+      setStore('lastResult', { line: summary, test: out.test || test, dataset: dataset?.name || '', projectId: dataset?.projectId || (projects.find(p => p?.dataId === dataset?.id)?.id || null), at: Date.now() });
     } catch (e) {
       setError(e.message);
     }

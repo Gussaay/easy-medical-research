@@ -74,7 +74,9 @@ test('with the free tier spent and his key stored, the review asks his key and n
   try {
     const plan = pinnedPlan();
     assert.equal(plan.provider, 'gemini', 'the review is pinned to his key');
-    const out = await askPinnedOnce('read this part', plan, { run: 'acceptance:1' });
+    const { allowFree } = await import('./aiconsent.js');
+    allowFree('test-project:own');
+    const out = await askPinnedOnce('read this part', plan, { run: 'acceptance:1', consentScope: 'test-project' });
     assert.equal(out.provider, 'gemini', 'his key answered');
     assert.equal(calls.length, 1, 'one call, to one place');
     assert.match(calls[0], /key=AIza-his-key/, 'and it carried his key');

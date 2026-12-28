@@ -64,5 +64,7 @@ export const ThesisScope = createContext('');
 
 /** One part of the thesis on the screen. */
 export function useThesisPart(part, fallback) {
-  return useStore(thesisKey(part, useContext(ThesisScope)), fallback);
+  const id = useContext(ThesisScope);
+  const [value, save] = useStore(thesisKey(part, id), fallback);
+  return [value, next => { if (!id || getStore('projects', []).some(p => p?.id === id)) save(next); }];
 }

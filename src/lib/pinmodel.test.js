@@ -38,7 +38,9 @@ test('the pinned path re-pins the plan before it asks', async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url) => { seen.push(String(url)); return ok; };
   try {
-    const out = await askPinnedOnce('p', { provider: 'gemini', model: 'openai/gpt-oss-120b', temperature: 0, seed: 1 });
+    const { allowFree } = await import('./aiconsent.js');
+    allowFree('test-project:own');
+    const out = await askPinnedOnce('p', { provider: 'gemini', model: 'openai/gpt-oss-120b', temperature: 0, seed: 1 }, { consentScope: 'test-project' });
     assert.doesNotMatch(seen[0], /gpt-oss/, 'the Groq name never reaches Google');
     assert.match(seen[0], /models\/gemini-3\.5-flash:generateContent/);
     assert.equal(out.provider, 'gemini');

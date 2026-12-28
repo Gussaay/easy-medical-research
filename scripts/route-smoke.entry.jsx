@@ -2,6 +2,7 @@
 // pages that stop with an error on empty, null or older saved data.
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import ProjectRouteGate from '../src/components/ProjectRouteGate.jsx';
 import Home from '../src/pages/Home.jsx';
 import Assistant from '../src/pages/Assistant.jsx';
 import Education from '../src/pages/Education.jsx';
@@ -104,4 +105,10 @@ export function renderUxShell(){
     filters:tools.includes('Filter tools')&&tools.includes('Quick jobs')&&tools.includes('By stage'),
     allToolsStillAccessible:tools.includes('Every tool, by where it belongs'),
   };
+}
+
+/** Exercise actual writable screens through the same guard used by App. */
+export function renderProjectScope(url) {
+  const Element = pages[url.split('?')[0]];
+  return renderToString(<MemoryRouter initialEntries={[url]}><ProjectRouteGate><Routes><Route path={url.split('?')[0]} element={<Element/>}/></Routes></ProjectRouteGate></MemoryRouter>);
 }

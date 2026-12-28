@@ -46,5 +46,5 @@ test('a project missing from one side with no delete noted is kept, a noted dele
   assert.equal(m([list[1]], list, { p: 5 }), 'q');
   assert.deepEqual(lostIds('projects', ['p', 'q'], [list[1]], {}), ['p']);
   assert.deepEqual(lostIds('projects', ['p', 'q'], [list[1]], { p: 5 }), []);
-  assert.deepEqual(lostIds('library', ['p'], [], {}), []);
+  assert.deepEqual(lostIds('library', ['p'], [], {}), ['p']);
 });
