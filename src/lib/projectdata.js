@@ -207,6 +207,11 @@ export const DATA_START = { enhance: 'both', publish: 'data' };
  * which writes the paper after the analysis.
  */
 export function attachData(project, dataset) {
+  const projects = getStore('projects', []) || [];
+  const live = projects.find(p => p?.id === project?.id);
+  if (!live) throw new Error('This project is no longer available.');
+  if (projects.some(p => p?.id !== live.id && p?.dataId === dataset.id) || (dataset.projectId && dataset.projectId !== live.id)) throw new Error('This data file belongs to another project.');
+  project = live;
   const list = getStore('datasets', []) || [];
   const kept = { ...dataset, projectId: project.id };
   const rest = list.filter((d) => d && d.id !== kept.id);

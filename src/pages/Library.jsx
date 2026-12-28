@@ -1,5 +1,6 @@
+import { explicitScope } from '../lib/projectscope.js';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, ClipboardList, FileDown, LayoutList, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users, Scale } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
@@ -43,13 +44,15 @@ export default function Library() {
   const libArabic = useArabic();
   const LIBL = (en, ar) => (libArabic ? ar : en);
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const scope = explicitScope(pathname, search);
   const [library, setLibrary] = useStore('library', []);
   const [projects, setProjects] = useStore('projects', []);
   const [settings] = useStore('settings', {});
   // Each project's papers and references are kept apart (owner, 2026-12-16): the library opens on
   // the project you are working in, or on your own saved papers, never on everything mixed together.
   const [activeProject, setActiveProject] = useState(() => {
-    const current = getStore('activeProject', null);
+    const current = scope ? scope.id : getStore('activeProject', null);
     return getStore('projects', []).some((p) => p.id === current) ? current : 'none';
   });
   const [newProject, setNewProject] = useState('');
@@ -158,8 +161,9 @@ export default function Library() {
     setBusy(kind); setError(''); setOutput('');
     try {
       if (kind === 'table') {
-        setOutputTitle('Synthesis matrix');
-        setOutput(await evidenceTable(usable));
+        setOutputTitle('Synthesis matrix — AI draft from abstracts');
+        const warning = '**Unverified AI synthesis based on abstracts only.** The cells are suggestions, not checked quotations or verified full-text findings. Check each cell against the paper before citing or publishing. For a source-linked extraction with quote checking, use Reading → Extraction table.\n\n';
+        setOutput(warning + await evidenceTable(usable));
       } else if (kind === 'outline') {
         setOutputTitle('Literature review outline');
         setOutput(await reviewOutline(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic', folderProjectId));
@@ -226,7 +230,7 @@ export default function Library() {
   };
   const ACTIONS = [
     { id: 'review', icon: Sparkles, title: 'Draft literature review', min: 2 },
-    { id: 'table', icon: Table2, title: 'Synthesis matrix', min: 2 },
+    { id: 'table', icon: Table2, title: 'Synthesis matrix (AI draft, abstracts only)', min: 2 },
     { id: 'outline', icon: ListTree, title: 'Review outline', min: 2 },
     { id: 'builder', icon: LayoutList, title: 'Build a review section by section', min: 2 },
     { id: 'clash', icon: Swords, title: 'Find contradictions', min: 2 },
@@ -458,7 +462,7 @@ export default function Library() {
           <button type="button" className="flex min-h-[52px] w-full items-center gap-3 border-t border-line px-3.5 text-start hover:bg-surface-wash"
             onClick={() => { setStore('readingPick', chosen.map((p) => p.id)); navigate('/read?open=table'); }}>
             <BookOpenCheck size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
-            <span className="flex-1 text-[15px] font-semibold">Extraction table, summaries, compare</span>
+            <span className="flex-1 text-[15px] font-semibold">Extraction table with quote checks, summaries, compare</span>
           </button>
         </div>
         <div className="flex gap-2">

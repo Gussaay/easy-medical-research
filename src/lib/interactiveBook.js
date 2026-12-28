@@ -1,3 +1,4 @@
+import { prevalencePlan } from './sampleplanning.js';
 // The ebook is private author-provided content, never bundled with the app.
 export const BOOK_FORMAT='easy-medical-research-book';
 export const BOOK_ID='easy-paediatric-research-v1';
@@ -77,7 +78,7 @@ export function sourceLink(r){if(r?.url&&secureUrl(r.url))return r.url;if(r?.doi
 // Supplementary calculations, never part of the verbatim printed text.
 export function teachingCalculation(kind,values){
   const v=values.map(x=>x===''?NaN:Number(x));if(v.some(x=>!Number.isFinite(x)))return null;
-  if(kind==='prevalence'){const [p,d]=v.map(n=>n/100);if(p<=0||p>=1||d<=0||d>=1)return null;const n=Math.ceil(1.96**2*p*(1-p)/d**2);return {n,flag:n*p<10||n*(1-p)<10||p-d<=0||p+d>=1};}
+  if(kind==='prevalence'){const [p,margin]=v.map(n=>n/100);const plan=prevalencePlan({p,margin});return plan?{n:plan.n,flag:plan.flag}:null;}
   if(v.some(x=>x<0||!Number.isInteger(x)))return null;
   if(kind==='transfers'){const [r,i]=v;if(r>12||i>8)return null;return {rd:100*((30+r)/112-(34+i)/308)};}
   const [a,b,c,d]=v,safe=(n,m)=>m>0?n/m:null;

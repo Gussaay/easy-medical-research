@@ -58,8 +58,13 @@ try {
   await db.doc(`users/${uid}`).set({ role: 'user', status: 'active', name: 'Deploy check', ciSmoke: true });
   const token = await idToken();
 
+  const denied = await call(token, 'aiShared', { prompt: 'Synthetic deployment check without consent.' });
+  if (denied.ok || !/FAILED_PRECONDITION.*AI consent required/i.test(denied.code || '')) {
+    throw Error('The deployed server did not reject a request without consent.');
+  }
+  console.log('Consent gate: rejects the legacy request before external AI use.');
   const { masked, tokens } = protect(SAMPLE_REWRITE);
-  const rw = await call(token, 'aiShared', { prompt: paraphrasePrompt(masked) });
+  const rw = await call(token, 'aiShared', { prompt: paraphrasePrompt(masked), dataConsent: true });
   if (!rw.ok) { failed = true; console.log(`Rewrite: FAILED (${rw.code})`); }
   else {
     const back = restore(rw.text, tokens);
@@ -67,7 +72,7 @@ try {
     if (!words(rw.text)) failed = true;
   }
 
-  const ap = await call(token, 'aiShared', { prompt: appraisalPrompt(SAMPLE_STUDY) });
+  const ap = await call(token, 'aiShared', { prompt: appraisalPrompt(SAMPLE_STUDY), dataConsent: true });
   if (!ap.ok) { failed = true; console.log(`Critical appraisal: FAILED (${ap.code})`); }
   else {
     const headed = ['PICO', 'Validity verdict'].every((h) => ap.text.includes(h));

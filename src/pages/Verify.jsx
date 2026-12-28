@@ -54,7 +54,7 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
   const scope = scopeIn || scopeOf(paper);
   const job = (jobs || {})[scope] || null;
   const busy = job?.state === 'running' && isRunning(scope);
-  const limited = job?.state === 'limit';
+  const limited = job?.state === 'limit' || job?.blockedRecheck;
   const paused = job && !busy && !limited && job.state !== 'done';
   const sameList = job && job.references === references.trim();
   const shownResults = job?.results?.filter(Boolean) || [];
@@ -278,8 +278,10 @@ export default function Verify({ embedded = false, scope: scopeIn = '' }) {
 
 /** The problem in plain words. */
 function findingTitle(f, L) {
+  if (f.kind === 'ambiguous') return f.detail;
   if (f.kind === 'order') return L('The reference numbers are not in the order they are first cited.', 'أرقام المراجع ليست بترتيب أول استشهاد بها.');
   if (f.kind === 'listed-not-cited') return L(`Reference ${f.n} is in the list but never cited in the text.`, `المرجع ${f.n} في القائمة لكنه لم يُستشهد به في النص.`);
+  if (f.kind === 'cited-not-listed' && f.n == null) return f.detail;
   if (f.kind === 'cited-not-listed') return L(`Citation [${f.n}] in the text has no reference in the list.`, `الاستشهاد [${f.n}] في النص ليس له مرجع في القائمة.`);
   if (f.kind === 'duplicate-number') return L(`Two references in the list have the number ${f.n}.`, `مرجعان في القائمة لهما الرقم ${f.n}.`);
   if (f.kind === 'gap') return L(`Number ${f.n} is missing from the reference list.`, `الرقم ${f.n} غير موجود في قائمة المراجع.`);
@@ -288,8 +290,10 @@ function findingTitle(f, L) {
 
 /** What to do about it. */
 function findingFix(f, L) {
+  if (f.kind === 'ambiguous') return L('Verify whether the marker is a citation and which entry it names before renumbering.', 'تحقق هل هذه إحالة وإلى أي مرجع قبل إعادة الترقيم.');
   if (f.kind === 'order') return L('Fix: renumber them below. The first source cited becomes 1, the next new one 2, and the list is put in the same order.', 'الحل: أعد الترقيم في الأسفل. يصبح أول مصدر مستشهد به 1، والجديد بعده 2، وتُرتب القائمة بالترتيب نفسه.');
   if (f.kind === 'listed-not-cited') return L(`Fix: if it supports a sentence, add [${f.n}] after that sentence. If not, take it out of the list when you renumber below.`, `الحل: إن كان يدعم جملة، أضف [${f.n}] بعدها. وإلا فأزله من القائمة عند إعادة الترقيم في الأسفل.`);
+  if (f.kind === 'cited-not-listed' && f.n == null) return L('Add the missing author-year reference or correct the author and year.', 'أضف مرجع المؤلف والسنة المفقود أو صحح المؤلف والسنة.');
   if (f.kind === 'cited-not-listed') return L(`Fix: add the source for [${f.n}] to the list, or correct the number if it is a typing slip. In your project's review, the References section can find and add the source.`, `الحل: أضف مصدر [${f.n}] إلى القائمة، أو صحح الرقم إن كان خطأ كتابة. في مراجعة مشروعك يمكن لقسم المراجع أن يجد المصدر ويضيفه.`);
   if (f.kind === 'duplicate-number') return L(`Fix: give one of the two its own number, then renumber.`, `الحل: أعطِ أحدهما رقمًا خاصًا به، ثم أعد الترقيم.`);
   if (f.kind === 'gap') return L('Fix: renumbering below closes the gap.', 'الحل: إعادة الترقيم في الأسفل تسد الفجوة.');
@@ -353,6 +357,7 @@ function RenumberFix({ paper, draft, references, audit, L, onPasted, onPaper }) 
 
 function whyNot(out, L) {
   if (out.reason === 'duplicate' || out.duplicate != null) return L(`Two references share the number ${out.duplicate}. Give one its own number first.`, `مرجعان يشتركان في الرقم ${out.duplicate}. أعطِ أحدهما رقمًا خاصًا أولًا.`);
+  if (out.reason === 'ambiguous-citations') return L('Some parenthesised numbers may be data rather than citations. Confirm the ambiguous markers before renumbering.', 'قد تكون بعض الأرقام بين الأقواس بيانات وليست إحالات. تحقق منها قبل إعادة الترقيم.');
   if (out.reason === 'no-list') return L('I could not find a numbered reference list under a References heading in your paper.', 'لم أجد قائمة مراجع مرقمة تحت عنوان المراجع في ورقتك.');
   return L('I found no numbered citations to renumber.', 'لم أجد استشهادات مرقمة لإعادة ترقيمها.');
 }

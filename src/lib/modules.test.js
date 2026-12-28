@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PLACES, QUICK_JOBS, findTools, oldModuleTo, placeForPath, placesForStage } from './modules.js';
+import { PLACES, QUICK_JOBS, findTools, oldModuleTo, placeForPath, placesForStage, toolGroups, directoryGroup } from './modules.js';
 import { PATHWAYS, STAGES } from './pathways.js';
 
 const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
@@ -44,4 +44,21 @@ test('an old module link still opens something', () => {
 test('search finds a function by its name', () => {
   assert.ok(findTools('sample size', false).some((t) => t.to.startsWith('/sample-size')));
   assert.equal(findTools('zzzz', false).length, 0);
+});
+
+test('the tool directory follows the same six stage groups without duplicate tool targets', () => {
+  const groups=toolGroups();
+  assert.deepEqual(groups.slice(0,6).map(g=>g.id),STAGES.map(s=>s.id));
+  const targets=groups.flatMap(g=>g.tools).map(t=>t.to);
+  assert.equal(new Set(targets).size,targets.length);
+  assert.deepEqual(targets.slice().sort(),all.map(t=>t.to).sort());
+  assert.equal(directoryGroup('find').id,'literature');
+  assert.equal(directoryGroup('library').id,'literature');
+  assert.equal(directoryGroup('studies').id,'data');
+  assert.equal(placeForPath('/figures','?tab=abstract&project=test').id,'publish');
+});
+
+test('a review and an individual-data project offer their own data workspace', () => {
+  assert.deepEqual(placesForStage('data','review').map(p=>p.id),['studies']);
+  assert.deepEqual(placesForStage('data','data').map(p=>p.id),['data']);
 });

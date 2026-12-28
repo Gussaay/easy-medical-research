@@ -23,19 +23,19 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { createHash } from 'node:crypto';
 import { deserialize } from './core/bm25.js';
 import { retrieve, answer, labelled, LIMITS } from './core/agent.js';
 import { prefilter } from './core/prefilter.js';
 import { searchWithFallback, emptyReason } from './core/searchfallback.js';
 import { cacheKey, cacheFresh } from './core/cache.js';
+import { textConsentIssue } from './core/privacy.js';
 import { anchorAnswer } from './core/checks.js';
 import { FLOOR_START, closeness, fitFilter } from './core/fit.js';
 import { gemini, groq, ask, embedQuery, PINNED } from './core/llm.js';
 import { decide, allowance, agentConfig, cacheText, costUsd, CONSENT_VERSION, AGENT_DEFAULTS } from './core/tiers.js';
 import { DEFAULT_ROLE_PERMISSIONS } from './core/roles.js';
 import { hasHealthSubject } from './core/scope.js';
-import { oauth, rpc, mcpRefusal, mcpAllowance, protectedResource, authServer, WWW_AUTHENTICATE, PAPER_PASSAGES, MCP_ROLES } from './core/mcp.js';
+import { oauth, rpc, mcpRefusal, mcpAllowance, protectedResource, authServer, WWW_AUTHENTICATE, PAPER_PASSAGES } from './core/mcp.js';
 
 initializeApp();
 const db = getFirestore();
@@ -289,23 +289,28 @@ async function runEmbedCheck(text) {
  * MCP roles. It used to be the MCP role list alone, which refused a staff account that
  * the search path would have allowed.
  */
-async function mcpEmbedCheck(me, text) {
-  if (!(me?.staff || MCP_ROLES.includes(me?.role))) return { refused: 'not-allowed' };
+async function mcpEmbedCheck(me, text, dataConsent) {
+  if (!me?.active || !me?.mayUseAi || !me?.staff) return { refused: 'not-allowed' };
+  const issue = textConsentIssue(text, dataConsent, 500);
+  if (issue) return { refused: issue.reason };
   return runEmbedCheck(text);
 }
 
 export const agentEmbedCheck = onCall(OPTS, async (req) => {
   const me = await who(req);
   if (!me.signedIn) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
-  if (!me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
-  return runEmbedCheck(String(req.data?.text || 'What weight-for-age Z-score defines severe acute malnutrition in children under five?'));
+  if (!me.active || !me.mayUseAi || !me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
+  const text = req.data?.text ?? 'What weight-for-age Z-score defines severe acute malnutrition in children under five?';
+  const issue = textConsentIssue(text, req.data?.text == null || req.data?.dataConsent, 500);
+  if (issue) throw refusal(issue);
+  return runEmbedCheck(text);
 });
 
 export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (req) => {
-  const question = String(req.data?.question || '').trim();
+  const question = typeof req.data?.question === 'string' ? req.data.question.trim() : '';
   const me = await who(req);
   const cfg = await config();
-  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
+  const d = decide({ tier: 0, task: 'search', text: question, dataConsent: req.data?.dataConsent }, me, cfg);
   if (!d.ok) throw refusal(d);
   let result;
   try {
@@ -314,8 +319,8 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
     // A refusal names itself. Anything else is a fault in the search, and the page
     // gets its message rather than a bare INTERNAL (owner, 2026-12-20: fail loudly).
     if (e instanceof HttpsError) throw e;
-    logger.error('library search failed', { reason: String(e?.message || e).slice(0, 200) });
-    throw new HttpsError('internal', 'search-failed', { reason: 'search-failed', detail: String(e?.message || e).slice(0, 300) });
+    logger.error('library search failed', { code: String(e?.code || 'unknown').slice(0, 40) });
+    throw new HttpsError('internal', 'search-failed', { reason: 'search-failed', detail: 'The search could not complete.' });
   }
   await logCounts(me.uid, { searches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) });
   return result;
@@ -323,12 +328,12 @@ export const agentSearch = onCall({ ...OPTS, secrets: [FREE_GEMINI] }, async (re
 
 // Tier 1 and 2 ----------------------------------------------------------------
 export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GROQ] }, async (req) => {
-  const question = String(req.data?.question || '').trim();
+  const question = typeof req.data?.question === 'string' ? req.data.question.trim() : '';
   const tier = Number(req.data?.tier);
   const task = String(req.data?.task || 'library-question');
   const me = await who(req);
   const cfg = await config();
-  const d = decide({ tier, task, text: question, hasAttachment: Boolean(req.data?.attachment) }, me, cfg);
+  const d = decide({ tier, task, text: question, hasAttachment: Boolean(req.data?.attachment), dataConsent: req.data?.dataConsent }, me, cfg);
   if (!d.ok) throw refusal(d);
   if (task !== 'library-question') throw new HttpsError('unimplemented', 'drafts-later', { reason: 'drafts-later' });
 
@@ -336,9 +341,9 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   // v2: the answer cache, keyed by the question (core/cache.js). The key carries the
   // corpus version, the tier and the pinned model, so an answer from another library
   // or another model is never served as this one's, and a stale entry is refetched.
-  const key = cacheKey(question, { library: lib.version, tier, model: PINNED.gemini });
+  const key = cacheKey(question, { uid: me.uid, library: lib.version, tier, model: PINNED.gemini });
   const cached = await db.doc(`agentCache/${key}`).get();
-  if (cached.exists && cacheFresh(cached.data()?.at)) {
+  if (cached.exists && cached.data()?.uid === me.uid && cacheFresh(cached.data()?.at)) {
     await logCounts(me.uid, { cached: 1 });
     return { ...cached.data().result, cached: true };
   }
@@ -354,9 +359,8 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   const v = await EMBEDDERS[pointer.model](geminiKey, question);
   const pre = prefilter(question);
   // Every model call is recorded (owner, 2026-12-14): purpose, provider, model,
-  // version that answered, temperature, and fingerprints of prompt and reply.
+  // version that answered, temperature; no question/reply fingerprints.
   // No question or answer text, no user.
-  const fp = (x) => createHash('sha256').update(String(x || '')).digest('hex').slice(0, 16);
   const modelCalls = [];
   const deps = {
     index: lib.index,
@@ -369,7 +373,7 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
     keepOnly: (cands) => fitFilter(question, cands.filter((p) => !lib.papers[p.paperId]?.register), lib.papers, FLOOR_START).shown,
     llm: async (prompt, purpose) => {
       const r = await ask(order, prompt, { json: true });
-      modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null, prompt: fp(prompt), reply: fp(r.text) });
+      modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null });
       return r;
     },
   };
@@ -391,11 +395,11 @@ export const agentAsk = onCall({ ...OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GR
   const spent = tier === 2 ? out.usage.filter((u) => u.provider === 'gemini').reduce((s, u) => s + costUsd('gemini-flash-lite', u.inTokens, u.outTokens), 0) : 0;
   await Promise.all([
     logCounts(me.uid, { asks: 1, [`tier${tier}`]: 1, noEvidence: result.noEvidence ? 1 : 0, droppedSentences: result.dropped, spentUsd: spent, groqFallback: out.usage.some((u) => u.provider === 'groq') ? 1 : 0 }),
-    result.noEvidence ? null : db.doc(`agentCache/${key}`).set({ result, library: lib.version, tier, at: FieldValue.serverTimestamp() }),
+    result.noEvidence || result.unsupportedCount ? null : db.doc(`agentCache/${key}`).set({ uid: me.uid, result, library: lib.version, tier, at: FieldValue.serverTimestamp() }),
     // refusal log: why claims or answers were refused; no question or answer text, no user
-    ...(out.refusals || []).slice(0, 20).map((row) => db.collection('agentRefusals').add({ ...row, day })),
+    ...(out.refusals || []).slice(0, 20).map((row) => db.collection('agentRefusals').add({ reason: String(row.reason || row.why || 'unsupported').replace(/[^a-z-]/gi, '').slice(0, 40), day })),
     // per-call audit record, one document per answer
-    db.collection('agentCalls').add({ day, at: FieldValue.serverTimestamp(), library: lib.version, tier, pinned: PINNED, embedModel: PINNED.embedding, question: fp(question), calls: modelCalls }),
+    db.collection('agentCalls').add({ day, at: FieldValue.serverTimestamp(), library: lib.version, tier, pinned: PINNED, embedModel: PINNED.embedding, calls: modelCalls }),
   ]);
   return result;
 });
@@ -422,8 +426,13 @@ export const agentFlag = onCall(OPTS, async (req) => {
   if (!kind) throw new HttpsError('invalid-argument', 'kind');
   const passageId = String(req.data?.passageId || '').slice(0, 120);
   const paperId = String(req.data?.paperId || '').slice(0, 120);
-  const sentence = kind === 'wrong-citation' ? String(req.data?.sentence || '').slice(0, 600) : '';
-  await db.collection('agentFlags').add({ kind, passageId, paperId, sentence, library: library().version, uid: req.auth.uid, at: FieldValue.serverTimestamp() });
+  // Feedback is metadata, not research prose; never retain arbitrary pasted sentences.
+  const me = await who(req);
+  if (!me.active || !me.mayUseAi) throw new HttpsError('permission-denied', 'ai-off');
+  if (paperId && !library().papers[paperId]) throw new HttpsError('invalid-argument', 'Unknown library paper');
+  const knownPassage = passageId && paperId && (await db.collection('passages').doc(docId(passageId)).get()).data();
+  if (passageId && knownPassage?.paperId !== paperId) throw new HttpsError('invalid-argument', 'Unknown library passage');
+  await db.collection('agentFlags').add({ kind, passageId, paperId, library: library().version, uid: req.auth.uid, at: FieldValue.serverTimestamp() });
   return { ok: true };
 });
 
@@ -437,12 +446,12 @@ const store = {
 };
 const auth = oauth(store);
 
-async function mcpSearch(uid, question) {
+async function mcpSearch(uid, question, dataConsent) {
   const me = await whoUid(uid);
   const cfg = await config();
   const no = mcpRefusal(me, cfg);
   if (no) return { refused: no };
-  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
+  const d = decide({ tier: 0, task: 'search', text: question, dataConsent }, me, cfg);
   if (!d.ok) return { refused: d.reason };
   // the same scope check the app makes before it searches (src/lib/agent.js)
   if (!hasHealthSubject(question)) return { refused: 'out-of-scope' };
@@ -515,7 +524,7 @@ export const agentMcp = onRequest({ ...HTTP_OPTS, invoker: 'public', secrets: [F
       if (req.method !== 'POST') { res.status(405).set('Allow', 'POST, OPTIONS').json({ error: 'Use POST with JSON-RPC. This server does not open event streams.' }); return; }
       const who = await auth.bearer(req.get('authorization'));
       if (!who) { res.status(401).set('WWW-Authenticate', WWW_AUTHENTICATE).json({ error: 'invalid_token', error_description: 'Sign in to Easy Research from your AI program.' }); return; }
-      const tools = { search: (q) => mcpSearch(who.uid, q), paper: (id) => mcpPaper(who.uid, id), embedCheck: async (t) => mcpEmbedCheck(await whoUid(who.uid), t) };
+      const tools = { search: (q, approved) => mcpSearch(who.uid, q, approved), paper: (id) => mcpPaper(who.uid, id), embedCheck: async (t, approved) => mcpEmbedCheck(await whoUid(who.uid), t, approved) };
       const batch = Array.isArray(body);
       const msgs = (batch ? body : [body]).slice(0, 10);
       const out = (await Promise.all(msgs.map((m) => rpc(m, tools)))).filter(Boolean);

@@ -197,7 +197,7 @@ export function chaptersToDocument(project) {
   if (text.split(/\s+/).filter(Boolean).length < MIN_TO_CHECK) throw new Error(`Write at least ${MIN_TO_CHECK} words first, so there is something to check.`);
   // A .txt name says one line is one paragraph (manudoc.getDoc).
   const name = `${squash(project.name) || 'My document'}.txt`;
-  setStore(textKey(project.id), text.slice(0, 400000));
+  setStore(textKey(project.id), text);
   setStore(figuresKey(project.id), {});
   const doc = ensureDoc(project.id, name);
   const analysis = analyseManuscript(text, { name });

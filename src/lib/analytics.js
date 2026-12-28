@@ -22,7 +22,7 @@ function analytics() {
   return ready;
 }
 
-export const analyticsOn = () => !getStore('analyticsOff', false) && typeof window !== 'undefined';
+export const analyticsOn = () => !import.meta.env?.VITE_FIREBASE_EMULATOR && !getStore('analyticsOff', false) && typeof window !== 'undefined';
 
 /** Send one event. Never throws, never waits. */
 export function track(name, params = {}) {

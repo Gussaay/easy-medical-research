@@ -22,13 +22,15 @@ test('A project with no work gets no mark, and nothing is written', () => {
   assert.equal(markedGuide({ start: null, log: [] }, [], {}), null);
 });
 
-test('A saved question and three saved papers finish the Question stage', () => {
+test('A saved question and three saved papers complete the question and literature stages', () => {
   const paper = (id) => ({ id, projectId: 'p1' });
   const x = mark(project({ question: 'Does zinc shorten diarrhoea?' }), { library: [paper('a'), paper('b')] });
   assert.deepEqual(doneOf(x), ['question']);
   const y = mark(x, { library: [paper('a'), paper('b'), paper('c'), { id: 'd', projectId: 'other' }] });
   assert.deepEqual(doneOf(y), ['question', 'known']);
-  assert.equal(stageProgress(route(y), y.guide.log).find((s) => s.id === 'question').state, 'done');
+  assert.equal(stageProgress(route(x), x.guide.log).find(s=>s.id==='question').state, 'done');
+  assert.equal(stageProgress(route(x), x.guide.log).find(s=>s.id==='literature').state, 'now');
+  assert.equal(stageProgress(route(y), y.guide.log).find(s=>s.id==='literature').state, 'done');
 });
 
 test('A proposal is done when every section is written, or when the supervisor approves the one you sent', () => {
@@ -102,7 +104,7 @@ test('A review marks its four steps, and Home says how far the screening is', ()
   const s = workSigns(factsOf(x, stores));
   const t = nextTask(x, null, { steps: s });
   assert.equal(t.en, 'Screen them: 2 to screen, 1 included');
-  assert.equal(t.stageEn, 'Stage 3, Studies');
+  assert.equal(t.stageEn, 'Stage 4, Data & analysis (studies)');
 });
 
 test('A submission marks the Publish steps, and Home waits for the journal or asks for the reply', () => {
@@ -112,7 +114,7 @@ test('A submission marks the Publish steps, and Home waits for the journal or as
   assert.deepEqual(doneOf(mark(x, { submissions: [{ projectId: 'p1', journal: 'BMJ', status: 'Submitted' }] })), ['journal', 'checks', 'track']);
   assert.equal(submissionTask(f('Considering')), null);
   assert.equal(nextTask(x, null, { journal: submissionTask(f('Under review')) }).en, 'Waiting for BMJ');
-  assert.equal(nextTask(x, null, { journal: submissionTask(f('Revision requested')) }).to, '/comments?part=reviewers');
+  assert.equal(nextTask(x, null, { journal: submissionTask(f('Revision requested')) }).to, '/comments?part=reviewers&project=p1');
   // Rejected: the journal step opens again.
   const sent = mark(x, { submissions: [{ projectId: 'p1', journal: 'BMJ', status: 'Submitted' }] });
   assert.deepEqual(doneOf(mark(sent, { submissions: [{ projectId: 'p1', journal: 'BMJ', status: 'Rejected' }] })), ['checks']);

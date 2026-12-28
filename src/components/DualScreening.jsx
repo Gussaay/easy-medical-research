@@ -78,11 +78,11 @@ export function DualScreening({ labelled, topic }) {
           )}
           {s?.kappa != null && (
             <p className="text-sm">
-              <b>{s.label}</b> agreement (95% CI {s.low.toFixed(2)} to {s.high.toFixed(2)}, n = {s.n}).
+              <b>{s.label}</b> agreement (approximate 95% CI {s.low.toFixed(2)} to {s.high.toFixed(2)}, n = {s.n}).
               {s.kappa < 0.6 ? ' Below 0.6 usually means the two of you read the criteria differently: talk them through before you go on.' : ''}
             </p>
           )}
-          {s && <p className="rounded-2xl bg-slate-50 p-3 text-[13px]">For your methods: “Two reviewers independently screened {s.n} titles and abstracts; agreement was {s.kappa == null ? 'complete' : `κ = ${s.kappa.toFixed(2)} (95% CI ${s.low.toFixed(2)} to ${s.high.toFixed(2)})`}. Disagreements were resolved by discussion.”</p>}
+          {s && <p className="rounded-2xl bg-slate-50 p-3 text-[13px]">For your methods: “Two reviewers independently screened {s.n} titles and abstracts; agreement was {s.kappa == null ? 'complete (κ undefined because all ratings used one category)' : `κ = ${s.kappa.toFixed(2)} (approximate 95% CI ${s.low.toFixed(2)} to ${s.high.toFixed(2)})`}. Disagreements were resolved by discussion.”</p>}
           {cmp.conflicts.map((c) => (
             <div key={c.key} className="space-y-1.5 rounded-2xl border border-line p-3">
               <p className="text-sm font-semibold">{c.title}</p>

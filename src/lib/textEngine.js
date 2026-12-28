@@ -6,6 +6,7 @@
 // is cut at paragraph breaks, each piece is rewritten through one lens with the same
 // rules, and a piece whose numbers or citations changed is kept as the author wrote it.
 // The buttons stay where students know them; they call this engine.
+import { neverSuggest } from './suggestguard.js';
 import { STOCK_PHRASES } from './stockphrases.js';
 
 const RULES = [
@@ -29,6 +30,10 @@ export const LENSES = {
   structure: {
     en: 'Flow and logic', ar: 'التسلسل والمنطق',
     does: 'Improve the order of sentences within each paragraph and the links between them, so each paragraph makes one point and leads to the next. Do not move text between paragraphs.',
+  },
+  proposal: {
+    en: 'Strengthen proposal', ar: 'تحسين المقترح',
+    does: 'Clarify the research question, measurable objectives and study methods without changing decisions or inventing facts. Flag missing essential information using [DECIDE: description]. Keep the original headings and section order.',
   },
   claims: {
     en: 'Claims and caution', ar: 'الادعاءات والحذر',
@@ -64,7 +69,7 @@ ${profile ? `\nThe author's own style, to follow:\n${String(profile).slice(0, 30
 ${piece}`;
 }
 
-const nums = (s) => (String(s || '').replace(/\[[^\]]*\]/g, ' ').match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(',', '.'));
+const nums = (s) => (String(s || '').replace(/\[[^\]]*\]/g, ' ').match(/(?:[<>≤≥=~±+−-]\s*)?\d+(?:[.,]\d+)?(?:\s*(?:%|‰|mg\/kg|mcg\/kg|g\/kg|kg|mg|mcg|µg|μg|g|mmHg|cm|mm|mL|ml|L|°C)(?![A-Za-z]))?/gi) || []).map((n) => n.replace(/\s+/g, '').replace('−', '-'));
 const cites = (s) => (String(s || '').match(/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]|\([A-Z][^()]{1,60}?\d{4}[a-z]?\)/g) || []).map((c) => c.replace(/\s+/g, ''));
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const strip = (s) => String(s || '').replace(/^\s*(here is|here's)[^\n]*:\s*\n/i, '').replace(/^```\w*\n?|\n?```\s*$/g, '').trim();
@@ -79,7 +84,25 @@ export function safeRewrite(before, after) {
   if (!a.trim()) return false;
   if (!same(nums(b), nums(a))) return false;
   if (!same(cites(b), cites(a))) return false;
-  return a.trim().length >= b.trim().length * 0.6;
+  if (neverSuggest(b, a)) return false;
+  // Preserve polarity/qualifiers of common scientific status statements, including
+  // already-mentioned claims for which a mere presence check is insufficient.
+  const caution = (x) => (x.match(/\b(?:not|no|never|without|non[- ]significant|(?:un|non-)adjusted|association|associated|may|might|could|simulated|synthetic|hypothetical|planned|proposed)\b/gi) || []).map(y => y.toLowerCase()).sort();
+  if (!same(caution(b), caution(a))) return false;
+  const causal = (x) => (x.match(/\b(?:causes?|caused|causal|prevents?|prevented|leads? to|led to|proves?|proved)\b/gi) || []).length;
+  if (causal(a) > causal(b)) return false;
+  // Keep clinical/statistical direction and status; a paraphrase must not turn
+  // benefit into harm, increased risk into reduced risk, or an ineffective
+  // intervention into an effective one. Conservative lexical guard, not a proof.
+  const direction = (x) => [
+    /\b(?:increas\w*|higher|greater|rose|rising|elevated)\b/gi,
+    /\b(?:decreas\w*|lower|less|reduc\w*|fell|falling)\b/gi,
+    /\b(?:benefit\w*|effective|efficacious|safe)\b/gi,
+    /\b(?:harm\w*|ineffective|unsafe|contraindicated)\b/gi,
+    /\b(?:significant|significance)\b/gi,
+  ].map((re) => (x.match(re) || []).length);
+  if (!same(direction(b), direction(a))) return false;
+  return a.trim().length >= b.trim().length * 0.75;
 }
 
 /**
@@ -94,9 +117,10 @@ export async function rewriteThrough(text, lens, { call, onProgress = () => {}, 
   for (let i = 0; i < parts.length; i += 1) {
     const p = parts[i];
     onProgress(i + 1, parts.length);
+    if (p.trim().length > size) { out.push(p); kept += 1; continue; }
     if (!p.trim() || p.trim().split(/\s+/).length < 8) { out.push(p); continue; }
     let next = '';
-    try { next = strip(await call(lensPrompt(p.trim(), lens, opts))); } catch (e) { if (parts.length === 1) throw e; }
+    try { next = strip(await call(lensPrompt(p.trim(), lens, opts))); } catch (e) { if (parts.length === 1 || /consent|approved sending|identifiable patient/i.test(String(e?.message))) throw e; }
     if (safeRewrite(p, next)) {
       const lead = p.match(/^\s*/)[0];
       const tail = p.match(/\s*$/)[0];

@@ -5,6 +5,7 @@
 //   Tier 1  app free AI, after the consent screen (library questions only).
 //   Tier 2  app paid AI, when the owner switches it on.
 // The server decides what each person may use; the app only asks.
+import { requireAiConsent, requestScope, CONSENT_ERROR } from './aiconsent.js';
 import { firebaseApp } from './firebase.js';
 import { ask as askAi, hasOwnKey, ownKeyOrder } from './ai.js';
 import { answerPrompt, readJson } from '../../agent-functions/core/prompts.js';
@@ -44,17 +45,25 @@ export const MCP_ADDRESS = 'https://easy-medical-research.web.app/mcp';
 export const mcpRequest = (req) => call('agentMcpRequest', { req });
 export const mcpApprove = (req, approve) => call('agentMcpApprove', { req, approve });
 export const mcpGrants = (revoke = '') => call('agentMcpGrants', revoke ? { revoke } : {});
-export const flagCitation = ({ kind = 'wrong-citation', passageId = '', paperId = '', sentence = '' }) => call('agentFlag', { kind, passageId, paperId, sentence });
+export const flagCitation = ({ kind = 'wrong-citation', passageId = '', paperId = '' }) => call('agentFlag', { kind, passageId, paperId });
+
+// The consent check is before the callable is invoked, not merely before a provider
+// responds. Injectable transport permits refusal tests without loading Firebase.
+export async function callAuthorizedAgentText(name, data, { consentScope = requestScope(), signal, transport = call } = {}) {
+  const pd = patientData(data.question);
+  if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
+  try { await requireAiConsent(consentScope, { channel: 'library', signal }); }
+  catch { const e = new Error(CONSENT_ERROR); e.reason = 'data-consent-required'; throw e; }
+  if (signal?.aborted) { const e = new Error(CONSENT_ERROR); e.reason = 'data-consent-required'; throw e; }
+  return transport(name, { ...data, dataConsent: true });
+}
 
 /** Search the library: papers and passages only, no answer is written. */
-export async function searchLibrary(question) {
+export async function searchLibrary(question, opts = {}) {
   const pd = patientData(question);
   if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
-  // A question with no health subject gets "outside the library's scope" at once
-  // (QA 2026-12-15). Passages about another condition or age group, or not close
-  // enough, are hidden by the server's fit check (agent-functions/core/fit.js).
   if (!hasHealthSubject(question)) return { library: '', missing: '', sources: [], noEvidence: true, noSuitable: 'outOfScope' };
-  const grouped = groupBySource(await call('agentSearch', { question }));
+  const grouped = groupBySource(await callAuthorizedAgentText('agentSearch', { question }, opts));
   return { ...grouped, noSuitable: grouped.noEvidence ? 'noSuitable' : null };
 }
 
@@ -88,12 +97,12 @@ export function withinTime(promise, ms = LIBRARY_ASK_MS) {
 }
 
 /** The person's own key only: never the app's AI, which needs the consent screen. */
-async function askOwnKey(prompt, only = null) {
+async function askOwnKey(prompt, only = null, consentScope = requestScope(), signal) {
   const order = only ? ownKeyOrder().filter((p) => p === only) : ownKeyOrder();
   if (!order.length) { const e = new Error('no-key'); e.reason = 'no-key'; throw e; }
   let last = null;
   for (const provider of order) {
-    try { return await askAi(prompt, { provider }); } catch (e) { last = e; }
+    try { return await askAi(prompt, { provider, consentScope, signal }); } catch (e) { if (e?.message === CONSENT_ERROR || signal?.aborted) { e.reason = 'data-consent-required'; throw e; } last = e; }
   }
   const e = new Error(last?.message || 'own-key-failed');
   e.reason = 'own-key-failed';
@@ -105,29 +114,29 @@ async function askOwnKey(prompt, only = null) {
  * Ask the library. tier 0 needs the person's own key on this device.
  * onStage('search' | 'write') says what is happening, for the screen.
  */
-export async function askLibrary(question, { tier, provider = null, onStage = () => {} }) {
+export async function askLibrary(question, { tier, provider = null, onStage = () => {}, consentScope = requestScope(), signal, transport }) {
   if (!LIBRARY_ANSWERS_ON) { const e = new Error('answers-off'); e.reason = 'answers-off'; throw e; }
   const pd = patientData(question);
   if (pd) { const e = new Error('patient-data'); e.reason = 'patient-data'; e.detail = pd; throw e; }
   if (tier === 0) {
     if (!hasOwnKey()) { const e = new Error('no-key'); e.reason = 'no-key'; throw e; }
     onStage('search');
-    const found = await call('agentSearch', { question });
+    const found = await callAuthorizedAgentText('agentSearch', { question }, { consentScope, signal, transport });
     if (!found.passages.length) return { library: found.library, noEvidence: true, hidden: found.hidden || null, sentences: [], references: [], gaps: '' };
     const language = isArabic(question) ? 'Arabic' : 'English';
     onStage('write');
-    const reply = await askOwnKey(answerPrompt(question, found.passages, language, found.missing), provider);
+    const reply = await askOwnKey(answerPrompt(question, found.passages, language, found.missing), provider, consentScope, signal);
     const checked = checkAnswer(readJson(reply) || { no_evidence: true }, found.passages, found.papers);
     const anchored = anchorAnswer(checked, found.passages, found.papers);
     return { library: found.library, language, ...checked, ...anchored, noEvidence: checked.noEvidence || !anchored.sentences.length, dropped: checked.dropped.length };
   }
   onStage('write');
-  return call('agentAsk', { question, tier, task: 'library-question' });
+  return callAuthorizedAgentText('agentAsk', { question, tier, task: 'library-question' }, { consentScope, signal, transport });
 }
 
 // Reasons that are a step for the person, not a failed AI: the next AI would
 // meet the same one, so the app stops and says it.
-const STOPS = new Set(['consent-needed', 'patient-data', 'too-long', 'answers-off', 'sign-in', 'ai-off']);
+const STOPS = new Set(['consent-needed', 'data-consent-required', 'patient-data', 'too-long', 'answers-off', 'sign-in', 'ai-off']);
 
 const NAMES = { shared: ["the app's free AI", 'ذكاء التطبيق المجاني'], gemini: ['Gemini (your key)', 'Gemini (مفتاحك)'], groq: ['Groq (your key)', 'Groq (مفتاحك)'], paid: ["the app's paid AI", 'ذكاء التطبيق المدفوع'], claude: ['Claude', 'Claude'] };
 export const aiLabel = (id, ar) => (NAMES[id] || [id, id])[ar ? 1 : 0];
@@ -138,14 +147,14 @@ export const aiLabel = (id, ar) => (NAMES[id] || [id, id])[ar ? 1 : 0];
  * error that names each and why (owner, 2026-12-16).
  * order: provider ids from Settings, already switched on and usable.
  */
-export async function askLibraryInOrder(question, { order, onStage = () => {}, onSwitch = () => {}, each = (x) => x }) {
+export async function askLibraryInOrder(question, { order, onStage = () => {}, onSwitch = () => {}, each = (x) => x, signal, consentScope = requestScope() }) {
   const tried = [];
   const list = order.length ? order : ['shared'];
   for (let i = 0; i < list.length; i += 1) {
     const id = list[i];
     const tier = id === 'gemini' || id === 'groq' ? 0 : id === 'paid' || id === 'claude' ? 2 : 1;
     try {
-      const out = await each(askLibrary(question, { tier, provider: tier === 0 ? id : null, onStage }));
+      const out = await each(askLibrary(question, { tier, provider: tier === 0 ? id : null, onStage, signal, consentScope }));
       return { ...out, writtenBy: id, tried };
     } catch (e) {
       if (STOPS.has(e?.reason)) throw e;
@@ -203,6 +212,7 @@ export function reasonText(reason, ar) {
     'free-off': ['The app\'s free AI is not switched on yet. You can use your own key.', 'الذكاء الاصطناعي المجاني في التطبيق غير مفعّل بعد. يمكنك استخدام مفتاحك الخاص.'],
     'paid-off': ['The app\'s paid AI is not switched on yet.', 'الذكاء الاصطناعي المدفوع في التطبيق غير مفعّل بعد.'],
     'paid-managers': ['The app\'s paid AI is for managers only. Use the app\'s free AI.', 'الذكاء المدفوع في التطبيق للمديرين فقط. استخدم ذكاء التطبيق المجاني.'],
+    'data-consent-required': ['Nothing was sent. Approve only an authorised, de-identified question before using the external library service.', 'لم يُرسل شيء. وافق فقط على سؤال مصرح به ومنزوع الهوية قبل البحث الخارجي.'],
     'consent-needed': ['Please read and accept the consent screen first.', 'يرجى قراءة شاشة الموافقة وقبولها أولاً.'],
     'drafts-need-paid': ['Drafts and theses need the app\'s paid AI or your own key.', 'المسودات والرسائل تحتاج الذكاء الاصطناعي المدفوع أو مفتاحك الخاص.'],
     'too-long': ['The question is too long for the library. Keep it to a few lines.', 'السؤال طويل جداً. اجعله في بضعة أسطر.'],

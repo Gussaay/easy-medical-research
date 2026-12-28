@@ -13,9 +13,9 @@ import { AIM_PARTS, aimsGaps, aimsText, emptyAim } from '../lib/specificAims.js'
 export default function SpecificAims() {
   const [state, setState] = useStore('specificAims', { title: '', parts: {}, aims: [emptyAim(), emptyAim()] });
   const [note, setNote] = useState('');
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [proposals] = useStore('proposals', []);
-  const project = projectForPath(pathname)?.project || null;
+  const project = projectForPath(pathname, search)?.project || null;
   const steps = (Array.isArray(proposals) ? proposals : []).find((x) => x?.chain && project && x.projectId === project.id) || null;
   const { title = '', parts = {}, aims = [] } = state;
   const set = (patch) => setState({ ...state, ...patch });

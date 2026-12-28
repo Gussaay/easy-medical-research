@@ -6,8 +6,10 @@ import { downloadThesisDocx } from '../lib/thesisDocx.js';
 import { CopyButton } from '../components/ui.jsx';
 import { downloadDocx } from '../lib/docx.js';
 import { getStore, useStore } from '../lib/store.js';
-import { pickProject, usePick } from '../lib/pick.js';
-import { projectForPath } from '../lib/projects.js';
+import { usePick } from '../lib/pick.js';
+import { resolveScope } from '../lib/projectscope.js';
+import { useProjectChoice } from '../components/ProjectPick.jsx';
+import { originProjectId } from '../lib/projects.js';
 import { ThesisScope, copyEarlierInto, declineEarlier, earlierThesis, offerEarlier, useThesisPart } from '../lib/thesisStore.js';
 import Journey from '../components/Journey.jsx';
 import { ChapterPrompts, LitCoach, RefsReport } from '../components/ThesisAids.jsx';
@@ -76,11 +78,9 @@ export default function Thesis() {
   const { pathname, search } = useLocation();
   const [projects] = useStore('projects', []);
   const pick = usePick();
-  const has = (id) => (projects || []).some((p) => p && p.id === id);
-  const active = getStore('activeProject', null);
-  const id = pick === '' ? ''
-    : has(pick) ? pick
-      : projectForPath(pathname, search)?.project.id || (has(active) ? active : projects[0]?.id || '');
+  const [active] = useStore('activeProject', null);
+  const selected = resolveScope({ pathname, search, projects, picked: pick, origin: originProjectId(pathname, search), active, first: true });
+  const id = selected.project?.id || '';
   return (
     <ThesisScope.Provider value={id}>
       <ThesisPage key={id} project={(projects || []).find((p) => p && p.id === id) || null} projects={projects || []} />
@@ -91,12 +91,13 @@ export default function Thesis() {
 /** Which project this document belongs to, in plain sight, since each project has its own. */
 function WhoseThesis({ project, projects }) {
   const earlier = earlierThesis();
+  const choose = useProjectChoice();
   if (!projects.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-brand-100 bg-brand-50 px-3 py-2 text-[13px]" data-thesis-of={project?.id || ''}>
       <FolderOpen size={16} className="shrink-0 text-brand-700" aria-hidden="true" />
       <label htmlFor="thesis-of" className="shrink-0 font-semibold text-slate-700">Document of</label>
-      <select id="thesis-of" className="input min-h-[40px] min-w-0 flex-1 py-1 text-[13px]" value={project?.id || ''} onChange={(e) => pickProject(e.target.value)}>
+      <select id="thesis-of" className="input min-h-[40px] min-w-0 flex-1 py-1 text-[13px]" value={project?.id || ''} onChange={(e) => choose(e.target.value)}>
         {projects.map((p) => <option key={p.id} value={p.id}>{p.name || 'Untitled project'}</option>)}
         {(earlier || !project) && <option value="">{earlier ? 'Earlier text, in no project' : 'No project'}</option>}
       </select>
@@ -405,7 +406,7 @@ function ThesisPage({ project, projects }) {
               </div>
             </details>
           ))}
-          <EditAssist chapters={chapters} setChapters={setChapters} />
+          <EditAssist key={project?.id || 'standalone'} projectId={project?.id || ''} chapters={chapters} setChapters={setChapters} />
           <LitCoach chapters={chapters} />
           <PromptLibrary topic={meta.title || ''} />
         </Fold>

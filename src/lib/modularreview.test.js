@@ -128,3 +128,21 @@ test('a repeated definition is one finding, and the reference list and capital h
   const issues = crossPartChecks(parts);
   assert.deepEqual(issues.map((i) => i.text), ['WFA is defined 2 times; define it once, at first use.']);
 });
+
+
+test('rewrite rejects changed signs, units, statistical comparison, and scientific status', () => {
+  assert.equal(safeRewrite('The effect was -2.0 mg and p < 0.05 [3].', 'The effect was +2.0 mg and p > 0.05 [3].'), false);
+  assert.equal(safeRewrite('The effect was 2.0 mg [3].', 'The effect was 2.0 g [3].'), false);
+  assert.equal(safeRewrite('Ethical approval had not been obtained for this study.', 'Ethical approval had been obtained for this study.'), false);
+  assert.equal(safeRewrite('The findings were simulated and the association was uncertain.', 'The findings were simulated and the exposure caused the outcome.'), false);
+});
+
+test('long rewrites retain all original text, including oversized paragraphs and final sections', async () => {
+  const oversized = 'Oversized document paragraph '.repeat(600);
+  const text = ['An ordinary paragraph describes the synthetic study and the intended methods.', oversized, 'The final section describes future work and contains the final citation [99].'].join('\n\n');
+  let n = 0;
+  const out = await rewriteThrough(text, 'voice', { size: 1000, call: async (prompt) => { n++; return prompt.split('\n---\n').at(-1); } });
+  assert.equal(out.text, text);
+  assert.equal(n, 2);
+  assert.equal(out.kept, 1);
+});

@@ -3,6 +3,8 @@
 // references, originality, methods and writing. A part that has not been
 // checked says so and is left out of the overall score; it never counts as
 // a pass. Pure: the page is drawn by paperHealthPdf.js.
+import { analyseManuscript } from './manuscript.js';
+import { abstractLimit } from './abstractLimit.js';
 import { chapterChecks } from './chapters.js';
 import { writingQuality } from './writingQuality.js';
 import { BRAND } from './brand.js';
@@ -63,7 +65,10 @@ function referencesPart(analysis, checks, now) {
     lines.push(line(`${verified + partial} of ${refs.length} matched to an index record`, `${verified + partial} من ${refs.length} مطابقة لسجل في قواعد البيانات`, part.score >= 0.8 ? 'good' : 'warn'));
     if (mismatch) lines.push(line(`${mismatch} with details that differ from the record`, `${mismatch} تختلف بياناتها عن السجل`, 'warn'));
     if (missing) lines.push(line(`${missing} not found in any index searched`, `${missing} لم يُعثر عليها في أي فهرس`, 'bad'));
-    if (states.length < refs.length) lines.push(line(`${refs.length - states.length} still to check`, `${refs.length - states.length} لم تُفحص بعد`));
+    if (states.length < refs.length) {
+      lines.push(line(`${refs.length - states.length} still to check; this part has no score until index checks are complete`, `${refs.length - states.length} لم تُفحص بعد`, 'warn'));
+      part.score = null;
+    }
   } else {
     lines.push(line(`${refs.length} references, not checked against the indexes yet`, `${refs.length} مرجعًا، لم تُطابق مع قواعد البيانات بعد`));
   }
@@ -90,7 +95,11 @@ function originalityPart(result, manuscriptAt, text) {
     return part;
   }
   // Nor does one run before the text was edited.
-  if (text && result.textKey && result.textKey !== textFingerprint(text)) {
+  if (text && !result.textKey) {
+    lines.push(line('Previous similarity check has no manuscript fingerprint; rerun it to establish coverage of the current text.', 'أعد الفحص للنص الحالي.', 'warn'));
+    return part;
+  }
+  if (text && result.textKey !== textFingerprint(text)) {
     lines.push(line(`The paper changed after the last check (${result.index}% then). Run it again to add it here.`, `تغيّرت الورقة بعد آخر فحص (${result.index}% حينها). أعد الفحص لإضافته هنا.`, 'warn'));
     return part;
   }
@@ -118,17 +127,18 @@ function methodsPart(analysis, text) {
   const ch = chapterChecks('methods', text, analysis);
   const items = ch.items || [];
   const list = ch.checklist || [];
-  const total = items.length + list.length;
-  const ok = items.filter((i) => i.ok).length + list.filter((i) => i.found).length;
   if (!ch.present && !list.length) {
     part.score = 0;
     lines.push(line('No methods section was found.', 'لم يُعثر على قسم للمنهجية.', 'bad'));
     return part;
   }
-  part.score = total ? (ok / total) * (d ? 1 : 0.85) : null;
+  // A keyword match counts only as a screen, never a confirmed item.
+  // Do not blend overlapping official reporting cues and core-part checks
+  // into an apparent quality percentage.
+  part.score = items.length ? (items.filter(i => i.ok).length / items.length) * (d ? 1 : 0.85) : null;
   if (list.length) {
     const found = list.filter((i) => i.found).length;
-    lines.push(line(`${ch.guideline}: ${found} of ${list.length} reporting items found`, `${ch.guideline}: ${found} من ${list.length} بنود إبلاغ موجودة`, found / list.length >= 0.8 ? 'good' : 'warn'));
+    lines.push(line(`${ch.guideline}: ${found} of ${list.length} method reporting cues have possible matches (not compliance)`, `${ch.guideline}: ${found} من ${list.length} بنود إبلاغ موجودة`, found / list.length >= 0.8 ? 'good' : 'warn'));
   }
   const missing = items.filter((i) => !i.ok);
   if (items.length) lines.push(line(`${items.length - missing.length} of ${items.length} core parts in place`, `${items.length - missing.length} من ${items.length} عناصر أساسية موجودة`, missing.length ? 'warn' : 'good'));
@@ -172,15 +182,25 @@ function writingPart(analysis, text, checks, review) {
  */
 export function paperHealth({ project, text = '', originality = null, review = null, now = new Date() }) {
   const ms = project?.manuscript || {};
-  const a = ms.analysis;
-  if (!a) return null;
+  if (!ms.analysis) return null;
+  const saved = ms.analysis;
+  const limit = abstractLimit(project?.id);
+  const a = text.trim() ? analyseManuscript(text, { now, name: ms.name || '', abstractMax: limit.limit, journal: limit.journal }) : saved;
+  // Match only unique unchanged reference text to its previous verification.
+  // A fresh list in a different order must not inherit another record's result.
+  const previous = saved.references || [];
+  const current = a.references || [];
+  const checks = current.map(r => {
+    const matches = previous.map((p, index) => p.raw === r.raw && p.doi === r.doi ? index : -1).filter(i => i >= 0);
+    return matches.length === 1 && current.filter(p => p.raw === r.raw && p.doi === r.doi).length === 1 ? ms.checks?.[matches[0]] : null;
+  });
   const parts = [
-    referencesPart(a, ms.checks, now),
+    referencesPart(a, checks, now),
     originalityPart(originality, ms.at, text),
     methodsPart(a, text),
-    writingPart(a, text, ms.checks, review),
+    writingPart(a, text, checks, review),
   ];
-  for (const p of parts) { p.state = stateOf(p.score); if (p.score != null) p.percent = Math.round(p.score * 100); }
+  for (const p of parts) { if (p.score != null) p.percent = Math.round(p.score * 100); p.state = stateOf(p.percent == null ? null : p.percent / 100); }
   const scored = parts.filter((p) => p.score != null);
   const overall = scored.length ? Math.round((scored.reduce((s, p) => s + p.score, 0) / scored.length) * 100) : null;
   const ranOriginality = parts[1].score != null;
@@ -197,7 +217,7 @@ export function paperHealth({ project, text = '', originality = null, review = n
     parts,
     overall,
     overallState: stateOf(overall == null ? null : overall / 100),
-    checked: scored.length,
+    checked: scored.length, total: parts.length,
     next,
   };
 }
@@ -208,7 +228,8 @@ export function paperHealthText(report, lang = 'en') {
   const mark = { good: '✓', warn: '!', bad: '✗', unchecked: '–' };
   const out = [
     lang === 'ar' ? `تقرير صحة الورقة: ${report.title}` : `Paper health report: ${report.title}`,
-    lang === 'ar' ? `${report.overall == null ? 'لم تُفحص بعد' : `${report.overall}/100`} · ${report.checked} من 4 فحوص أُجريت` : `${report.overall == null ? 'Not checked yet' : `${report.overall}/100`} · ${report.checked} of 4 checks run`,
+    lang === 'ar' ? `${report.overall == null ? 'لم تُفحص بعد' : `${report.overall}/100`} · ${report.checked} من ${report.total || report.parts.length} فحوص أُجريت` : `${report.overall == null ? 'Not checked yet' : `${report.overall}/100`} · ${report.checked} of ${report.total || report.parts.length} scored screening parts`,
+    'Screening indicator only, not peer review, publication readiness, or proof of scientific validity.',
     '',
   ];
   for (const p of report.parts) {

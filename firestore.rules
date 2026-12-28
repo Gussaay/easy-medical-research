@@ -112,11 +112,37 @@ service cloud.firestore {
           && request.resource.data.updatedAt is number;
       }
 
-      // Projects and library, saved in pieces of up to about 300,000 characters.
+      // The marker is outside the legacy store, so its bulk delete cannot
+      // remove it. Activation is irreversible for clients.
+      function syncV2() {
+        return exists(/databases/$(database)/documents/users/$(uid)/syncProtocol/version);
+      }
+      function freshDeletePermit(key) {
+        let path = /databases/$(database)/documents/users/$(uid)/syncProtocol/deletion;
+        return existsAfter(path) && getAfter(path).data.at == request.time
+          && key in getAfter(path).data.ids
+          && (!exists(path) || get(path).data.at != request.time);
+      }
+      match /syncProtocol/{doc} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) && active() && doc == 'version'
+          && request.resource.data.keys().hasOnly(['version']) && request.resource.data.version == 2;
+        allow create, update: if isMe(uid) && active() && doc == 'deletion' && syncV2()
+          && request.resource.data.keys().hasOnly(['at', 'ids'])
+          && request.resource.data.at == request.time
+          && request.resource.data.ids is list && request.resource.data.ids.size() > 0
+          && request.resource.data.ids.size() <= 8;
+      }
+
+      // Accounts not yet upgraded can use legacy clients. After activation,
+      // require the new protocol on every write, including deletion notes.
       match /store/{key} {
-        allow read, delete: if isMe(uid);
-        allow write: if isMe(uid) && active()
-          && request.resource.data.keys().hasOnly(['data', 'at', 'parts'])
+        allow read: if isMe(uid);
+        allow delete: if isMe(uid) && (!syncV2() || (active() && freshDeletePermit(key)));
+        allow create, update: if isMe(uid) && active()
+          && ((!syncV2() && request.resource.data.keys().hasOnly(['data', 'at', 'parts']))
+            || (syncV2() && request.resource.data.keys().hasOnly(['data', 'at', 'parts', 'protocol'])
+              && request.resource.data.get('protocol', 0) == 2))
           && (!('data' in request.resource.data) || (request.resource.data.data is string && request.resource.data.data.size() <= 300000));
       }
     }
@@ -141,8 +167,9 @@ service cloud.firestore {
       allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSuper() && active()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at'])
+        && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at', 'dataConsent'])
         && request.resource.data.status == 'queued'
+        && request.resource.data.dataConsent == true
         && request.resource.data.text is string && request.resource.data.text.size() <= 300000;
     }
 

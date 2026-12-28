@@ -5,7 +5,7 @@ import { countWords } from '../lib/checkcount.js';
 import { useOneCheck } from '../lib/useOneCheck.js';
 
 /**
- * The project's page: the five stages, each with how far it is. The one to work on now
+ * The project's page: the six stages, each with how far it is. The one to work on now
  * holds the page's only main button; any other opens with a tap.
  */
 export default function ProjectLanding({ project, stages, overall, finished, L, onPick, hasPaper, analysis }) {
@@ -22,7 +22,7 @@ export default function ProjectLanding({ project, stages, overall, finished, L, 
     // A stage outside the route never says "not needed" while its own work says something is left there.
     const left = !st.steps.length && (notes || {})[project?.id]?.aside?.[st.id];
     if (left) return L(`Not a step for you, but worth a look: ${left.en}`, `ليست خطوة لك، لكنها تستحق نظرة: ${left.ar}`);
-    if (st.state === 'before') return L('Not needed for what you started with', 'غير لازمة لما بدأت به');
+    if (st.state === 'before') return L('Not part of your current route', 'غير لازمة لما بدأت به');
     if (st.state === 'now') {
       if (improving(st) && analysis?.review?.asking) return L('Waiting for your answer: may the free AI read this paper?', 'بانتظار جوابك: هل يقرأ الذكاء المجاني هذه الورقة؟');
       if (improving(st)) {
@@ -65,7 +65,7 @@ export default function ProjectLanding({ project, stages, overall, finished, L, 
           return (
             <li key={st.id}>
               <button type="button" onClick={() => onPick(st.id)}
-                aria-current={now ? 'step' : undefined}
+                data-stage={st.id} aria-current={now ? 'step' : undefined}
                 className={`flex min-h-[72px] w-full flex-wrap items-center gap-3 rounded-[18px] border bg-card px-4 py-3 text-start shadow-card ${now ? 'border-2 border-[rgb(var(--mod-solid)/0.45)]' : 'border-line'} ${off ? 'opacity-70' : ''}`}>
                 <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-bold ${st.state === 'done' || now ? 'mod-solid' : 'mod-soft'}`}>
                   {st.state === 'done' ? <Check size={18} aria-hidden="true" /> : st.n}

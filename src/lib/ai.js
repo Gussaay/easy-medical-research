@@ -11,7 +11,7 @@
 //
 // Ground rule baked into every prompt: never invent a reference,
 // a number, or a finding. Work only from what was fetched or pasted.
-import { askForFreeAi, asksForTool, freeAllowed } from './aiconsent.js';
+import { freeAllowed, requireAiConsent, requestScope, assertNoPatientIdentifiers } from './aiconsent.js';
 import { getStore, setStore } from './store.js';
 import { timeLimit } from './timelimit.js';
 import { bumpUsage } from './licence.js';
@@ -380,7 +380,7 @@ function functionError(e, which) {
 
 async function askServer(which, prompt, { model = '' } = {}) {
   const { callFunction } = await import('./cloud.js');
-  const body = which === 'paid' ? { prompt, paid: true } : model ? { prompt, model } : { prompt };
+  const body = { prompt, dataConsent: true, ...(which === 'paid' ? { paid: true } : model ? { model } : {}) };
   try {
     const res = await callFunction(which === 'claude' ? 'aiClaude' : 'aiShared', body, which === 'shared' ? 150000 : 540000);
     if (res?.quota) setStore('aiQuota', { ...res.quota, day: new Date().toDateString() });
@@ -444,7 +444,8 @@ function wallOf(e) {
   return '';
 }
 
-export async function ask(prompt, { provider, model, steady = false, fresh = false, capability, budget, json = false } = {}) {
+export async function ask(prompt, { provider, model, steady = false, fresh = false, capability, budget, json = false, consentScope = requestScope(), signal } = {}) {
+  assertNoPatientIdentifiers(prompt);
   const key = steady ? answerKey(prompt, provider || 'ai') : null;
   if (key && !fresh) {
     const kept = await keptAnswer(key);
@@ -458,13 +459,13 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
   const started = Date.now();
   let text;
   try {
-    text = await askNow(prompt, { provider, model: chosen || undefined });
+    text = await askNow(prompt, { provider, model: chosen || undefined, consentScope, signal });
   } catch (e) {
     recordCall({
       task: cap, capability: cap, provider: provider || 'auto', model: chosen || '',
       // which key answered (the shared pool or the person's own), and which wall it hit
       key: provider === 'gemini' || provider === 'groq' ? 'personal' : 'shared',
-      wall: wallOf(e), chars, ms: Date.now() - started, ok: false, why: String(e?.message || e).slice(0, 140),
+      wall: wallOf(e), chars, ms: Date.now() - started, ok: false, why: String(e?.code || e?.name || 'failed').slice(0, 40),
     });
     throw e;
   }
@@ -487,8 +488,7 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
   return text;
 }
 
-const FREE_NOT_ASKED = 'The free AI was not used, because you have not said it may read this work. Nothing was sent to it.';
-async function askNow(prompt, { provider, model } = {}) {
+async function askNow(prompt, { provider, model, consentScope = requestScope(), signal } = {}) {
   lastModel = '';
   lastProvider = '';
   const settings = settingsNow();
@@ -500,24 +500,11 @@ async function askNow(prompt, { provider, model } = {}) {
   if (!order.length) throw new Error(NO_AI);
   let lastError = null;
   const failed = [];
-  let again = 1; // how often the person may have their own keys asked once more
   for (let i = 0; i < order.length; i += 1) {
     const p = order[i];
-    // An unpublished paper never goes to the free AI unasked: not when a key of theirs fails, not as the first AI.
-    if (p === 'shared' && !provider) {
-      const projectId = getStore('activeProject', '') || '';
-      const own = failed.some((f) => f.id === 'gemini' || f.id === 'groq');
-      const paper = Boolean((getStore('projects', []) || []).find((x) => x?.id === projectId)?.manuscript);
-      if (asksForTool({ own, paper, allowed: freeAllowed(projectId) })) {
-        const answer = await askForFreeAi({ projectId, from: own ? failed[failed.length - 1].id : '', why: own ? failed[failed.length - 1].why : '' });
-        if (answer === 'again' && again > 0) { again -= 1; failed.length = 0; lastError = null; i = -1; continue; }
-        if (answer !== 'yes') {
-          failed.push({ id: 'shared', why: FREE_NOT_ASKED });
-          if (failed.length === 1) throw new Error(FREE_NOT_ASKED);
-          continue;
-        }
-      }
-    }
+    // An explicit route, pasted manuscript, or fallback is not a privacy exception.
+    // The consent scope belongs to this operation, not whichever project is on screen.
+    await requireAiConsent(consentScope, { channel: ['gemini', 'groq'].includes(p) ? 'own' : 'app', from: failed.at(-1)?.id || '', why: failed.at(-1)?.why || '', signal });
     try {
       const out = await askOne(p, prompt, settings, model);
       if (!out?.text) throw new Error('The AI returned an empty answer. Try again.');
@@ -539,7 +526,7 @@ async function askNow(prompt, { provider, model } = {}) {
       if (e instanceof KeyError && order.length === 1) throw e;
       failed.push({ id: p, why: String(e?.message || e).slice(0, 160) });
       // The next AI in Settings takes over, and the person is told (owner, 2026-12-16).
-      if (i + 1 < order.length && !(order[i + 1] === 'shared' && !freeAllowed(getStore('activeProject', '') || ''))) setStore('aiNotice', { at: Date.now(), from: p, to: order[i + 1], why: failed[failed.length - 1].why });
+      if (i + 1 < order.length && !(order[i + 1] === 'shared' && !freeAllowed(consentScope))) setStore('aiNotice', { at: Date.now(), from: p, to: order[i + 1], why: failed[failed.length - 1].why });
     }
   }
   if (failed.length > 1) {
@@ -583,7 +570,8 @@ export function nextPlan(plan, settings = settingsNow()) {
  * person is told to try later instead of getting a different model's numbers.
  * Returns { text, provider, model, pinned, pinnedModel, rotated }.
  */
-export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models, preferModel = '', run = '', capability = 'reason' } = {}) {
+export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models, preferModel = '', run = '', capability = 'reason', consentScope = requestScope() } = {}) {
+  assertNoPatientIdentifiers(prompt);
   if (!plan || !plan.provider || plan.provider === 'none') throw new Error(NO_AI);
   // A plan carries its provider and its model together. When the two disagree -
   // a model name left from the provider this review used before it re-pinned -
@@ -596,6 +584,7 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, model
   if (!permissionsFor(account, getStore('permTable', null)).useAi) {
     throw new Error('Your account does not have the AI tools switched on. Ask the person who runs your workspace.');
   }
+  await requireAiConsent(consentScope, { channel: ['gemini', 'groq'].includes(plan.provider) ? 'own' : 'app' });
   const settings = settingsNow();
   const started = Date.now();
   let out;
@@ -628,7 +617,7 @@ export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, model
         task: 'review', capability, run, provider: plan.provider, model: plan.model,
         key: plan.provider === 'gemini' || plan.provider === 'groq' ? 'personal' : 'shared',
         chars: String(prompt || '').length, ms: Date.now() - started, ok: false,
-        wall: wallOf(lastBusy), why: String(lastBusy?.message || 'no answer').slice(0, 140),
+        wall: wallOf(lastBusy), why: String(lastBusy?.code || 'no-answer').slice(0, 40),
       });
       throw lastBusy || new Error('The AI did not answer. Try again later.');
     }
@@ -710,12 +699,8 @@ const tooLong = (e) => /too long|413|context|maximum/i.test(String(e?.message ||
  * whole(text) builds the one-go prompt; part(chunk, i, n) the notes prompt; combine(notes) the final prompt.
  */
 /** One question from a tool to the pinned AI: when that is the app's free AI, the author is asked first, as everywhere else. */
-export async function askPinnedTool(prompt, plan = pinnedPlan()) {
-  if (plan.provider === 'shared') {
-    const projectId = getStore('activeProject', '') || '';
-    if (!freeAllowed(projectId) && (await askForFreeAi({ projectId })) !== 'yes') throw new Error(FREE_NOT_ASKED);
-  }
-  return askPinnedOnce(prompt, plan);
+export async function askPinnedTool(prompt, plan = pinnedPlan(), consentScope = requestScope()) {
+  return askPinnedOnce(prompt, plan, { consentScope });
 }
 
 export async function askLong({ text, whole, part, combine, onProgress = () => {}, limit = 14000, steady = false }) {
@@ -730,7 +715,8 @@ export async function askLong({ text, whole, part, combine, onProgress = () => {
     const kept = await keptAnswer(key);
     if (kept?.text) return kept.text;
   }
-  const read = async (prompt) => (await askPinnedTool(prompt, plan)).text;
+  const consentScope = requestScope();
+  const read = async (prompt) => (await askPinnedTool(prompt, plan, consentScope)).text;
   if (readsWhole(plan.provider) || String(text).length <= limit) {
     try {
       const out = await read(whole(text));
@@ -745,7 +731,8 @@ export async function askLong({ text, whole, part, combine, onProgress = () => {
     notes.push(await read(part(parts[i], i + 1, parts.length)));
   }
   onProgress(parts.length, parts.length, true);
-  const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n').slice(0, limit);
+  const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n');
+  if (joined.length > limit) throw Error('All parts were read, but their notes exceed the safe final-report limit. Review individual sections instead; no incomplete report was saved.');
   const out = await read(combine(joined));
   if (key) keepAnswer(key, out, { provider: plan.provider, model: plan.model });
   return out;
@@ -787,7 +774,7 @@ export const translateAbstract = (text, target) => ask(
 );
 
 /** Human voice: the text engine's voice lens over the whole text (textEngine.js). */
-export const humanize = async (text, tone) => (await rewriteThrough(text, 'voice', { tone, call: (p) => ask(p) })).text;
+export const humanize = async (text, tone) => (await rewriteDocument(text, 'voice', { tone })).text;
 
 export const paraphraseHelp = (passages) => ask(
   `These passages from a draft match source texts word-for-word. For each, give: (1) a genuine paraphrase in the writer's own structure — not synonym-swapping — keeping the meaning, and (2) a reminder of how to cite it. If a passage is a definition or standard phrasing that should stay quoted, say so instead.\n\n${passages.map((p, i) => `${i + 1}. "${p}"`).join('\n')}`,
@@ -844,9 +831,7 @@ export const critiqueProposal = (text, templateName) => ask(
 );
 
 /** Enhance an existing proposal: stronger, same facts. */
-export const enhanceProposal = (text, language = 'English') => ask(
-  `Rewrite and strengthen the research proposal below in ${language}. Rules: keep every fact, number, site, and decision exactly as given — invent nothing; where something essential is missing, insert [DECIDE: ...] instead of guessing. Sharpen the research question, make objectives measurable, tighten methodology (design named, population defined, outcomes operationalised, analysis matched to objectives), and cut repetition. Keep the original section order and headings. Return only the improved proposal.\n\n--- PROPOSAL ---\n${text.slice(0, 30000)}`,
-);
+export const enhanceProposal = async (text, language = 'English') => (await rewriteDocument(text, 'proposal', { language })).text;
 
 /** Methodology advisor: design choice with honest trade-offs. */
 export const methodologyAdvice = (question, constraints) => ask(
@@ -869,7 +854,7 @@ export const interpretResult = (resultText, context) => ask(
 );
 
 /** Polish English: the text engine's language lens over the whole manuscript, not its first 30,000 characters (textEngine.js). */
-export const editManuscript = async (text) => (await rewriteThrough(text, 'language', { call: (p) => ask(p) })).text;
+export const editManuscript = async (text) => (await rewriteDocument(text, 'language')).text;
 
 /**
  * An editor's review of the whole manuscript, not of its first pages.
@@ -951,9 +936,15 @@ export const styleProfile = (samples) => ask(
 );
 
 /** Edit toward the author's style profile (tracked-change style list). */
-export const editToStyle = (text, profile) => ask(
-  `Edit the text below so it sounds like the author described in the style profile, keeping every fact and citation exact. Return:\n**Edited text** — the full edited version.\n**Changes** — short bullet list of what you changed and why, so the author can accept or reject each.\n\n--- STYLE PROFILE ---\n${profile.slice(0, 4000)}\n\n--- TEXT ---\n${text.slice(0, 20000)}`,
-);
+export const editToStyle = (text, profile) => rewriteDocument(text, 'voice', { profile });
+
+async function rewriteDocument(text, lens, opts = {}) {
+  assertNoPatientIdentifiers(text);
+  const consentScope = requestScope();
+  const result = await rewriteThrough(text, lens, { ...opts, call: (prompt) => ask(prompt, { consentScope }) });
+  if (result.kept) setStore('aiNotice', { at: Date.now(), rewriteKept: result.kept, rewritePieces: result.pieces });
+  return result;
+}
 
 /** Research council (ASCollab-inspired): diverse personas propose,
  *  critique each other, then a synthesis ranks. Grounded in papers. */

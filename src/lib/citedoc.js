@@ -3,12 +3,11 @@
 // 26 Dec 2026: "press cite the paper automatically add it to editor and reordering citation number").
 // All as tracked changes in one document, so one Undo takes the whole of it back. Pure.
 import { applyFix, docText } from './tracked.js';
-import { citeMarker, citeStyle, nextRefNumber, placeOf, refEntry, withCitation } from './cite.js';
+import { allocateCitations, citeMarker, documentCiteStyle, placeOf, refEntry, withCitation } from './cite.js';
 import { parseReferenceList } from './thesisWriting.js';
 import { splitSections } from './manuscript.js';
 import { compress, renumberDoc } from './renumber.js';
 
-const key = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 
 /** One marker for several papers: [12, 13], (12, 13) or (Ali, 2010; Omar et al., 2012). */
@@ -26,15 +25,10 @@ export function citePapers(base, papers, sentence, opts = {}) {
   const list = (Array.isArray(papers) ? papers : [papers]).filter(Boolean);
   let current = base;
   const text = docText(current);
-  const style = citeStyle(text);
+  if (!list.length) return { doc: base, numbers: [], reordered: false };
   const listed = parseReferenceList(splitSections(text).references || '');
-  let next = nextRefNumber(listed);
-  const rows = list.map((paper) => {
-    const same = listed.find((r) => (paper.doi && key(r.raw).includes(key(paper.doi))) || (paper.title && key(r.raw).includes(key(paper.title).slice(0, 50))));
-    if (same) return { paper, n: same.number, same: true };
-    next += 1;
-    return { paper, n: next - 1, same: false };
-  });
+  const style = documentCiteStyle(text, listed);
+  const rows = allocateCitations(listed, list, style);
   const marker = groupMarker(style, rows);
   const why = `Cites ${rows.length > 1 ? `${rows.length} papers` : rows[0].paper.title ? rows[0].paper.title.slice(0, 80) : 'a new source'}`;
   let where;

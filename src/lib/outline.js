@@ -4,6 +4,7 @@
 // Pure functions, tested.
 import { isContentsLine, isHeading } from './tracked.js';
 import { perDoc } from './lastfew.js';
+import { sectionHeadingId } from './paperheadings.js';
 
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 
@@ -53,6 +54,10 @@ export function headingName(text) {
 /** Which part of a paper a heading names, or '' when it is another heading. */
 export function sectionKind(text) {
   const name = headingName(text);
+  const canonical = sectionHeadingId(text);
+  if (canonical === 'abstractAr') return 'abstract';
+  if (canonical === 'dedication' || canonical === 'acknowledgements') return 'front';
+  if (canonical) return canonical;
   return (KINDS.find(([, re]) => re.test(name)) || [''])[0];
 }
 

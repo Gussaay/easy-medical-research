@@ -35,7 +35,9 @@ import { ChangePreview, InsertedContext, PreviewContext } from './FixKit.jsx';
 import { placeOf } from '../lib/cite.js';
 import { captureReferences, PAPER_TAG, refDetails, refSuggestion, verifiedNote } from '../lib/refs.js';
 import { ANALYSIS_VERSION, aiReviewFromNotes, aiReviewPartPrompt, analyseManuscript, aiReviewPrompt, paperWords, readManuscript, referencesToBibtex, referencesToRis, referencesToText, splitSections, suggestedStart, textWords } from '../lib/manuscript.js';
-import { parseReferenceList, verifyReference, VERIFIER_VERSION } from '../lib/verifier.js';
+import { parseReferenceList, VERIFIER_VERSION } from '../lib/verifier.js';
+import { verifyNewBatch } from '../lib/verifyrunner.js';
+import { referenceTextKey } from '../lib/referenceIdentity.js';
 import { ask, askLong, hasKey } from '../lib/ai.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { addAll, addOne, lookFirst, readyToAdd } from '../lib/addfinding.js';
@@ -67,7 +69,9 @@ import { allIds, mostlyArabic, outline } from '../lib/outline.js';
 import { isTableRow } from '../lib/tables.js';
 import { plural } from '../lib/coverage.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
-import { keepHere, keepOriginal } from '../lib/originalfile.js';
+import { keepOriginal } from '../lib/originalfile.js';
+import { prepareManuscript, intakeScope, checkIntakeScope, installManuscript, retainPreviousManuscript } from '../lib/manuscriptIntake.js';
+export { ManuscriptUpload, needsUpload, takeManuscript } from './ManuscriptUpload.jsx';
 
 // The first step of the Improve and Publish pathways: upload the paper,
 // let the app read it, then show what it already answers, the gaps, and
@@ -84,120 +88,6 @@ const STATES = [
   ['could-not-check', 'Could not check', 'تعذّر الفحص', 'text-slate-500'],
 ];
 
-export function needsUpload(project) {
-  return ['enhance', 'publish'].includes(project.pathway) && !project.manuscript;
-}
-
-/**
- * Reads a paper into a project: keeps the text on the device, analyses it,
- * picks where the route starts, and starts the full review in the background.
- * Returns the analysis. Throws when the text is too short to review.
- */
-export function takeManuscript(project, name, text, L, figures = {}) {
-  const clean = String(text || '').trim();
-  if (clean.split(/\s+/).length < 80) throw new Error(L('That is too short to review. Upload the whole document.', 'النص قصير جدًا للمراجعة. ارفع المستند كاملًا.'));
-  const analysis = analyseManuscript(clean, { name });
-  setStore(textKey(project.id), clean.slice(0, 400000));
-  setStore(figuresKey(project.id), figures || {});
-  dropDoc(project.id);
-  const start = suggestedStart(project.pathway, analysis, Boolean(project.dataId));
-  updateProject(project.id, {
-    manuscript: { name, at: Date.now(), analysis, checks: null, ai: '' },
-    // A draft of a study with its own data is asked for them next (StartFiles.jsx).
-    asksData: project.pathway === 'enhance' && start !== 'proposal' && !project.dataId && !project.dataDeclined && studyOf({ ...project, manuscript: { analysis } }) === 'data',
-    // A proposal with its data can be the start of a paper, not a paper to check: that is asked once its data are here.
-    asksKind: project.pathway === 'enhance' && analysis.kind === 'proposal',
-    guide: { ...(project.guide || {}), start, index: 0, log: [], help: [] },
-  });
-  track('paper_uploaded', { pathway: project.pathway, words: clean.split(/\s+/).length });
-  const path = pathwayById(project.pathway);
-  const route = path && start ? routeFor(path, start, studyOf({ ...project, manuscript: { analysis } })) : [];
-  if (route[0]) {
-    track('route_chosen', { pathway: project.pathway, start, steps: route.length, from: 'paper' });
-    trackStep('step_reached', { pathway: project.pathway, start, step: route[0].id, index: 0, total: route.length });
-  }
-  // The full review starts at once, section by section, and carries on in the background.
-  ensureDoc(project.id, name);
-  if (hasKey()) startReview(project.id, { fresh: true, name });
-  return analysis;
-}
-
-/** Upload step, shown before the guide's first question. */
-export function ManuscriptUpload({ project, L, onOpen }) {
-  const input = useRef(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  // Where the copy of the file itself went, in the home the person chose.
-  const [copy, setCopy] = useState('');
-  const [pasting, setPasting] = useState(false);
-  const [pasted, setPasted] = useState('');
-  const publish = project.pathway === 'publish';
-
-  const take = (name, text, figures = {}) => takeManuscript(project, name, text, L, figures);
-
-  const onFile = async (file) => {
-    if (!file) return;
-    setBusy(true); setError(''); setCopy('');
-    try { const got = await withLimit(readManuscript(file)); await take(file.name, got.text, got.figures); } catch (e) { setError(uploadError(e, L)); setBusy(false); return; }
-    // The file itself goes to the home this person chose, through the one gate
-    // that knows where that is (lib/filehome.js). A failure here does not undo
-    // the paper being read, and it does not get saved somewhere else instead: it
-    // says the copy was not saved, and why.
-    try {
-      const saved = await keepOriginal(project.id, file);
-      setCopy(saved.home === 'device'
-        ? L('A copy of the file is kept on this device only.', 'نسخة من الملف محفوظة على هذا الجهاز فقط.')
-        : L('A copy of the file is saved where your files live.', 'نسخة من الملف محفوظة حيث تحفظ ملفاتك.'));
-    } catch (e) { setCopy(e.message || String(e)); }
-    setBusy(false);
-  };
-  const onPaste = async () => {
-    setBusy(true); setError('');
-    try { await take(L('Pasted text', 'نص ملصوق'), pasted); await keepHere(project.id, '', null); } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }
-  };
-
-  return (
-    <>
-      <GuideBubble>
-        {publish
-          ? L('First, upload the paper you want to publish. I will read it, answer what I can from it, and show you what to fix before you submit.', 'أولًا، ارفع الورقة التي تريد نشرها. سأقرؤها وأجيب عما أستطيع منها، وأريك ما يجب إصلاحه قبل الإرسال.')
-          : L('First, upload your research: a proposal, a manuscript or a thesis. I will read it, answer what I can from it, and show you the gaps.', 'أولًا، ارفع بحثك: مقترحًا أو مخطوطة أو رسالة. سأقرؤه وأجيب عما أستطيع منه، وأريك الثغرات.')}
-        {' '}{publish ? L('If you have the data behind it, add that too, below.', 'وإن كانت لديك بياناته، أضفها أيضًا في الأسفل.') : L('Its data file is needed too: add it below, or right after.', 'ملف بياناته مطلوب أيضًا: أضفه في الأسفل أو بعد ذلك مباشرة.')}
-      </GuideBubble>
-      <div className="rounded-[20px] border border-line bg-card p-4 shadow-card">
-        <input ref={input} type="file" accept={PAPER_ACCEPT} className="hidden"
-          onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="mod-solid flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[16px] font-semibold">
-          {busy ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> : <FileUp size={20} aria-hidden="true" />}
-          {busy ? L('Reading your document…', 'أقرأ المستند…') : L('Upload PDF or Word file', 'ارفع ملف PDF أو Word')}
-        </button>
-        <p className="muted mt-2 text-center text-[13px] leading-5">{L('It is read on this device. Only its reference list is sent out, to the public indexes (Crossref, PubMed, OpenAlex) to check each reference. The text goes nowhere unless you ask for an AI review.', 'يُقرأ على هذا الجهاز. لا تُرسل منه إلا قائمة المراجع، إلى الفهارس العامة (Crossref وPubMed وOpenAlex) لفحص كل مرجع. لا يُرسل النص إلا إذا طلبت مراجعة بالذكاء الاصطناعي.')}</p>
-        {pasting ? (
-          <div className="mt-3 space-y-2">
-            <textarea className="input min-h-[160px] w-full" dir="auto" value={pasted} onChange={(e) => setPasted(e.target.value)}
-              placeholder={L('Paste the whole document, including the reference list', 'الصق المستند كاملًا مع قائمة المراجع')} />
-            <button type="button" disabled={busy || !pasted.trim()} onClick={onPaste} className="btn-primary min-h-[48px] w-full">{L('Read this text', 'اقرأ هذا النص')}</button>
-          </div>
-        ) : (
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            <button type="button" onClick={() => setPasting(true)} className="btn-ghost min-h-[44px] px-3 text-[14px]">
-              <ClipboardPaste size={16} aria-hidden="true" /> {L('Paste text instead', 'الصق النص بدلًا من ذلك')}
-            </button>
-            <button type="button" onClick={() => updateProject(project.id, { manuscript: { skipped: true } })} className="btn-ghost min-h-[44px] px-3 text-[14px]">
-              {L('Skip, I will answer the questions', 'تخطَّ، سأجيب عن الأسئلة')}
-            </button>
-          </div>
-        )}
-        <ErrorNote error={error} />
-        {copy && <p className="muted mt-2 text-[13px] leading-5">{copy}</p>}
-      </div>
-      <ProjectData project={project} L={L} onOpen={onOpen} compact />
-    </>
-  );
-}
-
-/** Chapters the list never shows as their own card (they hold no suggestions of their own). */
-/** The lines of the check that have a page of their own; the page of the document keeps which one is open in its address. */
 const TOOL_WORDS = { checklist: ['Show them, with words to add', 'اعرضها مع كلمات لإضافتها'], search: ['Find newer papers', 'ابحث عن أوراق أحدث'], ci: ['Work it out here', 'احسبه هنا'], sample: ['Work it out here', 'احسبه هنا'], abstract: ['Shorten it here', 'اختصره هنا'], keywords: ['Choose them here', 'اخترها هنا'] };
 export const CHECK_PAGES = [...LINES.map((l) => l.id), 'sources', 'writing'];
 const HIDDEN = ['cover', 'contents', 'front', 'appendix'];
@@ -272,7 +162,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
   const checks = ms.checks || null;
   const refs = (a.references || []).map((r, i) => ({ ...r, ...(checks?.[i] || {}) }));
   // Every reference in the paper is kept in the library under this project, checked or not.
-  const refKey = `${ms.at}|${refs.map((r) => r.raw.length).join('.')}|${(checks || []).map((c) => c.state).join(',')}`;
+  const refKey = `${ms.at}|${refs.map((r) => referenceTextKey(r.raw)).join('|')}|${(checks || []).map((c) => `${c?.state || ''}:${c?.checkedAt || ''}`).join(',')}`;
   useEffect(() => { if (refs.length) captureReferences(project.id, refs); }, [project.id, refKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const latestMs = () => getStore('projects', []).find((p) => p.id === project.id)?.manuscript || ms;
@@ -480,54 +370,28 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     updateProject(project.id, { manuscript: { ...now, analysis: { ...now.analysis, references: list }, checks: checksNow } });
   };
 
-  /**
-   * References that no service answered for are asked again in the background,
-   * after a pause, up to three more rounds, so a busy moment does not leave them unchecked.
+  /** A manual batch is a fresh metered action; the verifier already retries
+   * transient lookup failures. Opening the review is not a new verification.
    */
-  const alive = useRef(true);
-  const bgRunning = useRef(false);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-  const retryUnanswered = async (first = []) => {
-    if (bgRunning.current) return;
-    bgRunning.current = true;
-    try {
-      let todo = first;
-      for (const gap of [0, 4000, 15000, 45000]) {
-        if (!alive.current) return;
-        if (!todo.length) todo = (latestMs().checks || []).map((c, i) => (c?.state === 'could-not-check' ? i : -1)).filter((i) => i >= 0);
-        if (!todo.length) return;
-        if (gap) await pause(gap);
-        for (let k = 0; k < todo.length; k += 1) {
-          if (!alive.current) return;
-          setChecking(L(`${k + 1} / ${todo.length} again`, `${k + 1} / ${todo.length} مجددًا`));
-          await checkOne(todo[k], undefined, true);
-        }
-        todo = [];
-      }
-    } finally { bgRunning.current = false; if (alive.current) setChecking(''); }
-  };
-
-  const checkAll = async () => {
+  const checkSome = async (indices) => {
+    if (checking) return false;
     setError('');
-    const out = [];
-    for (let i = 0; i < a.references.length; i += 1) {
-      setChecking(`${i + 1} / ${a.references.length}`);
-      const r = await verifyReference(a.references[i]);
-      out.push(keepRecord(r));
-    }
-    setChecking('');
-    updateProject(project.id, { manuscript: { ...latestMs(), checks: out } });
-    retryUnanswered();
+    try {
+      const entries = indices.map((i) => a.references[i]);
+      const out = await verifyNewBatch(entries, { arabic,
+        onProgress: (done, total) => setChecking(`${Math.min(done + 1, total)} / ${total}`) });
+      const now = latestMs();
+      const list = [...(now.checks || a.references.map(() => ({ state: '', fields: [] })))];
+      entries.forEach((entry, k) => {
+        const at = now.analysis.references.findIndex((r) => r.number === entry.number && referenceTextKey(r.raw) === referenceTextKey(entry.raw));
+        if (at >= 0) list[at] = keepRecord(out[k]);
+      });
+      updateProject(project.id, { manuscript: { ...now, checks: list } });
+      return true;
+    } catch (e) { setError(e.message || String(e)); return false; }
+    finally { setChecking(''); }
   };
-
-  // Checks made with the older, Crossref-only method are run again with every source, once, in the background.
-  const staleKey = (checks || []).map((c) => `${c?.state}:${c?.v || 1}`).join(',');
-  useEffect(() => {
-    const list = checks || [];
-    const stale = list.map((c, i) => (c && (c.state === 'could-not-check' || (c.state !== 'verified' && (c.v || 1) < VERIFIER_VERSION)) ? i : -1)).filter((i) => i >= 0);
-    if (stale.length && !checking) retryUnanswered(stale);
-  }, [project.id, staleKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const checkAll = () => checkSome(a.references.map((_, i) => i));
 
   /** He opened the document himself: it counts as checked, marked as his own check. */
   const markChecked = (i) => {
@@ -537,15 +401,20 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     updateProject(project.id, { manuscript: { ...now, checks: list } });
   };
 
-  const checkOne = async (i, entry, quiet = false) => {
-    if (!quiet) setRechecking(i);
+  const checkOne = async (i, entry) => {
+    setRechecking(i);
+    setError('');
     try {
-      const r = await verifyReference(entry || a.references[i]);
+      const [r] = await verifyNewBatch([entry || a.references[i]], { arabic });
       const now = latestMs();
-      const list = [...(now.checks || a.references.map(() => ({})))];
-      list[i] = keepRecord(r);
+      const list = [...(now.checks || a.references.map(() => ({ state: '', fields: [] })))];
+      const target = now.analysis.references.findIndex((ref) => ref.number === r.number && referenceTextKey(ref.raw) === referenceTextKey(r.raw));
+      if (target < 0) return false;
+      list[target] = keepRecord(r);
       updateProject(project.id, { manuscript: { ...now, checks: list } });
-    } finally { if (!quiet) setRechecking(null); }
+      return true;
+    } catch (e) { setError(e.message || String(e)); return false; }
+    finally { setRechecking(null); }
   };
 
   /** His own wording of one reference: into the paper as a tracked change, then checked again. */
@@ -565,11 +434,15 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     const now = latestMs();
     const list = [...now.analysis.references];
     list[idx] = entry;
-    updateProject(project.id, { manuscript: { ...now, analysis: { ...now.analysis, references: list } } });
+    const checksNow = [...(now.checks || a.references.map(() => ({ state: '', fields: [] })))];
+    checksNow[idx] = { state: '', fields: [] };
+    updateProject(project.id, { manuscript: { ...now, analysis: { ...now.analysis, references: list }, checks: checksNow } });
     setEditing(null);
     setRefMsg(L(`Reference ${r.number} is changed in your paper as a tracked change. Checking it again…`, `عُدّل المرجع ${r.number} في ورقتك كتعديل متتبَّع. أفحصه مجددًا…`));
-    await checkOne(idx, entry);
-    setRefMsg(L(`Reference ${r.number} is changed in your paper as a tracked change and checked again.`, `عُدّل المرجع ${r.number} في ورقتك كتعديل متتبَّع وفُحص مجددًا.`));
+    const checked = await checkOne(idx, entry);
+    setRefMsg(checked
+      ? L(`Reference ${r.number} is changed in your paper as a tracked change and checked again.`, `عُدّل المرجع ${r.number} في ورقتك كتعديل متتبَّع وفُحص مجددًا.`)
+      : L(`Reference ${r.number} was edited, but not rechecked.`, `عُدّل المرجع ${r.number} لكن لم يُفحص مجددًا.`));
   };
 
   const aiReview = async () => {
@@ -602,7 +475,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
 
   const scopus = useScopusIndex();
   const dropped = refs.filter((r) => scopusHit(scopus, r));
-  const counts = checks ? STATES.map(([id, en, ar, tone]) => ({ id, en, ar, tone, n: checks.filter((c) => c.state === id).length })).filter((c) => c.n) : [];
+  const counts = checks ? STATES.map(([id, en, ar, tone]) => ({ id, en, ar, tone, n: checks.filter((c) => c?.state === id).length })).filter((c) => c.n) : [];
   // What the check says about each reference (repeated, wrong DOI, no year …) stands on its own card.
   const refFindings = new Map((check?.findings || []).filter((f) => f.kind === 'reference').map((f) => [f.number, f]));
   const saidOf = (r) => { const f = refFindings.get(r.number); return f && f.quote && r.raw.slice(0, 40) !== f.quote.slice(0, 40) ? null : f || null; };
@@ -630,7 +503,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       ? L(`${done.length} references now use the published details, as tracked changes. ${missed} could not be found in your text, so edit those one by one.`, `${done.length} مراجع تستخدم الآن التفاصيل المنشورة. تعذّر العثور على ${missed} في نصك، فعدّلها واحدًا واحدًا.`)
       : L(`All ${done.length} now use the published details, as tracked changes.`, `كلها (${done.length}) تستخدم الآن التفاصيل المنشورة كتعديلات متتبَّعة.`));
   };
-  const recheckUnclear = () => retryUnanswered(unclear.map((x) => x.idx));
+  const recheckUnclear = () => checkSome(unclear.map((x) => x.idx));
   const shownRefs = /^only:/.test(refFilter) ? refs.filter((r) => String(r.number) === refFilter.slice(5))
     : refFilter === 'problems' || (!refFilter && problems.length) ? problems
     : refFilter === 'scopus' ? dropped
@@ -757,13 +630,15 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
     if (!file) return;
     setVersion({ busy: true, error: '', done: '' });
     try {
+      const scope = intakeScope(project.id);
       const { text, figures } = await withLimit(readManuscript(file));
+      checkIntakeScope(scope);
       const clean = String(text || '').trim();
       if (clean.split(/\s+/).length < 80) throw new Error(L('That file has almost no text, so your paper was not replaced. If it is a scanned PDF, upload the Word file instead.', 'الملف يكاد يخلو من النص، فلم تُستبدل ورقتك. إن كان PDF ممسوحًا ضوئيًا فارفع ملف Word بدلًا منه.'));
-      setStore(textKey(project.id), clean.slice(0, 400000));
-      setStore(figuresKey(project.id), figures || {});
-      dropDoc(project.id);
-      updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: analyseManuscript(clean, { name: file.name }), checks: null, ai: '' } });
+      const prepared = prepareManuscript(clean, file.name, L);
+      await retainPreviousManuscript(scope);
+      installManuscript(scope, prepared, figures);
+      updateProject(project.id, { manuscript: { name: file.name, at: Date.now(), analysis: prepared.analysis, checks: null, ai: '' } });
       ensureDoc(project.id, file.name);
       if (hasKey()) startReview(project.id, { fresh: true, name: file.name });
       // The new file's own pages replace the old ones. A copy that cannot be saved to the account is still here.
@@ -909,7 +784,7 @@ export function ManuscriptReview({ project, L, arabic, onOpen, page = 'enhance',
       </ul>
     </Panel>
   );
-  const submitPapers = <SubmitPapers project={project} body={check?.body || currentText} refText={check?.refText || ''} title={a.facts.title || project.name} scope={`project:${project.id}`} L={L} startOpen={send} />;
+  const submitPapers = <SubmitPapers project={project} reportText={currentText} body={check?.body || currentText} refText={check?.refText || ''} title={a.facts.title || project.name} scope={`project:${project.id}`} L={L} startOpen={send} />;
 
   // What each chapter of the paper holds besides its review: the app's own checks and tools for that part.
   const chapterMain = (node) => (
@@ -1600,7 +1475,7 @@ export function StepFromPaper({ project, stepId, L }) {
   const lines = gaps.map((g) => L(g.en, g.ar));
   if (stepId === 'references' || stepId === 'checks') {
     if (checks) {
-      const bad = checks.filter((c) => c.state !== 'verified').length;
+      const bad = checks.filter((c) => c?.state !== 'verified').length;
       lines.unshift(bad ? L(`${bad} of ${checks.length} references need a look.`, `${bad} من ${checks.length} مراجع تحتاج مراجعة.`) : L(`All ${checks.length} references checked out.`, `كل المراجع الـ${checks.length} سليمة.`));
     } else if (ms.analysis.referenceStats.total) {
       lines.unshift(L('Your references are not checked yet. Use "Check them all" above.', 'لم تُفحص مراجعك بعد. استخدم "افحصها كلها" في الأعلى.'));
@@ -1662,9 +1537,4 @@ function ChapterVisuals({ node, doc, projectId, L, onShow }) {
       </div>
     </div>
   );
-}
-
-// The app's words on the upload card: a plain line, not a chat bubble.
-function GuideBubble({ children }) {
-  return <p className="px-1 text-[15px] leading-6">{children}</p>;
 }

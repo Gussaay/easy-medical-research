@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Info } from './ui.jsx';
 import { Download, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import {
-  deidentify, findIdentifiers, kAnonymity, xlsformToFields,
+  deidentify, findIdentifiers, kAnonymity, xlsformToFields, koboSubmissions,
 } from '../lib/round2.js';
 import { rowValues } from '../lib/datacollection.js';
 import { toXlsform } from '../lib/questionnaire.js';
@@ -10,7 +10,6 @@ import {
   cohenKappa, coxRegression, friedmanTest, icc, poissonRates, repeatedMeasuresAnova,
 } from '../lib/stats2.js';
 import { saveToDevice } from '../lib/saveFile.js';
-import { uid } from '../lib/store.js';
 
 /** KoBoToolbox/ODK XLSForm import-export + submission pull, and
  *  de-identification with k-anonymity check. */
@@ -32,7 +31,8 @@ export function KoboDeidSection({ dataset, onNewDataset }) {
       const workbook = XLSX.read(await file.arrayBuffer());
       const sheet = workbook.Sheets.survey || workbook.Sheets[workbook.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(sheet);
-      const fields = xlsformToFields(rows).map((f) => ({ ...f, options: [], min: '', max: '' }));
+      const choices = workbook.Sheets.choices ? XLSX.utils.sheet_to_json(workbook.Sheets.choices) : [];
+      const fields = xlsformToFields(rows, choices);
       if (!fields.length) throw new Error('No survey questions found — is this an XLSForm with a "survey" sheet?');
       onNewDataset(file.name.replace(/\.[^.]+$/, ''), fields);
       setNote(`Imported ${fields.length} questions from XLSForm.`);
@@ -58,24 +58,24 @@ export function KoboDeidSection({ dataset, onNewDataset }) {
     setBusy('kobo'); setNote('');
     try {
       const response = await fetch(
-        `https://kf.kobotoolbox.org/api/v2/assets/${assetUid.trim()}/data.json?limit=10000`,
+        `https://kf.kobotoolbox.org/api/v2/assets/${encodeURIComponent(assetUid.trim())}/data.json?limit=10000`,
         { headers: { Authorization: `Token ${token.trim()}` } },
       );
       if (!response.ok) throw new Error(`KoBo returned ${response.status} — check token and project UID.`);
       const data = await response.json();
       const rows = data.results || [];
       if (!rows.length) throw new Error('No submissions in that project yet.');
-      const names = [...new Set(rows.flatMap((r) => Object.keys(r)))]
-        .filter((n) => !n.startsWith('_') && n !== 'formhub/uuid');
-      const fields = names.map((name) => ({
-        name, label: name.split('/').pop(), type: 'text', required: false, options: [], min: '', max: '',
-      }));
-      onNewDataset('KoBo submissions', fields, rows.map((r) => ({
-        id: uid(),
-        createdAt: Date.now(),
-        values: Object.fromEntries(names.map((n) => [n, Array.isArray(r[n]) ? r[n].join('; ') : (r[n] ?? null)])),
-      })));
-      setNote(`Pulled ${rows.length} submissions. Your token was used once and not stored.`);
+      // Never silently import a partial server page as the complete dataset.
+      if (data.next || (Number.isFinite(data.count) && data.count > rows.length)) throw new Error('The server returned only part of this dataset. Export all submissions from Kobo as CSV or Excel, then import that file.');
+      let content = {};
+      try {
+        const asset = await fetch(`https://kf.kobotoolbox.org/api/v2/assets/${encodeURIComponent(assetUid.trim())}/`, {headers:{Authorization:`Token ${token.trim()}`}});
+        if (asset.ok) content = (await asset.json()).content || {};
+      } catch { /* Keep the import possible with conservative inference and explicit notice. */ }
+      const {fields,records,inferred} = koboSubmissions(rows,content.survey,content.choices);
+      onNewDataset('KoBo submissions', fields, records);
+      setNote(`Pulled ${rows.length} submissions. ${inferred ? `${inferred} field type(s) inferred; review their types before analysis. ` : 'Field types taken from the form schema. '}Your token was not stored.`);
+
     } catch (e) {
       setNote(e.message);
     }
@@ -90,7 +90,7 @@ export function KoboDeidSection({ dataset, onNewDataset }) {
       <section className="card space-y-3">
         <h3 className="flex items-center gap-1 font-extrabold">KoBoToolbox / ODK<Info title="KoBoToolbox / ODK">Import an XLSForm into the builder, export this form as XLSForm for
           KoBo/ODK, or pull submissions with your own KoBo API token
-          (used once, never stored).</Info></h3>
+          (used only for import, never stored).</Info></h3>
         <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden"
           onChange={(e) => importXlsform(e.target.files[0])} />
         <div className="grid grid-cols-2 gap-2">
@@ -201,8 +201,17 @@ export function AdvancedModelsSection({ dataset }) {
 
   const runMatrix = (kind) => {
     const fields = predictors;
+    if (kind === 'kappa') {
+      if (fields.length !== 2) { setResult('Pick exactly two columns of nominal ratings.'); return; }
+      const r = cohenKappa(
+        dataset.records.map(row => rowValues(row)[fields[0]]),
+        dataset.records.map(row => rowValues(row)[fields[1]]),
+      );
+      setResult(!r ? 'No complete paired ratings.' : `Cohen κ = ${r.kappa == null ? 'undefined (one category only)' : r.kappa.toFixed(3)}; raw agreement ${(r.observed*100).toFixed(1)}%, n=${r.n}, incomplete pairs excluded=${r.omitted}.${r.kappa == null ? '' : ` Approximate 95% CI ${r.low.toFixed(3)}–${r.high.toFixed(3)}.`}`);
+      return;
+    }
     const matrix = dataset.records
-      .map((r) => fields.map((f) => Number(rowValues(r)[f])))
+      .map((r) => fields.map((f) => { const v = rowValues(r)[f]; return v == null || v === '' ? NaN : Number(v); }))
       .filter((row) => row.every(Number.isFinite));
     if (matrix.length < 3 || fields.length < 2) {
       setResult('Pick at least two numeric columns with complete rows.');
@@ -217,12 +226,7 @@ export function AdvancedModelsSection({ dataset }) {
     } else if (kind === 'icc') {
       const r = icc(matrix);
       setResult(`ICC(2,1) = ${r.icc.toFixed(3)} (${r.n} subjects, ${r.raters} raters)`);
-    } else if (kind === 'kappa') {
-      const r = cohenKappa(
-        dataset.records.map((row) => String(rowValues(row)[fields[0]] ?? '')),
-        dataset.records.map((row) => String(rowValues(row)[fields[1]] ?? '')),
-      );
-      setResult(`Cohen κ = ${r.kappa.toFixed(3)} (${r.label}), agreement ${(r.observed * 100).toFixed(1)}%, n=${r.n}`);
+
     }
   };
 

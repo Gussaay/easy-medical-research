@@ -8,10 +8,10 @@ import { STYLES } from '../lib/citations.js';
 import { aiState, ask, hasKey, pickGroqModel, refreshAiQuota } from '../lib/ai.js';
 import { PROVIDER_NAMES, moveProvider, parseOrder, serializeOrder, unavailable } from '../lib/aiorder.js';
 import { permissionsFor, roleLabel } from '../lib/permissions.js';
-import { KEY_FIELDS } from '../lib/syncmerge.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { DEFAULT_FILE_HOME, FILE_HOME_CHOICES, fileHomeChoice, setFileHome } from '../lib/filehome.js';
-import { deleteAccountFileCopy } from '../lib/cloud.js';
+import { deleteAccountFileCopy, listRecoveryVersions, recoverPreviousVersion } from '../lib/cloud.js';
+import { exportLocalResearch, exportPreviousResearch, inspectForRestore, previewWithReplacement, applyReviewedRestore, recoveryOwner } from '../lib/recoveryApp.js';
 import { APP_VERSION, IS_NATIVE } from '../lib/appVersion.js';
 import { APK_DOWNLOAD_URL, checkForUpdates, downloadApk, restartNow } from '../lib/appUpdate.js';
 import { useAppUpdate } from '../components/AppUpdate.jsx';
@@ -522,47 +522,111 @@ function AiKeys({ L }) {
   );
 }
 
-// A backup file of everything on this device, without the AI keys.
+// Recoverable research data only. Previewing files and cloud versions is read-only.
 function YourData({ L }) {
   const [account] = useStore('account', null);
   const [msg, setMsg] = useState('');
   const [sure, setSure] = useState(false);
-
-  const backup = async () => {
-    const data = {};
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const k = localStorage.key(i);
-      if (!k?.startsWith('era:') || ['era:account', 'era:cloud', 'era:permTable', 'era:syncAt', 'era:keysAt'].includes(k)) continue;
-      try { data[k.slice(4)] = JSON.parse(localStorage.getItem(k)); } catch { /* skip */ }
-    }
-    if (data.settings) for (const f of KEY_FIELDS) delete data.settings[f];
-    const name = `easy-research-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    await saveToDevice(new Blob([JSON.stringify({ app: 'easy-research', at: Date.now(), data }, null, 1)], { type: 'application/json' }), name);
-    setMsg(L(`Saved ${name}. It has no AI keys in it.`, `حُفظ ${name}، وليس فيه أي مفتاح.`));
+  const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState(null);
+  const [versions, setVersions] = useState(null);
+  const [source, setSource] = useState(null);
+  const [savedRollback, setSavedRollback] = useState(false);
+  useEffect(() => { setReview(null); setVersions(null); setSource(null); setSavedRollback(false); setMsg(''); }, [account?.uid]);
+  const run = async fn => {
+    setBusy(true); setMsg('');
+    try { await fn(); } catch (e) { setMsg(e?.message || 'Recovery could not be completed. Nothing further was restored.'); }
+    finally { setBusy(false); }
   };
-
-  const restore = async (file) => {
+  const saveBackup = async (backup, kind='backup') => {
+    if (recoveryOwner() !== backup.ownerId) throw Error('The signed-in account changed.');
+    const name = `easy-research-${kind}-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+    await saveToDevice(new Blob([JSON.stringify(backup,null,1)],{type:'application/json'}),name,{offer:false});
+    return name;
+  };
+  const showPreview = async json => {
+    const inspected = await inspectForRestore(json);
+    setSource(json);
+    setReview(inspected);
+    setSavedRollback(false);
+  };
+  const toggle = (key,id) => {
     try {
-      const json = JSON.parse(await file.text());
-      if (json.app !== 'easy-research' || !json.data) throw new Error('bad');
-      const keep = keyOnly(getStore('settings', {}));
-      for (const [k, v] of Object.entries(json.data)) setStore(k, k === 'settings' ? { ...v, ...keep } : v);
-      setMsg(L('Backup restored.', 'استُعيدت النسخة الاحتياطية.'));
-    } catch { setMsg(L('That file is not a backup from this app.', 'هذا الملف ليس نسخة احتياطية من هذا التطبيق.')); }
+      const item=JSON.stringify([key,id]);
+      const selected=Array.isArray(review.plan.replace)?review.plan.replace:[];
+      setReview(previewWithReplacement(review,selected.includes(item)?selected.filter(x=>x!==item):[...selected,item]));
+      setSavedRollback(false);
+    } catch(e) {setMsg(e.message);}
   };
-
-  const keyOnly = (s) => Object.fromEntries(KEY_FIELDS.filter((f) => s[f]).map((f) => [f, s[f]]));
-
   return (
     <section className="card space-y-3">
       <h2 className="text-[17px] font-semibold">{L('Your data', 'بياناتك')}</h2>
+      <p className="muted text-sm">Back up your saved research, including large editable records. Backups exclude sign-in details, AI keys, settings and sync controls. Original attachments stored separately must be downloaded separately.</p>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn-soft justify-center" onClick={backup}><Download size={17} aria-hidden="true" /> {L('Download backup', 'نزّل نسخة')}</button>
-        <label className="btn-soft cursor-pointer justify-center">
-          <Upload size={17} aria-hidden="true" /> {L('Restore', 'استعادة')}
-          <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
+        <button type="button" className="btn-soft justify-center" disabled={busy||!account} onClick={()=>run(async()=>{
+          const name=await saveBackup(await exportLocalResearch());
+          setMsg(`Downloaded ${name}. The research records passed integrity and round-trip checks.`);
+        })}><Download size={17} aria-hidden="true" /> Download backup</button>
+        <label className={`btn-soft cursor-pointer justify-center ${busy||!account?'opacity-50':''}`}>
+          <Upload size={17} aria-hidden="true" /> Preview restore
+          <input type="file" accept="application/json,.json" disabled={busy||!account} className="sr-only" onChange={e=>{
+            const file=e.target.files?.[0];e.target.value='';if(!file)return;
+            run(async()=>{setReview(null);setSource(null);await showPreview(JSON.parse(await file.text()));});
+          }} />
         </label>
       </div>
+      {account && <button type="button" className="btn-soft w-full justify-center" disabled={busy} onClick={()=>run(async()=>{
+        setVersions(await listRecoveryVersions());
+      })}><RefreshCw size={17} aria-hidden="true" /> Find previous account versions</button>}
+      {versions && <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+        <h3 className="font-semibold text-sm">Previous committed versions</h3>
+        <p className="muted text-xs">The account keeps the preceding version of each saved research collection when available. Reading it does not change your work.</p>
+        {!versions.length&&<p className="text-sm">No earlier versions are available.</p>}
+        <div className="max-h-56 overflow-y-auto space-y-1">{versions.map(v=><div key={v.key} className="flex items-center justify-between gap-2 text-sm">
+          <span className="break-all">{v.key.replace(/([a-z])([A-Z])/g,'$1 $2')}</span>
+          <button type="button" className="btn-soft shrink-0" disabled={busy} onClick={()=>run(async()=>{
+            const json=await exportPreviousResearch(await recoverPreviousVersion(v.key,v.at));
+            await showPreview(json);
+          })}>Preview</button>
+        </div>)}</div>
+        <button type="button" className="text-sm underline" onClick={()=>setVersions(null)}>Close list</button>
+      </div>}
+      {review && <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+        <div>
+          <h3 className="font-semibold">Restore preview • no changes applied</h3>
+          <p className="muted text-sm">This backup matches your account. It contains {review.inspected.records} verified logical records. {review.inspected.legacy?'This is an older backup: only recognised research records are eligible.':''}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          <div className="rounded-lg bg-brand-50 p-2"><b>{review.plan.added}</b> missing records to add</div>
+          <div className="rounded-lg bg-brand-50 p-2"><b>{review.plan.conflicts.length}</b> differences, kept by default</div>
+          <div className="rounded-lg bg-brand-50 p-2"><b>{review.plan.unchanged.length}</b> matching records</div>
+          <div className="rounded-lg bg-brand-50 p-2"><b>{review.plan.blocked.length}</b> deleted/orphan records skipped</div>
+        </div>
+        {review.inspected.skipped.length>0&&<p className="muted text-xs">{review.inspected.skipped.length} old settings, metadata or unsupported stores skipped.</p>}
+        {review.plan.conflicts.length>0&&<div className="space-y-2">
+          <p className="text-sm font-semibold">Choose only the differences you want to replace with the backup.</p>
+          <p className="muted text-xs">Existing records remain unless selected. Incompatible record types cannot be replaced automatically.</p>
+          <div className="space-y-1 max-h-48 overflow-y-auto">{review.plan.conflicts.map(c=><label key={JSON.stringify([c.key,c.id])} className="flex gap-2 text-sm py-1 break-all">
+            <input type="checkbox" disabled={busy||c.id==='incompatible shape'} checked={Array.isArray(review.plan.replace)&&review.plan.replace.includes(JSON.stringify([c.key,c.id]))} onChange={()=>toggle(c.key,c.id)} />
+            <span>{c.key} • {c.label||c.id}</span>
+          </label>)}</div>
+        </div>}
+        {source?.formatVersion===2&&<button type="button" className="btn-soft w-full justify-center" disabled={busy} onClick={()=>run(async()=>{await saveBackup(source,'recovery-source');setMsg('Downloaded the verified source version.');})}><Download size={17} aria-hidden="true" /> Download this version</button>}
+        {review.plan.changes.length>0&&<>
+          <p className="text-sm">Save a rollback copy of your current work before restoring these {review.plan.changes.length} changed stores. Selected changes are applied on this device and follow your normal sync and file-home settings.</p>
+          <button type="button" className="btn-soft w-full justify-center" disabled={busy} onClick={()=>run(async()=>{
+            await saveBackup(await exportLocalResearch(),'before-restore');setSavedRollback(true);setMsg('Rollback backup downloaded. Confirm it is saved before restoring.');
+          })}><Download size={17} aria-hidden="true" /> Save rollback backup</button>
+          <button type="button" className="btn-primary w-full justify-center" disabled={busy||!savedRollback} onClick={()=>run(async()=>{
+            if(!window.confirm('Restore the reviewed changes now? Make sure the rollback file is saved.'))return;
+            const count=await applyReviewedRestore(review);
+            setReview(null);setSource(null);setSavedRollback(false);
+            setMsg(`Restored and verified ${count} local research stores. Account sync follows your normal preferences.`);
+          })}>Apply reviewed restore</button>
+        </>}
+        {!review.plan.changes.length&&<p className="text-sm">No changes selected.</p>}
+        <button type="button" className="text-sm underline" onClick={()=>{setReview(null);setSource(null);setSavedRollback(false);}}>Cancel preview</button>
+      </div>}
       {account && (
         sure ? (
           <div className="space-y-2 rounded-2xl bg-red-50 p-3">
@@ -573,10 +637,10 @@ function YourData({ L }) {
             </div>
           </div>
         ) : (
-          <button type="button" className="text-[14px] font-semibold text-red-700 underline" onClick={() => setSure(true)}>{L('Delete the copy in my account', 'احذف النسخة التي في حسابي')}</button>
+          <button type="button" className="text-[14px] font-semibold text-red-700 underline" disabled={busy} onClick={() => setSure(true)}>{L('Delete the copy in my account', 'احذف النسخة التي في حسابي')}</button>
         )
       )}
-      {msg && <p className="rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">{msg}</p>}
+      {msg && <p role="status" className="rounded-2xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">{msg}</p>}
     </section>
   );
 }

@@ -368,7 +368,7 @@ export default function ReviewNumbers({ show: tab, kept = [] }) {
                   <div className="space-y-1.5 text-sm font-semibold">
                     {(() => { const tau2 = remlTau2(studiesForExtras); const pooled = poolWithTau2(studiesForExtras, tau2);
                       return <p>REML: τ² = {tau2.toFixed(3)}; pooled {fmt(pooled.estimate)} ({fmt(pooled.lower)}–{fmt(pooled.upper)})</p>; })()}
-                    {hk && <p>Hartung–Knapp adjusted CI: {fmt(hk.lower)}–{fmt(hk.upper)} (wider, safer with few studies)</p>}
+                    {hk && <p>Modified Hartung–Knapp CI: {fmt(hk.lower)}–{fmt(hk.upper)} (uses Student’s t and a variance multiplier of at least 1)</p>}
                     {tf && <p>Trim-and-fill: {tf.filled} imputed {tf.filled === 1 ? 'study' : 'studies'}; adjusted {fmt(tf.adjusted.estimate)} ({fmt(tf.adjusted.lower)}–{fmt(tf.adjusted.upper)})</p>}
                     {sub && sub.subgroups.map((group) => (
                       <p key={group.name}>Subgroup {group.name} ({group.k}): {group.result

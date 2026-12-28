@@ -1,7 +1,9 @@
 // Submission-readiness scan (Paperpal/Penelope/Manusights style):
 // rule-based checks editors desk-reject on, plus DOI extraction for
 // reference verification. Pure functions — tested.
-import { CITED, citationsInside } from './claimStrength.js';
+import { paperNeeds } from './claimneeds.js';
+import { bodyLines, statementsIn, needsRegistration } from './papertext.js';
+import { splitSections, detectDesign, documentKind } from './manuscript.js';
 
 const CHECKS = [
   { id: 'abstract', name: 'Abstract present', test: (t) => /\babstract\b/i.test(t), fix: 'Add an abstract — most journals desk-reject without one.' },
@@ -21,16 +23,33 @@ const CHECKS = [
   { id: 'acknowledgements', name: 'Acknowledgements', test: (t) => /acknowledg/i.test(t), fix: 'Acknowledge contributors who are not authors (optional but expected).' },
 ];
 
-export function readinessScan(text) {
-  const checks = CHECKS.map((check) => ({ ...check, pass: check.test(text) }));
-  const passed = checks.filter((c) => c.pass).length;
-  const words = text.trim().split(/\s+/).filter(Boolean).length;
+export function readinessScan(text, { sections = null, designId = undefined, kind = '' } = {}) {
+  const t = String(text || '');
+  const own = bodyLines(t);
+  const parts = sections || splitSections(t);
+  const design = designId === undefined ? detectDesign(own)?.id : designId;
+  const stage = kind || documentKind(t, parts);
+  const statements = statementsIn(t);
+  const sectionIds = new Set(['abstract','keywords','methods','results','discussion','limitations','references']);
+  const notExpectedInProposal = new Set(['results','discussion','limitations','contributions','data','acknowledgements','abstract','keywords']);
+  const checks = CHECKS.filter(c => c.id !== 'registration' || needsRegistration(design))
+    .filter(c => stage !== 'proposal' || !notExpectedInProposal.has(c.id))
+    .filter(c => c.id !== 'acknowledgements') // optional, excluded from the denominator
+    .filter(c => design !== 'sr' || !['ethics', 'consent'].includes(c.id)) // verify journal requirements separately
+    .map(check => {
+      const id = check.id;
+      const pass = Object.hasOwn(statements, id) ? statements[id]
+        : sectionIds.has(id) ? (Boolean(String(parts[id] || '').trim()) || (id === 'limitations' && /limitations? (?:include|were|was)|(?:study|research) (?:has|had) (?:some |several )?limitations?|limited by/i.test(parts.discussion || '')))
+        : check.test(own);
+      return { ...check, pass };
+    });
+  const passed = checks.filter(c => c.pass).length;
+  const words = t.trim().split(/\s+/).filter(Boolean).length;
   return {
-    checks,
-    score: Math.round((passed / checks.length) * 100),
+    checks, passed, total: checks.length,
+    score: checks.length ? Math.round(passed / checks.length * 100) : 0,
     words,
-    deskRejectRisks: checks.filter((c) => !c.pass
-      && ['abstract', 'ethics', 'methods', 'results', 'references'].includes(c.id)),
+    deskRejectRisks: checks.filter(c => !c.pass && ['abstract', 'ethics', 'methods', 'results', 'references'].includes(c.id)),
   };
 }
 
@@ -48,11 +67,5 @@ export function extractDois(text) {
 
 /** Sentences making factual claims with no citation marker (Writefull Cite idea). */
 export function uncitedClaims(text) {
-  const body = citationsInside(text.split(/\breferences\b/i)[0]);
-  const sentences = body.split(/(?<=[.!?])\s+/).filter((s) => s.split(/\s+/).length >= 8);
-  const claimSignals = /\b(studies|research|evidence|reported|shown|found|associated|increases?|reduces?|prevalence|mortality|risk of)\b/i;
-  const cited = /\(\w+[^)]*\d{4}\)|\[\d[\d,\s\-–]*\]|et al/i;
-  return sentences.filter((s) => claimSignals.test(s) && !cited.test(s) && !CITED.test(s)).slice(0, 12);
+  return paperNeeds(text).slice(0, 12).map((c) => c.text);
 }
-
-

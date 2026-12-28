@@ -151,16 +151,19 @@ test('model replies: JSON in fences, rerank order', () => {
 test('tiers: consent, draft block on the free tier, patient data refused everywhere', () => {
   const who = { signedIn: true, active: true, mayUseAi: true, consent: { version: CONSENT_VERSION, adult: true, at: 1 } };
   const on = agentConfig({ freeOn: true });
-  assert.equal(decide({ tier: 1, task: 'library-question', text: 'q' }, who, on).ok, true);
-  assert.equal(decide({ tier: 1, task: 'library-question', text: 'q' }, who).reason, 'free-off');
-  assert.equal(decide({ tier: 1, task: 'draft-review', text: 'my thesis' }, who, on).reason, 'drafts-need-paid');
-  assert.equal(decide({ tier: 1, task: 'library-question', text: 'q', hasAttachment: true }, who, on).reason, 'drafts-need-paid');
-  assert.equal(decide({ tier: 1, task: 'library-question', text: 'q' }, { ...who, consent: { ...who.consent, revokedAt: 2 } }, on).reason, 'consent-needed');
-  assert.equal(decide({ tier: 2, task: 'draft-review', text: 'q' }, who, on).reason, 'paid-off');
-  assert.equal(decide({ tier: 0, task: 'search', text: 'q' }, who).ok, true);
-  assert.equal(decide({ tier: 2, task: 'library-question', text: 'q' }, who, agentConfig({ paidOn: true })).reason, 'paid-managers');
-  assert.equal(decide({ tier: 2, task: 'library-question', text: 'q' }, { ...who, staff: true }, agentConfig({ paidOn: true })).ok, true);
-  assert.equal(decide({ tier: 2, task: 'library-question', text: 'Patient name: Ahmed Ali, MRN: 55321' }, who, agentConfig({ paidOn: true })).reason, 'patient-data');
+  for (const [tier, task] of [[0, 'search'], [1, 'library-question'], [2, 'library-question']]) {
+    assert.equal(decide({ tier, task, text: 'synthetic pneumonia question' }, { ...who, staff: true }, agentConfig({ freeOn: true, paidOn: true })).reason, 'data-consent-required');
+  }
+  assert.equal(decide({ dataConsent: true, tier: 1, task: 'library-question', text: 'q' }, who, on).ok, true);
+  assert.equal(decide({ dataConsent: true, tier: 1, task: 'library-question', text: 'q' }, who).reason, 'free-off');
+  assert.equal(decide({ dataConsent: true, tier: 1, task: 'draft-review', text: 'my thesis' }, who, on).reason, 'drafts-need-paid');
+  assert.equal(decide({ dataConsent: true, tier: 1, task: 'library-question', text: 'q', hasAttachment: true }, who, on).reason, 'drafts-need-paid');
+  assert.equal(decide({ dataConsent: true, tier: 1, task: 'library-question', text: 'q' }, { ...who, consent: { ...who.consent, revokedAt: 2 } }, on).reason, 'consent-needed');
+  assert.equal(decide({ dataConsent: true, tier: 2, task: 'draft-review', text: 'q' }, who, on).reason, 'paid-off');
+  assert.equal(decide({ dataConsent: true, tier: 0, task: 'search', text: 'q' }, who).ok, true);
+  assert.equal(decide({ dataConsent: true, tier: 2, task: 'library-question', text: 'q' }, who, agentConfig({ paidOn: true })).reason, 'paid-managers');
+  assert.equal(decide({ dataConsent: true, tier: 2, task: 'library-question', text: 'q' }, { ...who, staff: true }, agentConfig({ paidOn: true })).ok, true);
+  assert.equal(decide({ dataConsent: true, tier: 2, task: 'library-question', text: 'Patient name: Ahmed Ali, MRN: 55321' }, who, agentConfig({ paidOn: true })).reason, 'patient-data');
   assert.equal(patientData('Give 40 mg/kg for 5 days to children aged 2-59 months'), '');
   assert.equal(patientData('اتصل على 0912345678'), 'phone number');
   assert.equal(consentOk({ version: CONSENT_VERSION, adult: false, at: 1 }), false);

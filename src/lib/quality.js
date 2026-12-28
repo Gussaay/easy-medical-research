@@ -1,7 +1,7 @@
 // Data quality audit, cleaning operations, and a rule-based
 // suggested analysis plan. Pure functions over a dataset.
 import { describe } from './stats.js';
-import { modelPredictors, outcomePlan, placesOf, runAnalysis, stemOf } from './analysisplus.js';
+import { comparisonPlan, modelPredictors, primaryInference, outcomePlan, placesOf, runAnalysis, stemOf } from './analysisplus.js';
 import { isIdColumn } from './studyroles.js';
 
 const isEmpty = (v) => v === null || v === undefined || v === ''
@@ -189,20 +189,21 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
   });
 
   for (const outcome of numeric.slice(0, 3)) {
-    const d = describe(records.map((r) => r.values[outcome.name]));
     for (const group of categorical.slice(0, 2)) {
-      const levels = new Set(records.map((r) => String(r.values[group.name] ?? '')).filter(Boolean));
-      const normal = d?.normality.normal;
+      const { g, normal } = comparisonPlan({ fields, records }, outcome.name, group.name);
+      const n = g.length;
+      if (n < 2) continue;
       plan.push({
         step: `${outcome.label} by ${group.label}`,
         run: { test: 'compare', a: outcome.name, b: group.name },
-        detail: levels.size === 2
+        detail: roles.cluster ? 'Cluster-aware analysis is needed for inference; do not report unadjusted p values as the result.' : (n === 2
           ? (normal
-            ? `${outcome.label} looks approximately normal (Shapiro–Wilk p = ${d.normality.p.toFixed(3)}): Welch's t-test, report mean difference with 95% CI and Cohen's d.`
-            : `${outcome.label} departs from normality (Shapiro–Wilk p = ${d?.normality.p.toFixed(3)}): Mann–Whitney U, report medians and rank-biserial correlation.`)
+            ? "Exploratory within-group normality checks: Welch's t-test, report mean difference with 95% CI and Cohen's d."
+            : 'Exploratory within-group normality checks: Mann–Whitney U, report medians and rank-biserial correlation.')
           : (normal
-            ? `One-way ANOVA across ${levels.size} groups with η²; post-hoc pairwise tests with multiplicity correction.`
-            : `Kruskal–Wallis across ${levels.size} groups; Dunn-style pairwise follow-up.`),
+            ? `One-way ANOVA across ${n} groups with η²; check variance assumptions; post-hoc pairwise tests with multiplicity correction.`
+            : `Kruskal–Wallis across ${n} groups; Dunn-style pairwise follow-up.`)) + (roles.cluster ? '' : ' Prespecify the primary test based on design and assumptions.'),
+
       });
     }
   }
@@ -220,7 +221,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
       plan.push({
         step: `${categorical[i].label || categorical[i].name} × ${categorical[j].label || categorical[j].name}`,
         run: { test: 'categorical', a: categorical[i].name, b: categorical[j].name },
-        detail: 'Chi-square test of independence (Fisher exact if any expected count < 5); report Cramér\'s V, and odds/risk ratios for 2×2 tables.',
+        detail: roles.cluster ? 'Cluster-aware analysis required; independence-based tests are descriptive only.' : 'Chi-square test of independence (Fisher exact or Monte Carlo for larger sparse tables); report Cramér\'s V and design-appropriate effect estimates for 2×2 tables.',
       });
     }
   }
@@ -229,7 +230,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
     plan.push({
       step: 'Correlations',
       run: { test: 'correlation', a: numeric[0].name, b: numeric[1].name },
-      detail: `Pearson r where both variables are approximately normal, Spearman rho otherwise — ${numeric.slice(0, 4).map((f) => f.label).join(' × ')}. Report r with 95% CI, not p alone.`,
+      detail: roles.cluster ? 'Cluster-aware association model needed for inference.' : `Pearson r where both variables are approximately normal, Spearman rho otherwise — ${numeric.slice(0, 4).map((f) => f.label).join(' × ')}. Report r with 95% CI, not p alone.`,
     });
   }
 
@@ -245,7 +246,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
       const ds = { fields, records };
       kept = outcomePlan(ds, outcome, roles).plan.filter((s) => numeric.includes(s.field)).map((s, i) => {
         let pv = 1;
-        try { const r = runAnalysis(ds, s.spec); if (Number.isFinite(r.p)) pv = r.p; } catch { /* stays last */ }
+        try { const r = runAnalysis(ds, roles.cluster ? {...s.spec, cluster:roles.cluster, outcome} : s.spec); const p=primaryInference(r).p; if (Number.isFinite(p)) pv = p; } catch { /* stays last */ }
         return { f: s.field, pv, i };
       }).sort((a, b) => a.pv - b.pv || a.i - b.i).map((x) => x.f)
         // What the outcome is worked out from never predicts it: failure to thrive is read from the weight itself.

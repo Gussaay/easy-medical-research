@@ -1,3 +1,7 @@
+import { useLocation } from 'react-router-dom';
+import { resolveScope } from '../lib/projectscope.js';
+import { originProjectId } from '../lib/projects.js';
+import { usePick } from '../lib/pick.js';
 import { useState } from 'react';
 import { Download, Plus, Shapes, Trash2 } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
@@ -74,11 +78,11 @@ function IconLibrary({ L }) {
   );
 }
 
-function prefillAbstract() {
+function prefillAbstract(projectId) {
   const proposals = getStore('proposals') || [];
   const projects = getStore('projects') || [];
-  const active = projects.find((x) => x.id === getStore('activeProject'));
-  const p = (active && proposals.find((x) => x?.projectId === active.id)) || proposals[0];
+  const active = projects.find((x) => x.id === projectId);
+  const p = active ? proposals.find((x) => x?.projectId === active.id) : null;
   const last = getStore('lastResult');
   const pico = p?.pico || {};
   const question = p?.chain?.f?.question ? p.chain.f.question : pico.population && pico.outcome
@@ -88,7 +92,7 @@ function prefillAbstract() {
     title: active?.name || p?.title || '',
     question,
     method: p?.sampleSizeText ? `Sample: ${p.sampleSizeText}` : '',
-    result: last?.line || '',
+    result: active && last?.projectId === active.id ? last.line || '' : '',
   };
 }
 
@@ -96,12 +100,18 @@ function FigureList({ kind, L }) {
   const [figures, setFigures] = useStore('figures', []);
   const [openId, setOpenId] = useState(null);
   const [making, setMaking] = useState(false);
-  const mine = figures.filter((f) => f.kind === kind).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const { pathname, search } = useLocation();
+  const [projects] = useStore('projects', []);
+  const picked = usePick();
+  const [active] = useStore('activeProject', null);
+  const projectId = resolveScope({ pathname, search, projects, picked, origin: originProjectId(pathname, search), active }).project?.id || null;
+  const mine = figures.filter((f) => f.kind === kind && (f.projectId || null) === projectId).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const open = mine.find((f) => f.id === openId) || null;
-  const projectId = getStore('activeProject') || null;
+
 
   const save = (doc) => setFigures((getStore('figures') || []).map((f) => (f.id === doc.id ? doc : f)));
   const create = (name, template, templateId) => {
+    if (projectId && !getStore('projects', []).some(p => p?.id === projectId)) return;
     const doc = { id: uid(), kind, template: templateId, name, projectId, credit: true, updated: Date.now(), ...template };
     setFigures([doc, ...(getStore('figures') || [])]);
     setOpenId(doc.id);
@@ -141,7 +151,7 @@ function FigureList({ kind, L }) {
           </button>
         )}
         {making && (kind === 'abstract'
-          ? <NewAbstract L={L} onCreate={create} onCancel={() => setMaking(false)} />
+          ? <NewAbstract projectId={projectId} L={L} onCreate={create} onCancel={() => setMaking(false)} />
           : <NewDiagram L={L} onCreate={create} onCancel={() => setMaking(false)} />)}
       </section>
       {mine.length > 0 && (
@@ -160,9 +170,9 @@ function FigureList({ kind, L }) {
   );
 }
 
-function NewAbstract({ L, onCreate, onCancel }) {
+function NewAbstract({ projectId, L, onCreate, onCancel }) {
   const [template, setTemplate] = useState('three');
-  const [fields, setFields] = useState(prefillAbstract);
+  const [fields, setFields] = useState(() => prefillAbstract(projectId));
   const field = (key, label, hint) => (
     <label className="block">
       <span className="muted text-[12px] font-bold">{label}</span>

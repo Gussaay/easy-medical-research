@@ -1,6 +1,7 @@
 // Prevalence meta-analysis, subgroups, meta-regression,
 // Hartung–Knapp, trim-and-fill. Pure — tested.
 import { metaAnalyse } from './meta.js';
+import { tCritical } from './stats.js';
 
 const Z = 1.959964;
 
@@ -81,7 +82,7 @@ export function metaRegression(studies, covariate) {
   };
 }
 
-/** Hartung–Knapp adjusted CI for the random-effects estimate. */
+/** Modified Hartung–Knapp CI (variance multiplier bounded below at 1). */
 export function hartungKnapp(studies, result) {
   const k = studies.length;
   if (k < 2) return null;
@@ -91,8 +92,7 @@ export function hartungKnapp(studies, result) {
     (sum, s, i) => sum + weights[i] * (s.yi - result.random.estimate) ** 2, 0,
   ) / (k - 1);
   const se = Math.sqrt(Math.max(q, 1) / sw);
-  // t critical approx via normal for large k; table for small df
-  const tCrit = { 1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228 }[k - 1] || 1.96;
+  const tCrit = tCritical(k - 1);
   return {
     estimate: result.random.estimate,
     lower: result.random.estimate - tCrit * se,

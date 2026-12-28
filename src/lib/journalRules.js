@@ -4,7 +4,7 @@
 // There is no score and no accept/reject guess.
 import { splitSections } from './manuscript.js';
 import { abstractBody, paperCounts } from './wordcount.js';
-import { STATEMENT_TESTS as READ, bodyLines, paperTitle } from './papertext.js';
+import { statementsIn, paperTitle } from './papertext.js';
 import { parseReferenceList } from './verifier.js';
 
 export const EMPTY_RULES = {
@@ -16,14 +16,13 @@ const words = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
 const num = (v) => (String(v ?? '').trim() && Number(v) > 0 ? Number(v) : null);
 
 const STATEMENTS = [
-  ['ethics', 'Ethics approval statement', 'بيان الموافقة الأخلاقية', new RegExp(`${READ.ethics.source}|${READ.consent.source}`, 'i')],
-  ['funding', 'Funding statement', 'بيان التمويل', READ.funding],
-  ['coi', 'Competing interests statement', 'بيان تضارب المصالح', READ.conflicts],
-  ['dataAvailability', 'Data availability statement', 'بيان إتاحة البيانات', READ.data],
-  ['registration', 'Trial or protocol registration', 'تسجيل التجربة أو البروتوكول', READ.registration],
-  ['contributions', 'Author contributions', 'إسهامات المؤلفين', READ.contributions],
+  ['ethics', 'Ethics approval statement', 'بيان الموافقة الأخلاقية', 'ethics'],
+  ['funding', 'Funding statement', 'بيان التمويل', 'funding'],
+  ['coi', 'Competing interests statement', 'بيان تضارب المصالح', 'conflicts'],
+  ['dataAvailability', 'Data availability statement', 'بيان إتاحة البيانات', 'data'],
+  ['registration', 'Trial or protocol registration', 'تسجيل التجربة أو البروتوكول', 'registration'],
+  ['contributions', 'Author contributions', 'إسهامات المؤلفين', 'contributions'],
 ];
-
 /**
  * Blocking issues only. Each issue: { rule, ruleAr, found, foundAr }.
  * `checked` lists the rules that were set and checked, so the report says what passed.
@@ -36,7 +35,7 @@ export function auditJournal(text = '', rules = {}, referencesText = '') {
   const checked = [];
   const abstract = abstractBody(t);
   const title = paperTitle(t);
-  const own = bodyLines(t);
+  const statements = statementsIn(t);
 
   const limit = (key, en, ar, value) => {
     const max = num(r[key]);
@@ -44,7 +43,7 @@ export function auditJournal(text = '', rules = {}, referencesText = '') {
     checked.push(en);
     if (value > max) issues.push({ rule: `${en}: ${max} at most`, ruleAr: `${ar}: ${max} كحد أقصى`, found: `${value}`, foundAr: `${value}` });
   };
-  if (abstract.trim() || num(r.abstractWords) === null) limit('abstractWords', 'Abstract words', 'كلمات الملخص', words(abstract));
+  if (abstract.trim() || num(r.abstractWords) === null) limit('abstractWords', 'Abstract words', 'كلمات الملخص', paperCounts(t).abstract);
   else if (num(r.abstractWords) !== null) {
     checked.push('Abstract words');
     issues.push({ rule: `Abstract words: ${num(r.abstractWords)} at most`, ruleAr: `كلمات الملخص: ${num(r.abstractWords)} كحد أقصى`, found: 'No abstract found under an "Abstract" heading', foundAr: 'لم يُعثر على ملخص تحت عنوان «الملخص»' });
@@ -68,10 +67,10 @@ export function auditJournal(text = '', rules = {}, referencesText = '') {
     if (r.numbered === 'numbered' && authorYear > numberedCites) issues.push({ rule: 'Numbered citations [1]', ruleAr: 'استشهادات مرقمة [1]', found: `${authorYear} author-year citations in the text`, foundAr: `${authorYear} استشهاد بالاسم والسنة في النص` });
     if (r.numbered === 'author-year' && numberedCites > authorYear) issues.push({ rule: 'Author-year citations (Name, 2020)', ruleAr: 'استشهادات بالاسم والسنة', found: `${numberedCites} numbered citations in the text`, foundAr: `${numberedCites} استشهاد مرقم في النص` });
   }
-  for (const [key, en, ar, re] of STATEMENTS) {
+  for (const [key, en, ar, statement] of STATEMENTS) {
     if (!r[key]) continue;
     checked.push(en);
-    if (!re.test(own)) issues.push({ rule: `${en} required`, ruleAr: `${ar} مطلوب`, found: 'Not found in the text', foundAr: 'غير موجود في النص' });
+    if (!statements[statement]) issues.push({ rule: `${en} required`, ruleAr: `${ar} مطلوب`, found: 'Not found in the text', foundAr: 'غير موجود في النص' });
   }
   return { issues, checked };
 }

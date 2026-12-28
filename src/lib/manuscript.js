@@ -1,3 +1,4 @@
+import { HEADINGS, matchHeading, cleanHeading } from './paperheadings.js';
 // Read an uploaded paper or proposal and work out what it already answers.
 // Used by the Improve and Publish pathways: the guide's first step is
 // "upload your research". Everything here runs on the device; only the
@@ -162,80 +163,6 @@ async function unzipEntry(bytes, wanted) {
 
 // ---------------------------------------------------------------- sections
 
-const HEADINGS = [
-  ['abstract', /^(structured\s+)?abstract$|^summary$/],
-  ['keywords', /^key\s*words?$|^الكلمات المفتاحية$|^كلمات مفتاحية$|^الكلمات الدالة$/],
-  // A literature review is a chapter of its own in his field, and it was being
-  // counted as unnamed body text (owner, 18 Dec 2026). It is a section like any
-  // other, so it goes in the section model and not in the matcher.
-  ['literature', /^(literature review|review of literature|literature)$|^مراجعه الادبيات$|^الدراسات السابقة$/],
-  ['introduction', /^(introduction|background)$|^المقدمه$|^مقدمه$|^تمهيد$|^التمهيد$|^خلفيه$|^الخلفيه$/],
-  ['problem', /^(problem statement|statement of the problem|(study |research )problem)$|^مشكله البحث$|^المشكله$/],
-  ['rationale', /^((study |research )?(rationale|justification)|significance of (the|this) (study|research)$)/],
-  ['objectives', /^((the |main |study |research )*(research questions?|study questions?|hypothes[ie]s)|aims?|objectives?|research objectives|study objectives|aims and objectives)$|^الاهداف$|^اهداف الدراسه$|^اهداف البحث$/],
-  ['methods', /^(methods?|materials and methods|methodology|patients and methods|subjects and methods|study design)$|^المنهجيه$|^منهجيه البحث$|^منهج البحث$|^طرق البحث$|^المواد والطرق$|^المواد$|^المنهج$/],
-  ['results', /^(results?|findings|results and analysis)$|^النتائج$|^نتائج الدراسه$/],
-  ['discussion', /^discussion( and (recommendations?|conclusions?))?$|^المناقشه$/],
-  // No `$` here on purpose: it was a prefix match before the Arabic words were added,
-  // and a contents line ("5.4 Limitations ......") must keep matching as it did.
-  ['limitations', /^(limitations|strengths and limitations)|^حدود الدراسه$|^المحددات$/],
-  ['conclusion', /^(conclusions?|recommendations?|conclusion and recommendations?)$|^الخلاصه$|^الخالصه$|^الاستنتاج$|^الاستنتاجات$|^التوصيات$|^الخلاصه والتوصيات$/],
-  ['workplan', /^(work ?plan|time ?line|timetable|gantt chart)$/],
-  ['budget', /^budget$/],
-  ['ethics', /^(ethical considerations?|ethics( approval| statement)?)$/],
-  ['acknowledgements', /^acknowledge?ments?$/],
-  ['references', /^(references?|bibliography|literature cited|works cited)$|^المراجع$|^المصادر$|^قائمه المراجع$|^المراجع والمصادر$/],
-  // Arabic: the singular ملحق ("ملحق 1") is an appendix too, as is الملاحق (review 1.0.55).
-  ['appendix', /^(appendix|appendices|annex(es)?|supplementary|questionnaire|data collection (sheet|form|tool)|(?:ال)?ملحق|(?:ال)?ملاحق|(?:ال)?استبيان|استمارة)/],
-  // A thesis's contents pages and lists, and the Arabic abstract of an English
-  // paper, are parts of their own, so tools that take the abstract do not get
-  // contents lines or Arabic with it (owner's test, 2026-12-16).
-  ['contents', /^(table of contents|contents|list of (tables|figures|abbreviations|acronyms|appendices|annex(es)?)|abbreviations|acronyms|المحتويات|فهرس المحتويات)$/],
-  ['dedication', /^(dedication|declaration|الإهداء|إهداء)$/],
-  ['abstractAr', /^(الملخص|المستخلص|ملخص البحث|مستخلص البحث|ملخص الدراسة)$/],
-];
-
-// "Chapter (5) Discussion", "5.1 DISCUSSION", "III. Methods" and "2) Results" are headings too.
-// A chapter heading often names two things: "Objectives and Methodology",
-// "Results and Discussion", "Materials and Methods". The app used to match only
-// the exact single word, so a thesis headed "Objectives and Methodology" had no
-// Methods section at all and the word count quietly fell back to a stricter
-// rule (tester, 18 Dec 2026, his own paper). A combined heading is matched on
-// its parts, and the part that names the section last is the section: the noun
-// at the end is what the chapter is.
-// Arabic headings arrive with and without the hamza, with س or ص, and with ة or
-// ه, and the same word is spelled both ways in one document (his own الخلاصة came
-// out of the PDF as الخالصة). The vocabulary is written in one form and the
-// heading is reduced to it before it is compared, so a variant is the same
-// section rather than a heading the app failed to place.
-const arabicNorm = (s) => String(s)
-  .replace(/[\u064B-\u0652\u0640]/g, '')
-  .replace(/[أإآٱ]/g, 'ا')
-  .replace(/ى/g, 'ي')
-  .replace(/ة/g, 'ه');
-
-// The same words in Arabic as in English, matched the same way: a combined
-// heading is matched on its parts, and the part that names the section last is
-// the section, so "الأهداف والمنهجية" is Methods for the same reason
-// "Objectives and Methodology" is.
-function matchHeading(head) {
-  const hit = (word) => HEADINGS.find(([, re]) => re.test(word) || re.test(arabicNorm(word)));
-  const direct = hit(head);
-  if (direct) return direct;
-  const parts = String(head).split(/\s*(?:,|&|\band\b|و)\s*/).filter(Boolean);
-  if (parts.length < 2) return null;
-  for (let i = parts.length - 1; i >= 0; i -= 1) {
-    const found = hit(parts[i]);
-    if (found) return found;
-  }
-  return null;
-}
-
-const cleanHeading = (line) => line.toLowerCase()
-  .replace(/^chapter\s*\(?\s*[\divx]+\s*\)?\s*[:.\-–]?\s*/, '')
-  .replace(/^(\d+(\.\d+)*[.)]?|[ivx]+[.)])\s+/, '')
-  .replace(/[:.]$/, '').trim();
-
 const ABSTRACT_PARTS = ['introduction', 'problem', 'objectives', 'methods', 'results', 'conclusion'];
 
 /**
@@ -359,7 +286,7 @@ import { countWords } from './wordcount.js';
 
 const DESIGNS = [
   { id: 'sr', re: /systematic review|meta-?analysis|prisma/i, en: 'Systematic review or meta-analysis', ar: 'مراجعة منهجية أو تحليل تلوي', guideline: 'PRISMA 2020' },
-  { id: 'rct', re: /randomi[sz]ed (controlled )?trial|randomly (assigned|allocated)|\brct\b/i, en: 'Randomised controlled trial', ar: 'تجربة معشاة ذات شواهد', guideline: 'CONSORT 2010' },
+  { id: 'rct', re: /randomi[sz]ed (controlled )?trial|randomly (assigned|allocated)|\brct\b/i, en: 'Randomised controlled trial', ar: 'تجربة معشاة ذات شواهد', guideline: 'CONSORT 2025' },
   { id: 'case-report', re: /case report|we (report|present|describe) (a|an|the case)/i, en: 'Case report', ar: 'تقرير حالة', guideline: 'CARE' },
   { id: 'qualitative', re: /qualitative|focus group|in-depth interviews?|thematic analysis/i, en: 'Qualitative study', ar: 'دراسة نوعية', guideline: 'COREQ / SRQR' },
   { id: 'diagnostic', re: /sensitivity and specificity|diagnostic accuracy|receiver operating|\broc\b/i, en: 'Diagnostic accuracy study', ar: 'دراسة دقة تشخيصية', guideline: 'STARD 2015' },
@@ -389,6 +316,12 @@ const pick = (id) => {
 
 export function detectDesign(text, zones = null) {
   const parts = (zones || [text]).filter(Boolean);
+  const lead = String(parts[0] || '').slice(0, 3000);
+  // Only an explicitly named trial protocol in the title/leading summary changes
+  // the guideline; merely citing another protocol is not sufficient.
+  if (/\b(?:study|trial) protocol\s+(?:for|of)\s+(?:an?\s+)?randomi[sz]ed|randomi[sz]ed[^\n.]{0,120}\btrial protocol\b|\bprotocol for (?:an?\s+)?randomi[sz]ed/i.test(lead)) {
+    return { id: 'rct', en: 'Randomised trial protocol', ar: 'بروتوكول تجربة معشاة', guideline: 'SPIRIT 2025' };
+  }
   for (const zone of parts) {
     let best = null;
     for (const [id, re] of Object.entries(STRONG)) {
@@ -491,7 +424,7 @@ const gap = (id, severity, en, ar, to) => ({ id, severity, en, ar, to });
 // 6: results text held against the paper's tables; one word count (review 1.0.55).
 // 7: gaps read as plain sentences ('There is no abstract.', '1 problem') and the new chapter split, so saved papers are read again once.
 // 8: the abstract counted once for every screen, page footers left out of every count (24 Dec 2026).
-export const ANALYSIS_VERSION = 8;
+export const ANALYSIS_VERSION = 9;
 
 const MISSING = { abstract: 'There is no abstract.', registration: 'There is no trial or protocol registration.', keywords: 'No keywords are listed.', funding: 'There is no funding statement.', ethics: 'There is no ethics approval statement.', consent: 'There is no informed consent statement.', conflicts: 'There is no conflicts of interest statement.', contributions: 'Author contributions are not listed.', data: 'There is no data availability statement.', limitations: 'Limitations are not discussed.', acknowledgements: 'There are no acknowledgements.' };
 
@@ -521,7 +454,7 @@ export function textWords(text, name = '') {
 }
 
 /** Everything the app can tell from the text alone. */
-export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
+export function analyseManuscript(text, { now = new Date(), name = '', abstractMax = 300, journal = '' } = {}) {
   const clean = stripPageMarks(String(text || '').replace(/\r/g, ''));
   const sections = splitSections(clean);
   const kind = documentKind(clean, sections);
@@ -531,10 +464,10 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   // Counted once for the whole app, in wordcount.js.
   const abstractWords = paperCounts(clean).abstract;
   const referenceText = sections.references || '';
-  const references = referenceText ? parseReferenceList(referenceText).filter((r) => r.raw.length > 20) : [];
+  const references = referenceText ? parseReferenceList(referenceText) : [];
   const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
   const audit = references.length ? citationAudit(body, referenceText) : { citationGroups: 0, entries: 0, findings: [] };
-  const readiness = readinessScan(clean);
+  const readiness = readinessScan(clean, { sections, designId: design?.id || null, kind });
   const claims = paperNeeds(clean).map((x) => x.text);
   const year = now.getFullYear();
   const years = references.map((r) => r.year).filter(Boolean);
@@ -559,7 +492,8 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
     const to = { ethics: T.checklists, consent: T.checklists, methods: T.appraise, results: T.analysis, discussion: T.appraise, limitations: T.appraise, references: T.citation, registration: T.checklists }[check.id] || T.manuscript;
     add(`ready-${check.id}`, high ? 'high' : 'medium', `${MISSING[check.id] || `${check.name} is missing.`} ${check.fix}`, `${READINESS_AR[check.id] || check.name}: غير موجود.`, to);
   }
-  if (kind === 'draft' && abstractWords > 300) add('abstract-long', 'medium', `The abstract is ${abstractWords} words. Most journals allow up to 300.`, `الملخص ${abstractWords} كلمة. تسمح معظم المجلات بما لا يزيد عن 300.`, T.manuscript);
+  const max = Number(abstractMax) > 0 ? Number(abstractMax) : 300;
+  if (kind === 'draft' && abstractWords > max) add('abstract-long', 'medium', `The abstract is ${abstractWords} words, above ${journal ? journal + '’s' : 'the selected/general'} ${max}-word limit. Check the target journal's instructions.`, `الملخص ${abstractWords} كلمة، يتجاوز الحد ${max}.`, T.manuscript);
   if (design && !new RegExp(design.guideline.split(/[ /]/)[0], 'i').test(clean)) add('guideline', 'medium', `This reads as a ${design.en.toLowerCase()}. Follow ${design.guideline} and say so in the methods.`, `تبدو هذه ${design.ar}. اتبع دليل ${design.guideline} واذكر ذلك في المنهجية.`, T.checklists);
   if (!design) add('design', 'medium', 'The study design is not named clearly. Say it in the title or the first line of the methods.', 'نوع الدراسة غير مذكور بوضوح. اذكره في العنوان أو أول سطر في المنهجية.', T.appraise);
   if (kind === 'draft' && !has(/confidence interval|95\s?%\s?ci|\bci\b/i)) add('ci', 'medium', 'No confidence intervals found. Report effect sizes with 95% CIs, not only p values.', 'لا توجد فترات ثقة. اذكر حجم الأثر مع فترة ثقة 95٪، لا قيم p فقط.', T.analysis);
@@ -583,7 +517,7 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
     design,
     facts,
     words,
-    abstractWords,
+    abstractWords, abstractMax: max,
     sections: Object.keys(sections).filter((s) => s !== 'front'),
     readiness: { score: readiness.score, passed, total: readiness.checks.length },
     references: references.map(({ number, raw, doi, year: y, pages }) => ({ number, raw: raw.slice(0, 600), doi, year: y, pages })),
@@ -694,7 +628,7 @@ Two to four short bullet points on what should stay.
 Do not invent references, numbers or facts that are not in the document.
 
 DOCUMENT:
-${String(text).slice(0, 60000)}`;
+${String(text)}`;
 }
 
 /** Notes on one part of a long document, for AI services that take small requests. */

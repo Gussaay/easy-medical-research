@@ -19,7 +19,11 @@ env:
   APK_URL: https://github.com/Gussaay/easy-medical-research/releases/download/latest/easy-research.apk
 
 jobs:
+  verify:
+    uses: ./.github/workflows/rollout-checks.yml
   build:
+    if: github.ref == 'refs/heads/main'
+    needs: verify
     runs-on: ubuntu-latest
     env:
       HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
@@ -28,8 +32,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
+      - name: Require the backend release credentials before publishing
+        run: |
+          if [ "$HAS_FIREBASE" != true ]; then
+            echo "::error::Firebase service account is required for a coordinated release."
+            exit 1
+          fi
+          if [ "$HAS_KEYSTORE" != true ]; then
+            echo "::error::Release signing is required; a debug APK cannot safely replace the installed app."
+            exit 1
+          fi
       - run: npm ci
       - run: npm test
 
@@ -127,38 +141,11 @@ jobs:
           fi
           ls -la ../easy-research.apk
 
-      # Before the site, so native-version.json never points at an APK that
-      # is not there yet.
-      - name: Publish APK to the latest release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Easy Medical Research" --notes "Latest build"
-          gh release upload latest easy-research.apk --clobber
-          gh release edit latest --notes "Version $APP_VERSION (build $BUILD)"
-
-      - name: Deploy web to Firebase Hosting
-        if: env.HAS_FIREBASE == 'true'
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          channelId: live
-          projectId: easy-medical-research
-
-      - name: Check the update files are live and readable by the app
-        if: env.HAS_FIREBASE == 'true'
-        continue-on-error: true
-        run: |
-          for P in latest/update.json native-version.json; do
-            H=$(curl -fsS -D - -o /dev/null -H "Origin: https://localhost" "$SITE/$P?t=$(date +%s)" || echo "")
-            if printf '%s' "$H" | grep -qi '^access-control-allow-origin: \*'; then echo "$P: OK"; else echo "::warning::$P is not readable by the app."; fi
-          done
-          curl -fsSL "$SITE/latest/update.json?t=$(date +%s)" | grep -q "\"$APP_VERSION\"" && echo "update.json shows $APP_VERSION" || echo "::warning::update.json does not show $APP_VERSION yet."
+      - name: Verify the signed APK can replace the current release
+        run: bash scripts/check-apk-upgrade.sh easy-research.apk "$BUILD"
 
       - name: Apply Firestore security rules and email sign-in
         if: env.HAS_FIREBASE == 'true'
-        continue-on-error: true
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/firebase-setup.mjs
@@ -166,8 +153,8 @@ jobs:
       # The AI functions (functions/index.js). They need the Blaze plan and the
       # GROQ_API_KEY, GEMINI_API_KEY and ANTHROPIC_API_KEY secrets set once
       # (see the top of functions/index.js). Each is deployed on its own, so a
-      # missing Anthropic key never stops the app AI. A failure here only
-      # warns: the web app and the APK still go out.
+      # missing Anthropic key never stops the app AI. Complete the required
+      # backend checks before releasing the new web client or APK.
       # The app AI's keys live in the server's secret store (Google Secret Manager),
       # copied there from GitHub's secrets, never in the app or a chat (owner,
       # 2026-12-15). The free Gemini and Groq keys serve everyone; the paid Gemini
@@ -243,21 +230,6 @@ jobs:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/ai-smoke.mjs
 
-      # The app's MCP server for outside AI programs (agent-functions/core/mcp.js),
-      # through the web app's own address: discovery, sign-in, one search, removal.
-      - name: Check the app's MCP server end to end
-        if: always() && env.HAS_FIREBASE == 'true'
-        continue-on-error: true
-        env:
-          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/mcp-smoke.mjs
-
-      # The storage rules, on their own, and a failure stops the run: the bucket's
-      # rules and storage.rules in the repository must never drift, and a rules
-      # deploy that warns instead of failing is exactly how they do. Only storage
-      # is deployed here, so a rules fix never becomes a redeploy of everything.
-      # It sits last on purpose: if it fails, the Firestore rules, the functions
-      # and the checks above have already run, and the run still goes red.
       - name: Deploy the storage rules
         if: env.HAS_FIREBASE == 'true'
         env:
@@ -268,3 +240,40 @@ jobs:
           npx -y firebase-tools@15 deploy --only storage --project easy-medical-research --non-interactive
           rm -f "$RUNNER_TEMP/sa.json"
 
+      # The app's MCP server for outside AI programs (agent-functions/core/mcp.js),
+      # through the web app's own address: discovery, sign-in, one search, removal.
+      - name: Check the app's MCP server end to end
+        if: env.HAS_FIREBASE == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          # Fixed, non-patient fixture only; the real learner approves each query.
+          MCP_TEST_DATA_CONSENT: 'true'
+        run: node scripts/mcp-smoke.mjs
+
+      # Before the site, so native-version.json never points at an APK that
+      # is not there yet.
+      - name: Publish APK to the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Easy Medical Research" --notes "Latest build"
+          gh release upload latest easy-research.apk --clobber
+          gh release edit latest --notes "Version $APP_VERSION (build $BUILD)"
+
+      - name: Deploy web to Firebase Hosting
+        if: env.HAS_FIREBASE == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: easy-medical-research
+
+      - name: Check the update files are live and readable by the app
+        if: env.HAS_FIREBASE == 'true'
+        run: |
+          for P in latest/update.json native-version.json; do
+            H=$(curl -fsS -D - -o /dev/null -H "Origin: https://localhost" "$SITE/$P?t=$(date +%s)" || echo "")
+            if printf '%s' "$H" | grep -qi '^access-control-allow-origin: \*'; then echo "$P: OK"; else echo "::error::$P is not readable by the app."; exit 1; fi
+          done
+          curl -fsSL "$SITE/latest/update.json?t=$(date +%s)" | grep -q "\"$APP_VERSION\"" && echo "update.json shows $APP_VERSION" || { echo "::error::update.json does not show $APP_VERSION yet."; exit 1; }

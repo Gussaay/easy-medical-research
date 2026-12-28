@@ -8,7 +8,7 @@ import { sampleSentence } from '../lib/samplesentence.js';
 export default function SampleSize({ saved = '', onUse = null, start = 'prevalence', measure = 'proportions', units = '', onUnits = null, randomised = true }) {
   // A cluster trial compares two groups of clusters; its cluster is a health centre, a ward or a school.
   const trial = start === 'cluster2' || start === 'stepped';
-  const [calc, setCalc] = useState({ kind: start, p: 50, margin: 5, p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: trial ? 10 : 20, icc: 0.05, steps: 4, measure, marginNI: 5, hr: 0.7, eventProb: 30 });
+  const [calc, setCalc] = useState({ kind: start, p: 50, margin: 5, population: '', p1: 30, p2: 20, delta: 5, sd: 10, dropout: 10, r: 0.3, sens: 90, prev: 10, clusterSize: trial ? 10 : 20, icc: 0.05, steps: 4, measure, marginNI: 5, hr: 0.7, eventProb: 30 });
 
   // What one cluster is. A health worker seen many times is a cluster of consultations.
   const [name, setName] = useState(units);
@@ -45,6 +45,8 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
             <>
               <label className="text-[13px] font-bold">Expected %<input type="number" className="input mt-1" value={calc.p} onChange={(e) => setCalc({ ...calc, p: e.target.value })} /></label>
               <label className="text-[13px] font-bold">Margin %<input type="number" className="input mt-1" value={calc.margin} onChange={(e) => setCalc({ ...calc, margin: e.target.value })} /></label>
+              {field('Fixed population N (optional)', 'population', 1)}
+              <p className="col-span-3 muted text-[13px]">Use N only for sampling without replacement from a fixed group (e.g., a closed register), not future admissions.</p>
             </>
           )}
           {calc.kind === 'proportions' && (
@@ -85,8 +87,8 @@ export default function SampleSize({ saved = '', onUse = null, start = 'prevalen
         <div className="flex items-center gap-3">
           <p className="text-lg font-extrabold text-brand-800">{calcResult().headline}</p>
           {onUse
-            ? <button type="button" className="btn-soft px-3 text-sm" onClick={() => onUse(calcResult().text)}>Insert into proposal</button>
-            : <CopyButton text={calcResult().text} />}
+            ? <button type="button" className="btn-soft px-3 text-sm" disabled={!calcResult().text} onClick={() => onUse(calcResult().text)}>Insert into proposal</button>
+            : calcResult().text && <CopyButton text={calcResult().text} />}
         </div>
         {(onUse ? saved : calcResult().text) && <p className="muted text-sm font-semibold">{onUse ? saved : calcResult().text}</p>}
     </section>

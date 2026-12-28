@@ -115,19 +115,21 @@ try {
   check('the read-only tools', names === 'search_library,get_paper,embed_check', names);
   // Does the deployment carry a model it can load, and is it the model that wrote the
   // corpus? This prints the vector so the answer is a cosine, not an opinion.
-  const ec = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'embed_check', arguments: { text: QUESTION } } }));
+  const ec = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'embed_check', arguments: { text: QUESTION, dataConsent: process.env.MCP_TEST_DATA_CONSENT === 'true' } } }));
   const ecj = (() => { try { return JSON.parse(ec.result?.content?.[0]?.text || '{}'); } catch { return {}; } })();
   check('the question embedder loads', ecj.ok === true && ecj.dims === 768, `${ecj.model || ''} dims ${ecj.dims || 0} in ${ecj.ms || 0} ms${ecj.error ? `: ${ecj.error}` : ''}`);
   if (ecj.ok !== true) console.log(`EMBEDCHECK-RAW ${String(ec?.result?.content?.[0]?.text || JSON.stringify(ec?.result || ec?.error || {})).slice(0, 400)}`);
   if (Array.isArray(ecj.vector)) console.log(`QEMBED ${JSON.stringify({ text: QUESTION, dims: ecj.vector.length, vector: ecj.vector })}`);
-  const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
+  const noConsent = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 31, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
+  if (!check('current research-agent consent gate', noConsent.result?.isError === true && /explicit approval|dataConsent/i.test(noConsent.result?.content?.[0]?.text || ''))) throw Error('Research-agent backend is not on the consent-protected release.');
+  const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION, dataConsent: process.env.MCP_TEST_DATA_CONSENT === 'true' } } }));
   const papers = s.result?.structuredContent?.papers || [];
   check('library search answers', Boolean(s.result) && !s.result.isError, `${papers.length} papers, ${papers.reduce((n, p) => n + p.passages.length, 0)} passages`);
   if (papers[0]) {
     const p = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_paper', arguments: { paperId: papers[0].paperId } } }));
     check('one paper opens', Boolean(p.result?.structuredContent?.paper?.title), `${p.result?.structuredContent?.paper?.passages?.length ?? 0} passages`);
   }
-  const pd = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'pneumonia, MRN 12345 for the child' } } }));
+  const pd = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'pneumonia, MRN 12345 for the child', dataConsent: false } } }));
   check('a question with a record number is refused', pd.result?.isError === true);
 
   const ref = await fetch(`${BASE}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokj.refresh_token, client_id: clientId }) });

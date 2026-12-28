@@ -3,7 +3,7 @@
 // is a chip that opens the sentence of the paper behind it, so the writer can
 // see that the paper says what the sentence says. Pure: no storage, no network.
 
-import { authorYearKeys } from './thesisWriting.js';
+import { scanCitations } from './citationEngine.js';
 import { supportFromAbstract } from './citeInsert.js';
 
 const WORD = /\S+/g;
@@ -59,7 +59,7 @@ export function replaceBlock(body, block, text) {
 }
 
 /** The sections of a chapter: the opening text before any heading, then one per heading. */
-export function sectionsOf(chapter = {}) {
+export function sectionsOf(chapter = {}, parenMode = scanCitations(chapter.body || '').paren) {
   const blocks = blocksOf(chapter.body, `${chapter.id || 'ch'}-`);
   const out = [];
   let cur = { id: `${chapter.id || 'ch'}:0`, title: '', level: 0, blocks: [] };
@@ -76,7 +76,7 @@ export function sectionsOf(chapter = {}) {
   return out.map((s, i) => {
     const text = s.blocks.map((b) => b.text).join('\n\n');
     const words = wordsIn(text);
-    const markers = citeMarkers(text);
+    const markers = citeMarkers(text, { parenMode });
     // Where the page scrolls to for this section: its heading, or its first words.
     const anchor = s.heading?.id || s.blocks[0]?.id || '';
     return { ...s, index: i, text, words, citations: markers.length, markers, anchor };
@@ -85,42 +85,22 @@ export function sectionsOf(chapter = {}) {
 
 // ---------- citations in the text ----------
 
-// [3], [3, 4], [5–7], (Smith, 2024), (Smith et al., 2024), Smith et al. (2024)
-const MARKER = /\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]|\(([A-Z][A-Za-z'’-]+(?:\s+(?:et al\.?|and|&)(?:\s+[A-Z][A-Za-z'’-]*)?)?,?\s+(?:19|20)\d{2}[a-z]?)\)|\b([A-Z][A-Za-z'’-]+ et al\.? \((?:19|20)\d{2}[a-z]?\))/g;
-
-/** Every citation marker in a passage, in order, with where it sits. */
-export function citeMarkers(text) {
-  const out = [];
-  for (const m of String(text || '').matchAll(MARKER)) {
-    const inner = m[1] || m[2] || m[3] || '';
-    out.push({ marker: m[0], inner, start: m.index, end: m.index + m[0].length, numbers: numbersIn(inner), keys: keysIn(inner) });
-  }
-  return out;
-}
-
-function numbersIn(inner) {
-  if (!/^[\d\s,–-]+$/.test(inner)) return [];
-  const out = new Set();
-  for (const part of inner.split(',')) {
-    const range = part.trim().match(/^(\d{1,3})\s*[–-]\s*(\d{1,3})$/);
-    if (range && Number(range[2]) - Number(range[1]) < 30) for (let n = Number(range[1]); n <= Number(range[2]); n += 1) out.add(n);
-    else if (/^\d{1,3}$/.test(part.trim())) out.add(Number(part.trim()));
-  }
-  return [...out].sort((a, b) => a - b);
-}
-
-function keysIn(inner) {
-  if (/^[\d\s,–-]+$/.test(inner)) return [];
-  return authorYearKeys(`(${inner.replace(/^\(|\)$/g, '')})`);
+/** Every recognized citation marker, in document order, at its original offsets. */
+export function citeMarkers(text, options = {}) {
+  return scanCitations(text, options).groups.map((g) => ({
+    marker: g.raw, inner: g.raw.slice(1, -1), start: g.start, end: g.end,
+    numbers: [...new Set(g.nums || [])],
+    keys: (g.authors || []).filter(Boolean).map((a) => `${a.author} ${a.year}${a.suffix}`),
+  }));
 }
 
 /**
  * A paragraph as pieces to draw: plain text, and a chip for each citation.
  * Text between chips is kept exactly as written, spaces included.
  */
-export function citeTokens(text) {
+export function citeTokens(text, options = {}) {
   const whole = String(text || '');
-  const marks = citeMarkers(whole);
+  const marks = citeMarkers(whole, options);
   const out = [];
   let at = 0;
   for (const m of marks) {
@@ -137,13 +117,17 @@ export function referenceFor(chip, refs = []) {
   if (!chip) return null;
   if (chip.numbers?.length) {
     for (const n of chip.numbers) {
-      const hit = refs.find((r) => Number(r.number) === Number(n));
-      if (hit) return hit;
+      const hits = refs.filter((r) => Number(r.number) === Number(n));
+      if (hits.length === 1) return hits[0];
     }
     return null;
   }
   const want = (chip.keys || []).map((k) => k.toLowerCase());
-  return refs.find((r) => want.includes(String(r.key || '').toLowerCase())) || null;
+  for (const key of want) {
+    const hits = refs.filter((r) => String(r.key || '').toLowerCase() === key);
+    if (hits.length === 1) return hits[0];
+  }
+  return null;
 }
 
 // ---------- state of a row ----------
@@ -168,8 +152,8 @@ export function rowState({ words = 0, citations = 0, title = '', approval = null
 }
 
 /** One chapter as the tree shows it: its sections, their states, and its own. */
-export function chapterRow(chapter = {}, approval = null) {
-  const sections = sectionsOf(chapter);
+export function chapterRow(chapter = {}, approval = null, parenMode) {
+  const sections = sectionsOf(chapter, parenMode);
   const words = sections.reduce((n, s) => n + s.words, 0);
   const citations = sections.reduce((n, s) => n + s.citations, 0);
   const rows = sections.map((s) => ({ ...s, state: rowState({ words: s.words, citations: s.citations, title: s.title || chapter.title, approval: approval?.sections?.[s.id] || null }) }));
@@ -200,18 +184,19 @@ export function chapterRow(chapter = {}, approval = null) {
  */
 export function manuscriptRows({ abstract = '', chapters = [], references = [], approvals = {} } = {}) {
   const abs = String(abstract || '');
+  const parenMode = scanCitations([abs, ...chapters.map((c) => c.body || '')].join('\n'), { maxListed: Math.max(0, ...references.map((r) => r.number || 0)) }).paren;
   const abstractRow = {
     id: 'abstract',
     anchor: 'abstract',
     kind: 'abstract',
     title: 'Abstract',
     words: wordsIn(abs),
-    citations: citeMarkers(abs).length,
+    citations: citeMarkers(abs, { parenMode }).length,
     sections: [],
-    state: rowState({ words: wordsIn(abs), citations: citeMarkers(abs).length, title: 'Abstract', approval: approvals.abstract || null, abstract: true }),
+    state: rowState({ words: wordsIn(abs), citations: citeMarkers(abs, { parenMode }).length, title: 'Abstract', approval: approvals.abstract || null, abstract: true }),
     approval: approvals.abstract || null,
   };
-  const rows = [abstractRow, ...chapters.map((c) => chapterRow(c, approvals[c.id] || null))];
+  const rows = [abstractRow, ...chapters.map((c) => chapterRow(c, approvals[c.id] || null, parenMode))];
   rows.push({
     id: 'references',
     anchor: 'references',

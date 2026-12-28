@@ -35,7 +35,7 @@ test('PRISMA checklist has 27 items and finds passages with their quotes', () =>
   const s = prismaSummary(rows);
   assert.equal(s.found + s.missing, 27);
   const md = prismaMarkdown(rows, new Set([1]), 'Zinc');
-  assert.match(md, /\| 1 \| Title \| Title \| Reported \|/);
+  assert.match(md, /\| 1 \| Title \| Title:.*? \| Reported \|/);
   assert.match(md, /\| 24 \|.*Not found/);
 });
 

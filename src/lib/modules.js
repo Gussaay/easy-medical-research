@@ -1,6 +1,6 @@
 // Every function of the app, once, under the one place it belongs to (23 Dec 2026: "the app
 // modules and functions are redundant, many function conflict and the flow is not clear").
-// The places are the project's five stages and the four tabs, so there is one map, not two.
+// The places are the project's six stages and the four tabs, so there is one map, not two.
 // A project's stage page offers its place's functions; the Tools tab finds any of them.
 import {
   Activity, Award, BarChart3, Bell, BookCopy, BookMarked, BookOpenCheck, Calculator, ClipboardList, ClipboardPen, Compass,
@@ -8,19 +8,20 @@ import {
   MonitorPlay, Network, Palette, PenLine, Podcast, Quote, Scale, ScanSearch, ScrollText, Send, Settings, Shapes,
   ShieldCheck, Sigma, Target, Terminal, Timer, Users, Wand2, Workflow,
 } from 'lucide-react';
+import { STAGES } from './pathways.js';
 import { ENGLISH_ONLY } from './store.js';
 
 const f = (to, icon, title, ar, tag, tagAr) => ({ to, icon, title, ar, tag, tagAr });
 
 export const PLACES = [
   {
-    id: 'question', stage: 'question', tone: 'proposal', icon: Lightbulb, title: 'Question', ar: 'السؤال',
+    id: 'question', stage: 'question', tone: 'proposal', icon: Lightbulb, title: 'Research question', ar: 'سؤال البحث',
     tools: [
       f('/council', Users, 'Research council', 'مجلس البحث', 'A research team that reads and checks, or four minds on hypotheses', 'فريق بحث يقرأ ويراجع، أو أربعة آراء في الفرضيات'),
     ],
   },
   {
-    id: 'proposal', stage: 'proposal', tone: 'proposal', icon: ScrollText, title: 'Proposal', ar: 'المقترح',
+    id: 'proposal', stage: 'proposal', tone: 'proposal', icon: ScrollText, title: 'Protocol', ar: 'بروتوكول البحث',
     tools: [
       f('/proposal', ScrollText, 'Proposal builder', 'بناء المقترح', 'Build it, strengthen it, size the sample', 'كتابة المقترح وتقويته وحساب حجم العينة'),
       f('/specific-aims', Target, 'Specific aims', 'الأهداف المحددة', 'A one-page aims page, with what is still missing', 'صفحة الأهداف في صفحة واحدة، مع ما ينقصها'),
@@ -28,7 +29,7 @@ export const PLACES = [
     ],
   },
   {
-    id: 'data', stage: 'data', tone: 'data', icon: ClipboardList, title: 'Data and results', ar: 'البيانات والنتائج',
+    id: 'data', stage: 'data', tone: 'data', icon: ClipboardList, title: 'Data & analysis', ar: 'البيانات والتحليل',
     tools: [
       f('/questionnaire', ClipboardPen, 'Questionnaire', 'الاستبيان', 'Questions made from what you measure, for paper, Kobo or this app', 'أسئلة مما تقيسه دراستك، للورق أو Kobo أو هذا التطبيق'),
       f('/data', ClipboardList, 'Forms & data entry', 'النماذج وإدخال البيانات', 'Build a form, enter records, or import Excel, CSV or SPSS', 'صمم نموذجًا وأدخل السجلات أو استورد Excel أو CSV أو SPSS'),
@@ -44,7 +45,7 @@ export const PLACES = [
     ],
   },
   {
-    id: 'write', stage: 'write', tone: 'writing', icon: PenLine, title: 'Write', ar: 'الكتابة',
+    id: 'write', stage: 'write', tone: 'writing', icon: PenLine, title: 'Manuscript', ar: 'المخطوطة',
     tools: [
       f('/thesis', GraduationCap, 'My document', 'مستندي', 'Your thesis or paper, every chapter on one page, in a university or journal format', 'رسالتك أو ورقتك، كل الفصول في صفحة واحدة، بتنسيق الجامعة أو المجلة'),
       f('/check', ListChecks, 'Check my document', 'افحص مستندي', 'References, writing, results and methods, one list and one count', 'المراجع والكتابة والنتائج والمنهجية، قائمة واحدة وعدد واحد'),
@@ -60,7 +61,7 @@ export const PLACES = [
     ],
   },
   {
-    id: 'publish', stage: 'publish', tone: 'publishing', icon: Send, title: 'Publish', ar: 'النشر',
+    id: 'publish', stage: 'publish', tone: 'publishing', icon: Send, title: 'Publication', ar: 'النشر',
     tools: [
       f('/publishing?tab=journals', Compass, 'Journal finder', 'اختيار المجلة', 'Where to publish: your paper against each journal’s own rules, fees, waivers and speed', 'أين تنشر: ورقتك مقابل قواعد كل مجلة ورسومها وإعفاءاتها وسرعتها'),
       f('/publishing?tab=manuscript', FileText, 'Submission pack', 'حزمة الإرسال', 'Cover letter, highlights, blind copy and author guidelines', 'خطاب التقديم والنقاط البارزة والنسخة المجهّلة وقواعد المجلة'),
@@ -76,7 +77,7 @@ export const PLACES = [
     ],
   },
   {
-    id: 'find', tab: '/literature', tone: 'literature', icon: ScanSearch, title: 'Find', ar: 'بحث',
+    id: 'find', stage: 'literature', tab: '/literature', tone: 'literature', icon: ScanSearch, title: 'Find', ar: 'بحث',
     tools: [
       f('/literature', ScanSearch, 'Find papers', 'ابحث عن أوراق', 'Literature search in PubMed and Semantic Scholar, never invented', 'البحث في الأدبيات من PubMed وSemantic Scholar مباشرة'),
       f('/ask', Scale, 'Find an answer', 'ابحث عن إجابة', 'Ask the evidence: a research or clinical question, or only the child health library', 'اسأل الأدلة: سؤال بحثي أو سريري، أو من مكتبة صحة الطفل فقط'),
@@ -85,7 +86,7 @@ export const PLACES = [
     ],
   },
   {
-    id: 'library', tab: '/library', tone: 'literature', icon: BookMarked, title: 'Library', ar: 'المكتبة',
+    id: 'library', stage: 'literature', tab: '/library', tone: 'literature', icon: BookMarked, title: 'Library', ar: 'المكتبة',
     tools: [
       f('/library', BookMarked, 'My library', 'مكتبتي', 'Saved papers, evidence tables, a review from them', 'الأوراق المحفوظة وجداول الأدلة ومراجعة منها'),
       f('/read', BookOpenCheck, 'Read and ask papers', 'اقرأ الأوراق واسألها', 'Chat with a PDF, extraction table, summaries, critical appraisal, each answer with its page', 'حاور ملف PDF، وجدول استخلاص، وملخصات، وتقييم نقدي، وكل إجابة بصفحتها'),
@@ -128,21 +129,39 @@ export const QUICK_JOBS = [
   ['/studio?tab=voice', 'Improve a paragraph', 'حسّن فقرة'],
   ['/child-health', 'Child growth z-scores', 'مؤشرات نمو الطفل'],
   ['/figures?tab=icons', 'Medical icons for a figure', 'أيقونات طبية لشكل'],
-  ['/learn?tab=path', 'Learn a research skill', 'تعلّم مهارة بحثية'],
 ].map(([to, job, jobAr]) => ({ ...PLACES.flatMap((p) => p.tools).find((t) => t.to === to), job, jobAr }));
 
 /** What a stage page offers under "More tools": its own place, then the places that serve it too. */
 export const placesForStage = (stage, study = '') => {
   const list = PLACES.filter((p) => p.stage === stage || p.stages?.includes(stage));
-  // A review's own workspace comes first on its stage.
-  return study === 'review' ? [...list].sort((a, b) => (b.id === 'studies') - (a.id === 'studies')) : list;
+  // A review extracts studies, not patient records. A cohort uses its own
+  // data workspace; the other tools remain available in the global directory.
+  if (stage === 'data' && study === 'review') return list.filter(p => p.id === 'studies');
+  if (stage === 'data' && study === 'data') return list.filter(p => p.id !== 'studies');
+  return list;
 };
+
+/** Directory groups: the same research stages, then learning and settings. Shared
+ * comments remain accessible from the relevant project stages but are listed once here. */
+export const toolGroups = () => [
+  ...STAGES.map(stage => {
+    const places = PLACES.filter(p => p.stage === stage.id || (stage.id === 'publish' && p.id === 'comments'));
+    return { ...stage, title: stage.en, icon: places[0]?.icon, tone: places[0]?.tone, places, tools: places.flatMap(p => p.tools) };
+  }),
+  ...PLACES.filter(p => ['learn','settings'].includes(p.id)),
+];
+export function directoryGroup(id) {
+  return toolGroups().find(group => group.id === id || group.places?.some(place => place.id === id));
+}
 
 /** The one place a page belongs to, for its back button and the line above its title. */
 const MOVED = { '/pipeline': '/studies', '/screening': '/studies', '/meta': '/studies', '/supervisor': '/comments', '/comment-round': '/comments', '/response-builder': '/comments', '/journal-fit': '/publishing', '/pdf': '/read' };
 export function placeForPath(from, search = '') {
   const pathname = MOVED[from] || from;
-  const full = pathname + search;
+  const params = new URLSearchParams(search);
+  params.delete('project'); params.delete('text'); params.delete('fromStage');
+  const query = params.toString();
+  const full = pathname + (query ? '?' + query : '');
   return PLACES.find((p) => p.tools.some((t) => t.to === full))
     || PLACES.find((p) => p.tools.some((t) => t.to.split('?')[0] === pathname));
 }

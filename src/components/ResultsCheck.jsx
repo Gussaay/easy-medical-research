@@ -47,10 +47,10 @@ export default function ResultsCheck({ dataset, plan }) {
   const crossPcts = useMemo(() => crossPercents(dataset.fields, dataset.records), [dataset]);
   const cmp = useMemo(() => compareResults(results, facts, crossPcts), [results, facts, crossPcts]);
   // p values in the chapter that are a chi-square p where the Analysis page reports an exact test.
-  const pflags = useMemo(() => pValueFlags(results, dataset.fields, dataset.records, plan), [results, dataset, plan]);
   // Results that stop being significant once corrected, as the analysis cards say.
   const text = useMemo(() => (doc ? docText(doc) : ''), [doc]);
   const [roles] = useRoles(dataset, text);
+  const pflags = useMemo(() => pValueFlags(results, dataset.fields, dataset.records, plan, roles), [results, dataset, plan, roles]);
   const corrections = useMemo(() => {
     const { outcome } = roles;
     if (!outcome) return [];
@@ -60,9 +60,9 @@ export default function ResultsCheck({ dataset, plan }) {
   const tests = useMemo(() => {
     const flagged = pflags.map((f) => `${f.step}: ${f.line}${correctionOf(f) ? ` ${correctionOf(f).sentence}` : ''}`);
     const rest = plan.filter((s) => s.run && ['compare', 'categorical', 'correlation'].includes(s.run.test)).slice(0, 8)
-      .map((s) => { const line = runSuggestion(dataset.fields, dataset.records, s.run); return line ? `${s.step}: ${line}` : ''; }).filter(Boolean);
+      .map((s) => { const line = runSuggestion(dataset.fields, dataset.records, s.run, roles); return line ? `${s.step}: ${line}` : ''; }).filter(Boolean);
     return [...new Set([...flagged, ...rest])].slice(0, 10);
-  }, [plan, dataset, pflags, corrections]);
+  }, [plan, dataset, pflags, corrections, roles]);
 
   const [added, setAdded] = useState({});
   const [busy, setBusy] = useState(false);

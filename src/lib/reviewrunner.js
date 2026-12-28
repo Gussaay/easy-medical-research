@@ -566,7 +566,7 @@ async function readUnit(projectId, unit, { fresh = false, where = 'review' } = {
       const answer = await askPinnedOnce(
         n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt,
         plan,
-        { ...(sameProvider ? { models: [fixedModel.model] } : {}), ...(preferModel ? { preferModel } : {}), run: `${projectId}:${round}` },
+        { ...(sameProvider ? { models: [fixedModel.model] } : {}), ...(preferModel ? { preferModel } : {}), run: `${projectId}:${round}`, consentScope: projectId },
       );
       // One review, one model. The route may choose which model at the start, so the first
       // reading fixes it for the rest of this review: a part answered by a different model

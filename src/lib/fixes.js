@@ -3,6 +3,11 @@
 import { isWorker, ofThemselves } from './proposalpeople.js';
 import { countWords as count } from './wordcount.js';
 import { lastFew } from './lastfew.js';
+import { PRISMA_ITEMS, scanPrisma } from './prismaItems.js';
+import { CONSORT_2025, SPIRIT_2025 } from './trialReporting.js';
+import { statementEvidence } from './papertext.js';
+import { normalizeEvidence } from './reviewEvidence.js';
+import { prevalencePlan } from './sampleplanning.js';
 
 // ---------------------------------------------------------------- keywords
 
@@ -147,11 +152,7 @@ export function wilsonCI(events, total, z = 1.96) {
 
 /** Sample size to estimate a proportion: n = z²p(1−p)/d², with an optional finite population. */
 export function sampleSizeProportion(pPercent, dPercent, population = 0, z = 1.96) {
-  const p = Number(pPercent) / 100; const d = Number(dPercent) / 100;
-  if (!(p > 0 && p < 1) || !(d > 0)) return null;
-  let n = (z * z * p * (1 - p)) / (d * d);
-  if (population > 0) n = n / (1 + (n - 1) / population);
-  return Math.ceil(n);
+  return prevalencePlan({ p: Number(pPercent) / 100, margin: Number(dPercent) / 100, population, z })?.n ?? null;
 }
 
 // ---------------------------------------------------------------- citations
@@ -244,44 +245,23 @@ export const CHECKLISTS = {
     ITEM('21', 'Generalisability of the results', /generali[sz]|external validity|other settings/i),
     ITEM('22', 'Funding and the role of funders', /funding|funded by|financial support/i),
   ],
-  CONSORT: [
-    ITEM('1a', 'Identified as a randomised trial in the title', /randomi[sz]ed/i),
-    ITEM('2', 'Background and objectives', /\bobjectives?\b/i),
-    ITEM('3', 'Trial design and allocation ratio', /allocation ratio|parallel|crossover/i),
-    ITEM('4', 'Eligibility criteria and settings', /eligib|inclusion criteria/i),
-    ITEM('5', 'Interventions in enough detail to repeat them', /intervention/i),
-    ITEM('6', 'Pre-specified primary and secondary outcomes', /primary outcome/i),
-    ITEM('7', 'How the sample size was determined', /sample size|power/i),
-    ITEM('8', 'How the random sequence was generated', /random(isation|ization)? sequence|computer-generated|block/i),
-    ITEM('9', 'Allocation concealment', /conceal/i),
-    ITEM('11', 'Blinding', /blind|mask/i),
-    ITEM('13', 'Participant flow with a diagram', /flow (chart|diagram)|consort diagram/i),
-    ITEM('17', 'Effect sizes with 95% CI', /95\s?%\s?(ci|confidence)/i),
-    ITEM('19', 'Harms or side effects', /adverse|harms?|side effects?/i),
-    ITEM('23', 'Trial registration number', /registered|registration|pactr|clinicaltrials/i),
-    ITEM('25', 'Funding', /funding|funded by/i),
-  ],
-  'PRISMA 2020': [
-    ITEM('1', 'Identified as a systematic review', /systematic review|meta-?analys/i),
-    ITEM('5', 'Eligibility criteria', /eligib|inclusion criteria/i),
-    ITEM('6', 'All sources searched, with dates', /pubmed|medline|embase|scopus|cochrane|web of science/i),
-    ITEM('7', 'Full search strategy', /search strategy|search terms/i),
-    ITEM('8', 'Selection process', /screen(ed|ing)|two reviewers|independently/i),
-    ITEM('11', 'Risk of bias assessment', /risk of bias|rob ?2|newcastle|quality assessment/i),
-    ITEM('13', 'Synthesis methods', /random[- ]effects|fixed[- ]effect|pooled|synthesis/i),
-    ITEM('16', 'Study selection with a flow diagram', /prisma (flow|diagram)|flow diagram/i),
-    ITEM('24', 'Registration (PROSPERO)', /prospero|registered/i),
-  ],
-  CARE: [
-    ITEM('1', 'The words "case report" in the title', /case report/i),
-    ITEM('4', 'Introduction on why the case matters', /\b(introduction|background)\b/i),
-    ITEM('5', 'Patient information', /year-old|month-old|presented with/i),
-    ITEM('6', 'Clinical findings', /examination|on examination/i),
-    ITEM('8', 'Diagnostic assessment', /investigation|diagnos/i),
-    ITEM('9', 'Therapeutic intervention', /treated with|treatment|managed with/i),
-    ITEM('10', 'Follow-up and outcomes', /follow-?up|outcome/i),
-    ITEM('13', 'Patient perspective', /perspective|parents? (said|reported)/i),
-    ITEM('14', 'Informed consent', /consent/i),
+  'CONSORT 2025': CONSORT_2025,
+  'SPIRIT 2025': SPIRIT_2025,
+  'PRISMA 2020': PRISMA_ITEMS.map(i => ({ n: String(i.n), en: `${i.en}: ${i.note}`, re: i.patterns[0] })),
+  'CARE 2013': [
+    { ...ITEM('1', 'The title identifies a case report and its key diagnosis or treatment', /case report/i), section:'abstract' },
+    { ...ITEM('2', 'Indexing terms including case report', /keywords?|key words/i), section:'abstract' },
+    { ...ITEM('3', 'Abstract describes the unusual case, main findings, treatment and lesson', /abstract|case presentation/i), section:'abstract' },
+    { ...ITEM('4', 'Why this case adds to the existing literature', /unusual|unique|rare|case report/i), section:'introduction' },
+    { ...ITEM('5', 'De-identified clinical history, concerns and past care', /year-old|month-old|presented with|history of/i), section:'methods' },
+    { ...ITEM('6', 'Important examination findings', /examination|clinical findings/i), section:'methods' },
+    { ...ITEM('7', 'Chronology of the clinical episode in a table or figure', /timeline|chronolog|day [0-9]/i), section:'methods' },
+    { ...ITEM('8', 'Diagnostic investigation, reasoning, challenges and prognosis', /investigation|diagnos/i), section:'methods' },
+    { ...ITEM('9', 'Treatment, administration details and any changes', /treated with|treatment|managed with/i), section:'methods' },
+    { ...ITEM('10', 'Follow-up findings, adherence and adverse events', /follow-?up|outcome|adverse event/i), section:'results' },
+    { ...ITEM('11', 'Interpretation, relevant literature, caveats and clinically useful lesson', /discussion|limitation|lesson/i), section:'discussion' },
+    { ...ITEM('12', 'Patient experience or perspective on care', /perspective|parents? (said|reported)/i), section:'discussion' },
+    { ...ITEM('13', 'Consent to publish the case', /consent (?:for|to) publish|consent for publication|permission to publish/i), section:'statement' },
   ],
   'COREQ / SRQR': [
     ITEM('1', 'Who did the interviews and their training', /interviewer|research team/i),
@@ -294,6 +274,30 @@ export const CHECKLISTS = {
     ITEM('29', 'Quotations shown', /quot/i),
   ],
 };
+
+// Current registry: all screens use these canonical identifiers, source links
+// and descriptions. Previous CONSORT numbers are not reused under the old key.
+export const REPORTING_GUIDELINES = Object.freeze({
+  STROBE: { label: 'STROBE (observational screening)', source: 'https://www.strobe-statement.org/checklists/', scope: 'Grouped core screening cues; use the official design-specific checklist and applicable extensions.' },
+  'CONSORT 2025': { label: 'CONSORT 2025 (trial report)', source: 'https://doi.org/10.1136/bmj-2024-081123', scope: 'Independent cues mapped to 30 numbered items (42 rows including subitems); check the official form, participant-flow diagram and applicable extensions.' },
+  'SPIRIT 2025': { label: 'SPIRIT 2025 (trial protocol)', source: 'https://doi.org/10.1136/bmj-2024-081477', scope: 'Independent cues mapped to 34 numbered items (53 rows including subitems); check the official form, participant schedule and applicable extensions.' },
+  'PRISMA 2020': { label: 'PRISMA 2020 (systematic review)', source: 'https://www.prisma-statement.org/prisma-2020-checklist', scope: '27 grouped main-item cues; consult the official subitems, abstract checklist, flow diagram and relevant extensions.' },
+  'CARE 2013': { label: 'CARE 2013 (case report)', source: 'https://www.care-statement.org/checklist', scope: '13 grouped screening cues; check all elements of the official case-report checklist.' },
+  'COREQ / SRQR': { label: 'Qualitative reporting (COREQ subset)', source: 'https://www.equator-network.org/reporting-guidelines/coreq/', scope: 'Selected COREQ topics only, not an implementation of SRQR. Choose the appropriate qualitative reporting standard.' },
+});
+export const reportingOptions = () => Object.entries(REPORTING_GUIDELINES).map(([id, meta]) => ({ id, ...meta }));
+export const reportingInfo = name => REPORTING_GUIDELINES[checklistFor(name)] || null;
+export function officialReportingSource(name) {
+  const supported = reportingInfo(name);
+  if (supported) return supported.source;
+  const label = String(name || '').toUpperCase();
+  if (/^STARD/.test(label)) return 'https://equator-network.org/reporting-guidelines/stard/';
+  if (/^SQUIRE/.test(label)) return 'https://www.squire-statement.org/';
+  if (/^SRQR/.test(label)) return 'https://equator-network.org/reporting-guidelines/srqr/';
+  if (/^PRISMA-P/.test(label)) return 'https://www.prisma-statement.org/protocols';
+  return 'https://www.equator-network.org/';
+}
+
 
 /**
  * The text a checklist may count as evidence: no contents page, no list of
@@ -366,17 +370,45 @@ function underHeading(body, head, name) {
 
 /** Each checklist item, marked found or not, with the words that showed it. */
 export function runChecklist(name, text, split) {
-  const items = CHECKLISTS[name] || CHECKLISTS.STROBE;
+  name = checklistFor(name);
+  const items = CHECKLISTS[name] || [];
+  const statements = items.length ? statementEvidence(text) : {};
+  const statementIds = ({
+    STROBE: { '22':'funding' },
+    'CONSORT 2025': { '2':'registration', '4':'data', '5a':'funding', '5b':'conflicts' },
+    'SPIRIT 2025': { '4':'registration', '6':'data', '7a':'funding', '7b':'conflicts', '30':'ethics', '32a':'consent' },
+    'PRISMA 2020': { '25':'funding', '26':'conflicts' },
+  })[name] || {};
+  const declaration = id => statements[statementIds[id]] || '';
+  if (name === 'PRISMA 2020') {
+    const rows = scanPrisma(bodyForChecklist(text), split);
+    return items.map((it, index) => {
+      const row = rows[index];
+      const lead = statementIds[it.n] ? declaration(it.n) : row.quote;
+      const quote = lead && normalizeEvidence(text).includes(normalizeEvidence(lead)) ? lead : '';
+      return { ...it, guideline: name, section: ({Title:'front', Abstract:'abstract', Introduction:'introduction', Methods:'methods', Results:'results', Discussion:'discussion'})[row.section] || 'statement', group: row.section, sourceSection: row.where, label: row.en, ar: row.ar, note: row.note, found: Boolean(quote), where: quote };
+    });
+  }
   const body = bodyForChecklist(text);
   const sections = split ? split(body) : null;
   return items.map((it) => {
-    const where = name === 'STROBE' || !CHECKLISTS[name] ? WHERE[it.n] : null;
+    const where = name === 'STROBE' ? WHERE[it.n] : it.section || null;
     const scoped = sections && where && where !== 'statement' ? sectionOf(sections, where) : '';
-    const t = scoped && scoped.split(/\s+/).length > 30 ? scoped : body;
+    const currentTrial = name === 'CONSORT 2025' || name === 'SPIRIT 2025';
+    const t = currentTrial && sections && it.n === '1a'
+      ? (sections.front || body.trim().split('\n')[0] || '')
+      : currentTrial && sections && it.n === '1b' ? (sections.abstract || '')
+        : currentTrial && sections && where && where !== 'statement' && Object.values(sections).some((v) => v && typeof v === 'string')
+          ? (scoped || (sections.methods || sections.results || sections.introduction ? '' : body))
+          : scoped && scoped.split(/\s+/).length > 30 ? scoped : body;
     const re = STRONG[name]?.[it.n] || it.re;
-    const m = t.match(re) || underHeading(body, HEADS[it.n], name);
-    const at = m ? t.slice(Math.max(0, m.index - 50), m.index + m[0].length + 70).replace(/\s+/g, ' ').trim() : '';
-    return { ...it, section: where || 'methods', found: Boolean(m), where: at };
+    const hit = t.match(re);
+    const m = hit || underHeading(body, HEADS[it.n], name);
+    const origin = hit ? t : body;
+    const at = m ? origin.slice(Math.max(0, m.index - 50), m.index + m[0].length + 70).replace(/\s+/g, ' ').trim() : '';
+    const lead = statementIds[it.n] ? declaration(it.n) : at;
+    const quote = lead && normalizeEvidence(text).includes(normalizeEvidence(lead)) ? lead : '';
+    return { ...it, guideline: name, section: where || 'methods', found: Boolean(quote), where: quote };
   });
 }
 
@@ -410,6 +442,7 @@ const DRAFT = {
 /** A first draft of a missing item and the section it goes in. */
 export function checklistDraft(item, about = '') {
   const section = item.section === 'statement' ? 'statement' : item.section || 'methods';
+  if (item.guideline && item.guideline !== 'STROBE') return { section, text: `[Report the following, using actual study facts: ${item.en}.]` };
   let text = DRAFT[item.n] || `[${item.en}.]`;
   // The examples follow the people the paper is about: a study of health workers weighs no infants.
   if (about && !INFANTS.test(about)) text = text.replace(/\[infants\]/g, '[participants]').replace(/\[Infants\]/g, '[Participants]').replace('all eligible infants', 'all who were eligible');
@@ -450,7 +483,13 @@ export function parseJsonReply(reply) {
 
 /** Which checklist fits a design guideline name such as "STROBE" or "COREQ / SRQR". */
 export function checklistFor(guideline = 'STROBE') {
-  return Object.keys(CHECKLISTS).find((k) => k.split(/[ /]/)[0] === String(guideline).split(/[ /]/)[0]) || 'STROBE';
+  const label = String(guideline || '').trim().replace(/\s*\([^)]*\)\s*$/, '').toUpperCase();
+  if (/^CONSORT(?: 2010| 2025)?$/.test(label)) return 'CONSORT 2025';
+  if (/^SPIRIT(?: 2013| 2025)?$/.test(label)) return 'SPIRIT 2025';
+  if (/^CARE(?: 2013)?$/.test(label)) return 'CARE 2013';
+  if (/^(PRISMA|PRISMA 2020)$/.test(label)) return 'PRISMA 2020';
+  if (/^(COREQ|COREQ \/ SRQR)$/.test(label)) return 'COREQ / SRQR';
+  return Object.keys(CHECKLISTS).find(k => k.toUpperCase() === label) || null;
 }
 
 export { count as countWords };

@@ -4,6 +4,8 @@
 // a reference report per chapter. Pure functions, tested.
 import { citedNumbers } from './chapters.js';
 import { parseReferenceList as readList } from './verifier.js';
+import { authorYearKeys, referenceAuthor, scanCitations, matchCitations } from './citationEngine.js';
+export { authorYearKeys } from './citationEngine.js';
 
 const lower = (s) => String(s || '').toLowerCase();
 
@@ -66,15 +68,6 @@ export const sectionPrompts = (title) => PROMPTS[chapterKind(title)] || [];
 
 // Parts of a thesis that should rest on sources, and how many each needs at least.
 const NEEDS_SOURCES = { introduction: 3, literature: 5, discussion: 3 };
-
-const AUTHOR_YEAR = /\(([A-Z][A-Za-z'’-]+)(?:\s+(?:et al\.?|and|&)\s*[A-Z]?[A-Za-z'’-]*)?,?\s+((?:19|20)\d{2})[a-z]?\)|\b([A-Z][A-Za-z'’-]+)(?:\s+et al\.?|\s+(?:and|&)\s+[A-Z][A-Za-z'’-]+)?\s+\(((?:19|20)\d{2})[a-z]?\)/g;
-
-/** Author-year citations in a passage, as "Name 2019" keys. */
-export function authorYearKeys(text) {
-  const out = new Set();
-  for (const m of String(text || '').matchAll(AUTHOR_YEAR)) out.add(`${m[1] || m[3]} ${m[2] || m[4]}`);
-  return [...out];
-}
 
 /** The "not enough sources" line for one chapter. Null when the chapter does not need sources. */
 export function sourceLine(title, text) {
@@ -139,9 +132,9 @@ export function parseReferenceList(text) {
   // thesis's 69 references read as 192 here, with 64 false numbering errors).
   return readList(text).map((r, i) => {
     const raw = r.raw.trim();
-    const first = (raw.match(/^([A-Z][A-Za-z'’-]+)/) || [])[1] || '';
+    const { first, suffix } = referenceAuthor(r);
     const year = r.year || null;
-    return { index: i + 1, number: r.number, numbered: Boolean(r.numbered), markedAs: r.markedAs ?? null, raw, year, first, doi: r.doi || '', key: first && year ? `${first} ${year}` : '' };
+    return { index: i + 1, number: r.number, numbered: Boolean(r.numbered), markedAs: r.markedAs ?? null, raw, year, first, doi: r.doi || '', key: first && year ? `${first} ${year}${suffix}` : '' };
   });
 }
 
@@ -151,20 +144,15 @@ export function parseReferenceList(text) {
  */
 export function refsPerPart(chapters = [], referencesText = '') {
   const refs = parseReferenceList(referencesText);
-  const numbers = new Set(refs.map((r) => r.number));
-  const keys = new Map(refs.filter((r) => r.key).map((r) => [lower(r.key), r]));
-  const usedNumbers = new Set();
-  const usedKeys = new Set();
+  const text = chapters.map((c) => c.body || '').join('\n');
+  const overall = matchCitations(text, refs);
   const parts = chapters.filter((c) => String(c.body || '').trim()).map((c) => {
-    const nums = citedNumbers(c.body);
-    const ay = authorYearKeys(c.body);
-    nums.forEach((n) => usedNumbers.add(n));
-    ay.forEach((k) => usedKeys.add(lower(k)));
+    const match = matchCitations(c.body, refs, { parenMode: overall.paren });
     return {
-      id: c.id, title: c.title, cited: nums.length + ay.length,
-      missing: [...nums.filter((n) => !numbers.has(n)).map(String), ...ay.filter((k) => !keys.has(lower(k)))],
+      id: c.id, title: c.title, cited: match.cited,
+      missing: [...match.missingNumbers.map(String), ...match.missingAuthors.map((a) => `${a.author} ${a.year}${a.suffix}`)],
+      ambiguous: [...match.ambiguous.map((g) => g.raw), ...match.ambiguousAuthors.map((a) => `${a.author} ${a.year}${a.suffix}`)],
     };
   });
-  const uncited = refs.filter((r) => !usedNumbers.has(r.number) && !(r.key && usedKeys.has(lower(r.key))));
-  return { refs: refs.length, parts, uncited };
+  return { refs: refs.length, parts, uncited: overall.uncited };
 }

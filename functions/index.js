@@ -1,3 +1,4 @@
+import { aiInputIssue } from './aiPrivacy.js';
 // The AI behind sign-in, so no key ever ships inside the app or the APK.
 //
 // aiShared  The app's own Groq and Gemini keys, for everyone signed in, up to
@@ -177,10 +178,9 @@ async function caller(request) {
 }
 
 function promptOf(request, max) {
-  const prompt = String(request.data?.prompt || '');
-  if (!prompt.trim()) throw new HttpsError('invalid-argument', 'Nothing to ask.');
-  if (prompt.length > max) throw new HttpsError('invalid-argument', 'too long');
-  return prompt;
+  const issue = aiInputIssue(request.data, max);
+  if (issue) throw new HttpsError(issue.code, issue.message);
+  return request.data.prompt;
 }
 
 /** Counts one shared request, or refuses when today's allowance is used up. */
