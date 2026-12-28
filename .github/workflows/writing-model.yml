@@ -4,8 +4,9 @@
 # problem-gap-aim moves, interpretation in discussions, hedging, sentence length).
 #
 # It never deploys, never writes to Firestore and never calls an AI provider: no cost
-# beyond Actions minutes. The code repo is public, so the log carries only counts and
-# short formulaic frames seen in many papers (each in 40+ papers), never a passage.
+# beyond Actions minutes. The code repo is public, so the numbers go to the private library
+# store (release writing-model-norms in Gussaay/easy-medical-library), never to this log
+# (Dr Qusay, 28 Dec 2026: "Keep numbers private"). The log says only how many papers were read.
 # Runs when agent/writing-model-run.json is pushed to claude/writing-model.
 name: Writing model (library patterns)
 on:
@@ -46,3 +47,10 @@ jobs:
       - name: Count the patterns
         env: { BUNDLE: out/library, RUN: agent/writing-model-run.json }
         run: node --max-old-space-size=6000 scripts/writing/library-patterns.mjs
+      - name: Keep the numbers in the private library store
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          out=$(jq -r '.out // empty' agent/writing-model-run.json)
+          test -n "$out" && test -f "$out/norms.json" || { echo "no numbers file: nothing stored"; exit 1; }
+          bash ra/scripts/library/private-store.sh put writing-model-norms writing-norms "$out"
+          rm -rf "$out"

@@ -39,6 +39,13 @@ export const TERMS = [
   [/\bet al(?![.\w])/g, 'et al.', 'et al. takes a full stop'],
   [/\bSPSS\s*[Vv]ersion\s*(\d+)/g, 'SPSS version $1', 'Write SPSS version N'],
   [/\b[Ss]tatistically significance\b/g, 'statistical significance', 'Grammar of a fixed term'],
+  // Long phrases with a short twin (scientific writing lectures, 27 Dec 2026): same meaning, fewer words.
+  [/\bdue to the fact that\b/g, 'because', 'Shorter: because'],
+  [/\bDue to the fact that\b/g, 'Because', 'Shorter: because'],
+  [/\b(?:despite|in spite of) the fact that\b/g, 'although', 'Shorter: although'],
+  [/\b(?:Despite|In spite of) the fact that\b/g, 'Although', 'Shorter: although'],
+  [/\bduring the course of\b/g, 'during', 'Shorter: during'],
+  [/\ba sufficient number of\b/g, 'enough', 'Shorter: enough'],
 ];
 
 // Units that take a space after the number (SI style); % and ° do not.

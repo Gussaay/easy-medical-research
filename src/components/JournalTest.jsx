@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
-import { journalTest } from '../lib/writingModel.js';
+import { journalTest, reverseOutline } from '../lib/writingModel.js';
 
 /**
  * The last test before Submit (writing model, Dr Qusay 27 Dec 2026): the four questions a
@@ -9,6 +9,8 @@ import { journalTest } from '../lib/writingModel.js';
  */
 export default function JournalTest({ body = '', L }) {
   const t = useMemo(() => journalTest(body), [body]);
+  const outline = useMemo(() => reverseOutline(body), [body]);
+  const NAMES = { introduction: ['Introduction', 'المقدمة'], discussion: ['Discussion', 'المناقشة'], conclusion: ['Conclusion', 'الخلاصة'] };
   if (t.state === 'unchecked') return null;
   const met = t.questions.filter((q) => q.ok).length;
   return (
@@ -23,6 +25,21 @@ export default function JournalTest({ body = '', L }) {
           </li>
         ))}
       </ul>
+      {outline.length > 0 && (
+        // Reverse outline: each paragraph's first sentence should carry the argument, and its last should conclude or lead on.
+        <details className="rounded-xl bg-slate-50 p-2">
+          <summary className="cursor-pointer text-[14px] font-semibold">{L('Your paper in its first and last sentences', 'ورقتك في أول جملة وآخر جملة من كل فقرة')}</summary>
+          <p className="muted mt-1 text-[13px]">{L('Read only the first sentences: they should tell the whole argument. The last sentence of each paragraph should conclude or lead to the next.', 'اقرأ الجمل الأولى وحدها: ينبغي أن تروي الحجة كلها. وآخر جملة في كل فقرة ينبغي أن تستنتج أو تقود إلى التالية.')}</p>
+          {outline.map((part) => (
+            <div key={part.line} className="mt-2">
+              <h4 className="text-[13px] font-bold">{L(...(NAMES[part.line] || [part.line, part.line]))}</h4>
+              <ol className="ms-5 list-decimal space-y-1 text-[13px]">
+                {part.items.map((it, k) => <li key={k}><span className="font-semibold">{it.first}</span>{it.last && <span className="block text-slate-600">… {it.last}</span>}</li>)}
+              </ol>
+            </div>
+          ))}
+        </details>
+      )}
     </section>
   );
 }

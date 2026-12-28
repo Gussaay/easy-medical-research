@@ -31,6 +31,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The writing model's library numbers live in the private library store (Dr Qusay,
+      # 28 Dec 2026) and are written in here at build time; without them the advice stands
+      # with no numbers, so a missing store never stops a deploy.
+      - name: The writing numbers, from the private library store
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          git clone -q --depth 1 --branch research-agent "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "$RUNNER_TEMP/ra" \
+            && bash "$RUNNER_TEMP/ra/scripts/library/private-store.sh" get writing-model-norms writing-norms "$RUNNER_TEMP/writing-norms" \
+            && node scripts/writing/norms-to-data.mjs "$RUNNER_TEMP/writing-norms/norms.json" src/lib/writingModel.data.js \
+            || echo "writing numbers not available: the writing model builds without them"
+          rm -rf "$RUNNER_TEMP/ra" "$RUNNER_TEMP/writing-norms"
       - run: npm test
 
       # Every build gets a higher number: the GitHub run number. It is the

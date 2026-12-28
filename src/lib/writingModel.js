@@ -16,6 +16,24 @@
 // findings (writingModelFindings) and "Before you submit" takes its test (journalTest).
 // Every finding says what the library's papers do, with the number, so it is advice with
 // its evidence and never a verdict. Pure: no network and no storage.
+//
+// Four ideas also come from a writing guide Dr Qusay sent the same day (Research-Paper-Writing-
+// Skills by Master-cai, MIT licence, drawn from 60 computer-vision and machine-learning papers),
+// put in our own words and kept to what fits a medical paper: each sentence follows from the one
+// before (cause, contrast, consequence, refinement, example); reverse outlining (the paper read
+// in its first and last sentences); a literature review grouped by topic, each topic ending on
+// the gap it leaves, not a list of studies; and limitations named as the study's scope, each
+// with how it bears on the conclusions. Its parts on figures, baselines, ablations and model
+// design are about computer science and are left out.
+//
+// And from the lectures he sent (Scientific writing and research ethics, after Prof Mustafa Khidir
+// Elnimeiri, Alneelain University), in our own words: a paragraph of 100 to 200 words that opens
+// and closes strongly; results that give the finding before pointing to a table; a conclusion
+// that adds no new evidence or reference; a title that sells one idea without "A study of",
+// "novel" or abbreviations; the tense of each section; verbs, not verbs hidden in nouns; and
+// alternative explanations in the discussion. Where the lectures and the library differ (the
+// lectures suggest 12 to 17 words a sentence; the library's papers run longer), the library's
+// number is the one the app reports.
 import { splitSentences } from './sentenceSplit.js';
 import { MOVES, NUMBER, STAT, DATA_FIRST, LINK_CLOSE, HEDGE } from './writingLexicon.js';
 import { NORMS } from './writingModel.data.js';
@@ -34,34 +52,48 @@ export const PRINCIPLES = [
   { id: 'test', en: 'The last test: what is the real contribution, do the results answer the question, what will a reviewer object to, and is this analysis or only description?', ar: 'الاختبار النهائي: ما الإضافة العلمية؟ هل تجيب النتائج عن سؤال البحث؟ بماذا قد يعترض المحكّم؟ هل هو تحليل أم مجرد وصف؟' },
 ];
 
-const pc = (x) => (x == null ? '' : `${Math.round(x)}%`);
+// A library number, or a mark that takes its sentence out when the numbers are not in this build
+// (they are kept in the private library store and joined at build time: Dr Qusay, 28 Dec 2026).
+const GONE = '\u0001';
+const pc = (x) => (x == null ? GONE : `${Math.round(x)}%`);
+/** The text with every bracket, clause or sentence that needed a missing library number taken out. */
+export function withoutMissing(text) {
+  const t = String(text || '');
+  if (!t.includes(GONE)) return t;
+  return t.replace(/\s*\([^()]*\u0001[^()]*\)/g, '')
+    .replace(/[;؛][^;؛.!?]*\u0001[^;؛.!?]*/g, '')
+    .split(/(?<=[.!?؟])\s+/).filter((x) => !x.includes(GONE)).join(' ').trim();
+}
 const sec = (id) => NORMS.sections?.[id] || {};
 
 /** What each part of a paper does in the library's papers, in one or two sentences. */
 export const SECTION_RULES = {
-  introduction: () => `Move from the problem to what is not yet known (the gap) to the aim, and end on the aim. In the library, ${pc(NORMS.introduction?.gap)} of introductions name a gap and ${pc(NORMS.introduction?.aim)} state the aim; ${pc(NORMS.introduction?.aimInLastPart)} of those put the aim in the last part.`,
+  introduction: () => `Mostly present tense. Move from the problem to what is not yet known (the gap) to the aim, and end on the aim. In the library, ${pc(NORMS.introduction?.gap)} of introductions name a gap and ${pc(NORMS.introduction?.aim)} state the aim; ${pc(NORMS.introduction?.aimInLastPart)} of those put the aim in the last part.`,
+  literature: () => 'Group the studies by topic, not one study after another or by year. Each topic paragraph: what the studies show together, where they disagree or fall short, and the gap that leaves for this study.',
   methods: () => `Say what was done in the past tense, in the order it was done, with enough detail to repeat it. Sentences average ${sec('methods').meanSentenceWords || 'about 20'} words here.`,
-  results: () => `Report, do not interpret: numbers with their measure (n, %, 95% CI, p). Leave comparison with other studies to the discussion (${pc(sec('results').passagesWithMove?.compare)} of the library's results passages compare, against ${pc(sec('discussion').passagesWithMove?.compare)} of its discussions).`,
-  discussion: () => `Open with the main finding (${pc(NORMS.discussion?.opensWithMainFinding)} of the library's discussions do). Each paragraph: the finding, how it compares with other studies, why it may have happened, what it means. Only ${pc(NORMS.discussion?.describeOnlyPassages)} of their discussion passages give numbers with no explanation, comparison or implication. Name limitations, then what follows for practice or research.`,
-  conclusion: () => 'Answer the question in one or two sentences, with no new results, and say what follows from it. Keep the caution of an observational design.',
+  results: () => `Past tense. Lead with the most important finding, and give the finding before pointing to its table. Report, do not interpret: numbers with their measure (n, %, 95% CI, p). Leave comparison with other studies to the discussion (${pc(sec('results').passagesWithMove?.compare)} of the library's results passages compare, against ${pc(sec('discussion').passagesWithMove?.compare)} of its discussions).`,
+  discussion: () => `Past tense for findings, present for what they mean. Open with the main finding (${pc(NORMS.discussion?.opensWithMainFinding)} of the library's discussions do). Each paragraph: the finding, how it compares with other studies, why it may have happened (alternative explanations too), what it means. Only ${pc(NORMS.discussion?.describeOnlyPassages)} of their discussion passages give numbers with no explanation, comparison or implication. Limitations come in the second half (${pc(NORMS.discussion?.limitationsInSecondHalf)}), named as the study's scope (one centre, the design, the sample) with how each bears on the conclusions, then what follows for practice or research.`,
+  conclusion: () => 'In order: the question and the main finding, the strongest evidence for it, what it means for practice, the main limit of scope, and the next step. No new results or references; keep the caution of an observational design.',
   abstract: () => `Background, methods, results with the numbers, conclusion. The library's abstracts have a median of ${NORMS.abstract?.medianWords || 250} words.`,
 };
 
 /**
  * The model's brief for the text engine: the paragraph shape, the part's own rule and the cut,
- * in under 1,000 characters, so a rewrite carries it at no real cost.
+ * in about 1,100 characters at most, so a rewrite carries it at no real cost.
  */
 export function modelBrief(section = '', { rewrite = true } = {}) {
   const id = sectionId(section);
   const own = SECTION_RULES[id] ? SECTION_RULES[id]() : '';
+  const papers = NORMS.source?.papers;
   return [
-    'Write the way Q1/Q2 journal papers do (from the app\'s library of published papers):',
+    papers ? `Write the way published research papers do (counted across ${papers.toLocaleString('en-US')} research articles in the app's library):` : 'Write the way published research papers do:',
     '- Each paragraph makes one point: its first sentence states the point, then the evidence, then what it means, and its last sentence concludes or links to the next paragraph or to earlier studies.',
     rewrite
       ? '- Interpretation is the value, but it must be the author\'s: never add a reason, comparison or source they did not write.'
       : '- Interpretation is the value: a paragraph should say why a result may have happened, not only what it was.',
+    '- Each sentence follows from the one before: a cause, a contrast, a consequence, a refinement or an example.',
     '- Cut any sentence the paragraph does not need; prefer a short, exact sentence to a long one.',
-    ...(own ? [`- In this part: ${own}`] : []),
+    ...(own && withoutMissing(own) ? [`- In this part: ${withoutMissing(own)}`] : []),
   ].join('\n');
 }
 
@@ -69,7 +101,8 @@ export function modelBrief(section = '', { rewrite = true } = {}) {
 export function sectionId(name = '') {
   const s = String(name || '').toLowerCase();
   if (/abstract|summary|الملخص/.test(s)) return 'abstract';
-  if (/introduc|background|literature|rationale|justification|problem|objective|المقدمة/.test(s)) return 'introduction';
+  if (/literature|previous stud|الدراسات السابقة/.test(s)) return 'literature';
+  if (/introduc|background|rationale|justification|problem|objective|المقدمة/.test(s)) return 'introduction';
   if (/method|design|setting|participant|procedure|statistic|المنهجية/.test(s)) return 'methods';
   if (/result|finding|النتائج/.test(s)) return 'results';
   if (/discussion|limitation|strength|المناقشة/.test(s)) return 'discussion';
@@ -103,6 +136,13 @@ export function paragraphShape(text) {
   };
 }
 
+// A paragraph that opens on one study rather than on a point: "A study in Kenya…", "In a study by…", "Smith et al. found…".
+const STUDY_OPENING = /^(?:(?:a|another|one|in a|in another|the|this|similar(?:ly)?,? a)\s+(?:\w+\s+){0,3}(?:study|survey|trial|review|report)\b|[A-Z][a-z'’-]+(?: et al\.?| and [A-Z][a-z'’-]+)[\s,(]|(?:a |the )?(?:study|survey) (?:by|from|in|conducted|done|carried))/i;
+
+// A results sentence that names a table or figure and what it holds, before any finding.
+const TABLE_POINTER = /^(?:as (?:shown|seen|presented) in\s+)?(?:the\s+)?(?:table|figure|fig\.)\s*\d+\s*(?:\([^)]*\)\s*)?(?:shows?|presents?|summari[sz]es|illustrates?|describes?|displays?|gives?|lists?|demonstrates?)\b/i;
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+
 const words = (t) => (String(t || '').match(/\S+/g) || []).length;
 
 /** Each paragraph's smallest section, from the outline: paragraph id -> node key. */
@@ -115,7 +155,7 @@ export function nodeKeys(tree = []) {
 /**
  * The paragraphs the model reads. A Word file gives real paragraphs; a PDF comes in sentences,
  * one a line (tracked.js), so sentences that follow one another under the same heading are read
- * together as one block, up to about 250 words. paras: [{ id, text, line, node }] in order.
+ * together as one block, up to about 400 words (a library passage is about 375). paras: [{ id, text, line, node }] in order.
  * Returns [{ id, ids, text, line }].
  */
 export function modelBlocks(paras = []) {
@@ -127,7 +167,7 @@ export function modelBlocks(paras = []) {
     if (!t) continue;
     const whole = words(t) >= 25 && splitSentences(t).length >= 2;
     if (whole) { flush(); out.push({ id: p.id, ids: [p.id], parts: [{ id: p.id, text: t }], text: t, line: p.line }); continue; }
-    if (cur && (cur.line !== p.line || cur.node !== p.node || words(cur.text) >= 250)) flush();
+    if (cur && (cur.line !== p.line || cur.node !== p.node || words(cur.text) >= 400)) flush();
     if (!cur) cur = { id: p.id, ids: [], parts: [], text: '', line: p.line, node: p.node };
     cur.ids.push(p.id);
     cur.parts.push({ id: p.id, text: t });
@@ -157,7 +197,7 @@ const firstSentence = (t) => splitSentences(String(t || ''))[0] || String(t || '
  * quote, paraId. They are all "look": advice with the library's numbers, never a fix the app
  * makes for the author.
  */
-export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
+export function writingModelFindings(paras = [], { kind = 'draft', title = '' } = {}) {
   const out = [];
   const blocks = modelBlocks(paras);
   const of = (line) => blocks.filter((p) => p.line === line && words(p.text) >= 25);
@@ -166,8 +206,17 @@ export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
   const disc = of('discussion');
   const results = of('results');
   // The words shown: the first real sentence of the block's first paragraph of six words or more, so the quote stands in one paragraph of the document.
-  const at = (b) => { const part = (b.parts || [b]).find((x) => words(x.text) >= 6) || (b.parts || [b])[0]; return { quote: firstSentence(part.text), paraId: part.id }; };
-  const push = (id, p, en, ar, whyEn, whyAr, extra = {}) => out.push({ id: `model:${id}`, line: p.line === 'literature' ? 'introduction' : p.line, level: 'look', kind: 'model', en, ar, whyEn, whyAr, ...at(p), ...extra });
+  const at = (b) => { const all = b.parts || [b];
+    const part = all.find((x) => words(x.text) >= 6 && /^[\p{Lu}\d"'(]/u.test(x.text)) || all.find((x) => words(x.text) >= 6) || all[0]; return { quote: firstSentence(part.text), paraId: part.id }; };
+  // The sentence that carries a move (the aim, the gap...), where the finding is about that sentence.
+  const atMove = (b, k) => {
+    for (const part of b.parts || [b]) {
+      const hit = splitSentences(part.text).find((x) => MOVES[k].test(x));
+      if (hit) return { quote: hit, paraId: part.id };
+    }
+    return at(b);
+  };
+  const push = (id, p, en, ar, whyEn, whyAr, extra = {}) => out.push({ id: `model:${id}`, line: p.line === 'literature' && !extra.keepLine ? 'introduction' : p.line, level: 'look', kind: 'model', en, ar, whyEn: withoutMissing(whyEn), whyAr: withoutMissing(whyAr), ...at(p), ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== 'keepLine')) });
   const D = NORMS.discussion || {};
   const I = NORMS.introduction || {};
 
@@ -184,14 +233,25 @@ export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
     if (aim >= 0 && gap > aim) {
       push('intro-order', intro[aim], 'The aim comes before the gap', 'يأتي الهدف قبل الفجوة',
         `Papers in the library move from the problem to the gap and then to the aim (${pc(I.inOrderOfThoseWithAll)} of those with all three). Put the gap first, so the aim answers it.`,
-        `تنتقل أوراق المكتبة من المشكلة إلى الفجوة ثم إلى الهدف (${pc(I.inOrderOfThoseWithAll)} من التي تذكر الثلاثة). قدّم الفجوة ليجيب عنها الهدف.`);
+        `تنتقل أوراق المكتبة من المشكلة إلى الفجوة ثم إلى الهدف (${pc(I.inOrderOfThoseWithAll)} من التي تذكر الثلاثة). قدّم الفجوة ليجيب عنها الهدف.`, atMove(intro[aim], 'aim'));
     }
     // A thesis states its aims in a chapter of their own, so only a paper's introduction is held to ending on the aim.
     const long = intro.reduce((n, b) => n + words(b.text), 0) > 2500;
     if (kind !== 'proposal' && !long && aim >= 0 && aim < intro.length - 2 && intro.length >= 4) {
       push('intro-aim-end', intro[aim], 'The aim is not where the introduction ends', 'الهدف ليس في نهاية المقدمة',
         `${pc(I.aimInLastPart)} of the library's introductions that state an aim put it in their last part, so the reader turns to the methods knowing the question.`,
-        `${pc(I.aimInLastPart)} من مقدمات المكتبة التي تذكر الهدف تضعه في آخرها، فيصل القارئ إلى المنهجية وهو يعرف السؤال.`);
+        `${pc(I.aimInLastPart)} من مقدمات المكتبة التي تذكر الهدف تضعه في آخرها، فيصل القارئ إلى المنهجية وهو يعرف السؤال.`, atMove(intro[aim], 'aim'));
+    }
+  }
+
+  // A literature review that goes one study after another (the writing guide's "not a citation dump").
+  const lit = of('literature');
+  if (lit.length >= 4) {
+    const byStudy = lit.filter((b) => STUDY_OPENING.test(at(b).quote));
+    if (byStudy.length / lit.length >= 0.4) {
+      push('lit-by-study', byStudy[0], 'The literature review goes study by study', 'الدراسات السابقة معروضة دراسةً دراسة',
+        `${byStudy.length} of its ${lit.length} paragraphs open on one study ("A study in…", "In a study by…"). Group the studies by topic: say what they show together, where they disagree, and the gap that leaves for your study.`,
+        `${byStudy.length} من ${lit.length} فقرات تبدأ بدراسة واحدة ("دراسة في…"، "في دراسة…"). جمّع الدراسات حسب الموضوع: ماذا تُظهر معًا، وأين تختلف، وما الفجوة التي تتركها لدراستك.`, { keepLine: true });
     }
   }
 
@@ -221,6 +281,15 @@ export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
         `It gives numbers but no reason, comparison or meaning, so it reads as results again. Only ${pc(D.describeOnlyPassages)} of discussion passages in the library do this. Add why it may have happened and how it compares with other studies.`,
         `تذكر أرقامًا بلا سبب ولا مقارنة ولا دلالة، فتبدو تكرارًا للنتائج. ${pc(D.describeOnlyPassages)} فقط من فقرات المناقشة في المكتبة كذلك. أضف لماذا قد يكون حدث ذلك وكيف يقارن بدراسات أخرى.`);
     }
+    // Paragraphs that line results up with other studies but never say why they agree or differ.
+    const ratio = D.comparePassages ? Math.round((100 * (D.explainAndCompare || 0)) / D.comparePassages) : null;
+    const listOnly = disc.map((p, k) => ({ p, s: shapes[k] })).filter(({ s }) => s.moves.compare && !s.moves.explain && !s.moves.imply && s.sentences >= 2 && words(s.opens + s.closes) >= 30)
+      .sort((a, b) => b.p.text.length - a.p.text.length).slice(0, 3);
+    for (const { p } of listOnly) {
+      push(`disc-list:${p.id}`, p, 'A paragraph compares with other studies but does not explain', 'فقرة تقارن بدراسات أخرى ولا تفسر',
+        `It lines your result up with other studies without saying why they agree or differ (setting, sample, measure, time). The value is in that reason.${ratio != null ? ` In the library, ${ratio}% of discussion passages that compare also explain.` : ''}`,
+        `تضع نتيجتك بجانب دراسات أخرى دون أن تقول لماذا تتفق أو تختلف (المكان، العينة، أداة القياس، الزمن). القيمة في هذا السبب.${ratio != null ? ` في المكتبة ${ratio}% من فقرات المناقشة التي تقارن تفسر أيضًا.` : ''}`);
+    }
     // A paragraph that opens on a number or a table instead of its point.
     const data = disc.filter((p, k) => shapes[k].dataFirst).slice(0, 2);
     for (const p of data) {
@@ -237,7 +306,70 @@ export function writingModelFindings(paras = [], { kind = 'draft' } = {}) {
       `Results report what this study found; the comparison with other studies reads better in the discussion. In the library, ${pc(sec('results').passagesWithMove?.compare)} of results passages compare, against ${pc(sec('discussion').passagesWithMove?.compare)} in discussions.`,
       `تعرض النتائج ما وجدته هذه الدراسة؛ والمقارنة بالدراسات الأخرى مكانها المناقشة. في المكتبة ${pc(sec('results').passagesWithMove?.compare)} من فقرات النتائج تقارن، مقابل ${pc(sec('discussion').passagesWithMove?.compare)} في المناقشات.`);
   }
+  // Results that point to a table before saying what it shows ("Table 2 shows the characteristics…").
+  const pointers = [];
+  const anyOf = (line) => blocks.filter((p) => p.line === line && words(p.text) >= 8);
+  for (const b of anyOf('results')) {
+    for (const part of b.parts || [b]) {
+      const hit = splitSentences(part.text).find((x) => TABLE_POINTER.test(x.trim()) && !/\d/.test(x.replace(/\b(?:table|figure|fig\.)\s*\d+/gi, '')));
+      if (hit) { pointers.push({ b, quote: hit, paraId: part.id }); break; }
+    }
+  }
+  if (pointers.length) {
+    const p = pointers[0];
+    push(`results-pointer:${p.paraId}`, p.b, 'A sentence points to a table without its finding', 'جملة تحيل إلى جدول دون أن تذكر نتيجته',
+      `${pointers.length === 1 ? 'This sentence says' : `${pointers.length} sentences say`} what a table holds, not what it found. Lead with the finding, with its number, and put the table in brackets after it ("Most infants were under four months old (Table 2)").`,
+      `${pointers.length === 1 ? 'تقول هذه الجملة' : `تقول ${pointers.length} جمل`} ما يحتويه الجدول لا ما وجده. ابدأ بالنتيجة مع رقمها، وضع الجدول بين قوسين بعدها ("كان أغلب الرضع دون أربعة أشهر (جدول 2)").`, { quote: p.quote, paraId: p.paraId });
+  }
+
+  // A conclusion adds no new evidence or reference.
+  const concl = anyOf('conclusion').find((b) => cited(b.text));
+  if (concl) {
+    push('conclusion-cites', concl, 'The conclusion cites a source', 'الخلاصة تستشهد بمصدر',
+      'A conclusion answers the question from your own findings, with no new evidence or reference. Move the comparison with other studies to the discussion.',
+      'تجيب الخلاصة عن سؤال البحث من نتائجك وحدها، دون دليل أو مرجع جديد. انقل المقارنة بالدراسات الأخرى إلى المناقشة.');
+  }
+
+  // A paragraph far longer than one message needs (100 to 200 words is the usual length). Real paragraphs only, not sentences read together.
+  const long = blocks.filter((b) => (b.parts || [b]).length === 1 && ['introduction', 'discussion'].includes(b.line) && words(b.text) > 260)
+    .sort((a, b) => words(b.text) - words(a.text)).slice(0, 2);
+  for (const b of long) {
+    push(`long:${b.id}`, b, `A paragraph of ${words(b.text)} words`, `فقرة من ${words(b.text)} كلمة`,
+      'One paragraph carries one message, usually in 100 to 200 words. This one likely holds two: split it where the second point starts, and give each its own first sentence.',
+      'تحمل الفقرة رسالة واحدة، عادة في 100 إلى 200 كلمة. هذه تحمل على الأرجح فكرتين: اقسمها حيث تبدأ الثانية، واجعل لكل منهما جملتها الأولى.');
+  }
+
+  // The title: one idea, words a search finds, no filler.
+  const t = String(title || '').trim();
+  const titleWhy = [];
+  if (t) {
+    if (/^(?:a|an)\s+(?:study|investigation|survey|analysis|assessment|evaluation)\s+(?:of|on|into)\b|^(?:observations|studies|notes)\s+on\b/i.test(t)) titleWhy.push(['it opens with words that add nothing ("A study of…"); put the most important word first', 'يبدأ بكلمات لا تضيف شيئًا ("دراسة عن…")؛ ضع الكلمة الأهم أولًا']);
+    if (/\b(?:novel|new|improved|significant)\b/i.test(t)) titleWhy.push(['it claims "new" or "significant"; let the findings say so', 'يدّعي "جديد" أو "مهم"؛ دع النتائج تقول ذلك']);
+    const abbr = (t.match(/\b[A-Z]{2,}[A-Za-z]*\b/g) || []).filter((a) => !/^(?:HIV|AIDS|COVID|WHO|UNICEF|DNA|RNA|USA|UK)$/.test(a) && a !== t.toUpperCase().trim());
+    if (abbr.length && t !== t.toUpperCase()) titleWhy.push([`it uses ${abbr.slice(0, 2).join(', ')}; write the full term in a title`, `يستخدم ${abbr.slice(0, 2).join('، ')}؛ اكتب المصطلح كاملًا في العنوان`]);
+    if (words(t) > 20) titleWhy.push([`it runs to ${words(t)} words; most journal titles stay under 15`, `يبلغ ${words(t)} كلمة؛ تبقى أغلب العناوين دون 15`]);
+  }
+  if (titleWhy.length) {
+    out.push({ id: 'model:title', line: 'front', level: 'look', kind: 'model', en: 'The title could sell its one idea better', ar: 'يمكن للعنوان أن يعرض فكرته بوضوح أكبر',
+      whyEn: `${cap(titleWhy.map((x) => x[0]).join('; '))}.`, whyAr: `${titleWhy.map((x) => x[1]).join('؛ ')}.`, quote: t });
+  }
   return out;
+}
+
+/**
+ * Reverse outline (the post's circle around the first and the last sentence of each paragraph):
+ * each chapter read in the first and last sentences of its paragraphs, in order. A reader can see
+ * at a glance whether the first sentences carry the argument. [{ line, items: [{ first, last }] }]
+ */
+export function reverseOutline(body = '', { lines = ['introduction', 'discussion', 'conclusion'], max = 12 } = {}) {
+  const blocks = blocksOfText(body).filter((b) => words(b.text) >= 25 && lines.includes(b.line));
+  return lines.map((line) => ({
+    line,
+    items: blocks.filter((b) => b.line === line).slice(0, max).map((b) => {
+      const ss = splitSentences(b.text).filter((x) => words(x) >= 3);
+      return { first: ss[0] || '', last: ss.length > 1 ? ss[ss.length - 1] : '' };
+    }),
+  })).filter((x) => x.items.length);
 }
 
 /**

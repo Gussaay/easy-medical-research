@@ -39,7 +39,7 @@ export const LENSES = {
   // library's published papers follow. It reorders and trims inside a paragraph, never adds a fact.
   journal: {
     en: 'Journal style', ar: 'أسلوب المجلات',
-    does: 'Rebuild each paragraph the way Q1/Q2 journal papers do: the first sentence states its point, then the evidence, then what it means, and the last sentence concludes or links on. Cut sentences and words that carry nothing. Do not move text between paragraphs, and never add a reason, comparison or citation the author did not write: where one is missing, leave the paragraph as it is.',
+    does: 'Rebuild each paragraph the way published journal papers do: the first sentence states its point, then the evidence, then what it means, and the last sentence concludes or links on. Cut sentences and words that carry nothing, use short words for long phrases (because, not due to the fact that), and turn verbs hidden in nouns back into verbs (decide, not make a decision). Do not move text between paragraphs, and never add a reason, comparison or citation the author did not write: where one is missing, leave the paragraph as it is.',
     model: true,
   },
 };
@@ -63,7 +63,7 @@ export function pieces(text, size = PIECE) {
 
 export function lensPrompt(piece, lens, { tone = '', profile = '', brief = '', language = 'English', section = '' } = {}) {
   const l = lensOf(lens);
-  // The structure and journal lenses carry the writing model's short brief (under 1,000 characters).
+  // The structure and journal lenses carry the writing model's short brief (about 1,100 characters at most).
   const model = l.model || lens === 'structure' ? `\n${modelBrief(section)}\n` : '';
   return `You are an academic editor for medical and public health research. ${l.does}${tone ? ` Tone: ${tone}.` : ''}${model}
 Rules:

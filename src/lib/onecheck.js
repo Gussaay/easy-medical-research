@@ -674,7 +674,7 @@ export function oneCheck({
   // discussion read against how the library's published papers are written. Advice with its numbers, never a fix.
   const paraLine = chaptersOf(d, tree).of;
   const paraNode = nodeKeys(tree);
-  all.push(...writingModelFindings(readable(d, tree).map((p) => ({ id: p.id, text: cur(p), line: paraLine.get(p.id) || '', node: paraNode.get(p.id) || '' })), { kind: a.kind }));
+  all.push(...writingModelFindings(readable(d, tree).map((p) => ({ id: p.id, text: cur(p), line: paraLine.get(p.id) || '', node: paraNode.get(p.id) || '' })), { kind: a.kind, title: a.facts?.title || '' }));
   if (aiUses === null) {
     all.push({ id: 'statement:ai', line: 'methods', level: 'look', kind: 'ai-statement', en: 'The AI-use statement is not written', ar: 'بيان استخدام الذكاء الاصطناعي غير مكتوب', whyEn: 'Most journals ask how AI was used. Tick what applied and it is written for you.', whyAr: 'تطلب معظم المجلات بيان استخدام الذكاء الاصطناعي. حدد ما ينطبق فيُكتب لك.' });
   }

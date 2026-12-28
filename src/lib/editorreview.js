@@ -73,6 +73,7 @@ Return, under these exact headings:
 **Structure** — IMRaD flow, section by section: what works, what to move, cut, or expand.
 **Logic** — do conclusions match results? Any claim stronger than the data?
 **Paragraphs and interpretation** — read like a Q1/Q2 reviewer: paragraphs whose first sentence does not state the point, discussion paragraphs that only repeat numbers without explaining or comparing them, and sentences that could be cut. Quote at most three, briefly.
+**Claims and their evidence** — each main claim of the abstract and the conclusion on one line: Claim | Evidence in the results | supported / needs evidence. A claim the results do not support is to be softened or removed.
 **Desk-reject risks** — the specific things an editor would reject on first read.
 **Fix order** — five changes, most important first.
 
@@ -110,6 +111,7 @@ Return, under these exact headings:
 **Structure** — IMRaD flow, section by section: what works, what to move, cut, or expand.
 **Logic** — do conclusions match results? Any claim stronger than the data?
 **Paragraphs and interpretation** — read like a Q1/Q2 reviewer: paragraphs whose first sentence does not state the point, discussion paragraphs that only repeat numbers without explaining or comparing them, and sentences that could be cut. Quote at most three, briefly.
+**Claims and their evidence** — each main claim of the abstract and the conclusion on one line: Claim | Evidence in the results | supported / needs evidence. A claim the results do not support is to be softened or removed.
 **Desk-reject risks** — the specific things an editor would reject on first read.
 **Fix order** — five changes, most important first.
 

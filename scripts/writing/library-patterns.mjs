@@ -6,11 +6,11 @@
 // opens and closes (a passage is cut at paragraph ends, so its first and last sentences are
 // a paragraph's); the problem -> gap -> aim moves of an introduction and their order; and in
 // a discussion, whether paragraphs interpret (explain, compare, draw an implication) or only
-// describe. Sentence-opening frames are counted once per paper and printed only when 40 or
-// more papers use them: formulaic phrases, never a passage. No network, no AI, no cost.
+// describe. Sentence-opening frames are counted once per paper and printed only when a run asks
+// for them ("frames": true) and 40 or more papers use them: formulaic phrases, never a passage. No network, no AI, no cost.
 //
 //   BUNDLE=out/library RUN=agent/writing-model-run.json node scripts/writing/library-patterns.mjs
-import { readFileSync, existsSync, createReadStream } from 'node:fs';
+import { readFileSync, existsSync, createReadStream, mkdirSync, writeFileSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { LEXICON_VERSION, SECTIONS, MOVES, HEDGE, BOOST, FIRST, PASSIVE, NUMBER, STAT, DATA_FIRST, LINK_CLOSE, TRANS, STOCK } from '../../src/lib/writingLexicon.js';
@@ -218,7 +218,8 @@ for (const s of SECTIONS) {
     paragraphClose: { hasNumber: pct(c.close.hasNumber, c.close.n), hasCitation: pct(c.close.hasCite, c.close.n), endsOnCitation: pct(c.close.endsCite, c.close.n), linkOrInterpret: pct(c.close.link, c.close.n), hedged: pct(c.close.hedge, c.close.n) },
     movesPer1000Sentences: Object.fromEntries(Object.entries(c.moves).map(([k, v]) => [k, Math.round((10000 * v) / c.sentences) / 10])),
     passagesWithMove: Object.fromEntries(Object.entries(c.movePassages).map(([k, v]) => [k, pct(v, c.passages)])),
-    framesOpen: top(frames[s].open), framesClose: top(frames[s].close, 15), framesAny: top(frames[s].any, 30),
+    // Phrase lists only when a run asks for them (Dr Qusay, 28 Dec 2026: no phrase lists in the public code or logs).
+    ...(RUN.frames ? { framesOpen: top(frames[s].open), framesClose: top(frames[s].close, 15), framesAny: top(frames[s].any, 30) } : {}),
   };
 }
 const P = paperFacts;
@@ -233,7 +234,22 @@ const report = {
   abstract: { papers: P.abstractWords.length, medianWords: median(P.abstractWords), q1Words: q(P.abstractWords, 0.25), q3Words: q(P.abstractWords, 0.75) },
   sections,
 };
-console.log('WRITING_MODEL_BEGIN');
-console.log(JSON.stringify(report));
-console.log('WRITING_MODEL_END');
-console.log(`done in ${report.seconds} s`);
+// The numbers go to a file for the private library store, never to this public log (Dr Qusay,
+// 28 Dec 2026: "Keep numbers private"). RUN.out names the folder; RUN.print is only for a local run.
+const drop = (o, keys) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !keys.includes(k)));
+const norms = {
+  source: { run: report.run, actionsRun: Number(process.env.GITHUB_RUN_ID) || null, date: new Date().toISOString().slice(0, 10), papers: report.papersWithText, passages: report.withText, types: report.types, lexicon: report.lexicon, note: 'Citation marks are not kept in library text, so nothing here counts citations.' },
+  introduction: report.introduction, discussion: report.discussion, abstract: report.abstract,
+  sections: Object.fromEntries(Object.entries(report.sections).filter(([k]) => k !== 'other').map(([k, v]) => [k, {
+    papers: v.papers, meanSentenceWords: v.meanSentenceWords, sentenceWords: v.sentenceWords,
+    perSentence: drop(v.perSentence, ['cited']), paragraphOpen: drop(v.paragraphOpen, ['hasCitation']),
+    paragraphClose: drop(v.paragraphClose, ['hasCitation', 'endsOnCitation']), passagesWithMove: v.passagesWithMove,
+  }])),
+};
+if (RUN.out) {
+  mkdirSync(RUN.out, { recursive: true });
+  writeFileSync(`${RUN.out}/norms.json`, JSON.stringify(norms));
+  console.log(`numbers written to ${RUN.out}/norms.json for the private store (not printed here)`);
+}
+if (RUN.print) { console.log('WRITING_MODEL_BEGIN'); console.log(JSON.stringify(report)); console.log('WRITING_MODEL_END'); }
+console.log(`done in ${report.seconds} s: ${report.papersWithText} papers, ${report.withText} passages read`);

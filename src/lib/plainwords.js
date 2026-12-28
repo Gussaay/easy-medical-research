@@ -28,6 +28,9 @@ const RULES = [
   [/\bpaving the way for\b/i, () => 'allowing'],
   [/\bdespite (?:these|its|the) challenges,?\s*/i, () => ''],
   [/\bit is (?:widely|generally|commonly) (?:believed|accepted|known|recogni[sz]ed) that\s+/i, () => ''],
+  // Openers that carry nothing (scientific writing lectures, 27 Dec 2026).
+  [/\bas (?:it )?is well[- ]known,?\s+/i, () => ''],
+  [/\bit should be (?:emphasi[sz]ed|stressed|mentioned) that\s+/i, () => ''],
   [/\bit is (?:important|worth|crucial) (?:to note|noting|to mention|to highlight) that\s+|\bit should be noted that\s+/i, () => ''],
 ];
 

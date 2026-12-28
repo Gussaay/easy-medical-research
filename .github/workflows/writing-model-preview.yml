@@ -1,0 +1,48 @@
+# Writing model preview (Dr Qusay, 27 Dec 2026). On a push to claude/writing-model that
+# changes the app, the site goes to a preview link only (channel writing-model, 7 days).
+# The library's writing numbers come from the private library store at build time and are
+# never committed (Dr Qusay, 28 Dec 2026). Nothing else is deployed: the live site, every server function, the APK and the phone
+# update stay as they are. Going live is main's own deploy, after his yes.
+name: Writing model preview
+on:
+  push:
+    branches: [claude/writing-model]
+    paths: ['src/**', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', '.github/workflows/writing-model-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+concurrency:
+  group: writing-model-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: The library code (research-agent), for the private store script
+        uses: actions/checkout@v4
+        with: { ref: research-agent, path: ra }
+      - name: The writing numbers, from the private library store (never committed)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          bash ra/scripts/library/private-store.sh get writing-model-norms writing-norms "$RUNNER_TEMP/writing-norms"
+          node scripts/writing/norms-to-data.mjs "$RUNNER_TEMP/writing-norms/norms.json" src/lib/writingModel.data.js
+          rm -rf "$RUNNER_TEMP/writing-norms" ra
+      - run: npm test
+      - run: npm run build
+      - name: Site to the preview link only
+        id: site
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: writing-model
+          expires: 7d
+          projectId: easy-medical-research
+      - name: Preview link
+        run: echo "Preview link ${{ steps.site.outputs.details_url }}"
