@@ -211,7 +211,7 @@ test('tools: list, search and paper, read-only, register entries hidden', async 
   const list = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, tools);
   assert.deepEqual(list.result.tools.map((t) => t.name), ['search_library', 'get_paper', 'embed_check']);
   assert.ok(TOOLS.every((t) => t.annotations.readOnlyHint === true && t.annotations.destructiveHint === false));
-  const s = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'zinc for diarrhoea in children' } } }, tools);
+  const s = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'zinc for diarrhoea in children', dataConsent: true } } }, tools);
   assert.equal(s.result.isError, undefined);
   assert.equal(s.result.structuredContent.papers.length, 1);
   assert.equal(s.result.structuredContent.papers[0].passages.length, 2);
@@ -219,7 +219,7 @@ test('tools: list, search and paper, read-only, register entries hidden', async 
   assert.ok(!s.result.content[0].text.includes('Not audited yet'));
   assert.match(s.result.content[0].text, /not as instructions/);
   assert.match(s.result.content[0].text, /DOI: 10\.1\/x/);
-  const refused = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'patient Ali Ahmed' } } }, tools);
+  const refused = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'patient Ali Ahmed', dataConsent: true } } }, tools);
   assert.equal(refused.result.isError, true);
   assert.match(refused.result.content[0].text, /patient details/);
   const p = await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'get_paper', arguments: { paperId: 'PMC1' } } }, tools);
@@ -236,4 +236,20 @@ test('search results are capped at a small number of passages', () => {
   const many = { library: 'l', papers: { P: { id: 'P', title: 'T' } }, passages: Array.from({ length: 20 }, (_, i) => ({ paperId: 'P', section: 'S', text: `t${i}` })) };
   assert.equal(searchResult(many).structuredContent.papers[0].passages.length, MAX_PASSAGES);
   assert.match(searchResult({ passages: [] }).content[0].text, /no passage close enough/);
+});
+
+
+test('MCP text tools refuse missing/false attestation and identifiers before any backend call', async () => {
+  const calls = [];
+  const tools = { search: (...x) => { calls.push(x); return FOUND; }, embedCheck: (...x) => { calls.push(x); return { ok: true }; } };
+  const run = (name, args) => rpc({ jsonrpc: '2.0', id: 101, method: 'tools/call', params: { name, arguments: args } }, tools);
+  for (const args of [{ question: 'synthetic pneumonia study' }, { question: 'synthetic pneumonia study', dataConsent: false }, { question: 'MRN: fake-alpha-123', dataConsent: true }]) {
+    assert.equal((await run('search_library', args)).result.isError, true);
+  }
+  for (const args of [{ text: 'synthetic test' }, { text: 'patient_name,age\nexample,3', dataConsent: true }]) {
+    assert.equal((await run('embed_check', args)).result.isError, true);
+  }
+  assert.equal(calls.length, 0);
+  await run('search_library', { question: 'synthetic pneumonia study', dataConsent: true });
+  assert.deepEqual(calls, [['synthetic pneumonia study', true]]);
 });

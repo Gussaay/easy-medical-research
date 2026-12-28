@@ -1,0 +1,22 @@
+name: Research agent privacy preflight
+on:
+  pull_request:
+    branches: [research-agent]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify server consent and cache without credentials or provider calls
+        run: |
+          node --import ./scripts/test-network-guard.mjs --test src/lib/agentcore.test.js src/lib/libraryv2.test.js src/lib/mcp.test.js
+          node --check agent-functions/index.js
+          node --check scripts/mcp-smoke.mjs
+          node --check scripts/library/offcorpus-check.mjs
