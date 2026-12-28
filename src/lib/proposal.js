@@ -2,6 +2,8 @@
 // completeness detection, real sample-size formulas, timeline and
 // document assembly. Pure functions — tested.
 
+import { prevalencePlan } from './sampleplanning.js';
+
 export const TEMPLATES = [
   {
     id: 'thesis',
@@ -105,39 +107,42 @@ export function detectSections(text, template) {
 }
 
 const Z_ALPHA = { 90: 1.645, 95: 1.96, 99: 2.576 };
-const Z_BETA = { 80: 0.842, 90: 1.282 };
+// Keep full quantile precision for power, especially near integer boundaries.
+const Z_BETA = { 80: 0.8416212335729143, 90: 1.2815515655446004 };
+const Z_POWER_ALPHA = { 90: 1.6448536269514722, 95: 1.959963984540054, 99: 2.5758293035489004 };
 
 /** Cochran prevalence sample size. p and margin as proportions. */
-export function sampleSizePrevalence({ p = 0.5, margin = 0.05, confidence = 95, dropout = 0 } = {}) {
+export function sampleSizePrevalence({ p = 0.5, margin = 0.05, confidence = 95, dropout = 0, population = 0 } = {}) {
   const z = Z_ALPHA[confidence] || 1.96;
-  const n = Math.ceil((z * z * p * (1 - p)) / (margin * margin));
-  return { n, withDropout: Math.ceil(n / (1 - dropout)), formula: `n = Z²·p(1−p)/d² = ${z}²·${p}·${(1 - p).toFixed(2)}/${margin}²` };
+  const result = prevalencePlan({ p, margin, z, dropout, population });
+  if (!result) return null;
+  return { ...result, formula: `n = Z²·p(1−p)/d² = ${z}²·${p}·${(1 - p).toFixed(2)}/${margin}²${Number(population) > 0 ? `; FPC: n₀/[1+(n₀−1)/${Number(population)}]` : ''}` };
 }
 
 /** Two independent proportions, per group. */
 export function sampleSizeTwoProportions({ p1, p2, confidence = 95, power = 80, dropout = 0 } = {}) {
-  const za = Z_ALPHA[confidence] || 1.96;
-  const zb = Z_BETA[power] || 0.842;
+  const za = Z_POWER_ALPHA[confidence] || Z_POWER_ALPHA[95];
+  const zb = Z_BETA[power] || Z_BETA[80];
   const pbar = (p1 + p2) / 2;
   const numerator = (za * Math.sqrt(2 * pbar * (1 - pbar)) + zb * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2;
   const perGroup = Math.ceil(numerator / ((p1 - p2) ** 2));
   return {
     perGroup,
     total: perGroup * 2,
-    withDropout: Math.ceil((perGroup * 2) / (1 - dropout)),
+    withDropout: Math.ceil(perGroup / (1 - dropout)) * 2,
     formula: `per group = [Zα/2√(2p̄q̄) + Zβ√(p₁q₁+p₂q₂)]²/(p₁−p₂)², α=${100 - confidence}%, power=${power}%`,
   };
 }
 
 /** Two independent means, per group. */
 export function sampleSizeTwoMeans({ delta, sd, confidence = 95, power = 80, dropout = 0 } = {}) {
-  const za = Z_ALPHA[confidence] || 1.96;
-  const zb = Z_BETA[power] || 0.842;
+  const za = Z_POWER_ALPHA[confidence] || Z_POWER_ALPHA[95];
+  const zb = Z_BETA[power] || Z_BETA[80];
   const perGroup = Math.ceil((2 * sd * sd * (za + zb) ** 2) / (delta * delta));
   return {
     perGroup,
     total: perGroup * 2,
-    withDropout: Math.ceil((perGroup * 2) / (1 - dropout)),
+    withDropout: Math.ceil(perGroup / (1 - dropout)) * 2,
     formula: `per group = 2σ²(Zα/2+Zβ)²/Δ², σ=${sd}, Δ=${delta}, power=${power}%`,
   };
 }

@@ -10,20 +10,16 @@ import { referenceFlaws } from './submitCheck.js';
 import { refsPerPart } from './thesisWriting.js';
 import { sentencesOf } from './cite.js';
 
-const normTitle = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
+import { doiKey, referenceMatchesPaper } from './referenceIdentity.js';
 
 /** The Library paper a reference line is about: same DOI, or its whole title in the line. */
 export function libraryMatch(ref, library = []) {
-  const doi = String(ref?.doi || '').toLowerCase();
+  const doi = doiKey(ref?.doi);
   if (doi) {
-    const byDoi = library.find((p) => String(p?.doi || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '') === doi);
+    const byDoi = library.find((p) => doiKey(p?.doi) === doi);
     if (byDoi) return byDoi;
   }
-  const raw = normTitle(ref?.raw);
-  return library.find((p) => {
-    const t = normTitle(p?.title);
-    return t.length >= 25 && raw.includes(t);
-  }) || null;
+  return library.find((p) => referenceMatchesPaper(ref, p)) || null;
 }
 
 // A sentence that reports a figure or a finding: a percentage, an odds or risk
@@ -33,12 +29,14 @@ const CITED = /\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]|\(\d{1,3}(?:\s*[,–-]\s*\d{
 
 // Chapters that report the study's own results: a figure there is the study's
 // own finding, not a claim that needs a source.
-const OWN_RESULTS = /\b(results?|findings)\b|النتائج/i;
+const OWN_RESULTS = /\b(results?|findings|data analysis)\b|النتائج|تحليل البيانات/i;
 
 /** Sentences in a chapter that state a figure or a finding and cite nothing. */
 export function uncitedClaims(chapter) {
   if (OWN_RESULTS.test(String(chapter?.title || ''))) return [];
-  return sentencesOf(citationsInside(chapter?.body)).filter((s) => CLAIM.test(s) && !CITED.test(s) && !IS_CITED.test(s));
+  return sentencesOf(citationsInside(chapter?.body)).filter((s) => CLAIM.test(s) && !CITED.test(s) && !IS_CITED.test(s)
+    && (!/\b(?:our|this|the present|the current) (?:study|sample|findings?|results?|data)|\bwe (?:found|observed|measured)\b/i.test(s)
+      || /\b(?:previous|other|earlier|recent) (?:studies|research|reports)\b/i.test(s)));
 }
 
 /**

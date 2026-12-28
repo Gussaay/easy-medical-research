@@ -5,6 +5,7 @@ import { bodyForChecklist, checklistFor, runChecklist } from './fixes.js';
 import { splitSections } from './manuscript.js';
 import { paperCounts } from './wordcount.js';
 import { sentencesNeedingSource } from './claimneeds.js';
+import { citedNumbers as readCitedNumbers } from './verifier.js';
 
 export const CHAPTERS = [
   { id: 'abstract', en: 'Abstract', ar: 'الملخص' },
@@ -36,33 +37,15 @@ export function chapterText(sections, id) {
 const words = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
 
 /** Reference numbers cited in a passage: [1], [2, 3], [4-6], or (1) when the paper uses those. */
-export function citedNumbers(text) {
-  const out = new Set();
-  const take = (inner) => {
-    for (const part of inner.split(',')) {
-      const range = part.trim().match(/^(\d{1,3})\s*[-–]\s*(\d{1,3})$/);
-      if (range && Number(range[2]) - Number(range[1]) < 30) for (let n = Number(range[1]); n <= Number(range[2]); n += 1) out.add(n);
-      else if (/^\d{1,3}$/.test(part.trim())) out.add(Number(part.trim()));
-    }
-  };
-  const t = String(text || '');
-  for (const m of t.matchAll(/\[([\d,\s\-–]+)\]/g)) take(m[1]);
-  if (out.size < 2) {
-    for (const m of t.matchAll(/\(([\d,\s\-–]{1,20})\)/g)) {
-      const before = t.slice(Math.max(0, m.index - 6), m.index);
-      const after = t.slice(m.index + m[0].length, m.index + m[0].length + 2);
-      if (/[=<>]\s*$|\bn\s*$/i.test(before) || /^\s?%/.test(after)) continue;
-      take(m[1]);
-    }
-  }
-  return [...out].sort((a, b) => a - b);
+export function citedNumbers(text, maxListed = 0) {
+  return [...new Set(readCitedNumbers(text, maxListed).order)].sort((a, b) => a - b);
 }
 
 const authorYearCount = (t) => (String(t).match(/\([A-Z][A-Za-z'-]+(?:\s+et al\.?)?,?\s+(?:19|20)\d{2}\)|[A-Z][A-Za-z'-]+ et al\.? \((?:19|20)\d{2}\)/g) || []).length;
 
 /** How a chapter cites: how many sources, how many recent. */
 export function chapterCitations(text, references = [], now = new Date()) {
-  const numbers = citedNumbers(text);
+  const numbers = citedNumbers(text, Math.max(0, ...references.map((r) => r.number || 0)));
   const byNumber = new Map(references.map((r) => [r.number, r]));
   const years = numbers.map((n) => byNumber.get(n)?.year).filter(Boolean);
   const year = now.getFullYear();

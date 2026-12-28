@@ -8,6 +8,7 @@
 // It reads structure, not prose: a file with no styles and no headings is
 // reported as such instead of being turned into a template that means nothing.
 import { unzipSync } from 'fflate';
+import { parseReferenceList } from './verifier.js';
 
 const decodeXml = (s) => String(s || '')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -345,8 +346,16 @@ export async function readThesisStructure(file) {
   let references = null;
   let referenceEntries = 0;
   if (refIndex >= 0) {
-    const after = paras.slice(refIndex + 1).filter((p) => p.kind === 'p' && p.text);
-    referenceEntries = after.length;
+    const refHeading = headings.find((h) => h.p === paras[refIndex]);
+    const end = paras.findIndex((p, i) => i > refIndex && (
+      headings.some((h) => h.p === p && h.level <= (refHeading?.level || 1))
+      || /^(?:appendi(?:x|ces)|annex(?:es)?|الملاحق)(?:\s|$)/i.test(p.text || '')
+    ));
+    const after = paras.slice(refIndex + 1, end < 0 ? undefined : end).filter((p) => p.kind === 'p' && p.text);
+    let generated = 0;
+    const entriesText = after.map((p) => p.numId > 0 && !/^\[?\d{1,3}[\].)](?:\s|$)/.test(p.text)
+      ? `${++generated}. ${p.text}` : p.text).join('\n');
+    referenceEntries = parseReferenceList(entriesText).length;
     const hanging = after.filter((p) => p.hanging > 0).length;
     references = hanging > Math.max(1, after.length / 2) ? 'hanging indent' : 'plain lines';
   } else {

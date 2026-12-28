@@ -70,6 +70,13 @@ const summaryOf = (label, values) => {
   return { label, n: d.n, mean: d.mean, sd: d.sd, median: d.median, q1: d.q1, q3: d.q3, normal: d.normality.normal, normalityP: d.normality.p };
 };
 
+/** Shared exploratory test-selection rule; prespecify the primary method based on design. */
+export function comparisonPlan(dataset, numericName, groupName) {
+  const g = groupsOf(dataset, numericName, groupName);
+  const summaries = g.map(([k, v]) => summaryOf(k, v));
+  return { g, summaries, normal: summaries.every((s) => s.n < 3 || s.normal) };
+}
+
 /* ---------- checks on the data ---------- */
 
 const MONTH = /(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|baseline|followup|follow_up|visit|week|wk|day|month|time|t(?=\d)|v(?=\d))/g;
@@ -204,17 +211,15 @@ export function runAnalysis(dataset, spec, options = {}) {
 
   if (test === 'compare') {
     if (!varA || !varB) throw new Error('Pick a numeric outcome and a grouping variable.');
-    const g = groupsOf(ds, varA, varB);
+    const { g, summaries, normal } = comparisonPlan(ds, varA, varB);
     if (g.length < 2) throw new Error('Pick a numeric outcome and a grouping variable with at least two groups.');
     const values = g.map(([, v]) => v);
-    const summaries = g.map(([k, v]) => summaryOf(k, v));
-    const normal = summaries.every((s) => s.n < 3 || s.normal);
     out = g.length === 2
       ? (normal ? tTestIndependent(values[0], values[1]) : mannWhitney(values[0], values[1]))
       : (normal ? anova(values) : kruskalWallis(values));
     view.groups = summaries;
-    view.normality = `Shapiro–Wilk in each group: ${summaries.map((s) => `${s.label} ${pText(s.normalityP)}`).join(', ')}. ${normal ? 'Each group is close to normal, so a parametric test is used.' : 'At least one group departs from normal, so a rank-based test is used.'}`;
-    if (g.length === 2 && normal) view.notes.push(`The mean difference is ${summaries[0].label} minus ${summaries[1].label}. With two groups, one-way ANOVA gives the same p value (F equals t squared).`);
+    view.normality = `Shapiro–Wilk in each group: ${summaries.map((s) => `${s.label} ${pText(s.normalityP)}`).join(', ')}. ${normal ? 'No eligible group flagged non-normality, so a parametric test is used for this exploratory comparison; this does not establish normality.' : 'At least one group departs from normal, so a rank-based test is used.'}`;
+    if (g.length === 2 && normal) view.notes.push(`The mean difference is ${summaries[0].label} minus ${summaries[1].label}. Welch’s test need not agree with ordinary equal-variance ANOVA (F equals t squared for the corresponding equal-variance test).`);
     view.direction = compareDirection(ds, spec, summaries, out);
   } else if (test === 'paired') {
     const a = column(varA); const b = column(varB);
@@ -276,7 +281,7 @@ export function runAnalysis(dataset, spec, options = {}) {
       out = { ...chi };
       if (chi.minExpected < 5) {
         const exact = exactRxC(ct.table);
-        out = { ...out, exact, test: 'Fisher–Freeman–Halton exact test', p: exact.p, chiSquareP: chi.p, statistic: undefined, df: undefined, warning: `${chi.expectedBelow5} of ${ct.rows.length * ct.cols.length} expected counts are below 5, so the exact p value (Fisher–Freeman–Halton, 10,000 random tables) is reported; chi-square alone would give ${pText(chi.p)}.` };
+        out = { ...out, exact, test: 'Fisher–Freeman–Halton exact test', p: exact.p, chiSquareP: chi.p, statistic: undefined, df: undefined, warning: `${chi.expectedBelow5} of ${ct.rows.length * ct.cols.length} expected counts are below 5, so the Monte Carlo estimate of the exact p value (Fisher–Freeman–Halton, 10,000 random tables) is reported; chi-square alone would give ${pText(chi.p)}.` };
       }
       view.direction = out.p < 0.05
         ? `${labelOf(ds, varB)} was distributed differently across ${lower1(labelOf(ds, varA))} (${pText(out.p)}); see the column percentages.`

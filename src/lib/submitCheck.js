@@ -1,7 +1,7 @@
 // "Before you submit": one report from the checks the app can run on the
 // device, plus the Trust report's own lines. A check that was not run says
 // so; it never counts as a pass. No text is written for the user.
-import { citedNumbers } from './chapters.js';
+import { citedNumbers } from './verifier.js';
 import { authorYearKeys, parseReferenceList } from './thesisWriting.js';
 import { splitSections } from './manuscript.js';
 import { projectDataset } from './projectdata.js';
@@ -35,14 +35,12 @@ export function referenceFlaws(referencesText) {
 export function citationMatch(bodyText, referencesText) {
   const refs = parseReferenceList(referencesText);
   const numbers = new Set(refs.map((r) => r.number));
-  const cited = citedNumbers(bodyText);
+  const { order } = citedNumbers(bodyText, Math.max(0, ...numbers));
+  const cited = [...new Set(order)].sort((a, b) => a - b);
   const ay = authorYearKeys(bodyText);
   if (cited.length) {
     // Order of first citation, read through the text from the start.
-    const firsts = [];
-    for (const m of String(bodyText).matchAll(/\[([\d,\s\-–]+)\]/g)) {
-      for (const n of citedNumbers(m[0])) if (!firsts.includes(n)) firsts.push(n);
-    }
+    const firsts = [...new Set(order)];
     const outOfOrder = firsts.filter((n, i) => i > 0 && n < firsts[i - 1]).length;
     return {
       style: 'numbered', cited: cited.length, listed: refs.length,

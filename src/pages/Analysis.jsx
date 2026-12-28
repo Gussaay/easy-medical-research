@@ -27,7 +27,7 @@ import { markdownToDocx } from '../lib/docx.js';
 import { JournalExport } from '../components/JournalExport.jsx';
 import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
-import { levelsOf, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
+import { levelsOf, pText, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
 import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
 import { AiUseNote } from '../components/AiLocked.jsx';
 
@@ -37,7 +37,7 @@ const CHECKED = new Set(['compare', 'paired', 'categorical', 'correlation', 'lin
 const fmt = (v, digits = 3) => (typeof v === 'number'
   ? (Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(2) : Number(v.toFixed(digits)).toString())
   : String(v));
-const fmtP = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
+const fmtP = pText;
 
 function resultLines(result) {
   const lines = [];
@@ -798,7 +798,7 @@ function RCode({ spec, dataset }) {
   const [dialect, setDialect] = useState('base');
   const [note, setNote] = useState('');
   const file = csvFileName(dataset);
-  const code = rCodeFor({ ...spec, file }, dialect);
+  const code = rCodeFor({ ...spec, file, rowLevels: spec.varA ? levelsOf(dataset, spec.varA).levels : [], colLevels: spec.varB ? levelsOf(dataset, spec.varB).levels : [] }, dialect);
   if (!open) {
     return (
       <button className="btn-soft mt-2 px-3 text-sm" onClick={() => setOpen(true)}>

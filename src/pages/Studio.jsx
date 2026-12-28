@@ -341,7 +341,7 @@ function Originality() {
           </details>
           <p className="muted text-[13px] leading-relaxed">{report.coverage}</p>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-primary" onClick={() => downloadDocx('similarity-report.docx', reportToText(report))}>
+            <button className="btn-primary" onClick={() => downloadDocx(reportToText(report), 'similarity-report.docx')}>
               Download report (Word)
             </button>
             <CopyButton text={reportToText(report)} label="Copy report" />

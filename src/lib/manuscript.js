@@ -531,7 +531,7 @@ export function analyseManuscript(text, { now = new Date(), name = '' } = {}) {
   // Counted once for the whole app, in wordcount.js.
   const abstractWords = paperCounts(clean).abstract;
   const referenceText = sections.references || '';
-  const references = referenceText ? parseReferenceList(referenceText).filter((r) => r.raw.length > 20) : [];
+  const references = referenceText ? parseReferenceList(referenceText) : [];
   const body = Object.entries(sections).filter(([id]) => !['references', 'appendix'].includes(id)).map(([, v]) => v).join('\n');
   const audit = references.length ? citationAudit(body, referenceText) : { citationGroups: 0, entries: 0, findings: [] };
   const readiness = readinessScan(clean);

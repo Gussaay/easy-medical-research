@@ -17,8 +17,9 @@ export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) 
   const means = calc.measure === 'means';
   switch (calc.kind) {
     case 'prevalence': {
-      const r = sampleSizePrevalence({ p: pct(calc.p), margin: pct(calc.margin), dropout });
-      return { text: `Sample size: ${r.n} participants (${r.withDropout} allowing ${loss} non-response). ${r.formula}, 95% confidence.`, headline: `${r.withDropout} participants` };
+      const r = sampleSizePrevalence({ p: pct(calc.p), margin: pct(calc.margin), dropout, population: calc.population || 0 });
+      if (!r || r.impossible) return { text: '', headline: r?.impossible ? 'Recruitment exceeds the fixed population; revise assumptions.' : 'Enter valid prevalence, margin, population and loss.' };
+      return { text: `Sample size: ${r.n} participants (${r.withDropout} allowing ${loss} non-response). ${r.formula}, 95% confidence; expected precision, not guaranteed.${r.flag ? ' Small/extreme expected counts or boundary overlap: use Wilson/exact planning before finalising.' : ''}`, headline: `${r.withDropout} participants` };
     }
     case 'proportions': {
       const r = sampleSizeTwoProportions({ p1: pct(calc.p1), p2: pct(calc.p2), dropout });
@@ -34,6 +35,7 @@ export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) 
     }
     case 'cluster': {
       const base = sampleSizePrevalence({ p: pct(calc.p), margin: pct(calc.margin), dropout: 0 });
+      if (!base) return { text: '', headline: 'Enter a valid expected prevalence and margin.' };
       const r = clusterSurvey({ n: base.n, clusterSize: Number(calc.clusterSize), icc: Number(calc.icc), dropout });
       return { text: `Sample size: ${r.withDropout} participants in ${r.clusters} ${units}, allowing ${loss} non-response (${r.n} before it; ${base.n} for a simple random sample at ${calc.p}% ±${calc.margin}%, design effect ${r.deff.toFixed(2)}, cluster size ${calc.clusterSize}, ICC ${calc.icc}).`, headline: `${r.withDropout} in ${r.clusters} ${units}` };
     }
