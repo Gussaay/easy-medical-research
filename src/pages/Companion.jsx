@@ -1,3 +1,4 @@
+import { BOOK_DISTRIBUTION_PAUSED } from '../lib/bookDistribution.js';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, ChevronRight, Copy, Download, FileText, FolderDown, House } from 'lucide-react';
@@ -94,7 +95,7 @@ export default function Companion(){
   return <main className="min-h-screen pb-10">
     <header className="hero pt-safe"><div className="mx-auto max-w-3xl p-4 md:p-6 space-y-2"><div className="flex items-center gap-3"><Logo size={36} variant="light"/><span className="font-semibold flex-1">Easy Medical Research</span><Link to="/" className="flex gap-1 items-center text-white text-sm"><House size={16}/> App home</Link></div><Link to="/companion" className="block"><h1 className="font-display text-2xl md:text-3xl font-bold">{BOOK_TITLE}</h1></Link><p className="text-sm text-white/90">Book companion · From research question to sample paper</p></div></header><span className="er-band" aria-hidden="true"/>
     <div className="mx-auto max-w-3xl px-4 pt-4 space-y-4">{target==='paper'?<SamplePaper section={p.get('section')} from={workshopId(p.get('from'))}/>:target==='downloads'?<Downloads/>:target==='calculators'?<section className="card space-y-2"><Link to="/companion" className="btn-soft"><ArrowLeft size={16}/> All workshops</Link><BookCalculator key={legacyCalc} kind={legacyCalc}/></section>:target==='workshop'?<Workshop key={id} id={id}/>:<WorkshopList/>}
-      <footer className="muted text-xs border-t border-line pt-3 space-y-2"><p>Public teaching resources only. The printed book and signed-in course may use an earlier edition; use the matching files.</p><div className="flex gap-3 flex-wrap"><Link className="underline" to="/book">Interactive book (sign in)</Link><Link className="underline" to="/learn?tab=path">Guided course (sign in)</Link><Link className="underline" to="/companion?view=downloads">Project downloads</Link></div></footer>
+      <footer className="muted text-xs border-t border-line pt-3 space-y-2"><p>{BOOK_DISTRIBUTION_PAUSED?'Independent public teaching resources. Full digital book and matching guided course are temporarily paused.':'Public teaching resources only. The printed book and signed-in course may use an earlier edition; use the matching files.'}</p><div className="flex gap-3 flex-wrap"><Link className="underline" to="/book">{BOOK_DISTRIBUTION_PAUSED?'Book status':'Interactive book (sign in)'}</Link><Link className="underline" to="/learn?tab=path">{BOOK_DISTRIBUTION_PAUSED?'Course status':'Guided course (sign in)'}</Link><Link className="underline" to="/companion?view=downloads">Project downloads</Link></div></footer>
     </div>
   </main>;
 }

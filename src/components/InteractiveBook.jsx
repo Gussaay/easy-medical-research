@@ -7,6 +7,7 @@ import { MODULES } from '../lib/bookCourse.js';
 import { useStore } from '../lib/store.js';
 import BookCalculator from './BookCalculator.jsx';
 import { companionPath } from '../lib/companionResources.js';
+import { BOOK_DISTRIBUTION_PAUSED, BOOK_PAUSE_MESSAGE } from '../lib/bookDistribution.js';
 export { BookCalculator };
 
 const bookUrl=(section,anchor='',q='')=>'/book?'+new URLSearchParams({section,...(anchor?{anchor}:{}),...(q?{q}:{})});
@@ -143,6 +144,7 @@ function BookReader({batch,index,uid,initialSection=null}){
 export default function InteractiveBook(){
   const [account]=useStore('account',null),[cloud]=useStore('cloud',{}),[result,setResult]=useState(undefined),[error,setError]=useState('');
   useEffect(()=>{let alive=true;setResult(undefined);setError('');if(account?.uid&&cloud.authChecked)publishedCourse().then(async c=>c?.hasBook?{batch:c.id,index:await loadInteractiveBook(c.id)}:null).then(r=>{if(alive)setResult(r?{...r,uid:account.uid}:null);}).catch(e=>{if(alive){setError(e.message);setResult(null);}});return()=>{alive=false;};},[account?.uid,cloud.authChecked]);
+  if(BOOK_DISTRIBUTION_PAUSED)return <section className="card space-y-3"><h1 className="font-display text-xl font-bold">Easy Paediatric Research Guide · Interactive book</h1><p>{BOOK_PAUSE_MESSAGE}</p><Link className="btn-primary" to="/companion">Open free workshops and sample paper</Link> <Link className="btn-soft" to="/education">Research education</Link></section>;
   if(result&&result.uid===account?.uid)return <BookReader key={account.uid+result.batch} {...result}/>;
   return <section className="card space-y-3"><h1 className="font-display text-xl font-bold">Easy Paediatric Research Guide · Interactive book</h1><p>{result===undefined&&account?.uid?'Checking published edition…':'The interactive book is available after its author activates a private edition. Sign in for access.'}</p>{error&&<p role="alert">{error}</p>}<Link className="btn-soft" to="/learn?tab=path">Main course</Link> <Link className="btn-soft" to="/companion">Public companion</Link></section>;
 }

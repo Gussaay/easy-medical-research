@@ -7,6 +7,7 @@ import { useStore } from '../lib/store.js';
 import VideoLessons from '../components/VideoLessons.jsx';
 import SprintMode from '../components/SprintMode.jsx';
 import BookCourse from '../components/BookCourse.jsx';
+import { BOOK_DISTRIBUTION_PAUSED } from '../lib/bookDistribution.js';
 
 // Curated open resources. Licences checked Dec 2026: NC licences mean
 // link/share with attribution in the free app; do not sell the content
@@ -207,7 +208,7 @@ export default function Learn() {
         ))}
       </div>
 
-      <Link className="btn-soft" to="/book"><BookOpen size={18}/> Interactive electronic book (free reading)</Link>
+      <Link className="btn-soft" to="/book"><BookOpen size={18}/> {BOOK_DISTRIBUTION_PAUSED?'Interactive book (temporarily paused)':'Interactive electronic book (free reading)'}</Link>
       {tab === 'path' && <BookCourse />}
 
       {tab === 'books' && (

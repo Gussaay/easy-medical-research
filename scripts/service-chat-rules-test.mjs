@@ -38,7 +38,7 @@ try{
  await yes(F.getDocs(F.collection(manager,'serviceRequests')));
  await no(F.getDoc(msg(blocked,'blocked-request','seed')));
  const section=(db,batch)=>F.doc(db,'bookCourseBatches',batch,'bookSections','section');
- await yes(F.getDoc(section(learner,'published')));await no(F.getDoc(section(anon,'published')));await no(F.getDoc(section(blocked,'published')));
+ await no(F.getDoc(section(learner,'published')));await yes(F.getDoc(section(manager,'published')));await no(F.getDoc(section(anon,'published')));await no(F.getDoc(section(blocked,'published')));
  await no(F.getDoc(section(learner,'private-draft')));await yes(F.getDoc(section(manager,'private-draft')));
  await no(F.setDoc(section(learner,'published'),{importBatch:'published',blocks:[]}));
  await yes(append(learner,'r','m1','student','requester','Can you help?'));

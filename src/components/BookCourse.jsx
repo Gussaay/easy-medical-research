@@ -7,6 +7,7 @@ import { openTeachingProject } from '../lib/bookProject.js';
 import { setActiveProject } from '../lib/projects.js';
 import { useStore } from '../lib/store.js';
 import { ResourceDownloads } from '../pages/Companion.jsx';
+import { BOOK_DISTRIBUTION_PAUSED, BOOK_PAUSE_MESSAGE } from '../lib/bookDistribution.js';
 const FullBookCourse=lazy(()=>import('./FullBookCourse.jsx'));
 
 function TransferScenarios(){
@@ -74,6 +75,7 @@ export default function BookCourse() {
   const done=MODULES.filter(m=>states[m.id].complete);
   const first = MODULES.find(m=>String(m.id)===params.get('chapter'));
   const sequence = MODULES;
+  if(BOOK_DISTRIBUTION_PAUSED)return <section className="card space-y-3"><h2 className="font-display text-lg font-bold">{BOOK_TITLE} · Guided course</h2><p>{BOOK_PAUSE_MESSAGE}</p><Link className="btn-primary" to="/companion">Open the eleven independent workshops</Link><Link className="btn-soft" to="/learn?tab=books">Supplementary open resources</Link></section>;
   if(full) return <Suspense fallback={<p className="card">Loading full course…</p>}><FullBookCourse course={full}/></Suspense>;
   if(full===undefined && account?.uid)return <p className="card">Checking for published book course…</p>;
   return <>

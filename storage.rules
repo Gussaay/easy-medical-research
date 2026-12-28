@@ -23,8 +23,10 @@ service firebase.storage {
     function bookStatus(batch) {
       return firestore.get(/databases/(default)/documents/bookCourseBatches/$(batch)).data.status;
     }
+    // KDP Select trial: no learner downloads, including from an older app.
+    function bookDistributionOpen() { return false; }
     function currentBookBatch(batch) {
-      return activeCourseAccount()
+      return bookDistributionOpen() && activeCourseAccount()
         && firestore.get(/databases/(default)/documents/bookCourseCatalog/easy-paediatric-research-v1).data.publishedBatch == batch;
     }
     match /bookCourses/{batch}/assets/{assetPath=**} {

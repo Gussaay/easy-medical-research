@@ -6,6 +6,7 @@ import { ToolRow } from './Tools.jsx';
 import { placeById } from '../lib/modules.js';
 import { clearPick } from '../lib/pick.js';
 import { useArabic } from '../lib/lang.js';
+import { BOOK_DISTRIBUTION_PAUSED } from '../lib/bookDistribution.js';
 
 // The second gate of the main page. The functions are those of the Learning place (modules.js), in two groups.
 const GROUPS = [
@@ -24,8 +25,8 @@ export default function Education() {
       <section className="ux-feature">
         <p className="ux-feature-label"><GraduationCap size={18}/>{L('Main course','الدورة الرئيسية')}</p>
         <h2 className="ux-feature-heading">Easy Paediatric Research Guide</h2>
-        <p className="ux-feature-copy">{L('11 chapters, a guided synthetic neonatal project, practical exercises and knowledge checks. Course progress is independent of book reading; use the research workspace for your own studies.', '١١ فصلاً، مشروع تدريبي اصطناعي لحديثي الولادة، وأدوات عملية واختبارات.')}</p>
-        <div className="ux-feature-actions"><Link to="/learn?tab=path" className="ux-feature-primary">{L('Learn and practise','تعلّم وتدرّب')}<ArrowRight size={17} className="flip-rtl"/></Link><Link to="/book" className="ux-feature-secondary">{L('Read the book','اقرأ الكتاب')}<ArrowRight size={17} className="flip-rtl"/></Link></div>
+        <p className="ux-feature-copy">{BOOK_DISTRIBUTION_PAUSED?L('The complete book and matching course are temporarily paused. Your progress is retained; the independent companion workshops remain free.', 'تم تعليق الكتاب الكامل والدورة المطابقة مؤقتاً. تقدمك محفوظ، وتظل الورش المستقلة مجانية.'):L('11 chapters, a guided synthetic neonatal project, practical exercises and knowledge checks. Course progress is independent of book reading; use the research workspace for your own studies.', '١١ فصلاً، مشروع تدريبي اصطناعي لحديثي الولادة، وأدوات عملية واختبارات.')}</p>
+        <div className="ux-feature-actions"><Link to="/learn?tab=path" className="ux-feature-primary">{BOOK_DISTRIBUTION_PAUSED?L('Course status','حالة الدورة'):L('Learn and practise','تعلّم وتدرّب')}<ArrowRight size={17} className="flip-rtl"/></Link><Link to="/book" className="ux-feature-secondary">{BOOK_DISTRIBUTION_PAUSED?L('Book status','حالة الكتاب'):L('Read the book','اقرأ الكتاب')}<ArrowRight size={17} className="flip-rtl"/></Link></div>
       </section>
       <section className="card space-y-2" aria-labelledby="companion-heading">
         <div className="flex items-center gap-2"><BookOpen size={21} className="text-[color:var(--brand-ink)]"/><h2 id="companion-heading" className="font-display text-[18px] font-semibold">{L('Book companion','مرفقات الكتاب')}</h2></div>
