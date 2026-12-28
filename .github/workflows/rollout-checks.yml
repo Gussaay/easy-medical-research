@@ -20,6 +20,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:routes
+      - run: bash scripts/check-apk-upgrade.test.sh
       - run: npm run typecheck
       - run: npm run build
       # Only local synthetic accounts. Neither credentials nor deploy commands.
