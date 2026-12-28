@@ -63,7 +63,9 @@ export function answerPrompt(question, passages, language, missing = []) {
   const issued = (p) => (p.body ? ` — issued by ${p.body}${p.jurisdiction ? ` (${p.jurisdiction})` : ''}` : '');
   const blocks = passages.map((p) => `[${p.label}] ${p.title} (${p.year || 'n.d.'}) — ${kind[p.sourceClass] || 'other paper'}${issued(p)} — ${p.section || 'text'}${p.translate === false ? ' — QUOTE IN ENGLISH ONLY' : ''}\n${p.text}`).join('\n\n');
   const arabic = language === 'Arabic';
-  return `You answer a question for a medical researcher using ONLY the passages below from the app's library of open-access papers on child health: pneumonia and acute respiratory infection, malnutrition and growth, and integrated management of childhood illness (IMNCI).
+  return `Research and education only. Do not diagnose or prescribe for an identifiable or individual patient. Report population-level evidence and its uncertainty; never turn study associations into causal treatment advice.
+
+You answer a question for a medical researcher using ONLY the passages below from the app's library of open-access papers on child health: pneumonia and acute respiratory infection, malnutrition and growth, and integrated management of childhood illness (IMNCI).
 
 Rules:
 - Every sentence of the answer must rest on one or more passages and cite them by label, e.g. ["P2"].
