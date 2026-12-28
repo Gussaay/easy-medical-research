@@ -2,10 +2,15 @@
 // meaning-level originality checks and library search. Everything
 // degrades gracefully to keyword methods when no key is present.
 import { getStore } from './store.js';
+import { permissionsFor } from './permissions.js';
+import { requireAiConsent, requestScope, assertNoPatientIdentifiers } from './aiconsent.js';
 
 export async function embedTexts(texts) {
+  for (const text of texts) assertNoPatientIdentifiers(text);
   const key = getStore('settings', {}).geminiKey;
   if (!key) throw new Error('Semantic checks need your Gemini key (Settings).');
+  if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
+  await requireAiConsent(requestScope(), { channel: 'own' });
   const out = [];
   for (let i = 0; i < texts.length; i += 50) {
     const batch = texts.slice(i, i + 50);

@@ -11,6 +11,7 @@ import AiNotice from './components/AiNotice.jsx';
 import SavedFile from './components/SavedFile.jsx';
 import { watchNumerals } from './lib/numerals.js';
 import AppRouter, { useNextPage } from './components/AppRouter.jsx';
+import ProjectRouteGate from './components/ProjectRouteGate.jsx';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { studiesUrl } from './lib/studies.js';
 import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
@@ -255,6 +256,7 @@ export default function App() {
       <Suspense fallback={<Splash />}>
       <AuthGate>
       <PageError>
+      <ProjectRouteGate>
       <Routes>
         <Route path="/" element={<Home />} />
         {/* The three gates of the main page (27 Dec 2026). */}
@@ -328,8 +330,9 @@ export default function App() {
         <Route path="/path/:id" element={<PathRedirect />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      </PageError>
       <DocButton />
+      </ProjectRouteGate>
+      </PageError>
       <NewVersionBar />
       <ErrorPopup />
       <WorkingSign />

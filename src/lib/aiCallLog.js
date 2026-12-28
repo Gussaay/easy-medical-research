@@ -56,7 +56,8 @@ export function recordCall(entry) {
   const withTime = { at: new Date().toISOString(), ...entry };
   const next = addEntry(readCallLog(), withTime);
   setStore(CALL_LOG_KEY, next);
-  import('./cloud.js')
+  // Node/offline tests and non-browser contexts must not initialise Firebase.
+  if (typeof window !== 'undefined') import('./cloud.js')
     .then((m) => (typeof m.saveAiCalls === 'function' ? m.saveAiCalls(next) : null))
     .catch(() => { /* the log is a nicety: a failed write never breaks a call */ });
   return withTime;
@@ -72,7 +73,8 @@ export function logAcceptance(ok) {
   const next = [...entries];
   next[next.length - 1] = { ...next[next.length - 1], accepted: Boolean(ok) };
   setStore(CALL_LOG_KEY, next);
-  import('./cloud.js')
+  // Node/offline tests and non-browser contexts must not initialise Firebase.
+  if (typeof window !== 'undefined') import('./cloud.js')
     .then((m) => (typeof m.saveAiCalls === 'function' ? m.saveAiCalls(next) : null))
     .catch(() => {});
   return true;

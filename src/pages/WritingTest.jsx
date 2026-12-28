@@ -4,7 +4,8 @@ import { Loader2 } from 'lucide-react';
 import { Page, CopyButton } from '../components/ui.jsx';
 import { readManuscriptFile, splitSections } from '../lib/manuscript.js';
 import { readDataFile } from '../lib/projectdata.js';
-import { callFunction } from '../lib/cloud.js';
+import { callWritingTask } from '../lib/writingCall.js';
+import { requestScope } from '../lib/aiconsent.js';
 import { referenceAbstracts, runWritingPipeline } from '../lib/writingRun.js';
 
 // The before-and-after test of the tiered writing pipeline (Dr Qusay, 22 Dec 2026).
@@ -57,6 +58,7 @@ export default function WritingTest() {
       const abstracts = await referenceAbstracts(splitSections(paper.text).references || '', { onProgress: (m) => setBusy(`Reading the references: ${m}`) });
       setBusy('Writing and checking each part');
       const meta = [];
+      const consentScope = requestScope();
       const T = await runWritingPipeline({
         paperText: paper.text,
         dataset: data,
@@ -66,7 +68,7 @@ export default function WritingTest() {
         abstracts,
         call: async (task, prompt) => {
           const t0 = Date.now();
-          const out = await callFunction('aiWrite', { task, prompt }, 540000);
+          const out = await callWritingTask(task, prompt, consentScope);
           meta.push({ task, model: out.model, key: out.key, ms: Date.now() - t0 });
           return out.text;
         },

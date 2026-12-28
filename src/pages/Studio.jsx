@@ -75,8 +75,9 @@ function Voice() {
     setProfileBusy('edit'); setError(''); setOut(''); setNote(''); setOutcome('');
     try {
       const edited = await editToStyle(text, profile);
-      setOut(edited);
-      setOutcome(sameText(text, edited) ? 'same' : 'rewritten');
+      setOut(edited.text);
+      setNote(edited.kept ? `${edited.kept} of ${edited.pieces} sections were retained unchanged because no safe rewrite was available. Review the edited text against your original before using it.` : 'Edited in your style while retaining checked numbers, citations and scientific qualifiers. Review against your original before using it.');
+      setOutcome(sameText(text, edited.text) ? 'same' : 'rewritten');
     }
     catch (e) { setError(e.message); }
     setProfileBusy('');
@@ -86,8 +87,7 @@ function Voice() {
     <div className="space-y-4">
       <div className="card space-y-3">
         <h3 className="flex items-center gap-1 font-extrabold">My voice — style profile<Info title="My voice — style profile">Paste two or three things you wrote yourself. The app learns your rhythm and
-          vocabulary, then edits new text to sound like you — with a change list you
-          accept or reject.</Info></h3>
+          vocabulary, then edits new text to sound like you — with a full draft you can review before using.</Info></h3>
         <textarea
           className="input min-h-[110px]"
           value={samples}
@@ -189,7 +189,7 @@ function Voice() {
               {note ? ` The check still flags: ${note}` : ''}
             </p>
           )}
-          {note && outcome !== 'same' && <p className="muted text-[12px]">Why it needed this: {note}</p>}
+          {note && <p className="muted text-[12px]">Why it needed this: {note}</p>}
           <AiText text={out} save />
           <CopyButton text={out} label="Copy rewritten text" className="btn-primary" />
         </section>

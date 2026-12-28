@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getStore, useStore } from './store.js';
-import { projectForPath } from './projects.js';
+import { originProjectId } from './projects.js';
+import { explicitScope, resolveScope } from './projectscope.js';
 import { pickedId, usePick } from './pick.js';
 import { getManuscriptText } from './manudoc.js';
 import { splitSections } from './manuscript.js';
@@ -39,15 +40,11 @@ export function paperOf(project) {
 /** The project a tool page was opened for: the one it was opened from, else the active project with a paper. */
 export function currentProject(pathname, search) {
   const projects = getStore('projects', []) || [];
-  // A project picked with "Pick from your project" on this page comes first; '' means "none".
-  const picked = pickedId();
-  if (picked === '') return null;
-  if (picked) { const p = projects.find((x) => x.id === picked); if (p?.manuscript?.analysis) return p; }
-  const from = projectForPath(pathname, search)?.project;
-  if (from) return from;
-  const id = getStore('activeProject', null);
-  const active = id && (getStore('projects', []) || []).find((p) => p.id === id);
-  return active?.manuscript?.analysis ? active : null;
+  const explicit = explicitScope(pathname, search);
+  const result = resolveScope({ pathname, search, projects, picked: pickedId(),
+    origin: originProjectId(pathname, search),
+    active: getStore('activeProject', null) });
+  return explicit || result.source !== 'active' || result.project?.manuscript?.analysis ? result.project : null;
 }
 
 /** The paper for the current page, or null. Re-reads when the paper is edited. */
@@ -56,7 +53,8 @@ export function usePaper() {
   const [docs] = useStore('manuscripts', []);
   const [projects] = useStore('projects', []);
   const pick = usePick();
-  return useMemo(() => paperOf(currentProject(pathname, search)), [pathname, search, docs, projects, pick]);
+  const [active] = useStore('activeProject', null);
+  return useMemo(() => paperOf(currentProject(pathname, search)), [pathname, search, docs, projects, pick, active]);
 }
 
 /** The paper's part for a field: a name ('abstract') or a function of the paper. */

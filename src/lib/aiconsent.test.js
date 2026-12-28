@@ -37,6 +37,51 @@ test('a failing key never hands a proposal to the free AI unasked', async () => 
   setStore('settings', { aiProvider: '', geminiKey: 'AIza-x', groqKey: '' }); setStore('activeProject', 'c');
   const real = globalThis.fetch; const calls = [];
   globalThis.fetch = async (u) => { calls.push(String(u)); return { ok: false, status: 400, headers: { get: () => null }, json: async () => ({ error: { message: 'API key not valid' } }), text: async () => '' }; };
-  try { await assert.rejects(ask('Polish this sentence of my paper.'), /Nothing was sent to it/); } finally { globalThis.fetch = real; }
+  const off = onFreeAiAsk((q) => { if (q) answerFreeAiAsk(q.channel === 'own' ? 'yes' : 'no'); });
+  try { await assert.rejects(ask('Polish this sentence of my paper.'), /Nothing was sent to it/); } finally { off(); globalThis.fetch = real; }
   assert.ok(calls.length && calls.every((u) => /generativelanguage/.test(u)));
+});
+
+
+test('generic and personal-key permission cannot be reused for another request, app pool, or account', async () => {
+  const { setStore } = await import('./store.js');
+  const { requestScope, requireAiConsent, assertNoPatientIdentifiers, allowFree } = await import('./aiconsent.js');
+  setStore('account', { uid: 'first' });
+  const scope = requestScope();
+  allowFree(scope + ':own');
+  await requireAiConsent(scope, { channel: 'own' });
+  await assert.rejects(requireAiConsent(scope), /Nothing was sent/);
+  await assert.rejects(requireAiConsent(requestScope(), { channel: 'own' }), /Nothing was sent/);
+  setStore('account', { uid: 'second' });
+  await assert.rejects(requireAiConsent(scope, { channel: 'own' }), /Nothing was sent/);
+  assert.throws(() => assertNoPatientIdentifiers('Patient name: [example]\nMRN: synthetic-test-123'), /identifiable patient/);
+  assert.doesNotThrow(() => assertNoPatientIdentifiers('The synthetic cohort comprises 40 participants.'));
+});
+
+test('explicit app, paid and personal routes fail before sending when consent is absent', async () => {
+  const { setStore } = await import('./store.js');
+  const { ask, askPinnedOnce } = await import('./ai.js');
+  const { callWritingTask } = await import('./writingCall.js');
+  setStore('account', { uid: 'third', role: 'researcher', status: 'active' });
+  const real = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('network not permitted in test'); };
+  try {
+    for (const provider of ['shared', 'paid', 'claude', 'gemini', 'groq']) {
+      await assert.rejects(ask('Unpublished synthetic proposal.', { provider }), /Nothing was sent/);
+      await assert.rejects(askPinnedOnce('Unpublished synthetic proposal.', { provider }), /Nothing was sent/);
+    }
+    await assert.rejects(callWritingTask('languageRepair', 'Unpublished synthetic proposal.'), /Nothing was sent/);
+    await assert.rejects(ask('MRN: fake-id', { provider: 'shared' }), /identifiable patient/);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = real; }
+});
+
+
+test('server text-route gate rejects missing attestation, patient identifiers and oversized inputs', async () => {
+  const { aiInputIssue } = await import('../../functions/aiPrivacy.js');
+  assert.equal(aiInputIssue({ prompt: 'synthetic' }, 100).code, 'failed-precondition');
+  assert.equal(aiInputIssue({ prompt: 'synthetic', dataConsent: 'yes' }, 100).code, 'failed-precondition');
+  assert.equal(aiInputIssue({ prompt: 'MRN: synthetic-fake-id', dataConsent: true }, 100).code, 'invalid-argument');
+  assert.equal(aiInputIssue({ prompt: 'synthetic', dataConsent: true }, 2).message, 'too long');
+  assert.equal(aiInputIssue({ prompt: 'synthetic', dataConsent: true }, 100), null);
 });

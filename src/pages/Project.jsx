@@ -17,6 +17,7 @@ import { beginningById, beginningOf, pathwayById, positionIn, routeFor, stageByI
 import { STUDY_KINDS, studyOf } from '../lib/studies.js';
 import { chainState, papersOf, withChain, newProposal } from '../lib/proposalchain.js';
 import { reopenStep } from '../lib/worksigns.js';
+import { projectToolUrl } from '../lib/projectscope.js';
 import { EMPTY_GUIDE, setActiveProject, updateProject } from '../lib/projects.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { progressNudge, seenStep } from '../lib/nudge.js';
@@ -270,7 +271,7 @@ export default function Project() {
     setActiveProject(id);
     // Verify references opens over the project as a pop-up, with the paper's reference list in it.
     if (String(to).startsWith('/verify')) { setVerifying(true); return; }
-    navigate(to);
+    navigate(projectToolUrl(to, id));
   };
   const moveTo = (next, begin = null) => {
     const a = project.manuscript?.analysis;
@@ -557,7 +558,7 @@ export default function Project() {
         </Sheet>
 
         {!onStage && !askFiles && !askData && !askKind && <div className="space-y-2 pt-2">
-          <Link to="/library" onClick={() => setActiveProject(id)} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border border-line bg-card px-4 py-2.5 hover:bg-surface-wash">
+          <Link to={projectToolUrl("/library", id)} onClick={() => setActiveProject(id)} className="flex min-h-[56px] items-center gap-3 rounded-[16px] border border-line bg-card px-4 py-2.5 hover:bg-surface-wash">
             <BookMarked size={20} className="mod-ink shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               <span className="block text-[14px] font-semibold leading-5">{L('Papers in this project', 'أوراق هذا المشروع')}</span>

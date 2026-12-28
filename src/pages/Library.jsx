@@ -1,5 +1,6 @@
+import { explicitScope } from '../lib/projectscope.js';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, ClipboardList, FileDown, LayoutList, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users, Scale } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
@@ -43,13 +44,15 @@ export default function Library() {
   const libArabic = useArabic();
   const LIBL = (en, ar) => (libArabic ? ar : en);
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const scope = explicitScope(pathname, search);
   const [library, setLibrary] = useStore('library', []);
   const [projects, setProjects] = useStore('projects', []);
   const [settings] = useStore('settings', {});
   // Each project's papers and references are kept apart (owner, 2026-12-16): the library opens on
   // the project you are working in, or on your own saved papers, never on everything mixed together.
   const [activeProject, setActiveProject] = useState(() => {
-    const current = getStore('activeProject', null);
+    const current = scope ? scope.id : getStore('activeProject', null);
     return getStore('projects', []).some((p) => p.id === current) ? current : 'none';
   });
   const [newProject, setNewProject] = useState('');

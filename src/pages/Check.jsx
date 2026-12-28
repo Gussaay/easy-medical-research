@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { ErrorNote, Page } from '../components/ui.jsx';
 import DocumentCheck from '../components/DocumentCheck.jsx';
@@ -8,6 +8,9 @@ import GapFix from '../components/GapFix.jsx';
 import SubmitPapers from '../components/SubmitPapers.jsx';
 import { AiStatementAdd } from '../components/AiStatement.jsx';
 import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
+import { resolveScope } from '../lib/projectscope.js';
+import { usePick } from '../lib/pick.js';
+import { originProjectId } from '../lib/projects.js';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
 import { dataTests, projectDataset, readyDataset } from '../lib/projectdata.js';
@@ -31,16 +34,20 @@ export default function Check() {
   const [projects] = useStore('projects', []);
   // Every project with something to read: a paper read already, or chapters written here (report on 1.0.224, B3).
   const withPaper = (projects || []).filter((p) => p?.manuscript?.analysis || (p?.id && thesisWords(p.id) >= 30));
-  const want = params.get('project') || getStore('activeProject', null);
-  const project = params.get('text') ? null : withPaper.find((p) => p.id === want) || (withPaper.length && !(projects || []).some((p) => p.id === want) ? withPaper[0] : null);
-  const here = params.get('text') ? null : (projects || []).find((p) => p?.id === want) || null;
+  const { pathname, search } = useLocation();
+  const picked = usePick();
+  const [active] = useStore('activeProject', null);
+  const scope = resolveScope({ pathname, search, projects, picked, origin: originProjectId(pathname, search), active });
+  const here = scope.project || (scope.source === 'default' ? withPaper[0] : null);
+  const project = here && withPaper.find(p => p.id === here.id);
+  const want = here?.id || null;
   const pick = (id) => setParams(id ? { project: id } : { text: '1' });
   return (
     <div className="mod-writing"><Page title={L('Check my document', 'افحص مستندي')} subtitle={L('References, writing, results and methods, as one list with one count', 'المراجع والكتابة والنتائج والمنهجية في قائمة واحدة وعدد واحد')}>
       {withPaper.length > 0 && (
         <label className="block text-[14px] font-semibold">{L('What to check', 'ماذا أفحص')}
-          <select className="input mt-1" value={project?.id || ''} onChange={(e) => pick(e.target.value)}>
-            {withPaper.map((p) => <option key={p.id} value={p.id}>{p.name || L('Untitled project', 'مشروع بلا اسم')}</option>)}
+          <select className="input mt-1" value={here?.id || ''} onChange={(e) => pick(e.target.value)}>
+            {(here && !withPaper.some(p => p.id === here.id) ? [here, ...withPaper] : withPaper).map((p) => <option key={p.id} value={p.id}>{p.name || L('Untitled project', 'مشروع بلا اسم')}</option>)}
             <option value="">{L('Another text', 'نص آخر')}</option>
           </select>
         </label>
