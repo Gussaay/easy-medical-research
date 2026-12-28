@@ -16,6 +16,7 @@ import { clearAllExcept, clearStore, getStore, onStoreChange, setStore, shareAcr
 import { projectsToDrop } from './projectdelete.js';
 import { mergeRecords } from './shared.js';
 import { readGeneration, publishGeneration, detachProjectGeneration } from './cloudgeneration.js';
+import { ensureCloudProtocol, protocolIO } from './cloudprotocol.js';
 import { firebaseApp } from './firebase.js';
 import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
@@ -131,6 +132,7 @@ export function resumeCloud() {
 let ready = false;
 
 async function onUser(user) {
+  protocolUid = null;
   stopWatching();
   ready = false;
   if (!user) {
@@ -178,6 +180,7 @@ async function connect() {
       return;
     }
     await syncKeys();
+    await generationIO(user.uid); // fence legacy writers before store writes
     ready = true;
     await syncAll();
     // After the projects came down from the account, so a new device never sends an empty record.
@@ -477,6 +480,7 @@ async function busy(fn) {
 // phone comes back online that copy can be stale, and saving over a stale copy
 // would drop what the other device saved meanwhile.
 // Bind each operation to its account, and never queue a publication while offline.
+let protocolUid = null;
 async function generationIO(uid = uidNow()) {
   const { F, db, auth } = await fb();
   const active = () => {
@@ -484,27 +488,14 @@ async function generationIO(uid = uidNow()) {
       throw Object.assign(new Error('Account changed or offline; local work will be retried.'), { code: 'unavailable' });
     }
   };
-  const ref = id => F.doc(db, 'users', uid, 'store', id);
-  const data = snap => snap.exists() ? snap.data() : null;
-  return {
-    active,
-    read: async id => { active(); return data(await timed(F.getDocFromServer(ref(id)), READ_MS)); },
-    write: async (id, value) => { active(); await timed(F.setDoc(ref(id), value), WRITE_MS); },
-    remove: async id => { active(); await timed(F.deleteDoc(ref(id)), WRITE_MS); },
-    transact: fn => {
-      active();
-      return timed(F.runTransaction(db, async t => {
-        active();
-        const result = await fn({
-          get: async id => data(await t.get(ref(id))),
-          set: (id, value) => { active(); t.set(ref(id), value); },
-          delete: id => { active(); t.delete(ref(id)); },
-        });
-        active();
-        return result;
-      }), WRITE_MS);
-    },
-  };
+  const options = { F, db, uid, active, timed, readMs: READ_MS, writeMs: WRITE_MS };
+  // Cache only a confirmed marker for this signed-in session.
+  if (protocolUid !== uid) {
+    await ensureCloudProtocol(options);
+    active();
+    protocolUid = uid;
+  }
+  return protocolIO(options);
 }
 
 
@@ -1066,7 +1057,8 @@ export async function deleteAccountFileCopy() {
   const list = await F.getDocs(F.collection(db, 'users', uid, 'store'));
   const gone = list.docs.filter((d) => isFileKeyDoc(d.id));
   if (!gone.length) return { deleted: [], note: 'There was nothing of yours in the account.' };
-  await Promise.all(gone.map((d) => F.deleteDoc(d.ref)));
+  const io = await generationIO(uid);
+  for (const d of gone) await io.remove(d.id);
   // The account's notes about them must not pull them back down on the next sync.
   clearStore('syncAt');
   clearStore('syncState');
@@ -1078,7 +1070,8 @@ export async function deleteCloudCopy() {
   const { F, db } = await fb();
   const uid = getStore('account', {}).uid;
   const list = await F.getDocs(F.collection(db, 'users', uid, 'store'));
-  await Promise.all(list.docs.map((d) => F.deleteDoc(d.ref)));
+  const io = await generationIO(uid);
+  for (const d of list.docs) await io.remove(d.id);
   await F.deleteDoc(F.doc(db, 'users', uid, 'private', 'keys'));
   clearStore('syncAt');
   clearStore('syncState');

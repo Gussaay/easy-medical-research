@@ -1,0 +1,41 @@
+name: Research rollout preflight
+on:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:routes
+      - run: npm run typecheck
+      - run: npm run build
+      # Only local synthetic accounts. Neither credentials nor deploy commands.
+      - run: npm install --prefix "$RUNNER_TEMP/firebase-tools" firebase-tools@14.27.0
+      - run: |
+          "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec \
+            --config firebase.test.json --only firestore --project demo-era \
+            'node --test tests/firestore.rules.test.mjs && node scripts/cloud-generation-emulator-test.mjs'
+      - name: Install isolated browser test tools
+        run: npm install --prefix "$RUNNER_TEMP/browser-tools" playwright-core@1.66.1 @sparticuz/chromium@158.0.1
+      - name: Test signed-in mobile viewport and desktop sync
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser-tools/node_modules/playwright-core"
+          export CHROMIUM_PATH="$(node --input-type=module -e "import c from '$RUNNER_TEMP/browser-tools/node_modules/@sparticuz/chromium/build/index.js'; console.log(await c.executablePath())")"
+          mkdir -p "$RUNNER_TEMP/sync-evidence"
+          export SYNC_EVIDENCE="$RUNNER_TEMP/sync-evidence"
+          "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec \
+            --config firebase.browser-test.json --only auth,firestore --project demo-era \
+            'VITE_FIREBASE_EMULATOR=1 npm run dev -- --port 5199 --strictPort > /tmp/era-vite.log 2>&1 & pid=$!; trap "kill $pid" EXIT; sleep 4; node scripts/sync-e2e.cjs "$SYNC_EVIDENCE"'
