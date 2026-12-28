@@ -14,6 +14,7 @@ import { marksFor } from './layoutdoc.js';
 import { levelOf, pieces } from './flowtext.js';
 import { repairArabicDoc } from './arabicrepair.js';
 import { keepTyping, typedWords, typingInDoc } from './typing.js';
+import { appendVersion, versionKey } from './versionComparison.js';
 
 export const textKey = (id) => `manuscriptText:${id}`;
 
@@ -69,7 +70,7 @@ function startLog(projectId, doc) {
   const e = logEntry({ stage: 'start', label: 'Uploaded', words: text.split(/\s+/).filter(Boolean).length });
   putEntry(projectId, { log: [e] });
   fingerprint(text).then((hash) => patchLog(projectId, e.at, { hash })).catch(() => {});
-  keepDraft(projectId, 'Uploaded', text);
+  keepDraft(projectId, 'Uploaded', text).catch(() => {});
 }
 
 /** Save the whole text as a draft at a stage (e.g. "Sent to supervisor"). The oldest automatic drafts go first. */
@@ -79,15 +80,20 @@ export async function keepDraft(projectId, stage, text = getManuscriptText(proje
   const hash = await fingerprint(text);
   if ((getStore('account',null)?.uid || '') !== owner) return null;
   const list = getStore(draftsKey(projectId), []) || [];
-  if (list.length && list[list.length - 1].hash === hash && stage === 'Automatic save') return null;
-  const d = { at: Date.now(), stage: String(stage || 'Draft').slice(0, 80), words: text.split(/\s+/).filter(Boolean).length, hash, text };
-  let next = [...list, d];
-  while (next.length > MAX_DRAFTS) {
-    const k = next.findIndex((x, i) => i > 0 && x.stage === 'Automatic save');
-    next = next.filter((_, i) => i !== (k > 0 ? k : 1));
-  }
+  const d = { id: uid(), at: Date.now(), stage: String(stage || 'Draft').slice(0, 80), words: text.split(/\s+/).filter(Boolean).length, hash, text };
+  const next = appendVersion(list, d, MAX_DRAFTS);
+  if (!next) return null;
   setStore(draftsKey(projectId), next);
   return d;
+}
+
+// This removes a local snapshot only, never the live manuscript or its first upload.
+export function removeDraft(projectId, key) {
+  const list = getStore(draftsKey(projectId), []) || [];
+  const i = list.findIndex((d, index) => versionKey(d, index) === key);
+  if (i <= 0) return false;
+  setStore(draftsKey(projectId), list.filter((_, index) => index !== i));
+  return true;
 }
 
 const AUTO_DRAFT_GAP = 6 * 3600 * 1000;

@@ -5,7 +5,7 @@ import { PLACES, QUICK_JOBS, findTools, oldModuleTo, placeForPath, placesForStag
 import { PATHWAYS, STAGES } from './pathways.js';
 
 const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
-const routes = ['/publishing', ...[...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1])]; // the Publishing addresses come from a list
+const routes = ['/publishing', '/companion', ...[...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1])]; // Publishing uses a route list; the public companion is handled by AuthGate.
 const hasRoute = (to) => {
   const path = to.split('?')[0];
   return routes.some((r) => r !== '*' && new RegExp(`^${r.replace(/:[^/]+/g, '[^/]+')}$`).test(path));
@@ -61,4 +61,10 @@ test('the tool directory follows the same six stage groups without duplicate too
 test('a review and an individual-data project offer their own data workspace', () => {
   assert.deepEqual(placesForStage('data','review').map(p=>p.id),['studies']);
   assert.deepEqual(placesForStage('data','data').map(p=>p.id),['data']);
+});
+
+test('book companion is a standalone public learning destination and discoverable in search', () => {
+  assert.equal(placeForPath('/companion').id, 'learn');
+  assert.equal(findTools('book companion').filter(t=>t.to==='/companion').length, 1);
+  assert.equal(placesForStage('write').flatMap(p=>p.tools).some(t=>t.to==='/companion'), false);
 });

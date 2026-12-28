@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Bookmark, ChevronDown, Search, Maximize2, Moon, Sun } from 'lucide-react';
-import { findBookTarget, blockText, normalizeText, searchBook, sourceLink, teachingCalculation, bookToolPath } from '../lib/interactiveBook.js';
+import { findBookTarget, blockText, normalizeText, searchBook, sourceLink, bookToolPath, standaloneBookToolPath } from '../lib/interactiveBook.js';
 import { publishedCourse, loadInteractiveBook, loadInteractiveSection, loadInteractiveSections, readCourseAsset } from '../lib/fullBookCourseStore.js';
 import { MODULES } from '../lib/bookCourse.js';
 import { useStore } from '../lib/store.js';
+import BookCalculator from './BookCalculator.jsx';
+import { companionPath } from '../lib/companionResources.js';
+export { BookCalculator };
 
 const bookUrl=(section,anchor='',q='')=>'/book?'+new URLSearchParams({section,...(anchor?{anchor}:{}),...(q?{q}:{})});
 const printable=x=>typeof x==='object'&&x!==null?x.text:String(x??'');
@@ -72,24 +75,6 @@ export function BookContent({section,batch,index={references:[],glossary:[]},q='
       <p className={'whitespace-pre-wrap '+(b.type==='caption'?'text-sm opacity-80':'')+(b.emphasis==='bold'?' font-bold':b.emphasis==='italic'?' italic':'')}>{renderText(b.text)}</p>}
     </section>)}</article>;
 }
-const calculationConfig={
-  prevalence:{title:'Prevalence precision (normal-approximation illustration)',labels:['Expected prevalence (%)','Target half-width (percentage points)'],defaults:[20,5],source:'Section 3.4'},
-  risk:{title:'Compare outcome risks in a 2×2 table',labels:['Exposed: outcomes','Exposed: no outcome','Unexposed: outcomes','Unexposed: no outcome'],defaults:[30,70,34,266],source:'Section 5.7'},
-  diagnostic:{title:'Diagnostic test accuracy',labels:['True positive','False positive','False negative','True negative'],defaults:[25,10,5,60],source:'Section 6.1'},
-  transfers:{title:'What-if transfer outcomes (synthetic training project)',labels:['Referred transfer deaths assumed (0–12)','Inborn transfer deaths assumed (0–8)'],defaults:[0,0],source:'Workshop 6'}
-};
-const percent=x=>x==null?'Undefined':(x*100).toFixed(1)+'%';
-const ratio=x=>x==null?'Undefined':x.toFixed(2);
-export function BookCalculator({kind}){
-  const config=calculationConfig[kind], [v,setV]=useState(config.defaults);
-  const r=teachingCalculation(kind,v);
-  return <aside className="mt-5 rounded-xl border-2 border-[#123567] p-3 space-y-3" aria-label="Interactive teaching aid">
-    <p className="text-xs font-bold uppercase">Optional interactive teaching aid · {config.source}</p><h3 className="text-lg font-bold">{config.title}</h3>
-    <p className="text-sm">Illustrative calculations only, separate from the printed book. Do not enter identifiable patient information.</p>
-    <div className="grid sm:grid-cols-2 gap-2">{config.labels.map((label,i)=><label className="text-sm font-semibold" key={label}>{label}<input aria-label={label} type="number" min={0} step={kind==='prevalence'?'any':1} max={kind==='transfers'?(i===0?12:8):undefined} className="input w-full mt-1" value={v[i]} onChange={e=>setV(x=>x.map((n,j)=>j===i?e.target.value:n))}/></label>)}</div>
-    <div className="ux-book-result rounded-lg p-3 font-semibold text-sm" role="status">{!r?'Enter valid values.':kind==='prevalence'?<>Approximate n = {r.n}. {r.flag?'Warning: small/extreme expected counts or boundary overlap; use Wilson/exact planning.':'Expected margin only; not a guaranteed confidence interval width.'}</>:kind==='risk'?<>Risk (exposed): {percent(r.r1)} · Risk (unexposed): {percent(r.r0)}<br/>Risk difference: {r.rd==null?'Undefined':(100*r.rd).toFixed(1)} percentage points; risk ratio: {ratio(r.rr)}; odds ratio: {ratio(r.or)}. These are descriptive point estimates, not causal effects; report confidence intervals in formal analysis.</>:kind==='diagnostic'?<>Sensitivity {percent(r.sensitivity)} · Specificity {percent(r.specificity)}<br/>PPV {percent(r.ppv)} · NPV {percent(r.npv)}. Predictive values depend on prevalence.</>:<>Assumed risk difference {r.rd.toFixed(1)} percentage points. Extreme bounds 13.1–26.5 points. This is a sensitivity scenario, not a confidence interval, and other transfer outcomes remain unknown in the original dataset.</>}</div>
-  </aside>;
-}
 function calculatorFor(s){
   if(!s)return null;
   const key=s.id+' '+s.title;
@@ -125,7 +110,7 @@ function BookReader({batch,index,uid,initialSection=null}){
   const activeTool=MODULES.find(m=>String(m.id)===String(current?.chapter));
   const linkedTools=(index.toolLinks||[]).filter(t=>t.sectionId===current?.id&&bookToolPath(t.href));
   return <main className={'ux-reader max-w-6xl mx-auto mb-24 min-w-0 '+(prefs.night?'ux-reader-night':'ux-reader-day')}>
-    <header className="ux-reader-header p-4 space-y-2" id="reader-top"><Link to="/education" className="flex gap-2 items-center text-sm"><ArrowLeft size={16}/> Research education</Link><h1 className="text-2xl font-display font-bold">{index.book.title}</h1><p className="text-sm">{[index.book.author,index.book.edition].filter(Boolean).join(' · ')}</p><p className="text-xs text-white/80">Interactive reference · Read any section in any order. Separate from course progress.</p></header>
+    <header className="ux-reader-header p-4 space-y-2" id="reader-top"><Link to="/education" className="flex gap-2 items-center text-sm"><ArrowLeft size={16}/> Research education</Link><h1 className="text-2xl font-display font-bold">{index.book.title}</h1><p className="text-sm">{[index.book.author,index.book.edition].filter(Boolean).join(' · ')}</p><p className="text-xs text-white/80">Interactive reference · Read any section in any order. Separate from course progress.</p><Link className="inline-flex items-center gap-1 text-sm font-semibold underline" to={companionPath(activeTool?.id)}>Book companion <ArrowRight size={15}/></Link></header>
     <div className={'ux-reader-toolbar sticky top-0 z-10 flex items-center gap-1.5 p-2 border-b '+(prefs.night?'bg-[#101c31]':'bg-white')}><SettingsButton label="Contents" pressed={toc} onClick={()=>{setToc(x=>!x);if(!toc&&typeof window!=='undefined'&&window.matchMedia?.('(max-width: 1023px)').matches)requestAnimationFrame(()=>document.getElementById('reader-contents')?.scrollIntoView({block:'start'}));}}><BookOpen size={16} className="inline me-1"/> <span>Contents</span></SettingsButton><SettingsButton label="Search full book" pressed={findOpen} onClick={openSearch}><Search size={16} className="inline me-1"/> <span>Search</span></SettingsButton><SettingsButton label="Bookmark section" pressed={bookmarked} onClick={()=>current&&update(p=>({...p,bookmarks:bookmarked?p.bookmarks.filter(x=>x!==current.id):[...p.bookmarks,current.id]}))}><Bookmark size={16} fill={bookmarked?'currentColor':'none'}/></SettingsButton><SettingsButton label="Smaller text" onClick={()=>update(p=>({...p,font:Math.max(14,p.font-2)}))}>A−</SettingsButton><SettingsButton label="Larger text" onClick={()=>update(p=>({...p,font:Math.min(28,p.font+2)}))}>A+</SettingsButton><SettingsButton label={prefs.night?'Light mode':'Night mode'} pressed={prefs.night} onClick={()=>update(p=>({...p,night:!p.night}))}>{prefs.night?<Sun size={16}/>:<Moon size={16}/>}</SettingsButton></div>
     {findOpen&&<section className="p-3 border-b space-y-2"><div className="flex gap-2 items-center"><input className="input flex-1 min-w-0" aria-label="Search entire book" placeholder="Search text, tables and captions…" value={query} onChange={e=>setQuery(e.target.value)}/><button className="btn-soft" onClick={()=>setFindOpen(false)}>Close</button></div>
       {searching?<p role="status">Loading the private search index…</p>:query.trim().length>=2?<><p className="text-sm">{hits.length===180?'First 180':hits.length} matching blocks</p><div className="max-h-80 overflow-auto space-y-2">{groups.map(([heading,items])=><div key={heading}><h3 className="font-bold text-sm mt-2">{heading}</h3>{items.map(h=><button className="block w-full text-start border-b border-slate-300 p-2" key={h.sectionId+h.blockId} onClick={()=>{go(h.sectionId,h.blockId,query);setFindOpen(false);}}><strong className="text-sm">{h.title} · p.{h.page}</strong><p className="text-sm">{highlight(h.snippet,query)}</p></button>)}</div>)}</div></>:<p className="text-sm">Enter at least two characters.</p>}
@@ -145,9 +130,9 @@ function BookReader({batch,index,uid,initialSection=null}){
           <div className="ux-reading-body" style={{fontSize:prefs.font}}><BookContent section={section} batch={batch} index={index} q={params.get('q')||''} onReference={setPopover}/></div></>}
           {loading&&section?.id!==current.id&&<p role="status" className="p-4">Loading section…</p>}
           {calculatorFor(current)&&<BookCalculator key={current.id} kind={calculatorFor(current)}/>}
-          {appendixTool(current)&&<aside className="border rounded-lg p-3 mt-6"><h3 className="font-bold">App template</h3><Link className="underline" to={appendixTool(current)[1]}>{appendixTool(current)[0]}</Link></aside>}
-          {linkedTools.length>0&&<aside className="border rounded-lg p-3 mt-6"><h3 className="font-bold">Related research tools</h3>{linkedTools.map(t=><Link className="block underline" key={t.href+t.label} to={bookToolPath(t.href)}>{t.label}</Link>)}</aside>}
-          {activeTool&&<aside className="border rounded-lg p-3 mt-6"><h3 className="font-bold">Practise in Easy Medical Research</h3><Link className="underline" to={activeTool.to}>{activeTool.tool}</Link> · <Link className="underline" to={'/learn?tab=path&chapter='+activeTool.id}>Guided course</Link></aside>}
+          {appendixTool(current)&&<aside className="border rounded-lg p-3 mt-6"><h3 className="font-bold">App template</h3><Link className="underline" to={standaloneBookToolPath(appendixTool(current)[1])}>{appendixTool(current)[0]}</Link></aside>}
+          {linkedTools.length>0&&<aside className="border rounded-lg p-3 mt-6"><h3 className="font-bold">Related research tools</h3>{linkedTools.map(t=><Link className="block underline" key={t.href+t.label} to={standaloneBookToolPath(t.href)}>{t.label}</Link>)}</aside>}
+          {activeTool&&<aside className="border rounded-lg p-3 mt-6"><h3 className="font-bold">Practise in Easy Medical Research</h3><Link className="underline" to={standaloneBookToolPath(activeTool.to)}>{activeTool.tool}</Link> · <Link className="underline" to={'/learn?tab=path&chapter='+activeTool.id}>Guided course</Link> · <Link className="underline" to={companionPath(activeTool.id)}>Chapter companion</Link></aside>}
           <div className="grid grid-cols-2 gap-2 mt-5">{pos>0&&<Link className="border rounded-xl p-3 text-sm" to={bookUrl(index.sections[pos-1].id)}><ArrowLeft size={16}/> Previous<br/>{index.sections[pos-1].title}</Link>}{pos<index.sections.length-1&&<Link className="border rounded-xl p-3 text-sm col-start-2" to={bookUrl(index.sections[pos+1].id)}><ArrowRight size={16}/> Next<br/>{index.sections[pos+1].title}</Link>}</div><button className="block mx-auto underline mt-4" onClick={()=>document.getElementById('reader-top')?.scrollIntoView()}>Back to top</button>
         </>}
       </div>

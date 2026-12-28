@@ -7,12 +7,12 @@ import FormatPanel from './FormatPanel.jsx';
 import FrontPage from './FrontPage.jsx';
 import { getOriginal, keepHere, onOriginal } from '../lib/originalfile.js';
 import { isAppName } from '../lib/brand.js';
-import { useStore } from '../lib/store.js';
+import { getStore, useStore } from '../lib/store.js';
 import { accept, changeCount, changed, docText, editPara, isHeading, reject } from '../lib/tracked.js';
 import { paperWords, splitSections } from '../lib/manuscript.js';
 import { documentCiteStyle, existingReferenceMarker } from '../lib/cite.js';
 import { parseReferenceList } from '../lib/thesisWriting.js';
-import { getDoc, getEntry, recoverTyping, repairArabic, saveDoc, undoById, undoLast, useDoc } from '../lib/manudoc.js';
+import { getDoc, getEntry, recoverTyping, repairArabic, saveDoc, textKey, undoById, undoLast, useDoc } from '../lib/manudoc.js';
 import { keepTyping, typingInDoc } from '../lib/typing.js';
 import { isTableRow } from '../lib/tables.js';
 import { docFile } from '../lib/figurefiles.js';
@@ -28,6 +28,8 @@ import { crossPartChecks } from '../lib/paperBrief.js';
 import { allIds, nodeTitle, outline, sectionKind } from '../lib/outline.js';
 import { frontIds } from '../lib/front.js';
 import { cleanLook } from '../lib/doclook.js';
+import { readVersionText } from '../lib/versionComparison.js';
+import { intakeScope, checkIntakeScope } from '../lib/manuscriptIntake.js';
 
 // One colour per author, as Word does: the app's changes in teal, yours in red.
 const tone = (by) => (isAppName(by || 'Easy Medical Research')
@@ -79,6 +81,10 @@ function Editor({ open, onClose, project, focusId, L }) {
   const narrow = useNarrow();
   const [panel, setPanel] = useState(''); // 'chapters' | 'find' | 'format'
   const [out, setOut] = useState(false); // the download pop-up
+  const [exportError, setExportError] = useState('');
+  const [exportStatus, setExportStatus] = useState('');
+  const [exportBusy, setExportBusy] = useState(false);
+  const [allowRebuild, setAllowRebuild] = useState(false);
   const [showFront, setShowFront] = useState(false);
   const [note, setNote] = useState(null); // { text, step }
   const [find, setFind] = useState('');
@@ -123,8 +129,17 @@ function Editor({ open, onClose, project, focusId, L }) {
   const addFile = async (file) => {
     if (!file) return;
     setAddNote('');
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    await keepHere(project.id, fileName, bytes);
+    try {
+      const scope = intakeScope(project.id);
+      if (!/\.docx$/i.test(file.name || '')) throw new Error(L('Choose the original DOCX file.','اختر ملف DOCX الأصلي.'));
+      const text = await readVersionText(file);
+      const baseline = getStore(textKey(project.id), '');
+      if (!baseline || text.trim() !== baseline.trim()) throw new Error(L('That file is not the original uploaded document. Use Versions to compare a revision instead. Your manuscript is unchanged.', 'هذا ليس الملف الأصلي المرفوع. استخدم النسخ لمقارنة نسخة معدّلة. لم تتغير المخطوطة.'));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      checkIntakeScope(scope);
+      await keepHere(project.id, fileName, bytes);
+      setExportError(''); setAllowRebuild(false);
+    } catch (e) { setAddNote(e.message || String(e)); }
   };
   const noPages = () => { setOwn(null); setAddNote(L('That Word file does not match this paper, so its pages cannot be shown here.', 'ملف Word هذا لا يطابق هذه الورقة، فلا يمكن عرض صفحاته هنا.')); };
   const n = doc && open ? changeCount(doc) : 0;
@@ -216,10 +231,19 @@ function Editor({ open, onClose, project, focusId, L }) {
     setPicked(rest.length ? rest[Math.min(Math.max(k, 0), rest.length - 1)] : null);
   };
 
-  const download = (clean) => {
-    const doc = pages.current?.commit() || stored; // eslint-disable-line no-shadow
-    const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '');
-    docFile(project.id, doc || getDoc(project.id, project.manuscript?.name), { clean, title: name }).then((blob) => saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}.docx`));
+  const download = async (clean, reconstruct = false) => {
+    setExportBusy(true); setExportError(''); setExportStatus('');
+    try {
+      const current = settle() || getDoc(project.id, project.manuscript?.name);
+      const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '').replace(/[\\/:*?"<>|]/g, '_');
+      const scope = intakeScope(project.id);
+      const blob = await docFile(project.id, current, { clean, title: name, requireOriginal: wordFile && !reconstruct, reconstruct });
+      checkIntakeScope(scope);
+      setExportStatus(await saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}${reconstruct ? ' (rebuilt)' : ''}.docx`));
+    } catch (e) {
+      setExportError(e.message || String(e));
+      if (wordFile && !reconstruct) setAllowRebuild(true);
+    } finally { setExportBusy(false); }
   };
 
   // An AI rewording of the paragraph the cursor is in, shown beside the wording it replaces.
@@ -234,7 +258,11 @@ function Editor({ open, onClose, project, focusId, L }) {
   const takeReword = () => {
     const now = getDoc(project.id, project.manuscript?.name);
     const p = now?.paras.find((x) => x.id === editing);
-    if (p && draft.trim()) {
+    if (!p || (p.t ?? p.o) !== reworded?.from) {
+      setRewordError(L('This paragraph changed while the suggestion was prepared. Close it and ask for a new suggestion so no later edit is overwritten.', 'تغيرت الفقرة أثناء إعداد الاقتراح. أغلقه واطلب اقتراحاً جديداً حتى لا يُستبدل تعديل أحدث.'));
+      return;
+    }
+    if (draft.trim()) {
       const why = draft === reworded.text ? L('Reworded, citations and numbers kept', 'أُعيدت صياغته مع حفظ الاستشهادات والأرقام') : L('Reworded, then edited by you', 'أُعيدت صياغته ثم عدّلته أنت');
       save(editPara(now, p.id, draft, { by: 'Easy Medical Research', why }), why);
     }
@@ -338,7 +366,7 @@ function Editor({ open, onClose, project, focusId, L }) {
       note={doc && <span className="ms-1 inline-flex shrink-0 items-center gap-0.5 text-[12px] font-medium text-emerald-700" title={L('Every change is saved as you make it', 'كل تعديل يُحفظ فور كتابته')}><Check size={13} aria-hidden="true" /> {L('Saved', 'محفوظ')}</span>}
       actions={doc && (
         <>
-          <button type="button" onClick={() => { settle(); setOut(true); }} aria-label={L('Download', 'تنزيل')} title={L('Download', 'تنزيل')} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-brand-800 hover:bg-surface-wash"><Download size={19} aria-hidden="true" /> <span className="max-[430px]:sr-only">{L('Download', 'تنزيل')}</span></button>
+          <button type="button" onClick={() => { settle(); setExportError(''); setExportStatus(''); setOut(true); }} aria-label={L('Download', 'تنزيل')} title={L('Download', 'تنزيل')} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-brand-800 hover:bg-surface-wash"><Download size={19} aria-hidden="true" /> <span className="max-[430px]:sr-only">{L('Download', 'تنزيل')}</span></button>
           <button type="button" data-close-editor onClick={close} className="inline-flex h-9 shrink-0 items-center rounded-full bg-brand-800 px-4 text-[14px] font-semibold text-white">{L('Done', 'تم')}</button>
         </>
       )}>
@@ -351,6 +379,7 @@ function Editor({ open, onClose, project, focusId, L }) {
               {icon('chapters', List, L('Chapters', 'الفصول'))}
               {icon('find', Search, L('Search', 'بحث'))}
               {icon('format', Type, L('Format', 'تنسيق'))}
+              <button type="button" className={tool} aria-label={L('Versions and writing history','النسخ وسجل الكتابة')} title={L('Versions and writing history','النسخ وسجل الكتابة')} onClick={()=>{settle();setHistoryOpen(true);}}><History size={18} aria-hidden="true"/><span className="max-[430px]:sr-only">{L('Versions','النسخ')}</span></button>
               {refs.length > 0 && <button type="button" {...hold} disabled={!at.live} aria-expanded={refPick} aria-label={L('Insert reference', 'أدرج مرجعًا')} title={L('Insert reference', 'أدرج مرجعًا')} onClick={() => setRefPick((v) => !v)} className={tool}><Quote size={18} aria-hidden="true" /></button>}
               {hasKey() && <button type="button" {...hold} disabled={!at.live || rewordBusy} aria-label={L('Reword this paragraph', 'أعد صياغة هذه الفقرة')} title={L('Reword this paragraph', 'أعد صياغة هذه الفقرة')} onClick={reword} className={tool}><Sparkles size={18} aria-hidden="true" /></button>}
               <button type="button" {...hold} aria-label={L('Undo', 'تراجع')} title={L('Undo the last step', 'تراجع عن آخر خطوة')} disabled={!getEntry(project.id)?.history?.length} onClick={() => undo()} className={tool}><Undo2 size={18} aria-hidden="true" /></button>
@@ -474,14 +503,17 @@ function Editor({ open, onClose, project, focusId, L }) {
                 : <p className="font-semibold text-emerald-700">{L('Nothing waits for you.', 'لا شيء ينتظرك.')}</p>}
               <p className="muted mt-1">{L(`${words.toLocaleString()} words without references`, `${words.toLocaleString()} كلمة بدون المراجع`)}</p>
             </div>
-            <button type="button" onClick={() => download(true)} className="btn-primary min-h-[46px] w-full justify-center px-4 text-[15px]"><FileText size={17} aria-hidden="true" /> {L('Word file, clean', 'ملف Word نظيف')}</button>
-            {n > 0 && <button type="button" onClick={() => download(false)} className="btn-soft min-h-[46px] w-full justify-center px-4 text-[14px]"><Download size={16} aria-hidden="true" /> {L(`Word file showing the ${n} ${n === 1 ? 'change' : 'changes'}`, `ملف Word يُظهر ${n} من التعديلات`)}</button>}
-            <button type="button" onClick={() => setHistoryOpen(true)} className="btn-soft min-h-[44px] w-full justify-center px-3 text-[14px]"><History size={16} aria-hidden="true" /> {L('Writing history', 'سجل الكتابة')}</button>
+            {exportError && <p role="alert" className="rounded-lg bg-red-50 text-red-900 p-2 text-[13px]">{exportError}</p>}
+            {exportStatus && <p role="status" className="rounded-lg bg-emerald-50 text-emerald-900 p-2 text-[13px]">{exportStatus}</p>}
+            <button type="button" disabled={exportBusy} onClick={() => download(true)} className="btn-primary min-h-[46px] w-full justify-center px-4 text-[15px]"><FileText size={17} aria-hidden="true" /> {L('Word file, clean', 'ملف Word نظيف')}</button>
+            {n > 0 && <button type="button" disabled={exportBusy} onClick={() => download(false)} className="btn-soft min-h-[46px] w-full justify-center px-4 text-[14px]"><Download size={16} aria-hidden="true" /> {L(`Word file showing the ${n} ${n === 1 ? 'change' : 'changes'}`, `ملف Word يُظهر ${n} من التعديلات`)}</button>}
+            {wordFile && (allowRebuild || own === null) && <div className="rounded-[10px] border border-amber-200 p-2 space-y-1 text-[13px]"><p>{L('A rebuilt Word file uses the app’s layout, not the original styles, tables or embedded objects. Use this only if you cannot recover the original file.','ملف Word المعاد بناؤه يستخدم تنسيق التطبيق وليس الأنماط والجداول أو العناصر الأصلية المضمنة.')}</p><button type="button" disabled={exportBusy} className="btn-soft min-h-[42px] px-3" onClick={()=>download(true,true)}>{L('Rebuild clean Word','أعد بناء ملف Word')}</button>{n>0 && <button type="button" disabled={exportBusy} className="btn-soft min-h-[42px] px-3 ms-1" onClick={()=>download(false,true)}>{L('Rebuild with tracked changes','أعد البناء مع التعديلات')}</button>}</div>}
+            <button type="button" onClick={() => { settle(); setHistoryOpen(true); }} className="btn-soft min-h-[44px] w-full justify-center px-3 text-[14px]"><History size={16} aria-hidden="true" /> {L('Writing history', 'سجل الكتابة')}</button>
             <SyncNote />
           </div>
-          {historyOpen && <WritingHistory open={historyOpen} onClose={() => setHistoryOpen(false)} project={project} L={L} />}
         </Sheet>
       )}
+      {historyOpen && <WritingHistory open={historyOpen} onClose={() => setHistoryOpen(false)} project={project} L={L} />}
     </Sheet>
   );
 }

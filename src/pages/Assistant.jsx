@@ -96,12 +96,6 @@ export default function Assistant() {
       </header>
 
       <div className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
-        <section className="card space-y-2" aria-label={L('Research pathway','مسار البحث')}>
-          <p className="font-semibold">{L('Your research pathway','مسار بحثك')}</p>
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">{STAGES.map(stage => <li key={stage.id} className="flex items-center gap-2 rounded-xl bg-surface-wash p-2 text-[13px]"><span className="rounded-full bg-brand-100 px-2 py-0.5 text-brand-800 font-bold">{stage.n}</span>{L(stage.en,stage.ar)}</li>)}</ol>
-          <p className="muted text-[13px]">{L('Learn the methods in the book and course; use these stages to do the work in your own project.', 'تعلّم المنهجية في الكتاب والدورة، واستخدم هذه المراحل لتنفيذ العمل في مشروعك.')}</p>
-          <Link className="text-sm text-brand-800 font-semibold underline" to="/education">{L('Open book & training','افتح الكتاب والتدريب')}</Link>
-        </section>
         {sharedText && (
           <p className="card text-sm font-medium">
             {L('Shared with you:', 'تمت مشاركته معك:')} <span className="break-all">{sharedText}</span>
@@ -156,6 +150,12 @@ export default function Assistant() {
             <p className="muted text-[14px] leading-6">{L('What do you have?', 'ماذا لديك؟')}</p>
           </div>
           <StartChoices L={L} />
+        </section>
+        <section className="card space-y-2" aria-label={L('Research pathway','مسار البحث')}>
+          <p className="font-semibold">{L('Your research pathway','مسار بحثك')}</p>
+          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">{STAGES.map(stage => <li key={stage.id} className="flex items-center gap-2 rounded-xl bg-surface-wash p-2 text-[13px]"><span className="rounded-full bg-brand-100 px-2 py-0.5 text-brand-800 font-bold">{stage.n}</span>{L(stage.en,stage.ar)}</li>)}</ol>
+          <p className="muted text-[13px]">{L('Learn the methods in the book and course; use these stages to do the work in your own project.', 'تعلّم المنهجية في الكتاب والدورة، واستخدم هذه المراحل لتنفيذ العمل في مشروعك.')}</p>
+          <Link className="text-sm text-brand-800 font-semibold underline" to="/education">{L('Open book & training','افتح الكتاب والتدريب')}</Link>
         </section>
       </div>
     </div>

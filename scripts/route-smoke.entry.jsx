@@ -97,10 +97,11 @@ export function renderCourseFeatures() {
 export function renderUxShell(){
   const home=renderToString(<MemoryRouter initialEntries={['/']}><Home/></MemoryRouter>);
   const tools=renderToString(<MemoryRouter initialEntries={['/tools']}><Tools/></MemoryRouter>);
-  const gates=['/assistant','/education','/services'].map(path=>home.indexOf('data-gate="'+path+'"'));
+  const gates=['/assistant','/education','/companion','/services'].map(path=>home.indexOf('data-gate="'+path+'"'));
   return {
-    homeOrder:gates.every(n=>n>=0)&&gates[0]<gates[1]&&gates[1]<gates[2],
+    homeOrder:gates.every(n=>n>=0)&&gates.every((n,i)=>i===0||gates[i-1]<n),
     homeBookAndCourse:home.includes('href="/book"')&&home.includes('href="/learn?tab=path"'),
+    standaloneCompanion:home.includes('href="/companion"')&&home.includes('data-gate="/companion"'),
     homeSearch:home.includes('Find a research tool'),
     filters:tools.includes('Filter tools')&&tools.includes('Quick jobs')&&tools.includes('By stage'),
     allToolsStillAccessible:tools.includes('Every tool, by where it belongs'),

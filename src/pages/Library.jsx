@@ -1,4 +1,5 @@
 import { explicitScope } from '../lib/projectscope.js';
+import { workflowToolUrl } from '../lib/workflowNavigation.js';
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, ClipboardList, FileDown, LayoutList, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users, Scale } from 'lucide-react';
@@ -156,7 +157,10 @@ export default function Library() {
     return next;
   });
 
-  const folderProjectId = activeProject !== 'all' && activeProject !== 'none' ? activeProject : null;
+  const folderProjectId = projects.some(p => p.id === activeProject) ? activeProject : null;
+  const fromStage = new URLSearchParams(search).get('fromStage') || 'literature';
+  const inFolderUrl = to => workflowToolUrl(to, folderProjectId, fromStage);
+  const inPaperUrl = (to,paper) => workflowToolUrl(to, projects.some(p=>p.id===paper?.projectId) ? paper.projectId : null, fromStage);
   const runAi = async (kind) => {
     setBusy(kind); setError(''); setOutput('');
     try {
@@ -298,7 +302,7 @@ export default function Library() {
 
       {!library.length ? (
         <p className="card muted text-sm font-semibold">
-          Nothing saved yet. Search in <Link to="/literature" className="font-extrabold text-brand-800 underline">Find</Link> and tap Save on the papers that matter.
+          Nothing saved yet. Search in <Link to={inFolderUrl('/literature')} className="font-extrabold text-brand-800 underline">Find</Link> and tap Save on the papers that matter.
         </p>
       ) : (
         <div className="overflow-hidden rounded-[18px] border border-line bg-card">
@@ -460,7 +464,7 @@ export default function Library() {
             <span className="flex-1 text-[15px] font-semibold">How later papers cite them: supporting, contrasting, mentioning</span>
           </button>
           <button type="button" className="flex min-h-[52px] w-full items-center gap-3 border-t border-line px-3.5 text-start hover:bg-surface-wash"
-            onClick={() => { setStore('readingPick', chosen.map((p) => p.id)); navigate('/read?open=table'); }}>
+            onClick={() => { setStore('readingPick', chosen.map((p) => p.id)); navigate(inFolderUrl('/read?open=table&selection=1')); }}>
             <BookOpenCheck size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
             <span className="flex-1 text-[15px] font-semibold">Extraction table with quote checks, summaries, compare</span>
           </button>
@@ -680,14 +684,14 @@ export default function Library() {
               </button>
             </PaperCard>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" onClick={() => { setStore('readingPick', [openPaper.id]); navigate(`/read?open=paper&paper=${openPaper.id}`); }}>
+              <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" onClick={() => { setStore('readingPick', [openPaper.id]); navigate(inPaperUrl(`/read?open=paper&paper=${encodeURIComponent(openPaper.id)}`, openPaper)); }}>
                 <BookOpenCheck size={16} aria-hidden="true" /> {LIBL('Read and ask it', 'اقرأها واسألها')}
               </button>
-              <button type="button" className="btn-soft min-h-[44px] px-3 text-sm" onClick={() => { setStore('readingPick', [openPaper.id]); navigate(`/read?open=appraise&paper=${openPaper.id}`); }}>
+              <button type="button" className="btn-soft min-h-[44px] px-3 text-sm" onClick={() => { setStore('readingPick', [openPaper.id]); navigate(inPaperUrl(`/read?open=appraise&paper=${encodeURIComponent(openPaper.id)}`, openPaper)); }}>
                 <Scale size={16} aria-hidden="true" /> {LIBL('Appraise it', 'قيّمها')}
               </button>
               {openPaper.doi && (
-                <Link to={`/snowball?doi=${encodeURIComponent(openPaper.doi)}`} className="btn-soft min-h-[44px] px-3 text-sm">
+                <Link to={inPaperUrl(`/snowball?doi=${encodeURIComponent(openPaper.doi)}`, openPaper)} className="btn-soft min-h-[44px] px-3 text-sm">
                   <Network size={16} aria-hidden="true" /> {LIBL('Papers linked to it', 'أوراق مرتبطة بها')}
                 </Link>
               )}

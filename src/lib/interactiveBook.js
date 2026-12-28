@@ -96,3 +96,16 @@ export function bookToolPath(href){
   if(!/^\/(?:council|literature|library|proposal|data|analysis|sample-size|verify|publishing|comments|learn|check|read|tools|project|companion|portfolio|thesis|studies)(?:\?(?:[a-zA-Z0-9_=&%.,+\-]+))?$/.test(path))return '';
   return path;
 }
+
+// The reader is edition-scoped, not a research-project workspace. Links to
+// general tools must not silently attach to a previously selected project.
+export function standaloneBookToolPath(href){
+  const path=bookToolPath(href);
+  if(!path)return '';
+  const [pathname,query='']=path.split('?');
+  if(['/learn','/companion','/tools','/portfolio','/project'].includes(pathname))return path;
+  const params=new URLSearchParams(query);
+  params.delete('project');
+  params.set('text','1');
+  return pathname+'?'+params.toString();
+}

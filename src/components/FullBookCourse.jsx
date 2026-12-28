@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, CheckCircle2, ChevronDown, GraduationCap, List, Lock, Play, AlertCircle } from 'lucide-react';
 import { Sheet } from './ui.jsx';
+import { companionPath } from '../lib/companionResources.js';
 import { BOOK_COURSE_ID, MODULES } from '../lib/bookCourse.js';
 import { activityKey, gradeQuiz, lessonStates, isFacilitator, orderedLessons } from '../lib/fullBookCourse.js';
 import { loadCourseLesson, loadCourseExercise, readCourseAsset, loadCourseProgress, recordCourseActivity } from '../lib/fullBookCourseStore.js';
 import { setActiveProject } from '../lib/projects.js';
+import { projectToolUrl } from '../lib/projectscope.js';
 import { openTeachingProject } from '../lib/bookProject.js';
 import { useStore } from '../lib/store.js';
 import { ResourceDownloads } from '../pages/Companion.jsx';
@@ -185,7 +187,7 @@ export default function FullBookCourse({course}){
       <details className="card space-y-2"><summary className="font-semibold">Synthetic register and companion downloads</summary>
       <ResourceDownloads/>
       {project?<Link className="btn-soft" to={'/project/'+encodeURIComponent(project.id)} onClick={()=>setActiveProject(project.id)}>Open my practice project</Link>:<button className="btn-soft" onClick={()=>{try{openTeachingProject();}catch(e){setError(e.message);}}}>Create my synthetic practice project</button>}
-      <Link className="btn-ghost" to="/companion">Public chapter companion</Link>
+      <Link className="btn-ghost" to={companionPath(task?.id)}>Public chapter companion</Link>
     </details>
     {error&&<p role="alert" className="rounded-xl bg-red-50 text-red-800 p-3 text-sm"><AlertCircle size={16} className="inline"/> {error}</p>}
     {!progress?<p className="card text-sm">Loading your personal course progress…</p>:<>
@@ -193,7 +195,7 @@ export default function FullBookCourse({course}){
       {current&&!states[lessonId]?.locked&&<article id="active-book-lesson" className="card ux-lesson space-y-4 scroll-mt-24">
         <div className="ux-lesson-heading"><p className="eyebrow">{current.moduleTitle} · Lesson {index+1} of {lessons.length}</p><h2 className="font-display text-xl font-bold mt-1">{current.title}</h2></div>
         {lesson?.id===lessonId?<div className="space-y-4">{lesson.read.map(b=>{const activity=progress[activityKey(lesson.id,b)];return <div key={b.id}><LessonBlock batch={course.id} block={b} done={activity?.done===true} save={a=>save(b,a)}/>{activity&&<p className="muted text-xs mt-1">{activity.attempts} attempt{activity.attempts===1?'':'s'} · {activity.done?'Complete':'Review and retry'}</p>}</div>;})}</div>:<p className="muted">Loading lesson…</p>}
-        {task&&<div className="rounded-xl bg-brand-50 p-3 space-y-2"><p className="font-semibold">Linked practical tool: {task.tool}</p>{project?<Link to={task.to+(task.to==='/analysis'?'?data='+encodeURIComponent(project.dataId):task.to==='/data'?'?form='+encodeURIComponent(project.dataId):'')} onClick={()=>setActiveProject(project.id)} className="btn-soft">Open practice tool</Link>:<button className="btn-soft" onClick={()=>{try{openTeachingProject();}catch(e){setError(e.message);}}}>Create synthetic practice project</button>}</div>}
+        {task&&<div className="rounded-xl bg-brand-50 p-3 space-y-2"><p className="font-semibold">Linked practical tool: {task.tool}</p><Link className="btn-ghost" to={companionPath(task.id)}>Chapter companion and worksheets</Link>{project?<Link to={projectToolUrl(task.to+(task.to==='/analysis'?'?data='+encodeURIComponent(project.dataId):task.to==='/data'?'?form='+encodeURIComponent(project.dataId):''),project.id)} onClick={()=>setActiveProject(project.id)} className="btn-soft">Open practice tool</Link>:<button className="btn-soft" onClick={()=>{try{openTeachingProject();}catch(e){setError(e.message);}}}>Create synthetic practice project</button>}</div>}
         <div className="border-t border-line pt-3"><p className="font-semibold text-sm">{states[lessonId].done}/{states[lessonId].total} required activities completed</p>
           {next?<button className="btn-primary w-full mt-2" disabled={!states[lessonId].completed} onClick={()=>choose(next.id)}>{states[lessonId].completed?'Next lesson: '+next.title:'Next lesson locked until activities are complete'}</button>:states[lessonId].completed?<p className="mt-2 font-bold text-emerald-700">Course activities complete.</p>:null}
         </div>

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import { QUICK_JOBS, findTools, directoryGroup, toolGroups, placeForPath } from '../lib/modules.js';
 import { clearPick } from '../lib/pick.js';
+import { workflowToolUrl } from '../lib/workflowNavigation.js';
 import { useArabic } from '../lib/lang.js';
 
 /** One function as a row: its one name, and what it does. */
@@ -47,6 +48,11 @@ export default function Tools() {
   const groups = toolGroups();
   return (
     <Page title={L('Tools', 'الأدوات')} back={false}>
+      <section className="rounded-[16px] border border-line bg-card p-3 space-y-2" aria-label={L('How to use tools','طريقة استخدام الأدوات')}>
+        <p className="text-[14px] font-semibold">{L('A separate task, or a connected project?', 'مهمة مستقلة أم مشروع مترابط؟')}</p>
+        <p className="muted text-[13px] leading-5">{L('Open a tool here for a separate task. For a study with a proposal, data and manuscript that belong together, use the research workspace.', 'افتح أداة هنا لمهمة مستقلة. للدراسة التي تجمع مقترحًا وبيانات ومخطوطة استخدم مساحة البحث.')}</p>
+        <Link to="/assistant" className="text-[13px] font-semibold text-brand-800 underline">{L('Go to research workspace', 'اذهب إلى مساحة البحث')} →</Link>
+      </section>
       <label className="relative block">
         <span className="sr-only">{L('Find a tool', 'ابحث عن أداة')}</span>
         <Search size={18} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -119,10 +125,5 @@ const split = (to) => { const [path, search] = to.split('?'); return [path, sear
 // A directory/quick job is not the previous project's workspace. Tools which
 // support a project picker can opt back into one; learning/settings stay global.
 export function standaloneToolUrl(to) {
-  if (/^\/(learn|gallery|book|companion|settings|plans|hub|mcp-connect|limits)(\?|$)/.test(to)) return to;
-  const [path, query = ''] = to.split('?');
-  const params = new URLSearchParams(query);
-  params.delete('project');
-  params.set('text', '1');
-  return path + '?' + params.toString();
+  return workflowToolUrl(to);
 }

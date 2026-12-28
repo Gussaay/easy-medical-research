@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { GraduationCap, ArrowRight } from 'lucide-react';
+import { GraduationCap, ArrowRight, BookOpen, Download } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
 import { ToolRow } from './Tools.jsx';
 import { placeById } from '../lib/modules.js';
@@ -27,7 +27,11 @@ export default function Education() {
         <p className="ux-feature-copy">{L('11 chapters, a guided synthetic neonatal project, practical exercises and knowledge checks. Course progress is independent of book reading; use the research workspace for your own studies.', '١١ فصلاً، مشروع تدريبي اصطناعي لحديثي الولادة، وأدوات عملية واختبارات.')}</p>
         <div className="ux-feature-actions"><Link to="/learn?tab=path" className="ux-feature-primary">{L('Learn and practise','تعلّم وتدرّب')}<ArrowRight size={17} className="flip-rtl"/></Link><Link to="/book" className="ux-feature-secondary">{L('Read the book','اقرأ الكتاب')}<ArrowRight size={17} className="flip-rtl"/></Link></div>
       </section>
-      <Link to="/companion" className="btn-soft">{L('Public book companion and downloads','مرفقات الكتاب والتحميلات')}</Link>
+      <section className="card space-y-2" aria-labelledby="companion-heading">
+        <div className="flex items-center gap-2"><BookOpen size={21} className="text-[color:var(--brand-ink)]"/><h2 id="companion-heading" className="font-display text-[18px] font-semibold">{L('Book companion','مرفقات الكتاب')}</h2></div>
+        <p className="text-sm muted">{L('A separate resource module for readers: chapter worksheets, the original synthetic dataset and interactive calculators. No sign-in required.', 'وحدة مستقلة للقارئ: أوراق عمل الفصول والبيانات الاصطناعية والحاسبات التفاعلية. لا حاجة إلى تسجيل الدخول.')}</p>
+        <Link to="/companion" className="btn-primary"><Download size={17}/>{L('Public book companion and downloads','مرفقات الكتاب والتحميلات')}<ArrowRight size={16} className="flip-rtl"/></Link>
+      </section>
       {GROUPS.map((g) => (
         <section key={g.id} className="space-y-2" aria-labelledby={`edu-${g.id}`}>
           <h2 id={`edu-${g.id}`} className="font-display px-1 text-[18px] font-semibold leading-6">{L(g.en, g.ar)}</h2>

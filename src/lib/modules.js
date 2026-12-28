@@ -97,6 +97,7 @@ export const PLACES = [
     // Its functions are laid out on the education gate, so they lead back there.
     id: 'learn', home: '/education', tone: 'learning', icon: GraduationCap, title: 'Learning', ar: 'التعلم',
     tools: [
+      f('/companion', BookOpenCheck, 'Book companion', 'مرفقات الكتاب', 'Free public chapter resources, worksheets, calculators and synthetic data', 'موارد الفصول المجانية وأوراق العمل والحاسبات وبيانات تدريبية'),
       f('/learn?tab=path', Compass, 'Easy Paediatric Research Guide', 'مسار التعلم', '11 chapters and the guided synthetic neonatal project', 'ماذا تتعلم وبأي ترتيب'),
       f('/learn?tab=videos', MonitorPlay, 'Supplementary video outlines', 'دروس مصورة', 'Systematic-review lesson outlines; videos as completed', 'دروس قصيرة لكل خطوة في المراجعة'),
       f('/learn?tab=books', BookCopy, 'Supplementary books & courses', 'كتب ودورات', 'Open books and free courses', 'كتب مفتوحة ودورات مجانية'),

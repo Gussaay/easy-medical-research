@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
-import { Languages, Loader2, Lock, Mail, User } from 'lucide-react';
+import { Link, Navigate } from 'react-router-dom';
+import { BookOpenCheck, Languages, Loader2, Lock, Mail, User } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import BrandLockup from '../components/BrandLockup.jsx';
 import { ErrorNote } from '../components/ui.jsx';
@@ -128,6 +128,7 @@ export default function SignIn() {
         )}
       </section>
 
+      <Link to="/companion" className="btn-soft mt-4 w-full justify-center" data-public-companion><BookOpenCheck size={19} aria-hidden="true"/>{L('Open free book companion (no account needed)', 'افتح مرفقات الكتاب المجانية دون حساب')}</Link>
       <p className="muted mt-auto py-6 text-center text-[12px] leading-5">
         {L('Your papers and keys are private to your account. Admins see only your name, email and how much you use the app.', 'أوراقك ومفاتيحك خاصة بحسابك. لا يرى المديرون إلا اسمك وبريدك ومقدار استخدامك للتطبيق.')}
       </p>

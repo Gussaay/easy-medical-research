@@ -84,6 +84,8 @@ mem.set('era:activeProject',JSON.stringify('a'));
 mem.set('era:library',JSON.stringify([{id:'ra',title:'Alpha only publication',projectId:'a',authors:[]},{id:'rb',title:'Beta only publication',projectId:'b',authors:[]}]));
 const session = new Map([['era:from','project:a'],['era:pick','a']]);
 globalThis.sessionStorage = {getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,String(v)),removeItem:k=>session.delete(k)};
+const reviewFixture={records:[],screen:{},oa:{},errors:{},bySource:{},sources:[],identified:0,duplicates:0,max:100,state:'ready',query:''};
+mem.set('era:pipelines',JSON.stringify([{...reviewFixture,id:'ra',projectId:'a',topic:'Alpha review unique'},{...reviewFixture,id:'rb',projectId:'b',topic:'Beta review unique'}]));
 mem.set('era:thesisChapters:a',JSON.stringify([{id:'a1',title:'AlphaOnly',body:'Alpha body '.repeat(40)}]));
 mem.set('era:thesisChapters:b',JSON.stringify([{id:'b1',title:'BetaOnly',body:'Beta body '.repeat(40)}]));
 const {renderProjectScope} = await import(`${pathToFileURL(outfile).href}?projectscope`);
@@ -94,6 +96,9 @@ const scopeCases=[
  ['/thesis?project=gone', h=>h.includes('data-project-unavailable')&&!h.includes('data-thesis-of=')],
  ['/check?project=gone', h=>h.includes('data-project-unavailable')&&!h.includes('AlphaOnly')],
  ['/library?project=b', h=>h.includes('aria-label="Tick Beta only publication"')&&!h.includes('aria-label="Tick Alpha only publication"')],
+ ['/studies?project=b&review=ra', h=>h.includes('data-review-unavailable')&&!h.includes('Alpha review unique')],
+ ['/studies?project=b&review=rb', h=>h.includes('Beta review unique')&&!h.includes('Alpha review unique')],
+ ['/studies?text=1', h=>!h.includes('Alpha review unique')&&!h.includes('Beta review unique')],
 ];
 for(const [url,ok] of scopeCases){try{const html=renderProjectScope(url);if(!ok(html)){bad++;console.log('FAIL project scope: '+url);}}catch(e){bad++;console.log('FAIL project scope: '+url+': '+e.message);}}
 session.set('era:pick','gone');
