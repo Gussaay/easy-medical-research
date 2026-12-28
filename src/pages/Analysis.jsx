@@ -2,6 +2,7 @@ import { useDataProject, usePickedDataProject } from '../components/ProjectPick.
 import SureButton from '../components/SureButton.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { requestedDatasetId, workflowToolUrl } from '../lib/workflowNavigation.js';
 import {
   ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Trash2, Undo2, Wand2,
 } from 'lucide-react';
@@ -16,7 +17,7 @@ import { deleteDataset, filesFor, openFirst } from '../lib/projectdata.js';
 import { useRoles } from '../lib/useRoles.js';
 import { clusterColumns } from '../lib/studyroles.js';
 import DataFiles from '../components/DataFiles.jsx';
-import { setStore, useStore } from '../lib/store.js';
+import { getStore, setStore, useStore } from '../lib/store.js';
 import { csvFileName, datasetCsv, jmvSupported, rCodeFor } from '../lib/rcode.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { markdownToDocx } from '../lib/docx.js';
@@ -85,7 +86,7 @@ export default function Analysis() {
   const [datasets, setDatasets] = useStore('datasets', []);
   const [params] = useSearchParams();
   // A project's "Analyse it from the start" opens here with its data chosen.
-  const [activeId, setActiveId] = useState(() => { const wanted = params.get('data'); const owner = params.get('project'); return !owner || datasets.some(d => d?.id === wanted && d.projectId === owner) ? wanted : null; });
+  const [activeId, setActiveId] = useState(() => { const wanted = params.get('data'); const owner = params.get('project'); const scope = owner ? (getStore('projects', []).find(p=>p.id===owner) || {id:owner}) : null; return requestedDatasetId(datasets,wanted,scope); });
   const [tab, setTab] = useState('plan');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -107,9 +108,10 @@ export default function Analysis() {
   const [histories, setHistories] = useStore('analysisHistory', {});
   // "Pick from your project": the picked project's data file opens here.
   const pickedData = usePickedDataProject();
-  useEffect(() => { if (pickedData?.dataId) { setActiveId(pickedData.dataId); setResult(null); } }, [pickedData?.id, pickedData?.dataId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const wanted = requestedDatasetId(datasets,params.get('data'),pickedData); if (wanted || pickedData?.dataId) { setActiveId(wanted || pickedData.dataId); setResult(null); } }, [pickedData?.id, pickedData?.dataId, params.get('data')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const home = useDataProject();
+  const dataUrl = workflowToolUrl('/data', home?.id, params.get('fromStage') || 'data');
   const [priorScope, setPriorScope] = useState(home?.id);
   if (priorScope !== home?.id) { setPriorScope(home?.id); setActiveId(pickedData?.dataId || null); setResult(null); }
   const [projects] = useStore('projects', []);
@@ -214,7 +216,7 @@ export default function Analysis() {
         <section className="card space-y-3">
           <p className="text-[15px] leading-relaxed">
             No dataset yet. Build a form or import Excel/SPSS data in{' '}
-            <Link className="font-bold text-brand-800 underline" to="/data">Data collection</Link>{' '}
+            <Link className="font-bold text-brand-800 underline" to={dataUrl}>Data collection</Link>{' '}
             first — then analysis happens here.
           </p>
         </section>
@@ -269,7 +271,7 @@ export default function Analysis() {
         <section className="card space-y-3" data-testid="no-data-yet">
           <p className="text-[15px] font-bold leading-relaxed">There is no data in {dataset.name || 'this form'} yet.</p>
           <p className="muted text-[14px] leading-relaxed">The form is ready, but no record has been entered. Enter your records or import your file, and the analysis plan will be here.</p>
-          <Link to="/data" className="btn-primary min-h-[48px] w-full">Enter or import the data</Link>
+          <Link to={dataUrl} className="btn-primary min-h-[48px] w-full">Enter or import the data</Link>
         </section>
       )}
 
@@ -369,7 +371,7 @@ export default function Analysis() {
         <section className="card space-y-3">
           {dataset.records.length > 0 && dataset.fields.length > 0 && dataset.fields.every((f) => dataset.records.every((r) => [null, undefined, ''].includes(r.values[f.name]))) && (
             <p className="rounded-2xl bg-red-50 p-3.5 text-sm font-semibold leading-relaxed text-red-700">
-              Every value in {dataset.name || 'this dataset'} is empty, so nothing can be analysed. The file was probably read by an older version of the app: open <Link to="/data" className="underline">Data</Link>, delete this dataset and import the file again.
+              Every value in {dataset.name || 'this dataset'} is empty, so nothing can be analysed. The file was probably read by an older version of the app: open <Link to={dataUrl} className="underline">Data</Link>, delete this dataset and import the file again.
             </p>
           )}
           <div className="flex items-center justify-between">

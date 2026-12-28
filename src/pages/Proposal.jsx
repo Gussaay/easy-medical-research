@@ -24,6 +24,7 @@ import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
 import { pauseItem } from '../lib/readingrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
 import { explicitScope } from '../lib/projectscope.js';
+import { workflowToolUrl } from '../lib/workflowNavigation.js';
 import { createProject, originProjectId, updateProject } from '../lib/projects.js';
 import { dropDoc, ensureDoc, textKey } from '../lib/manudoc.js';
 import { analyseManuscript } from '../lib/manuscript.js';
@@ -626,7 +627,7 @@ export default function Proposal() {
             <p className="muted text-[13px] font-semibold leading-relaxed">
               Creates the Library project, generates the search strategy and adds it to watched
               searches, dates your timeline tasks, and saves a data-collection sheet from your
-              variables. Then <Link className="font-bold text-brand-800 underline" to="/studies?at=screen">screen</Link> what
+              variables. Then <Link className="font-bold text-brand-800 underline" to={workflowToolUrl('/studies?at=screen', current?.projectId, params.get('fromStage') || 'proposal')}>screen</Link> what
               the search finds.
             </p>
           </section>

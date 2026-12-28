@@ -1,6 +1,6 @@
 import { Link, Navigate } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, ChevronRight, FlaskConical, GraduationCap, HeartHandshake, MessageCircle, Search, Settings, Sparkles, X } from 'lucide-react';
+import { ArrowRight, BookOpen, BookOpenCheck, ChevronRight, FlaskConical, GraduationCap, HeartHandshake, MessageCircle, Search, Settings, Sparkles, X } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import BrandLockup from '../components/BrandLockup.jsx';
 import { SyncPill } from '../components/SyncStatus.jsx';
@@ -14,12 +14,14 @@ import { clearPick } from '../lib/pick.js';
 import {useServiceInbox} from '../components/ServiceInbox.jsx';
 import {isUnread} from '../lib/serviceChat.js';
 
-// The three gates (Dr Qusay, 27 Dec 2026), in his order.
+// Primary destinations; the book companion is a separate public resource module.
 const GATES = [
   { to: '/assistant', icon: Sparkles, en: 'Research workspace', ar: 'مساعد البحث الذكي',
     say: 'Your projects, six research stages and AI-assisted tools.', sayAr: 'خذ دراستك من الفكرة إلى النشر خطوة بخطوة.' },
   { to: '/education', icon: GraduationCap, en: 'Book & training', ar: 'تعليم البحث والتدريب عليه',
     say: 'The Easy Paediatric Research Guide is the main curriculum.', sayAr: 'تعلّم بالدروس المصورة والكتب والدورات، ثم تدرّب.' },
+  { to: '/companion', icon: BookOpenCheck, en: 'Book companion', ar: 'مرفقات الكتاب',
+    say: 'Free chapter resources, practical worksheets, calculators and the simulated neonatal dataset.', sayAr: 'موارد الفصول وأوراق العمل والحاسبات وبيانات تدريبية مجانية.' },
   { to: '/services', icon: HeartHandshake, en: 'Research services', ar: 'خدمات البحث',
     say: 'Get help with proposals, data, analysis and manuscripts.', sayAr: 'اطلب من فريقنا كتابة مقترح، أو جمع البيانات وتحليلها، أو مراجعة رسالة أو نشرها.' },
 ];
@@ -62,7 +64,7 @@ function CarryOn({ project, L }) {
   );
 }
 
-/** The main page: three gates, and the work under way below them. */
+/** The main page: primary destinations, and the work under way below them. */
 export default function Home() {
   const [settings] = useStore('settings', {});
   const [account] = useStore('account', null);
@@ -130,7 +132,7 @@ export default function Home() {
           <div className="space-y-5">
             {latest && <section aria-label={L('Continue your work','تابع عملك')}><div className="ux-section-heading"><h2>{L('Continue your work','تابع عملك')}</h2><Link to="/projects" className="text-sm font-semibold text-[color:var(--brand-ink)]">{L('All projects','كل المشاريع')}</Link></div><CarryOn project={latest} L={L}/></section>}
             <section aria-label={L('Main page', 'الصفحة الرئيسية')}>
-              <div className="ux-section-heading"><h2>{L('Three ways to use the app','ثلاث طرق لاستخدام التطبيق')}</h2><p className="hidden sm:block">{L('Learn, work or get support','اختر نقطة البداية')}</p></div>
+              <div className="ux-section-heading"><h2>{L('Choose where to start','اختر نقطة البداية')}</h2><p className="hidden sm:block">{L('Learn, practise, work or get support','تعلّم وتدرّب واعمل أو اطلب الدعم')}</p></div>
               <nav className="ux-list" aria-label={L('Main page', 'الصفحة الرئيسية')}>
                 {GATES.map(g=><Gate key={g.to} gate={g} L={L} waiting={g.to==='/services'?waiting:0}/>)}
               </nav>

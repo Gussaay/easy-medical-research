@@ -1,3 +1,4 @@
+import { scopedReadingPick, workflowToolUrl } from '../lib/workflowNavigation.js';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -41,6 +42,12 @@ export default function Read() {
   const [readingText] = useStore('readingText', {});
   const [saved] = useStore('reading', []);
   const [pick, setPick] = useStore('readingPick', []);
+  const projectId = params.get('project') || '';
+  const projectPick = scopedReadingPick(library, pick, projectId);
+  const deliberatePick = params.get('selection') === '1' || (!projectId && params.get('text') !== '1');
+  const requestedPaper = params.get('paper') || '';
+  const scopedPaper = !projectId || library.some(p => p.id === requestedPaper && p.projectId === projectId) ? requestedPaper : '';
+  const fromStage = params.get('fromStage') || 'literature';
   const [open, setOpen] = useState(() => new Set((params.get('open') || 'papers').split(',')));
   const toggle = (k) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [error, setError] = useState('');
@@ -52,22 +59,22 @@ export default function Read() {
 
   // ---------- which papers ----------
   const refProjects = projects.filter((p) => (p.manuscript?.analysis?.references || []).length);
-  const [from, setFrom] = useState(() => (pick.length ? 'picked' : 'library'));
-  const [folder, setFolder] = useState('all');
-  const [refProject, setRefProject] = useState(() => refProjects[0]?.id || '');
+  const [from, setFrom] = useState(() => (deliberatePick && projectPick.length ? 'picked' : 'library'));
+  const [folder, setFolder] = useState(projectId || 'all');
+  const [refProject, setRefProject] = useState(() => projectId ? refProjects.find(p => p.id === projectId)?.id || '' : refProjects[0]?.id || '');
 
   const pool = useMemo(() => {
     const out = [];
-    if (from === 'picked') for (const id of pick) out.push(`lib:${id}`);
+    if (from === 'picked') for (const id of projectPick) out.push(`lib:${id}`);
     if (from === 'library') for (const p of library) if (folder === 'all' || (p.projectId || 'none') === folder) out.push(`lib:${p.id}`);
     if (from === 'refs' && refProject) for (const r of projectRefs(refProject)) out.push(r.key);
-    if (from === 'pdfs' || from === 'library' || from === 'picked' || from === 'refs') {
-      // Uploaded PDFs are always offered beside the chosen list.
+    if (from === 'pdfs' || !projectId) {
+      // In a project, unrelated global PDFs are offered only when selected explicitly.
       for (const d of readingDocs) out.push(`doc:${d.id}`);
     }
     return [...new Set(out)].map(resolve).filter(Boolean);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, folder, refProject, library, readingDocs, readingText, pick, projects]);
+  }, [from, folder, refProject, library, readingDocs, readingText, pick, projects, projectId]);
 
   const withText = pool.filter((s) => s.kind !== 'none');
   const counts = {
@@ -108,7 +115,7 @@ export default function Read() {
 
   // ---------- one paper ----------
   // Opened from one paper in the Library: that paper is chosen already.
-  const [paperKey, setPaperKey] = useState(() => (params.get('paper') ? `lib:${params.get('paper')}` : ''));
+  const [paperKey, setPaperKey] = useState(() => (scopedPaper ? `lib:${scopedPaper}` : ''));
   const current = paperKey ? saved.find((x) => x.kind === 'summary' && x.key === paperKey) : null;
   const currentSource = paperKey ? resolve(paperKey) : null;
   const [paperQ, setPaperQ] = useState('');
@@ -146,13 +153,13 @@ export default function Read() {
           note={L(`${countPapers(pool.length)}: ${counts.pdf} PDFs, ${counts.text} with abstract or text${counts.none ? `, ${counts.none} with nothing to read yet` : ''}`, `${countPapers(pool.length, true)}: ${counts.pdf} ملف PDF، و${counts.text} بملخص أو نص${counts.none ? `، و${counts.none} بلا نص بعد` : ''}`)}
           open={open.has('papers')} onToggle={() => toggle('papers')}>
           <div className="flex flex-wrap gap-2">
-            {pick.length > 0 && <button type="button" className={chip(from === 'picked')} onClick={() => setFrom('picked')}>{L(`Ticked in Library (${pick.length})`, `المحدّدة في المكتبة (${pick.length})`)}</button>}
+            {projectPick.length > 0 && <button type="button" className={chip(from === 'picked')} onClick={() => setFrom('picked')}>{L(`Ticked in Library (${projectPick.length})`, `المحدّدة في المكتبة (${projectPick.length})`)}</button>}
             <button type="button" className={chip(from === 'library')} onClick={() => setFrom('library')}>{L('Library', 'المكتبة')}</button>
             <button type="button" className={chip(from === 'refs')} onClick={() => setFrom('refs')}>{L('My paper’s references', 'مراجع ورقتي')}</button>
             <button type="button" className={chip(from === 'pdfs')} onClick={() => setFrom('pdfs')}>{L('Only my PDFs', 'ملفاتي فقط')}</button>
           </div>
           {from === 'picked' && (
-            <button type="button" className="btn-ghost min-h-[38px] px-3 text-[13px]" onClick={() => { setPick([]); setFrom('library'); }}>{L('Use the whole library instead', 'استخدم المكتبة كلها بدلًا من ذلك')}</button>
+            <button type="button" className="btn-ghost min-h-[38px] px-3 text-[13px]" onClick={() => { setPick(projectId ? pick.filter(id=>!projectPick.includes(id)) : []); setFrom('library'); }}>{L('Use the selected library folder instead', 'استخدم مجلد المكتبة المحدد بدلًا من ذلك')}</button>
           )}
           {from === 'library' && (
             <label className="flex items-center gap-2 text-[13px]">
@@ -165,7 +172,7 @@ export default function Read() {
             </label>
           )}
           {from === 'library' && !library.length && (
-            <p className="muted text-[13px]">{L('Your library is empty. Save papers from ', 'مكتبتك فارغة. احفظ أوراقًا من ')}<Link to="/literature" className="font-semibold text-brand-800 underline">{L('Find', 'البحث في الأدبيات')}</Link>{L(', or upload PDFs below.', '، أو ارفع ملفات PDF أدناه.')}</p>
+            <p className="muted text-[13px]">{L('Your library is empty. Save papers from ', 'مكتبتك فارغة. احفظ أوراقًا من ')}<Link to={workflowToolUrl('/literature',projectId,fromStage)} className="font-semibold text-brand-800 underline">{L('Find', 'البحث في الأدبيات')}</Link>{L(', or upload PDFs below.', '، أو ارفع ملفات PDF أدناه.')}</p>
           )}
           {from === 'refs' && (refProjects.length ? (
             <div className="space-y-2">
@@ -375,7 +382,7 @@ export default function Read() {
         <Fold icon={Scale} title={L('7. Critical appraisal', '٧. التقييم النقدي')}
           note={L('Study-appropriate question framework, risks of bias, how far to trust it, and applicability to your setting.', 'صياغة PICO ومخاطر التحيز ومدى الثقة وكيف ينطبق على عيادة في مصر أو السودان.')}
           open={open.has('appraise')} onToggle={() => toggle('appraise')}>
-          <Appraise start={params.get('paper') || ''} />
+          <Appraise start={scopedPaper} />
         </Fold>
 
         {/* 8. In Arabic (it was on the Chat with PDF page until 23 Dec 2026) */}

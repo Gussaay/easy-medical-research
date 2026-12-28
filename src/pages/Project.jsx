@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowRight, BookMarked, Check, ChevronLeft, ChevronRight, Database, EllipsisVertical, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward } from 'lucide-react';
+import { ArrowDown, ArrowRight, BookMarked, Check, ChevronRight, Database, EllipsisVertical, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
 import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
@@ -18,12 +18,13 @@ import { STUDY_KINDS, studyOf } from '../lib/studies.js';
 import { chainState, papersOf, withChain, newProposal } from '../lib/proposalchain.js';
 import { reopenStep } from '../lib/worksigns.js';
 import { projectToolUrl } from '../lib/projectscope.js';
+import { uniqueWorkflowTools, viewedStepIndex, workflowToolUrl } from '../lib/workflowNavigation.js';
 import { EMPTY_GUIDE, setActiveProject, updateProject } from '../lib/projects.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { progressNudge, seenStep } from '../lib/nudge.js';
 import { cancelReminder, remindLater } from '../lib/reminders.js';
 import { useArabic } from '../lib/lang.js';
-import { STEP_PANEL, openPanel, toolsOutside, useAnyPanel } from '../lib/panels.js';
+import { openPanel, toolsOutside, useAnyPanel } from '../lib/panels.js';
 import ProjectAssistant from '../components/ProjectAssistant.jsx';
 import { DeleteProjectRow } from '../components/DeleteProject.jsx';
 import { track, trackStep } from '../lib/analytics.js';
@@ -158,8 +159,7 @@ export default function Project() {
   const nowAt = positionIn(route, state.log, state.ahead);
   const finished = Boolean(state.start) && !route[nowAt];
   // Any stage you open shows its own next open step: work is not held back by the stage before it.
-  const openHere = view ? route.findIndex((s) => s.stage === view && !state.log.some((l) => l.step === s.id)) : -1;
-  const index = openHere !== -1 ? openHere : nowAt;
+  const index = viewedStepIndex(route, state.log, nowAt, view);
   const step = route[index];
   const saidBy = notes?.[id]?.steps || {};
   const start = path.starts.find((s) => s.id === state.start);
@@ -179,7 +179,9 @@ export default function Project() {
   const onStepPage = Boolean(step) && step.stage === shown?.id;
   // A stage page counts its own steps, like the list under the card: "step 1 of 2", never "1 of 13".
   const stepAt = stageSteps.findIndex(({ s }) => s.id === step?.id) + 1;
-  const stageAhead = Boolean(step) && shown && pages.findIndex((x) => x.id === step.stage) < pageAt;
+  const recommended = route[nowAt];
+  const nextStage = named(stageById(recommended?.stage));
+  const stageAhead = Boolean(recommended) && shown && pages.findIndex((x) => x.id === recommended.stage) < pageAt;
   const stageDone = Boolean(shown) && !onStepPage && !stageAhead && stageSteps.every(({ s }) => state.log.some((l) => l.step === s.id));
   // A stage that was being worked on opens on the page that was open in it.
   const pick = (stageId) => {
@@ -271,9 +273,7 @@ export default function Project() {
     setActiveProject(id);
     // Verify references opens over the project as a pop-up, with the paper's reference list in it.
     if (String(to).startsWith('/verify')) { setVerifying(true); return; }
-    const scoped = /^\/(learn|book|education|companion)(\?|$)/.test(to) ? to : projectToolUrl(to, id);
-    if (scoped !== to && shown?.id) { const [path, query] = scoped.split('?'); const params = new URLSearchParams(query); params.set('fromStage',shown.id); navigate(path+'?'+params); }
-    else navigate(scoped);
+    navigate(workflowToolUrl(to, id, shown?.id));
   };
   const moveTo = (next, begin = null) => {
     const a = project.manuscript?.analysis;
@@ -293,11 +293,11 @@ export default function Project() {
     originality: ['Originality', 'الأصالة'],
     readiness: ['Gaps and reviewer\'s view', 'الثغرات ورأي المراجع'],
   };
-  const stepTools = onStepPage ? (stepPanel ? toolsOutside(step, stepPanel) : step.tools)
+  const stepTools = onStepPage ? uniqueWorkflowTools((stepPanel ? toolsOutside(step, stepPanel) : step.tools)
     .filter(t => !(stepsHere && ['/proposal', '/literature', '/library'].includes(t.to)))
-    .filter((t,k) => (!k && !stepsHere) || !inMoreTools(shown.id,t.to,study))
-    .filter(t => !t.when || t.when.test(aboutStudy)) : [];
-  const hiddenTools = [...stepTools.map(t => t.to), ...(stepsHere ? ['/proposal'] : [])];
+    .filter(t => !t.when || t.when.test(aboutStudy))) : [];
+  const showsProposalPath = stepsHere || (stageDone && path.id === 'develop' && study !== 'case' && ['question', 'literature', 'proposal'].includes(shown?.id));
+  const hiddenTools = [...stepTools.map(t => t.to), ...(showsProposalPath ? ['/proposal'] : [])];
   const stageList = (
     <details className="group rounded-[14px] bg-surface-wash px-3 py-2">
       <summary className="flex min-h-[36px] cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
@@ -372,6 +372,19 @@ export default function Project() {
           {state.start && !onStage && !askFiles && !askData && !askKind && (
             <ProjectLanding project={project} stages={stages} overall={overall} finished={finished} L={L} onPick={pick}
               hasPaper={hasPaper} analysis={an} />
+          )}
+
+          {onStage && shown && !onCheck && pageNow !== 'finish' && (
+            <nav className="rounded-[16px] border border-line bg-card p-3 space-y-2" aria-label={L('Project workflow', 'مسار المشروع')} data-project-workflow>
+              <div className="flex items-center gap-2">
+                <Link to={`/project/${id}`} className="btn-ghost shrink-0 min-h-[44px] px-2 text-[13px] font-semibold">{L('Overview', 'نظرة عامة')}</Link>
+                <label className="sr-only" htmlFor="workflow-stage">{L('Go to a stage', 'انتقل إلى مرحلة')}</label>
+                <select id="workflow-stage" value={shown.id} onChange={e => pick(e.target.value)} className="input min-w-0 flex-1 min-h-[44px] text-[14px]">
+                  {seen.map(s => <option key={s.id} value={s.id}>{s.n}. {L(s.en,s.ar)}{s.id === nextStage?.id ? L(' · Next',' · التالي') : ''}</option>)}
+                </select>
+              </div>
+              {nextStage && nextStage.id !== shown.id && <button type="button" onClick={() => setParams({stage:nextStage.id})} className="btn-soft min-h-[44px] w-full text-[13px]" data-resume-workflow>{L(`Resume next step: ${recommended.en}`, `تابع الخطوة التالية: ${recommended.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" /></button>}
+            </nav>
           )}
 
           {onStage && shown && !enhancing && (
@@ -514,14 +527,6 @@ export default function Project() {
                 <>
                   <Link className="btn-soft" to="/book?chapter=8">{L('Read the manuscript-writing chapter','اقرأ فصل كتابة المخطوطة')}</Link>
                   <MoreTools stage={shown.id} study={study} L={L} onOpen={open} startOpen={false} />
-                  <section>
-                    <p className="px-1 pb-1.5 text-[14px] font-semibold">{L('Other stages of this project', 'مراحل المشروع الأخرى')}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {pages.filter((x) => x.id !== shown.id).map((x) => (
-                        <button key={x.id} type="button" onClick={() => { close(); pick(x.id); }} className="btn-soft min-h-[44px] px-4 text-[14px]">{x.n}. {L(x.en, x.ar)}</button>
-                      ))}
-                    </div>
-                  </section>
                 </>
               )} />
           )}
@@ -549,20 +554,6 @@ export default function Project() {
           )}
 
 
-          {onStage && start && pages.length > 1 && pages.some((x) => x.id === shown?.id) && !enhancing && (
-            <nav className="flex gap-2 pt-1" aria-label={L('Stage pages', 'صفحات المراحل')}>
-              <button type="button" disabled={pageAt === 0} onClick={() => pick(pages[pageAt - 1]?.id)}
-                className="btn-soft inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 px-3 text-[14px] disabled:opacity-40">
-                <ChevronLeft size={18} className="flip-rtl shrink-0" aria-hidden="true" />
-                <span className="min-w-0 truncate">{pageAt > 0 ? L(`Stage ${pages[pageAt - 1].n}`, `المرحلة ${pages[pageAt - 1].n}`) : L('Back', 'السابق')}</span>
-              </button>
-              <button type="button" disabled={pageAt === pages.length - 1} onClick={() => pick(pages[pageAt + 1]?.id)}
-                className="mod-soft inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[14px] px-3 text-[14px] font-semibold disabled:opacity-40">
-                <span className="min-w-0 truncate">{pageAt < pages.length - 1 ? L(`Stage ${pages[pageAt + 1].n}: ${pages[pageAt + 1].en}`, `المرحلة ${pages[pageAt + 1].n}: ${pages[pageAt + 1].ar}`) : L('Next', 'التالي')}</span>
-                <ChevronRight size={18} className="flip-rtl shrink-0" aria-hidden="true" />
-              </button>
-            </nav>
-          )}
         </div>
 
         <Sheet open={verifying} onClose={() => setVerifying(false)} title={L('Verify references', 'التحقق من المراجع')}>
@@ -641,13 +632,10 @@ function Guide({ children, muted }) {
 }
 
 
-// One main button on the step; a second function that is listed under "More tools" is not repeated.
-const inMoreTools = (stage, to, study) => placesForStage(stage, study).some((p) => p.tools.some((t) => t.to === to));
-
 /** Every other function of the stage, folded, so the step to do now stays the one main thing on the page. */
 function MoreTools({ stage, study, L, onOpen, startOpen, exclude = [] }) {
   const [open, setOpen] = useState(startOpen);
-  const places = placesForStage(stage, study).map(p => ({ ...p, tools: p.tools.filter(t => !exclude.includes(t.to)) })).filter(p => p.tools.length);
+  const places = placesForStage(stage, study).map(p => ({ ...p, tools: uniqueWorkflowTools(p.tools, exclude) })).filter(p => p.tools.length);
   if (!places.length) return null;
   return (
     <section className="overflow-hidden rounded-[18px] border border-line bg-card">

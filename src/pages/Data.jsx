@@ -1,3 +1,4 @@
+import { requestedDatasetId } from '../lib/workflowNavigation.js';
 
 import { DATA_ACCEPT } from '../lib/filetypes.js';
 import { useDataProject, usePickedDataProject } from '../components/ProjectPick.jsx';
@@ -25,7 +26,7 @@ import { KoboDeidSection } from '../components/round2.jsx';
 export default function Data() {
   const [datasets, setDatasets] = useStore('datasets', []);
   const [params] = useSearchParams();
-  const [activeId, setActiveId] = useState(() => { const wanted = params.get('form'); const owner = params.get('project'); return !owner || datasets.some(d => d?.id === wanted && d.projectId === owner) ? wanted : null; }); // ?form= opens one form, from the questionnaire
+  const [activeId, setActiveId] = useState(() => { const wanted = params.get('form'); const owner = params.get('project'); const scope = owner ? (getStore('projects', []).find(p=>p.id===owner) || {id:owner}) : null; return requestedDatasetId(datasets,wanted,scope); }); // ?form= opens one form, from the questionnaire
   const [tab, setTab] = useState('entry'); // entry | records | form | summary
   const [values, setValues] = useState({});
   const [editingId, setEditingId] = useState(null);
@@ -37,7 +38,7 @@ export default function Data() {
   const fileRef = useRef(null);
   // "Pick from your project": the picked project's data file opens here.
   const pickedData = usePickedDataProject();
-  useEffect(() => { if (pickedData?.dataId) { setActiveId(pickedData.dataId); } }, [pickedData?.id, pickedData?.dataId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const wanted = requestedDatasetId(datasets, params.get('form'), pickedData); if (wanted || pickedData?.dataId) { setActiveId(wanted || pickedData.dataId); } }, [pickedData?.id, pickedData?.dataId, params.get('form')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stored = (Array.isArray(datasets) ? datasets : []).find((d) => d && d.id === activeId) || null;
   const dataset = useMemo(() => normalizeDataset(stored), [stored]);
