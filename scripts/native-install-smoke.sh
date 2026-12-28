@@ -13,6 +13,12 @@ AVD="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
 SERIAL=emulator-5554
 export ANDROID_SERIAL="$SERIAL"
 TMP="$(mktemp -d)"
+# Keep AVD creation and lookup in exactly the same disposable directory.
+unset ANDROID_SDK_HOME
+export ANDROID_USER_HOME="$TMP/android-home"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 PID=
 trap 'if [ -n "$PID" ]; then "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || kill "$PID" 2>/dev/null || :; fi; rm -rf "$TMP"' EXIT
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
@@ -25,7 +31,11 @@ fi
 # Download the public old signed release and install the exact candidate.
 curl -fsSL --retry 3 --max-time 180 https://github.com/Gussaay/easy-medical-research/releases/download/latest/easy-research.apk -o "$TMP/old.apk"
 "$SDK" 'system-images;android-35;google_apis;x86_64' >/dev/null
-echo no | "$AVD" create avd --name research_upgrade_ci --package 'system-images;android-35;google_apis;x86_64' --force >/dev/null
+printf 'no\n' | "$AVD" create avd --name research_upgrade_ci --package 'system-images;android-35;google_apis;x86_64' --path "$ANDROID_AVD_HOME/research_upgrade_ci.avd" --force
+"$AVD" list avd
+test -f "$ANDROID_AVD_HOME/research_upgrade_ci.ini"
+test -f "$ANDROID_AVD_HOME/research_upgrade_ci.avd/config.ini"
+"$EMU" -list-avds | grep -Fx research_upgrade_ci
 "$EMU" -avd research_upgrade_ci -port 5554 -accel "$ACCEL" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$TMP/emulator.log" 2>&1 &
 PID=$!
 if ! timeout 600 "$ADB" wait-for-device; then tail -40 "$TMP/emulator.log"; exit 1; fi
