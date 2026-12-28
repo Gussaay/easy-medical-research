@@ -4,7 +4,7 @@
 // and which [placeholders] are still waiting for a number.
 import { isTableRow, isTableRule, rowCells } from './tables.js';
 import { summarize, rowValues } from './datacollection.js';
-import { clusterTest, crossTab, groupsOf, placesOf, runAnalysis, pText } from './analysisplus.js';
+import { crossTab, groupsOf, placesOf, runAnalysis, pText, primaryInference } from './analysisplus.js';
 import { anova, chiSquare, kruskalWallis, mannWhitney, tTestIndependent } from './stats.js';
 
 /**
@@ -299,15 +299,15 @@ export function runPlanned(fields, records, run, dataset = null, roles = {}) {
     if (roles.cluster) {
       const ds = dataset || asDataset(fields, records);
       const outcome = [run.a, run.b].includes(roles.outcome) ? roles.outcome : run.test === 'compare' ? run.a : null;
-      if (!outcome || run.test === 'correlation') return { line: 'Cluster-aware inference required; p not available for this comparison.', p: NaN };
-      const c = clusterTest(ds, outcome === run.a ? run.b : run.a, outcome, roles.cluster);
-      if (!Number.isFinite(c.p)) return { line: 'Cluster-aware inference unavailable; do not report an independence-based p value.', p: NaN };
-      return { line: `${c.test}: ${c.effect}. ${c.note}`, p: c.p, test: c.test };
+      if (!outcome) return { line: 'Cluster-aware inference required; p not available for this comparison.', p: NaN };
+      const result = runAnalysis(ds,{test:run.test,varA:run.a,varB:run.b,cluster:roles.cluster,outcome});
+      const primary = primaryInference(result);
+      return {line:primary.summary+(result.view.cluster?.note ? `. ${result.view.cluster.note}` : ''),test:primary.test,p:primary.p};
     }
     const out = runAnalysis(dataset || asDataset(fields, records), { test: run.test, varA: run.a, varB: run.b });
     const groups = run.test === 'compare' && out.view.groups
       ? `${out.view.groups.map((g) => `${g.label}: ${g.normal ? `mean ${round(g.mean, 2)}` : `median ${round(g.median, 2)}`} (n = ${g.n})`).join('; ')}; ` : '';
-    const name = out.exact ? 'Fisher–Freeman–Halton exact test' : out.test || (run.test === 'correlation' ? 'Correlation' : 'Test');
+    const name = out.test || (run.test === 'correlation' ? 'Correlation' : 'Test');
     const stat = run.test === 'correlation' && Number.isFinite(out.r) ? `r = ${round(out.r, 2)}, ` : '';
     const adjusted = out.view.adjusted?.message || '';
     const notes = [out.warning, adjusted].filter(Boolean).join(' ');

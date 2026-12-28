@@ -75,7 +75,9 @@ function startLog(projectId, doc) {
 /** Save the whole text as a draft at a stage (e.g. "Sent to supervisor"). The oldest automatic drafts go first. */
 export async function keepDraft(projectId, stage, text = getManuscriptText(projectId)) {
   if (!text) return null;
+  const owner = getStore('account', null)?.uid || '';
   const hash = await fingerprint(text);
+  if ((getStore('account',null)?.uid || '') !== owner) return null;
   const list = getStore(draftsKey(projectId), []) || [];
   if (list.length && list[list.length - 1].hash === hash && stage === 'Automatic save') return null;
   const d = { at: Date.now(), stage: String(stage || 'Draft').slice(0, 80), words: text.split(/\s+/).filter(Boolean).length, hash, text };

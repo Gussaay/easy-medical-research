@@ -55,7 +55,7 @@ export function setFileHome(home) {
 // cloud.js asks this module before it syncs anything, so the choice cannot be
 // bypassed by a feature that saves into one of these keys.
 export const FILE_KEYS = ['figures', 'manuscripts', 'readingDocs'];
-export const FILE_KEY_PREFIXES = ['manuscriptText:', 'inserted:', 'readings:'];
+export const FILE_KEY_PREFIXES = ['manuscriptText:', 'inserted:', 'readings:', 'figures:'];
 
 export const isFileKey = (key) => FILE_KEYS.includes(key) || FILE_KEY_PREFIXES.some((p) => String(key).startsWith(p));
 

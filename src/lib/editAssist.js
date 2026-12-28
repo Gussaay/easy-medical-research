@@ -3,6 +3,7 @@
 // same (none added, none dropped). The user accepts each change one by one.
 
 import { neverSuggest } from './suggestguard.js';
+import { pieces, safeRewrite } from './textEngine.js';
 
 export function editPrompt(text) {
   return 'You are a careful academic copy editor for a medical thesis written in English by a non-native writer. '
@@ -12,7 +13,7 @@ export function editPrompt(text) {
     + 'Return one line per change, at most 25 lines, exactly in this form:\n'
     + 'ORIGINAL >>> EDITED >>> REASON\n'
     + 'ORIGINAL must be copied exactly, character for character, from the text (a sentence or a short phrase). REASON is under 8 words. '
-    + 'If nothing needs editing, return NONE.\n\nTEXT:\n' + String(text).slice(0, 12000);
+    + 'If nothing needs editing, return NONE.\n\nTEXT:\n' + String(text);
 }
 
 const NUMS = (s) => (String(s).match(/\d+(?:[.,]\d+)*/g) || []).sort().join('|');
@@ -29,18 +30,55 @@ export function parseEdits(reply = '', text = '') {
     const [from, to, why = ''] = parts;
     if (!from || !to || from === to || seen.has(from)) continue;
     seen.add(from);
-    if (!text.includes(from)) { dropped.push({ from, to, why: 'not found in your text' }); continue; }
+    if (!uniqueMatch(text, from)) { dropped.push({ from, to, why: 'not uniquely found in your text' }); continue; }
     if (NUMS(from) !== NUMS(to)) { dropped.push({ from, to, why: 'it changed a number' }); continue; }
     if (CITES(from) !== CITES(to)) { dropped.push({ from, to, why: 'it changed a citation' }); continue; }
-    if (neverSuggest(from, to, text)) { dropped.push({ from, to, why: 'it stated something your text does not say, or took a caution away' }); continue; }
+    if (!safeRewrite(from, to) || neverSuggest(from, to, text)) { dropped.push({ from, to, why: 'it stated something your text does not say, or took a caution away' }); continue; }
     if (to.length > from.length * 1.6 + 20) { dropped.push({ from, to, why: 'it added too much new wording' }); continue; }
     ok.push({ id: `e${ok.length + 1}`, from, to, why });
   }
   return { ok, dropped };
 }
 
-/** Apply one accepted edit to the text (first exact match only). */
-export function applyEdit(text, edit) {
-  const i = String(text).indexOf(edit.from);
-  return i < 0 ? text : text.slice(0, i) + edit.to + text.slice(i + edit.from.length);
+// An accepted change must identify one exact passage in the current chapter.
+const uniqueMatch = (text, from) => {
+  if (!from) return false;
+  const source = String(text);
+  const at = source.indexOf(from);
+  return at >= 0 && source.indexOf(from, at+from.length) < 0;
+};
+
+/** Review every bounded piece; oversized paragraphs are explicitly reported,
+ * not silently cut. A stopped run never applies any text. */
+export async function collectEdits(text, {call, onProgress = () => {}, size = 6000} = {}) {
+  const source = String(text || '');
+  const chunks = pieces(source, size);
+  const ok = [], dropped = [], seen = new Set();
+  let skipped = 0, reviewed = 0;
+  for (let i=0;i<chunks.length;i++) {
+    const part = chunks[i];
+    onProgress(i+1,chunks.length);
+    if (!part.trim()) continue;
+    if (part.length > size) { skipped++; continue; }
+    const reply = await call(editPrompt(part));
+    reviewed++;
+    const parsed = parseEdits(/^\s*NONE\s*$/i.test(reply) ? '' : reply, part);
+    dropped.push(...parsed.dropped);
+    for (const edit of parsed.ok) {
+      if (seen.has(edit.from)) continue;
+      seen.add(edit.from);
+      if (!uniqueMatch(source,edit.from)) { dropped.push({...edit,why:'passage occurs in more than one location'}); continue; }
+      ok.push({...edit,id:'e'+(ok.length+1)});
+    }
+  }
+  return {ok,dropped,reviewed,skipped};
+}
+
+/** Apply/reverse one accepted change only if the exact passage remains unique. */
+export function applyEdit(text, edit, { undo = false } = {}) {
+  const from = undo ? edit.to : edit.from, to = undo ? edit.from : edit.to;
+  if (!uniqueMatch(text,from)) return text;
+  if (!undo && (!safeRewrite(from,to) || neverSuggest(from,to,text))) return text;
+  const i = String(text).indexOf(from);
+  return text.slice(0,i)+to+text.slice(i+from.length);
 }

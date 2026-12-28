@@ -114,10 +114,13 @@ export async function generatePodcastAudio(script, hosts, onProgress, options = 
   const key = getStore('settings', {}).geminiKey;
   if (!key) throw new Error('Podcast audio needs your Gemini key (Settings).');
   if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
-  await requireAiConsent(requestScope(), { channel: 'own' });
+  const consentScope = requestScope();
+  await requireAiConsent(consentScope, { channel: 'own' });
   const segments = segmentScript(script);
   const chunks = [];
   for (let i = 0; i < segments.length; i += 1) {
+    if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
+    await requireAiConsent(consentScope, { channel: 'own' });
     chunks.push(await voiceSegment(segments[i], hosts, key, options));
     onProgress?.(i + 1, segments.length);
   }

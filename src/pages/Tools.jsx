@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Page } from '../components/ui.jsx';
-import { PLACES, QUICK_JOBS, findTools, placeById, placeForPath } from '../lib/modules.js';
+import { QUICK_JOBS, findTools, directoryGroup, toolGroups, placeForPath } from '../lib/modules.js';
+import { clearPick } from '../lib/pick.js';
 import { useArabic } from '../lib/lang.js';
 
 /** One function as a row: its one name, and what it does. */
-export function ToolRow({ tool, tone, sub, L, onOpen }) {
+export function ToolRow({ tool, tone, sub, L, onOpen, standalone = false }) {
   const Icon = tool.icon;
   const inside = (
     <>
@@ -21,7 +22,7 @@ export function ToolRow({ tool, tone, sub, L, onOpen }) {
   const look = `mod-${tone} ux-tool-row flex min-h-[64px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash`;
   return onOpen
     ? <button type="button" onClick={() => onOpen(tool.to)} className={look}>{inside}</button>
-    : <Link to={tool.to} className={look}>{inside}</Link>;
+    : <Link to={standalone ? standaloneToolUrl(tool.to) : tool.to} className={look}>{inside}</Link>;
 }
 
 const Rows = ({ children }) => <ul className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-card">{children}</ul>;
@@ -32,17 +33,18 @@ export default function Tools() {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const [params] = useSearchParams();
-  const show = placeById(params.get('show'))?.id || '';
+  const show = directoryGroup(params.get('show'))?.id || '';
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(show);
-  const [scope,setScope]=useState('all');
+  const [scope,setScope]=useState('stages');
   const matches = useMemo(() => findTools(query, arabic), [query, arabic]);
   const target = useRef(null);
 
   // A function opened from here comes back here, not to the project visited before.
-  useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } }, []);
-  useEffect(() => { setOpen(show); if (show) target.current?.scrollIntoView?.({ block: 'start' }); }, [show]);
+  useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } clearPick(); }, []);
+  useEffect(() => { setOpen(show); if (show) setScope('stages'); if (show) target.current?.scrollIntoView?.({ block: 'start' }); }, [show]);
 
+  const groups = toolGroups();
   return (
     <Page title={L('Tools', 'الأدوات')} back={false}>
       <label className="relative block">
@@ -66,41 +68,41 @@ export default function Tools() {
 
       {query.trim() ? (
         matches.length ? (
-          <Rows>{matches.map((t) => <li key={t.to}><ToolRow tool={t} tone={t.place.tone} sub={`${L(t.place.title, t.place.ar)} · ${L(t.tag, t.tagAr)}`} L={L} /></li>)}</Rows>
+          <Rows>{matches.map((t) => <li key={t.to}><ToolRow tool={t} tone={t.place.tone} standalone sub={`${L(t.place.title, t.place.ar)} · ${L(t.tag, t.tagAr)}`} L={L} /></li>)}</Rows>
         ) : (
           <p className="muted px-1 text-[14px]">{L('No tool matches that. Try another word.', 'لا توجد أداة بهذا الاسم. جرّب كلمة أخرى.')}</p>
         )
       ) : (
         <>
           <div className="ux-segments" role="group" aria-label={L('Filter tools','تصفية الأدوات')}>
-            {[['all',L('All','الكل')],['quick',L('Quick jobs','مهام سريعة')],['stages',L('By stage','حسب المرحلة')]].map(([id,label])=><button key={id} type="button" aria-pressed={scope===id} onClick={()=>setScope(id)}>{label}</button>)}
+            {[['stages',L('By stage','حسب المرحلة')],['quick',L('Quick jobs','مهام سريعة')]].map(([id,label])=><button key={id} type="button" aria-pressed={scope===id} onClick={()=>setScope(id)}>{label}</button>)}
           </div>
           {scope!=='stages'&&<section className="space-y-2" aria-labelledby="quick-jobs">
             <div className="px-1">
               <h2 id="quick-jobs" className="font-display text-[18px] font-semibold leading-6">{L('Quick jobs', 'مهام سريعة')}</h2>
-              <p className="muted text-[14px] leading-6">{L('No project needed', 'لا تحتاج إلى مشروع')}</p>
+              <p className="muted text-[14px] leading-6">{L('Work on a separate input; choose a project if needed', 'لا تحتاج إلى مشروع')}</p>
             </div>
-            <Rows>{QUICK_JOBS.map((t) => <li key={t.to}><ToolRow tool={t} tone={placeForPath(...split(t.to)).tone} sub={L(t.job, t.jobAr)} L={L} /></li>)}</Rows>
+            <Rows>{QUICK_JOBS.map((t) => <li key={t.to}><ToolRow tool={t} tone={placeForPath(...split(t.to)).tone} standalone sub={L(t.job, t.jobAr)} L={L} /></li>)}</Rows>
           </section>}
 
           {scope!=='quick'&&<section className="space-y-2 pt-2" aria-labelledby="every-tool">
             <div className="px-1">
               <h2 id="every-tool" className="font-display text-[18px] font-semibold leading-6">{L('Every tool, by where it belongs', 'كل الأدوات، حسب مكانها')}</h2>
-              <p className="muted text-[14px] leading-6">{L('The same tools are inside each stage of your project', 'الأدوات نفسها داخل كل مرحلة من مشروعك')}</p>
+              <p className="muted text-[14px] leading-6">{L('Use your project for connected work, or open a standalone tool here', 'الأدوات نفسها داخل كل مرحلة من مشروعك')}</p>
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-card">
-              {PLACES.map((p) => {
+              {groups.map((p) => {
                 const Icon = p.icon;
                 const on = open === p.id;
                 return (
-                  <div key={p.id} ref={show === p.id ? target : undefined} className={`mod-${p.tone} scroll-mt-20`}>
+                  <div key={p.id} data-tool-group={p.id} ref={show === p.id ? target : undefined} className={`mod-${p.tone} scroll-mt-20`}>
                     <button type="button" aria-expanded={on} onClick={() => setOpen(on ? '' : p.id)} className="flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2 text-start hover:bg-surface-wash">
                       <Icon size={20} className="mod-ink shrink-0" aria-hidden="true" />
                       <span className="min-w-0 flex-1 text-[15px] font-semibold">{L(p.title, p.ar)}</span>
                       <span className="muted text-[13px] tabular">{p.tools.length}</span>
                       <ChevronDown size={18} className={`shrink-0 text-slate-400 transition-transform ${on ? 'rotate-180' : ''}`} aria-hidden="true" />
                     </button>
-                    {on && <ul className="divide-y divide-line border-t border-line bg-surface-wash/40">{p.tools.map((t) => <li key={t.to}><ToolRow tool={t} tone={p.tone} sub={L(t.tag, t.tagAr)} L={L} /></li>)}</ul>}
+                    {on && <ul className="divide-y divide-line border-t border-line bg-surface-wash/40">{p.tools.map((t) => <li key={t.to}><ToolRow tool={t} tone={p.tone} standalone sub={L(t.tag, t.tagAr)} L={L} /></li>)}</ul>}
                   </div>
                 );
               })}
@@ -113,3 +115,14 @@ export default function Tools() {
 }
 
 const split = (to) => { const [path, search] = to.split('?'); return [path, search ? `?${search}` : '']; };
+
+// A directory/quick job is not the previous project's workspace. Tools which
+// support a project picker can opt back into one; learning/settings stay global.
+export function standaloneToolUrl(to) {
+  if (/^\/(learn|gallery|book|companion|settings|plans|hub|mcp-connect|limits)(\?|$)/.test(to)) return to;
+  const [path, query = ''] = to.split('?');
+  const params = new URLSearchParams(query);
+  params.delete('project');
+  params.set('text', '1');
+  return path + '?' + params.toString();
+}

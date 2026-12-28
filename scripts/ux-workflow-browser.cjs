@@ -1,0 +1,72 @@
+// Actual signed-in app UI against isolated demo Firebase emulators. No external requests.
+// Run vite with VITE_FIREBASE_EMULATOR=1 and local Auth/Firestore already listening.
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const URL=process.env.ERA_TEST_URL || 'http://localhost:5199/';
+if (!['localhost','127.0.0.1'].includes(new global.URL(URL).hostname)) throw Error('Use a local synthetic demo server only');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  await context.route('**/*', r=>['localhost','127.0.0.1'].includes(new global.URL(r.request().url()).hostname)?r.continue():r.abort());
+  const page=await context.newPage(), errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  try{
+    await page.goto(URL);
+    await page.evaluate(async()=>{const c=await import('/src/lib/cloud.js');await c.startCloud();await c.signUp('ux-'+Date.now()+'@example.com','secret123','Synthetic QA');});
+    await page.locator('[data-gate="/assistant"]').waitFor({timeout:50000});
+    // Invented project and one completed step. Existing log keys are unchanged.
+    await page.evaluate(async()=>{const s=await import('/src/lib/store.js');s.setStore('projects',[{id:'qa-neonatal',name:'Synthetic neonatal QA',pathway:'develop',study:'data',createdAt:Date.now(),updated:Date.now(),guide:{start:'topic',index:1,log:[{step:'question',kind:'done'}],help:[]}}]);});
+    await page.locator('[data-carry-on="qa-neonatal"]').waitFor();
+    const gates=await page.locator('[data-gate]').evaluateAll(es=>es.map(e=>e.dataset.gate));
+    assert.deepEqual(gates,['/assistant','/education','/services']);
+    await page.locator('[data-gate="/assistant"]').click();
+    await page.getByRole('heading',{name:'Research workspace',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Carry on',exact:false}).last().click();
+    await page.waitForURL(/stage=literature/);
+    await page.locator('[data-stage-learning="literature"]').waitFor();
+    assert.equal(await page.locator('[data-stage-learning="literature"]').getAttribute('href'),'#/book?chapter=2');
+    await page.getByRole('button',{name:'More tools for this stage'}).click();
+    await page.getByRole('button',{name:'Find papers',exact:false}).click();
+    await page.waitForURL(/literature\?project=qa-neonatal/);
+    assert.match(page.url(),/fromStage=literature/);
+    await page.getByRole('link',{name:'An answer',exact:true}).click();
+    await page.waitForURL(/ask\?project=qa-neonatal/);
+    await page.getByRole('button',{name:/Back to Synthetic neonatal QA: Literature review/}).click();
+    await page.waitForURL(/project\/qa-neonatal\?stage=literature/);
+    await page.goto(URL+'#/project/qa-neonatal');
+    await page.waitForSelector('[data-stage=literature]');
+    const stages=await page.locator('[data-stage]').evaluateAll(es=>es.map(e=>e.dataset.stage));
+    assert.deepEqual(stages,['question','literature','proposal','data','write','publish']);
+    assert.equal(await page.locator('[data-stage=literature]').getAttribute('aria-current'),'step');
+    if(process.env.UX_SCREENSHOT_DIR)await page.screenshot({path:process.env.UX_SCREENSHOT_DIR+'/six-stage-project.png',fullPage:true});
+    await page.goto(URL+'#/project/qa-neonatal?stage=protocol');
+    await page.locator('[data-stage-learning=proposal]').waitFor();
+    await page.goto(URL+'#/tools');
+    await page.locator('[data-tool-group=literature]').waitFor();
+    const groups=await page.locator('[data-tool-group]').evaluateAll(es=>es.map(e=>e.dataset.toolGroup));
+    assert.deepEqual(groups.slice(0,6),stages);
+    await page.getByRole('button',{name:'Quick jobs',exact:true}).click();
+    await page.getByRole('link',{name:/Sample size/}).click();
+    await page.waitForURL(/sample-size\?text=1/);
+    await page.goto(URL+'#/education');
+    await page.getByRole('link',{name:'Read the book',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Read the book',exact:true}).count(),1);
+    await page.getByRole('link',{name:'Learn and practise',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Public book companion and downloads'}).waitFor();
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
+    assert.equal(overflow,false);
+    if(process.env.UX_SCREENSHOT_DIR)await page.screenshot({path:process.env.UX_SCREENSHOT_DIR+'/education.png',fullPage:true});
+    await page.setViewportSize({width:1280,height:800});
+    await page.goto(URL+'#/project/qa-neonatal');
+    await page.waitForSelector('[data-stage=literature]');
+    assert.equal(await page.locator('[data-stage]').count(),6);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    if(process.env.UX_SCREENSHOT_DIR)await page.screenshot({path:process.env.UX_SCREENSHOT_DIR+'/six-stage-project-desktop.png',fullPage:true});
+    await page.getByRole('navigation',{name:'Main',exact:true}).getByRole('link',{name:'Learn',exact:true}).click();
+    await page.waitForURL(/education$/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: signed-in synthetic home, six-stage workflow, exact project scope across Find tabs, back to stage, legacy protocol alias, standalone directory, Book and course, mobile/desktop overflow and no uncaught page errors.');
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

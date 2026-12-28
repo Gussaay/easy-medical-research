@@ -131,7 +131,7 @@ export function tCritical(df, level = 0.95) {
  * for 3 to 5000 values. Replaces Jarque–Bera, which is meant for large samples.
  */
 export function shapiroWilk(values) {
-  const x = values.map(Number).filter((v) => Number.isFinite(v)).sort((p, q) => p - q);
+  const x = values.map(numeric).filter(Number.isFinite).sort((p, q) => p - q);
   const n = x.length;
   if (n < 3 || n > 5000) return null;
   const range = x[n - 1] - x[0];
@@ -179,7 +179,8 @@ export function shapiroWilk(values) {
 
 /* ---------- descriptives ---------- */
 
-const clean = (values) => values.map(Number).filter((v) => !Number.isNaN(v));
+const numeric = v => v == null || (typeof v === 'string' && !v.trim()) || typeof v === 'object' ? NaN : Number(v);
+const clean = (values) => values.map(numeric).filter(Number.isFinite);
 
 export function describe(values) {
   const xs = clean(values).sort((a, b) => a - b);
@@ -263,7 +264,7 @@ export function tTestIndependent(a, b, welch = true) {
 }
 
 export function tTestPaired(a, b) {
-  const pairs = a.map((v, i) => [Number(v), Number(b[i])]).filter(([x, y]) => !Number.isNaN(x) && !Number.isNaN(y));
+  const pairs = a.map((v, i) => [numeric(v), numeric(b[i])]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
   const diffs = pairs.map(([x, y]) => x - y);
   const d = describe(diffs);
   const se = d.sd / Math.sqrt(d.n);
@@ -294,8 +295,8 @@ export function mannWhitney(a, b) {
 }
 
 export function wilcoxon(a, b) {
-  const diffs = a.map((v, i) => Number(v) - Number(b[i]))
-    .filter((d) => !Number.isNaN(d) && d !== 0);
+  const diffs = a.map((v, i) => numeric(v) - numeric(b[i]))
+    .filter((d) => Number.isFinite(d) && d !== 0);
   const r = ranks(diffs.map(Math.abs));
   const wPlus = diffs.reduce((acc, d, i) => acc + (d > 0 ? r[i] : 0), 0);
   const n = diffs.length;
@@ -359,6 +360,7 @@ export function chiSquare(table) {
   const rowTotals = table.map((r) => r.reduce((a, b) => a + b, 0));
   const colTotals = Array.from({ length: cols }, (_, j) => table.reduce((a, r) => a + r[j], 0));
   const total = rowTotals.reduce((a, b) => a + b, 0);
+  if(rowTotals.includes(0) || colTotals.includes(0)) throw new Error('Remove rows or columns with no observations before testing the table.');
   let chi2 = 0;
   let minExpected = Infinity;
   for (let i = 0; i < rows; i += 1) {
@@ -377,7 +379,7 @@ export function chiSquare(table) {
     warning: minExpected < 5
       ? (rows === 2 && cols === 2
         ? 'Some expected counts are below 5, so Fisher\'s exact test is the one to report.'
-        : 'Some expected counts are below 5, so report the exact (Fisher–Freeman–Halton) p value.')
+        : 'Some expected counts are below 5, so use a Fisher–Freeman–Halton test with exact calculation or labeled Monte Carlo approximation.')
       : '',
     expectedBelow5: (() => {
       let k = 0;
@@ -431,9 +433,14 @@ export function exactRxC(input, simulations = 10000, seed = 20261216) {
     for (let i = 0; i < N; i += 1) t[rowLabels[i]][cols2[i]] += 1;
     if (lnProb(t) <= observed + 1e-7) atLeast += 1;
   }
-  const p = atLeast / simulations;
-  const se = Math.sqrt((p * (1 - p)) / simulations);
-  return { test: 'Fisher–Freeman–Halton exact test (Monte Carlo)', p, ci99: [Math.max(0, p - 2.576 * se), Math.min(1, p + 2.576 * se)], simulations };
+  // Include the observed table in the Monte Carlo rank test; never report p=0.
+  const p = (atLeast + 1) / (simulations + 1);
+  // Wilson uncertainty for the underlying simulation probability, including extremes.
+  const raw = atLeast / simulations; const z = 2.576;
+  const denom = 1 + z*z/simulations;
+  const centre = (raw+z*z/(2*simulations))/denom;
+  const half = z*Math.sqrt(raw*(1-raw)/simulations+z*z/(4*simulations*simulations))/denom;
+  return { test: 'Fisher–Freeman–Halton exact test (Monte Carlo)', p, ci99: [Math.max(0, centre-half), Math.min(1, centre+half)], simulations, exceedances:atLeast, seed };
 }
 
 const lnFactorial = (n) => lnGamma(n + 1);
@@ -491,8 +498,8 @@ export function mcnemar(b, c) {
 /* ---------- correlation ---------- */
 
 export function correlation(x, y, method = 'pearson') {
-  const pairs = x.map((v, i) => [Number(v), Number(y[i])])
-    .filter(([a, b]) => !Number.isNaN(a) && !Number.isNaN(b));
+  const pairs = x.map((v, i) => [numeric(v), numeric(y[i])])
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
   let xs = pairs.map((p) => p[0]);
   let ys = pairs.map((p) => p[1]);
   if (method === 'spearman') { xs = ranks(xs); ys = ranks(ys); }
@@ -543,8 +550,8 @@ const matVec = (matrix, vector) => matrix.map((row) => row.reduce((a, v, i) => a
 
 /** OLS multiple linear regression. X: array of predictor columns. */
 export function linearRegression(y, X, names) {
-  const rows = y.map((v, i) => [Number(v), ...X.map((col) => Number(col[i]))])
-    .filter((row) => row.every((v) => !Number.isNaN(v)));
+  const rows = y.map((v, i) => [numeric(v), ...X.map((col) => numeric(col[i]))])
+    .filter((row) => row.every(Number.isFinite));
   const n = rows.length;
   const design = rows.map((row) => [1, ...row.slice(1)]);
   const outcome = rows.map((row) => row[0]);
@@ -582,8 +589,8 @@ export function linearRegression(y, X, names) {
 
 /** Logistic regression by IRLS. y: 0/1, X: predictor columns. */
 export function logisticRegression(y, X, names) {
-  const rows = y.map((v, i) => [Number(v), ...X.map((col) => Number(col[i]))])
-    .filter((row) => row.every((v) => !Number.isNaN(v)));
+  const rows = y.map((v, i) => [numeric(v), ...X.map((col) => numeric(col[i]))])
+    .filter((row) => row.every(Number.isFinite));
   const design = rows.map((row) => [1, ...row.slice(1)]);
   const outcome = rows.map((row) => row[0]);
   const k = design[0].length;
@@ -639,8 +646,8 @@ export function diagnosticAccuracy(tp, fp, fn, tn) {
 }
 
 export function rocAuc(outcomes, scores) {
-  const pairs = outcomes.map((v, i) => [Number(v), Number(scores[i])])
-    .filter(([a, b]) => !Number.isNaN(a) && !Number.isNaN(b));
+  const pairs = outcomes.map((v, i) => [numeric(v), numeric(scores[i])])
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
   const positives = pairs.filter(([v]) => v === 1).map(([, s]) => s);
   const negatives = pairs.filter(([v]) => v === 0).map(([, s]) => s);
   let wins = 0;
@@ -653,10 +660,11 @@ export function rocAuc(outcomes, scores) {
 }
 
 export function cronbachAlpha(itemColumns) {
-  const rows = itemColumns[0].map((_, i) => itemColumns.map((col) => Number(col[i])))
-    .filter((row) => row.every((v) => !Number.isNaN(v)));
+  const rows = itemColumns[0].map((_, i) => itemColumns.map((col) => numeric(col[i])))
+    .filter((row) => row.every(Number.isFinite));
   const k = itemColumns.length;
-  const itemVars = itemColumns.map((col) => describe(col).sd ** 2);
+  if (rows.length < 2 || k < 2) throw new Error("Cronbach alpha requires at least two items and two complete records.");
+  const itemVars = itemColumns.map((_, i) => describe(rows.map(r=>r[i])).sd ** 2);
   const totals = rows.map((row) => row.reduce((a, b) => a + b, 0));
   const totalVar = describe(totals).sd ** 2;
   return {
@@ -669,8 +677,8 @@ export function cronbachAlpha(itemColumns) {
 /* ---------- survival ---------- */
 
 export function kaplanMeier(times, events) {
-  const pairs = times.map((t, i) => [Number(t), Number(events[i])])
-    .filter(([t, e]) => !Number.isNaN(t) && !Number.isNaN(e))
+  const pairs = times.map((t, i) => [numeric(t), numeric(events[i])])
+    .filter(([t, e]) => Number.isFinite(t) && t >= 0 && [0,1].includes(e))
     .sort((a, b) => a[0] - b[0]);
   const steps = [];
   let atRisk = pairs.length;
@@ -695,9 +703,9 @@ export function kaplanMeier(times, events) {
 
 export function logRank(timesA, eventsA, timesB, eventsB) {
   const pairs = [
-    ...timesA.map((t, i) => ({ t: Number(t), e: Number(eventsA[i]), g: 0 })),
-    ...timesB.map((t, i) => ({ t: Number(t), e: Number(eventsB[i]), g: 1 })),
-  ].filter((p) => !Number.isNaN(p.t) && !Number.isNaN(p.e)).sort((a, b) => a.t - b.t);
+    ...timesA.map((t, i) => ({ t: numeric(t), e: numeric(eventsA[i]), g: 0 })),
+    ...timesB.map((t, i) => ({ t: numeric(t), e: numeric(eventsB[i]), g: 1 })),
+  ].filter((p) => Number.isFinite(p.t) && p.t >= 0 && [0,1].includes(p.e)).sort((a, b) => a.t - b.t);
   let observedA = 0; let expectedA = 0; let variance = 0;
   let i = 0;
   while (i < pairs.length) {

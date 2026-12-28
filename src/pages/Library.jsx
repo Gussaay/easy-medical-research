@@ -161,8 +161,9 @@ export default function Library() {
     setBusy(kind); setError(''); setOutput('');
     try {
       if (kind === 'table') {
-        setOutputTitle('Synthesis matrix');
-        setOutput(await evidenceTable(usable));
+        setOutputTitle('Synthesis matrix — AI draft from abstracts');
+        const warning = '**Unverified AI synthesis based on abstracts only.** The cells are suggestions, not checked quotations or verified full-text findings. Check each cell against the paper before citing or publishing. For a source-linked extraction with quote checking, use Reading → Extraction table.\n\n';
+        setOutput(warning + await evidenceTable(usable));
       } else if (kind === 'outline') {
         setOutputTitle('Literature review outline');
         setOutput(await reviewOutline(usable, topic || projects.find((p) => p.id === activeProject)?.name || 'the selected topic', folderProjectId));
@@ -229,7 +230,7 @@ export default function Library() {
   };
   const ACTIONS = [
     { id: 'review', icon: Sparkles, title: 'Draft literature review', min: 2 },
-    { id: 'table', icon: Table2, title: 'Synthesis matrix', min: 2 },
+    { id: 'table', icon: Table2, title: 'Synthesis matrix (AI draft, abstracts only)', min: 2 },
     { id: 'outline', icon: ListTree, title: 'Review outline', min: 2 },
     { id: 'builder', icon: LayoutList, title: 'Build a review section by section', min: 2 },
     { id: 'clash', icon: Swords, title: 'Find contradictions', min: 2 },
@@ -461,7 +462,7 @@ export default function Library() {
           <button type="button" className="flex min-h-[52px] w-full items-center gap-3 border-t border-line px-3.5 text-start hover:bg-surface-wash"
             onClick={() => { setStore('readingPick', chosen.map((p) => p.id)); navigate('/read?open=table'); }}>
             <BookOpenCheck size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
-            <span className="flex-1 text-[15px] font-semibold">Extraction table, summaries, compare</span>
+            <span className="flex-1 text-[15px] font-semibold">Extraction table with quote checks, summaries, compare</span>
           </button>
         </div>
         <div className="flex gap-2">

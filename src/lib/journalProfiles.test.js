@@ -124,7 +124,7 @@ test('the word count is the count the editor shows, and the basis is named', () 
   assert.ok(facts.mainWords > 0 && facts.mainWords < facts.words);
 });
 
-test('a paper whose headings are not recognised is counted whole, not in parts', () => {
+test('a paper missing main IMRaD sections uses the whole-document count', () => {
   const thesis = [
     'CHAPTER ONE: INTRODUCTION',
     'The problem statement and the background of the study are described here in some detail.',
@@ -140,7 +140,8 @@ test('a paper whose headings are not recognised is counted whole, not in parts',
   assert.equal(facts.words, paperWords(thesis));
   assert.equal(facts.mainWords, facts.words - facts.abstractWords, 'nothing is dropped except the abstract');
   assert.match(facts.mainBasis, /every word before the references, except the abstract/);
-  assert.deepEqual(facts.sectionsMissing, ['introduction', 'methods', 'results', 'discussion', 'conclusion']);
+  assert.deepEqual(facts.sectionsMissing, ['results', 'discussion', 'conclusion']);
+  assert.ok(facts.sectionsFound.includes('introduction') && facts.sectionsFound.includes('methods'));
   const pamj = SEEDED_PROFILES.find((p) => p.id === 'pamj');
   const fit = fitProfile(pamj, facts);
   assert.ok(fit.reasons.some((r) => /these headings were not found/.test(r.text)));

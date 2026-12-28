@@ -33,10 +33,11 @@ test('an empty chapter has no sections, so its row is the empty one', () => {
 test('every form of citation the thesis uses is read', () => {
   const text = 'Growth faltered [3]. Others agree [2, 4] and more [5–7]. Smith (2019) found it; (Jones et al., 2021) too; Brown et al. (2018) as well.';
   const marks = citeMarkers(text);
-  assert.deepEqual(marks.map((m) => m.marker), ['[3]', '[2, 4]', '[5–7]', '(Jones et al., 2021)', 'Brown et al. (2018)']);
+  assert.deepEqual(marks.map((m) => m.marker), ['[3]', '[2, 4]', '[5–7]', 'Smith (2019)', '(Jones et al., 2021)', 'Brown et al. (2018)']);
   assert.deepEqual(marks[1].numbers, [2, 4]);
   assert.deepEqual(marks[2].numbers, [5, 6, 7]);
-  assert.deepEqual(marks[3].keys, ['Jones 2021']);
+  assert.deepEqual(marks[3].keys, ['Smith 2019']);
+  assert.deepEqual(marks[4].keys, ['Jones 2021']);
 });
 
 test('text between chips is kept exactly, spaces included', () => {

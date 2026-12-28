@@ -11,10 +11,26 @@ export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) 
   const arm = trial ? 'arm' : 'group';
   // A cluster that is one person holds that person's consultations.
   const people = /\b(?:workers?|nurses?|doctors?|midwives|staff|providers?)\b/i.test(units) && !/\bcent|\bfacilit|\bhospital|\bclinic/i.test(units) ? 'consultations' : 'participants';
-  const dropout = (Number(calc.dropout) || 0) / 100;
+  const dropout = Number(calc.dropout ?? 0) / 100;
   const loss = `${Number(calc.dropout) || 0}%`;
   const pct = (x) => Number(x) / 100;
   const means = calc.measure === 'means';
+  const invalid = {text:'',headline:'Enter valid sample-size assumptions.'};
+  const value = key => calc[key] === '' || calc[key] == null ? NaN : Number(calc[key]);
+  const percent = key => value(key)>0 && value(key)<100;
+  const props = () => percent('p1') && percent('p2') && value('p1')!==value('p2');
+  const meanInputs = () => Number.isFinite(value('delta')) && value('delta')!==0 && value('sd')>0 && Number.isFinite(value('sd'));
+  const clusters = () => Number.isInteger(value('clusterSize')) && value('clusterSize')>=1 && value('icc')>=0 && value('icc')<1;
+  if(!Number.isFinite(dropout) || dropout<0 || dropout>=1 ||
+    (calc.kind==='proportions' && !props()) ||
+    (calc.kind==='means' && !meanInputs()) ||
+    (calc.kind==='correlation' && !(Math.abs(value('r'))>0 && Math.abs(value('r'))<1)) ||
+    (calc.kind==='diagnostic' && !(percent('sens') && percent('prev'))) ||
+    (['cluster','cluster2','stepped'].includes(calc.kind) && !clusters()) ||
+    (['cluster2','stepped'].includes(calc.kind) && !(means ? meanInputs() : props())) ||
+    (calc.kind==='stepped' && !(Number.isInteger(value('steps')) && value('steps')>=2)) ||
+    (calc.kind==='noninferiority' && !(percent('p1') && value('marginNI')>0 && value('marginNI')<value('p1'))) ||
+    (calc.kind==='survival' && !(Number.isFinite(value('hr')) && value('hr')>0 && value('hr')!==1 && percent('eventProb')))) return invalid;
   switch (calc.kind) {
     case 'prevalence': {
       const r = sampleSizePrevalence({ p: pct(calc.p), margin: pct(calc.margin), dropout, population: calc.population || 0 });
@@ -44,7 +60,7 @@ export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) 
       const r = clusterTwoArm({ perArm: one.perGroup, clusterSize: Number(calc.clusterSize), icc: Number(calc.icc), dropout });
       const finds = means ? `a difference of ${calc.delta} (standard deviation ${calc.sd})` : `a change from ${calc.p1}% to ${calc.p2}%`;
       return {
-        text: `Sample size: ${r.clustersPerArm} ${units} per ${arm} (${r.clusters} ${units}) with ${calc.clusterSize} ${people} in each, ${n1(r.total)} ${people} in all. This finds ${finds} with 80% power at a two-sided 5% level. ${one.perGroup} ${people} per ${arm} would be needed if ${trial ? 'people were allocated one by one' : people === 'participants' ? 'every person were independent of the others' : 'every consultation were independent of the others'}; an intracluster correlation of ${calc.icc} gives a design effect of 1 + (${calc.clusterSize} - 1) x ${calc.icc} = ${r.deff.toFixed(2)}, which raises this to ${r.people} per ${arm}, and ${loss} loss is added.`,
+        text: `Sample size: ${r.clustersPerArm} ${units} per ${arm} (${r.clusters} ${units}) with ${calc.clusterSize} ${people} in each, ${n1(r.total)} ${people} in all. This approximation targets ${finds} with 80% power at a two-sided 5% level. ${one.perGroup} ${people} per ${arm} would be needed if ${trial ? 'people were allocated one by one' : people === 'participants' ? 'every person were independent of the others' : 'every consultation were independent of the others'}; an intracluster correlation of ${calc.icc} gives a design effect of 1 + (${calc.clusterSize} - 1) x ${calc.icc} = ${r.deff.toFixed(2)}, which raises this to ${r.people} per ${arm}, and ${loss} loss is added. Verify power using a design-specific method, especially with few or unequal clusters.`,
         headline: `${r.clustersPerArm} ${units} per ${arm}, ${n1(r.total)} ${people}`,
       };
     }
@@ -54,12 +70,12 @@ export function sampleSentence(calc, units = 'clusters', { trial = true } = {}) 
       if (!r) return { text: '', headline: 'Too many clusters: check the numbers' };
       const finds = means ? `a difference of ${calc.delta} (standard deviation ${calc.sd})` : `a change from ${calc.p1}% to ${calc.p2}%`;
       return {
-        text: `Sample size: ${r.clusters} ${units}, ${r.perStep} starting at each of ${r.steps} steps, with ${calc.clusterSize} participants measured in each of them in each of ${r.periods} periods, ${n1(r.total)} participants in all. This finds ${finds} with 80% power at a two-sided 5% level, with an intracluster correlation of ${calc.icc} and ${loss} loss (Hussey and Hughes method, new participants in each period).`,
+        text: `Sample size: ${r.clusters} ${units}, ${r.perStep} starting at each of ${r.steps} steps, with ${calc.clusterSize} participants measured in each of them in each of ${r.periods} periods, ${n1(r.total)} participants in all. This approximation targets ${finds} with 80% power at a two-sided 5% level, with an intracluster correlation of ${calc.icc} and ${loss} loss (Hussey and Hughes method, new participants in each period).`,
         headline: `${r.clusters} ${units}, ${n1(r.total)} participants`,
       };
     }
     case 'noninferiority': {
-      const per = sampleNonInferiority({ pControl: pct(calc.p1), margin: pct(calc.marginNI) }); const all = withLoss(per * 2, dropout);
+      const per = sampleNonInferiority({ pControl: pct(calc.p1), margin: pct(calc.marginNI) }); const all = 2*withLoss(per, dropout);
       return { text: `Sample size: ${per} per group, ${per * 2} total (${all} allowing ${loss} dropout) for non-inferiority margin ${calc.marginNI}% (one-sided α = 0.025, 80% power).`, headline: `${all} total (${per}/group)` };
     }
     case 'survival': {

@@ -95,14 +95,20 @@ test('only the agreed line format is read', () => {
   assert.equal(Object.keys(v).length, 2);
 });
 
-test('full CONSORT label resolves to CONSORT and unsupported SPIRIT does not fall back', () => {
+test('CONSORT and SPIRIT use the current source-mapped items; unsupported names do not fall back', () => {
   const trial = checklistSplit('CONSORT (randomised trial)', MANUSCRIPT);
-  assert.equal(trial.guideline, 'CONSORT');
-  assert.equal(checklistSplit('CONSORT 2010', MANUSCRIPT).guideline, 'CONSORT');
-  assert.equal(trial.items.length, 15);
-  assert.ok(trial.items.some(i => /Allocation concealment/.test(i.en)));
-  assert.equal(checklistSplit('SPIRIT (trial protocol)', MANUSCRIPT).items.length, 0);
-  assert.throws(() => checklistPrompt('SPIRIT', checklistSplit('SPIRIT', MANUSCRIPT)), /supported/);
+  const protocol = checklistSplit('SPIRIT (trial protocol)', MANUSCRIPT);
+  assert.equal(trial.guideline, 'CONSORT 2025');
+  assert.equal(checklistSplit('CONSORT 2010', MANUSCRIPT).guideline, 'CONSORT 2025');
+  assert.equal(trial.items.length, 42);
+  assert.equal(new Set(trial.items.map(i => parseInt(i.n))).size, 30);
+  assert.equal(protocol.items.length, 53);
+  assert.equal(new Set(protocol.items.map(i => parseInt(i.n))).size, 34);
+  assert.equal(protocol.guideline, 'SPIRIT 2025');
+  assert.match(trial.items.find(i => i.n === '18').en, /assignments/i);
+  assert.match(protocol.items.find(i => i.n === '22').en, /conceal/i);
+  assert.equal(checklistSplit('PRISMA-P', MANUSCRIPT).items.length, 0);
+  assert.throws(() => checklistPrompt('PRISMA-P', checklistSplit('PRISMA-P', MANUSCRIPT)), /supported/);
 });
 test('quotes must occur in the actual manuscript; unspecified rows are not checked', () => {
   const s = checklistSplit('STROBE', MANUSCRIPT);
@@ -180,4 +186,30 @@ test('chunked checklist judgment uses one registered consent scope through the r
     setStore('account', priorAccount);
     setStore('settings', priorSettings);
   }
+});
+
+
+test('manual publication and AI screening share the current item IDs and evidence for every supported guideline', async () => {
+  const { reportingRows, confirmedFor } = await import('./prismaChecklist.js');
+  const { reportingOptions, runChecklist } = await import('./fixes.js');
+  const { splitSections } = await import('./manuscript.js');
+  for (const {id,source} of reportingOptions()) {
+    assert.match(source, /^https:/);
+    const a = runChecklist(id, MANUSCRIPT, splitSections);
+    const b = reportingRows(id, MANUSCRIPT);
+    assert.deepEqual(a.map(i => [i.n, i.found, i.where]), b.map(i => [String(i.n), i.found, i.quote]), id);
+    const found = b.find(i => i.found);
+    if (found) {
+      const saved = { print: 'one', passages: { [found.n]: found.quote } };
+      assert.ok(confirmedFor(b,saved,'one').has(found.n));
+      assert.equal(confirmedFor(b,saved,'two').size, 0);
+      assert.equal(confirmedFor(b,{...saved,passages:{[found.n]:'other quote'}},'one').size,0);
+    }
+  }
+});
+test('bibliography citations cannot become PRISMA evidence', async () => {
+  const { splitSections } = await import('./manuscript.js');
+  const r = checklistSplit('PRISMA 2020','A systematic review\nMethods\nWe assessed outcomes.\nReferences\n1. Example. Funding and competing interests and data availability. 2020.', splitSections);
+  assert.equal(r.items.find(i => i.n === '25').found,false);
+  assert.equal(r.items.find(i => i.n === '26').found,false);
 });

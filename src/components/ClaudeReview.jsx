@@ -6,6 +6,7 @@ import ReviewerReport from './ReviewerReport.jsx';
 import { getStore, useStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
 import { getDoc, getManuscriptText, saveDoc } from '../lib/manudoc.js';
+import { safeRewrite } from '../lib/textEngine.js';
 import { applyFix } from '../lib/tracked.js';
 
 // A review by Claude, for the app's owner only. The paper is queued in
@@ -86,7 +87,9 @@ export default function ClaudeReview({ project, L, arabic, onShow }) {
     let doc = getDoc(project.id, ms.name);
     if (!doc) { setError(L('The text of your paper is not on this device. Upload it again.', 'نص ورقتك غير موجود على هذا الجهاز. ارفعه مجددًا.')); return; }
     let put = 0; let first = '';
+    const rejected = [];
     for (const f of c.fixes || []) {
+      if (!safeRewrite(f.find, f.replace)) { rejected.push(f); continue; }
       try {
         const out = applyFix(doc, { kind: 'replace', find: f.find, text: f.replace, why: f.why, by: 'Claude' });
         const now = (d) => { const p = d.paras.find((x) => x.id === out.id); return p ? (p.t ?? p.o) : ''; };
@@ -95,6 +98,7 @@ export default function ClaudeReview({ project, L, arabic, onShow }) {
     }
     saveDoc(project.id, doc);
     saveClaude({ applied: put });
+    if (rejected.length) setError(`${rejected.length} proposed changes were not applied because the scientific-content safeguards did not pass. Review them manually.`);
     setOpen(false);
     onShow?.(first);
   };
@@ -133,7 +137,7 @@ export default function ClaudeReview({ project, L, arabic, onShow }) {
       ) : (
         <div className="mt-2 space-y-2">
           {c?.status === 'failed' && c.error && <p className="text-[13px] font-semibold text-red-700">{c.error}</p>}
-          <p className="muted text-[13px] leading-5">{L('Claude reads the whole paper, writes a reviewer\'s report and suggests fixes you can accept or undo. It uses your own Claude plan.', 'يقرأ Claude الورقة كلها، ويكتب تقرير مراجع، ويقترح إصلاحات يمكنك قبولها أو التراجع عنها. يستخدم اشتراكك في Claude.')}</p>
+          <p className="muted text-[13px] leading-5">{L('Claude reads the whole paper, writes a reviewer\'s report and suggests fixes you can accept or undo. It uses your own Claude plan via GitHub Actions. The full paper leaves this device only with your consent.', 'يقرأ Claude الورقة كلها، ويكتب تقرير مراجع، ويقترح إصلاحات يمكنك قبولها أو التراجع عنها. يستخدم اشتراكك في Claude.')}</p>
           <button type="button" disabled={busy} onClick={start} className="mod-solid inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold">
             {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />} {c?.status === 'failed' ? L('Try again', 'حاول مجددًا') : L('Review with Claude', 'راجع مع Claude')}
           </button>

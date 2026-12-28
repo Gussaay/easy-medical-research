@@ -1,7 +1,7 @@
 // Data quality audit, cleaning operations, and a rule-based
 // suggested analysis plan. Pure functions over a dataset.
 import { describe } from './stats.js';
-import { comparisonPlan, modelPredictors, outcomePlan, placesOf, runAnalysis, stemOf } from './analysisplus.js';
+import { comparisonPlan, modelPredictors, primaryInference, outcomePlan, placesOf, runAnalysis, stemOf } from './analysisplus.js';
 import { isIdColumn } from './studyroles.js';
 
 const isEmpty = (v) => v === null || v === undefined || v === ''
@@ -246,7 +246,7 @@ export function suggestPlan(fields, records, outcome = '', roles = {}) {
       const ds = { fields, records };
       kept = outcomePlan(ds, outcome, roles).plan.filter((s) => numeric.includes(s.field)).map((s, i) => {
         let pv = 1;
-        try { const r = runAnalysis(ds, s.spec); if (Number.isFinite(r.p)) pv = r.p; } catch { /* stays last */ }
+        try { const r = runAnalysis(ds, roles.cluster ? {...s.spec, cluster:roles.cluster, outcome} : s.spec); const p=primaryInference(r).p; if (Number.isFinite(p)) pv = p; } catch { /* stays last */ }
         return { f: s.field, pv, i };
       }).sort((a, b) => a.pv - b.pv || a.i - b.i).map((x) => x.f)
         // What the outcome is worked out from never predicts it: failure to thrive is read from the weight itself.

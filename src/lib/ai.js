@@ -444,7 +444,7 @@ function wallOf(e) {
   return '';
 }
 
-export async function ask(prompt, { provider, model, steady = false, fresh = false, capability, budget, json = false, consentScope = requestScope() } = {}) {
+export async function ask(prompt, { provider, model, steady = false, fresh = false, capability, budget, json = false, consentScope = requestScope(), signal } = {}) {
   assertNoPatientIdentifiers(prompt);
   const key = steady ? answerKey(prompt, provider || 'ai') : null;
   if (key && !fresh) {
@@ -459,7 +459,7 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
   const started = Date.now();
   let text;
   try {
-    text = await askNow(prompt, { provider, model: chosen || undefined, consentScope });
+    text = await askNow(prompt, { provider, model: chosen || undefined, consentScope, signal });
   } catch (e) {
     recordCall({
       task: cap, capability: cap, provider: provider || 'auto', model: chosen || '',
@@ -488,7 +488,7 @@ export async function ask(prompt, { provider, model, steady = false, fresh = fal
   return text;
 }
 
-async function askNow(prompt, { provider, model, consentScope = requestScope() } = {}) {
+async function askNow(prompt, { provider, model, consentScope = requestScope(), signal } = {}) {
   lastModel = '';
   lastProvider = '';
   const settings = settingsNow();
@@ -504,7 +504,7 @@ async function askNow(prompt, { provider, model, consentScope = requestScope() }
     const p = order[i];
     // An explicit route, pasted manuscript, or fallback is not a privacy exception.
     // The consent scope belongs to this operation, not whichever project is on screen.
-    await requireAiConsent(consentScope, { channel: ['gemini', 'groq'].includes(p) ? 'own' : 'app', from: failed.at(-1)?.id || '', why: failed.at(-1)?.why || '' });
+    await requireAiConsent(consentScope, { channel: ['gemini', 'groq'].includes(p) ? 'own' : 'app', from: failed.at(-1)?.id || '', why: failed.at(-1)?.why || '', signal });
     try {
       const out = await askOne(p, prompt, settings, model);
       if (!out?.text) throw new Error('The AI returned an empty answer. Try again.');
@@ -731,7 +731,8 @@ export async function askLong({ text, whole, part, combine, onProgress = () => {
     notes.push(await read(part(parts[i], i + 1, parts.length)));
   }
   onProgress(parts.length, parts.length, true);
-  const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n').slice(0, limit);
+  const joined = notes.map((n, i) => `--- Part ${i + 1} ---\n${n}`).join('\n\n');
+  if (joined.length > limit) throw Error('All parts were read, but their notes exceed the safe final-report limit. Review individual sections instead; no incomplete report was saved.');
   const out = await read(combine(joined));
   if (key) keepAnswer(key, out, { provider: plan.provider, model: plan.model });
   return out;

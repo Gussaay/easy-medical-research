@@ -406,7 +406,7 @@ function ThesisPage({ project, projects }) {
               </div>
             </details>
           ))}
-          <EditAssist chapters={chapters} setChapters={setChapters} />
+          <EditAssist key={project?.id || 'standalone'} projectId={project?.id || ''} chapters={chapters} setChapters={setChapters} />
           <LitCoach chapters={chapters} />
           <PromptLibrary topic={meta.title || ''} />
         </Fold>

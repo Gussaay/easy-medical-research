@@ -5,20 +5,13 @@ import { askPinnedTool, editManuscript, editorReview, hasKey, pinnedPlan } from 
 import { readLine } from '../lib/editorreview.js';
 import { checklistLine, runChecklistReview, checklistSplit } from '../lib/checklistpass.js';
 import { reviewScope } from '../lib/reviewEvidence.js';
-import { checklistFor } from '../lib/fixes.js';
+import { checklistFor, reportingInfo, reportingOptions, officialReportingSource } from '../lib/fixes.js';
 import { splitSections } from '../lib/manuscript.js';
 import { route } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
 import { downloadDocx } from '../lib/docx.js';
 
-const OPTIONS = [
-  ['STROBE', 'STROBE (observational)'],
-  ['CONSORT', 'CONSORT (legacy subset; not full 2025)'],
-  ['PRISMA 2020', 'PRISMA 2020 (27 grouped main items)'],
-  ['CARE', 'CARE (case report screening subset)'],
-  ['COREQ / SRQR', 'COREQ / SRQR (qualitative screening subset)'],
-  ['SPIRIT', 'SPIRIT 2025 (not supported)'],
-];
+const OPTIONS = reportingOptions().map(({id,label}) => [id,label]);
 
 /** The longer readings of a whole text by AI: an editor's report, the reporting checklist judged, and polished English. */
 export default function DeepChecks({ text, guideline = '', L }) {
@@ -27,9 +20,9 @@ export default function DeepChecks({ text, guideline = '', L }) {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [out, setOut] = useState({ title: '', text: '' });
-  const picked = design || (guideline ? checklistFor(guideline) || guideline : 'STROBE');
+  const picked = design || (guideline ? checklistFor(guideline) || guideline : '');
   const supported = Boolean(checklistFor(picked));
-  const options = OPTIONS.some(([key]) => key === picked) ? OPTIONS : [...OPTIONS, [picked, `${picked} (not supported)`]];
+  const options = !picked ? [['', 'Select a reporting guideline'], ...OPTIONS] : OPTIONS.some(([key]) => key === picked) ? OPTIONS : [...OPTIONS, [picked, `${picked} (not supported)`]];
   const short = String(text || '').trim().length < 200;
 
   const run = async (kind, title, fn) => {
@@ -60,7 +53,7 @@ export default function DeepChecks({ text, guideline = '', L }) {
     record({ task: 'checklistReview', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: text.length });
     const merged = result.items;
     const counts = merged.reduce((a, it) => ({ ...a, [it.verdict]: (a[it.verdict] || 0) + 1 }), {});
-    setNote(`Reviewed ${result.parts} manuscript part(s). Keyword matches ${split.found.length}/${split.items.length} (not passes). AI judged adequate ${counts.adequate || 0}, partial ${counts.partial || 0}, missing ${counts.missing || 0}, unclear ${counts.unclear || 0}, unverified ${counts.unverified || 0}, not checked ${counts.not_checked || 0}. Confirm against the official checklist.`);
+    setNote(`Reviewed ${result.parts} manuscript text part(s), excluding references/appendices. Keyword matches ${split.found.length}/${split.items.length} (not passes). AI judged adequate ${counts.adequate || 0}, partial ${counts.partial || 0}, missing ${counts.missing || 0}, unclear ${counts.unclear || 0}, unverified ${counts.unverified || 0}, not checked ${counts.not_checked || 0}. Confirm against the official checklist.`);
     return merged.map(it => checklistLine(it)).join('\n');
   });
   const spin = (kind, Icon) => (busy === kind ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Icon size={17} aria-hidden="true" />);
@@ -78,7 +71,8 @@ export default function DeepChecks({ text, guideline = '', L }) {
         </select>
         <button type="button" className="btn-soft px-4" disabled={!supported || short || Boolean(busy)} onClick={checklist}>{spin('checklist', BadgeCheck)} {L('Judge each item', 'قيّم كل بند')}</button>
       </div>
-      {!supported && <p className="text-amber-900 text-sm">{L('This guideline is not implemented. Use its official checklist manually; no other guideline will be substituted.', 'هذه القائمة غير مدعومة. استخدم القائمة الرسمية يدويًا.')}</p>}
+      {supported && <p className="muted text-xs">{reportingInfo(picked)?.scope} <a href={reportingInfo(picked)?.source} target="_blank" rel="noreferrer" className="underline">Official source</a></p>}
+      {!supported && <p className="text-amber-900 text-sm">{picked ? 'This guideline is not implemented. No other guideline will be substituted.' : 'Select the guideline appropriate for the document.'} <a href={officialReportingSource(picked)} target="_blank" rel="noreferrer" className="underline">Official guidance</a></p>}
       {note && <p className="rounded-2xl bg-brand-50 px-3 py-2 text-[13px] font-semibold text-brand-900" aria-live="polite">{note}</p>}
       <ErrorNote error={error} />
       {out.text && (

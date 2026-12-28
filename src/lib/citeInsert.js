@@ -5,9 +5,8 @@
 // the citation so the user can show where the claim comes from. Only papers
 // already in the Library can be cited: nothing is looked up or written here.
 // Pure: no network and no storage here.
-import { citeMarker, citeStyle, quoteIn, refEntry, supportSentences } from './cite.js';
+import { allocateCitations, citeMarker, documentCiteStyle, quoteIn, refEntry, supportSentences } from './cite.js';
 import { parseReferenceList } from './thesisWriting.js';
-import { libraryMatch } from './citationHealth.js';
 
 /** The @word being typed just before the caret, or null. */
 export function atQuery(text, caret) {
@@ -61,9 +60,8 @@ export function sentenceAround(text, start, end) {
 export function insertCitation({ body = '', start, end, at = null, paper, references = '', styleFrom = '' }) {
   const text = String(body);
   const list = parseReferenceList(references);
-  const style = citeStyle(`${styleFrom}\n${text}`);
-  const existing = list.find((r) => libraryMatch(r, [paper]));
-  const number = existing ? existing.number : list.reduce((m, r) => Math.max(m, Number(r.number) || 0), 0) + 1;
+  const style = documentCiteStyle(`${styleFrom}\n${text}`, list);
+  const { n: number, same: existing } = allocateCitations(list, [paper], style)[0];
   const marker = citeMarker(style, number, paper);
   let next;
   let claimStart = start;

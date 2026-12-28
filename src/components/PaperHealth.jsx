@@ -45,7 +45,7 @@ export default function PaperHealth({ project, text, L, arabic }) {
   return (
     <div className="space-y-3">
       <p className="muted text-[13px] leading-5">
-        {L('One page that shows your supervisor where the paper stands: references, originality, methods and writing. It is built from the checks you ran here.', 'صفحة واحدة تُري مشرفك أين تقف ورقتك: المراجع والأصالة والمنهجية والكتابة. تُبنى من الفحوص التي أجريتها هنا.')}
+        {L('One page that shows your supervisor where the paper stands: references, originality, methods and writing. It is a screening summary of the checks run here, not a scientific-quality or publication-readiness score.', 'صفحة واحدة تُري مشرفك أين تقف ورقتك: المراجع والأصالة والمنهجية والكتابة. تُبنى من الفحوص التي أجريتها هنا.')}
       </p>
       {unchecked.length > 0 && (
         <p className="rounded-[14px] bg-amber-50 p-3 text-[13px] leading-5 text-amber-900">

@@ -20,7 +20,7 @@ import { applyFix, docText, newDoc } from '../lib/tracked.js';
 import { addOne } from '../lib/addfinding.js';
 import { flatText, recheck, reword, rowOf, takeBack, withRows } from '../lib/handled.js';
 import { renumberDoc } from '../lib/renumber.js';
-import { verifyReference } from '../lib/verifier.js';
+import { verifyNewBatch } from '../lib/verifyrunner.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
 import { extractDois } from '../lib/readiness.js';
 import { thesisKey, thesisWords } from '../lib/thesisStore.js';
@@ -87,7 +87,7 @@ function TextCheck({ L, active, project = null, open, onOpen }) {
   const corrections = useCorrections(project, project ? text : '');
   const ofData = useMemo(() => (dataset?.records?.length ? { dataset, plan: suggestPlan(dataset.fields, dataset.records), corrections, tests: dataTests(project) } : NO_DATA), [dataset, corrections, project]);
   const doc = useMemo(() => (text.trim() ? newDoc(text) : null), [text]);
-  const more = useMemo(() => ({ checks, left, layers, papers: retracted, aiUses: trust?.all?.aiUses ?? null, refsRunning: Boolean(busy), handled: rows.filter((r) => r.words), ...ofData }), [checks, left, layers, retracted, trust, busy, rows, ofData]);
+  const more = useMemo(() => ({ projectId: project?.id || "", checks, left, layers, papers: retracted, aiUses: trust?.all?.aiUses ?? null, refsRunning: Boolean(busy), handled: rows.filter((r) => r.words), ...ofData }), [project?.id, checks, left, layers, retracted, trust, busy, rows, ofData]);
   const check = useTextCheck(text, more);
   const refs = check?.analysis.references || [];
 
@@ -106,13 +106,12 @@ function TextCheck({ L, active, project = null, open, onOpen }) {
   };
   const checkRefs = async () => {
     setError('');
-    const out = [];
     try {
-      for (let i = 0; i < refs.length; i += 1) {
-        setBusy(`${i + 1} / ${refs.length}`);
-        out.push(await verifyReference(refs[i]));
-        setChecks([...out]);
-      }
+      await verifyNewBatch(refs, { arabic: L(false, true),
+        onProgress: (done, total, results) => {
+          setBusy(`${Math.min(done + 1, total)} / ${total}`);
+          if (done) setChecks(results);
+        } });
       const dois = extractDois(check.refText || text);
       if (dois.length) {
         const found = await checkRetractionsAndAccess(dois.map((doi) => ({ doi })));
@@ -193,7 +192,7 @@ function TextCheck({ L, active, project = null, open, onOpen }) {
           layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify }} />
       )}
       {text.trim() && <DeepChecks text={text} guideline={check?.analysis.design?.guideline} L={L} />}
-      <SubmitPapers body={check?.body || ''} refText={check?.refText || ''} scope="paste" L={L} startOpen={open === 'send'} />
+      <SubmitPapers reportText={text} body={check?.body || ''} refText={check?.refText || ''} scope="paste" L={L} startOpen={open === 'send'} />
       {text.trim() && (
         <button type="button" onClick={() => onOpen('/studio?tab=originality')} className="btn-soft min-h-[46px] w-full px-4 text-[14px]">{L('Before you submit: see if your wording matches other papers', 'قبل الإرسال: انظر هل تطابق صياغتك أوراقًا أخرى')}</button>
       )}

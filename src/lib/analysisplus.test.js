@@ -146,9 +146,9 @@ test('the exact test for a larger table gives one p value whichever variable is 
   const ab = runAnalysis(ds, { test: 'categorical', varA: 'grp', varB: 'out' });
   const ba = runAnalysis(ds, { test: 'categorical', varA: 'out', varB: 'grp' });
   assert.equal(ab.p, ba.p);
-  assert.equal(ab.test, 'Fisher–Freeman–Halton exact test');
+  assert.equal(ab.test, 'Fisher–Freeman–Halton exact test (Monte Carlo)');
   assert.ok(Number.isFinite(ab.chiSquareP) && ab.chiSquareP !== ab.p);
   const row = runAll(ds, 'out').rows.find((r) => r.field.name === 'grp');
-  assert.equal(row.test, 'Fisher–Freeman–Halton exact test');
+  assert.equal(row.test, 'Fisher–Freeman–Halton exact test (Monte Carlo)');
   assert.equal(row.p, ab.p);
 });

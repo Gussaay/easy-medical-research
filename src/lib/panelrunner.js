@@ -4,6 +4,7 @@
 // when signed in). When the AI is busy or over its limit it waits and tries
 // again by itself.
 import { useSyncExternalStore } from 'react';
+import { newAiRunScope } from './aiRunScope.js';
 import { ask, hasKey } from './ai.js';
 import { getEntry, getPanel, setPanel } from './manudoc.js';
 import { getStore } from './store.js';
@@ -116,6 +117,7 @@ export function startPanel(projectId, { fresh = false } = {}) {
 }
 
 export function pausePanel(projectId) {
+  panelRuns.get(projectId)?.abort();
   patch(projectId, (p) => ({ ...p, status: 'paused' }));
   panelTryNow(projectId);
 }
@@ -174,12 +176,16 @@ export function setItemState(projectId, id, state) {
   patch(projectId, (p) => mapItem(p, id, (it) => ({ ...it, state })));
 }
 
-async function askWithRetry(projectId, prompt, step) {
+async function askWithRetry(projectId, prompt, step, runScope = panelRuns.get(projectId) || newAiRunScope()) {
   for (let n = 1; n <= TRIES; n += 1) {
+    runScope.check();
     setLive(projectId, { ...(live.get(projectId) || {}), step, wait: null });
     try {
-      return await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt);
+      const result = await ask(n > 1 ? `${prompt}\n\nReply with valid JSON only.` : prompt, runScope.options());
+      runScope.check();
+      return result;
     } catch (e) {
+      runScope.check();
       if (!canRetry(e) || n === TRIES) throw e;
       const secs = waitFor(n);
       setLive(projectId, { ...(live.get(projectId) || {}), step, wait: { until: Date.now() + secs * 1000, reason: e?.message || String(e), attempt: n } });
@@ -199,7 +205,8 @@ export async function pressFurther(projectId, id) {
   setLive(projectId, { ...(live.get(projectId) || {}), asking: id });
   try {
     let out = null;
-    for (let n = 0; n < 2 && !out; n += 1) out = checkFollow(await askWithRetry(projectId, followPrompt({ item: it, answer: last.text, language: facts.language }), 'follow'));
+    const followScope = newAiRunScope();
+    for (let n = 0; n < 2 && !out; n += 1) out = checkFollow(await askWithRetry(projectId, followPrompt({ item: it, answer: last.text, language: facts.language }), 'follow', followScope));
     if (!out) throw new Error('The AI answer could not be read. Try again.');
     patch(projectId, (p) => mapItem(p, id, (x) => ({
       ...x,
@@ -303,11 +310,15 @@ async function paperRound(projectId, paper) {
 
 const running = new Set();
 
+const panelRuns = new Map();
 async function run(projectId) {
   if (running.has(projectId)) return;
   running.add(projectId);
+  const scope = newAiRunScope();
+  panelRuns.set(projectId, scope);
   try {
     for (;;) {
+      try { scope.check(); } catch { break; }
       const panel = getPanel(projectId);
       if (!panel || panel.status !== 'running') break;
       if (!hasKey()) { patch(projectId, (p) => ({ ...p, status: 'needs-key' })); break; }
@@ -320,6 +331,7 @@ async function run(projectId) {
           else { patch(projectId, (p) => ({ ...p, status: 'done', doneAt: Date.now() })); break; }
         }
       } catch (e) {
+        if (e?.message === 'stopped') break;
         const reason = e?.message || String(e);
         if (!canRetry(e)) { patch(projectId, (p) => ({ ...p, status: 'needs-key', error: reason })); break; }
         // Busy for too long: stop here; "Carry on" picks it up where it stopped.
@@ -329,6 +341,8 @@ async function run(projectId) {
       await sleep(projectId, GAP);
     }
   } finally {
+    scope.abort();
+    panelRuns.delete(projectId);
     running.delete(projectId);
     const now = live.get(projectId);
     setLive(projectId, now?.asking ? { asking: now.asking } : null);

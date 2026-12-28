@@ -1,0 +1,36 @@
+// Actual Settings recovery adapter, no Firebase connection or production data.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const disk=new Map();
+globalThis.localStorage={getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,String(v)),removeItem:k=>disk.delete(k)};
+const {setStore,getStore}=await import('./store.js');
+const {exportLocalResearch,inspectForRestore,previewWithReplacement,applyReviewedRestore}=await import('./recoveryApp.js');
+test('Settings recovery export, preview, selected restore, checkpoint recovery, isolation',async()=>{
+  setStore('account',{uid:'owner-A',role:'user'});
+  setStore('dataOwner','owner-A');
+  setStore('projects',[{id:'p',name:'Original'}]);
+  setStore('manuscriptText:p','Original text');
+  setStore('settings',{geminiKey:'synthetic-secret',fileHome:'device'});
+  setStore('syncState',{projects:{dirty:true}});
+  const old=await exportLocalResearch();
+  assert.ok(!JSON.stringify(old).includes('synthetic-secret'));
+  assert.ok(!old.groups.some(g=>['account','settings','syncState'].includes(g.key)));
+  setStore('manuscriptText:p','Edited text');
+  const checkpoint=await exportLocalResearch();
+  const preview=await inspectForRestore(old);
+  assert.equal(preview.plan.changes.length,0);
+  const selected=previewWithReplacement(preview,[JSON.stringify(['manuscriptText:p','document'])]);
+  assert.equal(getStore('manuscriptText:p'),'Edited text');
+  assert.equal(await applyReviewedRestore(selected),1);
+  assert.equal(getStore('manuscriptText:p'),'Original text');
+  const rollback=previewWithReplacement(await inspectForRestore(checkpoint),[JSON.stringify(['manuscriptText:p','document'])]);
+  await applyReviewedRestore(rollback);
+  assert.equal(getStore('manuscriptText:p'),'Edited text');
+  assert.equal(getStore('settings').fileHome,'device');
+  assert.equal(getStore('settings').geminiKey,'synthetic-secret');
+  const stale=previewWithReplacement(await inspectForRestore(old),[JSON.stringify(['manuscriptText:p','document'])]);
+  setStore('manuscriptText:p','Later edit');
+  await assert.rejects(applyReviewedRestore(stale),/changed after the preview/);
+  setStore('account',{uid:'owner-B'});setStore('dataOwner','owner-B');
+  await assert.rejects(inspectForRestore(old),/different account/);
+});

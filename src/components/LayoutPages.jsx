@@ -279,12 +279,12 @@ const LayoutPages = forwardRef(function LayoutPages({ bytes, doc, view, figures,
     tell();
   };
 
-  const cite = (n) => {
+  const cite = (n, options) => {
     const e = live.current;
     if (!e || e.ids.length > 1) return;
     const at = PageSheet.selection(e.el);
     const text = PageSheet.read(e.el).join(' ').trim();
-    const out = insertCitation(text, at ? at.e : text.length, n);
+    const out = insertCitation(text, at ? at.e : text.length, n, options);
     const { author: by, L: T, onSave: save } = props.current;
     const d = typed();
     const now = e.cell !== undefined ? sheet.current.row(e.id, e.cell, out.text) : out.text;

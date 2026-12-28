@@ -40,7 +40,7 @@ export function CiteTextarea({ chapter, onBody, references, setReferences, libra
 
   const track = (e) => setCaret({ start: e.target.selectionStart, end: e.target.selectionEnd });
   const cite = (paper) => {
-    const r = insertCitation({ body, start: caret.start, end: caret.end, at, paper, references, styleFrom: references });
+    const r = insertCitation({ body, start: caret.start, end: caret.end, at, paper, references, styleFrom: '' });
     onBody(r.body);
     if (r.added) setReferences(r.references);
     const list = Array.isArray(support?.[chapter.id]) ? support[chapter.id] : [];

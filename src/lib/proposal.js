@@ -121,6 +121,7 @@ export function sampleSizePrevalence({ p = 0.5, margin = 0.05, confidence = 95, 
 
 /** Two independent proportions, per group. */
 export function sampleSizeTwoProportions({ p1, p2, confidence = 95, power = 80, dropout = 0 } = {}) {
+  if (!(p1>0 && p1<1 && p2>0 && p2<1 && p1!==p2 && dropout>=0 && dropout<1)) return null;
   const za = Z_POWER_ALPHA[confidence] || Z_POWER_ALPHA[95];
   const zb = Z_BETA[power] || Z_BETA[80];
   const pbar = (p1 + p2) / 2;
@@ -136,6 +137,7 @@ export function sampleSizeTwoProportions({ p1, p2, confidence = 95, power = 80, 
 
 /** Two independent means, per group. */
 export function sampleSizeTwoMeans({ delta, sd, confidence = 95, power = 80, dropout = 0 } = {}) {
+  if (!(Number.isFinite(delta) && delta!==0 && Number.isFinite(sd) && sd>0 && dropout>=0 && dropout<1)) return null;
   const za = Z_POWER_ALPHA[confidence] || Z_POWER_ALPHA[95];
   const zb = Z_BETA[power] || Z_BETA[80];
   const perGroup = Math.ceil((2 * sd * sd * (za + zb) ** 2) / (delta * delta));

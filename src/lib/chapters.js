@@ -5,7 +5,7 @@ import { bodyForChecklist, checklistFor, runChecklist } from './fixes.js';
 import { splitSections } from './manuscript.js';
 import { paperCounts } from './wordcount.js';
 import { sentencesNeedingSource } from './claimneeds.js';
-import { citedNumbers as readCitedNumbers } from './verifier.js';
+import { citedNumbers as readCitedNumbers, authorYearIn, authorKey, scanCitations } from './citationEngine.js';
 
 export const CHAPTERS = [
   { id: 'abstract', en: 'Abstract', ar: 'الملخص' },
@@ -37,15 +37,15 @@ export function chapterText(sections, id) {
 const words = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
 
 /** Reference numbers cited in a passage: [1], [2, 3], [4-6], or (1) when the paper uses those. */
-export function citedNumbers(text, maxListed = 0) {
-  return [...new Set(readCitedNumbers(text, maxListed).order)].sort((a, b) => a - b);
+export function citedNumbers(text, maxListed = 0, parenMode) {
+  return [...new Set(readCitedNumbers(text, maxListed, parenMode).order)].sort((a, b) => a - b);
 }
 
-const authorYearCount = (t) => (String(t).match(/\([A-Z][A-Za-z'-]+(?:\s+et al\.?)?,?\s+(?:19|20)\d{2}\)|[A-Z][A-Za-z'-]+ et al\.? \((?:19|20)\d{2}\)/g) || []).length;
+const authorYearCount = (t) => new Set(authorYearIn(t).map((a) => authorKey(a.author, a.year, a.suffix))).size;
 
 /** How a chapter cites: how many sources, how many recent. */
-export function chapterCitations(text, references = [], now = new Date()) {
-  const numbers = citedNumbers(text, Math.max(0, ...references.map((r) => r.number || 0)));
+export function chapterCitations(text, references = [], now = new Date(), parenMode) {
+  const numbers = citedNumbers(text, Math.max(0, ...references.map((r) => r.number || 0)), parenMode);
   const byNumber = new Map(references.map((r) => [r.number, r]));
   const years = numbers.map((n) => byNumber.get(n)?.year).filter(Boolean);
   const year = now.getFullYear();
@@ -101,13 +101,6 @@ const COMPONENTS = {
   ],
 };
 
-// STROBE items that each chapter is responsible for.
-const STROBE_IN = {
-  abstract: ['1a', '1b'], introduction: ['2', '3'],
-  methods: ['4', '5', '6', '7', '8', '9', '10', '11', '12'],
-  results: ['13', '14', '15', '16', '17'], discussion: ['18', '19', '20', '21'],
-};
-
 /**
  * Everything the walk shows for one chapter: its text, the components it
  * should have (found or with a draft), its reporting checklist items,
@@ -143,14 +136,12 @@ export function chapterChecks(id, text, analysis = {}, { now = new Date(), abstr
       items.push({ ...c, re: undefined, ok: Boolean(own) && ok, section: c.id === 'ethics' ? 'methods' : id });
     }
   }
-  const guideline = checklistFor(analysis.design?.guideline);
-  let checklist = [];
-  if (STROBE_IN[id] && guideline === 'STROBE') {
-    checklist = runChecklist('STROBE', text, splitSections).filter((i) => STROBE_IN[id].includes(String(i.n)));
-  } else if (id === 'methods' && guideline !== 'STROBE') {
-    checklist = runChecklist(guideline, text, splitSections);
-  }
-  const cites = chapterCitations(own, analysis.references, now);
+  const guideline = checklistFor(analysis.design?.guideline || '');
+  // Display reporting cues in their intended chapter, not all under Methods.
+  const checklist = runChecklist(guideline, text, splitSections).filter(item =>
+    (item.section === 'front' ? 'abstract' : item.section === 'statement' ? 'discussion' : item.section) === id);
+  const parenMode = scanCitations(Object.entries(sections).filter(([k]) => !['references', 'appendix'].includes(k)).map(([, v]) => v).join('\n'), { maxListed: Math.max(0, ...(analysis.references || []).map((r) => r.number)) }).paren;
+  const cites = chapterCitations(own, analysis.references, now, parenMode);
   const claims = ['introduction', 'discussion'].includes(id) ? sentencesNeedingSource(own).map((x) => x.text).slice(0, 8) : [];
   const missing = items.filter((i) => !i.ok).length + checklist.filter((i) => !i.found).length;
   return { id, text: own, words: words(own), present: Boolean(own), items, guideline, checklist, cites, claims, missing };

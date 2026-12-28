@@ -13,6 +13,7 @@ import { alike } from './closest.js';
 import { loadIndex } from './scopus.js';
 import { lastFew } from './lastfew.js';
 import { handledKey, rowsIn } from './handled.js';
+import { abstractLimit } from './abstractLimit.js';
 import { withChecked } from './checkcount.js';
 
 export const leftKey = (id) => `checkLeft:${id}`;
@@ -86,6 +87,11 @@ export function useOneCheck(project) {
   const [left] = useStore(leftKey(id), {});
   const [layers] = useStore(layersKey(id), null);
   const [dealt] = useStore(handledKey(id), null);
+  useStore('targetJournalRules', null);
+  useStore('journalAbstractLimits', {});
+  useStore('journalProfiles', []);
+  useStore('submissionCopies', {});
+  const limit = abstractLimit(id);
   const scopus = useScopusReady();
   const text = useMemo(() => (on ? (doc ? docText(doc) : getManuscriptText(id)) : ''), [on, id, doc, ms?.at]);
   const dataset = useMemo(() => (on ? readyDataset(projectDataset(project, datasets)) : null), [on, project, datasets]);
@@ -103,12 +109,12 @@ export function useOneCheck(project) {
       text, doc, analysis: ms.analysis, checks: ms.checks, refsRunning: job?.state === 'running', papers, dataset, plan, review,
       scopus: scopus.index, reading: review?.status === 'running', hasKey: hasKey(),
       corrections, tests: dataTests(project),
-      aiUses, layers, left: left || {}, name: ms.name || '',
+      aiUses, layers, left: left || {}, name: ms.name || '', abstractMax: limit.limit, journal: limit.journal,
       handled: rowsIn(dealt, ms.at).filter((r) => r.words).map(({ id: of, words, kind, check: by }) => ({ id: of, words, kind, check: by })),
     };
     asked.set(id, input);
     return input;
-  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, aiUses, layers, left, dealt, outcomes], kept.get(id) || null, (c) => {
+  }, [on, text, doc, ms?.analysis, ms?.checks, job?.state, papers, dataset, plan, review, scopus, aiUses, layers, left, dealt, outcomes, limit.limit, limit.journal], kept.get(id) || null, (c) => {
     kept.set(id, c);
     const all = getStore('checkCounts', {}) || {};
     const next = { open: c.open, fix: c.fix, complete: c.complete, paperAt: ms.at || 0 };
@@ -123,14 +129,16 @@ export function useOneCheck(project) {
 
 /** The same check on a pasted text, in no project. */
 export function useTextCheck(text, more) {
+  useStore('targetJournalRules', null);
+  const limit = abstractLimit(more?.projectId);
   const scopus = useScopusReady();
   return useLater(() => {
     if (String(text || '').trim().split(/\s+/).length < 30) return null;
     if (!scopus.ready) return undefined;
-    const input = { text, hasKey: hasKey(), scopus: scopus.index, ...more };
+    const input = { text, hasKey: hasKey(), scopus: scopus.index, abstractMax: limit.limit, journal: limit.journal, ...more };
     asked.set('paste', input);
     return input;
-  }, [text, scopus, more], null);
+  }, [text, scopus, more, limit.limit, limit.journal], null);
 }
 
 /** Leave a finding as it is, or bring it back. */

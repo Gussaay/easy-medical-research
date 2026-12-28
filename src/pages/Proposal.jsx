@@ -134,7 +134,7 @@ export default function Proposal() {
       persist({ ...current, panelProjectId: projectId });
     }
     const name = `${fileBase}.md`;
-    setStore(textKey(projectId), text.slice(0, 400000));
+    setStore(textKey(projectId), text);
     dropDoc(projectId);
     updateProject(projectId, { manuscript: { name, at: Date.now(), analysis: analyseManuscript(text, { name }), checks: null, ai: '' } });
     ensureDoc(projectId, name);

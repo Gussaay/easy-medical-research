@@ -23,3 +23,8 @@ export function referenceMatchesPaper(ref, paper) {
   if (!title || !raw) return false;
   return raw === title || ((title.length >= 25 || (title.length >= 15 && title.split(' ').length >= 3)) && ` ${raw} `.includes(` ${title} `));
 }
+
+/** The exact bibliographic line, independent of list position or case/spacing.
+ * Unlike a DOI/title identity this also protects a verdict on the draft's
+ * actual authors, year and pages from being applied to altered wording. */
+export const referenceTextKey = (value) => String(value ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();

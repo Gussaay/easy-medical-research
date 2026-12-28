@@ -43,3 +43,13 @@ Repair forward with a protocol-compatible build. A rollback of UI features must
 retain the sync adapter, matching rules, and AI consent gate. Preserve originals,
 current pointers and their backups; no blind restore or mass deletion. Escalate
 individual recovery only after verifying owner, exact generation and scope.
+
+## Independent research-agent backend
+The deployed agent is built from the separate research-agent branch, not main.
+The existing private Phase 1 library contains 46,318 papers and 1,130,022 passages.
+The main branch's older go-live artifact is expired and must never be used to
+overwrite the live agent. Release its separate consent-patch PR against the
+research-agent branch first, in the same approved maintenance window, with the
+existing private corpus tag and index-guard checks unchanged; the main release
+blocks publishing if the agent consent smoke fails. Never upload private corpus
+materials to the public code repository. No corpus migration is needed.

@@ -5,6 +5,7 @@
 // 24 Dec 2026: a busy key sent most of an unpublished thesis to the free AI unasked).
 // Moving from one of their own keys to another of their own needs no question.
 
+import { patientData } from '../../agent-functions/core/privacy.js';
 import { getStore, setStore } from './store.js';
 
 const OWN = ['gemini', 'groq'];
@@ -58,7 +59,7 @@ const isTemporary = (id) => String(id).startsWith('@request:');
 export const CONSENT_ERROR = 'AI was not used because you have not approved sending this work. Nothing was sent to it.';
 export function assertNoPatientIdentifiers(text) {
   // Deliberately narrow: a warning/guard is not reliable anonymisation.
-  if (/\b(?:patient(?:[ _-]+(?:full))?[ _-]+name|patient[ _-]+(?:id|identifier|phone|address|email)|(?:medical[ _-]+record|hospital[ _-]+record)[ _-]+(?:number|no\.?|id)|MRN)\s*[:=]\s*(?!\[|redacted\b|anonymous\b|unknown\b|not collected\b)[^\s,;\n]+/i.test(String(text || ''))) {
+  if (patientData(text)) {
     throw new Error('Possible identifiable patient information detected. Remove the identifiers before sending any text to AI.');
   }
 }
@@ -66,9 +67,10 @@ export async function requireAiConsent(scope = requestScope(), info = {}) {
   // Personal-key consent never authorises transfer to the app's provider pool.
   const account = accountKey();
   if (isTemporary(scope) && scopeOwners.get(scope) !== account) throw new Error(CONSENT_ERROR);
-  if (info.channel === 'own') scope += ':own';
+  if (info.channel && info.channel !== 'app') scope += ':' + info.channel;
+  if (info.signal?.aborted) throw new Error(CONSENT_ERROR);
   if (!freeAllowed(scope) && await askForFreeAi({ ...info, projectId: scope }) !== 'yes') throw new Error(CONSENT_ERROR);
-  if (account !== accountKey() || !freeAllowed(scope)) throw new Error(CONSENT_ERROR);
+  if (info.signal?.aborted || account !== accountKey() || !freeAllowed(scope)) throw new Error(CONSENT_ERROR);
 }
  // project -> until when a no stands
 
@@ -110,12 +112,21 @@ export function answerFreeAiAsk(answer) {
   p.settle(answer);
 }
 /** Asks, and waits for the answer. With no screen to ask on, the answer is no. Several tools share one question. */
-export function askForFreeAi({ projectId = requestScope(), from = '', why = '', channel = 'app' } = {}) {
-  if (!listener || (refused.get(consentKey(projectId)) || 0) > Date.now()) return Promise.resolve('no');
+export function askForFreeAi({ projectId = requestScope(), from = '', why = '', channel = 'app', signal } = {}) {
+  if (signal?.aborted || !listener || (refused.get(consentKey(projectId)) || 0) > Date.now()) return Promise.resolve('no');
   if (pending && pending.ask.projectId === projectId && pending.account === accountKey()) return pending.promise;
-  if (pending) return pending.promise.then(() => (freeAllowed(projectId) ? 'yes' : askForFreeAi({ projectId, from, why, channel })));
+  if (pending) return pending.promise.then(() => (freeAllowed(projectId) ? 'yes' : askForFreeAi({ projectId, from, why, channel, signal })));
   let settle;
   const promise = new Promise((ok) => { settle = ok; });
+  const cancel = () => {
+    if (pending?.promise === promise) {
+      pending = null;
+      listener?.(null);
+      settle('no');
+    }
+  };
+  signal?.addEventListener('abort', cancel, { once: true });
+  promise.finally(() => signal?.removeEventListener('abort', cancel));
   pending = { promise, settle, account: accountKey(), ask: { projectId, from, why, channel, at: Date.now() } };
   listener(pending.ask);
   return promise;

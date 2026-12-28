@@ -7,7 +7,8 @@ import { cleanTags, sameWorkKeys } from './recordQuality.js';
 import { formatReference } from './citations.js';
 import { keepCheck } from './enhance.js';
 import { updateProject } from './projects.js';
-import { verifyReference } from './verifier.js';
+import { verifyNewBatch } from './verifyrunner.js';
+import { referenceTextKey, doiKey } from './referenceIdentity.js';
 
 export const refId = (projectId, number) => `ref:${projectId}:${number}`;
 export const PAPER_TAG = 'From my paper';
@@ -90,16 +91,22 @@ export function captureReferences(projectId, refs) {
   // Two references can carry the same number (owner's test, 2026-12-16: two
   // numbered 7). Each still gets its own place, so the folder holds every one.
   const used = new Map();
+  const consumedOld = new Set();
+  const sameSource = (p, ref) => Boolean(p && ((referenceTextKey(ref.raw) && referenceTextKey(p.raw) === referenceTextKey(ref.raw))
+    || (doiKey(ref.doi) && doiKey(p.doi) === doiKey(ref.doi))));
   const items = refs.map((ref) => {
     const n = (used.get(ref.number) || 0) + 1;
     used.set(ref.number, n);
     const id = n === 1 ? refId(projectId, ref.number) : `${refId(projectId, ref.number)}-${n}`;
-    const mine = old.get(id);
+    const atNumber = old.get(id);
+    const mine = sameSource(atNumber, ref) && !consumedOld.has(id)
+      ? atNumber : [...old.values()].find((p) => !consumedOld.has(p.id) && sameSource(p, ref));
+    if (mine) consumedOld.add(mine.id);
     const details = refDetails(ref);
     const copies = leftFor(details);
     const before = copies.length ? joinCopies(mine, copies) : mine;
-    const checkedAt = ref.checkedAt || before?.refCheckedAt || '';
-    if (before && !copies.length && before.raw === ref.raw && before.refState === (ref.state || 'unchecked') && before.refCheckedAt === checkedAt
+    const checkedAt = ref.checkedAt || (before && before.refState === ref.state && referenceTextKey(before.raw) === referenceTextKey(ref.raw) ? before?.refCheckedAt : '') || '';
+    if (before && before.id === id && !copies.length && before.raw === ref.raw && before.refState === (ref.state || 'unchecked') && before.refCheckedAt === checkedAt
       && before.title === details.title && (before.doi || '') === (details.doi || '')) return before;
     changes = true;
     return {
@@ -132,10 +139,10 @@ export function captureReferences(projectId, refs) {
  * Returns the new verdict, in the small shape the app keeps.
  */
 export async function recheckReference(paper) {
-  const fresh = await verifyReference({
+  const [fresh] = await verifyNewBatch([{
     number: paper?.refNumber, raw: paper?.raw || paper?.title || '',
     doi: paper?.doi || null, year: paper?.year || null, pages: paper?.pages || null,
-  });
+  }]);
   const kept = keepCheck(fresh);
   const library = getStore('library', []) || [];
   setStore('library', library.map((p) => (p && p.id === paper.id
@@ -145,7 +152,7 @@ export async function recheckReference(paper) {
   const [, projectId] = String(paper?.id || '').split(':');
   const project = (getStore('projects', []) || []).find((p) => p && p.id === projectId);
   const refs = project?.manuscript?.analysis?.references || [];
-  const at = refs.findIndex((r) => r && r.number === paper?.refNumber);
+  const at = refs.findIndex((r) => r && referenceTextKey(r.raw) && referenceTextKey(r.raw) === referenceTextKey(fresh.raw));
   if (project && at >= 0) {
     const checks = [...(project.manuscript.checks || refs.map(() => ({})))];
     checks[at] = kept;

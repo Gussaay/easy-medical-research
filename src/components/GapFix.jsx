@@ -20,8 +20,9 @@ import { abstractLimit } from '../lib/abstractLimit.js';
 import { guideNoteFor } from '../lib/guide.js';
 import { citationAudit, citeKey, titleGuess } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
-import { checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion, countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI } from '../lib/fixes.js';
-import { honestDraft } from '../lib/suggestguard.js';
+import { checklistFor, reportingInfo, officialReportingSource, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion, countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI } from '../lib/fixes.js';
+import { safeRewrite } from '../lib/textEngine.js';
+import { honestDraft, neverSuggest } from '../lib/suggestguard.js';
 import { withInterval } from '../lib/quickfix.js';
 
 const STATEMENTS = ['funding', 'ethics', 'consent', 'conflicts', 'data', 'contributions', 'acknowledgements', 'registration', 'limitations', 'design'];
@@ -127,7 +128,8 @@ function StatementFix({ gap, sections, text, thesis, L, project, onApply }) {
         <CopyButton text={draft} label={L('Copy', 'نسخ')} />
         {aiFor && <AiButton L={L} label={L('Write it from my document', 'اكتبه من مستندي')} run={async () => {
           const out = (await ask(`Write ${aiFor} for this medical study, in plain academic English, using ONLY facts in the text below. Where a detail is missing, leave [brackets] for the author. Reply with the text only.${guideNoteFor(project?.id, 'thesis', id)}\n\n${source}`)).trim();
-          const kept = honestDraft(out) || out;
+          const kept = honestDraft(out);
+          if (!kept || neverSuggest('', kept, source)) throw new Error('The suggested statement could not be verified from the supplied document. Write it yourself or use the bracketed template.');
           setDraft(kept);
           if (project) keepAi(project.id, `gap:${id}`, kept);
         }} />}
@@ -173,15 +175,16 @@ function KeywordsFix({ analysis, sections, text, L, project, onApply }) {
 }
 
 export function ChecklistFix({ analysis, text, sections = {}, dataset = null, outcome = '', L, onApply }) {
-  const name = checklistFor(analysis.design?.guideline);
+  const name = checklistFor(analysis.design?.guideline || '');
   const items = useMemo(() => runChecklist(name, text, splitSections), [name, text]);
   const matches = items.filter(i => i.found).length;
   const missing = items.filter((i) => !i.found && !alreadyWritten(i, sections));
   const drafts = missing.map((i) => ({ key: `${name}:${i.n}`, n: i.n, en: i.en, ...itemDraft(i, { dataset, outcome, analysis }) }));
-  if (!name) return <p className="text-amber-900">{L('This reporting guideline is not supported; use its official checklist manually.', 'هذه القائمة غير مدعومة. استخدم القائمة الرسمية يدويًا.')}</p>;
+  if (!name) return <p className="text-amber-900">This reporting guideline is not supported; use the <a className="underline" href={officialReportingSource(analysis.design?.guideline)} target="_blank" rel="noreferrer">official checklist</a> manually.</p>;
   return (
     <>
-      <p className="font-semibold">{L(`${name === "CONSORT" ? "CONSORT legacy screening subset (not the full 2025 checklist)" : name}: ${matches} of ${items.length} potential text matches (screening only, not compliance).`, `${name}: وُجد ${matches} من ${items.length} بندًا في مستندك.`)}</p>
+      <p className="font-semibold">{L(`${name}: ${matches} of ${items.length} potential text matches (screening only, not compliance).`, `${name}: وُجد ${matches} من ${items.length} بندًا في مستندك.`)}</p>
+      <p className="muted text-xs">{reportingInfo(name)?.scope} <a href={reportingInfo(name)?.source} className="underline" target="_blank" rel="noreferrer">Official source</a></p>
       {missing.length > 0 && (
         <DraftList items={drafts} text={text} guideline={name} onApply={onApply} L={L}
           title={L(`${missing.length} missing: a draft for each, ready to go into the right section`, `${missing.length} ناقصة: مسودة لكل منها جاهزة لتوضع في القسم المناسب`)} />
@@ -430,14 +433,19 @@ function SampleFix({ L, onApply }) {
 
 /** A shorter or better ordered abstract, written at once, with the same three buttons as any suggestion. */
 export function AbstractRewrite({ abstract, want, id = 'abstract', project, L, onApply, undoer = null, onLeave = null }) {
-  const [out, setOut] = useState(() => (project ? savedAi(project, `gap:${id}`) : ''));
+  const [out, setOut] = useState(() => {
+    const previous = project ? savedAi(project, `gap:${id}`) : '';
+    return previous && safeRewrite(abstract, previous) ? previous : '';
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const asked = useRef(false);
   const run = async () => {
     setBusy(true); setError('');
     try {
+      if (String(abstract || '').length > 8000) throw new Error('This abstract is too long to rewrite in one request. Shorten it manually or use the full-document writing tool.');
       const made = (await ask(`Rewrite this abstract of a medical study ${want}. Keep every number and the main finding. Do not add anything that is not in it. Reply with the abstract only, as plain text without markdown.\n\n${String(abstract || '').slice(0, 8000)}`)).trim().replace(/\*\*/g, '');
+      if (!safeRewrite(abstract, made)) throw new Error('The proposed abstract changed numbers, citations or scientific qualifiers, or omitted too much text. The original was retained.');
       setOut(made);
       if (project) keepAi(project.id, `gap:${id}`, made);
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }

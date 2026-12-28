@@ -9,15 +9,17 @@ import { greeting, nextTask } from '../lib/homefacts.js';
 import { savedCount } from '../lib/checkcount.js';
 import { lastPlace } from '../lib/lastplace.js';
 import { findTools } from '../lib/modules.js';
+import { standaloneToolUrl } from './Tools.jsx';
+import { clearPick } from '../lib/pick.js';
 import {useServiceInbox} from '../components/ServiceInbox.jsx';
 import {isUnread} from '../lib/serviceChat.js';
 
 // The three gates (Dr Qusay, 27 Dec 2026), in his order.
 const GATES = [
-  { to: '/assistant', icon: Sparkles, en: 'AI research assistant', ar: 'مساعد البحث الذكي',
-    say: 'Take your study from idea to publication, step by step.', sayAr: 'خذ دراستك من الفكرة إلى النشر خطوة بخطوة.' },
-  { to: '/education', icon: GraduationCap, en: 'Research education and training', ar: 'تعليم البحث والتدريب عليه',
-    say: 'Study the guide and put your knowledge into practice.', sayAr: 'تعلّم بالدروس المصورة والكتب والدورات، ثم تدرّب.' },
+  { to: '/assistant', icon: Sparkles, en: 'Research workspace', ar: 'مساعد البحث الذكي',
+    say: 'Your projects, six research stages and AI-assisted tools.', sayAr: 'خذ دراستك من الفكرة إلى النشر خطوة بخطوة.' },
+  { to: '/education', icon: GraduationCap, en: 'Book & training', ar: 'تعليم البحث والتدريب عليه',
+    say: 'The Easy Paediatric Research Guide is the main curriculum.', sayAr: 'تعلّم بالدروس المصورة والكتب والدورات، ثم تدرّب.' },
   { to: '/services', icon: HeartHandshake, en: 'Research services', ar: 'خدمات البحث',
     say: 'Get help with proposals, data, analysis and manuscripts.', sayAr: 'اطلب من فريقنا كتابة مقترح، أو جمع البيانات وتحليلها، أو مراجعة رسالة أو نشرها.' },
 ];
@@ -72,7 +74,7 @@ export default function Home() {
   const manager = ['super_user', 'admin'].includes(account?.role);
 
   // A page opened from here leads back here, not to the project visited before.
-  useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } }, []);
+  useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } clearPick(); }, []);
   const inbox=useServiceInbox(account?.uid,manager);
   const waiting=(inbox.list||[]).filter(r=>isUnread(r,inbox.receipts[r.id],account?.uid)||(manager&&r.status==='new')).length;
 
@@ -105,7 +107,7 @@ export default function Home() {
           <div className="ux-home-greeting">
             <div className="min-w-0">
               <h1 className="font-display" dir="auto">{L(hello.en, hello.ar)}</h1>
-              <p>{L('Your studies, tools and learning in one place.', 'بحثك وتعلّمك وأدواتك العملية في مكان واحد.')}</p>
+              <p>{L('Learn with the guide. Carry out your research in the workspace.', 'بحثك وتعلّمك وأدواتك العملية في مكان واحد.')}</p>
             </div>
             <SyncPill compact/>
           </div>
@@ -118,9 +120,9 @@ export default function Home() {
             {query.trim() && <div className="ux-list ux-pill-search-results" aria-live="polite">
               {matches.length ? matches.map(tool=>{
                 const Icon=tool.icon;
-                return <Link key={tool.to} to={tool.to} className="ux-row"><span className="ux-row-icon"><Icon size={20}/></span><span className="min-w-0 flex-1"><span className="ux-row-title">{L(tool.title,tool.ar)}</span><span className="ux-row-sub">{L(tool.tag,tool.tagAr)}</span></span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link>;
+                return <Link key={tool.to} to={standaloneToolUrl(tool.to)} className="ux-row"><span className="ux-row-icon"><Icon size={20}/></span><span className="min-w-0 flex-1"><span className="ux-row-title">{L(tool.title,tool.ar)}</span><span className="ux-row-sub">{L(tool.tag,tool.tagAr)}</span></span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link>;
               }) : <p className="p-4 text-sm muted">{L('No matching tools. Try another term.', 'لا توجد أداة مطابقة. جرّب كلمة أخرى.')}</p>}
-              <Link to="/literature" className="ux-row"><span className="ux-row-icon"><Search size={21}/></span><span className="flex-1 ux-row-title">{L('Search scientific literature', 'ابحث في الأدبيات العلمية')}</span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link>
+              <Link to={standaloneToolUrl("/literature")} className="ux-row"><span className="ux-row-icon"><Search size={21}/></span><span className="flex-1 ux-row-title">{L('Search scientific literature', 'ابحث في الأدبيات العلمية')}</span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link>
             </div>}
           </div>
         </div>
@@ -128,14 +130,14 @@ export default function Home() {
           <div className="space-y-5">
             {latest && <section aria-label={L('Continue your work','تابع عملك')}><div className="ux-section-heading"><h2>{L('Continue your work','تابع عملك')}</h2><Link to="/projects" className="text-sm font-semibold text-[color:var(--brand-ink)]">{L('All projects','كل المشاريع')}</Link></div><CarryOn project={latest} L={L}/></section>}
             <section aria-label={L('Main page', 'الصفحة الرئيسية')}>
-              <div className="ux-section-heading"><h2>{L('Research workspace','مساحة البحث')}</h2><p className="hidden sm:block">{L('Choose where to start','اختر نقطة البداية')}</p></div>
+              <div className="ux-section-heading"><h2>{L('Three ways to use the app','ثلاث طرق لاستخدام التطبيق')}</h2><p className="hidden sm:block">{L('Learn, work or get support','اختر نقطة البداية')}</p></div>
               <nav className="ux-list" aria-label={L('Main page', 'الصفحة الرئيسية')}>
                 {GATES.map(g=><Gate key={g.to} gate={g} L={L} waiting={g.to==='/services'?waiting:0}/>)}
               </nav>
             </section>
           </div>
           <section aria-label={L('Featured learning','تعلّم مميز')}>
-            <div className="ux-section-heading"><h2>{L('Learn and practise','تعلّم وتدرّب')}</h2></div>
+            <div className="ux-section-heading"><h2>{L('Main learning programme','البرنامج التعليمي الرئيسي')}</h2></div>
             <div className="ux-feature">
               <p className="ux-feature-label"><BookOpen size={15}/>{L('Main training course','الدورة التدريبية الرئيسية')}</p>
               <h2 className="ux-feature-heading">Easy Paediatric<br className="hidden sm:inline"/> Research Guide</h2>
@@ -145,7 +147,7 @@ export default function Home() {
                 <Link to="/learn?tab=path" className="ux-feature-secondary"><GraduationCap size={17}/>{L('Open course','افتح الدورة')}<ArrowRight size={15} className="flip-rtl"/></Link>
               </div>
             </div>
-            <div className="mt-3"><Link to="/companion" className="ux-carry"><span className="ux-row-icon"><BookOpen size={22}/></span><span className="min-w-0 flex-1"><span className="ux-row-title">{L('Book companion','مرفقات الكتاب')}</span><span className="ux-row-sub">{L('Download practice resources','حمّل ملفات التدريب')}</span></span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link></div>
+
           </section>
         </div>
       </main>

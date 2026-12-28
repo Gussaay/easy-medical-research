@@ -167,8 +167,9 @@ service cloud.firestore {
       allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSuper() && active()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at'])
+        && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at', 'dataConsent'])
         && request.resource.data.status == 'queued'
+        && request.resource.data.dataConsent == true
         && request.resource.data.text is string && request.resource.data.text.size() <= 300000;
     }
 

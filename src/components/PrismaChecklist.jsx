@@ -1,64 +1,71 @@
 import { useMemo, useState } from 'react';
 import { CircleCheck, CircleDashed, CircleX, Download } from 'lucide-react';
-import { useArabic } from '../lib/lang.js';
 import { useStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { markdownToDocx } from '../lib/docx.js';
-import { checkPrisma, prismaMarkdown, prismaSummary } from '../lib/prismaChecklist.js';
+import { checklistFor, reportingInfo, reportingOptions, officialReportingSource } from '../lib/fixes.js';
+import { confirmedFor, reportingRows, reportingMarkdown, prismaSummary } from '../lib/prismaChecklist.js';
+import { textPrint } from './IntegrityGate.jsx';
 
-// PRISMA 2020's 27 items, each shown with the passage of the manuscript that
-// seems to report it. The author confirms each one; nothing is ticked for them.
-export default function PrismaChecklist({ text = '', title = '', scope = 'paste' }) {
-  const arabic = useArabic();
-  const L = (en, ar) => (arabic ? ar : en);
-  const rows = useMemo(() => checkPrisma(text), [text]);
+// Shared reporting-screen used by the manuscript submission pack. Author
+// confirmations are bound to this manuscript version, checklist and passage.
+export default function ReportingChecklist({ text = '', title = '', scope = 'paste', guideline = 'PRISMA 2020' }) {
+  const [selected, setSelected] = useState('');
+  const name = selected || checklistFor(guideline) || '';
+  const rows = useMemo(() => name ? reportingRows(name, text) : [], [text, name]);
   const s = prismaSummary(rows);
-  const [saved, setSaved] = useStore(`prismaConfirmed:${scope}`, []);
-  const confirmed = new Set(Array.isArray(saved) ? saved : []);
+  const print = textPrint(text);
+  const [account] = useStore('account', null);
+  const [stored, setStored] = useStore(`reportingConfirmed:${scope}`, null);
+  const owner = account?.uid || 'local';
+  const valid = stored?.owner === owner && stored?.scope === scope;
+  const saved = valid ? stored.guidelines?.[name] : null;
+  const confirmed = confirmedFor(rows, saved, print);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
-  const toggle = (n) => setSaved(confirmed.has(n) ? [...confirmed].filter((x) => x !== n) : [...confirmed, n]);
+  const toggle = (row) => {
+    const passages = Object.fromEntries(rows.filter(r => confirmed.has(r.n)).map(r => [String(r.n), r.quote]));
+    if (confirmed.has(row.n)) delete passages[String(row.n)];
+    else if (row.found) passages[String(row.n)] = row.quote;
+    setStored({ owner, scope, guidelines: { ...(valid ? stored.guidelines : {}), [name]: { print, passages } } });
+  };
   if (!String(text).trim()) return null;
-  const missing = rows.filter((r) => !r.found);
+  const meta = reportingInfo(name);
   return (
     <section className="card space-y-2">
-      <h2 className="text-[17px] font-extrabold">{L('PRISMA 2020 checklist', 'قائمة PRISMA 2020')}</h2>
-      <p className="text-sm">{L(
-        `${s.found} of 27 items have a passage that seems to report them, ${confirmed.size} confirmed by you. ${s.missing} not found.`,
-        `${s.found} من 27 بندًا لها فقرة تبدو أنها تغطيها، أكدتَ ${confirmed.size} منها. ${s.missing} غير موجودة.`)}</p>
-      {missing.length > 0 && (
-        <p className="rounded-lg bg-amber-50 p-2 text-[13px] text-amber-900">{L('Before you submit, add text for: ', 'قبل الإرسال، أضف نصًا لـ: ')}
-          {missing.map((r) => `${r.n}. ${L(r.en, r.ar)}`).join(L('; ', '، '))}{L('. Or say in the checklist why the item does not apply.', '. أو اذكر في القائمة لماذا لا ينطبق البند.')}</p>
-      )}
-      <button className="btn-soft" onClick={() => setOpen(!open)}>{open ? L('Hide the 27 items', 'أخفِ البنود الـ27') : L('Show the 27 items', 'اعرض البنود الـ27')}</button>
-      {open && (
-        <ol className="space-y-1.5">
-          {rows.map((r) => {
+      <h2 className="text-[17px] font-extrabold">Reporting checklist</h2>
+      <select className="input" aria-label="Submission reporting guideline" value={name} onChange={e => { setSelected(e.target.value); setNote(''); }}>
+        {!name && <option value="">Select a reporting guideline</option>}
+        {reportingOptions().map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+      {!name ? <p className="muted text-sm">No matching supported checklist detected{guideline ? ` for ${guideline}` : ''}. Select one manually or consult the <a href={officialReportingSource(guideline)} target="_blank" rel="noreferrer" className="underline">official guideline</a> for this design.</p> : <>
+        <p className="muted text-xs">{meta.scope} <a href={meta.source} target="_blank" rel="noreferrer" className="underline">Official source</a></p>
+        <p className="text-sm">{s.found} of {s.total} screening cues have possible text matches; {confirmed.size} author-confirmed; {s.missing} no text match. References and appendices are not screened.</p>
+        {saved && saved.print !== print && <p className="text-amber-800 text-sm">Text changed. Prior confirmations no longer apply.</p>}
+        <button className="btn-soft" onClick={() => setOpen(!open)}>{open ? 'Hide screening items' : `Show ${s.total} screening items`}</button>
+        {open && <ol className="space-y-1.5">
+          {rows.map(r => {
             const Icon = !r.found ? CircleX : confirmed.has(r.n) ? CircleCheck : CircleDashed;
             const colour = !r.found ? 'text-red-700' : confirmed.has(r.n) ? 'text-green-700' : 'text-amber-700';
-            return (
-              <li key={r.n} className="rounded-lg border border-slate-200 p-2 text-[13px]">
-                <p className="flex items-center gap-1.5 font-bold"><Icon size={16} className={colour} /> {r.n}. {L(r.en, r.ar)} <span className="muted font-normal">· {r.section}</span></p>
-                <p className="muted">{r.note}</p>
-                {r.found ? (
-                  <>
-                    <p className="mt-1 border-s-2 border-brand-300 ps-2" dir="auto">“{r.quote}”</p>
-                    <label className="mt-1 flex items-center gap-1.5 font-semibold">
-                      <input type="checkbox" checked={confirmed.has(r.n)} onChange={() => toggle(r.n)} />
-                      {L('This passage reports the item', 'هذه الفقرة تغطي البند')}
-                    </label>
-                  </>
-                ) : <p className="mt-1 font-semibold text-red-700">{L('Not found in the text.', 'غير موجود في النص.')}</p>}
-              </li>
-            );
+            return <li key={r.n} className="rounded-lg border border-slate-200 p-2 text-[13px]">
+              <p className="flex items-center gap-1.5 font-bold"><Icon size={16} className={colour} /> {r.n}. {r.en} <span className="muted font-normal">· {r.section}</span></p>
+              {r.note && <p className="muted">{r.note}</p>}
+              {r.found ? <>
+                <p className="mt-1 border-s-2 border-brand-300 ps-2" dir="auto">“{r.quote}”</p>
+                <label className="mt-1 flex items-center gap-1.5 font-semibold">
+                  <input type="checkbox" checked={confirmed.has(r.n)} onChange={() => toggle(r)} />
+                  I checked the official item and this passage reports it.
+                </label>
+              </> : <p className="mt-1 font-semibold text-amber-800">No text match; check manually or explain why it does not apply.</p>}
+            </li>;
           })}
-        </ol>
-      )}
-      <button className="btn-soft" onClick={async () => {
-        try { setNote(await saveToDevice(markdownToDocx(prismaMarkdown(rows, confirmed, title), 'PRISMA 2020 checklist'), 'prisma-2020-checklist.docx')); } catch (e) { setNote(e.message); }
-      }}><Download size={16} /> {L('Save the compliance table (Word)', 'احفظ جدول الامتثال (Word)')}</button>
-      {note && <p className="text-sm font-semibold text-brand-900">{note}</p>}
-      <p className="muted text-[12px]">{L('A passage found is a suggestion from the wording, not proof the item is reported. Only items you confirm show as reported in the table.', 'الفقرة المقترحة مأخوذة من الصياغة وليست دليلًا على تغطية البند. فقط البنود التي تؤكدها تظهر كمغطاة في الجدول.')}</p>
+        </ol>}
+        <button className="btn-soft" onClick={async () => {
+          try { setNote(await saveToDevice(markdownToDocx(reportingMarkdown(name, rows, confirmed, title), `${name} screening`), `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-screening.docx`)); } catch (e) { setNote(e.message); }
+        }}><Download size={16} /> Save reporting screening (Word)</button>
+        {note && <p className="text-sm font-semibold text-brand-900">{note}</p>}
+        <p className="muted text-[12px]">This is a screening aid, not official compliance or quality certification. Check all details and applicable extensions independently.</p>
+      </>}
     </section>
   );
 }

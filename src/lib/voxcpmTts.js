@@ -4,11 +4,14 @@
 // slow, queued or briefly down; the reference clip and the text are
 // sent to Hugging Face. Personal/BETA engine; a paid product should
 // self-host the Apache-2.0 model instead.
+import { getStore } from './store.js';
+import { permissionsFor } from './permissions.js';
+import { assertNoPatientIdentifiers, requireAiConsent, requestScope } from './aiconsent.js';
 const BASE = 'https://openbmb-voxcpm-demo.hf.space';
 
 async function uploadRef(file) {
   const form = new FormData();
-  form.append('files', file, file.name || 'ref.wav');
+  form.append('files', file, 'voice-reference.wav');
   const res = await fetch(`${BASE}/gradio_api/upload`, { method: 'POST', body: form });
   if (!res.ok) throw new Error('Could not upload the reference clip to the demo.');
   const paths = await res.json();
@@ -36,7 +39,7 @@ async function generateOnce(text, refPath, promptText) {
     else if (line.startsWith('data:')) {
       try {
         const d = JSON.parse(line.slice(5));
-        if (event === 'error') throw new Error(`VoxCPM demo error: ${JSON.stringify(d).slice(0, 160)}`);
+        if (event === 'error') throw new Error('VoxCPM demo error: generation refused');
         if (Array.isArray(d) && d.length) result = d;
       } catch (e) {
         if (e.message.startsWith('VoxCPM')) throw e;
@@ -45,7 +48,9 @@ async function generateOnce(text, refPath, promptText) {
   }
   if (!result) throw new Error('The demo finished without audio (queue dropped). Try again in a minute.');
   const url = result[0].url || `${BASE}/gradio_api/file=${result[0].path}`;
-  const audio = await fetch(url);
+  const target = new URL(url, BASE);
+  if (target.origin !== BASE) throw new Error('The demo returned an unexpected audio location.');
+  const audio = await fetch(target.href);
   if (!audio.ok) throw new Error('Could not download the generated audio.');
   return audio.blob();
 }
@@ -93,17 +98,24 @@ function encodeWav(samples, rate) {
  */
 export async function generateVoxcpmPodcast(script, { refFile, promptText }, onProgress) {
   if (!refFile) throw new Error('Add your reference clip first (3–10 seconds, clean speech).');
+  if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
+  assertNoPatientIdentifiers(String(script || '') + '\n' + String(promptText || ''));
+  const consentScope = requestScope();
+  await requireAiConsent(consentScope, { channel: 'voice-demo' });
   const turns = script.split('\n').map((l) => l.trim()).filter(Boolean)
     .map((l) => l.replace(/^[^:]{1,30}:\s*/, ''));
   onProgress?.('Uploading your reference clip…');
   const refPath = await uploadRef(refFile);
   const parts = [];
   for (let i = 0; i < turns.length; i += 1) {
+    if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
+    await requireAiConsent(consentScope, { channel: 'voice-demo' });
     // One retry per chunk: the free demo drops jobs under load.
     try {
       parts.push(await generateOnce(turns[i], refPath, promptText));
     } catch {
       await new Promise((r) => setTimeout(r, 15000));
+      await requireAiConsent(consentScope, { channel: 'voice-demo' });
       parts.push(await generateOnce(turns[i], refPath, promptText));
     }
     onProgress?.(i + 1, turns.length);

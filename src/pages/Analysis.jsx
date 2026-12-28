@@ -6,12 +6,8 @@ import {
   ClipboardList, Code2, Download, FlaskConical, Loader2, ShieldCheck, Sparkles, Trash2, Undo2, Wand2,
 } from 'lucide-react';
 import { Page, AiText, CopyButton, ErrorNote, NeedKeyNote, Info } from '../components/ui.jsx';
-import {
-  anova, chiSquare, correlation, cronbachAlpha, describe, diagnosticAccuracy,
-  fisherExact, kaplanMeier, kruskalWallis, linearRegression, logRank,
-  logisticRegression, mannWhitney, oddsRiskRatios, rocAuc, tTestIndependent,
-  tTestPaired, wilcoxon,
-} from '../lib/stats.js';
+
+import { describe } from '../lib/stats.js';
 import { CLEAN_OPS, auditData, cleaningRevision, rankPlan, saidOnce, suggestPlan } from '../lib/quality.js';
 import GuidedOutliers from '../components/GuidedOutliers.jsx';
 import { analysisPlan, hasKey, interpretResult } from '../lib/ai.js';
@@ -27,20 +23,22 @@ import { markdownToDocx } from '../lib/docx.js';
 import { JournalExport } from '../components/JournalExport.jsx';
 import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
-import { levelsOf, pText, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
+import { levelsOf, pText, primaryInference, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
 import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
 import { AiUseNote } from '../components/AiLocked.jsx';
 
 // Tests that run through the checked engine: group tables, direction in words, weight and outlier checks.
-const CHECKED = new Set(['compare', 'paired', 'categorical', 'correlation', 'linear', 'logistic']);
-
 const fmt = (v, digits = 3) => (typeof v === 'number'
-  ? (Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(2) : Number(v.toFixed(digits)).toString())
+  ? (!Number.isFinite(v) ? (v === Infinity ? '∞' : v===-Infinity?'−∞':'not available') : Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(2) : Number(v.toFixed(digits)).toString())
   : String(v));
 const fmtP = pText;
 
 function resultLines(result) {
   const lines = [];
+  if(result.view?.cluster) {
+    const primary=primaryInference(result);
+    lines.push(`**${primary.summary}**`, '', 'Independence-based comparator only (not the primary result):');
+  }
   if (result.test) lines.push(`**${result.test}**`);
   if (result.statistic !== undefined) lines.push(`Statistic = ${fmt(result.statistic)}${result.df !== undefined ? `, df = ${Array.isArray(result.df) ? result.df.join(', ') : fmt(result.df, 1)}` : ''}${result.z !== undefined ? `, z = ${fmt(result.z)}` : ''}`);
   if (result.p !== undefined) lines.push(fmtP(result.p));
@@ -124,6 +122,7 @@ export default function Analysis() {
   useEffect(()=>{ setAiPermission(false); setCleanReason(''); setUndo(null); },[dataset?.id]);
   const maySend = !!dataset?.syntheticTeaching || aiPermission;
   const cleanLog = (dataset?.cleaningAudit || []).map(entry => entry.at+' · '+entry.operation+' · '+entry.detail+' · '+entry.reason);
+  const column = name => dataset.records.map(r=>r.values[name]);
   const numericFields = dataset?.fields.filter((f) => f.type === 'number' || f.type === 'scale') || [];
   const catFields = dataset?.fields.filter((f) => ['choice', 'yesno', 'multi'].includes(f.type)) || [];
 
@@ -131,7 +130,6 @@ export default function Analysis() {
     () => { if (!dataset) return null; const a = auditData(dataset.fields, dataset.records); return { ...a, issues: saidOnce(a.issues, unlabelledCodes(dataset)) }; },
     [dataset],
   );
-  const column = (name) => dataset.records.map((r) => r.values[name]);
   // The outcome and the exposure the person chose, else the proposal's, else what the data suggest, so
   // the plan is there without asking. The place or person whose records are alike goes with them.
   const [roles, setRole, outcomeChosen] = useRoles(dataset);
@@ -150,110 +148,20 @@ export default function Analysis() {
     for (const u of unlabelledCodes(dataset)) out.push({ severity: 'medium', message: u.message });
     return out;
   }, [dataset]);
-  const groupsOf = (numericName, groupName) => {
-    const groups = new Map();
-    for (const record of dataset.records) {
-      const key = String(record.values[groupName] ?? '');
-      if (!key) continue;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(record.values[numericName]);
-    }
-    return [...groups.entries()];
-  };
-
-  const usesGroups = Boolean(cluster) && ['compare', 'categorical', 'linear', 'logistic'].includes(test) && ![varA, varB, ...predictors].includes(cluster);
+  const usesGroups = Boolean(cluster) && ['compare', 'categorical','correlation','linear', 'logistic'].includes(test) && ![varA, varB, ...predictors].includes(cluster);
   const run = () => {
     setError(''); setResult(null);
     try {
-      let out = null;
-      if (CHECKED.has(test)) {
-        if (!varA || (['compare', 'paired', 'categorical', 'correlation'].includes(test) && !varB)) throw new Error('Pick both variables first.');
-        out = runAnalysis(dataset, { test, varA, varB, predictors: [...predictors], event, ...(usesGroups ? { cluster, outcome } : {}) });
-      } else if (test === 'compare') {
-        const groups = groupsOf(varA, varB);
-        if (groups.length < 2) throw new Error('Pick a numeric outcome and a grouping variable with at least two groups.');
-        const values = groups.map(([, v]) => v);
-        const normal = describe(values.flat()).normality.normal;
-        out = groups.length === 2
-          ? (normal ? tTestIndependent(values[0], values[1]) : mannWhitney(values[0], values[1]))
-          : (normal ? anova(values) : kruskalWallis(values));
-        out = { ...out, _note: `Groups: ${groups.map(([k, v]) => `${k} (n=${v.length})`).join(', ')}. ${normal ? 'Approximately normal → parametric test.' : 'Non-normal → rank-based test.'}` };
-      } else if (test === 'paired') {
-        const diffs = column(varA).map((v, i) => Number(v) - Number(column(varB)[i])).filter((v) => !Number.isNaN(v));
-        out = describe(diffs).normality.normal
-          ? tTestPaired(column(varA), column(varB))
-          : wilcoxon(column(varA), column(varB));
-      } else if (test === 'categorical') {
-        const rowLevels = [...new Set(column(varA).map(String).filter((v) => v && v !== 'null'))];
-        const colLevels = [...new Set(column(varB).map(String).filter((v) => v && v !== 'null'))];
-        const table = rowLevels.map((r) => colLevels.map((c) =>
-          dataset.records.filter((rec) => String(rec.values[varA]) === r && String(rec.values[varB]) === c).length));
-        out = chiSquare(table);
-        if (rowLevels.length === 2 && colLevels.length === 2) {
-          const fisher = fisherExact(table);
-          const ratios = oddsRiskRatios(table);
-          out = {
-            ...out,
-            _note: `Table ${JSON.stringify(table)} (${rowLevels.join('/')} × ${colLevels.join('/')}). Fisher exact ${fmtP(fisher.p)}. OR = ${fmt(ratios.oddsRatio)} (95% CI ${fmt(ratios.orCi95[0])}–${fmt(ratios.orCi95[1])}), RR = ${fmt(ratios.riskRatio)} (95% CI ${fmt(ratios.rrCi95[0])}–${fmt(ratios.rrCi95[1])})${ratios.haldane ? ' (one cell is zero, so 0.5 was added to every cell (Haldane correction) for OR and RR)' : ''}. Risk/prevalence measures depend on design; NNT/NNH requires a causal estimate.`,
-          };
-        }
-      } else if (test === 'correlation') {
-        const normal = describe(column(varA)).normality.normal && describe(column(varB)).normality.normal;
-        out = correlation(column(varA), column(varB), normal ? 'pearson' : 'spearman');
-      } else if (test === 'linear' || test === 'logistic') {
-        const chosen = [...predictors];
-        if (!chosen.length) throw new Error('Tick at least one predictor.');
-        const X = chosen.map((name) => column(name).map(Number));
-        if (test === 'linear') {
-          out = linearRegression(column(varA), X, chosen);
-        } else {
-          const levels = [...new Set(column(varA).map(String).filter((v) => v && v !== 'null'))];
-          if (levels.length !== 2) throw new Error('Logistic outcome must have exactly two levels.');
-          const y = column(varA).map((v) => (String(v) === levels[1] ? 1 : String(v) === levels[0] ? 0 : NaN));
-          out = { ...logisticRegression(y, X, chosen), _note: `Outcome modelled: ${varA} = ${levels[1]} (vs ${levels[0]}).` };
-        }
-      } else if (test === 'alpha') {
-        const chosen = [...predictors];
-        if (chosen.length < 2) throw new Error('Tick at least two scale items.');
-        out = cronbachAlpha(chosen.map((name) => column(name)));
-      } else if (test === 'roc') {
-        const levels = [...new Set(column(varA).map(String).filter((v) => v && v !== 'null'))];
-        if (levels.length !== 2) throw new Error('Outcome must have exactly two levels.');
-        const y = column(varA).map((v) => (String(v) === levels[1] ? 1 : 0));
-        out = { test: 'ROC analysis', ...rocAuc(y, column(varB)), _note: `Positive class: ${levels[1]}; score: ${varB}.` };
-      } else if (test === 'diagnostic') {
-        out = {
-          test: 'Diagnostic accuracy',
-          ...diagnosticAccuracy(Number(diag.tp), Number(diag.fp), Number(diag.fn), Number(diag.tn)),
-        };
-      } else if (test === 'survival') {
-        const chosen = [...predictors];
-        if (chosen.length) {
-          const groups = new Map();
-          for (const record of dataset.records) {
-            const key = String(record.values[chosen[0]] ?? '');
-            if (!key) continue;
-            if (!groups.has(key)) groups.set(key, { times: [], events: [] });
-            groups.get(key).times.push(record.values[varA]);
-            groups.get(key).events.push(record.values[varB]);
-          }
-          const [g1, g2] = [...groups.values()];
-          if (!g2) throw new Error('Grouping variable needs two groups for log-rank.');
-          out = {
-            ...logRank(g1.times, g1.events, g2.times, g2.events),
-            _note: `Groups: ${[...groups.keys()].join(' vs ')}. Time = ${varA}, event (1=yes) = ${varB}.`,
-          };
-        } else {
-          out = { test: 'Kaplan–Meier', ...kaplanMeier(column(varA), column(varB)) };
-        }
-      }
+      if (test !== 'diagnostic' && test !== 'alpha' && !varA) throw new Error('Pick the outcome or first variable.');
+      if (['compare', 'paired', 'categorical', 'correlation', 'roc','survival'].includes(test) && !varB) throw new Error('Pick both variables first.');
+      let out = runAnalysis(dataset, { test, varA, varB, predictors:[...predictors], event, diag, ...(usesGroups ? {cluster,outcome} : {}) });
       const levelList = (name) => levelsOf(dataset, name).levels;
       out = {
         ...out,
         _spec: {
-          test, ran: out.test || '', varA, varB, predictors: [...predictors], diag, event, ...(usesGroups ? { cluster } : {}),
+          test, ran: out.test || '', varA, varB, predictors: [...predictors], diag, event, ...(usesGroups ? { cluster, outcome } : {}),
           // [reference, event], so the R code models the same event as the app.
-          levels: test === 'logistic' && out.event ? [out.reference, out.event] : test === 'logistic' || test === 'roc' ? levelList(varA) : [],
+          levels: ['logistic','roc'].includes(test) && out.event ? [out.reference, out.event] : test === 'logistic' || test === 'roc' ? levelList(varA) : [],
         },
       };
       // Same data and same choice, same codes: two runs or two people can compare at a glance.
@@ -264,12 +172,12 @@ export default function Analysis() {
         const label = (name) => dataset.fields.find((f) => f.name === name)?.label || name;
         const name = [label(varA), varB && label(varB), [...predictors].map(label).join(', ')].filter(Boolean).join(test === 'compare' ? ' by ' : ' × ');
         const key = JSON.stringify([test, varA, varB, [...predictors].sort(), event, ...(usesGroups ? [cluster] : [])]);
-        const brief = out.view?.cluster?.p !== undefined ? `${out.view.cluster.test}, ${fmtP(out.view.cluster.p)}` : `${out.test || test}${out.p === undefined ? '' : `, ${fmtP(out.p)}`}`;
-        setHistory([{ id: key, name, summary: brief, spec: { test, varA, varB, predictors: [...predictors], event, ...(usesGroups ? { cluster } : {}) }, at: Date.now() }, ...history.filter((h) => h.id !== key)]);
+        const brief = primaryInference(out).summary;
+        setHistory([{ id: key, name, summary: brief, spec: { test, varA, varB, predictors: [...predictors], event, ...(usesGroups ? { cluster, outcome } : {}) }, at: Date.now() }, ...history.filter((h) => h.id !== key)]);
       }
       // The graphical abstract builder offers this as the key result.
-      const summary = out.view?.cluster?.direction || resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
-      setStore('lastResult', { line: summary, test: out.test || test, dataset: dataset?.name || '', projectId: dataset?.projectId || (projects.find(p => p?.dataId === dataset?.id)?.id || null), at: Date.now() });
+      const summary = out.view?.cluster ? primaryInference(out).summary : resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
+      setStore('lastResult', { line: summary, test: primaryInference(out).test || test, dataset: dataset?.name || '', projectId: dataset?.projectId || (projects.find(p => p?.dataId === dataset?.id)?.id || null), at: Date.now() });
     } catch (e) {
       setError(e.message);
     }
@@ -630,7 +538,7 @@ export default function Analysis() {
               </div>
             </div>
           )}
-          {['compare', 'categorical', 'linear', 'logistic'].includes(test) && clusterColumns(dataset).length > 0 && (
+          {['compare', 'categorical','correlation','linear', 'logistic'].includes(test) && clusterColumns(dataset).length > 0 && (
             <label className="block text-[13px] font-bold">Records that belong together
               <select className="input mt-1" value={cluster} onChange={(e) => { setGrouped(e.target.value); setResult(null); }}>
                 <option value="">Every record is separate</option>
@@ -702,7 +610,7 @@ export default function Analysis() {
           {(() => {
             const lines = [];
             for (const field of numericFields) {
-              const values = column(field.name).map(Number).filter(Number.isFinite);
+              const values = column(field.name).filter(v=>v!=null && String(v).trim() && Number.isFinite(Number(v))).map(Number);
               if (values.length < 3) continue;
               const d = describe(values);
               lines.push(d.normality.normal
@@ -798,7 +706,9 @@ function RCode({ spec, dataset }) {
   const [dialect, setDialect] = useState('base');
   const [note, setNote] = useState('');
   const file = csvFileName(dataset);
-  const code = rCodeFor({ ...spec, file, rowLevels: spec.varA ? levelsOf(dataset, spec.varA).levels : [], colLevels: spec.varB ? levelsOf(dataset, spec.varB).levels : [] }, dialect);
+  const factorLevels=Object.fromEntries(dataset.fields.filter(f=>['choice','yesno'].includes(f.type)).map(f=>[f.name,levelsOf(dataset,f.name).levels]));
+  const fieldTypes=Object.fromEntries(dataset.fields.map(f=>[f.name,['number','scale'].includes(f.type)?'numeric':'character']));
+  const code = rCodeFor({ ...spec, file, factorLevels, fieldTypes, rowLevels: spec.varA ? levelsOf(dataset, spec.varA).levels : [], colLevels: spec.varB ? levelsOf(dataset, spec.varB).levels : [] }, dialect);
   if (!open) {
     return (
       <button className="btn-soft mt-2 px-3 text-sm" onClick={() => setOpen(true)}>
@@ -809,7 +719,7 @@ function RCode({ spec, dataset }) {
   return (
     <div className="mt-3 space-y-2 rounded-2xl border border-line bg-paper p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-sm font-extrabold">The same analysis in R</p>
+        <p className="flex-1 text-sm font-extrabold">Reproduce or compare in R</p>
         {jmvSupported(spec.test) && [['base', 'Base R'], ['jmv', 'jamovi (jmv)']].map(([id, label]) => (
           <button key={id} className={`chip ${dialect === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`} onClick={() => setDialect(id)}>{label}</button>
         ))}

@@ -50,7 +50,7 @@ function routeStage(project, path) {
   return whereNow(project, path).step?.stage || 'end';
 }
 
-// One research project: its five stages, and a page for each. The stage page shows the
+// One research project: its six stages, and a page for each. The stage page shows the
 // step to do now, and every other function of that stage folded under "More tools".
 // Progress is kept with the project, on the device.
 // The panels that sit on the paper's page, not on the landing page.
@@ -66,11 +66,11 @@ export default function Project() {
   const navigate = useNavigate();
   const state = { ...EMPTY_GUIDE, ...(project?.guide || {}) };
   const top = useRef(null);
-  // The landing page lists the five stages; ?stage= opens one of them.
+  // The landing page lists the six stages; ?stage= opens one of them.
   const [params, setParams] = useSearchParams();
-  const view = params.get('stage') || null;
+  const view = stageById(params.get('stage'))?.id || null;
   const an = useAnalysis(project);
-  useEffect(() => { if (project) savePlace(project.id, params.get('stage'), params.get('page')); }, [project?.id, params]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (project) savePlace(project.id, view, params.get('page')); }, [project?.id, params]); // eslint-disable-line react-hooks/exhaustive-deps
   const [verifying, setVerifying] = useState(false);
   const [verifyJobs] = useStore('verifyJobs', {});
   const [datasets] = useStore('datasets', []);
@@ -257,7 +257,7 @@ export default function Project() {
     const where = { pathway: path.id, start: state.start, total: route.length };
     trackStep(kind === 'skip' ? 'step_skipped' : 'step_done', { ...where, step: step.id, index });
     const nextStep = route[positionIn(route, [...state.log, { step: step.id, kind }], state.ahead)];
-    if (nextStep) trackStep('step_reached', { ...where, step: nextStep.id, index: route.indexOf(nextStep) });
+    if (nextStep) { trackStep('step_reached', { ...where, step: nextStep.id, index: route.indexOf(nextStep) }); if (nextStep.stage !== shown?.id) setParams({ stage: nextStep.stage }); }
     else track('route_finished', { pathway: path.id, start: state.start, steps: route.length });
   };
   const choose = (startId) => {
@@ -271,7 +271,9 @@ export default function Project() {
     setActiveProject(id);
     // Verify references opens over the project as a pop-up, with the paper's reference list in it.
     if (String(to).startsWith('/verify')) { setVerifying(true); return; }
-    navigate(projectToolUrl(to, id));
+    const scoped = /^\/(learn|book|education|companion)(\?|$)/.test(to) ? to : projectToolUrl(to, id);
+    if (scoped !== to && shown?.id) { const [path, query] = scoped.split('?'); const params = new URLSearchParams(query); params.set('fromStage',shown.id); navigate(path+'?'+params); }
+    else navigate(scoped);
   };
   const moveTo = (next, begin = null) => {
     const a = project.manuscript?.analysis;
@@ -291,6 +293,11 @@ export default function Project() {
     originality: ['Originality', 'الأصالة'],
     readiness: ['Gaps and reviewer\'s view', 'الثغرات ورأي المراجع'],
   };
+  const stepTools = onStepPage ? (stepPanel ? toolsOutside(step, stepPanel) : step.tools)
+    .filter(t => !(stepsHere && ['/proposal', '/literature', '/library'].includes(t.to)))
+    .filter((t,k) => (!k && !stepsHere) || !inMoreTools(shown.id,t.to,study))
+    .filter(t => !t.when || t.when.test(aboutStudy)) : [];
+  const hiddenTools = [...stepTools.map(t => t.to), ...(stepsHere ? ['/proposal'] : [])];
   const stageList = (
     <details className="group rounded-[14px] bg-surface-wash px-3 py-2">
       <summary className="flex min-h-[36px] cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
@@ -380,10 +387,18 @@ export default function Project() {
             </section>
           )}
 
-          {/* The data step, on every stage page of a paper project, until the data is linked or
+          {onStage && shown?.chapter && !enhancing && (
+            <Link to={`/book?chapter=${shown.chapter}`} className="ux-carry" data-stage-learning={shown.id}>
+              <span className="ux-row-icon"><BookMarked size={20} aria-hidden="true"/></span>
+              <span className="min-w-0 flex-1"><span className="ux-row-title">{L('Learn this concept in the guide','تعلّم المفهوم في الدليل')}</span><span className="ux-row-sub">{L(`Easy Paediatric Research Guide · Chapter ${shown.chapter}`, `دليل أبحاث الأطفال · الفصل ${shown.chapter}`)}</span></span>
+              <ChevronRight size={18} className="ux-row-chevron flip-rtl" aria-hidden="true"/>
+            </Link>
+          )}
+
+          {/* The data step, on relevant stage pages of a paper project, until the data is linked or
               said not to belong here: it used to exist only on the upload screen, which the flow
               left the moment the PDF was accepted (developer review, 17 Dec 2026). */}
-          {onStage && !onCheck && hasPaper && !project.dataId && !project.dataDeclined && study === 'data' && (
+          {onStage && shown?.id === 'data' && !onCheck && hasPaper && !project.dataId && !project.dataDeclined && study === 'data' && (
             <ProjectData project={project} L={L} onOpen={open} slim />
           )}
 
@@ -394,7 +409,7 @@ export default function Project() {
             </p>
           )}
 
-          {onStage && !enhancing && hasPaper && (
+          {onStage && !enhancing && shown?.id === 'publish' && hasPaper && (
             <ManuscriptReview key={project.manuscript.at} project={project} L={L} arabic={arabic} onOpen={(to) => open(to)} page="compact" />
           )}
 
@@ -453,7 +468,7 @@ export default function Project() {
                         {L(`Open ${PANEL_NAME[stepPanel]?.[0] || 'the tools'}`, `افتح ${PANEL_NAME[stepPanel]?.[1] || 'الأدوات'}`)} <ArrowDown size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {(stepPanel ? toolsOutside(step, stepPanel) : step.tools).filter((t) => !(stepsHere && ['/proposal', '/literature', '/library'].includes(t.to))).filter((t, k) => (!k && !stepsHere) || !inMoreTools(shown.id, t.to)).filter((t) => !t.when || t.when.test(aboutStudy)).map((t, k) => (
+                    {stepTools.map((t, k) => (
                       <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel || stepsHere ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
                         {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
                       </button>
@@ -482,8 +497,8 @@ export default function Project() {
                         ? L(`You reach this stage after stage ${named(stageById(step.stage))?.n}.`, `تصل إلى هذه المرحلة بعد المرحلة ${named(stageById(step.stage))?.n}.`)
                         : finished ? L('You covered the whole route.', 'أنهيت المسار كله.') : ''}
                   </p>
-                  {stageDone && path.id === 'develop' && study !== 'case' && ['question', 'proposal'].includes(shown.id)
-                    && <ProposalPath project={project} step={shown.id === 'question' ? ['question', 'known'] : ['proposal']} library={library} L={L} onOpen={open} />}
+                  {stageDone && path.id === 'develop' && study !== 'case' && ['question', 'literature', 'proposal'].includes(shown.id)
+                    && <ProposalPath project={project} step={shown.id === 'question' ? ['question'] : shown.id === 'literature' ? ['known'] : ['proposal']} library={library} L={L} onOpen={open} />}
                 </>
               )}
               <div className="mt-3">{stageList}</div>
@@ -497,6 +512,7 @@ export default function Project() {
               onDone={leftToImprove.length ? researchDone : null}
               menu={(close) => (
                 <>
+                  <Link className="btn-soft" to="/book?chapter=8">{L('Read the manuscript-writing chapter','اقرأ فصل كتابة المخطوطة')}</Link>
                   <MoreTools stage={shown.id} study={study} L={L} onOpen={open} startOpen={false} />
                   <section>
                     <p className="px-1 pb-1.5 text-[14px] font-semibold">{L('Other stages of this project', 'مراحل المشروع الأخرى')}</p>
@@ -511,7 +527,7 @@ export default function Project() {
           )}
 
           {onStage && shown && !enhancing && (
-            <MoreTools key={shown.id} stage={shown.id} study={study} L={L} onOpen={open} startOpen={shownStage?.state === 'before' || stageAhead} />
+            <MoreTools key={shown.id} stage={shown.id} study={study} exclude={hiddenTools} L={L} onOpen={open} startOpen={shownStage?.state === 'before' || stageAhead} />
           )}
 
           {onStage && finished && pageAt === pages.length - 1 && (
@@ -588,7 +604,7 @@ function ProposalPath({ project, step, library, L, onOpen }) {
   const chain = chainState(p, papersOf(p, library));
   const mine = chain.steps.filter((x) => [].concat(step).includes(x.stage));
   // One to look at again, then the first open step of this stage; with none left, the first open one anywhere.
-  const to = mine.find((x) => x.state === 'check') || mine.find((x) => (x.state === 'now' || x.state === 'later') && x.id !== 'document') || chain.steps.find((x) => x.id === chain.next);
+  const to = mine.find((x) => x.state === 'check') || mine.find((x) => (x.state === 'now' || x.state === 'later') && x.id !== 'document');
   return (
     <div className="mt-3 space-y-3" data-proposal-path={[].concat(step).join(' ')}>
       <ol className="divide-y divide-line overflow-hidden rounded-[14px] border border-line">
@@ -626,12 +642,13 @@ function Guide({ children, muted }) {
 
 
 // One main button on the step; a second function that is listed under "More tools" is not repeated.
-const inMoreTools = (stage, to) => placesForStage(stage).some((p) => p.tools.some((t) => t.to === to));
+const inMoreTools = (stage, to, study) => placesForStage(stage, study).some((p) => p.tools.some((t) => t.to === to));
 
 /** Every other function of the stage, folded, so the step to do now stays the one main thing on the page. */
-function MoreTools({ stage, study, L, onOpen, startOpen }) {
+function MoreTools({ stage, study, L, onOpen, startOpen, exclude = [] }) {
   const [open, setOpen] = useState(startOpen);
-  const places = placesForStage(stage, study);
+  const places = placesForStage(stage, study).map(p => ({ ...p, tools: p.tools.filter(t => !exclude.includes(t.to)) })).filter(p => p.tools.length);
+  if (!places.length) return null;
   return (
     <section className="overflow-hidden rounded-[18px] border border-line bg-card">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-start hover:bg-surface-wash">

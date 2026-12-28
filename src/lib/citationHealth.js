@@ -5,10 +5,10 @@
 // runs) and sentences that state a figure or a finding with no citation.
 // Each line names what is wrong and one fix. It is something to look at,
 // never a verdict on a paper. Pure: no network and no storage here.
-import { CITED as IS_CITED, citationsInside } from './claimStrength.js';
+import { sentencesNeedingSource } from './claimneeds.js';
+import { scanCitations } from './citationEngine.js';
 import { referenceFlaws } from './submitCheck.js';
 import { refsPerPart } from './thesisWriting.js';
-import { sentencesOf } from './cite.js';
 
 import { doiKey, referenceMatchesPaper } from './referenceIdentity.js';
 
@@ -22,21 +22,13 @@ export function libraryMatch(ref, library = []) {
   return library.find((p) => referenceMatchesPaper(ref, p)) || null;
 }
 
-// A sentence that reports a figure or a finding: a percentage, an odds or risk
-// ratio, a p value, a confidence interval, or words that say studies found it.
-const CLAIM = /\d+(?:\.\d+)?\s?%|\b(?:odds ratio|risk ratio|hazard ratio|prevalence|incidence|mortality rate)\b|\bp\s?[<=]\s?0?\.\d|\b95\s?%\s?ci\b|\b(?:studies|research|evidence|reports?)\s+(?:have\s+)?(?:shown|show|found|suggest(?:ed)?|reported|indicate[sd]?)\b/i;
-const CITED = /\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]|\(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\)|\([A-Z][A-Za-z'-]+(?:\s+et al\.?)?,?\s+(?:19|20)\d{2}[a-z]?\)|[A-Z][A-Za-z'-]+ et al\.? \((?:19|20)\d{2}\)/;
-
-// Chapters that report the study's own results: a figure there is the study's
-// own finding, not a claim that needs a source.
+// The same claim finder the manuscript review uses. Explicit results/data
+// analysis sections describe the researcher's own observations.
 const OWN_RESULTS = /\b(results?|findings|data analysis)\b|النتائج|تحليل البيانات/i;
 
-/** Sentences in a chapter that state a figure or a finding and cite nothing. */
-export function uncitedClaims(chapter) {
+export function uncitedClaims(chapter, parenMode) {
   if (OWN_RESULTS.test(String(chapter?.title || ''))) return [];
-  return sentencesOf(citationsInside(chapter?.body)).filter((s) => CLAIM.test(s) && !CITED.test(s) && !IS_CITED.test(s)
-    && (!/\b(?:our|this|the present|the current) (?:study|sample|findings?|results?|data)|\bwe (?:found|observed|measured)\b/i.test(s)
-      || /\b(?:previous|other|earlier|recent) (?:studies|research|reports)\b/i.test(s)));
+  return sentencesNeedingSource(chapter?.body || '', { parenMode }).map((c) => c.text);
 }
 
 /**
@@ -51,6 +43,11 @@ export function citationHealth(chapters = [], referencesText = '', library = [])
   const per = refsPerPart(chapters, referencesText);
 
   for (const part of per.parts) {
+    for (const m of part.ambiguous || []) {
+      items.push({ id: `ambiguous:${part.id}:${m}`, kind: 'ambiguous', tone: 'look', chapterId: part.id,
+        en: `${part.title}: citation ${m} is uncertain`, ar: `${part.title}: الإحالة ${m} غير مؤكدة`,
+        fix: 'Confirm whether this is a citation and which paper it names before editing.', fixAr: 'تحقق هل هي إحالة وإلى أي مرجع قبل التعديل.' });
+    }
     for (const m of part.missing) {
       items.push({
         id: `missing:${part.id}:${m}`, kind: 'missing', tone: 'fix', chapterId: part.id,
@@ -112,8 +109,9 @@ export function citationHealth(chapters = [], referencesText = '', library = [])
       });
     }
   }
+  const parenthetical = scanCitations(chapters.map((c) => c.body || '').join('\n'), { maxListed: Math.max(0, ...refs.map((r) => r.number)) }).paren;
   for (const c of chapters) {
-    for (const s of uncitedClaims(c).slice(0, 6)) {
+    for (const s of uncitedClaims(c, parenthetical).slice(0, 6)) {
       items.push({
         id: `claim:${c.id}:${s.slice(0, 40)}`, kind: 'claim', tone: 'look', chapterId: c.id, text: s,
         en: `${c.title}: a figure or finding with no citation`,

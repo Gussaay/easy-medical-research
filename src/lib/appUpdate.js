@@ -17,11 +17,12 @@ import { App } from '@capacitor/app';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { FileOpener } from '@capacitor-community/file-opener';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
-import { APP_VERSION, IS_NATIVE, getInstalledApk } from './appVersion.js';
+import { APP_VERSION, WEB_BUILD, IS_NATIVE, getInstalledApk } from './appVersion.js';
+import { UPDATE_SITE, RELEASE_APK, validNativeManifest, validOtaManifest, compatibleManifests, isNewerBundle } from './updateManifest.js';
 
-export const SITE = 'https://easy-medical-research.web.app';
+export const SITE = UPDATE_SITE;
 // The APK of the newest build, for the web app's "Get the Android app" link.
-export const APK_DOWNLOAD_URL = 'https://github.com/Gussaay/easy-medical-research/releases/download/latest/easy-research.apk';
+export const APK_DOWNLOAD_URL = RELEASE_APK;
 const OTA_MANIFEST = `${SITE}/latest/update.json`;
 const NATIVE_MANIFEST = `${SITE}/native-version.json`;
 const TIMEOUT_MS = 15_000;
@@ -85,12 +86,20 @@ export async function checkForUpdates({ manual = false } = {}) {
   checking = true;
   set({ status: 'checking', error: '' });
   try {
-    const installed = (await getInstalledApk()) || { build: 0, version: '' };
+    const installed = await getInstalledApk();
+    if (!Number.isSafeInteger(installed?.build) || installed.build < 1) throw new Error('Could not verify the installed Android build. Try checking again.');
     set({ installed });
 
     // 1. Does this phone need a new APK?
-    const native = await getJson(NATIVE_MANIFEST).catch(() => null);
-    if (native?.signed && native.apkUrl) {
+    const native = await getJson(NATIVE_MANIFEST);
+    const latest = await getJson(OTA_MANIFEST);
+    // Hosting publishes both files together, but a check can straddle releases.
+    // Retry rather than mixing update manifests or accepting an untrusted URL.
+    if (!validNativeManifest(native) || !validOtaManifest(latest) || !compatibleManifests(native, latest)) {
+      set({ apk: null, apkRequired: false });
+      throw new Error('The update server is publishing or returned an invalid release. Check again later.');
+    }
+    if (native.signed) {
       const min = Number(native.minNativeBuild) || 0;
       const latest = Number(native.latestNativeBuild) || 0;
       if (installed.build < min) {
@@ -103,9 +112,7 @@ export async function checkForUpdates({ manual = false } = {}) {
     }
 
     // 2. A new web layer over the air.
-    const latest = await getJson(OTA_MANIFEST);
-    if (!latest?.version || !latest?.url) throw new Error('The update file on the server is not valid.');
-    if (latest.version === APP_VERSION) {
+    if (!isNewerBundle(latest.version, APP_VERSION, Math.max(WEB_BUILD, installed.build))) {
       set({ status: 'up-to-date', lastCheckedAt: Date.now() });
       return state;
     }

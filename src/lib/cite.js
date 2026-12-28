@@ -1,21 +1,53 @@
 // Putting a new source into the paper: where to cite it, the marker in the
 // text, and the entry for the reference list. Pure functions, tested.
 import { formatReference } from './citations.js';
+import { referenceAuthor, scanCitations } from './citationEngine.js';
+import { referenceMatchesPaper } from './referenceIdentity.js';
 
 /** How the paper cites: [1], (1) or (Author, year). */
-export function citeStyle(text) {
-  const t = String(text || '');
-  const bracket = (t.match(/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]/g) || []).length;
-  const paren = (t.match(/\(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\)/g) || []).length;
-  const authorYear = (t.match(/\([A-Z][A-Za-z'-]+(?:\s+et al\.?)?,?\s+(?:19|20)\d{2}\)/g) || []).length;
-  if (bracket >= 3 && bracket >= authorYear) return 'bracket';
-  if (authorYear > paren && authorYear >= 3) return 'author-year';
-  if (paren >= 3) return 'paren';
-  return bracket ? 'bracket' : authorYear ? 'author-year' : 'bracket';
+export function citeStyle(text, maxListed = 0) {
+  const body = String(text || '').split(/^\s*(?:references|bibliography|reference list|المراجع|قائمة المراجع)\s*:?\s*$/im)[0];
+  const { style } = scanCitations(body, { maxListed });
+  return style === 'none' ? 'bracket' : style;
+}
+
+/** Use the body, not the bibliography itself, to detect the current style.
+ * An uncited but clearly author-year bibliography is a useful fallback. */
+export function documentCiteStyle(text, refs = []) {
+  const max = Math.max(0, ...refs.map((r) => Number(r.number) || 0));
+  const body = String(text || '').split(/^\s*(?:references|bibliography|reference list|المراجع|قائمة المراجع)\s*:?\s*$/im)[0];
+  const { style } = scanCitations(body, { maxListed: max });
+  if (style !== 'none') return style;
+  if (refs.length && refs.every((r) => r.numbered === false && referenceAuthor(r).first && r.year)) return 'author-year';
+  return 'bracket';
+}
+
+/** Insert an existing reference exactly as its real list entry identifies it;
+ * never invent an author or year to fill an author-year marker. */
+export function existingReferenceMarker(ref, style = 'bracket') {
+  if (style === 'author-year') {
+    const a = referenceAuthor(ref);
+    return a.first && a.year ? `(${a.first}, ${a.year}${a.suffix})` : '';
+  }
+  const n = Number(ref?.number);
+  return n > 0 ? citeMarker(style, n) : '';
 }
 
 /** The number the next reference takes. */
 export const nextRefNumber = (references = []) => references.reduce((m, r) => Math.max(m, Number(r?.number) || 0), 0) + 1;
+
+/** Both citation insertion workflows use the same identity and allocation plan. */
+export function allocateCitations(references = [], papers = [], style = 'bracket') {
+  const listed = [...references];
+  let next = nextRefNumber(listed);
+  return papers.filter(Boolean).map((paper) => {
+    const same = listed.find((r) => referenceMatchesPaper(r, paper));
+    if (same) return { paper, n: same.number, same: true };
+    const n = next++;
+    listed.push({ number: n, raw: refEntry(style, n, paper), doi: paper.doi });
+    return { paper, n, same: false };
+  });
+}
 
 const surname = (paper) => {
   const a = (paper.authors || [])[0];

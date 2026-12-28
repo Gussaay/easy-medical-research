@@ -14,7 +14,7 @@ export function abstractLimitFrom({ copies = [], rules = null, profiles = [], ow
     const profile = profiles.find((p) => p.id === copy.journalId);
     const limit = Number(valueOf(articleTypeOf(profile, copy.articleType)?.abstractWords)) || Number(own?.[copy.journalId]) || 0;
     // The newest copy is the journal chosen now: when it states no limit, 300 applies.
-    return limit ? { limit, journal: profile.short || profile.name } : { limit: GENERAL_LIMIT, journal: '' };
+    return limit ? { limit, journal: profile?.short || profile?.name || copy.journalId } : { limit: GENERAL_LIMIT, journal: '' };
   }
   // A thesis follows its own faculty's guideline, when one was uploaded.
   if (Number(guide?.abstractWords) > 0) return { limit: Number(guide.abstractWords), journal: '' };

@@ -44,7 +44,7 @@ export function sampleAnova({ groups, f, alpha = 0.05, power = 0.8 }) {
 }
 
 /** More people for those who will be lost: n / (1 - loss). dropout is a share, 0.1 for 10%. */
-export const withLoss = (n, dropout = 0) => Math.ceil(n / (1 - Math.min(0.9, Math.max(0, Number(dropout) || 0))) - 1e-9);
+export const withLoss = (n, dropout = 0) => Number.isFinite(n) && n>=0 && Number.isFinite(Number(dropout)) && Number(dropout)>=0 && Number(dropout)<1 ? Math.ceil(n/(1-Number(dropout))-1e-9) : NaN;
 
 /** One proportion measured in clusters: Cochran's n, times the design effect, with those who will be lost added. */
 export function clusterSurvey({ n, clusterSize, icc, dropout = 0 }) {

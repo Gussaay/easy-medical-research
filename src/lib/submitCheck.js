@@ -1,12 +1,11 @@
 // "Before you submit": one report from the checks the app can run on the
 // device, plus the Trust report's own lines. A check that was not run says
 // so; it never counts as a pass. No text is written for the user.
-import { citedNumbers } from './verifier.js';
-import { authorYearKeys, parseReferenceList } from './thesisWriting.js';
+import { matchCitations } from './citationEngine.js';
+import { doiKey, titleKey } from './referenceIdentity.js';
+import { parseReferenceList } from './thesisWriting.js';
 import { splitSections } from './manuscript.js';
 import { projectDataset } from './projectdata.js';
-
-const norm = (s) => String(s || '').toLowerCase().replace(/^\s*(\[\d+\]|\d+[.)])\s*/, '').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
 
 /** Problems in the reference list itself. */
 export function referenceFlaws(referencesText) {
@@ -14,9 +13,9 @@ export function referenceFlaws(referencesText) {
   const flaws = [];
   const seen = new Map();
   for (const r of refs) {
-    const id = r.doi ? `doi:${r.doi.toLowerCase()}` : `t:${norm(r.raw).slice(0, 70)}`;
-    if (seen.has(id)) flaws.push({ kind: 'duplicate', index: r.index, other: seen.get(id), raw: r.raw });
-    else seen.set(id, r.index);
+    const id = doiKey(r.doi) ? `doi:${doiKey(r.doi)}` : titleKey(r.raw) ? `t:${titleKey(r.raw)}` : '';
+    if (id && seen.has(id)) flaws.push({ kind: 'duplicate', index: r.index, other: seen.get(id), raw: r.raw });
+    else if (id) seen.set(id, r.index);
     if (!r.year) flaws.push({ kind: 'noYear', index: r.index, raw: r.raw });
     if (r.raw.length < 35) flaws.push({ kind: 'short', index: r.index, raw: r.raw });
     // the reference's own text carries a different number ("3." then "[5. Cogill B")
@@ -34,32 +33,14 @@ export function referenceFlaws(referencesText) {
 /** Citations in the text against the list: missing, never cited, and first-citation order. */
 export function citationMatch(bodyText, referencesText) {
   const refs = parseReferenceList(referencesText);
-  const numbers = new Set(refs.map((r) => r.number));
-  const { order } = citedNumbers(bodyText, Math.max(0, ...numbers));
-  const cited = [...new Set(order)].sort((a, b) => a - b);
-  const ay = authorYearKeys(bodyText);
-  if (cited.length) {
-    // Order of first citation, read through the text from the start.
-    const firsts = [...new Set(order)];
-    const outOfOrder = firsts.filter((n, i) => i > 0 && n < firsts[i - 1]).length;
-    return {
-      style: 'numbered', cited: cited.length, listed: refs.length,
-      missing: cited.filter((n) => !numbers.has(n)).map(String),
-      uncited: refs.filter((r) => !cited.includes(r.number)).map((r) => r.index),
-      outOfOrder,
-    };
-  }
-  if (ay.length) {
-    const keys = new Set(refs.filter((r) => r.key).map((r) => r.key.toLowerCase()));
-    const used = new Set(ay.map((k) => k.toLowerCase()));
-    return {
-      style: 'author-year', cited: ay.length, listed: refs.length,
-      missing: ay.filter((k) => !keys.has(k.toLowerCase())),
-      uncited: refs.filter((r) => !(r.key && used.has(r.key.toLowerCase()))).map((r) => r.index),
-      outOfOrder: 0,
-    };
-  }
-  return { style: 'none', cited: 0, listed: refs.length, missing: [], uncited: refs.map((r) => r.index), outOfOrder: 0 };
+  const match = matchCitations(bodyText, refs);
+  return {
+    style: match.style === 'bracket' || match.style === 'paren' ? 'numbered' : match.style,
+    cited: match.cited, listed: refs.length,
+    missing: [...match.missingNumbers.map(String), ...match.missingAuthors.map((a) => `${a.author} ${a.year}${a.suffix}`)],
+    ambiguous: [...match.ambiguous.map((g) => g.raw), ...match.ambiguousAuthors.map((a) => `${a.author} ${a.year}${a.suffix}`)],
+    uncited: match.uncited.map((r) => r.index), outOfOrder: match.outOfOrder,
+  };
 }
 
 const state = (ok, warn) => (ok ? 'good' : warn ? 'warn' : 'bad');
@@ -96,14 +77,14 @@ export function submitReport({ body = '', referencesText = '', trustItems = [], 
   } else {
     const m = citationMatch(body, referencesText);
     const bad = m.missing.length;
-    const warn = m.uncited.length + m.outOfOrder;
+    const warn = m.uncited.length + m.outOfOrder + m.ambiguous.length;
     items.push({
-      id: 'match', en: 'Citations against the list', ar: 'الاستشهادات مقابل القائمة', state: m.style === 'none' ? 'bad' : state(!bad && !warn, !bad), match: m,
-      value: m.style === 'none' ? 'No citations found in the text'
+      id: 'match', en: 'Citations against the list', ar: 'الاستشهادات مقابل القائمة', state: m.style === 'none' ? (m.ambiguous.length ? 'warn' : 'bad') : state(!bad && !warn, !bad), match: m,
+      value: m.style === 'none' ? (m.ambiguous.length ? 'Citation style unclear: verify numeric parentheses before editing' : 'No citations found in the text')
         // Says what each number counts, so it can be read against the list's own count (review of 1.0.56).
-        : `${m.cited} ${m.style === 'numbered' ? (m.cited === 1 ? 'number' : 'numbers') : (m.cited === 1 ? 'source' : 'sources')} cited in the text, ${refWord(m.listed)} in the list: ${bad} cited with no reference, ${refWord(m.uncited.length)} never cited${m.style === 'numbered' ? `, ${m.outOfOrder} cited out of order` : ''}`,
-      valueAr: m.style === 'none' ? 'لا توجد استشهادات في النص'
-        : `${m.cited} استشهادًا في النص، و${m.listed} مرجعًا في القائمة: ${bad} بلا مرجع، و${m.uncited.length} مرجعًا لم يُستشهد به${m.style === 'numbered' ? `، و${m.outOfOrder} خارج الترتيب` : ''}`,
+        : `${m.cited} ${m.style === 'numbered' ? (m.cited === 1 ? 'number' : 'numbers') : (m.cited === 1 ? 'source' : 'sources')} cited in the text, ${refWord(m.listed)} in the list: ${bad} cited with no reference, ${refWord(m.uncited.length)} never cited${m.ambiguous.length ? `, ${m.ambiguous.length} uncertain citations to review` : ''}${m.style === 'numbered' ? `, ${m.outOfOrder} cited out of order` : ''}`,
+      valueAr: m.style === 'none' ? (m.ambiguous.length ? 'نمط الإحالات غير واضح؛ تحقق من الأرقام بين الأقواس' : 'لا توجد استشهادات في النص')
+        : `${m.cited} استشهادًا في النص، و${m.listed} مرجعًا في القائمة: ${bad} بلا مرجع، و${m.uncited.length} مرجعًا لم يُستشهد به${m.ambiguous.length ? `، ${m.ambiguous.length} إحالة غير مؤكدة` : ''}${m.style === 'numbered' ? `، و${m.outOfOrder} خارج الترتيب` : ''}`,
     });
   }
   if (!hasRefs || scopus == null) {

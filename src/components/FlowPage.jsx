@@ -63,7 +63,7 @@ const FlowPage = forwardRef(function FlowPage({ doc, project, track, hidden, pic
     format: (k, v) => page.current?.format(k, v),
     look: (change) => page.current?.look(change),
     row,
-    cite: (n) => page.current?.rewrite((text, at) => insertCitation(text, at, n), L('Reference added', 'أُضيف مرجع')),
+    cite: (n, options) => page.current?.rewrite((text, at) => insertCitation(text, at, n, options), L('Reference added', 'أُضيف مرجع')),
     target: () => page.current?.caret()?.id,
   }));
 

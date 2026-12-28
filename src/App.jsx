@@ -15,8 +15,9 @@ import ProjectRouteGate from './components/ProjectRouteGate.jsx';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { studiesUrl } from './lib/studies.js';
 import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
-import { oldModuleTo } from './lib/modules.js';
-import { BookMarked, House, LayoutGrid, LogOut, PauseCircle, ScanSearch } from 'lucide-react';
+import { explicitScope } from './lib/projectscope.js';
+import { oldModuleTo, placeForPath } from './lib/modules.js';
+import { BookOpen, FlaskConical, House, LayoutGrid, LogOut, PauseCircle } from 'lucide-react';
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Assistant = lazy(() => import('./pages/Assistant.jsx'));
 const Education = lazy(() => import('./pages/Education.jsx'));
@@ -129,13 +130,13 @@ function AuthGate({ children }) {
   return <SignIn />;
 }
 
-// Four tabs (23 Dec 2026). Writing happens inside a project, so it has no tab of its own.
+// Four main destinations: home, practical workspace, learning and standalone tools.
 // `also` names the other pages that belong to a tab, so the bar always shows where you are.
 const ITEMS = [
-  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', also: /^\/(assistant|project|projects|education|learn|book|gallery|services)(\/|$)/ },
-  { to: '/literature', icon: ScanSearch, label: 'Find', ar: 'بحث', also: /^\/(ask|clinical|snowball|alerts)$/ },
-  { to: '/library', icon: BookMarked, label: 'Library', ar: 'المكتبة', also: /^\/(read|pdf|podcast)$/ },
-  { to: '/tools', icon: LayoutGrid, label: 'Tools', ar: 'الأدوات' },
+  { to: '/', icon: House, label: 'Home', ar: 'الرئيسية', also: /^\/services(\/|$)/ },
+  { to: '/assistant', icon: FlaskConical, label: 'Workspace', ar: 'مساحة البحث', also: /^\/(project|projects)(\/|$)/ },
+  { to: '/education', icon: BookOpen, label: 'Learn', ar: 'التعلم', also: /^\/(learn|book|gallery)(\/|$)/ },
+  { to: '/tools', icon: LayoutGrid, label: 'Tools', ar: 'الأدوات', also: /^\/(literature|library|ask|clinical|snowball|alerts|read|pdf|podcast)(\/|$)/ },
 ];
 
 // Publishing answers to several addresses: the old ones are replaced by the
@@ -143,7 +144,7 @@ const ITEMS = [
 function PublishingRedirect() {
   const { pathname, search } = useLocation();
   const { redirect } = publishingRoute(pathname, search);
-  return <Navigate to={redirect || '/publishing?tab=journals'} replace />;
+  return <Navigate to={scopedRedirect(redirect || '/publishing?tab=journals',search)} replace />;
 }
 
 // Old guide links (/path/develop) now start a project on that pathway.
@@ -155,12 +156,26 @@ function PathRedirect() {
 // The pipeline, the screening page and the meta-analysis page are one workspace now.
 function StudiesRedirect() {
   const { pathname, search } = useLocation();
-  return <Navigate to={studiesUrl(pathname, search)} replace />;
+  return <Navigate to={scopedRedirect(studiesUrl(pathname, search),search)} replace />;
+}
+
+// Preserve explicit project context when a bookmarked older tool changes address.
+function scopedRedirect(to, search) {
+  const [pathname, query=''] = to.split('?');
+  const next = new URLSearchParams(query);
+  const old = new URLSearchParams(search);
+  for (const key of ['project','text','fromStage']) if(old.has(key)) next.set(key,old.get(key));
+  return pathname+(next.size?'?'+next:'');
+}
+function LegacyToolRedirect({ to }) {
+  const { search }=useLocation();
+  return <Navigate to={scopedRedirect(to,search)} replace/>;
 }
 
 // Critical appraisal is read beside the paper now, on the reading page.
 function StudioOrAppraisal() {
-  return new URLSearchParams(useLocation().search).get('tab') === 'analysis' ? <Navigate to="/read?open=appraise" replace /> : <Studio />;
+  const {search}=useLocation();
+  return new URLSearchParams(search).get('tab') === 'analysis' ? <Navigate to={scopedRedirect('/read?open=appraise',search)} replace /> : <Studio />;
 }
 
 // Three pages for comments are one page with three parts.
@@ -180,23 +195,31 @@ function CheckRedirect({ open = '' }) {
 // The module pages (/module/writing) gave way to the project's stages and the Tools tab.
 function ModuleRedirect() {
   const { id } = useParams();
-  return <Navigate to={oldModuleTo(id)} replace />;
+  const {search}=useLocation();
+  const projectId=explicitScope('',search)?.id;
+  const stage={proposal:'proposal',literature:'literature',data:'data',analysis:'data',writing:'write',publishing:'publish'}[id];
+  return <Navigate to={projectId && stage ? `/project/${encodeURIComponent(projectId)}?stage=${stage}` : oldModuleTo(id)} replace />;
 }
 
 export function BottomNav() {
   const [settings] = useStore('settings', {});
   const arabic = settings.lang === 'ar';
-  const now = useLocation().pathname;
+  const location = useLocation();
+  const now = location.pathname;
   const pathname = useNextPage() || now; // the tab lights at the tap, not when its page is ready
   // Shown on project pages too (Malaz thesis test, 2026-12-16: the bar vanished there); the
   // Assistant and Document buttons sit in a strip just above it.
   if (pathname === '/welcome') return null;
+  const selected=explicitScope(now,location.search);
+  const scoped=selected?.id && !['/project/new'].includes(pathname);
+  const matching=ITEMS.find(item=>pathname===item.to || item.also?.test(pathname))?.to;
+  const activeTab=scoped ? '/assistant' : matching || (placeForPath(pathname,location.search)?'/tools':null);
   // Nile and Nubia bottom bar: full width, a soft pill behind the current section.
   return (
     <nav className="ux-tabbar pb-safe fixed inset-x-0 bottom-0 z-30" aria-label="Main">
       <div className="mx-auto grid max-w-2xl grid-cols-4 gap-1 px-3 py-1.5">
         {ITEMS.map(({ to, icon: Icon, label, ar, also }) => {
-          const here = pathname === to || Boolean(also?.test(pathname));
+          const here = activeTab===to;
           return (
             <Link
               key={to}
@@ -279,7 +302,7 @@ export default function App() {
         {PUBLISHING_ROUTE_PATHS.map((path) => (
           <Route key={path} path={path} element={path.startsWith('/module') ? <PublishingRedirect /> : <Publishing />} />
         ))}
-        <Route path="/journal-fit" element={<Navigate to="/publishing?tab=journals" replace />} />
+        <Route path="/journal-fit" element={<LegacyToolRedirect to="/publishing?tab=journals" />} />
         <Route path="/meta" element={<StudiesRedirect />} />
         <Route path="/studies" element={<Studies />} />
         {/* The home page's voice button opens this. A redirect here drew a blank page (live check, 2026-12-16), so it opens the page itself. */}
@@ -288,7 +311,7 @@ export default function App() {
         <Route path="/signin" element={<SignIn />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/case-report" element={<CaseReport />} />
-        <Route path="/pdf" element={<Navigate to="/read?open=papers,ask" replace />} />
+        <Route path="/pdf" element={<LegacyToolRedirect to="/read?open=papers,ask" />} />
         <Route path="/thesis" element={<Thesis />} />
         {/* "Start my research" is the one question on Home now. */}
         <Route path="/wizard" element={<Navigate to="/project/new" replace />} />

@@ -9,7 +9,9 @@ import { getOriginal, keepHere, onOriginal } from '../lib/originalfile.js';
 import { isAppName } from '../lib/brand.js';
 import { useStore } from '../lib/store.js';
 import { accept, changeCount, changed, docText, editPara, isHeading, reject } from '../lib/tracked.js';
-import { paperWords } from '../lib/manuscript.js';
+import { paperWords, splitSections } from '../lib/manuscript.js';
+import { documentCiteStyle, existingReferenceMarker } from '../lib/cite.js';
+import { parseReferenceList } from '../lib/thesisWriting.js';
 import { getDoc, getEntry, recoverTyping, repairArabic, saveDoc, undoById, undoLast, useDoc } from '../lib/manudoc.js';
 import { keepTyping, typingInDoc } from '../lib/typing.js';
 import { isTableRow } from '../lib/tables.js';
@@ -94,7 +96,8 @@ function Editor({ open, onClose, project, focusId, L }) {
   const [replaceWith, setReplaceWith] = useState('');
   const [refPick, setRefPick] = useState(false);
   const page = useRef(null);
-  const refs = project.manuscript?.analysis?.references || [];
+  const refs = doc ? parseReferenceList(splitSections(docText(doc)).references || '') : project.manuscript?.analysis?.references || [];
+  const citationStyle = documentCiteStyle(doc ? docText(doc) : '', refs);
   // The uploaded Word file's own pages: undefined while looking, null when there is none to show.
   const [own, setOwn] = useState(undefined);
   const [plainView, setPlainView] = useState(false);
@@ -405,7 +408,7 @@ function Editor({ open, onClose, project, focusId, L }) {
             {panel === 'format' && <FormatPanel at={at} page={() => pages.current} doc={doc} own={Boolean(own)} onLook={setLook} L={L} />}
             {refPick && (
               <ul className="max-h-[40vh] overflow-auto border-t border-slate-300 bg-white p-1 text-slate-800">
-                {refs.map((r, i) => { const num = r.number || i + 1; return <li key={num}><button type="button" {...hold} onClick={() => { setRefPick(false); pages.current?.cite(num); }} className="min-h-[38px] w-full rounded-[6px] px-2 py-1 text-start text-[12px] leading-4 hover:bg-slate-100"><b>[{num}]</b> {String(r.raw || r.title || '').slice(0, 110)}</button></li>; })}
+                {refs.map((r, i) => { const num = r.number || i + 1; const marker = existingReferenceMarker(r, citationStyle); return <li key={`${num}:${i}`}><button type="button" {...hold} disabled={!marker} onClick={() => { setRefPick(false); pages.current?.cite(num, { style: citationStyle, ref: r }); }} className="min-h-[38px] w-full rounded-[6px] px-2 py-1 text-start text-[12px] leading-4 hover:bg-slate-100"><b>{marker || L('Needs author/year', 'يحتاج المؤلف والسنة')}</b> {String(r.raw || r.title || '').slice(0, 110)}</button></li>; })}
               </ul>
             )}
           </div>
@@ -443,7 +446,7 @@ function Editor({ open, onClose, project, focusId, L }) {
               {rewordError && <p className="text-[13px] leading-4 text-red-700">{rewordError}</p>}
               {reworded && <BeforeAfter before={reworded.from} after={draft} L={L} />}
               {reworded && <textarea value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto" rows={5} aria-label={L('The new wording', 'الصياغة الجديدة')} className="w-full rounded-[8px] border border-slate-300 bg-white p-2 text-[15px] leading-[1.5]" />}
-              {reworded && citationAlerts(draft, refs).map((a) => <p key={a.kind} className="rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status" data-testid="citation-alert">{L(a.en, a.ar)}</p>)}
+              {reworded && citationAlerts(draft, refs, doc ? docText(doc) : '').map((a) => <p key={a.kind} className="rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status" data-testid="citation-alert">{L(a.en, a.ar)}</p>)}
               <div className="flex flex-wrap gap-2">
                 {reworded && <button type="button" disabled={lostTokens(reworded.from, draft).length > 0} onClick={takeReword} className="btn-primary min-h-[40px] px-4 text-[14px] disabled:opacity-50"><Check size={15} aria-hidden="true" /> {L('Use it', 'استخدمها')}</button>}
                 <button type="button" onClick={() => { setEditing(null); setReworded(null); }} className="btn-soft min-h-[40px] px-4 text-[14px]">{L('Leave it', 'اتركها')}</button>

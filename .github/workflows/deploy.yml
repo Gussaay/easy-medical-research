@@ -141,6 +141,9 @@ jobs:
           fi
           ls -la ../easy-research.apk
 
+      - name: Verify the signed APK can replace the current release
+        run: bash scripts/check-apk-upgrade.sh easy-research.apk "$BUILD"
+
       - name: Apply Firestore security rules and email sign-in
         if: env.HAS_FIREBASE == 'true'
         env:
@@ -237,6 +240,16 @@ jobs:
           npx -y firebase-tools@15 deploy --only storage --project easy-medical-research --non-interactive
           rm -f "$RUNNER_TEMP/sa.json"
 
+      # The app's MCP server for outside AI programs (agent-functions/core/mcp.js),
+      # through the web app's own address: discovery, sign-in, one search, removal.
+      - name: Check the app's MCP server end to end
+        if: env.HAS_FIREBASE == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          # Fixed, non-patient fixture only; the real learner approves each query.
+          MCP_TEST_DATA_CONSENT: 'true'
+        run: node scripts/mcp-smoke.mjs
+
       # Before the site, so native-version.json never points at an APK that
       # is not there yet.
       - name: Publish APK to the latest release
@@ -264,12 +277,3 @@ jobs:
             if printf '%s' "$H" | grep -qi '^access-control-allow-origin: \*'; then echo "$P: OK"; else echo "::error::$P is not readable by the app."; exit 1; fi
           done
           curl -fsSL "$SITE/latest/update.json?t=$(date +%s)" | grep -q "\"$APP_VERSION\"" && echo "update.json shows $APP_VERSION" || { echo "::error::update.json does not show $APP_VERSION yet."; exit 1; }
-
-      # The app's MCP server for outside AI programs (agent-functions/core/mcp.js),
-      # through the web app's own address: discovery, sign-in, one search, removal.
-      - name: Check the app's MCP server end to end
-        if: always() && env.HAS_FIREBASE == 'true'
-        continue-on-error: true
-        env:
-          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/mcp-smoke.mjs

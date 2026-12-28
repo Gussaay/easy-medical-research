@@ -8,9 +8,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test \"src/lib/*.test.js\" \"src/lib/*.test.ts\"",
+    "test": "node --import ./scripts/test-network-guard.mjs --test \"src/lib/*.test.js\" \"src/lib/*.test.ts\"",
     "mobile:sync": "npm run build && npx cap sync android",
-    "test:routes": "node scripts/route-smoke.mjs",
+    "test:routes": "node --import ./scripts/test-network-guard.mjs scripts/route-smoke.mjs",
     "typecheck": "tsc -p tsconfig.writeback.json"
   },
   "dependencies": {

@@ -4,13 +4,13 @@ import { BEGINNINGS, PATHWAYS, STAGES, beginningOf, pathwayById, positionIn, rou
 
 const nums = (p, start) => stagesOf(routeFor(pathwayById(p), start)).map((x) => x.n);
 
-test('One set of five stages, and each route covers the ones it needs', () => {
-  assert.deepEqual(STAGES.map((s) => s.en), ['Question', 'Proposal', 'Data and results', 'Write', 'Publish']);
-  assert.deepEqual(nums('develop', 'topic'), [1, 2, 3, 4, 5]);
-  assert.deepEqual(nums('enhance', 'data'), [3, 4, 5]);
-  assert.deepEqual(nums('enhance', 'draft'), [4, 5]);
-  assert.deepEqual(nums('publish', 'data'), [3, 4, 5]);
-  assert.deepEqual(nums('publish', 'choose'), [5]);
+test('One set of six stages, and each route covers the ones it needs', () => {
+  assert.deepEqual(STAGES.map((s) => s.en), ['Research question', 'Literature review', 'Protocol', 'Data & analysis', 'Manuscript', 'Publication']);
+  assert.deepEqual(nums('develop', 'topic'), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(nums('enhance', 'data'), [4, 5, 6]);
+  assert.deepEqual(nums('enhance', 'draft'), [5, 6]);
+  assert.deepEqual(nums('publish', 'data'), [4, 5, 6]);
+  assert.deepEqual(nums('publish', 'choose'), [6]);
 });
 
 test('Links saved with the old stage names open the stage that holds the work now', () => {
@@ -73,6 +73,19 @@ test('A review has studies where another project has data, and a case report has
   assert.equal(routeFor(dev, 'case').find((s) => s.id === 'write').tools[0].to, '/case-report');
   // An uploaded review that starts at the writing keeps its route: no steps are put in front of it.
   assert.deepEqual(routeFor(pathwayById('enhance'), 'draft', 'review').map((s) => s.id), routeFor(pathwayById('enhance'), 'draft').map((s) => s.id));
-  assert.equal(stageNamed(stageById('data'), 'review').en, 'Studies');
-  assert.equal(stageNamed(stageById('data'), 'data').en, 'Data and results');
+  assert.equal(stageNamed(stageById('data'), 'review').en, 'Data & analysis (studies)');
+  assert.equal(stageNamed(stageById('data'), 'data').en, 'Data & analysis');
+});
+
+test('literature is a separate stage without creating or losing any logged step', () => {
+  const route = routeFor(pathwayById('develop'), 'topic');
+  const log = [{step:'question',kind:'done'}];
+  const next = route[positionIn(route,log)];
+  assert.equal(next.id,'known');
+  assert.equal(next.stage,'literature');
+  assert.equal(route.find(s=>s.id==='proposal').stage,'proposal');
+  assert.equal(stageById('protocol').id,'proposal');
+  assert.equal(stageById('manuscript').id,'write');
+  assert.equal(stageById('publication').id,'publish');
+  assert.equal(route.length,13);
 });

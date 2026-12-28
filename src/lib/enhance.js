@@ -5,6 +5,7 @@
 // with the account. Pure functions, tested.
 import { STAGES, positionIn } from './pathways.js';
 import { reviewableParts } from './reviewcoverage.js';
+import { referenceTextKey } from './referenceIdentity.js';
 
 /** Units of the full review that are read by the AI (not left out on purpose). */
 const readUnits = (units = []) => reviewableParts(units);
@@ -135,23 +136,16 @@ export function keepCheck(r) {
   };
 }
 
-const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-/**
- * The background check's results lined up with the paper's own reference
- * list, by number, else by the start of the reference. A reference with no
- * result gets null, so the list stays in step.
- */
+/** A background result is tied to the original bibliographic wording,
+ * never merely to the slot or a shared prefix. Reorder safely; edited
+ * references deliberately wait for a new check. */
 export function checksFromJob(references = [], results = []) {
   const got = (results || []).filter(Boolean);
   if (!references.length || !got.length) return null;
-  const out = references.map((ref, i) => {
-    const byNumber = ref.number != null ? got.find((r) => r.number === ref.number) : null;
-    const start = squash(ref.raw).slice(0, 60);
-    const byText = byNumber || got.find((r) => start && squash(r.raw).startsWith(start));
-    const same = results.length === references.length && results[i] && results[i].number == null ? results[i] : null;
-    const hit = byText || same;
-    return hit ? keepCheck(hit) : null;
+  const out = references.map((ref) => {
+    const key = referenceTextKey(ref.raw);
+    const same = got.find((r) => key && referenceTextKey(r.raw) === key);
+    return same ? keepCheck(same) : null;
   });
   return out.some(Boolean) ? out : null;
 }

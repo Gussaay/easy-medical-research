@@ -10,16 +10,19 @@ export const sameMeta = (a, b) => (!a || !b) ? !a && !b : a.at === b.at && (a.pa
 const size = meta => meta?.parts ?? 1;
 const retryError = () => Object.assign(new Error('The account copy is changing or incomplete. Your local work is kept for retry.'), { code: 'unavailable' });
 
-export async function readGeneration(io, key) {
+export function readGeneration(io, key) { return readPointer(io, key, key); }
+export function readPreviousGeneration(io, key) { return readPointer(io, key, backupId(key)); }
+
+async function readPointer(io, key, pointer) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const meta = await io.read(key);
+    const meta = await io.read(pointer);
     if (!meta) return { meta: null, at: null, value: null };
     if (!Number.isSafeInteger(meta.at) || !Number.isSafeInteger(size(meta)) || size(meta) < 1 || size(meta) > 10000) throw retryError();
     const readPieces = fn => Promise.all(Array.from({ length: size(meta) }, (_, i) => io.read(fn(i))));
     let pieces = await readPieces(i => pieceId(key, meta.at, i));
     // Never mix chunks or fall back to an obsolete legacy save for a new generation.
     if (meta.at < GENERATION_BASE && pieces.every(p => p == null)) pieces = await readPieces(i => `${key}~${i}`);
-    if (!sameMeta(meta, await io.read(key)) || pieces.some(p => typeof p?.data !== 'string')) continue;
+    if (!sameMeta(meta, await io.read(pointer)) || pieces.some(p => typeof p?.data !== 'string')) continue;
     try { const text = pieces.map(p => p.data).join(''); return { meta, at: meta.at, value: text ? JSON.parse(text) : null }; } catch { /* retry */ }
   }
   throw retryError();

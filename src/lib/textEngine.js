@@ -91,6 +91,17 @@ export function safeRewrite(before, after) {
   if (!same(caution(b), caution(a))) return false;
   const causal = (x) => (x.match(/\b(?:causes?|caused|causal|prevents?|prevented|leads? to|led to|proves?|proved)\b/gi) || []).length;
   if (causal(a) > causal(b)) return false;
+  // Keep clinical/statistical direction and status; a paraphrase must not turn
+  // benefit into harm, increased risk into reduced risk, or an ineffective
+  // intervention into an effective one. Conservative lexical guard, not a proof.
+  const direction = (x) => [
+    /\b(?:increas\w*|higher|greater|rose|rising|elevated)\b/gi,
+    /\b(?:decreas\w*|lower|less|reduc\w*|fell|falling)\b/gi,
+    /\b(?:benefit\w*|effective|efficacious|safe)\b/gi,
+    /\b(?:harm\w*|ineffective|unsafe|contraindicated)\b/gi,
+    /\b(?:significant|significance)\b/gi,
+  ].map((re) => (x.match(re) || []).length);
+  if (!same(direction(b), direction(a))) return false;
   return a.trim().length >= b.trim().length * 0.75;
 }
 

@@ -12,10 +12,11 @@
 //   config/permissions          the role × permission table (super users edit it)
 //   config/limits               free vs paid limits: mode and numbers (super users edit it)
 //   funnel/{uid}                the shape of each project's progress, for Admin > Drop-off
+import { requireAiConsent, requestScope, assertNoPatientIdentifiers } from './aiconsent.js';
 import { clearAllExcept, clearStore, getStore, onStoreChange, setStore, shareAcrossWindows } from './store.js';
 import { projectsToDrop } from './projectdelete.js';
 import { mergeRecords } from './shared.js';
-import { readGeneration, publishGeneration, detachProjectGeneration } from './cloudgeneration.js';
+import { readGeneration, readPreviousGeneration, publishGeneration, detachProjectGeneration } from './cloudgeneration.js';
 import { ensureCloudProtocol, protocolIO } from './cloudprotocol.js';
 import { firebaseApp } from './firebase.js';
 import { Capacitor } from '@capacitor/core';
@@ -61,7 +62,7 @@ const UPLOAD_EVERY = 30_000;
 // One value per project, named <prefix><project id>. The readings of a paper are one of
 // them, so a deleted project's readings go with it, here and in the account.
 // So is each project's thesis (thesisStore.js).
-export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:', 'checkLeft:', 'handled:', 'writingLayers:', ...THESIS_SYNCED.map((part) => `${part}:`)];
+export const PER_PROJECT = ['manuscriptText:', 'inserted:', 'readings:', 'figures:', 'checkLeft:', 'handled:', 'writingLayers:', ...THESIS_SYNCED.map((part) => `${part}:`)];
 export const isSynced = (key) => SYNCED.includes(key) || PER_PROJECT.some((p) => key.startsWith(p));
 const projectKeys = () => (getStore('projects', []) || []).filter((p) => p && p.id != null).flatMap((p) => PER_PROJECT.map((x) => `${x}${p.id}`));
 // The person's own file content follows the home they chose (lib/filehome.js):
@@ -481,23 +482,62 @@ async function busy(fn) {
 // would drop what the other device saved meanwhile.
 // Bind each operation to its account, and never queue a publication while offline.
 let protocolUid = null;
-async function generationIO(uid = uidNow()) {
+async function generationOptions(uid = uidNow()) {
   const { F, db, auth } = await fb();
   const active = () => {
     if (!uid || uidNow() !== uid || auth.currentUser?.uid !== uid || !online()) {
       throw Object.assign(new Error('Account changed or offline; local work will be retried.'), { code: 'unavailable' });
     }
   };
-  const options = { F, db, uid, active, timed, readMs: READ_MS, writeMs: WRITE_MS };
+  return { F, db, uid, active, timed, readMs: READ_MS, writeMs: WRITE_MS };
+}
+
+async function generationIO(uid = uidNow()) {
+  const options = await generationOptions(uid);
   // Cache only a confirmed marker for this signed-in session.
   if (protocolUid !== uid) {
     await ensureCloudProtocol(options);
-    active();
+    options.active();
     protocolUid = uid;
   }
   return protocolIO(options);
 }
 
+// Recovery previews use an authoritative read-only adapter. They never enroll
+// the account in a protocol, write a pointer, or read device-only file keys.
+async function recoveryIO(uid) {
+  const options = await generationOptions(uid);
+  const { F, db, active } = options;
+  active();
+  if (getStore('dataOwner', null) !== uid || !can('cloudSync')) throw Error('Sign in to the account that owns this work first.');
+  return { active, read: async id => {
+    active();
+    const snap = await timed(F.getDocFromServer(F.doc(db, 'users', uid, 'store', id)), READ_MS);
+    active();
+    return snap.exists() ? snap.data() : null;
+  } };
+}
+export async function listRecoveryVersions() {
+  const uid = uidNow();
+  const io = await recoveryIO(uid);
+  const keys = allKeys();
+  const result = [];
+  for (let i=0;i<keys.length;i+=8) result.push(...await Promise.all(keys.slice(i,i+8).map(async key => {
+    const backup = await io.read(`${key}~backup`);
+    return backup ? { key, at: backup.at, parts: backup.parts || 1 } : null;
+  })));
+  io.active();
+  return result.filter(x => x && allKeys().includes(x.key));
+}
+export async function recoverPreviousVersion(key, expectedAt) {
+  const uid = uidNow();
+  const io = await recoveryIO(uid);
+  if (!allKeys().includes(key)) throw Error('This data is not available for account recovery.');
+  const previous = await readPreviousGeneration(io, key);
+  io.active();
+  if (!allKeys().includes(key) || previous.at == null || previous.at !== expectedAt) throw Error('The previous version changed. Refresh recovery and try again.');
+  return { ownerId: uid, key, value: previous.value, generation: previous.at };
+}
 
 /** Say which projects another device deleted, so nobody wonders where they went. */
 function sayGone(key, before, after) {
@@ -544,11 +584,18 @@ function mergeValue(local, cloud, st = {}, key = '') {
 
 /** Save this device's value, first folding in anything another device saved since we last looked. */
 function push(key) {
+  if (!syncableKeys([key]).length) return Promise.resolve();
   const uid = uidNow();
   const prefix = PER_PROJECT.find(p => key.startsWith(p));
   const projectId = prefix ? key.slice(prefix.length) : null;
   return serial(key, () => busy(async () => {
-    const io = await generationIO(uid);
+    if (!syncableKeys([key]).length) return;
+    const raw = await generationIO(uid);
+    const allowed = () => {
+      raw.active();
+      if (!syncableKeys([key]).length) throw Error('Your file storage choice changed. Nothing further will be uploaded.');
+    };
+    const io = { ...raw, active: allowed, write: async (id, value) => { allowed(); await raw.write(id, value); } };
     io.active();
     if (projectId && (getStore('droppedProjects', []) || []).map(String).includes(projectId)
       && !idsOf(getStore('projects', [])).includes(projectId)) return;
@@ -570,6 +617,7 @@ function push(key) {
       // A queued save must not recreate the files of a deleted project.
       // Require a live project with a timestamp newer than its tombstone.
       const guard = async tx => {
+        allowed();
         if (!projectId) return true;
         const doc = await tx.get(GONE_DOC);
         const note = doc ? JSON.parse(doc.data || '{}')?.projects?.[projectId] : null;
@@ -604,6 +652,7 @@ function push(key) {
 
 /** Bring one value level with the account. */
 async function syncValue(key) {
+  if (!syncableKeys([key]).length) return;
   const uid = uidNow();
   const io = await generationIO(uid);
   const meta = await io.read(key);
@@ -626,6 +675,7 @@ async function syncValue(key) {
     const cloud = await serial(key, () => readGeneration(io, key));
     await learnDeletes(key, idsOf(local), cloud.value, uid);
     io.active();
+    if (!syncableKeys([key]).length) return;
     if (!pull(key, cloud)) await push(key);
   }
 }
@@ -808,7 +858,7 @@ function stopWatching() {
 async function sendWaiting() {
   if (!ready || !online()) return;
   const all = getStore('syncState', {}) || {};
-  const keys = Object.keys(all).filter((k) => all[k]?.dirty);
+  const keys = syncableKeys(Object.keys(all).filter((k) => all[k]?.dirty));
   if (!keys.length) return;
   try {
     for (const key of keys) await push(key);
@@ -886,7 +936,7 @@ if (typeof document !== 'undefined') {
 function localChange(key, value, meta, was) {
   // What this save took out is what the value held a moment before it, never what the account
   // once held: a list that came up short on opening is not a list of deletes.
-  if (isSynced(key) && !meta?.fromCloud && getStore('account', null)) {
+  if (isSynced(key) && syncableKeys([key]).length && !meta?.fromCloud && !meta?.recovery && getStore('account', null)) {
     noteGone(key, key === 'projects' ? (meta?.removed != null ? [String(meta.removed)] : []) : removedIds(was, value));
   }
   if (meta?.fromCloud || !getStore('account', null)) return;
@@ -899,7 +949,7 @@ function localChange(key, value, meta, was) {
   } else if (isSynced(key)) {
     revs[key] = (revs[key] || 0) + 1;
     if (!stateOf(key).dirty) setState(key, { dirty: true });
-    if (ready && !pending[key]) later(key, () => push(key), UPLOAD_EVERY);
+    if (ready && syncableKeys([key]).length && !pending[key]) later(key, () => push(key), UPLOAD_EVERY);
     if (key === 'projects' && ready) watchAccount(); // a new project's paper is watched too
   } else if (key === 'aiUsage') {
     countAiUse(value?.last);
@@ -1139,14 +1189,19 @@ export async function readConfig() {
 
 /** Queue a Claude review of this paper. Returns the job id. */
 export async function queueClaudeReview({ projectId, title, text, language }) {
+  const account = getStore('account', null);
+  if (!account?.uid || account.role !== 'super_user' || account.status === 'blocked') throw new Error('Only the active owner can queue a Claude review.');
+  assertNoPatientIdentifiers(String(title || '') + '\n' + String(text || ''));
+  if (!String(text || '').trim() || String(text).length > 300000) throw new Error('The complete document must fit within 300,000 characters; no text was sent.');
+  await requireAiConsent(requestScope(), { channel: 'claude-job' });
   const { F, db, auth } = await fb();
   const user = auth.currentUser;
-  if (!user) throw new Error('Sign in first.');
+  if (!user || user.uid !== account.uid) throw new Error('The signed-in account changed; nothing was sent.');
   const ref = F.doc(F.collection(db, 'claudeJobs'));
   try {
     await F.setDoc(ref, {
       uid: user.uid, projectId, title: String(title || '').slice(0, 300),
-      text: String(text || '').slice(0, 300000), language: language || 'English',
+      text: String(text || ''), language: language || 'English', dataConsent: true,
       status: 'queued', at: F.serverTimestamp(),
     });
   } catch (e) { throw new Error(cloudMessage(e)); }
