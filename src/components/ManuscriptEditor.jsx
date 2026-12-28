@@ -443,7 +443,7 @@ function Editor({ open, onClose, project, focusId, L }) {
               {rewordError && <p className="text-[13px] leading-4 text-red-700">{rewordError}</p>}
               {reworded && <BeforeAfter before={reworded.from} after={draft} L={L} />}
               {reworded && <textarea value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto" rows={5} aria-label={L('The new wording', 'الصياغة الجديدة')} className="w-full rounded-[8px] border border-slate-300 bg-white p-2 text-[15px] leading-[1.5]" />}
-              {reworded && citationAlerts(draft, refs.length).map((a) => <p key={a.kind} className="rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status" data-testid="citation-alert">{L(a.en, a.ar)}</p>)}
+              {reworded && citationAlerts(draft, refs).map((a) => <p key={a.kind} className="rounded-[6px] bg-amber-50 px-2 py-1 text-[12px] leading-4 text-amber-900" role="status" data-testid="citation-alert">{L(a.en, a.ar)}</p>)}
               <div className="flex flex-wrap gap-2">
                 {reworded && <button type="button" disabled={lostTokens(reworded.from, draft).length > 0} onClick={takeReword} className="btn-primary min-h-[40px] px-4 text-[14px] disabled:opacity-50"><Check size={15} aria-hidden="true" /> {L('Use it', 'استخدمها')}</button>}
                 <button type="button" onClick={() => { setEditing(null); setReworded(null); }} className="btn-soft min-h-[40px] px-4 text-[14px]">{L('Leave it', 'اتركها')}</button>

@@ -56,14 +56,15 @@ function clusteredCode({ rows, left, preds, cluster, logistic }) {
 // spec: { test, ran, varA, varB, predictors: [], levels: [ref, event], diag: {tp,fp,fn,tn}, file }
 // test is the app's tab id; ran is the name of the test the app chose (result.test).
 export function rCodeFor(spec, dialect = 'base') {
-  const { test, ran = '', varA, varB, predictors = [], levels = [], diag = {}, file = 'dataset.csv', cluster = '' } = spec;
+  const { test, ran = '', varA, varB, predictors = [], levels = [], rowLevels = [], colLevels = [], diag = {}, file = 'dataset.csv', cluster = '' } = spec;
   const lines = [];
   const intro = [
-    `# Repeats the ${ran || test} run in Easy Medical Research.`,
+    `# R comparison for the ${ran || test} run in Easy Medical Research; implementation details may differ.`,
     `# Save ${file} (from the app) in your working folder first.`,
   ];
   const load = `d <- read.csv(${rString(file)}, check.names = FALSE, stringsAsFactors = TRUE)`;
   const jmvLoad = ['# install.packages("jmv")  # once', 'library(jmv)'];
+  if (cluster && ['compare', 'categorical'].includes(test)) intro.push('# The following is an independence-based comparator, NOT the primary cluster-aware GEE result.');
   const needsData = test !== 'diagnostic';
   lines.push(...intro, '');
   if (dialect === 'jmv' && jmvSupported(test)) lines.push(...jmvLoad);
@@ -81,7 +82,7 @@ export function rCodeFor(spec, dialect = 'base') {
 
   switch (test) {
     case 'compare': {
-      lines.push(`${B} <- droplevels(factor(${B}))`);
+      lines.push(`${B} <- droplevels(factor(${B}${colLevels.length ? `, levels = c(${colLevels.map(rString).join(', ')})` : ''}))`);
       if (/anova/i.test(ran)) {
         lines.push(`fit <- aov(${rName(varA)} ~ ${rName(varB)}, data = d)`, 'summary(fit)', 'TukeyHSD(fit)  # which groups differ');
       } else if (/kruskal/i.test(ran)) {
@@ -91,7 +92,7 @@ export function rCodeFor(spec, dialect = 'base') {
       } else {
         lines.push(`t.test(${rName(varA)} ~ ${rName(varB)}, data = d, var.equal = ${isWelch ? 'FALSE' : 'TRUE'})`);
       }
-      lines.push('', '# Normality, which the app used to choose the test:', `shapiro.test(${A})`);
+      lines.push('', '# Exploratory within-group normality diagnostics; primary test should follow design.', `by(${A}, ${B}, function(x) { x <- x[is.finite(x)]; if (length(x) >= 3 && length(x) <= 5000 && length(unique(x)) > 1) shapiro.test(x) else NA })`);
       break;
     }
     case 'paired':
@@ -101,8 +102,18 @@ export function rCodeFor(spec, dialect = 'base') {
       lines.push('', '# Normality of the differences:', `shapiro.test(${A} - ${B})`);
       break;
     case 'categorical':
-      lines.push(`tab <- table(${A}, ${B})`, 'tab', 'chisq.test(tab, correct = FALSE)', 'fisher.test(tab)  # for small expected counts');
-      lines.push('', '# Odds ratio for a 2 x 2 table (Fisher conditional estimate):', 'fisher.test(tab)$estimate');
+      const factor = (column, order) => order.length ? `factor(${column}, levels = c(${order.map(rString).join(', ')}))` : column;
+      lines.push(`tab <- table(${factor(A, rowLevels)}, ${factor(B, colLevels)})`, 'tab', 'chisq.test(tab, correct = FALSE)  # uncorrected Pearson comparator');
+      lines.push('if (all(dim(tab) == c(2, 2))) {',
+        '  fisher.test(tab)  # exact p; its conditional OR is a different estimator',
+        '  cells <- tab[2:1, 2:1]  # second level = exposure/event; first = reference',
+        '  if (any(cells == 0)) cells <- cells + 0.5',
+        '  OR <- cells[1,1]*cells[2,2]/(cells[1,2]*cells[2,1])',
+        '  print(c(OR=OR, lower=exp(log(OR)-1.96*sqrt(sum(1/cells))), upper=exp(log(OR)+1.96*sqrt(sum(1/cells)))))',
+        '} else if (any(chisq.test(tab, correct=FALSE)$expected < 5)) {',
+        '  set.seed(20261216)',
+        '  fisher.test(tab, simulate.p.value=TRUE, B=10000) # Monte Carlo; R RNG/estimator differ from app',
+        '}');
       break;
     case 'correlation':
       lines.push(`cor.test(${A}, ${B}, method = ${rString(/spearman/i.test(ran) ? 'spearman' : 'pearson')})`);

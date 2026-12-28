@@ -1,7 +1,7 @@
 // Renumber numbered citations in the order they first appear, and the
 // reference list with them: the first source cited becomes 1, the next new
 // one 2, and so on. References never cited go to the end, or out of the list.
-import { BRACKET_CITE, PAREN_CITE, citedNumbers, groupNumbers, isCount } from './verifier.js';
+import { BRACKET_CITE, PAREN_CITE, citedNumbers, groupNumbers, isCount, parseReferenceList } from './verifier.js';
 import { editPara, findSection } from './tracked.js';
 
 const ENTRY = /^\s*\[?(\d{1,3})[\].)]\s+/;
@@ -68,6 +68,7 @@ export function referenceEntries(doc) {
   for (let k = head + 1; k < doc.paras.length; k += 1) {
     const t = current(doc.paras[k]);
     if (!t.trim()) continue;
+    if (/^(?:appendi(?:x|ces)|annex(?:es)?|الملاحق|ملحق)(?:\s|$)/i.test(t.trim())) break;
     const last0 = entries[entries.length - 1];
     if (last0 && !last0.text) { last0.text = t.trim(); last0.ids.push(doc.paras[k].id); continue; }
     const m = t.match(ENTRY) || t.match(BARE);
@@ -78,6 +79,14 @@ export function referenceEntries(doc) {
       last.ids.push(doc.paras[k].id);
     } else break; // text after the heading that is not a numbered entry: not a numbered list
   }
+  const parsed = parseReferenceList(entries.map((e) => `${e.number}. ${e.text}`).join('\n'));
+  // A wrapped page number can look like an entry in the editor. If the two
+  // readers disagree, don't apply a destructive list rewrite.
+  const disagreement = parsed.length !== entries.length || parsed.some((e, i) => e.number !== entries[i].number);
+  // Short but independent entries can lack a conventional author-initial
+  // pattern. Keep repairing repeated/skipped numbers when each entry has a
+  // plausible title and year; refuse ambiguous page/DOI fragments.
+  if (disagreement && entries.some((e) => !/\p{L}/u.test(e.text) || !/\b(?:19|20)\d{2}\b/.test(e.text))) return { head: -1, entries: [] };
   return { head, entries };
 }
 

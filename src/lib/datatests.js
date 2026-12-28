@@ -6,13 +6,13 @@ import { pValueFlags, significanceCorrections } from './resultscheck.js';
 
 /** all, plan: what an earlier call gave, when neither the data nor the outcome has changed. Returns { all, plan, value }. */
 export function correctionsOf({ dataset, main, roles, resultsText = '', all = null, plan = null }) {
-  const steps = plan || suggestPlan(dataset.fields, dataset.records);
+  const steps = plan || suggestPlan(dataset.fields, dataset.records, main, roles);
   let rows = all;
   let value = [];
   try {
     if (main) {
       rows = rows || runAll(dataset, main, roles);
-      value = significanceCorrections(rows.rows, pValueFlags(resultsText, dataset.fields, dataset.records, steps), dataset, main);
+      value = significanceCorrections(rows.rows, pValueFlags(resultsText, dataset.fields, dataset.records, steps, roles), dataset, main);
     }
   } catch { value = []; } // a file that cannot be analysed corrects nothing
   return { all: rows, plan: steps, value };

@@ -57,6 +57,7 @@ export function mainEstimate(dataset, outcome) {
 /** { section, text } for one item, or { section, options, ask } where the author has to say which is true. */
 export function itemDraft(item, { dataset = null, outcome = '', analysis = {}, about = '' } = {}) {
   const base = checklistDraft(item, about);
+  if (item.guideline && item.guideline !== 'STROBE') return base;
   const who = participants(dataset);
   const main = dataset && outcome ? mainEstimate(dataset, outcome) : null;
   const n = who?.n || analysis.facts?.sample?.count;
@@ -77,6 +78,7 @@ export function itemDraft(item, { dataset = null, outcome = '', analysis = {}, a
 
 /** Items that ask for a part the paper already has: a written abstract, a written background. */
 export function alreadyWritten(item, sections = {}) {
+  if (item.guideline && item.guideline !== 'STROBE') return false;
   const words = (s) => (String(s || '').match(/\S+/g) || []).length;
   const k = String(item.n);
   if (k === '1b') return words(sections.abstract) >= 80;

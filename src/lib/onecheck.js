@@ -485,7 +485,7 @@ function resultFindings({ text, doc, whole = text, sections, dataset, plan, corr
       if (fix) push('unmatched', 'fix', ...fix);
     }
     for (const s of cmp.placeholders) push('placeholder', 'fix', 'A number is still to be filled in', 'رقم لم يُملأ بعد', 'A bracket was left in your results.', 'بقي قوس فارغ في نتائجك.', s);
-    for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [])) {
+    for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [], { cluster: tests?.rows?.find(r => r.spec?.cluster)?.spec.cluster })) {
       const c = correctionFor(corrections, f.vars);
       const at = whereItSays(doc, f.sentence, f.written);
       const quote = at?.quote || f.sentence;

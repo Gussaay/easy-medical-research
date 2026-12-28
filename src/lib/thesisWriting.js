@@ -156,7 +156,7 @@ export function refsPerPart(chapters = [], referencesText = '') {
   const usedNumbers = new Set();
   const usedKeys = new Set();
   const parts = chapters.filter((c) => String(c.body || '').trim()).map((c) => {
-    const nums = citedNumbers(c.body);
+    const nums = citedNumbers(c.body, Math.max(0, ...numbers));
     const ay = authorYearKeys(c.body);
     nums.forEach((n) => usedNumbers.add(n));
     ay.forEach((k) => usedKeys.add(lower(k)));

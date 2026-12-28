@@ -4,6 +4,7 @@
 // of the editor (tracked.js), so every change stays a change he can accept or reject.
 // Pure functions, tested.
 import { editPara } from './tracked.js';
+import { citedNumbers, groupNumbers } from './verifier.js';
 
 const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ' };
 const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎' };
@@ -53,9 +54,8 @@ export function insertCitation(text, at, n) {
   const join = before.match(/\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]\s*$/);
   if (join) {
     const start = before.length - join[0].length;
-    const nums = join[1].split(/\s*,\s*/);
-    if (!nums.includes(String(n))) nums.push(String(n));
-    const mark = `[${nums.join(',')}]`;
+    if (groupNumbers(join[1]).includes(Number(n))) return { text: s, at };
+    const mark = `[${join[1]},${n}]`;
     return { text: before.slice(0, start) + mark + after, at: start + mark.length };
   }
   const space = before && !/\s$/.test(before) ? ' ' : '';
@@ -72,12 +72,13 @@ const CLAIM = /\b(studies|previous (?:studies|research)|reported|has been shown|
 export function citationAlerts(text, references = 0) {
   const alerts = [];
   const s = String(text || '');
-  if (references > 0) {
-    const over = new Set();
-    for (const m of s.matchAll(/\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/g)) {
-      for (const x of m[1].split(/\s*[,–-]\s*/).map(Number)) if (x > references || x < 1) over.add(x);
-    }
-    if (over.size) alerts.push({ kind: 'past', en: `Citation ${[...over].join(', ')} is not in your reference list of ${references}.`, ar: `الإحالة ${[...over].join('، ')} ليست في قائمة مراجعك (${references}).` });
+  const count = Array.isArray(references) ? references.length : references;
+  if (count > 0) {
+    const numbers = new Set(Array.isArray(references)
+      ? references.map((r) => r.number) : Array.from({ length: count }, (_, i) => i + 1));
+    const { order } = citedNumbers(s, Math.max(...numbers));
+    const over = [...new Set(order.filter((n) => !numbers.has(n)))];
+    if (over.length) alerts.push({ kind: 'past', en: `Citation ${over.join(', ')} is not in your reference list of ${count}.`, ar: `الإحالة ${over.join('، ')} ليست في قائمة مراجعك (${count}).` });
   }
   const sentences = s.split(/(?<=[.!?])\s+(?=[A-Z])/);
   const bare = sentences.filter((x) => CLAIM.test(x) && !/\[\d|\([A-Z][^()]*\d{4}/.test(x) && !/\b(this study|our study|we found|in this study)\b/i.test(x));

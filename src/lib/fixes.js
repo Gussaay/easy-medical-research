@@ -3,6 +3,8 @@
 import { isWorker, ofThemselves } from './proposalpeople.js';
 import { countWords as count } from './wordcount.js';
 import { lastFew } from './lastfew.js';
+import { PRISMA_ITEMS, scanPrisma } from './prismaItems.js';
+import { prevalencePlan } from './sampleplanning.js';
 
 // ---------------------------------------------------------------- keywords
 
@@ -147,11 +149,7 @@ export function wilsonCI(events, total, z = 1.96) {
 
 /** Sample size to estimate a proportion: n = z²p(1−p)/d², with an optional finite population. */
 export function sampleSizeProportion(pPercent, dPercent, population = 0, z = 1.96) {
-  const p = Number(pPercent) / 100; const d = Number(dPercent) / 100;
-  if (!(p > 0 && p < 1) || !(d > 0)) return null;
-  let n = (z * z * p * (1 - p)) / (d * d);
-  if (population > 0) n = n / (1 + (n - 1) / population);
-  return Math.ceil(n);
+  return prevalencePlan({ p: Number(pPercent) / 100, margin: Number(dPercent) / 100, population, z })?.n ?? null;
 }
 
 // ---------------------------------------------------------------- citations
@@ -261,17 +259,7 @@ export const CHECKLISTS = {
     ITEM('23', 'Trial registration number', /registered|registration|pactr|clinicaltrials/i),
     ITEM('25', 'Funding', /funding|funded by/i),
   ],
-  'PRISMA 2020': [
-    ITEM('1', 'Identified as a systematic review', /systematic review|meta-?analys/i),
-    ITEM('5', 'Eligibility criteria', /eligib|inclusion criteria/i),
-    ITEM('6', 'All sources searched, with dates', /pubmed|medline|embase|scopus|cochrane|web of science/i),
-    ITEM('7', 'Full search strategy', /search strategy|search terms/i),
-    ITEM('8', 'Selection process', /screen(ed|ing)|two reviewers|independently/i),
-    ITEM('11', 'Risk of bias assessment', /risk of bias|rob ?2|newcastle|quality assessment/i),
-    ITEM('13', 'Synthesis methods', /random[- ]effects|fixed[- ]effect|pooled|synthesis/i),
-    ITEM('16', 'Study selection with a flow diagram', /prisma (flow|diagram)|flow diagram/i),
-    ITEM('24', 'Registration (PROSPERO)', /prospero|registered/i),
-  ],
+  'PRISMA 2020': PRISMA_ITEMS.map(i => ({ n: String(i.n), en: `${i.en}: ${i.note}`, re: i.patterns[0] })),
   CARE: [
     ITEM('1', 'The words "case report" in the title', /case report/i),
     ITEM('4', 'Introduction on why the case matters', /\b(introduction|background)\b/i),
@@ -366,7 +354,15 @@ function underHeading(body, head, name) {
 
 /** Each checklist item, marked found or not, with the words that showed it. */
 export function runChecklist(name, text, split) {
-  const items = CHECKLISTS[name] || CHECKLISTS.STROBE;
+  name = checklistFor(name);
+  const items = CHECKLISTS[name] || [];
+  if (name === 'PRISMA 2020') {
+    const rows = scanPrisma(text, split);
+    return items.map((it, index) => {
+      const row = rows[index];
+      return { ...it, guideline: name, section: ({Title:'front', Abstract:'abstract', Introduction:'introduction', Methods:'methods', Results:'results', Discussion:'discussion'})[row.section] || 'statement', found: row.found, where: row.quote };
+    });
+  }
   const body = bodyForChecklist(text);
   const sections = split ? split(body) : null;
   return items.map((it) => {
@@ -376,7 +372,7 @@ export function runChecklist(name, text, split) {
     const re = STRONG[name]?.[it.n] || it.re;
     const m = t.match(re) || underHeading(body, HEADS[it.n], name);
     const at = m ? t.slice(Math.max(0, m.index - 50), m.index + m[0].length + 70).replace(/\s+/g, ' ').trim() : '';
-    return { ...it, section: where || 'methods', found: Boolean(m), where: at };
+    return { ...it, guideline: name, section: where || 'methods', found: Boolean(m), where: at };
   });
 }
 
@@ -410,6 +406,7 @@ const DRAFT = {
 /** A first draft of a missing item and the section it goes in. */
 export function checklistDraft(item, about = '') {
   const section = item.section === 'statement' ? 'statement' : item.section || 'methods';
+  if (item.guideline && item.guideline !== 'STROBE') return { section, text: `[Report the following, using actual study facts: ${item.en}.]` };
   let text = DRAFT[item.n] || `[${item.en}.]`;
   // The examples follow the people the paper is about: a study of health workers weighs no infants.
   if (about && !INFANTS.test(about)) text = text.replace(/\[infants\]/g, '[participants]').replace(/\[Infants\]/g, '[Participants]').replace('all eligible infants', 'all who were eligible');
@@ -450,7 +447,11 @@ export function parseJsonReply(reply) {
 
 /** Which checklist fits a design guideline name such as "STROBE" or "COREQ / SRQR". */
 export function checklistFor(guideline = 'STROBE') {
-  return Object.keys(CHECKLISTS).find((k) => k.split(/[ /]/)[0] === String(guideline).split(/[ /]/)[0]) || 'STROBE';
+  const label = String(guideline || '').trim().replace(/\s*\([^)]*\)\s*$/, '').toUpperCase();
+  if (/^CONSORT(?: 2010| 2025)?$/.test(label)) return 'CONSORT';
+  if (/^(PRISMA|PRISMA 2020)$/.test(label)) return 'PRISMA 2020';
+  if (/^(COREQ|SRQR|COREQ \/ SRQR)$/.test(label)) return 'COREQ / SRQR';
+  return Object.keys(CHECKLISTS).find(k => k.toUpperCase() === label) || null;
 }
 
 export { count as countWords };

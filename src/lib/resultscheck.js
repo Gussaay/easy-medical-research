@@ -4,7 +4,7 @@
 // and which [placeholders] are still waiting for a number.
 import { isTableRow, isTableRule, rowCells } from './tables.js';
 import { summarize, rowValues } from './datacollection.js';
-import { crossTab, groupsOf, placesOf, runAnalysis } from './analysisplus.js';
+import { clusterTest, crossTab, groupsOf, placesOf, runAnalysis, pText } from './analysisplus.js';
 import { anova, chiSquare, kruskalWallis, mannWhitney, tTestIndependent } from './stats.js';
 
 /**
@@ -27,7 +27,6 @@ export const round = (x, d = 1) => {
   const s = Number(x.toFixed(d)).toString();
   return s === '-0' ? '0' : s;
 };
-const pText = (p) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
 
 const STOP = new Set('the and of at in on for with to a an by or was were is are from this that study total number mean median amount'.split(' '));
 // Words only: "weight15january" as a name says nothing a sentence would.
@@ -294,9 +293,17 @@ const asDataset = (fields, records) => ({ fields, records: records.map((r) => ({
  * weight-adjusted model for per-kg measures.
  * Returns { line, test, p, chiSquareP, adjusted } or null.
  */
-export function runPlanned(fields, records, run, dataset = null) {
+export function runPlanned(fields, records, run, dataset = null, roles = {}) {
   try {
     if (!run || !['compare', 'categorical', 'correlation'].includes(run.test)) return null;
+    if (roles.cluster) {
+      const ds = dataset || asDataset(fields, records);
+      const outcome = [run.a, run.b].includes(roles.outcome) ? roles.outcome : run.test === 'compare' ? run.a : null;
+      if (!outcome || run.test === 'correlation') return { line: 'Cluster-aware inference required; p not available for this comparison.', p: NaN };
+      const c = clusterTest(ds, outcome === run.a ? run.b : run.a, outcome, roles.cluster);
+      if (!Number.isFinite(c.p)) return { line: 'Cluster-aware inference unavailable; do not report an independence-based p value.', p: NaN };
+      return { line: `${c.test}: ${c.effect}. ${c.note}`, p: c.p, test: c.test };
+    }
     const out = runAnalysis(dataset || asDataset(fields, records), { test: run.test, varA: run.a, varB: run.b });
     const groups = run.test === 'compare' && out.view.groups
       ? `${out.view.groups.map((g) => `${g.label}: ${g.normal ? `mean ${round(g.mean, 2)}` : `median ${round(g.median, 2)}`} (n = ${g.n})`).join('; ')}; ` : '';
@@ -309,8 +316,8 @@ export function runPlanned(fields, records, run, dataset = null) {
 }
 
 /** One suggested analysis as a short line with its test, p value and notes, or ''. */
-export function runSuggestion(fields, records, run) {
-  return runPlanned(fields, records, run)?.line || '';
+export function runSuggestion(fields, records, run, roles = {}) {
+  return runPlanned(fields, records, run, null, roles)?.line || '';
 }
 
 const P_IN = /\bp\s*(?:-?\s*values?)?\s*(?:=|<|≤|<=|was|of)?\s*\(?\s*(0?\.\d{2,4})\b/gi;
@@ -343,7 +350,9 @@ function namesBoth(sentence, labelA, labelB) {
  * comparison it names best wins. Only those comparisons run in full, so the
  * check stays quick. Returns [{ sentence, written, line, test, p, changes, adjusted, step }].
  */
-export function pValueFlags(text, fields, records, plan = []) {
+export function pValueFlags(text, fields, records, plan = [], roles = {}) {
+  // Independence-based exact tests do not repair within-cluster dependence.
+  if (roles.cluster) return [];
   const sentences = sentencesOf(cleanResultsText(text)).map((sentence) => ({ sentence, ps: [...sentence.matchAll(P_IN)].map((m) => m[1]) })).filter((x) => x.ps.length);
   if (!sentences.length) return [];
   const dataset = asDataset(fields, records);

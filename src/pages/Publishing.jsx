@@ -13,7 +13,8 @@ import {
   abstractAndTitles, coverLetter, pinnedPlan, askPinnedTool,
   hasKey, highlightsAndDisclosure, waiverLetter,
 } from '../lib/ai.js';
-import { extractRequirements, requirementSplit, guidelinePrompt, guidelineMerge, guidelineLine } from '../lib/guidelinepass.js';
+import { reviewScope } from '../lib/reviewEvidence.js';
+import { extractRequirements, requirementSplit, runGuidelineReview, guidelineLine } from '../lib/guidelinepass.js';
 // Named apart from the page's own `route` (publishingRoute below), which shadowed
 // it and made the reporting checklist fail with "n is not a function" (22 Dec 2026).
 import { route as taskRoute } from '../lib/routing.js';
@@ -129,13 +130,14 @@ export default function Publishing() {
       const want = taskRoute('guidelinesCheck', { chars: manuscript.length });
       record({ task: 'guidelinesCheck', answeredBy: 'rules', why: `${reqs.length} requirements read from the guidelines`, chars: manuscript.length });
       const plan = pinnedPlan();
-      const res = await askPinnedTool(guidelinePrompt(reqs, split), plan);
       const model = plan.model || plan.provider || 'the model';
+      const consentScope = reviewScope();
+      const result = await runGuidelineReview(reqs, split, manuscript, prompt => askPinnedTool(prompt, plan, consentScope), model, (i,n) => setReadNote(`Reading manuscript part ${i} of ${n}…`));
       record({ task: 'guidelinesCheck', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: manuscript.length });
-      const merged = guidelineMerge(split, res.text, model);
+      const merged = result.items;
       const counts = merged.reduce((a, r) => ({ ...a, [r.verdict]: (a[r.verdict] || 0) + 1 }), {});
-      setReadNote(`${reqs.length} requirements read from the guidelines. ${split.filter((r) => r.found).length} mentioned in the manuscript. Adequate ${counts.adequate || 0}, mentioned but not met ${counts.partial || 0}, missing ${counts.missing || 0}.`);
-      setAiOut(`${merged.map((r) => guidelineLine(r)).join('\n')}\n\n---\n${res.text}`);
+      setReadNote(`${reqs.length} bullet-list requirements extracted; reviewed ${result.parts} manuscript part(s). Keyword matches are not passes. AI judged adequate ${counts.adequate || 0}, partial ${counts.partial || 0}, missing ${counts.missing || 0}, unclear ${counts.unclear || 0}, unverified ${counts.unverified || 0}, not checked ${counts.not_checked || 0}. Verify against the full author guidelines.`);
+      setAiOut(merged.map(r => guidelineLine(r)).join('\n'));
     } catch (e) { setError(e.message); }
     setBusy('');
   };

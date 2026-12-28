@@ -8,7 +8,7 @@ import { parseReferenceList } from './thesisWriting.js';
 import { splitSections } from './manuscript.js';
 import { compress, renumberDoc } from './renumber.js';
 
-const key = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+import { referenceMatchesPaper } from './referenceIdentity.js';
 const cur = (p) => (p.t === undefined ? p.o : p.t);
 
 /** One marker for several papers: [12, 13], (12, 13) or (Ali, 2010; Omar et al., 2012). */
@@ -30,10 +30,11 @@ export function citePapers(base, papers, sentence, opts = {}) {
   const listed = parseReferenceList(splitSections(text).references || '');
   let next = nextRefNumber(listed);
   const rows = list.map((paper) => {
-    const same = listed.find((r) => (paper.doi && key(r.raw).includes(key(paper.doi))) || (paper.title && key(r.raw).includes(key(paper.title).slice(0, 50))));
+    const same = listed.find((r) => referenceMatchesPaper(r, paper));
     if (same) return { paper, n: same.number, same: true };
-    next += 1;
-    return { paper, n: next - 1, same: false };
+    const n = next++;
+    listed.push({ number: n, raw: refEntry(style, n, paper), doi: paper.doi });
+    return { paper, n, same: false };
   });
   const marker = groupMarker(style, rows);
   const why = `Cites ${rows.length > 1 ? `${rows.length} papers` : rows[0].paper.title ? rows[0].paper.title.slice(0, 80) : 'a new source'}`;
