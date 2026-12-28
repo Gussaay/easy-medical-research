@@ -15,16 +15,23 @@ export ANDROID_SERIAL="$SERIAL"
 TMP="$(mktemp -d)"
 PID=
 trap 'if [ -n "$PID" ]; then "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || kill "$PID" 2>/dev/null || :; fi; rm -rf "$TMP"' EXIT
-test -e /dev/kvm
+if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+  ACCEL=on
+else
+  ACCEL=off
+  export ANDROID_I_WANT_MY_TCG=yes
+  echo 'Runner has no KVM; using Android emulator software acceleration for this test.'
+fi
 # Download the public old signed release and install the exact candidate.
 curl -fsSL --retry 3 --max-time 180 https://github.com/Gussaay/easy-medical-research/releases/download/latest/easy-research.apk -o "$TMP/old.apk"
 "$SDK" 'system-images;android-35;google_apis;x86_64' >/dev/null
 echo no | "$AVD" create avd --name research_upgrade_ci --package 'system-images;android-35;google_apis;x86_64' --force >/dev/null
-"$EMU" -avd research_upgrade_ci -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$TMP/emulator.log" 2>&1 &
+"$EMU" -avd research_upgrade_ci -port 5554 -accel "$ACCEL" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$TMP/emulator.log" 2>&1 &
 PID=$!
-timeout 240 "$ADB" wait-for-device
-for i in $(seq 1 120); do
+if ! timeout 600 "$ADB" wait-for-device; then tail -40 "$TMP/emulator.log"; exit 1; fi
+for i in $(seq 1 450); do
   [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+  if ! kill -0 "$PID" 2>/dev/null; then tail -40 "$TMP/emulator.log"; exit 1; fi
   sleep 2
 done
 test "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1
