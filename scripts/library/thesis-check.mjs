@@ -49,7 +49,7 @@ try {
   let withPassages = 0; let notMemory = 0;
   for (const q of questions) {
     const t = Date.now();
-    const j = await call(s.idToken, { question: q.question });
+    const j = await call(s.idToken, { question: q.question, dataConsent: true });
     const ms = Date.now() - t;
     if (j.error) { console.log(`Q ${JSON.stringify({ id: q.id, refused: j.error.message || j.error.status, ms })}`); continue; }
     const r = j.result;
