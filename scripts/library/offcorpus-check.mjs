@@ -16,7 +16,7 @@ const NOW_IN_SCOPE = JSON.parse(readFileSync('agent/testset/now-in-scope.json', 
 const require = createRequire(new URL('../../agent-functions/package.json', import.meta.url));
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const PROJECT = 'easy-medical-research';
 const WEB_KEY = 'AIzaSyBPSs1zRypmuInLvYheStH53F9siXeX-kU'; // public web identifier, as in src/lib/firebase.js
@@ -49,7 +49,7 @@ async function call(token, data) {
 
 let failed = false;
 try {
-  await db.doc(`users/${uid}`).set({ role: 'supervisor', status: 'active', name: 'Off-corpus check', ciSmoke: true });
+  await db.doc(`users/${uid}`).set({ role: 'supervisor', status: 'active', name: 'Off-corpus check', ciSmoke: true, aiTrialStartedAt: FieldValue.serverTimestamp() });
   const custom = await getAuth().createCustomToken(uid);
   const s = await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${WEB_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: custom, returnSecureToken: true }) })).json();
   if (!s.idToken) throw new Error(`sign-in failed: ${s.error?.message || ''}`);
