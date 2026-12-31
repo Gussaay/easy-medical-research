@@ -108,7 +108,7 @@ export default function Companion(){
   const open=async()=>{setBusy(true);setError('');try{const r=await companionCall('open',{deviceToken:deviceToken()});setResult({uid,...r});}catch(e){setResult(null);setError(e.message||'Unable to verify access.');}finally{setBusy(false);}};
   // A printed QR or direct URL always passes this check. Reverify after route change,
   // when the app returns to the foreground, and periodically to honor device transfers.
-  useEffect(()=>{if(!uid)return;setResult(null);open();const focus=()=>{if(document.visibilityState==='visible')open();};document.addEventListener('visibilitychange',focus);const timer=setInterval(open,60000);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',focus);};},[uid,params.toString()]);
+  useEffect(()=>{if(!uid)return;open();const focus=()=>{if(document.visibilityState==='visible')open();};document.addEventListener('visibilitychange',focus);const timer=setInterval(open,60000);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',focus);};},[uid,params.toString()]);
   const readProof=async e=>{
     const f=e.target.files?.[0];setProof('');setError('');
     if(!f)return;

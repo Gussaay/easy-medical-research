@@ -60,6 +60,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     await page.waitForURL(/workshop=5$/);
     await page.getByRole('link',{name:'All workshops'}).click();
     await page.waitForURL(/companion$/);
+    await page.locator('ol a[href^="#/companion?workshop="]').first().waitFor();
     const workshopLinks=await page.locator('ol a[href^="#/companion?workshop="]').evaluateAll(es=>es.map(e=>e.getAttribute('href')));
     assert.deepEqual(workshopLinks, Array.from({length:11},(_,i)=>'#/companion?workshop='+(i+1)));
     for(let i=1;i<=11;i++){
