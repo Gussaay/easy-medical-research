@@ -72,7 +72,7 @@ export default function SignIn() {
         <Logo size={72} />
         <BrandLockup nameTag="h1" nameClass="mt-3 text-[25px] font-bold leading-8 text-ink" underClass="text-[18px] font-semibold leading-7 text-ink" />
         <p className="muted mt-1 max-w-xs text-[14px] leading-6">
-          {L('Your projects, library and AI keys, on every phone and computer you sign in on.', 'مشاريعك ومكتبتك ومفاتيحك، على كل هاتف وحاسوب تسجّل الدخول منه.')}
+          {L('One account for the AI assistant, book companion, online training and research services.', 'مشاريعك ومكتبتك ومفاتيحك، على كل هاتف وحاسوب تسجّل الدخول منه.')}
         </p>
       </div>
 
@@ -128,7 +128,7 @@ export default function SignIn() {
         )}
       </section>
 
-      <Link to="/companion" className="btn-soft mt-4 w-full justify-center" data-public-companion><BookOpenCheck size={19} aria-hidden="true"/>{L('Open free book companion (no account needed)', 'افتح مرفقات الكتاب المجانية دون حساب')}</Link>
+      <p className="muted text-center mt-4 text-sm" data-registration-required>{L('Registration is free and required for all four services.', 'التسجيل مجاني ومطلوب لجميع الخدمات الأربع.')}</p>
       <p className="muted mt-auto py-6 text-center text-[12px] leading-5">
         {L('Your papers and keys are private to your account. Admins see only your name, email and how much you use the app.', 'أوراقك ومفاتيحك خاصة بحسابك. لا يرى المديرون إلا اسمك وبريدك ومقدار استخدامك للتطبيق.')}
       </p>

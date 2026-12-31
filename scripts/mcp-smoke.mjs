@@ -24,7 +24,7 @@ if (!pkg) { console.log('firebase-admin is not installed next to the functions, 
 const require = createRequire(here(pkg));
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const PROJECT = 'easy-medical-research';
 const WEB_KEY = 'AIzaSyBPSs1zRypmuInLvYheStH53F9siXeX-kU'; // public web identifier, as in src/lib/firebase.js
@@ -91,7 +91,7 @@ try {
   if (!check('sign-in opens the app approval page', az.status === 302 && loc.startsWith('https://easy-medical-research.web.app/#/mcp-connect?req='), String(az.status))) throw new Error('stop');
   const reqId = decodeURIComponent(loc.split('req=')[1]);
 
-  await db.doc(`users/${uid}`).set({ role: 'supervisor', status: 'active', name: 'Deploy check', ciSmoke: true });
+  await db.doc(`users/${uid}`).set({ role: 'supervisor', status: 'active', name: 'Deploy check', ciSmoke: true, aiTrialStartedAt: FieldValue.serverTimestamp() });
   const idt = await idToken();
   const shown = await callable(idt, 'agentMcpRequest', { req: reqId });
   check('approval page reads the request', shown.ok === true && shown.clientName === 'Deploy check' && shown.refusal === null, shown.error || shown.reason || `refusal: ${shown.refusal}`);

@@ -1,3 +1,4 @@
+import { assistantAccess } from './serviceAccess.js';
 // AI layer. Four providers, tried in the order the researcher sets in Settings
 // (aiorder.js), each taking over when the one before is busy or fails:
 //   shared  the app's own AI, for everyone signed in: Groq and Gemini on the
@@ -444,7 +445,16 @@ function wallOf(e) {
   return '';
 }
 
+function assertAssistantAccess() {
+  const account=getStore('account',null);
+  // In the signed-in app this also fences background tasks using a personal key.
+  // Standalone pure tests and provider utilities do not have an auth lifecycle.
+  if(getStore('cloud',{})?.authChecked && (!account?.uid || !assistantAccess(account).allowed)){
+    throw Object.assign(new Error('Start a free trial or activate a subscription to continue using the AI Research Assistant.'),{code:'subscription-required'});
+  }
+}
 export async function ask(prompt, { provider, model, steady = false, fresh = false, capability, budget, json = false, consentScope = requestScope(), signal } = {}) {
+  assertAssistantAccess();
   assertNoPatientIdentifiers(prompt);
   const key = steady ? answerKey(prompt, provider || 'ai') : null;
   if (key && !fresh) {
@@ -571,6 +581,7 @@ export function nextPlan(plan, settings = settingsNow()) {
  * Returns { text, provider, model, pinned, pinnedModel, rotated }.
  */
 export async function askPinnedOnce(prompt, plan = pinnedPlan(), { signal, models, preferModel = '', run = '', capability = 'reason', consentScope = requestScope() } = {}) {
+  assertAssistantAccess();
   assertNoPatientIdentifiers(prompt);
   if (!plan || !plan.provider || plan.provider === 'none') throw new Error(NO_AI);
   // A plan carries its provider and its model together. When the two disagree -

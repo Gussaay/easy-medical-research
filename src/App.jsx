@@ -12,6 +12,8 @@ import SavedFile from './components/SavedFile.jsx';
 import { watchNumerals } from './lib/numerals.js';
 import AppRouter, { useNextPage } from './components/AppRouter.jsx';
 import ProjectRouteGate from './components/ProjectRouteGate.jsx';
+import AssistantAccessGate from './components/AssistantAccessGate.jsx';
+import { serviceForPath } from './lib/serviceAccess.js';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { studiesUrl } from './lib/studies.js';
 import { PUBLISHING_ROUTE_PATHS, publishingRoute } from './lib/routes.js';
@@ -103,16 +105,15 @@ function Paused() {
   );
 }
 
-/** Only the book companion is public. All private tools and projects still require an account. */
+/** Registration is required for every service, including printed companion QR routes. */
 function AuthGate({ children }) {
   const [account] = useStore('account', null);
   const [cloud] = useStore('cloud', {});
   const { pathname } = useLocation();
   const started = useRef(false);
-  // Public visitors need neither Firebase authentication nor private background jobs.
-  // Starting a gated tool starts the usual app lifecycle once.
+  // Every destination now uses the account lifecycle, including QR links.
   useEffect(() => {
-    if (pathname === '/companion' || started.current) return;
+    if (started.current) return;
     started.current = true;
     import('./lib/cloud.js').then(m => m.resumeCloud());
     import('./lib/reviewrunner.js').then(m => m.resumeReviews());
@@ -124,9 +125,8 @@ function AuthGate({ children }) {
     import('./lib/reminders.js').then(m => m.listenForReminderTaps());
     readAhead();
   }, [pathname]);
-  if (pathname === '/companion') return <PageError><Companion /></PageError>;
+  if (!cloud?.authChecked) return <Splash />;
   if (account?.uid) return account.status === 'blocked' ? <Paused /> : children;
-  if (!cloud.authChecked) return <Splash />;
   return <SignIn />;
 }
 
@@ -209,7 +209,7 @@ export function BottomNav() {
   const pathname = useNextPage() || now; // the tab lights at the tap, not when its page is ready
   // Shown on project pages too (Malaz thesis test, 2026-12-16: the bar vanished there); the
   // Assistant and Document buttons sit in a strip just above it.
-  if (pathname === '/welcome') return null;
+  if (serviceForPath(pathname) !== 'assistant') return null;
   const selected=explicitScope(now,location.search);
   const scoped=selected?.id && !['/project/new'].includes(pathname);
   const matching=ITEMS.find(item=>pathname===item.to || item.also?.test(pathname))?.to;
@@ -279,12 +279,14 @@ export default function App() {
       <Suspense fallback={<Splash />}>
       <AuthGate>
       <PageError>
+      <AssistantAccessGate>
       <ProjectRouteGate>
       <Routes>
         <Route path="/" element={<Home />} />
         {/* The three gates of the main page (27 Dec 2026). */}
         <Route path="/assistant" element={<Assistant />} />
         <Route path="/education" element={<Education />} />
+        <Route path="/companion" element={<Companion />} />
         <Route path="/services" element={<Services />} />
         <Route path="/services/:id" element={<ServiceRequest />} />
         <Route path="/services/chat/:id" element={<ServiceChat />} />
@@ -325,9 +327,9 @@ export default function App() {
         <Route path="/pipeline" element={<StudiesRedirect />} />
         <Route path="/limits" element={<Limits />} />
         <Route path="/snowball" element={<Snowball />} />
-        <Route path="/learn" element={<Learn />} />
-        <Route path="/book" element={<InteractiveBook />} />
-        <Route path="/gallery" element={<Gallery />} />
+        <Route path="/learn" element={<Education />} />
+        <Route path="/book" element={<Education />} />
+        <Route path="/gallery" element={<Education />} />
         <Route path="/council" element={<Council />} />
         <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/figures" element={<Figures />} />
@@ -355,6 +357,7 @@ export default function App() {
       </Routes>
       <DocButton />
       </ProjectRouteGate>
+      </AssistantAccessGate>
       </PageError>
       <NewVersionBar />
       <ErrorPopup />

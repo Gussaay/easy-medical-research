@@ -1,3 +1,4 @@
+import { assistantAccess } from './core/serviceAccessPolicy.js';
 // The research agent's Cloud Functions (codebase "agent").
 //   agentSearch  Tier 0: library search only; the person's own key writes the answer on their device.
 //   agentAsk     Tier 1 (app free AI, after consent) and Tier 2 (app paid AI, when switched on).
@@ -219,7 +220,7 @@ async function whoUid(uid) {
   const d = u.exists ? u.data() : {};
   const role = d.role || 'user';
   const table = perms.exists ? perms.data().roles || {} : {};
-  const mayUseAi = role === 'super_user' || Boolean({ ...DEFAULT_ROLE_PERMISSIONS[role], ...(table[role] || {}) }.useAi);
+  const mayUseAi = u.exists && assistantAccess(d).allowed && (role === 'super_user' || Boolean({ ...DEFAULT_ROLE_PERMISSIONS[role], ...(table[role] || {}), ...d.permissions }.useAi));
   return { signedIn: true, uid, role, active: u.exists && (d.status || 'active') === 'active', mayUseAi, staff: ['super_user', 'admin'].includes(role), consent: consent.exists ? consent.data() : null };
 }
 

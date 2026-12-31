@@ -55,7 +55,7 @@ async function call(token, fn, data) {
 
 let failed = false;
 try {
-  await db.doc(`users/${uid}`).set({ role: 'user', status: 'active', name: 'Deploy check', ciSmoke: true });
+  await db.doc(`users/${uid}`).set({ role: 'user', status: 'active', name: 'Deploy check', ciSmoke: true, aiTrialStartedAt: FieldValue.serverTimestamp() });
   const token = await idToken();
 
   const denied = await call(token, 'aiShared', { prompt: 'Synthetic deployment check without consent.' });

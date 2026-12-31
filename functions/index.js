@@ -1,3 +1,5 @@
+import { assistantAccess } from './serviceAccessPolicy.js';
+import { companionAccess } from './companionAccess.js';
 import { aiInputIssue } from './aiPrivacy.js';
 // The AI behind sign-in, so no key ever ships inside the app or the APK.
 //
@@ -174,6 +176,7 @@ async function caller(request) {
   if (!mayUseAi(profile, perms.exists ? perms.data().roles : null)) {
     throw new HttpsError('permission-denied', 'The AI tools are not switched on for this account.');
   }
+  if (!assistantAccess(profile).allowed) throw new HttpsError('permission-denied', 'Start the three-day trial or activate a subscription to use the AI research assistant.');
   return { uid, profile, cfg: aiConfig(cfg.exists ? cfg.data() : {}) };
 }
 
@@ -446,6 +449,7 @@ async function askPool(prompt, cfg, uid, start = Date.now(), prefer = '') {
 export const aiShared = onCall(
   { secrets: [GROQ_API_KEY, GEMINI_API_KEY, GEMINI_PAID_API_KEY], timeoutSeconds: 300, memory: '512MiB', maxInstances: 5, cors: true },
   async (request) => {
+    if (request.data?.task === 'companionAccess') return companionAccess(db, request);
     const { uid, profile, cfg } = await caller(request);
     if (request.data?.task === 'quota') {
       const day = today();
