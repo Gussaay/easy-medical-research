@@ -26,7 +26,8 @@ import SpecificAims from '../src/pages/SpecificAims.jsx';
 import SampleSizePage from '../src/pages/SampleSizePage.jsx';
 import Data from '../src/pages/Data.jsx';
 import Ask from '../src/pages/Ask.jsx';
-import Companion from '../src/pages/Companion.jsx';
+import Companion, {CompanionContent} from '../src/pages/Companion.jsx';
+import companionFixture from '../functions/companion-content.json';
 import Learn from '../src/pages/Learn.jsx';
 import Analysis from '../src/pages/Analysis.jsx';
 import FullBookCourse, { LessonBlock } from '../src/components/FullBookCourse.jsx';
@@ -88,12 +89,12 @@ export function renderCourseFeatures() {
   const ebook=renderToString(<MemoryRouter><BookContent section={{id:'sec',chapter:1,startPage:1,blocks:[{id:'h',type:'heading',text:'Original section'},{id:'t',type:'table',rows:[{cells:['A','B','C']},{cells:['1','2','3']}],caption:'Original table'},{id:'p',type:'paragraph',text:'Printed text'}]}} batch={base}/><BookCalculator kind="transfers"/></MemoryRouter>);
   if(!ebook.includes('Original section')||!ebook.includes('Original table')||!ebook.includes('Printed text')||!ebook.includes('sensitivity scenario'))throw Error('Book renderer failed.');
   const publicHtml=renderToString(<MemoryRouter initialEntries={['/companion']}><Companion/></MemoryRouter>);
-  const workshopPages = Array.from({length:11},(_,i)=>renderToString(<MemoryRouter initialEntries={['/companion?workshop='+(i+1)]}><Companion/></MemoryRouter>));
-  const oldChapter=renderToString(<MemoryRouter initialEntries={['/companion?chapter=5']}><Companion/></MemoryRouter>);
-  const paper=renderToString(<MemoryRouter initialEntries={['/companion?view=paper&section=results']}><Companion/></MemoryRouter>);
+  const workshopPages = Array.from({length:11},(_,i)=>renderToString(<MemoryRouter initialEntries={['/companion?workshop='+(i+1)]}><CompanionContent content={companionFixture}/></MemoryRouter>));
+  const oldChapter=renderToString(<MemoryRouter initialEntries={['/companion?chapter=5']}><CompanionContent content={companionFixture}/></MemoryRouter>);
+  const paper=renderToString(<MemoryRouter initialEntries={['/companion?view=paper&section=results']}><CompanionContent content={companionFixture}/></MemoryRouter>);
   const fallback=renderToString(<MemoryRouter initialEntries={['/learn?tab=path']}><Learn/></MemoryRouter>);
   const pausedBook=renderToString(<MemoryRouter initialEntries={['/book?chapter=5']}><InteractiveBook/></MemoryRouter>);
-  return {workshopRoutes:workshopPages.every((h,i)=>h.replace(/<!--.*?-->/g,'').includes('Workshop '+(i+1)+' of 11')&&h.includes('View sample paper')&&h.includes('Save my draft'))&&oldChapter.replace(/<!--.*?-->/g,'').includes('Workshop 5 of 11')&&paper.includes('Download sample paper (Word)')&&paper.includes('Adjusted conditional odds ratios'),rendered:html.includes('Example heading')&&html.includes('Example placeholder')&&html.includes('Start exercise')&&html.includes('Private book course management')&&html.includes('Test private course')&&!html.includes('PRIVATE FACILITATOR NOTE'),publicOnly:publicHtml.includes('Independent public teaching resources') && publicHtml.includes('One project, 11 workshops, one finished paper')&&!publicHtml.includes('Example heading'),fallback:fallback.includes('temporarily unavailable during the publishing trial')&&fallback.includes('Open the eleven independent workshops')&&!fallback.includes('Book companion practice pathway')&&pausedBook.includes('temporarily unavailable during the publishing trial')&&pausedBook.includes('Open free workshops and sample paper')};
+  return {workshopRoutes:workshopPages.every((h,i)=>h.replace(/<!--.*?-->/g,'').includes('Workshop '+(i+1)+' of 11')&&h.includes('View sample paper')&&h.includes('Save my draft'))&&oldChapter.replace(/<!--.*?-->/g,'').includes('Workshop 5 of 11')&&paper.includes('Download sample paper (Word)')&&paper.includes('Adjusted conditional odds ratios'),rendered:html.includes('Example heading')&&html.includes('Example placeholder')&&html.includes('Start exercise')&&html.includes('Private book course management')&&html.includes('Test private course')&&!html.includes('PRIVATE FACILITATOR NOTE'),protectedCompanion:publicHtml.includes('verified book purchasers')&&!publicHtml.includes('One project, 11 workshops, one finished paper')&&!publicHtml.includes('Example heading'),fallback:fallback.includes('temporarily unavailable during the publishing trial')&&fallback.includes('Open the eleven independent workshops')&&!fallback.includes('Book companion practice pathway')&&pausedBook.includes('temporarily unavailable during the publishing trial')&&pausedBook.includes('Open free workshops and sample paper')};
 }
 
 // The redesigned shell must retain the owner's three entry points, plus direct
@@ -101,12 +102,12 @@ export function renderCourseFeatures() {
 export function renderUxShell(){
   const home=renderToString(<MemoryRouter initialEntries={['/']}><Home/></MemoryRouter>);
   const tools=renderToString(<MemoryRouter initialEntries={['/tools']}><Tools/></MemoryRouter>);
-  const gates=['/assistant','/education','/companion','/services'].map(path=>home.indexOf('data-gate="'+path+'"'));
+  const gates=['/assistant','/companion','/education','/services'].map(path=>home.indexOf('data-gate="'+path+'"'));
   return {
     homeOrder:gates.every(n=>n>=0)&&gates.every((n,i)=>i===0||gates[i-1]<n),
-    homeBookAndCourse:home.includes('href="/book"')&&home.includes('href="/learn?tab=path"'),
+    fourAccessLabels:home.includes('3-day free trial')&&home.includes('Book owners only')&&home.includes('Coming soon')&&home.includes('Open to all members'),
     standaloneCompanion:home.includes('href="/companion"')&&home.includes('data-gate="/companion"'),
-    homeSearch:home.includes('Find a research tool'),
+    fourCards:(home.match(/data-gate=/g)||[]).length===4,
     filters:tools.includes('Filter tools')&&tools.includes('Quick jobs')&&tools.includes('By stage'),
     allToolsStillAccessible:tools.includes('Every tool, by where it belongs'),
   };

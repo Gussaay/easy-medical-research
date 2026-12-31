@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc, query, where, orderBy, limit, getCountFromServer } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc, query, where, orderBy, limit, getCountFromServer, serverTimestamp, deleteField } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -169,4 +169,25 @@ test('KDP pause denies ordinary learners all full book and matching course reads
   await assertSucceeds(setDoc(progress,{done:true,attempts:1,firstTry:true,score:100,updatedAt:1}));
   await assertSucceeds(getDoc(progress));
   await assertFails(getDoc(doc(manager,'users/u2/bookProgress/easy-paediatric-research-v1/activities/pause-test')));
+});
+
+
+test('subscription trial uses a server timestamp once, and private companion grants are never client-writable', async () => {
+  const db=as('trial1','trial@x.org');
+  await assertFails(setDoc(doc(db,'users/trial1'),profile({email:'trial@x.org',aiTrialStartedAt:serverTimestamp()})));
+  await assertSucceeds(setDoc(doc(db,'users/trial1'),profile({email:'trial@x.org'})));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:0}));
+  await assertSucceeds(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:deleteField()}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{plan:'paid'}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{subscriptionUntil:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(as('super1','s@x.org'),'users/trial1'),{plan:'paid',subscriptionUntil:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(db,'users/trial1'),{name:'updated'}));
+  for(const path of ['companionRequests/trial1','companionEntitlements/trial1','companionOrders/order']){
+    await assertFails(setDoc(doc(db,path),{active:true}));
+    await env.withSecurityRulesDisabled(async c=>{await setDoc(doc(c.firestore(),path),{active:true})});
+    await assertFails(getDoc(doc(db,path)));
+    await assertFails(getDoc(doc(as('u1'),path)));
+  }
 });

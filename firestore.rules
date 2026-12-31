@@ -32,7 +32,7 @@ service cloud.firestore {
 
     function validRole(r) { return r in ['super_user', 'admin', 'supervisor', 'user']; }
     function profileKeysOk(d) {
-      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo', 'platform', 'appVersion', 'permissions', 'plan']);
+      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo', 'platform', 'appVersion', 'permissions', 'plan', 'aiTrialStartedAt', 'subscriptionUntil']);
     }
     // Free (limited) or paid (unlimited). Only a super user sets it; nobody sets their own.
     function validPlan(p) { return p in ['free', 'paid', 'personal', 'institution']; }
@@ -49,6 +49,7 @@ service cloud.firestore {
       allow create: if isMe(uid)
         && profileKeysOk(request.resource.data)
         && (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
+        && !('aiTrialStartedAt' in request.resource.data) && !('subscriptionUntil' in request.resource.data)
         && request.resource.data.role == 'user'
         && request.resource.data.status == 'active'
         && !('permissions' in request.resource.data)
@@ -59,10 +60,14 @@ service cloud.firestore {
       // A super user may also set someone else's own permissions.
       allow update: if profileKeysOk(request.resource.data) && personalPermsOk(request.resource.data) && (
         (isMe(uid)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt', 'permissions', 'plan']))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt', 'permissions', 'plan', 'aiTrialStartedAt', 'subscriptionUntil']))
+        || (isMe(uid) && active() && !('aiTrialStartedAt' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiTrialStartedAt'])
+          && request.resource.data.aiTrialStartedAt == request.time)
         || (isSuper() && !isMe(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions', 'plan'])
-          && (!('plan' in request.resource.data) || validPlan(request.resource.data.plan)))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions', 'plan', 'subscriptionUntil'])
+          && (!('plan' in request.resource.data) || validPlan(request.resource.data.plan))
+          && (!('subscriptionUntil' in request.resource.data) || request.resource.data.subscriptionUntil is timestamp || request.resource.data.subscriptionUntil == null))
         || (isMe(uid) && claimingOwner()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
           && request.resource.data.role == 'super_user')
@@ -146,6 +151,11 @@ service cloud.firestore {
           && (!('data' in request.resource.data) || (request.resource.data.data is string && request.resource.data.data.size() <= 300000));
       }
     }
+
+    // Purchase proof, order uniqueness and device binding are callable-server only.
+    match /companionRequests/{uid} { allow read, write: if false; }
+    match /companionEntitlements/{uid} { allow read, write: if false; }
+    match /companionOrders/{id} { allow read, write: if false; }
 
     match /config/{doc} {
       allow read: if signedIn();

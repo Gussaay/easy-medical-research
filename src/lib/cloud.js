@@ -150,7 +150,7 @@ async function onUser(user) {
   if (owner && owner !== user.uid) clearDeviceData();
   if (owner !== user.uid) setStore('dataOwner', user.uid);
   const basic = { uid: user.uid, email: user.email || '', name: user.displayName || (user.email || '').split('@')[0] };
-  setStore('account', { ...(getStore('account', null) || {}), ...basic });
+  setStore('account', { ...(getStore('account', null)?.uid===user.uid?getStore('account',{}):{}), ...basic });
   status({ state: 'signed-in', error: '', note: '' });
   // Note every change from now on, even before the account answers (a phone
   // that starts offline): it is sent as soon as the account can be reached.
@@ -213,7 +213,7 @@ async function loadProfile(user) {
       createdAt: F.serverTimestamp(), lastSeen: F.serverTimestamp(), usage: { aiCalls: 0 }, ...deviceInfo(),
     };
     await F.setDoc(ref, profile);
-    setStore('account', { ...getStore('account', {}), role: 'user', status: 'active', permissions: null, plan: 'free' });
+    setStore('account', { ...getStore('account', {}), role: 'user', status: 'active', permissions: null, plan: 'free', aiTrialStartedAt: 0 });
     return;
   }
   const d = snap.data();
@@ -221,9 +221,31 @@ async function loadProfile(user) {
     ...getStore('account', {}), role: d.role || 'user', status: d.status || 'active',
     name: d.name || getStore('account', {}).name, permissions: d.permissions || null,
     // free (limited) or paid (unlimited): set by the super user, read by limits.js
-    plan: d.plan || 'free',
+    plan: d.plan || 'free', aiTrialStartedAt: d.aiTrialStartedAt?.toMillis?.() || 0, subscriptionUntil: d.subscriptionUntil?.toMillis?.() || 0,
   });
   F.updateDoc(ref, { lastSeen: F.serverTimestamp(), ...deviceInfo() }).catch(() => {});
+}
+
+/** Re-read the account rather than trusting local preview licences. */
+export async function refreshAssistantProfile(start=false) {
+  const {F,db,auth}=await fb();
+  await auth.authStateReady();
+  const uid=auth.currentUser?.uid;
+  if(!uid)throw new Error('Sign in first.');
+  const ref=F.doc(db,'users',uid);
+  if(start)await F.runTransaction(db,async tx=>{
+    const snap=await tx.get(ref),p=snap.data();
+    if(!p||p.status==='blocked')throw new Error('Account unavailable.');
+    if(!p.aiTrialStartedAt)tx.update(ref,{aiTrialStartedAt:F.serverTimestamp()});
+  });
+  const p=(await F.getDocFromServer(ref)).data();
+  if(!p)throw new Error('Your account is still being set up. Try again.');
+  const profile={uid,status:p.status||'active',role:p.role||'user',plan:p.plan||'free',aiTrialStartedAt:p.aiTrialStartedAt?.toMillis?.()||0,subscriptionUntil:p.subscriptionUntil?.toMillis?.()||0};
+  if(getStore('account',{})?.uid===uid)setStore('account',{...getStore('account',{}),...profile});
+  return profile;
+}
+export async function companionCall(action,data={}) {
+  return callFunction('aiShared',{task:'companionAccess',action,...data},30000);
 }
 
 async function loadPermissionTable() {
@@ -1045,7 +1067,7 @@ export async function signOutOfGoogleOnPhone() {
 // (language, look, with the AI keys taken out), sign-in state and app-wide
 // lists. Everything else is one person's work and leaves with them.
 export const DEVICE_KEYS = ['settings', 'cloud', 'account', 'permTable', 'limitsConfig', 'scopusDiscontinued',
-  'pathwaysMigrated', 'aiNotice', 'analyticsOff', 'signInNudgeUntil', 'dataOwner', 'aiQuota', 'aiUsage', 'meters'];
+  'pathwaysMigrated', 'aiNotice', 'analyticsOff', 'signInNudgeUntil', 'dataOwner', 'aiQuota', 'aiUsage', 'meters', 'companion-device-v1'];
 
 /**
  * Clear this device's copy of one account's work (the account copy stays):
@@ -1157,13 +1179,14 @@ export async function listUsers() {
   return snap.docs.map((d) => {
     const x = d.data();
     const time = (t) => (t?.toMillis ? t.toMillis() : null);
-    return { uid: d.id, ...x, createdAt: time(x.createdAt), lastSeen: time(x.lastSeen), usage: { ...(x.usage || {}), lastAi: time(x.usage?.lastAi) } };
+    return { uid: d.id, ...x, createdAt: time(x.createdAt), lastSeen: time(x.lastSeen), aiTrialStartedAt:time(x.aiTrialStartedAt), subscriptionUntil:time(x.subscriptionUntil), usage: { ...(x.usage || {}), lastAi: time(x.usage?.lastAi) } };
   });
 }
 
 export async function updateUser(uid, change) {
   const { F, db } = await fb();
-  const allowed = Object.fromEntries(Object.entries(change).filter(([k]) => ['role', 'status', 'permissions', 'plan'].includes(k)));
+  const allowed = Object.fromEntries(Object.entries(change).filter(([k]) => ['role', 'status', 'permissions', 'plan', 'subscriptionUntil'].includes(k)));
+  if(Object.hasOwn(allowed,'subscriptionUntil'))allowed.subscriptionUntil=allowed.subscriptionUntil?F.Timestamp.fromMillis(allowed.subscriptionUntil):null;
   try { await F.updateDoc(F.doc(db, 'users', uid), allowed); } catch (e) { throw new Error(cloudMessage(e)); }
 }
 
