@@ -55,6 +55,8 @@ const CAUSE_AR = [
   [/(يسبب|تسبب|يؤدي إلى|تؤدي إلى|أدى إلى|أدت إلى)/, () => 'يرتبط بـ'],
 ];
 
+import { hasCitation, scanCitations } from './citationEngine.js';
+
 const ARABIC = /[؀-ۿ]/;
 export const CITED = /\[\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\]|\([^()]{0,120}?(?:19|20)\d{2}[a-z]?\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]|\(\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\)/;
 
@@ -68,7 +70,11 @@ const quotes = (s) => /[“"][^“”"]{25,}[”"]/.test(s) || /^[^“"]{25,}”
 function soften(sentence, rules) {
   // Citations swapped out first, so a rule can never change them.
   const kept = [];
-  let s = sentence.replace(new RegExp(CITED.source, 'g'), (c) => { kept.push(c); return `⟦${kept.length - 1}⟧`; });
+  let s = sentence;
+  const scan = scanCitations(sentence);
+  for (const g of [...scan.groups, ...scan.ambiguous].sort((a, b) => b.start - a.start)) {
+    kept.push(g.raw); s = s.slice(0, g.start) + `⟦${kept.length - 1}⟧` + s.slice(g.end);
+  }
   let hit = null;
   for (const [re, to] of rules) {
     const m = s.match(re);
@@ -88,14 +94,19 @@ function soften(sentence, rules) {
 /** Flags for the writing quality check: [{ group:'claims', kind, phrase, quote, why, fix }]. */
 export function claimStrength(sentences = [], { max = 8 } = {}) {
   const out = [];
+  const parenMode = scanCitations(sentences.join(' ')).paren;
   for (const s of sentences) {
     if (out.length >= max) break;
-    if (!CITED.test(s) || quotes(s)) continue;
+    const scan = scanCitations(s, { parenMode });
+    const uncertainCitation = !hasCitation(s, { parenMode }) && scan.ambiguous.length > 0;
+    // This is wording advice, not a verified source match. We may still
+    // flag overclaiming beside an uncertain marker, explicitly labeled.
+    if ((!hasCitation(s, { parenMode }) && !uncertainCitation) || quotes(s)) continue;
     const ar = ARABIC.test(s);
     const certain = soften(s, ar ? CERTAIN_AR : CERTAIN_EN);
     if (certain) {
       out.push({
-        group: 'claims', kind: 'certain', phrase: certain.phrase, quote: s, fix: { find: s, text: certain.text },
+        group: 'claims', kind: 'certain', ...(uncertainCitation ? { uncertainCitation: true } : {}), phrase: certain.phrase, quote: s, fix: { find: s, text: certain.text },
         why: [`"${certain.phrase}" is stronger than a cited study can usually carry. Say what the study found; check in Claim → source that it says so.`,
           `"${certain.phrase}" أقوى مما تحتمله دراسة واحدة عادة. اذكر ما وجدته الدراسة، وتأكد في أداة الادعاء ومصدره أنها تقول ذلك.`],
       });
@@ -104,7 +115,7 @@ export function claimStrength(sentences = [], { max = 8 } = {}) {
     const cause = soften(s, ar ? CAUSE_AR : CAUSE_EN);
     if (cause) {
       out.push({
-        group: 'claims', kind: 'cause', phrase: cause.phrase, quote: s, fix: { find: s, text: cause.text },
+        group: 'claims', kind: 'cause', ...(uncertainCitation ? { uncertainCitation: true } : {}), phrase: cause.phrase, quote: s, fix: { find: s, text: cause.text },
         why: [`"${cause.phrase}" claims cause. Only a trial, or a design built for it, shows cause; if the cited study is observational, write "is associated with".`,
           `"${cause.phrase}" يدّعي علاقة سببية. لا تثبت السببية إلا تجربة أو تصميم مخصص لها؛ إن كانت الدراسة المستشهد بها رصدية فاكتب "يرتبط بـ".`],
       });

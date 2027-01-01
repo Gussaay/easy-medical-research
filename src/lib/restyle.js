@@ -3,30 +3,17 @@
 // It only rewrites markers it can tie to a reference in the bibliography; any
 // marker it cannot tie is left exactly as written and listed, so nothing is guessed.
 import { formatReference, inText } from './citations.js';
-import { citeStyle } from './cite.js';
+import { scanCitations, authorKey } from './citationEngine.js';
 
 const NUMBERED = new Set(['vancouver', 'ama']);
 export const isNumbered = (style) => NUMBERED.has(style);
 
-const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 const surnameOf = (p) => {
   const a = (p?.authors || [])[0];
   if (!a) return '';
   if (typeof a === 'string') return a.split(/[\s,]+/)[0];
   return a.family || String(a.name || '').split(/\s+/).pop() || '';
 };
-
-/** "1,3-5" → [1, 3, 4, 5] */
-function expandNumbers(list) {
-  const out = [];
-  for (const piece of list.split(',')) {
-    const [a, b] = piece.split(/[–-]/).map((x) => Number(x.trim()));
-    if (!Number.isFinite(a)) continue;
-    if (Number.isFinite(b) && b >= a && b - a < 50) for (let n = a; n <= b; n += 1) out.push(n);
-    else out.push(a);
-  }
-  return out;
-}
 
 /** [1, 2, 3, 5] → "1–3,5" */
 export function compressNumbers(nums) {
@@ -41,39 +28,22 @@ export function compressNumbers(nums) {
   return parts.join(',');
 }
 
-const AUTHOR_YEAR = /^\s*(?:see\s+|e\.g\.,?\s+)?([\p{Lu}][\p{L}'’-]+)(?:\s+et\s+al\.?|\s+(?:&|and)\s+[\p{Lu}][\p{L}'’-]+)?,?\s+((?:19|20)\d{2})[a-z]?\s*$/u;
-
-/** Every citation group in the text, with the references it points to (index into refs) or null. */
+/** Every recognized group with its exact reference targets (or null). */
 export function findCitations(text, refs = []) {
-  const t = String(text || '');
-  const found = [];
-  const numbered = citeStyle(t);
-  const numberPatterns = [/\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/g];
-  // Round-bracket numbers count as citations when the text is written that way, or when it
-  // has no square-bracket numbers and no author-year citations at all (as "Insert at cursor" writes them).
-  const onlyParen = !/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]/.test(t) && !/\([^()]*?\p{Lu}[\p{L}'’-]+[^()]*?,?\s+(?:19|20)\d{2}[a-z]?\)/u.test(t);
-  if (numbered === 'paren' || onlyParen) numberPatterns.push(/\((\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\)/g);
-  for (const re of numberPatterns) {
-    for (const m of t.matchAll(re)) {
-      const nums = expandNumbers(m[1]);
-      const targets = nums.map((n) => (n >= 1 && n <= refs.length ? n - 1 : null));
-      found.push({ start: m.index, end: m.index + m[0].length, raw: m[0], targets: targets.includes(null) ? null : targets });
-    }
-  }
-  for (const m of t.matchAll(/\(([^()]*?(?:19|20)\d{2}[a-z]?[^()]*?)\)/g)) {
-    const parts = m[1].split(';');
-    const looks = parts.map((p) => p.match(AUTHOR_YEAR));
-    if (!looks.some(Boolean)) continue; // a year in brackets, not a citation
-    const targets = looks.map((hit) => {
-      if (!hit) return null;
-      const who = fold(hit[1]);
-      const year = Number(hit[2]);
-      const same = refs.map((r, i) => (fold(surnameOf(r)) === who && Number(r.year) === year ? i : -1)).filter((i) => i >= 0);
-      return same.length === 1 ? same[0] : null; // none or two candidates: leave it to the writer
-    });
-    found.push({ start: m.index, end: m.index + m[0].length, raw: m[0], targets: targets.includes(null) ? null : targets });
-  }
-  return found.sort((a, b) => a.start - b.start);
+  const scan = scanCitations(text, { maxListed: refs.length });
+  return [...scan.groups, ...scan.ambiguous].sort((a, b) => a.start - b.start).map((g) => {
+    if (scan.ambiguous.includes(g)) return { ...g, targets: null };
+    const targets = g.nums
+      ? g.nums.map((n) => n >= 1 && n <= refs.length ? n - 1 : null)
+      : g.authors.map((a) => {
+        if (!a) return null;
+        const same = refs.map((r, i) => authorKey(surnameOf(r), r.year, r.yearSuffix) === authorKey(a.author, a.year, a.suffix) ? i : -1).filter((i) => i >= 0);
+        return same.length === 1 ? same[0] : null;
+      });
+    // Narrative ("Smith (2020)") includes the author as grammar, not just a marker.
+    // Do not silently remove the subject while restyling; leave it for manual edit.
+    return { ...g, targets: g.narrative || targets.includes(null) ? null : targets };
+  });
 }
 
 /**
@@ -107,7 +77,7 @@ export function restyleText(text, refs = [], style = 'apa') {
 
   const cited = isNumbered(style)
     ? order
-    : [...order].sort((a, b) => fold(surnameOf(refs[a])).localeCompare(fold(surnameOf(refs[b]))) || (Number(refs[a].year) || 0) - (Number(refs[b].year) || 0));
+    : [...order].sort((a, b) => surnameOf(refs[a]).toLowerCase().localeCompare(surnameOf(refs[b]).toLowerCase()) || (Number(refs[a].year) || 0) - (Number(refs[b].year) || 0));
   const references = cited.map((i, k) => ({
     n: k + 1,
     paper: refs[i],

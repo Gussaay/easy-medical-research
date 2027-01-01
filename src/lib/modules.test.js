@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PLACES, QUICK_JOBS, findTools, oldModuleTo, placeForPath, placesForStage } from './modules.js';
+import { PLACES, QUICK_JOBS, findTools, oldModuleTo, placeForPath, placesForStage, toolGroups, directoryGroup } from './modules.js';
 import { PATHWAYS, STAGES } from './pathways.js';
 
 const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
-const routes = ['/publishing', ...[...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1])]; // the Publishing addresses come from a list
+const routes = ['/publishing', '/companion', ...[...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1])]; // Publishing uses a route list; the public companion is handled by AuthGate.
 const hasRoute = (to) => {
   const path = to.split('?')[0];
   return routes.some((r) => r !== '*' && new RegExp(`^${r.replace(/:[^/]+/g, '[^/]+')}$`).test(path));
@@ -44,4 +44,27 @@ test('an old module link still opens something', () => {
 test('search finds a function by its name', () => {
   assert.ok(findTools('sample size', false).some((t) => t.to.startsWith('/sample-size')));
   assert.equal(findTools('zzzz', false).length, 0);
+});
+
+test('the tool directory follows the same six stage groups without duplicate tool targets', () => {
+  const groups=toolGroups();
+  assert.deepEqual(groups.slice(0,6).map(g=>g.id),STAGES.map(s=>s.id));
+  const targets=groups.flatMap(g=>g.tools).map(t=>t.to);
+  assert.equal(new Set(targets).size,targets.length);
+  assert.deepEqual(targets.slice().sort(),all.map(t=>t.to).sort());
+  assert.equal(directoryGroup('find').id,'literature');
+  assert.equal(directoryGroup('library').id,'literature');
+  assert.equal(directoryGroup('studies').id,'data');
+  assert.equal(placeForPath('/figures','?tab=abstract&project=test').id,'publish');
+});
+
+test('a review and an individual-data project offer their own data workspace', () => {
+  assert.deepEqual(placesForStage('data','review').map(p=>p.id),['studies']);
+  assert.deepEqual(placesForStage('data','data').map(p=>p.id),['data']);
+});
+
+test('book companion is a standalone public learning destination and discoverable in search', () => {
+  assert.equal(placeForPath('/companion').id, 'learn');
+  assert.equal(findTools('book companion').filter(t=>t.to==='/companion').length, 1);
+  assert.equal(placesForStage('write').flatMap(p=>p.tools).some(t=>t.to==='/companion'), false);
 });

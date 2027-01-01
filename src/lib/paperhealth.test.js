@@ -36,7 +36,7 @@ test('a check not run is not scored and stays out of the overall', () => {
 
 test('reference checks and originality feed their parts', () => {
   const checks = [{ state: 'verified' }, { state: 'no-index-record' }];
-  const r = paperHealth({ project: project({ checks }), text: PAPER, now, originality: { at: 5, index: 12, coverage: { refs: 2, full: 1, abstracts: 1, similar: 4 }, matches: [{ percent: 6 }] } });
+  const r = paperHealth({ project: project({ checks }), text: PAPER, now, originality: { at: 5, index: 12, textKey: textFingerprint(PAPER), coverage: { refs: 2, full: 1, abstracts: 1, similar: 4 }, matches: [{ percent: 6 }] } });
   const refs = r.parts.find((p) => p.id === 'references');
   assert.equal(refs.percent, 50);
   assert.ok(refs.lines.some((l) => /not found/.test(l.en)));
@@ -73,7 +73,17 @@ test('an originality result from before an edit is not shown as current', () => 
 
 test('citation mismatches lower the reference score even when all are verified', () => {
   const p = project({ checks: [{ state: 'verified' }, { state: 'verified' }] });
-  p.manuscript.analysis = { ...p.manuscript.analysis, auditFindings: ['[3] cited but not listed', '[4] cited but not listed'] };
-  const refs = paperHealth({ project: p, text: PAPER, now }).parts.find((x) => x.id === 'references');
+  const edited = PAPER.replace('young children [1]', 'young children [1, 3, 4]');
+  const refs = paperHealth({ project: p, text: edited, now }).parts.find((x) => x.id === 'references');
   assert.ok(refs.percent < 100);
+});
+
+test('paper health recalculates on edited text and does not reuse changed or incomplete reference checks', () => {
+  const p = project({ checks: [{ state: 'verified' }, { state: 'verified' }] });
+  const edited = PAPER.replace('Black RE','Other RE').replace('Ethical approval was obtained from the Federal Ministry of Health ethics committee and written informed consent was obtained from parents.','No declaration supplied.');
+  const r = paperHealth({project:p,text:edited,now});
+  assert.equal(r.parts.find(x=>x.id==='references').state,'unchecked');
+  assert.ok(r.next.some(n=>/ethics/i.test(n.en)));
+  assert.equal(r.checked,r.parts.filter(x=>x.score!=null).length);
+  assert.equal(r.total,r.parts.length);
 });

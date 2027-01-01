@@ -15,6 +15,8 @@ export const firebaseConfig = {
 
 let app = null;
 export function firebaseApp() {
-  if (!app) app = initializeApp(firebaseConfig);
+  if (!app) app = initializeApp(import.meta.env?.VITE_FIREBASE_EMULATOR
+    ? { apiKey: 'demo-local-key', authDomain: 'localhost', projectId: 'demo-era', appId: 'demo-era' }
+    : firebaseConfig);
   return app;
 }

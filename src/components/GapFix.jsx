@@ -20,8 +20,9 @@ import { abstractLimit } from '../lib/abstractLimit.js';
 import { guideNoteFor } from '../lib/guide.js';
 import { citationAudit, citeKey, titleGuess } from '../lib/verifier.js';
 import { keepAi, savedAi } from '../lib/manudoc.js';
-import { checklistFor, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion, countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI } from '../lib/fixes.js';
-import { honestDraft } from '../lib/suggestguard.js';
+import { checklistFor, reportingInfo, officialReportingSource, citationContext, claimQuery, groupAudit, runChecklist, sampleSizeProportion, countsIn, statementDrafts, suggestKeywords, topicQuery, wilsonCI } from '../lib/fixes.js';
+import { safeRewrite } from '../lib/textEngine.js';
+import { honestDraft, neverSuggest } from '../lib/suggestguard.js';
 import { withInterval } from '../lib/quickfix.js';
 
 const STATEMENTS = ['funding', 'ethics', 'consent', 'conflicts', 'data', 'contributions', 'acknowledgements', 'registration', 'limitations', 'design'];
@@ -127,7 +128,8 @@ function StatementFix({ gap, sections, text, thesis, L, project, onApply }) {
         <CopyButton text={draft} label={L('Copy', 'نسخ')} />
         {aiFor && <AiButton L={L} label={L('Write it from my document', 'اكتبه من مستندي')} run={async () => {
           const out = (await ask(`Write ${aiFor} for this medical study, in plain academic English, using ONLY facts in the text below. Where a detail is missing, leave [brackets] for the author. Reply with the text only.${guideNoteFor(project?.id, 'thesis', id)}\n\n${source}`)).trim();
-          const kept = honestDraft(out) || out;
+          const kept = honestDraft(out);
+          if (!kept || neverSuggest('', kept, source)) throw new Error('The suggested statement could not be verified from the supplied document. Write it yourself or use the bracketed template.');
           setDraft(kept);
           if (project) keepAi(project.id, `gap:${id}`, kept);
         }} />}
@@ -173,24 +175,27 @@ function KeywordsFix({ analysis, sections, text, L, project, onApply }) {
 }
 
 export function ChecklistFix({ analysis, text, sections = {}, dataset = null, outcome = '', L, onApply }) {
-  const name = checklistFor(analysis.design?.guideline);
+  const name = checklistFor(analysis.design?.guideline || '');
   const items = useMemo(() => runChecklist(name, text, splitSections), [name, text]);
+  const matches = items.filter(i => i.found).length;
   const missing = items.filter((i) => !i.found && !alreadyWritten(i, sections));
   const drafts = missing.map((i) => ({ key: `${name}:${i.n}`, n: i.n, en: i.en, ...itemDraft(i, { dataset, outcome, analysis }) }));
+  if (!name) return <p className="text-amber-900">This reporting guideline is not supported; use the <a className="underline" href={officialReportingSource(analysis.design?.guideline)} target="_blank" rel="noreferrer">official checklist</a> manually.</p>;
   return (
     <>
-      <p className="font-semibold">{L(`${name}: ${items.length - missing.length} of ${items.length} items found in your document.`, `${name}: وُجد ${items.length - missing.length} من ${items.length} بندًا في مستندك.`)}</p>
+      <p className="font-semibold">{L(`${name}: ${matches} of ${items.length} potential text matches (screening only, not compliance).`, `${name}: وُجد ${matches} من ${items.length} بندًا في مستندك.`)}</p>
+      <p className="muted text-xs">{reportingInfo(name)?.scope} <a href={reportingInfo(name)?.source} className="underline" target="_blank" rel="noreferrer">Official source</a></p>
       {missing.length > 0 && (
         <DraftList items={drafts} text={text} guideline={name} onApply={onApply} L={L}
           title={L(`${missing.length} missing: a draft for each, ready to go into the right section`, `${missing.length} ناقصة: مسودة لكل منها جاهزة لتوضع في القسم المناسب`)} />
       )}
       <details className="rounded-[16px] border border-line p-3">
-        <summary className="cursor-pointer text-[13px] font-semibold">{L(`${items.length - missing.length} found`, `${items.length - missing.length} موجودة`)}</summary>
+        <summary className="cursor-pointer text-[13px] font-semibold">{L(`${matches} potential matches`, `${matches} موجودة`)}</summary>
         <p className="muted mt-1 text-[12px] leading-4">{L('Found means the words were there, in the right section. Read each one to be sure it says enough.', 'موجود يعني أن الكلمات وردت في القسم المناسب. اقرأ كل بند لتتأكد أنه كافٍ.')}</p>
         <ol className="mt-2 divide-y divide-line">
           {items.filter((i) => i.found).map((i) => (
             <li key={i.n} className="flex items-start gap-2 py-2 text-[13px] leading-5">
-              <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-label={L('Found', 'موجود')} />
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-slate-500" aria-label={L('Potential match, unverified', 'تطابق محتمل، غير مؤكّد')} />
               <span className="min-w-0 flex-1"><span className="font-semibold">{i.n}.</span> {i.en}<span className="muted block text-[12px]" dir="ltr">“…{i.where}…”</span></span>
             </li>
           ))}
@@ -412,14 +417,14 @@ function SampleFix({ L, onApply }) {
   const [p, setP] = useState('50');
   const [d, setD] = useState('5');
   const [pop, setPop] = useState('');
-  const n = sampleSizeProportion(p, d, Number(pop) || 0);
-  const line = n ? `The sample size was calculated using the formula n = Z²p(1−p)/d², with Z = 1.96, an expected prevalence p = ${p}% and a margin of error d = ${d}%${Number(pop) ? `, corrected for a population of ${pop}` : ''}, giving a minimum of ${n} participants.` : '';
+  const n = sampleSizeProportion(p, d, pop);
+  const line = n ? `The sample size was calculated using the formula n = Z²p(1−p)/d², with Z = 1.96, an expected prevalence p = ${p}% and a margin of error d = ${d}%${Number(pop) ? `, using a finite population correction for sampling without replacement from a fixed population of ${pop}` : ''}, giving an approximate target of ${n} complete participants (expected, not guaranteed, precision).` : '';
   return (
     <>
       <div className="flex flex-wrap items-end gap-2 text-[13px]">
         <label className="flex flex-col gap-1">{L('Expected %', 'النسبة المتوقعة ٪')}<input inputMode="decimal" value={p} onChange={(e) => setP(e.target.value)} className="input min-h-[44px] w-24" /></label>
         <label className="flex flex-col gap-1">{L('Margin of error %', 'هامش الخطأ ٪')}<input inputMode="decimal" value={d} onChange={(e) => setD(e.target.value)} className="input min-h-[44px] w-24" /></label>
-        <label className="flex flex-col gap-1">{L('Population (if small)', 'المجتمع (إن كان صغيرًا)')}<input inputMode="numeric" value={pop} onChange={(e) => setPop(e.target.value)} className="input min-h-[44px] w-28" /></label>
+        <label className="flex flex-col gap-1">{L('Fixed population N (optional)', 'حجم المجتمع الثابت (اختياري)')}<input inputMode="numeric" value={pop} onChange={(e) => setPop(e.target.value)} className="input min-h-[44px] w-28" /></label>
       </div>
       {line && <><p className="rounded-[12px] bg-surface-wash p-3 text-[14px] leading-5" dir="ltr">{line}</p><ApplyButton fix={{ kind: 'append', section: 'methods', text: line, why: 'Sample size' }} onApply={onApply} L={L} /><CopyButton text={line} label={L('Copy', 'نسخ')} /></>}
     </>
@@ -428,14 +433,19 @@ function SampleFix({ L, onApply }) {
 
 /** A shorter or better ordered abstract, written at once, with the same three buttons as any suggestion. */
 export function AbstractRewrite({ abstract, want, id = 'abstract', project, L, onApply, undoer = null, onLeave = null }) {
-  const [out, setOut] = useState(() => (project ? savedAi(project, `gap:${id}`) : ''));
+  const [out, setOut] = useState(() => {
+    const previous = project ? savedAi(project, `gap:${id}`) : '';
+    return previous && safeRewrite(abstract, previous) ? previous : '';
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const asked = useRef(false);
   const run = async () => {
     setBusy(true); setError('');
     try {
+      if (String(abstract || '').length > 8000) throw new Error('This abstract is too long to rewrite in one request. Shorten it manually or use the full-document writing tool.');
       const made = (await ask(`Rewrite this abstract of a medical study ${want}. Keep every number and the main finding. Do not add anything that is not in it. Reply with the abstract only, as plain text without markdown.\n\n${String(abstract || '').slice(0, 8000)}`)).trim().replace(/\*\*/g, '');
+      if (!safeRewrite(abstract, made)) throw new Error('The proposed abstract changed numbers, citations or scientific qualifiers, or omitted too much text. The original was retained.');
       setOut(made);
       if (project) keepAi(project.id, `gap:${id}`, made);
     } catch (e) { setError(e.message || String(e)); } finally { setBusy(false); }

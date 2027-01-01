@@ -183,7 +183,7 @@ test('XLSForm and Arabic references', () => {
     { type: 'begin_group', name: 'g', label: 'G' },
   ]);
   assert.equal(fields.length, 2);
-  assert.equal(fields[1].type, 'single');
+  assert.equal(fields[1].type, 'choice');
   assert.equal(transliterateArabic('صحة الأطفال'), "Sha alatfal");
   assert.ok(arabicReference({ author: 'محمد', year: 2024, title: 'دراسة', translation: 'A study' })
     .includes('[A study]'));

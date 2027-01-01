@@ -1,3 +1,4 @@
+import { scanCitations } from '../lib/citationEngine.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2, ChevronDown, ChevronRight, CircleDashed, ExternalLink, FileText, Link2, MessageSquareReply,
@@ -169,6 +170,7 @@ export default function WritingWorkspace({
   const page = useRef(null);
 
   const refs = useMemo(() => parseReferenceList(references || ''), [references]);
+  const parenMode = scanCitations([abstract, ...chapters.map((c) => c.body || '')].join('\n'), { maxListed: Math.max(0, ...refs.map((r) => r.number)) }).paren;
   const tree = useMemo(() => manuscriptRows({ abstract, chapters, references: refs, approvals }), [abstract, chapters, refs, approvals]);
 
   // A chip is answered from what was kept with the citation first, then from the paper itself.
@@ -203,7 +205,7 @@ export default function WritingWorkspace({
   const at = editing && caret.start === caret.end ? atQuery(draft, caret.start) : null;
   const options = at ? matchPapers(library, at.query, 5) : [];
   const citeHere = (chapterId, paper, apply) => {
-    const r = insertCitation({ body: draft, start: caret.start, end: caret.end, at, paper, references, styleFrom: references });
+    const r = insertCitation({ body: draft, start: caret.start, end: caret.end, at, paper, references, styleFrom: [abstract, ...chapters.filter((c) => c.id !== chapterId).map((c) => c.body || '')].join('\n') });
     apply(r.body);
     setDraft(r.body);
     if (r.added) setReferences(r.references);
@@ -220,7 +222,7 @@ export default function WritingWorkspace({
     if (chip?.chapterId) setSelected(chip.chapterId);
   }, [chip]);
 
-  const chips = (text, chapterId) => citeTokens(text).map((t, i) => {
+  const chips = (text, chapterId) => citeTokens(text, { parenMode }).map((t, i) => {
     if (t.type === 'text') return <span key={i}>{boldPieces(t.text).map((p, k) => (p.bold ? <strong key={k}>{p.text}</strong> : p.text))}</span>;
     const reference = referenceFor(t, refs);
     const paper = reference ? libraryMatch(reference, library) : null;

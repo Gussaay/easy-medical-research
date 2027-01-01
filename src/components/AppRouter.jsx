@@ -14,8 +14,8 @@ export default function AppRouter({ children }) {
   const held = useRef(null);
   if (!held.current) {
     // Also accept /companion as a printed link; use the app's canonical hash route.
-    if (window.location.pathname === '/companion' && !window.location.hash) {
-      window.history.replaceState(window.history.state, '', '/#/companion');
+    if (/^\/companion\/?$/.test(window.location.pathname) && !window.location.hash) {
+      window.history.replaceState(window.history.state, '', '/#/companion'+window.location.search);
     }
     held.current = createHashHistory({ window, v5Compat: true });
   }

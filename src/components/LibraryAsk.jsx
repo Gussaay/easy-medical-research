@@ -33,7 +33,7 @@ const CONSENT = {
     title: 'Before you use the app’s free AI',
     points: [
       'Your question is sent to an outside AI service (Google Gemini, or Groq when Gemini is busy) to write the answer. Free AI services may use what they receive to improve their products.',
-      'Only your library question is sent. Drafts, theses and files are not sent on the free AI.',
+      'Only an authorised, de-identified library question is sent on this route; draft review belongs to the separate writing tools. Approval is required for each search/answer.',
       'Never type patient names, file numbers, phone numbers or dates of birth.',
       'Answers come from the papers in the library, with their quotes. They are for research and learning and do not replace clinical judgement.',
       'You can withdraw this consent at any time in Settings.',
@@ -81,6 +81,8 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
   const [stage, setStage] = useState('');
   const [startedAt, setStartedAt] = useState(0);
   const [, tick] = useState(0);
+  const abortRun = useRef(null);
+  useEffect(() => () => abortRun.current?.abort(), []);
   const runId = useRef(0);
   // While a question is out, the seconds move, so the screen never looks stuck.
   useEffect(() => {
@@ -96,6 +98,9 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
     if (!text) return;
     const id = runId.current + 1;
     runId.current = id;
+    abortRun.current?.abort();
+    const controller = new AbortController();
+    abortRun.current = controller;
     const mine = () => runId.current === id;
     setBusy(true); setError(''); setAnswer(null); setFlagged({}); setStage('search'); setStartedAt(Date.now()); setSwitched([]);
     try {
@@ -105,11 +110,13 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
           order,
           onStage: (st) => mine() && setStage(st),
           onSwitch: (sw) => mine() && setSwitched((x) => [...x, sw]),
+          signal: controller.signal,
           each: (p) => withinTime(p),
         })
-        : await withinTime(searchLibrary(text));
+        : await withinTime(searchLibrary(text, { signal: controller.signal }));
       if (mine()) setAnswer({ ...res, question: text });
     } catch (e) {
+      controller.abort();
       if (!mine()) return;
       if (e.reason === 'consent-needed') setConsentOpen(true);
       // When every AI failed, one message names each and why; other reasons have fixed words.
@@ -120,6 +127,7 @@ export default function LibraryAsk({ question, asked = null, arabic, onLiveSearc
   };
 
   const stop = () => {
+    abortRun.current?.abort();
     runId.current += 1;
     setBusy(false); setStage('');
     setError(L('Stopped. Nothing was lost; you can ask again.', 'توقف. لم يضع شيء، ويمكنك السؤال مرة أخرى.'));

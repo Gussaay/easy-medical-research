@@ -1,0 +1,118 @@
+name: Research rollout preflight
+on:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:routes
+      - run: bash scripts/check-apk-upgrade.test.sh
+      - run: npm run typecheck
+      - run: npm run build
+      # Only local synthetic accounts. Neither credentials nor deploy commands.
+      - run: npm install --prefix "$RUNNER_TEMP/firebase-tools" firebase-tools@14.27.0
+      - run: |
+          "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec \
+            --config firebase.test.json --only firestore --project demo-era \
+            'node --import ./scripts/test-network-guard.mjs --test tests/firestore.rules.test.mjs && node --import ./scripts/test-network-guard.mjs scripts/cloud-generation-emulator-test.mjs'
+      - name: Install isolated browser test tools
+        run: npm install --prefix "$RUNNER_TEMP/browser-tools" playwright-core@1.66.1 @sparticuz/chromium@158.0.1
+      - name: Test signed-in mobile viewport and desktop sync
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser-tools/node_modules/playwright-core"
+          export CHROMIUM_PATH="$(node --input-type=module -e "import c from '$RUNNER_TEMP/browser-tools/node_modules/@sparticuz/chromium/build/index.js'; console.log(await c.executablePath())")"
+          mkdir -p "$RUNNER_TEMP/sync-evidence"
+          export SYNC_EVIDENCE="$RUNNER_TEMP/sync-evidence"
+          "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec \
+            --config firebase.browser-test.json --only auth,firestore --project demo-era \
+            'VITE_FIREBASE_EMULATOR=1 npm run dev -- --port 5199 --strictPort > /tmp/era-vite.log 2>&1 & pid=$!; trap "kill $pid" EXIT; sleep 4; node scripts/sync-e2e.cjs "$SYNC_EVIDENCE" && UX_SCREENSHOT_DIR="$SYNC_EVIDENCE" node scripts/ux-workflow-browser.cjs && node scripts/project-memory-sync-e2e.cjs'
+          node scripts/manuscript-version-browser.mjs
+
+  # Artifact-only build on the owner's coordinated candidate. The key is
+  # used only for this repository's trusted branch, never a fork or arbitrary PR.
+  # No Firebase credentials, release upload or live app changes.
+  native-compat:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'dot/research-coordinated-rollout-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Set a prospective native build number (not a release)
+        run: |
+          PREV=$(curl -fsSL --retry 3 https://easy-medical-research.web.app/native-version.json | jq -er '.latestNativeBuild')
+          [[ "$PREV" =~ ^[0-9]+$ ]]
+          BUILD=$((PREV + 1))
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "APP_VERSION=1.0.$BUILD" >> "$GITHUB_ENV"
+          printf 'VITE_APP_VERSION=1.0.%s\nVITE_BUILD=%s\n' "$BUILD" "$BUILD" > .env.production.local
+      - run: npm run build
+      - name: Compile and verify a candidate APK without publishing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" || { echo '::error::Signing credentials unavailable for the native compatibility check.'; exit 1; }
+          npx cap add android
+          npx cap sync android
+          node scripts/android-prepare.mjs
+          KS="$RUNNER_TEMP/research-candidate.keystore"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+          chmod 600 "$KS"
+          (cd android && chmod +x gradlew && ./gradlew assembleRelease)
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/candidate-aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias easy-research --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out "$RUNNER_TEMP/candidate.apk" "$RUNNER_TEMP/candidate-aligned.apk"
+          bash scripts/check-apk-upgrade.sh "$RUNNER_TEMP/candidate.apk" "$BUILD"
+          echo "Signed candidate compatibility passed. No APK published." >> "$GITHUB_STEP_SUMMARY"
+
+      # Real signed binaries on a disposable Android emulator. There is no
+      # production login or connection and the APK is never uploaded.
+      - name: Prepare emulator acceleration when available
+        run: |
+          if [ -c /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+          # A documented software-emulation fallback is used when this host
+          # lacks KVM; it still must pass all actual install and retention checks.
+      - name: Install over the current signed APK in isolation
+        timeout-minutes: 30
+        run: bash scripts/native-install-smoke.sh "$RUNNER_TEMP/candidate.apk" "$BUILD"
+
+  # Read only administrative configuration. No data or credentials in logs.
+  recovery-metadata:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'dot/research-coordinated-rollout-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Inspect recovery configuration (no production writes)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/release-recovery-preflight.mjs

@@ -1,5 +1,5 @@
 // Round-2 helpers: de-identification, XLSForm, Arabic references.
-import { normalizeRecords, rowValues } from './datacollection.js';
+import { inferField, normalizeRecords, rowValues, asYesNo } from './datacollection.js';
 const IDENTIFIER_PATTERNS = [
   { kind: 'email', pattern: /[\w.+-]+@[\w-]+\.[\w.]+/ },
   { kind: 'phone', pattern: /(\+?\d[\d\s-]{7,}\d)/ },
@@ -73,38 +73,61 @@ export function kAnonymity(dataset, quasiFields) {
   };
 }
 
-/** XLSForm survey rows <-> app fields. */
-export function xlsformToFields(rows) {
-  const typeMap = {
-    text: 'text', integer: 'number', decimal: 'number', date: 'date',
-    select_one: 'single', select_multiple: 'multiple',
+/** Use the actual app field types and preserve code/label mappings from XLSForm. */
+export function xlsformToFields(rows, choices = []) {
+  const typeMap = { text:'text', integer:'number', decimal:'number', date:'date', select_one:'choice', select_multiple:'multi' };
+  const groups = [];
+  const fields = [];
+  const labelOf = row => row.label || Object.entries(row).find(([k,v])=>k.startsWith('label::') && v)?.[1] || row.name;
+  for (const row of rows || []) {
+    const [base, list] = String(row.type || '').trim().split(/\s+/);
+    if (base === 'begin_group' || base === 'begin_repeat') { if (row.name) groups.push(String(row.name)); continue; }
+    if (base === 'end_group' || base === 'end_repeat') { groups.pop(); continue; }
+    if (!row.name || !base || ['note','calculate','acknowledge'].includes(base)) continue;
+    const name = String(row.name);
+    const optionCodes = list ? choices.filter(c => String(c.list_name) === list && c.name != null)
+      .map(c => ({ code:String(c.name), label:String(labelOf(c)) })) : [];
+    // Kobo uses the original choice *codes* in submission records. Do not erase
+    // or overwrite codes with labels (labels can be duplicated or translated).
+    fields.push({ name, label:String(labelOf(row)), type:typeMap[base] || 'text',
+      required:['yes','true'].includes(String(row.required || '').toLowerCase()),
+      options:optionCodes.map(c=>c.code), ...(list ? { choiceList:list, choiceCodes:optionCodes } : {}),
+      min:'',max:'', koboPath:[...groups,name].join('/') });
+  }
+  return fields;
+}
+
+/** Schema-aware submission import; infer only when no matching schema exists.
+ * Preserve path, raw choice codes, and missing values. Repeats/objects are kept
+ * as text JSON because a nested repeat is not one independent observation. */
+export function koboSubmissions(rows, survey = [], choices = []) {
+  const schema = xlsformToFields(survey, choices);
+  const names = [...new Set(rows.flatMap(r=>Object.keys(r)))].filter(n=>!n.startsWith('_') && n !== 'formhub/uuid' && !['__proto__','prototype','constructor'].includes(n));
+  const fields = names.map(name=>{
+    const known = schema.find(f=>f.koboPath===name);
+    const values = rows.map(r=>r[name]).filter(v=>v!==null && v!==undefined && v!=='');
+    const hasObjects = values.some(v=>typeof v==='object');
+    const guess = hasObjects ? { type:'text', options:[] } : inferField(name.split('/').pop(),values);
+    // An unlabelled numeric identifier with leading zeros must remain text.
+    if (!known && values.some(v=>typeof v==='string' && /^0\d+$/.test(v))) Object.assign(guess,{type:'text',options:[]});
+    return { ...(known || { ...guess, label:name.split('/').pop(), required:false, min:'',max:'' }), name };
+  });
+  const clean = (f,v)=>{
+    if (v==null || v==='') return null;
+    if (f.type==='multi') return Array.isArray(v) ? v.map(String) : String(v).trim().split(/\s+/).filter(Boolean);
+    if (f.type==='yesno') return asYesNo(v);
+    if (f.type==='choice') return String(v);
+    if (f.type==='number' && typeof v!=='object' && String(v).trim()!=='' && Number.isFinite(Number(v))) return Number(v);
+    if (typeof v==='object') return JSON.stringify(v);
+    return v;
   };
-  return rows
-    .filter((row) => row.type && row.name && !String(row.type).startsWith('begin') && !String(row.type).startsWith('end'))
-    .map((row) => {
-      const [base, list] = String(row.type).split(/\s+/);
-      return {
-        name: String(row.name),
-        label: String(row.label || row.name),
-        type: typeMap[base] || 'text',
-        required: String(row.required || '').toLowerCase() === 'yes',
-        options: list ? [] : undefined,
-        choiceList: list || undefined,
-      };
-    });
+  const records = normalizeRecords(rows.map(row => ({ values:Object.fromEntries(fields.map(f=>[f.name,clean(f,row[f.name])])) })));
+  return {fields,records,inferred:fields.filter(f=>!schema.some(s=>s.koboPath===f.name)).length};
 }
 
 export function fieldsToXlsform(fields) {
-  const typeMap = {
-    text: 'text', number: 'decimal', date: 'date',
-    single: 'select_one', multiple: 'select_multiple', yesno: 'select_one', likert: 'select_one',
-  };
-  return fields.map((field) => ({
-    type: typeMap[field.type] || 'text',
-    name: field.name,
-    label: field.label || field.name,
-    required: field.required ? 'yes' : 'no',
-  }));
+  const typeMap = {text:'text',number:'decimal',date:'date',choice:'select_one',multi:'select_multiple',yesno:'select_one',scale:'select_one'};
+  return fields.map(f=>({type:typeMap[f.type]||'text',name:f.name,label:f.label||f.name,required:f.required?'yes':'no'}));
 }
 
 const ARABIC_TRANSLIT = {

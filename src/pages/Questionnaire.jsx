@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { workflowToolUrl } from '../lib/workflowNavigation.js';
 import { ArrowDown, ArrowUp, ArrowRight, ClipboardList, FileDown, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { BusyButton, ErrorNote, Page } from '../components/ui.jsx';
 import DoneLine from '../components/DoneLine.jsx';
@@ -76,6 +77,7 @@ export default function Questionnaire() {
   const L = (en, ar) => (arabic ? ar : en);
   const navigate = useNavigate();
   const project = useDataProject();
+  const [params] = useSearchParams();
   const [datasets] = useStore('datasets', []);
   const [proposals] = useStore('proposals', []);
   const list = (Array.isArray(datasets) ? datasets : []).filter(Boolean);
@@ -170,7 +172,7 @@ export default function Questionnaire() {
         <h2 className="text-[17px] font-bold leading-6 [overflow-wrap:anywhere]" dir="auto">{made.name}</h2>
         <p className="muted text-[14px] leading-5">{L(`${made.fields.length} questions`, `${made.fields.length} أسئلة`)}{answers ? L(` \u00b7 ${answers} answered forms`, ` \u00b7 ${answers} استمارات مملوءة`) : ''}</p>
       </div>
-      <button type="button" onClick={() => navigate(`/data?form=${made.id}`)} data-collect className="btn-primary min-h-[52px] w-full text-[15px]"><ClipboardList size={18} aria-hidden="true" /> {answers ? L('Carry on collecting here', 'تابع الجمع هنا') : L('Collect the answers here', 'اجمع الإجابات هنا')}</button>
+      <button type="button" onClick={() => navigate(workflowToolUrl(`/data?form=${encodeURIComponent(made.id)}`, project?.id, params.get('fromStage') || 'data'))} data-collect className="btn-primary min-h-[52px] w-full text-[15px]"><ClipboardList size={18} aria-hidden="true" /> {answers ? L('Carry on collecting here', 'تابع الجمع هنا') : L('Collect the answers here', 'اجمع الإجابات هنا')}</button>
       <div className="grid grid-cols-2 gap-2">
         <BusyButton icon={FileDown} size={17} onClick={paper} busyLabel={L('Making it…', 'أُعدّه…')} className="btn-soft min-h-[50px] px-3 text-[14px]">{L('Word, to print', 'Word للطباعة')}</BusyButton>
         <BusyButton icon={Smartphone} size={17} onClick={kobo} busyLabel={L('Making it…', 'أُعدّه…')} className="btn-soft min-h-[50px] px-3 text-[14px]">{L('Kobo, on phones', 'Kobo على الهواتف')}</BusyButton>

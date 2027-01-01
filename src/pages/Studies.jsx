@@ -18,6 +18,8 @@ import { useArabic } from '../lib/lang.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { downloadDocx, markdownToDocx } from '../lib/docx.js';
 import { projectForPath } from '../lib/projects.js';
+import { reviewFor, reviewsForProject, workflowToolUrl } from '../lib/workflowNavigation.js';
+export { reviewFor } from '../lib/workflowNavigation.js';
 import { prismaGaps, prismaMarkdown } from '../lib/prismaflow.js';
 import { REVIEW_PAGES, REVIEW_PARTS, prismaOf, reviewCounts, reviewParts } from '../lib/studies.js';
 import { ReviewScope, copyEarlierWork, declineEarlierWork, offerEarlierWork, useReviewPart, workOf } from '../lib/useReview.js';
@@ -37,15 +39,6 @@ const PAGE_NAME = {
   meta: ['Meta-analysis', 'التحليل التلوي'], prisma: ['PRISMA flow', 'مخطط PRISMA'], chapter: ['Review chapter', 'فصل المراجعة'], advanced: ['DTA, TSA and network', 'تحليلات متقدمة'],
 };
 
-/** Which review opens: the one named, else the project's own, else (outside a project) the latest. */
-export function reviewFor(list, { asked = '', projectId = '', fresh = false } = {}) {
-  if (fresh) return '';
-  const all = Array.isArray(list) ? list : [];
-  if (asked && all.some((x) => x.id === asked)) return asked;
-  if (projectId) return all.find((x) => x.projectId === projectId)?.id || '';
-  return all[0]?.id || '';
-}
-
 /**
  * Studies: a whole review on one page, from gathering the records to the pooled result, with the
  * counts at the top (step 4 of the simpler flow, 23 Dec 2026). It replaces the literature pipeline,
@@ -63,8 +56,17 @@ export default function Studies() {
   const [allAbstracts] = useStore('pipelineAbs', {});
   useStore('reviewEarlier', {});
   const project = projects.find((x) => x.id === params.get('project')) || projectForPath(pathname, search)?.project || null;
-  const [currentId, setCurrentId] = useState(() => reviewFor(list, { asked: params.get('review'), projectId: project?.id, fresh: Boolean(params.get('topic')) }));
-  const p = list.find((x) => x.id === currentId) || null;
+  const scopeId = project?.id || (params.get('text') === '1' ? null : '');
+  const available = reviewsForProject(list, scopeId);
+  const unfiled = project ? reviewsForProject(list, null) : [];
+  const requested = params.get('review') || '';
+  const [currentId, setCurrentId] = useState(() => params.get('topic') ? '' : requested || reviewFor(list, { projectId: scopeId }));
+  const p = available.find((x) => x.id === currentId) || null;
+  const unavailable = Boolean(currentId && !p);
+  // Data may arrive after initial auth/sync. Only pick a matching review, never the latest review belonging elsewhere.
+  const chose = useRef(Boolean(requested || params.get('topic') || currentId));
+  useEffect(() => { if (!chose.current && available.length) { chose.current = true; setCurrentId(available[0].id); } }, [available.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const live = usePipelineLive(p?.id || '-');
   const mine = workOf(work, p?.id);
   const parts = reviewParts(p, mine);
@@ -75,14 +77,25 @@ export default function Studies() {
   // A search can finish after you have left this page: it then changes no address.
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  const go = (part, show = '') => {
-    if (!here.current) return;
-    const next = new URLSearchParams(params);
+  const activeReview = useRef(currentId);
+  activeReview.current = currentId;
+  const latestParams = useRef(params);
+  latestParams.current = params;
+  const visiblePart = useRef(at);
+  visiblePart.current = at;
+  const go = (part, show = '', reviewId = activeReview.current) => {
+    if (!here.current || reviewId !== activeReview.current) return;
+    const next = new URLSearchParams(latestParams.current);
+    visiblePart.current = part;
+    latestParams.current = next;
+    if (reviewId) next.set('review', reviewId); else next.delete('review');
+    if (reviewId) next.delete('topic');
     next.set('at', part || 'none');
     if (show) next.set('show', show); else next.delete('show');
     setParams(next, { replace: true });
   };
-  const openReview = (id) => { setCurrentId(id); const next = new URLSearchParams(params); for (const k of ['at', 'show', 'topic', 'review']) next.delete(k); if (id) next.set('review', id); setParams(next, { replace: true }); };
+  useEffect(() => { if (requested) setCurrentId(requested); }, [requested]);
+  const openReview = (id) => { chose.current = true; activeReview.current = id; setCurrentId(id); const next = new URLSearchParams(latestParams.current); for (const k of ['at', 'show', 'topic', 'review']) next.delete(k); if (id) next.set('review', id); latestParams.current = next; setParams(next, { replace: true }); };
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
@@ -110,10 +123,11 @@ export default function Studies() {
     const chosen = [...sources, ...(withArabic ? ARABIC : [])];
     if (!chosen.length) return;
     const made = newPipeline({ projectId: project?.id || null, topic: t, query: (query.trim() || t), sources: chosen, max: Number(max), arabicQuery: arabicQuery.trim() });
-    setCurrentId(made.id);
-    go('gather');
+    chose.current = true; activeReview.current = made.id; setCurrentId(made.id);
+    go('gather', '', made.id);
     await runHarvest(made.id);
-    go('screen');
+    // Harvest may finish while the learner is viewing a different review or part.
+    if (activeReview.current === made.id && visiblePart.current === 'gather') go('screen', '', made.id);
   });
   const suggestArabic = () => act('arabic', async () => setArabicQuery(await arabicWords(topic.trim() || query.trim())));
   const [importText, setImportText] = useState('');
@@ -121,8 +135,8 @@ export default function Studies() {
     const made = reviewFromExport({ topic: topic.trim() || L('Imported records', 'سجلات مستوردة'), text, projectId: project?.id || null });
     if (!made) { setError(L('No references were found in that text. Export them as RIS, BibTeX or CSV and try again.', 'لم أجد مراجع في هذا النص. صدّرها بصيغة RIS أو BibTeX أو CSV وحاول مجددًا.')); return; }
     setImportText('');
-    setCurrentId(made.id);
-    go('screen');
+    chose.current = true; activeReview.current = made.id; setCurrentId(made.id);
+    go('screen', '', made.id);
   });
   const doImport = (text) => act('import', async () => {
     const out = importInto(p.id, text);
@@ -141,13 +155,13 @@ export default function Studies() {
   const oaCount = (st) => keptList.filter((r) => oa[r.id]?.status === st).length;
   const [folder, setFolder] = useState(() => project?.id || '');
   const toLibrary = () => act('library', async () => {
-    const out = addToLibrary(p.id, folder || null);
+    const out = addToLibrary(p.id, project?.id || folder || null);
     setNote(L(`${out.added} papers added to your Library.`, `أُضيفت ${out.added} ورقة إلى مكتبتك.`));
   });
   const toTable = () => act('table', async () => {
-    const out = addToLibrary(p.id, folder || null);
+    const out = addToLibrary(p.id, project?.id || folder || null);
     setStore('readingPick', out.ids);
-    navigate('/read?open=table');
+    navigate(workflowToolUrl('/read?open=table&selection=1', project?.id || folder || null, params.get('fromStage') || 'data'));
   });
 
   // ---------- 5. review ----------
@@ -195,7 +209,7 @@ export default function Studies() {
   const svg = p ? prismaSvg(prismaCounts(p), { arabic }) : '';
   const gaps = flow ? prismaGaps({ ...flow, registers: 0, other: 0 }) : [];
   const offer = p ? offerEarlierWork(p.id) : null;
-  const others = list.filter((x) => x.id !== p?.id);
+  const others = available.filter((x) => x.id !== p?.id);
   const needsStudies = <p className="text-[14px] leading-6">{L('Include studies in Screen first.', 'اشمل دراسات في الفرز أولًا.')}</p>;
 
   const PARTS = {
@@ -241,7 +255,7 @@ export default function Studies() {
     ) : (
             <div className="space-y-3">
               <ul className="grid gap-1.5 text-[13px] sm:grid-cols-2">
-                {Object.entries(p.bySource).map(([src, n]) => (
+                {Object.entries(p.bySource || {}).map(([src, n]) => (
                   <li key={src} className="rounded-[12px] bg-surface-wash px-3 py-2">
                     <span className="font-semibold">{sourceName(src, arabic)}</span>: {n}
                     {p.totals?.[src] > n && <span className="muted"> {L(`of ${p.totals[src]}`, `من ${p.totals[src]}`)}</span>}
@@ -278,8 +292,8 @@ export default function Studies() {
                   </ul>
                   <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
                     <select className="input min-w-0 flex-1" value={folder} onChange={(e) => setFolder(e.target.value)} aria-label={L('Folder', 'المجلد')}>
-                      <option value="">{L('Unfiled', 'بلا مجلد')}</option>
-                      {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      {!project && <option value="">{L('Unfiled', 'بلا مجلد')}</option>}
+                      {(project ? [project] : projects).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </select>
                     <button type="button" className="btn-soft inline-flex min-h-[40px] items-center gap-1 px-3 text-[13px]" onClick={toLibrary}><BookMarked size={14} aria-hidden="true" /> {L('Add to my Library', 'أضف إلى مكتبتي')}</button>
                   </div>
@@ -363,7 +377,7 @@ export default function Studies() {
             {(others.length > 0) && (
               <select className="input min-h-[40px] w-auto max-w-[45%] py-1 text-[13px]" value={currentId} onChange={(e) => openReview(e.target.value)} aria-label={L('Your reviews', 'مراجعاتك')}>
                 <option value="">{L('New review', 'مراجعة جديدة')}</option>
-                {list.map((x) => <option key={x.id} value={x.id}>{x.topic}</option>)}
+                {available.map((x) => <option key={x.id} value={x.id}>{x.topic}</option>)}
               </select>
             )}
           </div>
@@ -377,12 +391,16 @@ export default function Studies() {
           </dl>
         </section>
 
-        {p && project && p.projectId !== project.id && (
-          <div className="flex flex-wrap items-center gap-2 rounded-[16px] border border-line bg-card p-3 text-[14px]">
-            <span className="min-w-0 flex-1">{p.projectId ? L('This review belongs to another project.', 'هذه المراجعة تخص مشروعًا آخر.') : L('This review is in no project yet.', 'هذه المراجعة ليست في مشروع بعد.')}</span>
-            {!p.projectId && <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => patchPipeline(p.id, (x) => ({ ...x, projectId: project.id }))}>{L(`Keep it in ${project.name}`, `ضعها في ${project.name}`)}</button>}
-          </div>
-        )}
+        {unavailable && <div role="status" data-review-unavailable className="rounded-[16px] border border-line bg-card p-3 space-y-2 text-[14px]">
+          <p>{L('The requested review is unavailable in this workspace. No other review has been opened.', 'المراجعة المطلوبة غير متاحة في هذه المساحة. لم تُفتح مراجعة أخرى.')}</p>
+          <button type="button" className="btn-soft min-h-[40px]" onClick={() => openReview('')}>{L('Start a new review', 'ابدأ مراجعة جديدة')}</button>
+          {available.length > 0 && <button type="button" className="btn-soft min-h-[40px]" onClick={() => openReview(available[0].id)}>{L('Open a review from this project', 'افتح مراجعة من هذا المشروع')}</button>}
+        </div>}
+        {!p && project && unfiled.length > 0 && <details className="rounded-[16px] border border-line bg-card p-3 text-[14px]">
+          <summary className="font-semibold cursor-pointer">{L('Attach an earlier unfiled review', 'اربط مراجعة سابقة بلا مشروع')}</summary>
+          <p className="muted mt-2 text-[13px]">{L('Choose only a review that belongs to this project. Other projects are kept separate.', 'اختر فقط مراجعة تخص هذا المشروع. تبقى المشاريع الأخرى منفصلة.')}</p>
+          {unfiled.map(row => <button key={row.id} type="button" className="btn-soft mt-2 w-full min-h-[44px] text-start" onClick={() => { const stillUnfiled = reviewsForProject(getStore('pipelines', []), null).some(x => x.id === row.id); if (!stillUnfiled) { setError(L('This review is no longer unfiled.', 'لم تعد هذه المراجعة بلا مشروع.')); return; } patchPipeline(row.id, x => ({...x, projectId: project.id})); openReview(row.id); }}>{L('Attach', 'اربط')} {row.topic}</button>)}
+        </details>}
         {offer && (
           <div className="space-y-2 rounded-[16px] border border-amber-300 bg-amber-50 p-3 text-[14px] leading-6 text-amber-900" role="note">
             <p>{L('You entered study numbers before each review had its own. Do they belong to this review?', 'أدخلت أرقام دراسات قبل أن يكون لكل مراجعة أرقامها. هل تخص هذه المراجعة؟')}</p>
@@ -400,7 +418,7 @@ export default function Studies() {
             onCarryOn={hasKey() || jobs.find((x) => x.state !== 'working')?.id === 'gather' ? carryOn : null} />
         )}
 
-        <ReviewScope.Provider value={p?.id || ''}>
+        {!unavailable && <ReviewScope.Provider value={p?.id || ''}>
           <div className="space-y-2">
             {parts.map((x, i) => (
               <Fold key={x.id} icon={PART_ICON[x.id]} open={at === x.id} onToggle={() => go(at === x.id ? '' : x.id)}
@@ -415,9 +433,9 @@ export default function Studies() {
               </Fold>
             ))}
           </div>
-        </ReviewScope.Provider>
+        </ReviewScope.Provider>}
 
-        <details className="rounded-[18px] border border-line bg-card px-3.5 py-3">
+        {!unavailable && <details className="rounded-[18px] border border-line bg-card px-3.5 py-3">
           <summary className="min-h-[28px] cursor-pointer text-[15px] font-semibold">{L('More', 'المزيد')}</summary>
           <div className="space-y-3 pt-3">
             {p && (
@@ -433,7 +451,7 @@ export default function Studies() {
             <Journey id="review" title="The steps of a review, with how to do each" titleAr="خطوات المراجعة وكيف تنجز كلًّا منها" steps={REVIEW_STEPS} templates={REVIEW_TEMPLATES} />
             <LivingReviewSection />
           </div>
-        </details>
+        </details>}
       </div>
     </Page>
   );

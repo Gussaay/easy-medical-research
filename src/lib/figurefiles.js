@@ -2,10 +2,11 @@
 // it came, a chart drawn from its (possibly edited) data. Runs in the browser.
 import { getStore } from './store.js';
 import { chartSvg, figuresKey, showable } from './figures.js';
-import { docBlob } from './manudoc.js';
+import { docBlob, textKey } from './manudoc.js';
 import { layoutParts } from './layoutdoc.js';
 import { getOriginal } from './originalfile.js';
 import { lookIntoParts } from './doclook.js';
+import { readVersionText } from './versionComparison.js';
 
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/gif': 'gif' };
 
@@ -65,25 +66,36 @@ const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
  * fonts, tables and page setup stay as uploaded. null when the project has no
  * Word file, or the file and the paper are not the same document.
  */
-export async function layoutFile(projectId, doc, { clean = false } = {}) {
+export async function layoutFile(projectId, doc, { clean = false, requireOriginal = false } = {}) {
   const name = (getStore('projects', []) || []).find((p) => p.id === projectId)?.manuscript?.name;
   const bytes = await getOriginal(projectId, name);
   if (!bytes) return null;
+  const baseline = getStore(textKey(projectId), '');
+  if (requireOriginal && baseline) {
+    const source = await readVersionText({ name, arrayBuffer: async () => bytes });
+    if (source.trim() !== baseline.trim()) return null;
+  }
   const { unzipSync, zipSync } = await import('fflate');
   const parts = layoutParts(unzipSync(bytes), doc, { mode: clean ? 'clean' : 'tracked', pictures: await figureFiles(projectId, { edited: true }) });
   if (!parts) return null;
   // A look chosen in the editor goes over the file's own; a file it cannot be written into keeps its own.
   let out = parts;
-  if (doc.look) try { out = lookIntoParts({ ...parts }, doc.look); } catch (e) { console.warn('The look was not written into the file.', e); }
+  if (doc.look) try { out = lookIntoParts({ ...parts }, doc.look); } catch (e) { if (requireOriginal) throw e; console.warn('The look was not written into the file.', e); }
   return new Blob([zipSync(out, { level: 6 })], { type: WORD });
 }
 
 /** The Word file of the document: in the author's own layout when the uploaded file is there, else made afresh. */
 export async function docFile(projectId, doc, opts = {}) {
-  try {
-    const own = await layoutFile(projectId, doc, opts);
-    if (own) return own;
-  } catch (e) { console.warn('The uploaded layout could not be used, so a plain Word file was made.', e); }
+  if (!opts.reconstruct) {
+    try {
+      const own = await layoutFile(projectId, doc, opts);
+      if (own) return own;
+    } catch (e) {
+      if (opts.requireOriginal) throw new Error('The original Word layout could not be edited safely. No file was downloaded.');
+      console.warn('The uploaded layout could not be used, so a plain Word file was made.', e);
+    }
+    if (opts.requireOriginal) throw new Error('The original Word file is missing or does not match the paper. No file was downloaded.');
+  }
   let logoFile = null;
   if (doc.front?.logo) try { const img = await load(doc.front.logo); logoFile = { bytes: fromDataUrl(doc.front.logo), ext: /^data:image\/jpeg/.test(doc.front.logo) ? 'jpeg' : 'png', w: img.naturalWidth, h: img.naturalHeight }; } catch { /* the page goes without its logo */ }
   return docBlob(doc, { ...opts, figures: await figureFiles(projectId), logoFile });

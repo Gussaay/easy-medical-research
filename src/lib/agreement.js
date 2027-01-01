@@ -1,3 +1,4 @@
+import { pairedKappa } from './kappa.js';
 // Dual screening: two reviewers screen the same records on their own, then
 // compare. Cohen's kappa says how far they agree beyond chance; the conflicts
 // list is what they still have to talk through. Decisions move between the
@@ -12,40 +13,9 @@ export function recordKey(paper = {}) {
   return `title:${norm(paper.title).slice(0, 160)}`;
 }
 
-/** Cohen's kappa for two raters over the same items, any set of categories. */
-export function cohenKappa(pairs) {
-  const n = pairs.length;
-  if (!n) return null;
-  const cats = [...new Set(pairs.flatMap((p) => [p.a, p.b]))];
-  let agree = 0;
-  const countA = {}; const countB = {};
-  for (const { a, b } of pairs) {
-    if (a === b) agree += 1;
-    countA[a] = (countA[a] || 0) + 1;
-    countB[b] = (countB[b] || 0) + 1;
-  }
-  const po = agree / n;
-  const pe = cats.reduce((sum, c) => sum + ((countA[c] || 0) / n) * ((countB[c] || 0) / n), 0);
-  if (pe === 1) {
-    // Both reviewers used one category for everything: kappa is undefined.
-    return { n, po, pe, kappa: null, se: null, low: null, high: null, label: 'Not defined: every decision was the same' };
-  }
-  const kappa = (po - pe) / (1 - pe);
-  const se = Math.sqrt((po * (1 - po)) / (n * (1 - pe) ** 2));
-  const clamp = (x) => Math.max(-1, Math.min(1, x));
-  return { n, po, pe, kappa, se, low: clamp(kappa - 1.96 * se), high: clamp(kappa + 1.96 * se), label: kappaLabel(kappa) };
-}
-
-/** Landis and Koch's words for a kappa value. */
-export function kappaLabel(k) {
-  if (k == null || Number.isNaN(k)) return '';
-  if (k < 0) return 'Poor (worse than chance)';
-  if (k <= 0.2) return 'Slight';
-  if (k <= 0.4) return 'Fair';
-  if (k <= 0.6) return 'Moderate';
-  if (k <= 0.8) return 'Substantial';
-  return 'Almost perfect';
-}
+/** One shared implementation for screening and the advanced analyses. */
+export { kappaLabel } from './kappa.js';
+export const cohenKappa = pairedKappa;
 
 export const DECISIONS_KIND = 'era-screening-decisions';
 

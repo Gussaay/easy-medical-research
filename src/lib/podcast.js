@@ -3,6 +3,8 @@
 // Long scripts are voiced in segments and the PCM joined, then
 // wrapped as a WAV the phone can play and share.
 import { getStore } from './store.js';
+import { permissionsFor } from './permissions.js';
+import { requireAiConsent, requestScope, assertNoPatientIdentifiers } from './aiconsent.js';
 
 export const VOICES = [
   ['Kore', 'firm, clear'], ['Aoede', 'breezy, warm'], ['Leda', 'youthful'],
@@ -108,11 +110,17 @@ function wavBlob(pcmChunks) {
  * Returns { blob, url, seconds }.
  */
 export async function generatePodcastAudio(script, hosts, onProgress, options = {}) {
+  assertNoPatientIdentifiers(script);
   const key = getStore('settings', {}).geminiKey;
   if (!key) throw new Error('Podcast audio needs your Gemini key (Settings).');
+  if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
+  const consentScope = requestScope();
+  await requireAiConsent(consentScope, { channel: 'own' });
   const segments = segmentScript(script);
   const chunks = [];
   for (let i = 0; i < segments.length; i += 1) {
+    if (!permissionsFor(getStore('account', null), getStore('permTable', null)).useAi) throw new Error('Your account cannot use AI tools.');
+    await requireAiConsent(consentScope, { channel: 'own' });
     chunks.push(await voiceSegment(segments[i], hosts, key, options));
     onProgress?.(i + 1, segments.length);
   }

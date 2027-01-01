@@ -20,12 +20,19 @@ export function pickProject(id) {
   try { window.dispatchEvent(new CustomEvent(EVENT, { detail: id || '' })); } catch { /* no window */ }
 }
 
+/** Clear a previous tool pick when entering a different project. */
+export function clearPick() {
+  try { sessionStorage.removeItem(KEY); } catch { /* storage blocked */ }
+  try { window.dispatchEvent(new CustomEvent(EVENT)); } catch { /* no window */ }
+}
+
 /** Re-render when the pick changes. */
 export function usePick() {
   const [id, setId] = useState(pickedId);
   useEffect(() => {
     const fn = () => setId(pickedId());
     window.addEventListener(EVENT, fn);
+    fn();
     return () => window.removeEventListener(EVENT, fn);
   }, []);
   return id;

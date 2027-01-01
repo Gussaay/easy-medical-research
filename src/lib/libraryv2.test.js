@@ -300,12 +300,12 @@ test('v2 top-K: a caller cannot make one question read the whole index', async (
 
 test('v2 answer cache: keyed by the question, the corpus and the model; stale entries are refetched', () => {
   const a = cacheKey('What dose of amoxicillin?', { library: 'child-core-v2', tier: 1, model: 'gemini-3.5-flash-lite' });
-  const b = cacheKey('  what dose of amoxicillin  ', { library: 'child-core-v2', tier: 1, model: 'gemini-3.5-flash-lite' });
+  const b = cacheKey('  What dose of amoxicillin?  ', { library: 'child-core-v2', tier: 1, model: 'gemini-3.5-flash-lite' });
   assert.equal(a, b, 'the same question normalises to the same key');
   assert.notEqual(a, cacheKey('What dose of amoxicillin?', { library: 'child-core-v3', tier: 1, model: 'gemini-3.5-flash-lite' }));
   assert.notEqual(a, cacheKey('What dose of amoxicillin?', { library: 'child-core-v2', tier: 2, model: 'gemini-3.5-flash-lite' }));
   assert.notEqual(a, cacheKey('What dose of amoxicillin?', { library: 'child-core-v2', tier: 1, model: 'other-model' }));
-  assert.equal(cacheFresh(null), true);
+  assert.equal(cacheFresh(null), false);
   assert.equal(cacheFresh(Date.now() - 1000), true);
   assert.equal(cacheFresh(Date.now() - 40 * 24 * 60 * 60 * 1000), false);
 });
@@ -467,4 +467,20 @@ test('journals: the fields ride in the same pass and reach the reader', () => {
   assert.equal(p.journalQuartile, 'Q2');
   assert.equal(p.journalType, 'paediatric');
   assert.deepEqual(p.indexedIn, ['PubMed', 'Scopus']);
+});
+
+
+test('private answer cache cannot collide across accounts', () => {
+  const q = 'synthetic pneumonia study';
+  const opts = { library: 'test', tier: 1, model: 'test' };
+  assert.notEqual(cacheKey(q, { ...opts, uid: 'account-a' }), cacheKey(q, { ...opts, uid: 'account-b' }));
+  assert.notEqual(cacheKey(q, { ...opts, uid: 'account-a' }), cacheKey(q, opts));
+});
+
+
+test('private cache identity retains clinical direction and sign', () => {
+  const opts = { uid: 'synthetic', library: 'test', tier: 1, model: 'test' };
+  assert.notEqual(cacheKey('SpO2 < 90%', opts), cacheKey('SpO2 > 90%', opts));
+  assert.notEqual(cacheKey('change of -5%', opts), cacheKey('change of +5%', opts));
+  assert.notEqual(cacheKey('pH 7.2?', opts), cacheKey('pH 7.2!', opts));
 });

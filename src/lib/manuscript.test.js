@@ -46,7 +46,7 @@ test('splits sections by their headings', () => {
 test('works out the kind, design and plain facts', () => {
   assert.equal(documentKind(PAPER), 'draft');
   assert.equal(documentKind(PROPOSAL), 'proposal');
-  assert.equal(detectDesign(PAPER).guideline, 'CONSORT 2010');
+  assert.equal(detectDesign(PAPER).guideline, 'CONSORT 2025');
   assert.equal(detectDesign(PROPOSAL).id, 'cross-sectional');
   const facts = keyFacts(PAPER);
   assert.equal(facts.sample.count, 240);
@@ -147,7 +147,7 @@ test('a thesis cover: skips the council line and names the design', () => {
   assert.match(a.facts.title, /^Prevalence of Failure to Thrive among Infants less than 6 Months in Mygoma Orphanage Center/);
   assert.equal(a.design.id, 'cross-sectional');
   assert.equal(a.design.guideline, 'STROBE');
-  assert.equal(a.v, 8);
+  assert.equal(a.v, 9);
   assert.match(analyseManuscript(THESIS.replace('\nin Mygoma', '\nIn Mygoma')).facts.title, /Months In Mygoma Orphanage/);
   // one-line cover, no file name
   const one = THESIS.replace('Months\nin Mygoma', 'Months in Mygoma');
@@ -191,4 +191,11 @@ test('gaps read as plain sentences: no "Abstract present is missing", one proble
   assert.ok(!a.gaps.some((g) => /present is missing/.test(g.en)));
   const cite = a.gaps.find((g) => g.id === 'cite-audit');
   if (cite) assert.ok(!/^1 problems/.test(cite.en), cite.en);
+});
+
+test('explicit trial protocol maps to SPIRIT and selected abstract limit controls the warning', () => {
+  assert.equal(detectDesign('Study protocol for a randomised trial of zinc supplementation').guideline, 'SPIRIT 2025');
+  const a = analyseManuscript(PAPER, { abstractMax: 10, journal: 'Example journal' });
+  assert.match(a.gaps.find(g=>g.id==='abstract-long').en,/10-word/);
+  assert.ok(!analyseManuscript(PAPER,{abstractMax:500}).gaps.some(g=>g.id==='abstract-long'));
 });

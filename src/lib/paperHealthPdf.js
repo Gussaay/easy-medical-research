@@ -151,11 +151,11 @@ export async function drawPaperHealth(report, lang = 'en') {
   const lw = ctx.measureText(label).width + 40;
   ctx.fillStyle = toneBg; roundRect(ctx, X(sx, lw), cy - 92, lw, 46, 23); ctx.fill();
   text(label, X(sx + 20), cy - 80, { size: 22, weight: 700, color: tone });
-  text(ar ? `${report.checked} من 4 فحوص أُجريت` : `${report.checked} of 4 checks run`, X(sx), cy - 28, { size: 34, weight: 700 });
+  text(ar ? `${report.checked} من ${report.total || report.parts.length} فحوص أُجريت` : `${report.checked} of ${report.total || report.parts.length} scored parts`, X(sx), cy - 28, { size: 34, weight: 700 });
   font(20);
   const why = ar
     ? 'متوسط الفحوص التي أُجريت. الفحص الذي لم يُجرَ يُستبعد ولا يُحسب ناجحًا أبدًا.'
-    : 'The average of the checks run. A check not run is left out; it never counts as a pass.';
+    : 'Screening indicator, not scientific validity or publication readiness. Incomplete parts are omitted.';
   wrap(ctx, why, W - M - sx).forEach((l, i) => text(l, X(sx), cy + 22 + i * 30, { size: 20, color: C.muted }));
   y = cy + r + 44;
 

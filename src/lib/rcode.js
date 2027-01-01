@@ -44,7 +44,7 @@ function clusteredCode({ rows, left, preds, cluster, logistic }) {
     '# install.packages(c("geepack", "lme4"))  # once',
     'library(geepack)',
     `fit <- geeglm(${left} ~ ${right}, id = as.integer(factor(${g})), data = d, family = ${logistic ? 'binomial' : 'gaussian'}, corstr = "exchangeable")`,
-    'summary(fit)  # the app also corrects the standard errors for a small number of groups (Mancl-DeRouen) and uses t tests, so its intervals are a little wider',
+    'summary(fit)  # standard errors/p values can differ: the app uses a Mancl-DeRouen small-group correction and t reference',
     ...(logistic ? ['exp(coef(fit))  # odds ratios'] : []),
     '',
     '# Alternative conditional multilevel model (not generally the same estimand as GEE):',
@@ -56,23 +56,44 @@ function clusteredCode({ rows, left, preds, cluster, logistic }) {
 // spec: { test, ran, varA, varB, predictors: [], levels: [ref, event], diag: {tp,fp,fn,tn}, file }
 // test is the app's tab id; ran is the name of the test the app chose (result.test).
 export function rCodeFor(spec, dialect = 'base') {
-  const { test, ran = '', varA, varB, predictors = [], levels = [], diag = {}, file = 'dataset.csv', cluster = '' } = spec;
+  const { test, ran = '', varA, varB, predictors = [], levels = [], rowLevels = [], colLevels = [], diag = {}, file = 'dataset.csv', cluster = '', outcome = '', factorLevels = {}, fieldTypes = {} } = spec;
   const lines = [];
   const intro = [
-    `# Repeats the ${ran || test} run in Easy Medical Research.`,
+    `# R comparison for the ${ran || test} run in Easy Medical Research; implementation details may differ.`,
     `# Save ${file} (from the app) in your working folder first.`,
   ];
-  const load = `d <- read.csv(${rString(file)}, check.names = FALSE, stringsAsFactors = TRUE)`;
+  const classes = Object.keys(fieldTypes).map(name=>`${rString(name)}=${rString('character')}`).join(', ');
+  const load = `d <- read.csv(${rString(file)}, check.names = FALSE, stringsAsFactors = FALSE, na.strings = ""${classes ? `, colClasses = c(${classes})` : ''})`;
   const jmvLoad = ['# install.packages("jmv")  # once', 'library(jmv)'];
+  if (cluster && ['compare', 'categorical','correlation'].includes(test)) intro.push('# Cluster-aware model below. The R implementation does not use the app’s small-sample correction.');
   const needsData = test !== 'diagnostic';
   lines.push(...intro, '');
   if (dialect === 'jmv' && jmvSupported(test)) lines.push(...jmvLoad);
-  if (needsData) lines.push(load, '');
+  if (needsData) {
+    lines.push(load, '');
+    for(const [name,type] of Object.entries(fieldTypes)) if(type==='numeric') lines.push(`${col(name)} <- suppressWarnings(as.numeric(${col(name)}))`, `${col(name)}[!is.finite(${col(name)})] <- NA_real_`);
+    for (const [name,order] of Object.entries(factorLevels)) if (order.length) lines.push(`${col(name)} <- factor(${col(name)}, levels = c(${order.map(rString).join(', ')}))`);
+  }
 
   const A = col(varA); const B = col(varB);
   const preds = predictors.map(rName);
   const isWelch = /welch/i.test(ran);
   const isRank = /mann|wilcoxon|kruskal|spearman/i.test(ran);
+
+  if (cluster && ['compare','categorical','correlation'].includes(test)) {
+    const target = outcome === varA || (['compare','correlation'].includes(test) && outcome!==varB) ? varA : varB;
+    const exposure = target===varA?varB:varA;
+    const logistic = test==='categorical' || Object.hasOwn(factorLevels,target);
+    const order = target===varA ? rowLevels : colLevels;
+    if (logistic && order.length!==2) {
+      lines.push('# No supported two-level outcome for this cluster-aware comparison.');
+      return lines.join('\n');
+    }
+    const lhs = logistic ? 'outcome' : rName(target);
+    const defs = logistic ? [`d$outcome <- as.integer(as.character(${col(target)}) == ${rString(order[1])})`] : [];
+    lines.push(...clusteredCode({rows:defs,left:lhs,preds:[rName(exposure)],cluster,logistic}));
+    return lines.join('\n');
+  }
 
   if (dialect === 'jmv' && jmvSupported(test) && !(cluster && ['linear', 'logistic'].includes(test))) {
     lines.push(...jmvCode({ test, ran, varA, varB, predictors, levels, isRank, isWelch }));
@@ -81,28 +102,38 @@ export function rCodeFor(spec, dialect = 'base') {
 
   switch (test) {
     case 'compare': {
-      lines.push(`${B} <- droplevels(factor(${B}))`);
+      lines.push(`${B} <- droplevels(factor(${B}${colLevels.length ? `, levels = c(${colLevels.map(rString).join(', ')})` : ''}))`);
       if (/anova/i.test(ran)) {
         lines.push(`fit <- aov(${rName(varA)} ~ ${rName(varB)}, data = d)`, 'summary(fit)', 'TukeyHSD(fit)  # which groups differ');
       } else if (/kruskal/i.test(ran)) {
         lines.push(`kruskal.test(${rName(varA)} ~ ${rName(varB)}, data = d)`);
       } else if (/mann/i.test(ran)) {
-        lines.push(`wilcox.test(${rName(varA)} ~ ${rName(varB)}, data = d, exact = FALSE)  # Mann-Whitney U`);
+        lines.push(`wilcox.test(${rName(varA)} ~ ${rName(varB)}, data = d, exact = FALSE, correct = FALSE)  # Mann-Whitney U`);
       } else {
         lines.push(`t.test(${rName(varA)} ~ ${rName(varB)}, data = d, var.equal = ${isWelch ? 'FALSE' : 'TRUE'})`);
       }
-      lines.push('', '# Normality, which the app used to choose the test:', `shapiro.test(${A})`);
+      lines.push('', '# Exploratory within-group normality diagnostics; primary test should follow design.', `by(${A}, ${B}, function(x) { x <- x[is.finite(x)]; if (length(x) >= 3 && length(x) <= 5000 && length(unique(x)) > 1) shapiro.test(x) else NA })`);
       break;
     }
     case 'paired':
       lines.push(isRank
-        ? `wilcox.test(${A}, ${B}, paired = TRUE, exact = FALSE)`
+        ? `wilcox.test(${A}, ${B}, paired = TRUE, exact = FALSE, correct = FALSE)`
         : `t.test(${A}, ${B}, paired = TRUE)`);
       lines.push('', '# Normality of the differences:', `shapiro.test(${A} - ${B})`);
       break;
     case 'categorical':
-      lines.push(`tab <- table(${A}, ${B})`, 'tab', 'chisq.test(tab, correct = FALSE)', 'fisher.test(tab)  # for small expected counts');
-      lines.push('', '# Odds ratio for a 2 x 2 table (Fisher conditional estimate):', 'fisher.test(tab)$estimate');
+      const factor = (column, order) => order.length ? `factor(${column}, levels = c(${order.map(rString).join(', ')}))` : column;
+      lines.push(`tab <- table(${factor(A, rowLevels)}, ${factor(B, colLevels)})`, 'tab <- tab[rowSums(tab)>0, colSums(tab)>0, drop=FALSE]  # complete paired margins only', 'tab', 'chisq.test(tab, correct = FALSE)  # uncorrected Pearson comparator');
+      lines.push('if (all(dim(tab) == c(2, 2))) {',
+        '  fisher.test(tab)  # exact p; its conditional OR is a different estimator',
+        '  cells <- tab[2:1, 2:1]  # second level = exposure/event; first = reference',
+        '  if (any(cells == 0)) cells <- cells + 0.5',
+        '  OR <- cells[1,1]*cells[2,2]/(cells[1,2]*cells[2,1])',
+        '  print(c(OR=OR, lower=exp(log(OR)-1.96*sqrt(sum(1/cells))), upper=exp(log(OR)+1.96*sqrt(sum(1/cells)))))',
+        '} else if (any(chisq.test(tab, correct=FALSE)$expected < 5)) {',
+        '  set.seed(20261216)',
+        '  fisher.test(tab, simulate.p.value=TRUE, B=10000) # Monte Carlo; R RNG/estimator differ from app',
+        '}');
       break;
     case 'correlation':
       lines.push(`cor.test(${A}, ${B}, method = ${rString(/spearman/i.test(ran) ? 'spearman' : 'pearson')})`);
@@ -135,7 +166,7 @@ export function rCodeFor(spec, dialect = 'base') {
         '# install.packages("pROC")  # once',
         'library(pROC)',
         `d$outcome <- as.integer(as.character(${A}) == ${rString(levels[1] ?? '')})`,
-        `r <- roc(d$outcome, ${B})`,
+        `r <- roc(d$outcome, ${B}, levels = c(0,1), direction = "<")`,
         'auc(r)',
         'ci.auc(r)',
         'coords(r, "best", best.method = "youden")  # best cut-off',

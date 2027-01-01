@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { ErrorNote, Page } from '../components/ui.jsx';
 import DocumentCheck from '../components/DocumentCheck.jsx';
@@ -9,6 +9,9 @@ import SubmitPapers from '../components/SubmitPapers.jsx';
 import JournalTest from '../components/JournalTest.jsx';
 import { AiStatementAdd } from '../components/AiStatement.jsx';
 import { ManuscriptReview } from '../components/ManuscriptStart.jsx';
+import { resolveScope } from '../lib/projectscope.js';
+import { usePick } from '../lib/pick.js';
+import { originProjectId } from '../lib/projects.js';
 import { useArabic } from '../lib/lang.js';
 import { getStore, useStore } from '../lib/store.js';
 import { dataTests, projectDataset, readyDataset } from '../lib/projectdata.js';
@@ -18,7 +21,7 @@ import { applyFix, docText, newDoc } from '../lib/tracked.js';
 import { addOne } from '../lib/addfinding.js';
 import { flatText, recheck, reword, rowOf, takeBack, withRows } from '../lib/handled.js';
 import { renumberDoc } from '../lib/renumber.js';
-import { verifyReference } from '../lib/verifier.js';
+import { verifyNewBatch } from '../lib/verifyrunner.js';
 import { checkRetractionsAndAccess } from '../lib/sources.js';
 import { extractDois } from '../lib/readiness.js';
 import { thesisKey, thesisWords } from '../lib/thesisStore.js';
@@ -32,16 +35,20 @@ export default function Check() {
   const [projects] = useStore('projects', []);
   // Every project with something to read: a paper read already, or chapters written here (report on 1.0.224, B3).
   const withPaper = (projects || []).filter((p) => p?.manuscript?.analysis || (p?.id && thesisWords(p.id) >= 30));
-  const want = params.get('project') || getStore('activeProject', null);
-  const project = params.get('text') ? null : withPaper.find((p) => p.id === want) || (withPaper.length && !(projects || []).some((p) => p.id === want) ? withPaper[0] : null);
-  const here = params.get('text') ? null : (projects || []).find((p) => p?.id === want) || null;
+  const { pathname, search } = useLocation();
+  const picked = usePick();
+  const [active] = useStore('activeProject', null);
+  const scope = resolveScope({ pathname, search, projects, picked, origin: originProjectId(pathname, search), active });
+  const here = scope.project || (scope.source === 'default' ? withPaper[0] : null);
+  const project = here && withPaper.find(p => p.id === here.id);
+  const want = here?.id || null;
   const pick = (id) => setParams(id ? { project: id } : { text: '1' });
   return (
     <div className="mod-writing"><Page title={L('Check my document', 'افحص مستندي')} subtitle={L('References, writing, results and methods, as one list with one count', 'المراجع والكتابة والنتائج والمنهجية في قائمة واحدة وعدد واحد')}>
       {withPaper.length > 0 && (
         <label className="block text-[14px] font-semibold">{L('What to check', 'ماذا أفحص')}
-          <select className="input mt-1" value={project?.id || ''} onChange={(e) => pick(e.target.value)}>
-            {withPaper.map((p) => <option key={p.id} value={p.id}>{p.name || L('Untitled project', 'مشروع بلا اسم')}</option>)}
+          <select className="input mt-1" value={here?.id || ''} onChange={(e) => pick(e.target.value)}>
+            {(here && !withPaper.some(p => p.id === here.id) ? [here, ...withPaper] : withPaper).map((p) => <option key={p.id} value={p.id}>{p.name || L('Untitled project', 'مشروع بلا اسم')}</option>)}
             <option value="">{L('Another text', 'نص آخر')}</option>
           </select>
         </label>
@@ -81,7 +88,7 @@ function TextCheck({ L, active, project = null, open, onOpen }) {
   const corrections = useCorrections(project, project ? text : '');
   const ofData = useMemo(() => (dataset?.records?.length ? { dataset, plan: suggestPlan(dataset.fields, dataset.records), corrections, tests: dataTests(project) } : NO_DATA), [dataset, corrections, project]);
   const doc = useMemo(() => (text.trim() ? newDoc(text) : null), [text]);
-  const more = useMemo(() => ({ checks, left, layers, papers: retracted, aiUses: trust?.all?.aiUses ?? null, refsRunning: Boolean(busy), handled: rows.filter((r) => r.words), ...ofData }), [checks, left, layers, retracted, trust, busy, rows, ofData]);
+  const more = useMemo(() => ({ projectId: project?.id || "", checks, left, layers, papers: retracted, aiUses: trust?.all?.aiUses ?? null, refsRunning: Boolean(busy), handled: rows.filter((r) => r.words), ...ofData }), [project?.id, checks, left, layers, retracted, trust, busy, rows, ofData]);
   const check = useTextCheck(text, more);
   const refs = check?.analysis.references || [];
 
@@ -100,13 +107,12 @@ function TextCheck({ L, active, project = null, open, onOpen }) {
   };
   const checkRefs = async () => {
     setError('');
-    const out = [];
     try {
-      for (let i = 0; i < refs.length; i += 1) {
-        setBusy(`${i + 1} / ${refs.length}`);
-        out.push(await verifyReference(refs[i]));
-        setChecks([...out]);
-      }
+      await verifyNewBatch(refs, { arabic: L(false, true),
+        onProgress: (done, total, results) => {
+          setBusy(`${Math.min(done + 1, total)} / ${total}`);
+          if (done) setChecks(results);
+        } });
       const dois = extractDois(check.refText || text);
       if (dois.length) {
         const found = await checkRetractionsAndAccess(dois.map((doi) => ({ doi })));
@@ -187,7 +193,7 @@ function TextCheck({ L, active, project = null, open, onOpen }) {
           layers={layers} saveLayers={saveLayers} onOpen={onOpen} lineExtra={{ references: verify, front: <JournalTest body={check?.body || ''} L={L} /> }} />
       )}
       {text.trim() && <DeepChecks text={text} guideline={check?.analysis.design?.guideline} L={L} />}
-      <SubmitPapers body={check?.body || ''} refText={check?.refText || ''} scope="paste" L={L} startOpen={open === 'send'} />
+      <SubmitPapers reportText={text} body={check?.body || ''} refText={check?.refText || ''} scope="paste" L={L} startOpen={open === 'send'} />
       {text.trim() && (
         <button type="button" onClick={() => onOpen('/studio?tab=originality')} className="btn-soft min-h-[46px] w-full px-4 text-[14px]">{L('Before you submit: see if your wording matches other papers', 'قبل الإرسال: انظر هل تطابق صياغتك أوراقًا أخرى')}</button>
       )}

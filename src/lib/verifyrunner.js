@@ -10,7 +10,7 @@
 import { getStore, setStore } from './store.js';
 import { citationAudit, parseReferenceList, verifyReference, VERIFIER_VERSION } from './verifier.js';
 import { paperOf } from './paper.js';
-import { spend } from './limits.js';
+import { LimitError, spend } from './limits.js';
 import { verdictKey, verdictsToDrop, withoutRecords } from './shared.js';
 
 const JOBS = 'verifyJobs';
@@ -70,6 +70,28 @@ export function forgetProjectVerdicts(texts = [], liveTexts = []) {
   return forgetVerdicts(verdictsToDrop(texts, liveTexts, VERIFIER_VERSION));
 }
 
+/** Every new manual verification action uses the same allowance, before any
+ * public index call. A batch is one use, never one use per bibliography entry.
+ * A background job that has already been admitted can resume without spending.
+ */
+export async function verifyNewBatch(entries, { arabic = false, onProgress, check = () => {} } = {}) {
+  const list = Array.isArray(entries) ? entries.filter(Boolean) : [];
+  if (!list.length) return [];
+  check();
+  if (!spend('refChecks')) throw new LimitError('refChecks', arabic);
+  const results = [];
+  for (const entry of list) {
+    check();
+    onProgress?.(results.length, list.length, [...results]);
+    const result = await verifyReference(entry);
+    check();
+    remember(entry, result);
+    results.push(result);
+  }
+  onProgress?.(results.length, list.length, [...results]);
+  return results;
+}
+
 /**
  * Check some references again now (all of them when numbers is empty), instead of
  * showing the kept verdicts: their kept copy is dropped first, so a stale verdict
@@ -78,15 +100,16 @@ export function forgetProjectVerdicts(texts = [], liveTexts = []) {
 export function recheck(scope, numbers = []) {
   const job = jobOf(scope);
   if (!job || running.has(scope)) return job;
+  if (!spend('refChecks')) return patchJob(scope, (j) => ({ ...j, blockedRecheck: true }));
   const entries = parseReferenceList(job.references || '');
   const want = numbers.length ? new Set(numbers.map(Number)) : null;
-  forgetVerdicts(entries.filter((e, i) => !want || want.has(i + 1)).map(keyOf));
+  forgetVerdicts(entries.filter((e) => !want || want.has(e.number)).map(keyOf));
   patchJob(scope, (j) => {
     if (!j) return j;
-    const results = (j.results || []).map((r, i) => (r && (!want || want.has(i + 1)) ? null : r));
+    const results = (j.results || []).map((r, i) => (r && (!want || want.has(r.number)) ? null : r));
     return { ...j, results, done: results.filter(Boolean).length, counts: countsOf(results), state: 'running', finishedAt: null };
   });
-  return startVerify(scope, job.references, { draft: job.draft || '', audit: job.audit || null, paperAt: job.paperAt ?? null });
+  return startVerify(scope, job.references, { draft: job.draft || '', audit: job.audit || null, paperAt: job.paperAt ?? null, admitted: true });
 }
 
 const countsOf = (results) => {
@@ -109,7 +132,7 @@ const countsOf = (results) => {
  * Starts (or continues) checking a reference list. audit is the citation check
  * to keep with it. Returns at once; the job is saved as it goes.
  */
-export function startVerify(scope, references, { draft = '', audit = null, paperAt = null } = {}) {
+export function startVerify(scope, references, { draft = '', audit = null, paperAt = null, admitted = false } = {}) {
   const text = String(references || '').trim();
   if (!text || running.has(scope)) return jobOf(scope);
   const entries = parseReferenceList(text);
@@ -117,8 +140,8 @@ export function startVerify(scope, references, { draft = '', audit = null, paper
   const same = old && old.references === text;
   // A new list counts against the free allowance: a fresh upload in a project,
   // or a different list on the Verify page. Carrying on a check never counts.
-  const newList = !old || old.state === 'limit' || (scope.startsWith('project:') ? (paperAt ?? null) !== (old.paperAt ?? null) : !same);
-  if (newList && !spend('refChecks')) {
+  const newList = !old || old.state === 'limit' || !same || (scope.startsWith('project:') && paperAt != null && paperAt !== (old.paperAt ?? null));
+  if (newList && !admitted && !spend('refChecks')) {
     return patchJob(scope, () => ({
       scope, references: text, draftLength: draft.length, audit, paperAt: paperAt ?? old?.paperAt ?? null, userPaused: false,
       total: 0, done: 0, results: [], counts: {}, state: 'limit', startedAt: null, finishedAt: null,
@@ -126,11 +149,12 @@ export function startVerify(scope, references, { draft = '', audit = null, paper
   }
   const cache = getStore(CACHE, {}) || {};
   const results = entries.map((entry, i) => {
-    const kept = same && KEEP(old.results?.[i]) ? old.results[i] : cache[keyOf(entry)];
+    const prior = same ? old.results?.find((r) => KEEP(r) && keyOf(r) === keyOf(entry)) : null;
+    const kept = prior || cache[keyOf(entry)];
     return KEEP(kept) ? { ...kept, ...entry, state: kept.state, fields: kept.fields } : null;
   });
   const job = patchJob(scope, () => ({
-    scope, references: text, draftLength: draft.length, audit, paperAt: paperAt ?? old?.paperAt ?? null, userPaused: false,
+    scope, references: text, draftLength: draft.length, audit, paperAt: paperAt ?? old?.paperAt ?? null, userPaused: false, blockedRecheck: false,
     total: entries.length, done: results.filter(Boolean).length, results,
     counts: countsOf(results), state: 'running', startedAt: Date.now(), finishedAt: null,
   }));

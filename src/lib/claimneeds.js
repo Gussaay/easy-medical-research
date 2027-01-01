@@ -3,7 +3,8 @@
 // leads to another, or how common something is. The study's own aims, methods, results and
 // advice need none, and neither does a sentence that carries a citation, or that a citation near it
 // covers: one source often stands for two sentences, or for two paragraphs on the same point.
-import { CITED, citationsInside } from './claimStrength.js';
+import { citationsInside } from './claimStrength.js';
+import { hasCitation, scanCitations } from './citationEngine.js';
 import { splitSections } from './manuscript.js';
 import { bodyForChecklist } from './fixes.js';
 import { sharedTelling } from './stems.js';
@@ -80,18 +81,18 @@ export function wholeSentences(para) {
 }
 
 /** The rule a sentence falls under, or null. before: the sentence before it in the same paragraph. */
-export function needOf(sentence, before = '') {
+export function needOf(sentence, before = '', parenMode) {
   const s = String(sentence || '').trim();
   if (s.split(/\s+/).length < 8 || !/^["'“‘(]?[A-Z0-9]/.test(s) || !/[.!]["'”’)\]]*$/.test(s) || s.startsWith('|')) return null;
-  if (CITED.test(s) || ET_AL.test(s) || /[؀-ۿ]/.test(s) || HEADING.test(s)) return null;
-  if (before && GOES_ON.test(s) && (CITED.test(before) || ET_AL.test(before))) return null;
+  if (hasCitation(s, { parenMode }) || ET_AL.test(s) || /[؀-ۿ]/.test(s) || HEADING.test(s)) return null;
+  if (before && GOES_ON.test(s) && (hasCitation(before, { parenMode }) || ET_AL.test(before))) return null;
   if (CAREFUL.test(s) && (POINTS_BACK.test(s) || HERE.test(s)) && !OTHERS_FIRST.test(s)) return null;
-  if (GOAL.test(s) || (before && /^(?:it|they|this|these)\b/i.test(s) && !/\d/.test(s) && !cites(before) && (OWN.test(before) || (CAREFUL.test(before) && POINTS_BACK.test(before))))) return null;
+  if (GOAL.test(s) || (before && /^(?:it|they|this|these)\b/i.test(s) && !/\d/.test(s) && !cites(before, parenMode) && (OWN.test(before) || (CAREFUL.test(before) && POINTS_BACK.test(before))))) return null;
   if (GAP.test(s) || (OWN.test(s) && !OTHERS_FIRST.test(s))) return null;
   return NEEDS.find((n) => n.re.test(s)) || null;
 }
 
-const cites = (s) => CITED.test(s) || ET_AL.test(s);
+const cites = (s, parenMode) => hasCitation(s, { parenMode }) || ET_AL.test(s);
 
 /**
  * Whether a citation near a sentence covers it. list: the sentences of its paragraph; i: its place;
@@ -101,31 +102,32 @@ const cites = (s) => CITED.test(s) || ET_AL.test(s);
  *  - the whole of a short paragraph it closes, and all that is told of a named study before it;
  *  - the paragraph beside its own, when both speak of the same thing.
  */
-export function coveredBy(list, i, before = [], after = []) {
+export function coveredBy(list, i, before = [], after = [], parenMode) {
+  const cited = (s) => cites(s, parenMode);
   const s = list[i];
   for (let k = i + 1; k <= i + 2 && k < list.length; k += 1) {
-    if (!cites(list[k])) continue;
-    if (sharedTelling(s, list[k]) >= 1 || GOES_ON.test(list[k]) || (k === i + 1 && k === list.length - 1)) return true;
+    if (!cited(list[k])) continue;
+    if (sharedTelling(s, list[k]) >= 1 || GOES_ON.test(list[k])) return true;
     break;
   }
   for (let k = i - 1; k >= 0 && k >= i - 3; k -= 1) {
     const chain = list.slice(k + 1, i + 1).every((x) => GOES_ON.test(x));
-    if (cites(list[k])) { if (chain || (k >= i - 2 && sharedTelling(s, list[k]) >= 2)) return true; break; }
+    if (cited(list[k])) { if (chain || (k >= i - 2 && sharedTelling(s, list[k]) >= 2)) return true; break; }
   }
-  const next = list.findIndex((x, k) => k > i && cites(x));
+  const next = list.findIndex((x, k) => k > i && cited(x));
   if (next > 0) {
     const from = list.slice(0, i + 1).findLastIndex((x) => NAMED.test(x));
     // Everything told of a named study, up to the citation that closes it.
-    if (from >= 0 && !list.slice(from, next).some(cites)) return true;
-    if (list.length <= 5 && next === list.length - 1 && !list.slice(0, next).some(cites)) return true;
+    if (from >= 0 && !list.slice(from, next).some(cited)) return true;
+    if (list.length <= 5 && next === list.length - 1 && !list.slice(0, next).some(cited) && (sharedTelling(s, list[next]) >= 1 || GOES_ON.test(list[next]))) return true;
   }
-  if (list.some(cites)) return false; // the paragraph has its own sources, so the next one's are not for it
-  const close = [...before.slice(-2), ...after.slice(0, 2)].filter(cites);
+  if (list.some(cited)) return false; // the paragraph has its own sources, so the next one's are not for it
+  const close = [...before.slice(-2), ...after.slice(0, 2)].filter(cited);
   return close.some((x) => sharedTelling(s, x) >= 2);
 }
 
 /** Every sentence of a passage that needs a source: [{ text, need }], in order, each once. */
-export function sentencesNeedingSource(text) {
+export function sentencesNeedingSource(text, { parenMode = scanCitations(text).paren } = {}) {
   const out = [];
   const seen = new Set();
   const paras = joinLines(citationsInside(text)).map(wholeSentences);
@@ -133,9 +135,9 @@ export function sentencesNeedingSource(text) {
   const next = (k, step) => { for (let j = k + step; j >= 0 && j < paras.length; j += step) { const t = paras[j].join(' '); if (HEADING.test(t) || t.split(' ').length < 8) return []; return paras[j]; } return []; };
   paras.forEach((list, k) => {
     list.forEach((s, i) => {
-      const need = needOf(s, list[i - 1] || '');
+      const need = needOf(s, list[i - 1] || '', parenMode);
       const key = s.toLowerCase();
-      if (need && !seen.has(key) && !coveredBy(list, i, next(k, -1), next(k, 1))) { seen.add(key); out.push({ text: s, need: need.id }); }
+      if (need && !seen.has(key) && !coveredBy(list, i, next(k, -1), next(k, 1), parenMode)) { seen.add(key); out.push({ text: s, need: need.id }); }
     });
   });
   return out;

@@ -58,18 +58,18 @@ test('stageProgress gives every stage its own percentage', () => {
   const improve = route.filter((s) => s.improve);
   const write = route.filter((s) => s.stage === 'write');
   const fresh = stageProgress(route, [], { research: 40 });
-  assert.equal(fresh.length, 5);
-  assert.deepEqual(fresh.map((s) => s.state), ['before', 'before', 'before', 'now', 'next']);
+  assert.equal(fresh.length, 6);
+  assert.deepEqual(fresh.map((s) => s.state), ['before', 'before', 'before', 'before', 'now', 'next']);
   assert.equal(fresh[0].pct, null);
   // The chapter work counts for the improving steps only, not for the paper that comes after them.
-  assert.equal(fresh[3].pct, Math.round((0.4 * improve.length / write.length) * 100));
+  assert.equal(fresh[4].pct, Math.round((0.4 * improve.length / write.length) * 100));
   const improved = improve.map((s) => ({ step: s.id, kind: 'done' }));
   const later = stageProgress(route, [...improved, { step: 'paper', kind: 'done' }], { research: 40 });
-  assert.equal(later[3].state, 'now');
-  assert.equal(later[3].pct, Math.round(((improve.length + 1) / write.length) * 100));
+  assert.equal(later[4].state, 'now');
+  assert.equal(later[4].pct, Math.round(((improve.length + 1) / write.length) * 100));
   const all = stageProgress(route, write.map((s) => ({ step: s.id })), { research: 40 });
-  assert.equal(all[3].pct, 100);
-  assert.equal(all[4].state, 'now');
+  assert.equal(all[4].pct, 100);
+  assert.equal(all[5].state, 'now');
 });
 
 test('checksFromJob lines the background results up with the paper by number', () => {

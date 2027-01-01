@@ -7,7 +7,7 @@
 // t-based intervals, Haldane for zero cells, labels and SPSS order, event
 // level for logistic models, trajectory checks for repeated weights.
 import {
-  anova, chiSquare, correlation, describe, exactRxC, fisherExact, kruskalWallis,
+  anova, chiSquare, correlation, cronbachAlpha, describe, diagnosticAccuracy, exactRxC, fisherExact, kaplanMeier, kruskalWallis, logRank,
   linearRegression, logisticRegression, mannWhitney, oddsRiskRatios, rocAuc, tTestIndependent,
   tTestPaired, wilcoxon,
 } from './stats.js';
@@ -15,7 +15,7 @@ import { geeRegression, jointP } from './gee.js';
 import { innerGroup, isIdColumn, nameWords } from './studyroles.js';
 
 const isEmpty = (v) => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
-const num = (v) => (isEmpty(v) ? NaN : Number(v));
+const num = (v) => (isEmpty(v) || typeof v==='object' || (typeof v==='string' && !v.trim()) ? NaN : Number(v));
 
 /** A number written for a reader: no 3.7699999999999996, no -0. */
 export function nice(v, digits = 2) {
@@ -25,6 +25,18 @@ export function nice(v, digits = 2) {
   return s === '-0' ? '0' : s;
 }
 export const pText = (p) => (!Number.isFinite(p) ? 'p not available' : p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
+
+/** Single public result for history, copy, checks and abstract summaries. Numeric
+ * independence-based results remain accessible as explicitly labelled comparators. */
+export function primaryInference(result) {
+  const c=result?.view?.cluster;
+  if(c) {
+    const available=Number.isFinite(c.p);
+    return {test:available?c.test:'Cluster-aware inference unavailable',p:available?c.p:NaN,
+      summary:available?`${c.test}: ${c.effect || pText(c.p)}`:'Cluster-aware inference unavailable; p not available. Do not use independence-based p values.'};
+  }
+  return {test:result?.test,p:result?.p,summary:`${result?.test || 'Analysis'}${result?.p===undefined?'':`, ${pText(result.p)}`}`};
+}
 
 export const fieldOf = (dataset, name) => dataset.fields.find((f) => f.name === name) || { name, label: name, type: 'number', options: [] };
 export const labelOf = (dataset, name) => fieldOf(dataset, name).label || name;
@@ -47,14 +59,19 @@ export function levelsOf(dataset, name) {
 
 /** Counts of one categorical variable against another, with row and column totals. */
 export function crossTab(dataset, rowName, colName) {
-  const { levels: rows, unlabelled: ru } = levelsOf(dataset, rowName);
-  const { levels: cols, unlabelled: cu } = levelsOf(dataset, colName);
-  const table = rows.map((r) => cols.map((c) => dataset.records
-    .filter((rec) => String(rec.values[rowName]) === r && String(rec.values[colName]) === c).length));
-  const rowTotals = table.map((row) => row.reduce((a, b) => a + b, 0));
-  const colTotals = cols.map((_, j) => table.reduce((a, row) => a + row[j], 0));
-  const total = rowTotals.reduce((a, b) => a + b, 0);
-  return { rows, cols, table, rowTotals, colTotals, total, unlabelled: { rows: ru, cols: cu } };
+  const { levels: allRows, unlabelled: ru } = levelsOf(dataset, rowName);
+  const { levels: allCols, unlabelled: cu } = levelsOf(dataset, colName);
+  const full = allRows.map(r=>allCols.map(c=>dataset.records.filter(rec=>String(rec.values[rowName])===r && String(rec.values[colName])===c).length));
+  // A level observed only when the other variable is missing has no complete
+  // pairs. Remove empty margins, otherwise chi-square divides by zero.
+  const keepRows=allRows.map((_,i)=>i).filter(i=>full[i].some(v=>v>0));
+  const keepCols=allCols.map((_,j)=>j).filter(j=>full.some(r=>r[j]>0));
+  const rows=keepRows.map(i=>allRows[i]), cols=keepCols.map(j=>allCols[j]);
+  const table=keepRows.map(i=>keepCols.map(j=>full[i][j]));
+  const rowTotals=table.map(r=>r.reduce((a,b)=>a+b,0));
+  const colTotals=cols.map((_,j)=>table.reduce((a,r)=>a+r[j],0));
+  const total=rowTotals.reduce((a,b)=>a+b,0);
+  return {rows,cols,table,rowTotals,colTotals,total,unlabelled:{rows:ru,cols:cu}};
 }
 
 /** The groups of a numeric variable split by a categorical one, in SPSS order. */
@@ -69,6 +86,13 @@ const summaryOf = (label, values) => {
   const d = describe(values);
   return { label, n: d.n, mean: d.mean, sd: d.sd, median: d.median, q1: d.q1, q3: d.q3, normal: d.normality.normal, normalityP: d.normality.p };
 };
+
+/** Shared exploratory test-selection rule; prespecify the primary method based on design. */
+export function comparisonPlan(dataset, numericName, groupName) {
+  const g = groupsOf(dataset, numericName, groupName);
+  const summaries = g.map(([k, v]) => summaryOf(k, v));
+  return { g, summaries, normal: summaries.every((s) => s.n < 3 || s.normal) };
+}
 
 /* ---------- checks on the data ---------- */
 
@@ -204,25 +228,26 @@ export function runAnalysis(dataset, spec, options = {}) {
 
   if (test === 'compare') {
     if (!varA || !varB) throw new Error('Pick a numeric outcome and a grouping variable.');
-    const g = groupsOf(ds, varA, varB);
+    const { g, summaries, normal } = comparisonPlan(ds, varA, varB);
     if (g.length < 2) throw new Error('Pick a numeric outcome and a grouping variable with at least two groups.');
     const values = g.map(([, v]) => v);
-    const summaries = g.map(([k, v]) => summaryOf(k, v));
-    const normal = summaries.every((s) => s.n < 3 || s.normal);
     out = g.length === 2
       ? (normal ? tTestIndependent(values[0], values[1]) : mannWhitney(values[0], values[1]))
       : (normal ? anova(values) : kruskalWallis(values));
     view.groups = summaries;
-    view.normality = `Shapiro–Wilk in each group: ${summaries.map((s) => `${s.label} ${pText(s.normalityP)}`).join(', ')}. ${normal ? 'Each group is close to normal, so a parametric test is used.' : 'At least one group departs from normal, so a rank-based test is used.'}`;
-    if (g.length === 2 && normal) view.notes.push(`The mean difference is ${summaries[0].label} minus ${summaries[1].label}. With two groups, one-way ANOVA gives the same p value (F equals t squared).`);
+    view.normality = `Shapiro–Wilk in each group: ${summaries.map((s) => `${s.label} ${pText(s.normalityP)}`).join(', ')}. ${normal ? 'No eligible group flagged non-normality, so a parametric test is used for this exploratory comparison; this does not establish normality.' : 'At least one group departs from normal, so a rank-based test is used.'}`;
+    if (g.length === 2 && normal) view.notes.push(`The mean difference is ${summaries[0].label} minus ${summaries[1].label}. Welch’s test need not agree with ordinary equal-variance ANOVA (F equals t squared for the corresponding equal-variance test).`);
     view.direction = compareDirection(ds, spec, summaries, out);
   } else if (test === 'paired') {
     const a = column(varA); const b = column(varB);
     const diffs = a.map((v, i) => num(v) - num(b[i])).filter(Number.isFinite);
+    if (diffs.length < 2) throw new Error('At least two complete numeric pairs are needed.');
     const normal = describe(diffs).normality.normal;
     out = normal ? tTestPaired(a, b) : wilcoxon(a, b);
-    const da = describe(a.map(num).filter(Number.isFinite)); const db = describe(b.map(num).filter(Number.isFinite));
-    view.groups = [summaryOf(labelOf(ds, varA), a.map(num).filter(Number.isFinite)), summaryOf(labelOf(ds, varB), b.map(num).filter(Number.isFinite))];
+    const pairs = a.map((v,i)=>[num(v),num(b[i])]).filter(pair=>pair.every(Number.isFinite));
+    const aa=pairs.map(p=>p[0]); const bb=pairs.map(p=>p[1]);
+    const da=describe(aa); const db=describe(bb);
+    view.groups=[summaryOf(labelOf(ds,varA),aa),summaryOf(labelOf(ds,varB),bb)];
     const up = db.mean > da.mean;
     view.direction = out.p < 0.05
       ? `${labelOf(ds, varB)} was ${up ? 'higher' : 'lower'} than ${lower1(labelOf(ds, varA))} (mean ${nice(db.mean)} vs ${nice(da.mean)}, ${pText(out.p)}).`
@@ -276,7 +301,7 @@ export function runAnalysis(dataset, spec, options = {}) {
       out = { ...chi };
       if (chi.minExpected < 5) {
         const exact = exactRxC(ct.table);
-        out = { ...out, exact, test: 'Fisher–Freeman–Halton exact test', p: exact.p, chiSquareP: chi.p, statistic: undefined, df: undefined, warning: `${chi.expectedBelow5} of ${ct.rows.length * ct.cols.length} expected counts are below 5, so the exact p value (Fisher–Freeman–Halton, 10,000 random tables) is reported; chi-square alone would give ${pText(chi.p)}.` };
+        out = { ...out, exact, test: exact.test, p: exact.p, chiSquareP: chi.p, statistic: undefined, df: undefined, warning: `${chi.expectedBelow5} of ${ct.rows.length * ct.cols.length} expected counts are below 5, so the Monte Carlo estimate of the exact p value (Fisher–Freeman–Halton, 10,000 random tables, fixed seed) is reported; chi-square alone would give ${pText(chi.p)}.` };
       }
       view.direction = out.p < 0.05
         ? `${labelOf(ds, varB)} was distributed differently across ${lower1(labelOf(ds, varA))} (${pText(out.p)}); see the column percentages.`
@@ -284,7 +309,9 @@ export function runAnalysis(dataset, spec, options = {}) {
     }
   } else if (test === 'correlation') {
     const x = column(varA); const y = column(varB);
-    const normal = describe(x.map(num).filter(Number.isFinite)).normality.normal && describe(y.map(num).filter(Number.isFinite)).normality.normal;
+    const pairs = x.map((v,i)=>[num(v),num(y[i])]).filter(pair=>pair.every(Number.isFinite));
+    if (pairs.length < 3) throw new Error('At least three complete numeric pairs are needed.');
+    const normal = describe(pairs.map(p=>p[0])).normality.normal && describe(pairs.map(p=>p[1])).normality.normal;
     out = correlation(x, y, normal ? 'pearson' : 'spearman');
     const strength = Math.abs(out.r) >= 0.7 ? 'strong' : Math.abs(out.r) >= 0.4 ? 'moderate' : 'weak';
     view.direction = out.p < 0.05
@@ -320,28 +347,60 @@ export function runAnalysis(dataset, spec, options = {}) {
         : `None of the predictors is clearly linked to ${lower1(labelOf(ds, varA))}.`;
     }
     if (groups) view.notes.push(clusterNote(ds, spec.cluster, out));
+  } else if (test === 'alpha') {
+    if(predictors.length < 2) throw new Error('Tick at least two scale items.');
+    out = cronbachAlpha(predictors.map(column));
+    view.notes.push(`Complete-case item analysis: ${out.n} of ${records.length} records.`);
+  } else if (test === 'roc') {
+    const {levels}=levelsOf(ds,varA);
+    if(levels.length!==2) throw new Error('Outcome must have exactly two levels.');
+    const event=spec.event && levels.includes(spec.event) ? spec.event : levels[1];
+    const reference=levels.find(l=>l!==event);
+    const y=column(varA).map(v=>String(v)===event?1:String(v)===reference?0:NaN);
+    out={test:'ROC analysis',...rocAuc(y,column(varB)),event,reference};
+    if(!out.nPos || !out.nNeg) throw new Error('Both classes need complete outcome/score pairs.');
+    view.notes.push(`Positive class: ${event}; higher scores predict this event. ${out.nPos+out.nNeg} of ${records.length} complete pairs.`);
+  } else if (test === 'diagnostic') {
+    const counts=['tp','fp','fn','tn'].map(k=>spec.diag?.[k]);
+    if(counts.some(v=>v==null || v==='' || !Number.isInteger(Number(v)) || Number(v)<0) || !counts.some(v=>Number(v)>0)) throw new Error('Enter four non-negative integer counts, with at least one observation.');
+    out={test:'Diagnostic accuracy',...diagnosticAccuracy(...counts.map(Number))};
+    view.notes.push('A measure is undefined when its denominator is zero.');
+  } else if (test === 'survival') {
+    const t=column(varA); const e=column(varB);
+    const complete=t.map((v,i)=>[num(v),num(e[i]),i]).filter(([time,event])=>Number.isFinite(time)&&time>=0&&[0,1].includes(event));
+    if(!complete.length) throw new Error('No valid time/event pairs; use non-negative time and event 0/1.');
+    if(predictors.length>1) throw new Error('Pick only one grouping variable for a two-group log-rank test.');
+    if(predictors.length) {
+      const g=column(predictors[0]); const groups=new Map();
+      for(const [time,event,i] of complete) { if(isEmpty(g[i])) continue;const key=String(g[i]);if(!groups.has(key))groups.set(key,{times:[],events:[]});groups.get(key).times.push(time);groups.get(key).events.push(event); }
+      if(groups.size!==2) throw new Error('Log-rank currently requires exactly two groups with complete records.');
+      const [a,b]=groups.values();
+      out={...logRank(a.times,a.events,b.times,b.events),n:a.times.length+b.times.length};
+      view.notes.push(`Groups: ${[...groups.keys()].join(' vs ')}. Event 1; censor 0.`);
+    } else out={test:'Kaplan–Meier',...kaplanMeier(complete.map(r=>r[0]),complete.map(r=>r[1]))};
+    view.notes.push(`${out.n} of ${records.length} complete valid records analysed. Censoring must be appropriate to the research question.`);
   } else {
     throw new Error('This test runs on the Analysis page.');
   }
   // A comparison of two variables whose records come in groups: the p value that respects them goes first.
-  if (spec.cluster && !options.inner && ['compare', 'categorical'].includes(test)) {
-    const outcome = spec.outcome === varA || (test === 'compare' && spec.outcome !== varB) ? varA : varB;
+  if (spec.cluster && !options.inner && ['compare', 'categorical','correlation'].includes(test)) {
+    const outcome = spec.outcome === varA || (['compare','correlation'].includes(test) && spec.outcome !== varB) ? varA : varB;
     const field = outcome === varA ? varB : varA;
     const c = clusterTest(ds, field, outcome, spec.cluster);
     view.cluster = c;
-    if (c.direction) { view.simple = view.direction; view.direction = c.direction; }
+    view.simple = view.direction; view.direction = Number.isFinite(c.p) ? c.direction : 'Cluster-aware inference unavailable; do not report the independence-based p value as the result.';
     view.notes.unshift(c.p === undefined ? c.note : `${c.note} The ${out.test} below (${pText(out.p)}) treats every record as separate, so do not report it as the result.`);
   }
 
   // A per-kg measure compared across groups that differ in weight: show the weight-adjusted model.
   if (!options.inner) {
-    const adj = weightCheck(ds, spec, out);
+    const adj = spec.cluster ? null : weightCheck(ds, spec, out);
     if (adj) view.adjusted = adj;
     // Flagged values: run again without them, keeping the data as they are.
     const involved = [varA, varB, ...predictors].filter(Boolean);
     const flagged = flaggedRecords(ds, involved);
     // Only where the test has one overall p value to compare.
-    if (flagged.length && flagged.length < records.length / 4 && Number.isFinite(out.p) && ['compare', 'paired', 'categorical', 'correlation'].includes(test)) {
+    if (!spec.cluster && flagged.length && flagged.length < records.length / 4 && Number.isFinite(out.p) && ['compare', 'paired', 'categorical', 'correlation'].includes(test)) {
       try {
         const kept = records.filter((_, i) => !flagged.includes(i));
         const again = runAnalysis(dataset, spec, { records: kept, inner: true });
@@ -382,14 +441,16 @@ const said = (x) => lower1(String(x).replace(/_/g, ' '));
 export function clusterTest(dataset, field, outcome, cluster) {
   const f = fieldOf(dataset, field); const o = fieldOf(dataset, outcome);
   const isNum = (x) => ['number', 'scale'].includes(x.type);
-  const cannot = (why) => ({ note: `The records come in groups (${said(labelOf(dataset, cluster))}), and ${why}, so this p value treats every record as separate and is probably too small.` });
+  const cannot = (why) => ({ note: `The records come in groups (${said(labelOf(dataset, cluster))}), and ${why}. The independence-based p value does not account for within-cluster dependence and must not be reported as primary.` });
   const levels = isNum(o) ? [] : levelsOf(dataset, outcome).levels;
   if (!isNum(o) && levels.length !== 2) return cannot('an outcome with more than two levels has no such model here');
   const y = dataset.records.map((r) => (isNum(o) ? num(r.values[outcome]) : isEmpty(r.values[outcome]) ? NaN : Number(String(r.values[outcome]) === levels[1])));
   const { X, names } = designOf(dataset, [field]);
   let m;
   try { m = geeRegression(y, X, names, dataset.records.map((r) => r.values[cluster]), { logistic: !isNum(o) }); } catch { return cannot('the model for them could not be made on these numbers'); }
-  const p = jointP(m, 1, m.terms.length - 1);
+  let p;
+  try { p=jointP(m,1,m.terms.length-1); } catch {return cannot('the joint model test was not estimable');}
+  if(!Number.isFinite(p)) return cannot('the joint model test was not estimable');
   const t = m.terms[1];
   const single = m.terms.length === 2;
   const [name, value] = isNum(o) ? ['mean difference', t.coef] : ['odds ratio', t.oddsRatio];
@@ -605,12 +666,12 @@ export function runAll(dataset, outcome, roles = {}) {
   const rows = plan.map(({ field, spec }) => {
     const primary = field.name === main;
     try {
-      const r = runAnalysis(dataset, spec);
+      const own = roles.cluster ? {...spec, cluster:roles.cluster, outcome} : spec;
+      const r = runAnalysis(dataset, own);
       if (roles.cluster) {
-        const c = clusterTest(dataset, field.name, outcome, roles.cluster);
-        const own = { ...spec, cluster: roles.cluster, outcome };
+        const c = r.view.cluster || clusterTest(dataset, field.name, outcome, roles.cluster);
         // No p value that respects the groups: the simple one is shown as what it is, and proves nothing.
-        if (c.p === undefined) return { field, spec: own, primary, test: r.test, p: NaN, simpleP: r.p, simpleTest: r.test, direction: '', warning: c.note, adjusted: '', sensitivity: null };
+        if (!Number.isFinite(c.p)) return { field, spec: own, primary, test: r.test, p: NaN, simpleP: r.p, simpleTest: r.test, direction: '', warning: c.note, adjusted: '', sensitivity: null };
         return { field, spec: own, primary, test: c.test, p: c.p, simpleP: r.p, simpleTest: r.test, clusters: c.clusters, place: labelOf(dataset, roles.cluster), direction: c.direction, warning: '', adjusted: '', sensitivity: null };
       }
       return { ...(primary ? { primary } : {}), field, spec, test: r.test, p: r.p, direction: r.view.direction, warning: r.warning || '', adjusted: r.view.adjusted?.message || '', sensitivity: r.view.sensitivity || null };
@@ -700,7 +761,7 @@ function adjustedModel(dataset, outcome, roles) {
 }
 
 /** Version of the statistics methods; raise it when a test, a rule or a rounding changes. */
-export const STATS_VERSION = 3;
+export const STATS_VERSION = 4;
 /** The fixed seed of the exact test that is simulated for tables larger than 2 x 2. */
 export const STATS_SEED = 20261216;
 
@@ -720,7 +781,7 @@ export function resultFingerprint(dataset, spec = {}, out = {}) {
   const used = [spec.varA, spec.varB, ...(spec.predictors || []), spec.cluster, spec.diag].filter(Boolean);
   const records = dataset?.records || [];
   const data = records.map((r) => used.map((n) => String(r.values?.[n] ?? '')).join('\u0001')).join('\u0002');
-  const input = hash36(JSON.stringify([STATS_VERSION, spec.test || '', spec.varA || '', spec.varB || '', spec.predictors || [], spec.event || '', spec.diag || '', ...(spec.cluster ? [spec.cluster] : []), hash36(data)]));
+  const input = hash36(JSON.stringify([STATS_VERSION, spec.test || '', spec.varA || '', spec.varB || '', spec.predictors || [], spec.event || '', spec.diag || '', ...(spec.cluster ? [spec.cluster, spec.outcome || ''] : []), hash36(data)]));
   const clean = (v) => (typeof v === 'number' ? (Number.isFinite(v) ? Number(v.toPrecision(10)) : String(v)) : v);
   const kept = Object.fromEntries(Object.entries(out || {}).filter(([k]) => !k.startsWith('_')).sort(([a], [b]) => a.localeCompare(b)));
   const result = hash36(JSON.stringify(kept, (_, v) => clean(v)));

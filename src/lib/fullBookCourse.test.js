@@ -74,9 +74,11 @@ test('private paths explicitly gate learner, managers, unpublished facilitator a
   const firestore=readFileSync(new URL('../../firestore.rules',import.meta.url),'utf8');
   const storage=readFileSync(new URL('../../storage.rules',import.meta.url),'utf8');
   assert.match(firestore,/match \/bookCourseBatches\/\{batch\}/);
-  assert.match(firestore,/allow get: if courseManager\(\) \|\| \(activeBookBatch\(batch\) && bookStatus\(batch\) == 'published'\)/);
+  assert.match(firestore,/allow get: if courseManager\(\) \|\| \(learnerBookBatch\(batch\) && bookStatus\(batch\) == 'published'\)/);
   assert.match(firestore,/match \/facilitator\/\{id\} \{\s*allow get: if courseManager\(\)/);
   assert.match(firestore,/match \/bookProgress\/\{course\}\/activities\/\{key\} \{\s*allow read: if isMe\(uid\) && active\(\)/);
   assert.match(storage,/match \/bookCourses\/\{batch\}\/assets\/\{assetPath=\*\*\}/);
   assert.match(storage,/allow get: if courseManager\(\) \|\| currentBookBatch\(batch\)/);
+  assert.match(firestore,/function bookDistributionOpen\(\) \{ return false; \}/);
+  assert.match(storage,/function bookDistributionOpen\(\) \{ return false; \}/);
 });

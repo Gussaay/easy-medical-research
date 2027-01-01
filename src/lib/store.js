@@ -149,7 +149,10 @@ const TIME = (key) => `era:@t:${key}`;
 const META = (key) => `@m:${key}`;
 const NOT_KEPT = new Set(['cloud', 'checkCounts', 'saveTrouble']);
 const GONE = Symbol('gone');
-const owner = () => { const a = cache.has('account') ? cache.get('account') : onDisk('account'); return a?.uid || ''; };
+const owner = () => { const a = cache.has('account') ? cache.get('account') : onDisk('account'); return a?.uid || onDisk('dataOwner') || ''; };
+// On a shared browser another tab may have changed accounts while an IDB
+// request was pending. Check the on-disk owner too, not just this tab's cache.
+const ownsDisk = uid => { const disk = onDisk('dataOwner'); return !disk || disk === uid; };
 const toKeep = new Map(); // key -> { value, at, uid, big }
 let keepTimer = null;
 let writing = Promise.resolve();
@@ -182,7 +185,7 @@ export function writeSafe() {
     tx.onabort = () => reject(tx.error || new Error('not written'));
   })).then(() => {
     // Only now that the long value is safe does its older small copy make room.
-    for (const [key] of bigOnes) if (!toKeep.has(key) || toKeep.get(key).big) try { localStorage.removeItem(`era:${key}`); localStorage.setItem(BIG(key), '1'); } catch { /* blocked */ }
+    for (const [key, item] of bigOnes) if (item.uid === owner() && ownsDisk(item.uid) && cache.get(key) === item.value && (!toKeep.has(key) || toKeep.get(key).big)) try { localStorage.removeItem(`era:${key}`); localStorage.setItem(BIG(key), '1'); } catch { /* blocked */ }
     if (bigOnes.length && cache.get('saveTrouble')) setStore('saveTrouble', null);
   }).catch(() => {
     // A value the small store could not hold and the database refused is not on the phone: say so.
@@ -193,11 +196,17 @@ export function writeSafe() {
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') writeSafe(); });
 
 const isBig = (key) => { try { return Boolean(localStorage.getItem(BIG(key))); } catch { return false; } };
-const idbGet = (key) => idb().then((db) => new Promise((resolve, reject) => {
-  const req = db.transaction('kv', 'readonly').objectStore('kv').get(key);
-  req.onsuccess = () => resolve(req.result);
-  req.onerror = () => reject(req.error);
-}));
+const idbGet = (key) => {
+  const uid = owner();
+  return idb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readonly');
+    const kv = tx.objectStore('kv');
+    const meta = kv.get(META(key)), value = kv.get(key);
+    tx.oncomplete = () => resolve(uid === owner() && ownsDisk(uid) && meta.result && (meta.result.uid || '') === uid ? value.result : undefined);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  }));
+};
 
 /**
  * Read back, before the app starts, the values too big for the small store, and any change that
@@ -211,6 +220,7 @@ export async function preloadStore() {
     const ask = (make) => new Promise((resolve) => { try { const req = make(db.transaction('kv', 'readonly').objectStore('kv')); req.onsuccess = () => resolve(req.result); req.onerror = () => resolve(undefined); } catch { resolve(undefined); } });
     const metas = (await ask((kv) => kv.getAllKeys()) || []).filter((k) => String(k).startsWith('@m:')).map((k) => String(k).slice(3));
     const uid = owner();
+    if (!ownsDisk(uid)) return;
     const newer = [];
     await Promise.all(metas.filter((key) => !big.includes(key)).map(async (key) => {
       const m = await ask((kv) => kv.get(META(key)));
@@ -220,8 +230,10 @@ export async function preloadStore() {
       if (m.at > at) newer.push(key);
     }));
     await Promise.all([...big, ...newer].map(async (key) => {
-      const value = await ask((kv) => kv.get(key));
-      if (value === undefined || (toKeep.has(key) || (cache.has(key) && !newer.includes(key)))) return;
+      // The big-store marker alone is not proof that these bytes belong to
+      // the current account. Recheck ownership in a single IDB transaction.
+      const value = await idbGet(key);
+      if (uid !== owner() || !ownsDisk(uid) || value === undefined || (toKeep.has(key) || (cache.has(key) && !newer.includes(key)))) return;
       cache.set(key, value);
       if (newer.includes(key)) { try { localStorage.setItem(`era:${key}`, JSON.stringify(value)); localStorage.setItem(TIME(key), String(Date.now())); } catch { /* the database keeps it */ } }
       (listeners.get(key) || []).forEach((fn) => fn(value)); // read late: whatever is on the screen takes it
@@ -241,6 +253,13 @@ export function setStore(key, given, meta = {}) {
     if (theirs !== undefined) value = mergeWindows(before, value, theirs);
     // Too long for the small store: read it before this window's copy is written, and join them after.
     else if (isBig(key)) idbGet(key).then((v) => { if (v != null) setStore(key, mergeWindows(before, cache.get(key), v), meta); }).catch(() => {});
+  }
+  // A decision version is withdrawn by an appended event, never by omitting it.
+  // Whole-project deletion still clears its per-project key via clearStore.
+  if (key.startsWith('projectMemory:') && Array.isArray(before) && Array.isArray(value) && !meta.fromCloud) {
+    const now = new Set(idsOf(value));
+    const lost = before.filter(x => x?.id != null && !now.has(String(x.id)));
+    if (lost.length) value = [...value, ...lost];
   }
   // A project leaves the list only when the person deletes it, never because a page saved an older list.
   if (key === 'projects' && Array.isArray(before) && Array.isArray(value) && !meta.fromCloud) {

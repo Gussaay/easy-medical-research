@@ -7,6 +7,7 @@
 // Fetched abstracts and free full texts ('readingText') stay on this device:
 // they can be fetched again anywhere.
 import { useSyncExternalStore } from 'react';
+import { newAiRunScope } from './aiRunScope.js';
 import { ask, hasKey } from './ai.js';
 import { getStore, setStore, uid } from './store.js';
 import { canRetry, waitFor } from './fullreview.js';
@@ -172,17 +173,21 @@ const tooLong = (e) => /too long|413|context|maximum|tokens/i.test(String(e?.mes
 
 /** Asks for JSON, waiting and trying again by itself when the AI is busy; a reply too long halves the text sent. */
 export async function askJson(id, build, step) {
+  const run = aiRuns.get(id) || beginRun(id);
   let limitScale = 1;
   for (let n = 1; n <= TRIES; n += 1) {
     if (stops.has(id)) throw new Error('stopped');
+    run.check();
     setLive(id, { step, wait: null });
     try {
-      const reply = await ask(`${build(limitScale)}${n > 1 ? '\n\nReply with valid JSON only, nothing else.' : ''}`);
+      const reply = await ask(`${build(limitScale)}${n > 1 ? '\n\nReply with valid JSON only, nothing else.' : ''}`, run.options());
+      run.check();
       const json = parseJsonReply(reply);
       if (json) return json;
       if (n >= 3) throw new Error('The AI did not give a readable answer. Try again.');
     } catch (e) {
-      if (e.message === 'stopped') throw e;
+      run.check();
+      if (stops.has(id) || e.message === 'stopped') throw e;
       if (tooLong(e) && limitScale > 0.25) { limitScale /= 2; continue; }
       if (!canRetry(e) || n === TRIES) throw e;
       const secs = waitFor(n);
@@ -194,13 +199,22 @@ export async function askJson(id, build, step) {
 }
 
 const stops = new Set();
+const aiRuns = new Map();
+const beginRun = (id) => {
+  aiRuns.get(id)?.abort();
+  const run = newAiRunScope();
+  aiRuns.set(id, run);
+  return run;
+};
+export const finishAiRun = (id) => { aiRuns.get(id)?.abort(); aiRuns.delete(id); };
 export const isStopped = (id) => stops.has(id);
-export const clearStop = (id) => stops.delete(id);
-export const setReadingLive = (id, value) => setLive(id, value);
+export const clearStop = (id) => { stops.delete(id); beginRun(id); };
+export const setReadingLive = (id, value) => { if (!value) finishAiRun(id); setLive(id, value); };
 const running = new Set();
 /** Pause a table that is being built. */
 export function pauseItem(id) {
   stops.add(id);
+  aiRuns.get(id)?.abort();
   readingTryNow(id);
 }
 
@@ -214,7 +228,7 @@ export function newTable({ question, columns, keys, fullText }) {
 export async function runTable(id) {
   if (running.has(id) || !hasKey()) return;
   running.add(id);
-  stops.delete(id);
+  clearStop(id);
   try {
     let t = patchItem(id, (x) => ({ ...x, state: 'working', error: '' }));
     if (!t) return;
@@ -262,6 +276,7 @@ export async function runTable(id) {
     patchItem(id, (x) => ({ ...x, state: e.message === 'stopped' ? 'paused' : 'error', error: e.message === 'stopped' ? '' : (e?.message || String(e)) }));
   } finally {
     running.delete(id);
+    finishAiRun(id);
     setLive(id, null);
   }
 }
@@ -288,14 +303,14 @@ export async function runSummary(key) {
   if (s.kind === 'none') throw new Error('There is no abstract or text to read for this paper.');
   const old = summaryOf(key);
   const id = old?.id || uid();
-  stops.delete(id);
+  clearStop(id);
   try {
     const reply = await askJson(id, (scale) => summaryPrompt(s, language(), Math.round(30000 * scale)), 'summary');
     const sum = summaryFromReply(reply, s);
     if (!sum) throw new Error('The AI did not give a readable summary. Try again.');
     // The date and the model travel with the summary: shown again later, it says so.
     return saveItem({ ...(old || {}), id, kind: 'summary', key, cite: s.cite, title: s.title, sourceKind: s.kind, ...sum, ...answeredBy(), answers: old?.answers || [], createdAt: old?.createdAt || Date.now() });
-  } finally { setLive(id, null); }
+  } finally { finishAiRun(id); setLive(id, null); }
 }
 
 // ---------- answers that cite the paper and the page ----------
@@ -309,7 +324,7 @@ export async function runCited({ question, keys, attachTo = null }) {
   const sources = keys.map(resolve).filter((s) => s && s.kind !== 'none');
   if (!sources.length) throw new Error('None of these papers has text to read on this device.');
   const id = attachTo || uid();
-  stops.delete(id);
+  clearStop(id);
   try {
     const ask = (extra = '') => askJson(id, (scale) => citedPrompt({ question, sources, language: language(), limit: Math.round(40000 * scale) }) + extra, 'answer');
     let ans = citedFromReply(await ask(), sources);
@@ -327,7 +342,7 @@ export async function runCited({ question, keys, attachTo = null }) {
       saveItem({ ...answer, id: answer.id, kind: 'answer', createdAt: Date.now() });
     }
     return answer;
-  } finally { setLive(id, null); }
+  } finally { finishAiRun(id); setLive(id, null); }
 }
 
 // ---------- comparison ----------
@@ -341,7 +356,7 @@ export async function runCompare({ keys, aspects }) {
     const cmp = compareFromReply(reply, sources, aspects);
     if (!cmp) throw new Error('The AI did not give a readable comparison. Try again.');
     return saveItem({ id, kind: 'compare', keys: sources.map((s) => s.key), cites: sources.map((s) => s.cite), aspects, ...cmp, ...answeredBy(), createdAt: Date.now() });
-  } finally { setLive(id, null); }
+  } finally { finishAiRun(id); setLive(id, null); }
 }
 
 export { pagesOf };

@@ -12,6 +12,7 @@ import { isTableRow, isTableRule } from './tables.js';
 import { isFigure } from './figures.js';
 import { closestPassage } from './closest.js';
 import { perDoc } from './lastfew.js';
+import { sectionHeadingId } from './paperheadings.js';
 
 const SENTENCE_END = /[.!?:;)\]"”]$/;
 const LIST_START = /^(\[?\d{1,3}[.)\]]\s|[-•▪●]\s)/;
@@ -230,19 +231,8 @@ export function reject(doc, id) {
 
 // ---------- finding the right place ----------
 
-const PRE = '^(chapter\\s*\\(?\\s*([\\divx]+|one|two|three|four|five|six|seven|eight|nine|ten)\\s*\\)?\\s*[:.\\-–]?\\s*|\\d+(\\.\\d+)*[.)]?\\s*)?';
-const SECTION = {
-  abstract: /^(abstract|summary|الملخص|المستخلص)\b/i,
-  keywords: /^(key\s?words|مفتاحية|الكلمات المفتاحية)/i,
-  introduction: new RegExp(`${PRE}(introduction|background|المقدمة)\\b`, 'i'),
-  methods: new RegExp(`${PRE}(methods?|methodology|materials and methods|patients and methods|subjects and methods|المنهجية|طرق البحث)\\b`, 'i'),
-  results: new RegExp(`${PRE}(results?|findings|النتائج)\\b`, 'i'),
-  discussion: new RegExp(`${PRE}(discussion|المناقشة)\\b`, 'i'),
-  conclusion: new RegExp(`${PRE}(conclusions?|recommendations|الخلاصة|التوصيات)\\b`, 'i'),
-  references: new RegExp(`${PRE}(references|bibliography|literature cited|المراجع)\\b`, 'i'),
-};
-
-const isSectionHead = (p) => isHeading(current(p)) && Object.values(SECTION).some((re) => re.test(current(p).trim()));
+const sectionOf = p => sectionHeadingId(current(p));
+const isSectionHead = p => Boolean(sectionOf(p));
 const ABSTRACT_SUB = /^(background|introduction|objectives?|aims?|methods?|materials and methods|patients and methods|results?|findings|conclusions?)\s*:?$/i;
 
 /** The last paragraph of the section whose heading is at `start`. */
@@ -256,7 +246,10 @@ function endFrom(doc, start, name) {
     let words = 0;
     for (; i < doc.paras.length; i += 1) {
       const t = current(doc.paras[i]).trim();
-      if (SECTION.keywords.test(t)) break;
+      if (sectionHeadingId(t) === 'keywords') break;
+      // A numbered or named chapter heading can contain a colon; it still
+      // ends the abstract (unlike an inline Background: ... subsection).
+      if (sectionHeadingId(t) && /^(chapter\b|\d|[ivx]+[.)]\s)/i.test(t)) break;
       if (isHeading(t) && !/:\s+\S/.test(t)) {
         const part = t.match(ABSTRACT_SUB)?.[1].toLowerCase().replace(/s$/, '').replace(/^(aim|objective)$/, 'objective');
         const first = !seen.size && i === start + 1;
@@ -308,15 +301,19 @@ const wordsIn = (doc, a, b) => doc.paras.slice(a + 1, b + 1).reduce((n, p) => n 
  * the one with the most text under it wins.
  */
 export function findSection(doc, name) {
-  const re = SECTION[name];
-  if (!re) return -1;
+  if (!name) return -1;
+  // The abstract's own structured subheads are not manuscript sections.
+  const abstract = name === 'abstract' || name === 'abstractAr' ? -1 : findSection(doc, 'abstract');
+  const abstractEnd = abstract >= 0 ? endFrom(doc, abstract, 'abstract') : -1;
   let best = -1;
   let most = -1;
   doc.paras.forEach((p, k) => {
-    if (!isHeading(current(p)) || !re.test(current(p).trim()) || isContentsLine(doc, k)) return;
+    if (sectionOf(p) !== name || isContentsLine(doc, k)) return;
+    if (k > abstract && k <= abstractEnd) return;
     const n = wordsIn(doc, k, endFrom(doc, k, name));
     if (n > most) { best = k; most = n; }
   });
+  if (best < 0 && name === 'abstract') return findSection(doc, 'abstractAr');
   return best;
 }
 
@@ -445,7 +442,7 @@ export function applyFix(doc, fix) {
     return { ...r, where: 'the reference list' };
   }
   if (fix.kind === 'keywords') {
-    const kw = doc.paras.find((p) => SECTION.keywords.test(current(p).trim()));
+    const kw = doc.paras.find((p) => sectionOf(p) === 'keywords');
     if (kw) return { doc: editPara(doc, kw.id, fix.text, meta), id: kw.id, where: 'keywords' };
     const end = sectionEnd(doc, 'abstract');
     const r = insertAfter(doc, at(end >= 0 ? end : 0), fix.text, meta);

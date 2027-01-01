@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, FlaskConical, Settings } from 'lucide-react';
 import StartChoices from '../components/StartChoices.jsx';
 import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
+import { clearPick } from '../lib/pick.js';
+import { STAGES } from '../lib/pathways.js';
 import { useStore } from '../lib/store.js';
 import { migratePathwayProgress } from '../lib/projects.js';
 import { STALL_DAYS, daysOn } from '../lib/nudge.js';
@@ -50,6 +52,7 @@ export default function Assistant() {
 
   useEffect(() => {
     try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ }
+    clearPick();
     migratePathwayProgress();
   }, []);
 
@@ -76,7 +79,7 @@ export default function Assistant() {
               <Link to="/" aria-label={L('Back to the main page', 'رجوع إلى الصفحة الرئيسية')} className="ux-home-settings -ms-1">
                 <ChevronLeft className="flip-rtl" aria-hidden="true" />
               </Link>
-              <h1 className="font-display min-w-0 text-[21px] font-semibold leading-7">{L('AI research assistant', 'مساعد البحث الذكي')}</h1>
+              <h1 className="font-display min-w-0 text-[21px] font-semibold leading-7">{L('Research workspace', 'مساحة البحث')}</h1>
             </div>
             <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="ux-home-settings">
               <Settings size={20} />
@@ -147,6 +150,12 @@ export default function Assistant() {
             <p className="muted text-[14px] leading-6">{L('What do you have?', 'ماذا لديك؟')}</p>
           </div>
           <StartChoices L={L} />
+        </section>
+        <section className="card space-y-2" aria-label={L('Research pathway','مسار البحث')}>
+          <p className="font-semibold">{L('Your research pathway','مسار بحثك')}</p>
+          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">{STAGES.map(stage => <li key={stage.id} className="flex items-center gap-2 rounded-xl bg-surface-wash p-2 text-[13px]"><span className="rounded-full bg-brand-100 px-2 py-0.5 text-brand-800 font-bold">{stage.n}</span>{L(stage.en,stage.ar)}</li>)}</ol>
+          <p className="muted text-[13px]">{L('Learn the methods in the book and course; use these stages to do the work in your own project.', 'تعلّم المنهجية في الكتاب والدورة، واستخدم هذه المراحل لتنفيذ العمل في مشروعك.')}</p>
+          <Link className="text-sm text-brand-800 font-semibold underline" to="/education">{L('Open book & training','افتح الكتاب والتدريب')}</Link>
         </section>
       </div>
     </div>

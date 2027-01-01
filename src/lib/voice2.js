@@ -1,6 +1,8 @@
 // Developer's adopted ideas: style profile metrics, patchwriting
 // alerts, plain-English checks, search deduplication. Pure — tested.
 
+import { paperKey } from './referenceIdentity.js';
+
 // Sentences end at . ! ? and at the Arabic question mark and semicolon (؟ ؛);
 // a new line ends one too, so headings and Arabic lines are not run together
 // into one long "English" sentence (review 1.0.55).
@@ -97,9 +99,8 @@ export function patchwriting(draft, sources, runLength = 6) {
 export function dedupePapers(papers) {
   const seen = new Set();
   return papers.filter((paper) => {
-    const key = paper.doi
-      ? `doi:${paper.doi.toLowerCase()}`
-      : `title:${(paper.title || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 80)}`;
+    const key = paperKey(paper);
+    if (!key) return true; // no identity: preserve the record
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

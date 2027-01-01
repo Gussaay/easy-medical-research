@@ -160,7 +160,7 @@ export function toXlsform(name, fields) {
     const low = f.min !== '' && f.min != null; const high = f.max !== '' && f.max != null;
     survey.push({ type: options.length ? `${kind} ${list}` : kind, name: f.name, label: f.ask || f.label || f.name, required: f.required ? 'yes' : 'no',
       constraint: kind === 'decimal' && (low || high) ? [low ? `. >= ${f.min}` : '', high ? `. <= ${f.max}` : ''].filter(Boolean).join(' and ') : '' });
-    if (!choices.some((c) => c.list_name === list)) options.forEach((o, i) => choices.push({ list_name: list, name: /[a-z0-9]/i.test(o) ? slugify(o) : `choice_${i + 1}`, label: o }));
+    if (!choices.some((c) => c.list_name === list)) options.forEach((o, i) => choices.push({ list_name: list, name: f.choiceCodes?.find(c=>c.code===o)?.code || (/[a-z0-9]/i.test(o) ? slugify(o) : `choice_${i + 1}`), label: f.choiceCodes?.find(c=>c.code===o)?.label || o }));
   }
   if (open) survey.push({ type: 'end_group', name: '', label: '' });
   return { survey, choices, settings: [{ form_title: name, form_id: slugify(name) }] };

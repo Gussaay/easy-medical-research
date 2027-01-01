@@ -90,10 +90,11 @@ export function mergeById(local = [], cloud = [], baseIds = null, baseSig = null
  * a delete only where a delete was noted. A project that is missing from one side with no note
  * was lost by an older or a half save, and stays (developer report, 25 Dec 2026).
  */
-export const KEPT_LISTS = ['projects', 'manuscripts', 'proposals', 'datasets'];
-export const deletedIds = (key, ids, gone = {}) => (KEPT_LISTS.includes(key) && Array.isArray(ids) ? ids.filter((id) => gone[String(id)]) : ids);
+export const KEPT_LISTS = ['projects', 'manuscripts', 'proposals', 'datasets', 'library', 'reading', 'pipelines', 'figures', 'watches', 'alerts', 'toolWork'];
+const keptList = key => KEPT_LISTS.includes(key) || String(key).startsWith('projectMemory:');
+export const deletedIds = (key, ids, gone = {}) => (keptList(key) && Array.isArray(ids) ? ids.filter((id) => gone[String(id)]) : ids);
 /** Ids that should be in a list and are not, with no delete noted for them. */
-export const lostIds = (key, ids, value, gone = {}) => (KEPT_LISTS.includes(key) && Array.isArray(ids) && Array.isArray(value)
+export const lostIds = (key, ids, value, gone = {}) => (keptList(key) && Array.isArray(ids) && Array.isArray(value)
   ? ids.map(String).filter((id) => !gone[id] && !idsOf(value).includes(id)) : []);
 
 /**

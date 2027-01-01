@@ -486,7 +486,7 @@ function resultFindings({ text, doc, whole = text, sections, dataset, plan, corr
       if (fix) push('unmatched', 'fix', ...fix);
     }
     for (const s of cmp.placeholders) push('placeholder', 'fix', 'A number is still to be filled in', 'رقم لم يُملأ بعد', 'A bracket was left in your results.', 'بقي قوس فارغ في نتائجك.', s);
-    for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [])) {
+    for (const f of pValueFlags(results, dataset.fields, dataset.records, plan || [], { cluster: tests?.rows?.find(r => r.spec?.cluster)?.spec.cluster })) {
       const c = correctionFor(corrections, f.vars);
       const at = whereItSays(doc, f.sentence, f.written);
       const quote = at?.quote || f.sentence;
@@ -534,7 +534,9 @@ function gapFindings({ gaps, text, analysis, body, sections, dataset = null, tes
   const out = [];
   const ids = new Set(gaps.map((g) => g.id));
   const ch = chapterChecks('methods', text, analysis);
-  const left = (ch.checklist || []).filter((i) => !i.found);
+  const allReporting = ch.guideline && ch.guideline !== 'STROBE'
+    ? runChecklist(ch.guideline, text, splitSections) : ch.checklist || [];
+  const left = allReporting.filter(i => !i.found);
   const thesis = /thesis|dissertation|clinical md|in partial fulfil/i.test(String(text).slice(0, 6000));
   const n = dataset?.records?.length;
   const words = (g) => {
@@ -579,7 +581,7 @@ function gapFindings({ gaps, text, analysis, body, sections, dataset = null, tes
   }
   if (left.length) {
     out.push({ id: `checklist:${ch.guideline}`, line: 'methods', level: 'look', kind: 'gap', tool: true, gap: { id: 'guideline', severity: 'medium', en: `${ch.guideline} reporting items to look at.`, ar: `بنود ${ch.guideline} التي تحتاج مراجعة.` },
-      en: `${left.length} of ${ch.checklist.length} ${ch.guideline} items not found`, ar: `${left.length} من ${ch.checklist.length} من بنود ${ch.guideline} غير موجودة`, whyEn: 'A reviewer looks for each of these.', whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
+      en: `${left.length} of ${allReporting.length} ${ch.guideline} screening cues have no text match`, ar: `${left.length} من ${allReporting.length} من بنود ${ch.guideline} غير موجودة`, whyEn: 'Text matches are not proof of compliance; verify against the official checklist.', whyAr: 'يبحث المراجع عن كل منها.', rows: left.map((i) => `${i.n ? `${i.n}. ` : ''}${i.en || i.text || i.item || ''}`) });
   }
   return out;
 }
@@ -651,11 +653,11 @@ function sayOnce(f, paras) {
 export function oneCheck({
   text = '', doc = null, analysis = null, checks = null, refsRunning = false, scopusHit = null, papers = [],
   dataset = null, plan = [], review = null, reading = false, hasKey = true,
-  corrections = [], tests = null, aiUses = undefined, layers = null, left = {}, handled = [], name = '', now = new Date(),
+  corrections = [], tests = null, aiUses = undefined, layers = null, left = {}, handled = [], name = '', now = new Date(), abstractMax = 300, journal = '',
 } = {}) {
   const words = String(text || '').trim();
   const d = doc || newDoc(words);
-  const fresh = analyseManuscript(words, { now, name });
+  const fresh = analyseManuscript(words, { now, name, abstractMax, journal });
   const a = { ...fresh, references: analysis?.references?.length ? analysis.references : fresh.references };
   const sections = splitSections(words);
   const refText = sections.references || '';

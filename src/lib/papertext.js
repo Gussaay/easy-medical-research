@@ -43,15 +43,39 @@ export function paperTitle(text, name = '') {
   return guessDocTitle(front, name) || first;
 }
 
-const NUMS = '(\\d{1,2}(?!\\d)(?:\\.\\d{1,2}(?!\\d))?)';
-const numbersOf = (text, word) => {
-  const found = new Set();
-  const re = new RegExp(`(?:^|[^\\p{L}])(?:${word})\\s*[(\\[]?\\s*${NUMS}((?:\\s*(?:,|and|&|to|[-–])\\s*(?:and\\s*)?${NUMS})*)`, 'giu');
-  for (const m of text.matchAll(re)) {
-    found.add(m[1]);
-    for (const n of String(m[2] || '').matchAll(/\d{1,2}(?:\.\d{1,2})?/g)) found.add(n[0]);
+const LABEL_NUM = '\\d{1,3}(?:\\.\\d{1,3})*';
+const LABEL = '(' + LABEL_NUM + ')(?![\\d.]*\\d)';
+const listRange = (left, right) => {
+  const a = left.split('.').map(Number), b = right.split('.').map(Number);
+  // Expand a true bounded range only within the same chapter/number family.
+  if (a.length !== b.length || a.slice(0, -1).join('.') !== b.slice(0, -1).join('.') || b.at(-1) < a.at(-1) || b.at(-1) - a.at(-1) > 100) return [left, right];
+  const stem = a.slice(0,-1).join('.');
+  return Array.from({length:b.at(-1)-a.at(-1)+1}, (_,i) => [stem,a.at(-1)+i].filter(x=>x!=='').join('.'));
+};
+const countLabelSet = (text, singular, plural) => {
+  const captions = new Set(), mentioned = new Set();
+  const forms = '(?:' + singular + '|' + plural + ')';
+  const cap = new RegExp('^\\s*' + forms + '\\s*' + LABEL + '(?:[.:)–—]|\\s*$)', 'gimu');
+  for (const m of text.matchAll(cap)) captions.add(m[1]);
+  // A singular label denotes one item, not the next number in the sentence:
+  // “Table 2, 24 children…” must not create a nonexistent Table 24.
+  const one = new RegExp('(?:^|[^\\p{L}])' + forms + '\\s*[(\\[]?\\s*' + LABEL + '(?:\\s*(?:–|—|-|to)\\s*' + LABEL + ')?', 'giu');
+  for (const m of text.matchAll(one)) for (const n of m[2] ? listRange(m[1],m[2]) : [m[1]]) mentioned.add(n);
+  // Lists require a plural label; commas are not interpreted as table numbers
+  // in a singular reference.
+  const many = new RegExp('(?:^|[^\\p{L}])(?:' + plural + ')\\s*' + LABEL +
+    '((?:\\s*(?:,|and|&)\\s*(?:and\\s+)?' + LABEL_NUM + ')+)', 'giu');
+  for (const m of text.matchAll(many)) {
+    mentioned.add(m[1]);
+    for (const n of m[2].matchAll(new RegExp(LABEL_NUM, 'g'))) mentioned.add(n[0]);
   }
-  return found.size;
+  // A chapter number cited alone is ambiguous when only its subnumbers exist.
+  // Keep a bare parent number if it has its own actual caption.
+  for (const id of mentioned) {
+    if (!captions.has(id) && [...captions].some(c => c.startsWith(id+'.'))) continue;
+    captions.add(id);
+  }
+  return captions.size;
 };
 
 /**
@@ -62,8 +86,8 @@ export function figureCounts(text) {
   const body = bodyLines(text);
   const drawn = (body.match(/^\[\[figure:\d+\]\]\s*$/gm) || []).length;
   return {
-    figures: numbersOf(body, 'figures?|figs?\\.?|شكل|الشكل') || drawn,
-    tables: numbersOf(body, 'tables?|جدول|الجدول'),
+    figures: countLabelSet(body, 'figure|fig\\.?|شكل|الشكل', 'figures|figs\\.?|أشكال|الأشكال') || drawn,
+    tables: countLabelSet(body, 'table|جدول|الجدول', 'tables|جداول|الجداول'),
   };
 }
 
@@ -90,10 +114,74 @@ export const STATEMENT_TESTS = {
 };
 
 /** Which statements the paper carries, read from its own text and not from its contents pages or references. */
+// Evidence-bearing declarations; a heading, keyword or assertion about
+// another study is not an author's own declaration. A positive match is
+// still a textual cue and not a validation of ethical approval.
+const ASSERTIONS = {
+  ethics: /(?:ethic(?:s|al) (?:committee|approval|clearance|review)|institutional review board|\bIRB\b)[^.\n]{0,150}\b(?:approved|obtained|granted|received|waived|exempt|not required|not applicable|reference|number)\b|(?:approved|granted|obtained|waived|exempt)[^.\n]{0,150}(?:ethic(?:s|al) (?:committee|approval|clearance|review)|institutional review board|\bIRB\b)|ethical approval\s*[:—-]\s*\S+/i,
+  consent: /(?:informed|written|verbal|parental) consent[^.\n]{0,100}\b(?:obtained|given|provided|waived|not required|not applicable|sought|will be obtained)\b|(?:obtained|waived|sought)[^.\n]{0,70}(?:informed|written|verbal|parental) consent|consent\s*(?:for publication)?\s*[:—-]\s*\S+/i,
+  funding: /(?:received|receive|without|no)\s+(?:any )?(?:external |specific )?(?:grant|funding|financial support)|funded by|financial support (?:from|was provided)|grant (?:no|number|from|#)|funding\s*[:—-]\s*\S+/i,
+  conflicts: /(?:declare|disclose|report)[^.\n]{0,100}(?:competing interests?|conflicts? of interests?)|(?:competing interests?|conflicts? of interests?)[^.\n]{0,60}(?:declared|none|no |disclosed)|no (?:competing interests?|conflicts? of interests?)|(?:competing interests?|conflicts? of interests?)\s*[:—-]\s*\S+/i,
+  data: /data (?:are|is|will be) (?:freely |publicly |openly )?available|data[^.\n]{0,70}(?:not available|available (?:from|on|upon)|cannot be shared)|data availability\s*[:—-]\s*\S+/i,
+  contributions: /all authors (?:read|approved|contributed)|contributed (?:equally|to)|author contributions\s*[:—-]\s*\S+/i,
+  acknowledgements: /acknowledg(?:e|ed|es)\s+(?:the|our|with)|thank(?:s|ed)?\s+(?:the|our)|acknowledgements?\s*[:—-]\s*\S+/i,
+  registration: /\b(?:NCT\d{8}|ISRCTN\d+|PACTR\d+|CRD\d{6,})\b|(?:trial|study|protocol|review)[^.\n]{0,60}(?:not |prospectively |retrospectively )?registered\b|registration (?:number|no\.?)\s*[:#]?\s*[A-Z0-9]{3,}/i,
+};
+const DECLARATION_HEADS = {
+  ethics: /^(?:ethical? (?:considerations?|approval|clearance)|ethics(?: approval| statement)?)$/i,
+  consent: /^(?:informed consent|consent(?: for publication)?)$/i,
+  funding: /^(?:funding(?: statement)?|financial support)$/i,
+  conflicts: /^(?:competing interests?|conflicts? of interests?)$/i,
+  data: /^(?:data availability|data sharing|availability of data)$/i,
+  contributions: /^(?:author contributions?|authors' contributions?)$/i,
+  acknowledgements: /^acknowledge?ments?$/i,
+  registration: /^(?:(?:trial|protocol|study|review) registration|registration)$/i,
+};
+const placeholder = s => /\[[^\]]*[A-Za-z][^\]]*\]|<[^>]+>|\b(?:to be added|insert here|enter details|to be confirmed|TBD)\b/i.test(s);
+export function statementEvidence(text) {
+  const spans = sectionSpans(stripPageMarks(text));
+  // Do not search bibliography or blank consent forms in appendices. A
+  // declaration written after references needs its own unnumbered heading.
+  const own = spans.filter(s => !['references','contents','appendix','keywords'].includes(s.id)).map(s => s.full).join('\n');
+  const rows = own.split('\n').filter(line => !isDottedLine(line));
+  const found = {};
+  function scan(lines, headingsOnly = false) {
+    for (const [index, raw] of lines.entries()) {
+      const line = raw.trim();
+      if (/\b(?:must|should|need to|required to|please) (?:declare|report|provide|add|state|obtain|seek)\b/i.test(line)) continue;
+      if (!line || placeholder(line) || /^\s*\d+\.\s/.test(line) || isDottedLine(line)) continue;
+      for (const key of Object.keys(ASSERTIONS)) {
+        if (found[key]) continue;
+        const head = DECLARATION_HEADS[key];
+        const [label, ...rest] = line.split(':');
+        const value = rest.join(':').trim() || lines.slice(index + 1).find(s => s.trim())?.trim() || '';
+        if (head.test(label.trim()) && value && !placeholder(value) && !Object.values(DECLARATION_HEADS).some(h => h.test(value.replace(/:$/, ''))) && !/^(?:abstract|methods?|results?|introduction|discussion|conclusions?|references?|appendix|keywords?)[:.]?$/i.test(value) && !/^\d+\.\s/.test(value)) {
+          const passage = rest.length ? line : value;
+          // Consent and ethics cannot substitute for each other. A heading
+          // plus unrelated prose is not sufficient for these safeguards.
+          if (!['ethics','consent','registration'].includes(key) || ASSERTIONS[key].test(passage) || /^(?:not (?:required|applicable)|waived|exempt(?:ed)?|approved)[.\s]/i.test(passage + ' ')) found[key] = passage;
+        } else if (!headingsOnly && ASSERTIONS[key].test(line)) {
+          const thirdParty = /\b(?:previous|earlier|other|published|prior) (?:studies?|research|trials?)\b|\bet al\.?|\bthe study by\b/i.test(line);
+          const ownStudy = /\b(?:this|our|the present) (?:study|research|trial|work)\b|\b(?:we|the authors) (?:obtained|declare|received|were funded|sought)/i.test(line);
+          if (!thirdParty || ownStudy) found[key] = line;
+        }
+      }
+    }
+  }
+  scan(rows);
+  // Some PDFs concatenate a declaration directly after a keyword line. Rescue
+  // only an explicit own-study declaration, not a keyword such as "funding".
+  for (const span of spans.filter(s => s.id === 'keywords')) {
+    const funding = span.full.match(/(?:this (?:study|research|work)|the authors?)\s+[^.\n]{0,70}(?:funded by|received no (?:funding|grant)|received funding)[^.\n]*[.]?/i)?.[0];
+    if (!found.funding && funding && ASSERTIONS.funding.test(funding) && !placeholder(funding)) found.funding = funding;
+  }
+  // Explicit declarations after a numbered bibliography may not be recognised
+  // by the section splitter. Only their own heading and following value count.
+  for (const span of spans.filter(s => s.id === 'references')) scan(span.body.split('\n'), true);
+  return Object.fromEntries(Object.keys(ASSERTIONS).map(k => [k, found[k] || '']));
+}
 export function statementsIn(text) {
-  // What follows the reference list (declarations often do) is still the paper's own.
-  const own = bodyLines(text);
-  return Object.fromEntries(Object.entries(STATEMENT_TESTS).map(([k, re]) => [k, re.test(own)]));
+  return Object.fromEntries(Object.entries(statementEvidence(text)).map(([k, quote]) => [k, Boolean(quote)]));
 }
 
 /** Registration is asked of trials and systematic reviews; for any other design it does not apply. */

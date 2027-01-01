@@ -1,3 +1,4 @@
+import CompanionAccessAdmin from '../components/CompanionAccessAdmin.jsx';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 const BookManagement=lazy(()=>import('../components/BookCourseManagement.jsx'));
 import { Navigate } from 'react-router-dom';
@@ -28,6 +29,7 @@ const TABS = [
   { id: 'overview', icon: LayoutDashboard, en: 'Overview', ar: 'نظرة عامة' },
   // what people asked the research services for: managers only (the rules check again)
   { id: 'requests', icon: Inbox, en: 'Requests', ar: 'الطلبات', roles: ['super_user', 'admin'] },
+  { id:'companionaccess', icon:Library, en:'Book access', ar:'صلاحيات الكتاب', roles:['super_user','admin'] },
   { id:'bookcourse', icon:Library, en:'Book course', ar:'دورة الكتاب', roles:['super_user','admin'] },
   { id: 'users', icon: Users, en: 'Users', ar: 'المستخدمون' },
   { id: 'permissions', icon: KeyRound, en: 'Permissions', ar: 'الصلاحيات' },
@@ -58,7 +60,7 @@ export default function Admin() {
   const [account] = useStore('account', null);
   const [permTable] = useStore('permTable', null);
   const perms = permissionsFor(account, permTable);
-  const [tab, setTab] = useState(() => tabFromUrl(['requests','bookcourse'], 'overview'));
+  const [tab, setTab] = useState(() => tabFromUrl(['requests','bookcourse','companionaccess'], 'overview'));
   const [open, setOpen] = useState(null);
   const [users, setUsers] = useState(null);
   const [busy, setBusy] = useState('');
@@ -106,6 +108,7 @@ export default function Admin() {
       {!users && busy === 'load' && <p className="card flex items-center gap-2 text-sm"><Loader2 size={16} className="animate-spin" /> {L('Loading accounts…', 'جارٍ تحميل الحسابات…')}</p>}
       {users && tab === 'overview' && <OverviewTab L={L} arabic={arabic} users={users} onOpen={setOpen} onTab={setTab} />}
       {users && tab === 'users' && <UsersTab L={L} arabic={arabic} users={users} me={account} perms={perms} busy={busy} onChange={change} onOpen={setOpen} />}
+      {tab === 'companionaccess' && ['super_user','admin'].includes(account.role) && <CompanionAccessAdmin/>}
       {tab === 'bookcourse' && ['super_user','admin'].includes(account.role) && <Suspense fallback={<p className="card">Loading course management…</p>}><BookManagement/></Suspense>}
       {tab === 'requests' && ['super_user', 'admin'].includes(account.role) && <RequestsTab L={L} arabic={arabic} />}
       {tab === 'permissions' && <PermissionsTab L={L} arabic={arabic} table={permTable} canEdit={perms.managePermissions} />}
@@ -474,6 +477,8 @@ function UserSheet({ L, arabic, me, perms, busy, user, onClose, onChange }) {
             <option value="free">{L('Free (limited)', 'مجاني (محدود)')}</option>
             <option value="paid">{L('Paid (unlimited)', 'مدفوع (بلا حد)')}</option>
           </select>
+          {tierOf({account:user}).unlimited&&<label className="block text-sm font-medium mt-2">{L('Subscription valid until (optional)','انتهاء الاشتراك (اختياري)')}<input aria-label={L('Subscription valid until','انتهاء الاشتراك')} className="input mt-1" type="date" value={user.subscriptionUntil?new Date(user.subscriptionUntil-1).toISOString().slice(0,10):''} disabled={busy===user.uid} onChange={e=>onChange(user,{subscriptionUntil:e.target.value?Date.parse(e.target.value+'T00:00:00Z')+86400000:null})}/></label>}
+
         </div>
       )}
       {custom && (

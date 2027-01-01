@@ -32,7 +32,7 @@ service cloud.firestore {
 
     function validRole(r) { return r in ['super_user', 'admin', 'supervisor', 'user']; }
     function profileKeysOk(d) {
-      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo', 'platform', 'appVersion', 'permissions', 'plan']);
+      return d.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt', 'lastSeen', 'usage', 'photo', 'platform', 'appVersion', 'permissions', 'plan', 'aiTrialStartedAt', 'subscriptionUntil']);
     }
     // Free (limited) or paid (unlimited). Only a super user sets it; nobody sets their own.
     function validPlan(p) { return p in ['free', 'paid', 'personal', 'institution']; }
@@ -49,6 +49,7 @@ service cloud.firestore {
       allow create: if isMe(uid)
         && profileKeysOk(request.resource.data)
         && (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
+        && !('aiTrialStartedAt' in request.resource.data) && !('subscriptionUntil' in request.resource.data)
         && request.resource.data.role == 'user'
         && request.resource.data.status == 'active'
         && !('permissions' in request.resource.data)
@@ -59,10 +60,14 @@ service cloud.firestore {
       // A super user may also set someone else's own permissions.
       allow update: if profileKeysOk(request.resource.data) && personalPermsOk(request.resource.data) && (
         (isMe(uid)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt', 'permissions', 'plan']))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'email', 'createdAt', 'permissions', 'plan', 'aiTrialStartedAt', 'subscriptionUntil']))
+        || (isMe(uid) && active() && !('aiTrialStartedAt' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiTrialStartedAt'])
+          && request.resource.data.aiTrialStartedAt == request.time)
         || (isSuper() && !isMe(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions', 'plan'])
-          && (!('plan' in request.resource.data) || validPlan(request.resource.data.plan)))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions', 'plan', 'subscriptionUntil'])
+          && (!('plan' in request.resource.data) || validPlan(request.resource.data.plan))
+          && (!('subscriptionUntil' in request.resource.data) || request.resource.data.subscriptionUntil is timestamp || request.resource.data.subscriptionUntil == null))
         || (isMe(uid) && claimingOwner()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
           && request.resource.data.role == 'super_user')
@@ -112,14 +117,45 @@ service cloud.firestore {
           && request.resource.data.updatedAt is number;
       }
 
-      // Projects and library, saved in pieces of up to about 300,000 characters.
+      // The marker is outside the legacy store, so its bulk delete cannot
+      // remove it. Activation is irreversible for clients.
+      function syncV2() {
+        return exists(/databases/$(database)/documents/users/$(uid)/syncProtocol/version);
+      }
+      function freshDeletePermit(key) {
+        let path = /databases/$(database)/documents/users/$(uid)/syncProtocol/deletion;
+        return existsAfter(path) && getAfter(path).data.at == request.time
+          && key in getAfter(path).data.ids
+          && (!exists(path) || get(path).data.at != request.time);
+      }
+      match /syncProtocol/{doc} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) && active() && doc == 'version'
+          && request.resource.data.keys().hasOnly(['version']) && request.resource.data.version == 2;
+        allow create, update: if isMe(uid) && active() && doc == 'deletion' && syncV2()
+          && request.resource.data.keys().hasOnly(['at', 'ids'])
+          && request.resource.data.at == request.time
+          && request.resource.data.ids is list && request.resource.data.ids.size() > 0
+          && request.resource.data.ids.size() <= 8;
+      }
+
+      // Accounts not yet upgraded can use legacy clients. After activation,
+      // require the new protocol on every write, including deletion notes.
       match /store/{key} {
-        allow read, delete: if isMe(uid);
-        allow write: if isMe(uid) && active()
-          && request.resource.data.keys().hasOnly(['data', 'at', 'parts'])
+        allow read: if isMe(uid);
+        allow delete: if isMe(uid) && (!syncV2() || (active() && freshDeletePermit(key)));
+        allow create, update: if isMe(uid) && active()
+          && ((!syncV2() && request.resource.data.keys().hasOnly(['data', 'at', 'parts']))
+            || (syncV2() && request.resource.data.keys().hasOnly(['data', 'at', 'parts', 'protocol'])
+              && request.resource.data.get('protocol', 0) == 2))
           && (!('data' in request.resource.data) || (request.resource.data.data is string && request.resource.data.data.size() <= 300000));
       }
     }
+
+    // Purchase proof, order uniqueness and device binding are callable-server only.
+    match /companionRequests/{uid} { allow read, write: if false; }
+    match /companionEntitlements/{uid} { allow read, write: if false; }
+    match /companionOrders/{id} { allow read, write: if false; }
 
     match /config/{doc} {
       allow read: if signedIn();
@@ -141,8 +177,9 @@ service cloud.firestore {
       allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSuper() && active()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at'])
+        && request.resource.data.keys().hasOnly(['uid', 'projectId', 'title', 'text', 'language', 'status', 'at', 'dataConsent'])
         && request.resource.data.status == 'queued'
+        && request.resource.data.dataConsent == true
         && request.resource.data.text is string && request.resource.data.text.size() <= 300000;
     }
 
@@ -284,11 +321,15 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/bookCourseCatalog/easy-paediatric-research-v1)
         && get(/databases/$(database)/documents/bookCourseCatalog/easy-paediatric-research-v1).data.publishedBatch == batch;
     }
+    // KDP Select trial: keep the edition and progress intact; suspend learner distribution.
+    // Resume only after the author confirms the KDP exclusivity term has ended.
+    function bookDistributionOpen() { return false; }
+    function learnerBookBatch(batch) { return bookDistributionOpen() && activeBookBatch(batch); }
     function bookStatus(batch) {
       return get(/databases/$(database)/documents/bookCourseBatches/$(batch)).data.status;
     }
     match /bookCourseCatalog/{course} {
-      allow get: if active() && course == 'easy-paediatric-research-v1';
+      allow get: if course == 'easy-paediatric-research-v1' && (courseManager() || (bookDistributionOpen() && active()));
       allow create, update: if courseManager() && course == 'easy-paediatric-research-v1'
         && request.resource.data.keys().hasOnly(['courseId','publishedBatch','updatedAt'])
         && request.resource.data.courseId == course
@@ -297,7 +338,7 @@ service cloud.firestore {
       allow delete: if courseManager() && course == 'easy-paediatric-research-v1';
     }
     match /bookCourseBatches/{batch} {
-      allow get: if courseManager() || (resource.data.status == 'published' && activeBookBatch(batch));
+      allow get: if courseManager() || (resource.data.status == 'published' && learnerBookBatch(batch));
       allow list: if courseManager();
       allow create: if courseManager() && request.resource.data.importBatch == batch
         && request.resource.data.importedBy == request.auth.uid
@@ -312,23 +353,23 @@ service cloud.firestore {
           || (resource.data.status == 'undoing' && request.resource.data.status == 'undoing'));
       allow delete: if courseManager() && resource.data.status == 'undoing';
       match /lessons/{id} {
-        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }
       match /exercises/{id} {
-        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
         allow update: if courseManager() && bookStatus(batch) == 'draft' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }
       match /bookIndex/{id} {
-        allow get: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && id == 'index' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }
       match /bookSections/{id} {
-        allow get, list: if courseManager() || (activeBookBatch(batch) && bookStatus(batch) == 'published');
+        allow get, list: if courseManager() || (learnerBookBatch(batch) && bookStatus(batch) == 'published');
         allow create: if courseManager() && bookStatus(batch) == 'staging' && request.resource.data.importBatch == batch;
         allow delete: if courseManager() && bookStatus(batch) == 'undoing' && resource.data.importBatch == batch;
       }

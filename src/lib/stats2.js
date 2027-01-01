@@ -1,3 +1,4 @@
+import { pairedKappa } from './kappa.js';
 // Round-2 models: Cox regression, Poisson rates, Friedman,
 // repeated-measures ANOVA, Cohen kappa, ICC. Pure — tested.
 import { chiSquarePValue as chiSquareP, fPValue as fP } from './stats.js';
@@ -126,19 +127,9 @@ export function repeatedMeasuresAnova(matrix) {
 
 /** Cohen's kappa for two raters' category arrays. */
 export function cohenKappa(rater1, rater2) {
-  const n = rater1.length;
-  const categories = [...new Set([...rater1, ...rater2])];
-  const observed = rater1.filter((v, i) => v === rater2[i]).length / n;
-  let expected = 0;
-  for (const category of categories) {
-    const p1 = rater1.filter((v) => v === category).length / n;
-    const p2 = rater2.filter((v) => v === category).length / n;
-    expected += p1 * p2;
-  }
-  const kappa = expected === 1 ? 1 : (observed - expected) / (1 - expected);
-  const label = kappa < 0 ? 'poor' : kappa < 0.2 ? 'slight' : kappa < 0.4 ? 'fair'
-    : kappa < 0.6 ? 'moderate' : kappa < 0.8 ? 'substantial' : 'almost perfect';
-  return { kappa, observed, expected, label, n };
+  if (rater1.length !== rater2.length) throw new Error('Both raters must rate the same items.');
+  const k = pairedKappa(rater1.map((a,i)=>({a,b:rater2[i]})));
+  return k && { ...k, observed:k.po, expected:k.pe };
 }
 
 /** ICC(2,1): two-way random, absolute agreement, single measure. */

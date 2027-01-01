@@ -130,7 +130,7 @@ test('the journal lens carries a short brief, and never asks the model to add a 
 test('each piece is rewritten with the brief of the part it stands in', async () => {
   const seen = [];
   const text = `Introduction\n\n${INTRO_OK.join(' ')}\n\nDiscussion\n\n${INTERPRET}`;
-  await rewriteThrough(text, 'journal', { size: 400, call: async (p) => { seen.push(p); return p.split('---\n').pop(); } });
+  await rewriteThrough(text, 'journal', { size: 700, call: async (p) => { seen.push(p); return p.split('---\n').pop(); } });
   assert.ok(seen.some((p) => /In this part: Mostly present tense. Move from the problem/.test(p)));
   assert.ok(seen.some((p) => /In this part: Past tense for findings, present for what they mean. Open with the main finding/.test(p)));
 });

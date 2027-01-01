@@ -3,14 +3,16 @@ import { BadgeCheck, Loader2, PenLine } from 'lucide-react';
 import { AiText, CopyButton, ErrorNote, NeedKeyNote } from './ui.jsx';
 import { askPinnedTool, editManuscript, editorReview, hasKey, journalStyle, pinnedPlan } from '../lib/ai.js';
 import { readLine } from '../lib/editorreview.js';
-import { checklistLine, checklistMerge, checklistPrompt, checklistSplit } from '../lib/checklistpass.js';
+import { checklistLine, runChecklistReview, checklistSplit } from '../lib/checklistpass.js';
+import { reviewScope } from '../lib/reviewEvidence.js';
+import { checklistFor, reportingInfo, reportingOptions, officialReportingSource } from '../lib/fixes.js';
+import { splitSections } from '../lib/manuscript.js';
 import { route } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
 import { downloadDocx } from '../lib/docx.js';
 import { stillToWrite } from '../lib/writingModel.js';
 
-const CHECKLISTS = ['STROBE (observational)', 'CONSORT (randomised trial)', 'PRISMA 2020 (systematic review)', 'CARE (case report)', 'SPIRIT (trial protocol)'];
-const nameFor = (guideline) => CHECKLISTS.find((d) => guideline && d.toUpperCase().startsWith(String(guideline).toUpperCase().split(' ')[0])) || CHECKLISTS[0];
+const OPTIONS = reportingOptions().map(({id,label}) => [id,label]);
 
 /** The longer readings of a whole text by AI: an editor's report, the reporting checklist judged, and polished English. */
 export default function DeepChecks({ text, guideline = '', L }) {
@@ -21,7 +23,9 @@ export default function DeepChecks({ text, guideline = '', L }) {
   const [out, setOut] = useState({ title: '', text: '' });
   // After Journal style: what the rewrite could not write for the author (a reason, a comparison, a meaning).
   const [left, setLeft] = useState([]);
-  const picked = design || nameFor(guideline);
+  const picked = design || (guideline ? checklistFor(guideline) || guideline : '');
+  const supported = Boolean(checklistFor(picked));
+  const options = !picked ? [['', 'Select a reporting guideline'], ...OPTIONS] : OPTIONS.some(([key]) => key === picked) ? OPTIONS : [...OPTIONS, [picked, `${picked} (not supported)`]];
   const short = String(text || '').trim().length < 200;
 
   const run = async (kind, title, fn) => {
@@ -42,17 +46,18 @@ export default function DeepChecks({ text, guideline = '', L }) {
   // decided it, and a found item is not a pass (18 Dec 2026).
   const checklist = () => run('checklist', `${picked} check`, async () => {
     const started = Date.now();
-    const split = checklistSplit(picked, text, null);
+    const split = checklistSplit(picked, text, splitSections);
     const want = route('checklistReview', { chars: text.length });
     record({ task: 'checklistReview', answeredBy: 'rules', why: `${split.found.length} of ${split.items.length} items found in the text by rule`, chars: text.length });
     const plan = pinnedPlan();
-    const res = await askPinnedTool(checklistPrompt(picked, split), plan);
     const model = plan.model || plan.provider || 'the model';
+    const consentScope = reviewScope();
+    const result = await runChecklistReview(split, prompt => askPinnedTool(prompt, plan, consentScope), model, (i,n) => setNote(`Reading manuscript part ${i} of ${n}…`));
     record({ task: 'checklistReview', answeredBy: 'model', provider: plan.provider, model, why: want.why || '', ms: Date.now() - started, chars: text.length });
-    const merged = checklistMerge(split, res.text, model);
+    const merged = result.items;
     const counts = merged.reduce((a, it) => ({ ...a, [it.verdict]: (a[it.verdict] || 0) + 1 }), {});
-    setNote(`${split.found.length} of ${split.items.length} items were found in the text by rule (${split.share}%). Adequate ${counts.adequate || 0}, found but not adequate ${counts.partial || 0}, missing ${counts.missing || 0}.`);
-    return `${merged.map((it) => checklistLine(it)).join('\n')}\n\n---\n${res.text}`;
+    setNote(`Reviewed ${result.parts} manuscript text part(s), excluding references/appendices. Keyword matches ${split.found.length}/${split.items.length} (not passes). AI judged adequate ${counts.adequate || 0}, partial ${counts.partial || 0}, missing ${counts.missing || 0}, unclear ${counts.unclear || 0}, unverified ${counts.unverified || 0}, not checked ${counts.not_checked || 0}. Confirm against the official checklist.`);
+    return merged.map(it => checklistLine(it)).join('\n');
   });
   const spin = (kind, Icon) => (busy === kind ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Icon size={17} aria-hidden="true" />);
   return (
@@ -74,10 +79,12 @@ export default function DeepChecks({ text, guideline = '', L }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <select className="input w-56" aria-label={L('Reporting checklist', 'قائمة الإبلاغ')} value={picked} onChange={(e) => setDesign(e.target.value)}>
-          {CHECKLISTS.map((d) => <option key={d} value={d}>{d}</option>)}
+          {options.map(([key,label]) => <option key={key} value={key}>{label}</option>)}
         </select>
-        <button type="button" className="btn-soft px-4" disabled={short || Boolean(busy)} onClick={checklist}>{spin('checklist', BadgeCheck)} {L('Judge each item', 'قيّم كل بند')}</button>
+        <button type="button" className="btn-soft px-4" disabled={!supported || short || Boolean(busy)} onClick={checklist}>{spin('checklist', BadgeCheck)} {L('Judge each item', 'قيّم كل بند')}</button>
       </div>
+      {supported && <p className="muted text-xs">{reportingInfo(picked)?.scope} <a href={reportingInfo(picked)?.source} target="_blank" rel="noreferrer" className="underline">Official source</a></p>}
+      {!supported && <p className="text-amber-900 text-sm">{picked ? 'This guideline is not implemented. No other guideline will be substituted.' : 'Select the guideline appropriate for the document.'} <a href={officialReportingSource(picked)} target="_blank" rel="noreferrer" className="underline">Official guidance</a></p>}
       {note && <p className="rounded-2xl bg-brand-50 px-3 py-2 text-[13px] font-semibold text-brand-900" aria-live="polite">{note}</p>}
       <ErrorNote error={error} />
       {out.text && (

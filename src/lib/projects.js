@@ -9,6 +9,8 @@ import { READING_PREFIX } from './shared.js';
 import { THESIS_PARTS } from './thesisStore.js';
 import { placeForPath } from './modules.js';
 import { dropWork } from './useReview.js';
+import { explicitScope } from './projectscope.js';
+import { clearPick } from './pick.js';
 import { dropProjectFiles } from './projectfiles.js';
 
 export const EMPTY_GUIDE = { start: null, index: 0, log: [], help: [] };
@@ -38,6 +40,7 @@ function projectStores() {
     proposals: getStore('proposals', []) || [],
     pipelines: getStore('pipelines', []) || [],
     reading: getStore('reading', []) || [],
+    alerts: getStore('alerts', []) || [],
   };
 }
 
@@ -75,11 +78,11 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
   // its readings, its figures and charts, its saved drafts, its originality report and its thesis.
   // A paper uploaded again is read fresh, not answered from the deleted project's reading
   // (developer review, 17 Dec 2026).
-  for (const prefix of ['manuscriptText:', 'inserted:', 'handled:', READING_PREFIX, 'figures:', 'drafts:', 'originality:', ...THESIS_PARTS.map((part) => `${part}:`)]) {
+  for (const prefix of ['projectMemory:', 'manuscriptText:', 'inserted:', 'handled:', READING_PREFIX, 'figures:', 'drafts:', 'originality:', ...THESIS_PARTS.map((part) => `${part}:`)]) {
     try { clearStore(`${prefix}${id}`); } catch { /* storage blocked */ }
   }
   // Where the project stood: its progress number, when its step was last seen, a snoozed nudge.
-  for (const key of ['projectProgress', 'stepSeen', 'stallSnooze', 'workNotes']) {
+  for (const key of ['projectProgress', 'stepSeen', 'stallSnooze', 'workNotes', 'assistantChat']) {
     const all = { ...(getStore(key, {}) || {}) };
     if (id in all) { delete all[id]; setStore(key, all); }
   }
@@ -102,7 +105,8 @@ export function deleteProject(id, { withPapers = false, silent = false } = {}) {
 
 export function setActiveProject(id) {
   setStore('activeProject', id);
-  try { sessionStorage.setItem('era:from', `project:${id}`); sessionStorage.removeItem('era:pick'); } catch { /* storage blocked */ }
+  try { sessionStorage.setItem('era:from', `project:${id}`); } catch { /* storage blocked */ }
+  clearPick();
 }
 
 // Guide progress saved before projects existed becomes a project of its own, once.
@@ -119,15 +123,21 @@ export function migratePathwayProgress() {
   setStore('pathwaysMigrated', true);
 }
 
-// When a tool page was opened from a project, that project and its pathway.
-export function projectForPath(pathname, search = '') {
+/** The route's project origin, even if the project has since been deleted. */
+export function originProjectId(pathname, search = '') {
+  const place = placeForPath(pathname, search);
+  if (!place || place.id === 'settings') return null;
+  const explicit = explicitScope(pathname, search);
+  if (explicit) return explicit.id;
   let from = '';
   try { from = sessionStorage.getItem('era:from') || ''; } catch { /* storage blocked */ }
-  if (!from.startsWith('project:')) return undefined;
-  const project = getStore('projects', []).find((p) => p.id === from.slice(8));
+  return from.startsWith('project:') ? from.slice(8) : null;
+}
+
+// When a tool page was opened from a project, that project and its pathway.
+export function projectForPath(pathname, search = '') {
+  const id = originProjectId(pathname, search);
+  const project = getStore('projects', []).find((p) => p.id === id);
   const path = project && pathwayById(project.pathway);
-  if (!path) return undefined;
-  // Every function opened from a project leads back to it; the app's settings do not belong to one.
-  const place = placeForPath(pathname, search);
-  return place && place.id !== 'settings' ? { project, path } : undefined;
+  return path ? { project, path } : undefined;
 }

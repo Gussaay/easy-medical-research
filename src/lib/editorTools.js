@@ -4,6 +4,9 @@
 // of the editor (tracked.js), so every change stays a change he can accept or reject.
 // Pure functions, tested.
 import { editPara } from './tracked.js';
+import { matchCitations, scanCitations } from './citationEngine.js';
+import { existingReferenceMarker } from './cite.js';
+import { needOf, wholeSentences, sentencesNeedingSource } from './claimneeds.js';
 
 const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ' };
 const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎' };
@@ -46,41 +49,44 @@ export function replaceAll(doc, find, replace, { caseSensitive = false, by = 'Yo
 }
 
 /** A citation marker put in at the cursor, joined to the one just before it: "[3]" then 4 gives "[3,4]". */
-export function insertCitation(text, at, n) {
+export function insertCitation(text, at, n, { style = 'bracket', ref = { number: n } } = {}) {
   const s = String(text || '');
   const before = s.slice(0, at);
   const after = s.slice(at);
-  const join = before.match(/\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]\s*$/);
-  if (join) {
-    const start = before.length - join[0].length;
-    const nums = join[1].split(/\s*,\s*/);
-    if (!nums.includes(String(n))) nums.push(String(n));
-    const mark = `[${nums.join(',')}]`;
-    return { text: before.slice(0, start) + mark + after, at: start + mark.length };
+  const marker = existingReferenceMarker(ref, style);
+  if (!marker) return { text: s, at };
+  const groups = scanCitations(before, { parenMode: style === 'paren' }).groups;
+  const last = groups.at(-1);
+  if (last && !before.slice(last.end).trim()) {
+    if (last.raw === marker || last.nums?.includes(Number(n)) && last.kind === style) return { text: s, at };
+    if (last.kind === style && last.nums && style !== 'author-year') {
+      const mark = `${last.raw.slice(0, -1)},${n}${last.raw.at(-1)}`;
+      return { text: before.slice(0, last.start) + mark + after, at: last.start + mark.length };
+    }
   }
   const space = before && !/\s$/.test(before) ? ' ' : '';
-  const mark = `${space}[${n}]`;
+  const mark = `${space}${marker}`;
   return { text: before + mark + after, at: before.length + mark.length };
 }
 
-const CLAIM = /\b(studies|previous (?:studies|research)|reported|has been shown|is known|evidence|according to|prevalence (?:of|in)|worldwide|globally|leading cause)\b/i;
-
-/**
- * Alerts for one paragraph as it is written: a citation past the reference list,
- * and a sentence that reports what others found with no citation.
- */
-export function citationAlerts(text, references = 0) {
-  const alerts = [];
+/** Alerts use the same match and claim engines as the full paper review.
+ * Single-paragraph editors can borrow the document's detected style. */
+export function citationAlerts(text, references = 0, documentText = '') {
   const s = String(text || '');
-  if (references > 0) {
-    const over = new Set();
-    for (const m of s.matchAll(/\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/g)) {
-      for (const x of m[1].split(/\s*[,–-]\s*/).map(Number)) if (x > references || x < 1) over.add(x);
-    }
-    if (over.size) alerts.push({ kind: 'past', en: `Citation ${[...over].join(', ')} is not in your reference list of ${references}.`, ar: `الإحالة ${[...over].join('، ')} ليست في قائمة مراجعك (${references}).` });
+  const list = Array.isArray(references) ? references : Array.from({ length: references }, (_, i) => ({ number: i + 1 }));
+  const count = list.length;
+  const alerts = [];
+  const parenMode = scanCitations(documentText || s, { maxListed: Math.max(0, ...list.map((r) => r.number)) }).paren;
+  const match = matchCitations(s, list, { parenMode });
+  const over = [...match.missingNumbers, ...match.missingAuthors.map((a) => `${a.author} ${a.year}${a.suffix}`)];
+  if (count > 0 && over.length) alerts.push({ kind: 'past', en: `Citation ${over.join(', ')} is not in your reference list of ${count}.`, ar: `الإحالة ${over.join('، ')} ليست في قائمة مراجعك (${count}).` });
+  if (match.ambiguous.length || match.ambiguousAuthors.length) alerts.push({ kind: 'ambiguous', en: 'Confirm the meaning or source of the uncertain citation before editing.', ar: 'تحقق من معنى الإحالة غير المؤكدة أو مصدرها قبل التعديل.' });
+  const bare = sentencesNeedingSource(s, { parenMode }).map((x) => x.text);
+  // A nearby citation that does not identify any listed source cannot
+  // substantiate the preceding factual claim. Keep that claim visible.
+  if (over.length) for (const sentence of wholeSentences(s)) {
+    if (!bare.includes(sentence) && needOf(sentence, '', parenMode)) bare.push(sentence);
   }
-  const sentences = s.split(/(?<=[.!?])\s+(?=[A-Z])/);
-  const bare = sentences.filter((x) => CLAIM.test(x) && !/\[\d|\([A-Z][^()]*\d{4}/.test(x) && !/\b(this study|our study|we found|in this study)\b/i.test(x));
   if (bare.length) alerts.push({ kind: 'uncited', en: `${bare.length === 1 ? 'A sentence reports' : `${bare.length} sentences report`} what others found with no citation.`, ar: `${bare.length === 1 ? 'جملة تذكر' : `${bare.length} جمل تذكر`} ما وجده غيرك دون إحالة.`, quote: bare[0] });
   return alerts;
 }

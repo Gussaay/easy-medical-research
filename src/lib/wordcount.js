@@ -21,7 +21,6 @@ export function countWords(text) {
   return (String(text || '').match(/\S+/g) || []).length;
 }
 
-const REFS_HEAD = /^\s*(?:\d+\.?\s*)?(references|bibliography|literature cited|المراجع)\s*:?\s*$/im;
 /** The abstract on its own, without a keywords line that sits inside it. */
 export function abstractBody(text) {
   // A contents page also has a line that says "Abstract": the abstract is the one with the words.
@@ -40,10 +39,13 @@ export function abstractBody(text) {
 export function paperParts(text) {
   // A page footer ("8 | P a g e") is the printer's, not the author's: it is in no count.
   const whole = stripPageMarks(String(text || '').replace(/\r/g, ''));
-  const lines = whole.split('\n');
-  const refAt = lines.findIndex((l) => REFS_HEAD.test(l));
-  const body = refAt >= 0 ? lines.slice(0, refAt).join('\n') : whole;
-  const references = refAt >= 0 ? lines.slice(refAt).join('\n') : '';
+  // The same section spans as manuscript analysis. Where a contents page
+  // has a duplicate References label, choose the substantive list.
+  const reference = sectionSpans(whole).filter(x => x.id === 'references')
+    .sort((a, b) => countWords(b.body) - countWords(a.body))[0];
+  const refAt = reference?.from ?? -1;
+  const body = refAt >= 0 ? whole.slice(0, refAt).trimEnd() : whole;
+  const references = refAt >= 0 ? whole.slice(refAt) : '';
   // The abstract is the section every other screen calls the abstract (manuscript.js), so a
   // thesis's Arabic abstract or a keywords line is never counted with it (24 Dec 2026).
   const abstract = abstractBody(body);
@@ -79,7 +81,7 @@ function countParts(text) {
     mainText: Math.max(0, withoutReferences - abstractWords),
     definitions: {
       whole: 'every word in the document, references included',
-      references: 'the reference list only',
+      references: 'the reference section and any later material',
       withoutReferences: 'every word before the reference list',
       abstract: 'the abstract section only',
       mainText: 'every word before the reference list, except the abstract',

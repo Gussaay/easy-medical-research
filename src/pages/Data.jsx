@@ -1,9 +1,9 @@
+import { requestedDatasetId } from '../lib/workflowNavigation.js';
 
 import { DATA_ACCEPT } from '../lib/filetypes.js';
 import { useDataProject, usePickedDataProject } from '../components/ProjectPick.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { projectForPath } from '../lib/projects.js';
 import { studyOf } from '../lib/studies.js';
 import {
   BarChart3, Database, FileSpreadsheet, FileUp, Loader2, Pencil, Plus,
@@ -26,7 +26,7 @@ import { KoboDeidSection } from '../components/round2.jsx';
 export default function Data() {
   const [datasets, setDatasets] = useStore('datasets', []);
   const [params] = useSearchParams();
-  const [activeId, setActiveId] = useState(() => params.get('form') || null); // ?form= opens one form, from the questionnaire
+  const [activeId, setActiveId] = useState(() => { const wanted = params.get('form'); const owner = params.get('project'); const scope = owner ? (getStore('projects', []).find(p=>p.id===owner) || {id:owner}) : null; return requestedDatasetId(datasets,wanted,scope); }); // ?form= opens one form, from the questionnaire
   const [tab, setTab] = useState('entry'); // entry | records | form | summary
   const [values, setValues] = useState({});
   const [editingId, setEditingId] = useState(null);
@@ -38,13 +38,16 @@ export default function Data() {
   const fileRef = useRef(null);
   // "Pick from your project": the picked project's data file opens here.
   const pickedData = usePickedDataProject();
-  useEffect(() => { if (pickedData?.dataId) { setActiveId(pickedData.dataId); } }, [pickedData?.id, pickedData?.dataId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const wanted = requestedDatasetId(datasets, params.get('form'), pickedData); if (wanted || pickedData?.dataId) { setActiveId(wanted || pickedData.dataId); } }, [pickedData?.id, pickedData?.dataId, params.get('form')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stored = (Array.isArray(datasets) ? datasets : []).find((d) => d && d.id === activeId) || null;
   const dataset = useMemo(() => normalizeDataset(stored), [stored]);
   const home = useDataProject();
   const [projects] = useStore('projects', []);
   const open = home?.id;
+  const scopeRef = useRef(open);
+  useEffect(() => { if (scopeRef.current !== open) { scopeRef.current = open; setActiveId(pickedData?.dataId || null); setValues({}); setEditingId(null); } }, [open, pickedData?.dataId]);
+
   // The files of the project you came from; the others are one tap away.
   const files = useMemo(() => filesFor(open || '', datasets, projects), [open, datasets, projects]);
   const [others, setOthers] = useState(false);
@@ -52,17 +55,21 @@ export default function Data() {
   const proposals = [...(getStore('proposals', []) || [])].filter((p) => p && (!open || p.projectId === open || !p.projectId)).sort((a, b) => Number(Boolean(open) && b.projectId === open) - Number(Boolean(open) && a.projectId === open));
 
   const persist = (updated) => {
-    setDatasets(datasets.some((d) => d.id === updated.id)
-      ? datasets.map((d) => (d.id === updated.id ? updated : d))
-      : [updated, ...datasets]);
+    if (updated.projectId && !getStore('projects', []).some(p => p?.id === updated.projectId)) { setError('This project is no longer available.'); return; }
+    setDatasets(now => now.some((d) => d.id === updated.id)
+      ? now.map((d) => (d.id === updated.id ? updated : d))
+      : [updated, ...now]);
   };
 
   const newDataset = (name, fields, records = [], more = {}) => {
-    const created = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now(), ...(open ? { projectId: open } : {}), ...more });
+    const owner = open || more.projectId;
+    if (owner && !getStore('projects', []).some(p => p?.id === owner)) { setError('This project is no longer available.'); return null; }
+    if (open && more.projectId && more.projectId !== open) { setError('The selected proposal belongs to another project.'); return null; }
+    const created = normalizeDataset({ id: uid(), name, fields, records, createdAt: Date.now(), ...more, ...(owner ? { projectId: owner } : {}) });
     persist(created);
     setActiveId(created.id);
     // Opened from a project with no data yet: the file belongs to it, and its data stage knows.
-    const project = projectForPath('/data', '')?.project;
+    const project = created.projectId && getStore('projects', []).find(p => p?.id === created.projectId);
     // An empty form gives its place in the project to the file that has the records.
     const linked = project?.dataId && datasets.find((d) => d.id === project.dataId);
     if (project && (!project.dataId || (linked && !linked.records?.length && created.records.length)) && !project.dataDeclined && studyOf(project) === 'data') {

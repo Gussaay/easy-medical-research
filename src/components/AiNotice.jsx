@@ -27,7 +27,7 @@ export default function AiNotice() {
       style={{ bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))' }}>
       <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
       <span className="flex-1">
-        {ar
+        {notice.rewriteKept ? `${notice.rewriteKept} of ${notice.rewritePieces} text sections were retained unchanged because no safe rewrite was available. Review the draft against the original.` : ar
           ? `${name(notice.from)} لم يُجب، فانتقلت إلى ${name(notice.to)}، التالي في الإعدادات.`
           : `${name(notice.from)} did not answer, so I moved on to ${name(notice.to)}, next in Settings.`}
         {notice.why && <span className="block text-[12px] text-amber-900/80">{notice.why}</span>}
@@ -40,16 +40,22 @@ export default function AiNotice() {
 /** Before the free AI reads a paper or a proposal, whichever tool wants it. It waits for an answer. */
 function FreeQuestion({ question, ar }) {
   const L = (en, x) => (ar ? x : en);
+  const route = {
+    own: ['Using your own AI key.', 'باستخدام مفتاحك الخاص.'],
+    library: ['The library question goes to the app server and may use Google Gemini or Groq. Do not paste unpublished documents or identifiable records; use only the minimum authorised research query.', 'يُرسل سؤال المكتبة إلى خادم التطبيق وقد يستخدم Gemini أو Groq. استخدم سؤالاً بحثياً مختصراً مصرحاً به ومنزوع الهوية.'],
+    'claude-job': ['This sends the full manuscript to the app’s review queue and to a GitHub Actions runner using Claude. Only proceed if you are authorised to share it with these services.', 'يُرسل المخطوط إلى طابور المراجعة وخدمة Claude عبر GitHub. تابع فقط إن كنت مخولاً بذلك.'],
+    'voice-demo': ['Hugging Face’s public VoxCPM demo receives your voice clip, transcript and script. Use only your own voice or one you have explicit permission to share and clone. Do not send sensitive recordings or patient information.', 'يستقبل عرض VoxCPM العام المقطع والنص. استخدم صوتك فقط أو صوتاً مصرحاً به ولا ترسل بيانات حساسة.'],
+    app: ['Using the app’s free or paid AI according to your account.', 'باستخدام ذكاء التطبيق المجاني أو المدفوع حسب حسابك.'],
+  }[question.channel] || ['Using the selected external AI service.', 'باستخدام خدمة الذكاء الخارجية.'];
   const from = question.from && ((ar ? AR[question.from] : AI_NAMES[question.from]) || question.from);
   return (
-    <section role="alertdialog" aria-label={L('May the free AI read this?', 'هل يقرأ الذكاء المجاني هذا؟')} dir={ar ? 'rtl' : 'ltr'} data-free-ai-tool
+    <section role="alertdialog" aria-label={L('May external AI read this?', 'هل يقرأ الذكاء الاصطناعي الخارجي هذا؟')} dir={ar ? 'rtl' : 'ltr'} data-free-ai-tool
       className="fixed inset-x-3 z-[70] mx-auto max-w-md rounded-[18px] border-2 border-amber-400 bg-card p-4 shadow-lg" style={{ bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))' }}>
-      <h3 className="text-[16px] font-semibold leading-6">{L('May the free AI read this?', 'هل يقرأ الذكاء المجاني هذا؟')}</h3>
-      <p className="mt-1 text-[14px] leading-6">{from ? L(`${from} did not answer. `, `لم يُجب ${from}. `) : ''}{L('Your work is not published, so nothing goes to the free AI unless you say yes. Free AI services may keep what they are sent. I ask once for this project.', 'عملك غير منشور، فلن يُرسل شيء إلى الذكاء المجاني إلا بموافقتك. قد تحتفظ خدمات الذكاء المجانية بما يُرسل إليها. أسألك مرة واحدة لهذا المشروع.')}</p>
+      <h3 className="text-[16px] font-semibold leading-6">{L('May external AI read this?', 'هل يقرأ الذكاء الاصطناعي الخارجي هذا؟')}</h3>
+      <p className="mt-1 text-[14px] leading-6">{L(...route)}{' '}{from ? L(`${from} did not answer. `, `لم يُجب ${from}. `) : ''}{L('Your selected external AI may process this text outside the app. Providers may retain inputs. Continue only with authorised, de-identified material. Do not send identifiable patient data. Your approval applies only to this operation or project, and does not approve a transfer to another AI route.', 'قد تعالج خدمات الذكاء الاصطناعي المهيأة لحسابك (مفتاحك أو خدمات التطبيق المجانية أو المدفوعة) النص خارج التطبيق، وقد تحتفظ بالمدخلات. تابع فقط للمواد المصرح بها والمنزوعة الهوية. لا ترسل بيانات تعريف المرضى. تسري الموافقة على هذه العملية أو المشروع فقط.')}</p>
       {question.why && <p className="muted mt-1 text-[12px] leading-4 [overflow-wrap:anywhere]" dir="auto">{question.why}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        {from && <button type="button" onClick={() => answerFreeAiAsk('again')} className="mod-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-[14px] font-semibold">{L('Try my key again', 'أعد المحاولة بمفتاحي')}</button>}
-        <button type="button" onClick={() => answerFreeAiAsk('yes')} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('Yes, let the free AI read it', 'نعم، ليقرأه الذكاء المجاني')}</button>
+        <button type="button" onClick={() => answerFreeAiAsk('yes')} className="btn-soft inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('Yes, send authorised de-identified text', 'نعم، أرسل النص المصرح به والمنزوع الهوية')}</button>
         <button type="button" onClick={() => answerFreeAiAsk('no')} className="btn-ghost inline-flex min-h-[44px] items-center px-4 text-[14px]">{L('No', 'لا')}</button>
       </div>
     </section>

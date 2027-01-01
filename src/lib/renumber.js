@@ -1,7 +1,8 @@
 // Renumber numbered citations in the order they first appear, and the
 // reference list with them: the first source cited becomes 1, the next new
 // one 2, and so on. References never cited go to the end, or out of the list.
-import { BRACKET_CITE, PAREN_CITE, citedNumbers, groupNumbers, isCount } from './verifier.js';
+import { parseReferenceList } from './verifier.js';
+import { citedNumbers, scanCitations } from './citationEngine.js';
 import { editPara, findSection } from './tracked.js';
 
 const ENTRY = /^\s*\[?(\d{1,3})[\].)]\s+/;
@@ -33,7 +34,7 @@ export function renumberMap(body, entries, { dropUncited = false, max = 0 } = {}
   const numbers = entries.map((e) => e.number);
   const duplicate = numbers.find((n, i) => numbers.indexOf(n) !== i) ?? null;
   const listed = new Set(numbers);
-  const { order: cited, paren } = citedNumbers(body, max || (numbers.length ? Math.max(...numbers) : 0));
+  const { order: cited, paren, ambiguous } = citedNumbers(body, max || (numbers.length ? Math.max(...numbers) : 0));
   const first = [];
   for (const n of cited) if (!first.includes(n)) first.push(n);
   const inList = first.filter((n) => listed.has(n));
@@ -41,23 +42,13 @@ export function renumberMap(body, entries, { dropUncited = false, max = 0 } = {}
   const uncited = numbers.filter((n) => !first.includes(n));
   const order = dropUncited ? inList : [...inList, ...uncited];
   const map = new Map(order.map((n, i) => [n, i + 1]));
-  return { map, order, uncited, missing, duplicate, paren, changes: order.filter((n, i) => n !== i + 1).length };
+  return { map, order, uncited, missing, duplicate, paren, ambiguous, changes: order.filter((n, i) => n !== i + 1).length };
 }
 
 /** The text with every citation group renumbered. Numbers not in the map stay as they are. */
 export function renumberText(text, map, { paren = false } = {}) {
-  const swap = (all, inner, at, whole) => {
-    if (isCount(whole, at, all.length)) return all;
-    const nums = groupNumbers(inner);
-    if (!nums.length) return all;
-    const dash = /–/.test(inner) ? '–' : '-';
-    const sep = /,\s/.test(inner) || !/,/.test(inner) ? ', ' : ',';
-    const out = compress(nums.map((n) => map.get(n) ?? n), { sep, dash });
-    return all.replace(inner, out);
-  };
-  let out = String(text).replace(BRACKET_CITE, (all, inner, at, whole) => swap(all, inner, at, whole));
-  if (paren) out = out.replace(PAREN_CITE, (all, inner, at, whole) => swap(all, inner, at, whole));
-  return out;
+  return replaceNumericGroups(text, map, { paren });
+
 }
 
 /** The reference list's entries in the document: the paragraphs after the heading, grouped per entry. */
@@ -68,6 +59,7 @@ export function referenceEntries(doc) {
   for (let k = head + 1; k < doc.paras.length; k += 1) {
     const t = current(doc.paras[k]);
     if (!t.trim()) continue;
+    if (/^(?:appendi(?:x|ces)|annex(?:es)?|الملاحق|ملحق)(?:\s|$)/i.test(t.trim())) break;
     const last0 = entries[entries.length - 1];
     if (last0 && !last0.text) { last0.text = t.trim(); last0.ids.push(doc.paras[k].id); continue; }
     const m = t.match(ENTRY) || t.match(BARE);
@@ -78,6 +70,14 @@ export function referenceEntries(doc) {
       last.ids.push(doc.paras[k].id);
     } else break; // text after the heading that is not a numbered entry: not a numbered list
   }
+  const parsed = parseReferenceList(entries.map((e) => `${e.number}. ${e.text}`).join('\n'));
+  // A wrapped page number can look like an entry in the editor. If the two
+  // readers disagree, don't apply a destructive list rewrite.
+  const disagreement = parsed.length !== entries.length || parsed.some((e, i) => e.number !== entries[i].number);
+  // Short but independent entries can lack a conventional author-initial
+  // pattern. Keep repairing repeated/skipped numbers when each entry has a
+  // plausible title and year; refuse ambiguous page/DOI fragments.
+  if (disagreement && entries.some((e) => !/\p{L}/u.test(e.text) || !/\b(?:19|20)\d{2}\b/.test(e.text))) return { head: -1, entries: [] };
   return { head, entries };
 }
 
@@ -99,6 +99,7 @@ export function planRenumber(doc, opts = {}) {
     return { ...e, text, number: free - 1 };
   });
   const plan = renumberMap(body, own, { ...opts, max });
+  if (plan.ambiguous.length) return { ok: false, reason: 'ambiguous-citations', ...plan };
   if (!plan.map.size) return { ok: false, reason: 'no-citations', ...plan };
   // A citation of a number the list does not hold must not land on another paper once the list is counted again.
   let next = plan.order.length;
@@ -162,7 +163,8 @@ export function removeReference(doc, n, { into = null } = {}) {
   if (at < 0) return { ok: false, reason: 'not-found', doc };
   const twin = entries.findIndex((e) => e.number === n) !== at;
   const body = doc.paras.slice(0, head).map(current).join('\n');
-  const { paren } = citedNumbers(body, Math.max(...entries.map((e) => e.number)));
+  const { paren, ambiguous } = citedNumbers(body, Math.max(...entries.map((e) => e.number)));
+  if (ambiguous.length) return { ok: false, reason: 'ambiguous-citations', doc };
   const rest = entries.filter((_, i) => i !== at);
   const map = new Map(rest.map((e) => [e.number, e.number > n && !twin ? e.number - 1 : e.number]));
   if (!twin) map.set(n, into == null ? null : map.get(into) ?? null);
@@ -210,34 +212,34 @@ export function citedIn(body, n, maxListed = 0) {
   return String(body).split('\n').filter((p) => citesNumber(p, n, paren)).length;
 }
 
-const citesNumber = (text, n, paren) => [...text.matchAll(BRACKET_CITE), ...(paren ? text.matchAll(PAREN_CITE) : [])]
-  .some((m) => !isCount(text, m.index, m[0].length) && groupNumbers(m[1]).includes(n));
+const citesNumber = (text, n, paren) => scanCitations(text, { parenMode: paren }).order.includes(n);
 
-/** Like renumberText, for a map that can also take a number out (null): an emptied bracket goes with the space before it. */
+/** Apply only recognized numeric groups, never changing ambiguous quantities. */
+function replaceNumericGroups(text, map, { paren = false, drop = false } = {}) {
+  const source = String(text);
+  const groups = scanCitations(source, { parenMode: paren }).groups.filter((g) => g.nums);
+  let out = source;
+  for (const g of groups.reverse()) {
+    if (g.nums.every((n) => !map.has(n) || map.get(n) === n)) continue;
+    const nums = g.nums.map((n) => map.has(n) ? map.get(n) : n).filter((n) => n != null);
+    const inner = compress(nums, { sep: /,\s/.test(g.raw) || !/,/.test(g.raw) ? ', ' : ',', dash: /–/.test(g.raw) ? '–' : '-' });
+    const replacement = nums.length ? `${g.raw[0]}${inner}${g.raw.at(-1)}` : '';
+    let start = g.start;
+    if (!replacement && drop) while (start > 0 && /[ \t]/.test(source[start - 1])) start--;
+    out = out.slice(0, start) + replacement + out.slice(g.end);
+  }
+  return out;
+}
+
 function mapCitations(text, map, { paren = false } = {}) {
-  const swap = (all, inner, at, whole) => {
-    if (isCount(whole, at, all.length)) return all;
-    const nums = groupNumbers(inner);
-    if (!nums.length || nums.every((x) => !map.has(x) || map.get(x) === x)) return all;
-    const kept = nums.map((x) => (map.has(x) ? map.get(x) : x)).filter((x) => x != null);
-    if (!kept.length) return '\u0000';
-    return all.replace(inner, compress(kept, { sep: /,\s/.test(inner) || !/,/.test(inner) ? ', ' : ',', dash: /–/.test(inner) ? '–' : '-' }));
-  };
-  let out = String(text).replace(BRACKET_CITE, swap);
-  if (paren) out = out.replace(PAREN_CITE, swap);
-  return out.replace(/[ \t]*\u0000/g, '');
+  return replaceNumericGroups(text, map, { paren, drop: true });
 }
 
 /** For pasted text: the renumbered text and list, to copy. */
 export function renumberPasted(body, listText, opts = {}) {
-  const entries = [];
-  for (const line of String(listText).split('\n')) {
-    const m = line.match(ENTRY);
-    if (m) entries.push({ number: Number(m[1]), text: line.slice(m[0].length).trim() });
-    else if (line.trim() && entries.length) entries[entries.length - 1].text += ` ${line.trim()}`;
-  }
+  const entries = parseReferenceList(listText).filter((r) => r.numbered).map((r) => ({ number: r.number, text: r.raw }));
   const plan = renumberMap(body, entries, opts);
-  if (plan.duplicate != null || !plan.map.size) return { ok: false, ...plan };
+  if (plan.duplicate != null || plan.ambiguous.length || !plan.map.size) return { ok: false, ...plan };
   const byOld = new Map(entries.map((e) => [e.number, e]));
   return {
     ok: true,

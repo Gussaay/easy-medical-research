@@ -1,7 +1,7 @@
 // The three main pathways. Each one is a guided route through the app's tools:
 // the guide asks where you are, then walks you through the steps in order.
-// The steps fall into the five stages of a project (23 Dec 2026: one map, and each stage's
-// name says what is inside). Developing a study goes through all five; enhancing starts at
+// The steps fall into the six stages of a project (23 Dec 2026: one map, and each stage's
+// name says what is inside). Developing a study goes through all six; enhancing starts at
 // the data or the writing; publishing starts at the writing.
 // `improve` marks the writing steps the paper's own page works through, chapter by chapter.
 // Every string has an English and an Arabic form; a screen shows one of them.
@@ -159,7 +159,7 @@ export const PATHWAYS = [
         tools: [tool('/council', 'Research council', 'مجلس البحث')],
       },
       {
-        id: 'known', stage: 'question', en: 'See what is already known', ar: 'اعرف ما هو معروف',
+        id: 'known', stage: 'literature', en: 'See what is already known', ar: 'اعرف ما هو معروف',
         say: 'Next, search the literature so your study fills a real gap. Save the key papers to a project in your library.',
         sayAr: 'بعد ذلك، ابحث في الأدبيات حتى تسد دراستك فجوة حقيقية. احفظ الأوراق المهمة في مشروع داخل مكتبتك.',
         tips: ['Look for a recent systematic review first.', 'Note local studies from your country or region.', 'Ten to twenty strong papers are enough to start.'],
@@ -219,7 +219,7 @@ export const PATHWAYS = [
     ],
     steps: [
       {
-        id: 'evidence', stage: 'proposal', en: 'Update the evidence', ar: 'حدّث الأدلة',
+        id: 'evidence', stage: 'literature', en: 'Update the evidence', ar: 'حدّث الأدلة',
         say: 'Start by checking the background is current. Search for anything published since you wrote it.',
         sayAr: 'ابدأ بالتأكد أن الخلفية حديثة. ابحث عن أي جديد نُشر منذ كتبتها.',
         tips: ['Filter to the last three years.', 'Make sure each claim in the background has its source.'],
@@ -340,19 +340,21 @@ export const PATHWAYS = [
 
 export const pathwayById = (id) => PATHWAYS.find((p) => p.id === id);
 
-// The five stages of a project, in order.
+// The six shared research stages. Old stage IDs and step IDs are retained so
+// existing project links, progress logs and uploaded work still resolve.
 export const STAGES = [
-  { id: 'question', n: 1, en: 'Question', ar: 'السؤال', say: 'Turn an idea into a question, and see what is known', sayAr: 'حوّل الفكرة إلى سؤال واعرف ما هو معروف' },
-  { id: 'proposal', n: 2, en: 'Proposal', ar: 'المقترح', say: 'Proposal, sample size, supervisor approval', sayAr: 'المقترح وحجم العينة وموافقة المشرف' },
-  { id: 'data', n: 3, en: 'Data and results', ar: 'البيانات والنتائج', say: 'Form, import, cleaning, analysis, tables', sayAr: 'النموذج والاستيراد والتنظيف والتحليل والجداول' },
-  { id: 'write', n: 4, en: 'Write', ar: 'الكتابة', say: 'Your thesis or paper, and its checks', sayAr: 'رسالتك أو ورقتك وفحوصها' },
-  { id: 'publish', n: 5, en: 'Publish', ar: 'النشر', say: 'Journal, submission pack, replies', sayAr: 'المجلة وحزمة التقديم والردود' },
+  { id: 'question', n: 1, en: 'Research question', ar: 'سؤال البحث', say: 'Define the problem, question and objectives', sayAr: 'حدّد المشكلة والسؤال والأهداف', chapter: 1 },
+  { id: 'literature', n: 2, en: 'Literature review', ar: 'مراجعة الأدبيات', say: 'Find, appraise and synthesise evidence; establish the gap', sayAr: 'ابحث عن الأدلة وقيّمها وادمجها وحدّد الفجوة', chapter: 2 },
+  { id: 'proposal', n: 3, en: 'Protocol', ar: 'بروتوكول البحث', say: 'Design, sampling, ethics, analysis plan and approval', sayAr: 'التصميم والعينة والأخلاقيات وخطة التحليل والموافقة', chapter: 3 },
+  { id: 'data', n: 4, en: 'Data & analysis', ar: 'البيانات والتحليل', say: 'Collect, validate, analyse and interpret your data', sayAr: 'اجمع البيانات وتحقق منها وحلّلها وفسّرها', chapter: 4 },
+  { id: 'write', n: 5, en: 'Manuscript', ar: 'المخطوطة', say: 'Write, check and revise your thesis or paper', sayAr: 'اكتب رسالتك أو ورقتك وافحصها وراجعها', chapter: 8 },
+  { id: 'publish', n: 6, en: 'Publication', ar: 'النشر', say: 'Journal choice, submission pack, replies and tracking', sayAr: 'اختيار المجلة وحزمة التقديم والردود والمتابعة', chapter: 9 },
 ];
-// Links saved before the stages were renamed (23 Dec 2026) open the stage that holds the work now.
-const OLD_STAGES = { idea: 'question', research: 'write', paper: 'write', publishing: 'publish' };
-/** A stage under the name its work has: a review's third stage holds studies, not data. */
+// Human-readable aliases and legacy links resolve to the same workspace.
+const OLD_STAGES = { idea: 'question', protocol: 'proposal', analysis: 'data', manuscript: 'write', research: 'write', paper: 'write', publication: 'publish', publishing: 'publish' };
+/** Reviews work with studies as their data, rather than individual patient records. */
 export const stageNamed = (stage, study = '') => (stage && stage.id === 'data' && study === 'review'
-  ? { ...stage, en: 'Studies', ar: 'الدراسات', say: 'Gather, screen, extract, combine', sayAr: 'الجمع والفرز والاستخراج والدمج' } : stage);
+  ? { ...stage, en: 'Data & analysis (studies)', ar: 'بيانات الدراسات وتحليلها', say: 'Gather, screen, extract, assess bias and combine', sayAr: 'الجمع والفرز والاستخراج وتقييم التحيز والدمج' } : stage);
 /** A project's stages as its pages show them, named for its work and numbered in order: a case report has no data stage. */
 export const stagesFor = (route = [], study = '') => STAGES
   .filter((x) => study !== 'case' || route.some((s) => s.stage === x.id))
@@ -415,7 +417,7 @@ export function routeFor(pathway, startId, study = '') {
 }
 
 function forStudy(route, study) {
-  if (study === 'case') return route.filter((s) => s.stage !== 'data').map((s) => (s.id === 'write' ? CASE_WRITE : s));
+  if (study === 'case') return route.filter((s) => s.stage !== 'data').map((s) => (s.id === 'write' ? CASE_WRITE : s.id === 'known' ? { ...s, stage: 'question' } : s));
   const at = route.findIndex((s) => s.stage === 'data');
   if (study !== 'review' || at === -1) return route;
   return [...route.slice(0, at), ...REVIEW_STAGE, ...route.slice(at).filter((s) => s.stage !== 'data')];

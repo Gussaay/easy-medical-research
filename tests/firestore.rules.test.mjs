@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc, query, where, orderBy, limit, getCountFromServer } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc, query, where, orderBy, limit, getCountFromServer, serverTimestamp, deleteField } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -143,4 +143,69 @@ test('service requests: people send and see their own, managers answer them', as
   await assertSucceeds(updateDoc(doc(mine, 'serviceRequests/r1'), { status: 'cancelled', updatedAt: 3 }));
   await assertSucceeds(updateDoc(doc(admin, 'serviceRequests/r1'), { status: 'working', updatedAt: 4 }));
   await assertFails(updateDoc(doc(mine, 'serviceRequests/r1'), { status: 'cancelled', updatedAt: 5 }));
+});
+
+test('KDP pause denies ordinary learners all full book and matching course reads; admin preview and personal progress are retained', async () => {
+  const batch='kdp-pause-test';
+  const catalog='bookCourseCatalog/easy-paediatric-research-v1';
+  const root='bookCourseBatches/'+batch;
+  const children=['lessons/lesson-1','exercises/exercise-1','bookIndex/index','bookSections/section-1','facilitator/note-1'];
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    await setDoc(doc(db,catalog),{courseId:'easy-paediatric-research-v1',publishedBatch:batch,updatedAt:1});
+    await setDoc(doc(db,root),{courseId:'easy-paediatric-research-v1',status:'published',importBatch:batch});
+    for(const path of children) await setDoc(doc(db,root+'/'+path),{importBatch:batch});
+  });
+  const learner=as('u2','u2@x.org'), manager=as('admin1','a@x.org'),anon=env.unauthenticatedContext().firestore();
+  for(const path of [catalog,root,...children.map(p=>root+'/'+p)]){
+    await assertFails(getDoc(doc(learner,path)));await assertFails(getDoc(doc(anon,path)));
+    await assertSucceeds(getDoc(doc(manager,path)));
+  }
+  await assertFails(getDocs(collection(learner,root+'/bookSections')));
+  await assertSucceeds(getDocs(collection(manager,root+'/bookSections')));
+  await assertSucceeds(getDoc(doc(learner,'users/u2')));
+  await assertSucceeds(getDoc(doc(learner,'users/u2/private/keys')));
+  const progress=doc(learner,'users/u2/bookProgress/easy-paediatric-research-v1/activities/pause-test');
+  await assertSucceeds(setDoc(progress,{done:true,attempts:1,firstTry:true,score:100,updatedAt:1}));
+  await assertSucceeds(getDoc(progress));
+  await assertFails(getDoc(doc(manager,'users/u2/bookProgress/easy-paediatric-research-v1/activities/pause-test')));
+});
+
+
+test('subscription trial uses a server timestamp once, and private companion grants are never client-writable', async () => {
+  const db=as('trial1','trial@x.org');
+  await assertFails(setDoc(doc(db,'users/trial1'),profile({email:'trial@x.org',aiTrialStartedAt:serverTimestamp()})));
+  await assertSucceeds(setDoc(doc(db,'users/trial1'),profile({email:'trial@x.org'})));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:0}));
+  await assertSucceeds(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{aiTrialStartedAt:deleteField()}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{plan:'paid'}));
+  await assertFails(updateDoc(doc(db,'users/trial1'),{subscriptionUntil:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(as('super1','s@x.org'),'users/trial1'),{plan:'paid',subscriptionUntil:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(db,'users/trial1'),{name:'updated'}));
+  for(const path of ['companionRequests/trial1','companionEntitlements/trial1','companionOrders/order']){
+    await assertFails(setDoc(doc(db,path),{active:true}));
+    await env.withSecurityRulesDisabled(async c=>{await setDoc(doc(c.firestore(),path),{active:true})});
+    await assertFails(getDoc(doc(db,path)));
+    await assertFails(getDoc(doc(as('u1'),path)));
+  }
+});
+
+test('memory generations and their previous version stay private to the account', async () => {
+  const owner = as('u2');
+  const path = 'users/u2/store/projectMemory:synthetic';
+  await env.withSecurityRulesDisabled(async c => {
+    const db=c.firestore();
+    await setDoc(doc(db,path),{at:1,parts:1});
+    await setDoc(doc(db,path+'~backup'),{at:1,parts:1});
+    await setDoc(doc(db,path+'~1~0'),{data:'[]'});
+  });
+  for(const p of [path,path+'~backup',path+'~1~0']){
+    await assertSucceeds(getDoc(doc(owner,p)));
+    for(const intruder of [as('admin1'),as('super1'),as('blocked'),env.unauthenticatedContext().firestore()]){
+      await assertFails(getDoc(doc(intruder,p)));
+      await assertFails(setDoc(doc(intruder,p),{data:'[]'}));
+    }
+  }
 });

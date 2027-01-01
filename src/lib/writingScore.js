@@ -13,13 +13,12 @@ import { numbersIn } from './numberGuard.js';
 import { directionAgainstTables } from './direction.js';
 import { supportSentences } from './cite.js';
 import { countWords } from './wordcount.js';
+import { authorYearIn, authorKey } from './citationEngine.js';
 
 const sentencesOf = (text) => String(text || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z0-9(\[])/).filter((s) => s.trim().length > 2);
 
 const CAUSE = /\b(caus(e|es|ed|ing)|lead(s)? to|led to|result(s|ed)? in|due to|attributable to|contribut(e|es|ed|ing) to|because of|the effect of|impact of)\b/i;
 const CERTAIN = /\b(prove(s|d|n)?|confirm(s|ed)?|clearly (shows?|showed|demonstrat\w+)|definitely|undoubtedly|conclusively|it is (well )?established)\b/i;
-
-const MONTHS = /^(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)$/;
 
 /** "S3, S5-S7" or "49,50" or "12-14" as ['S3','S5','S6','S7'] and so on. */
 export function expandIds(raw) {
@@ -38,12 +37,7 @@ export function expandIds(raw) {
 
 /** Author-year citations, such as (Ahmed et al., 2019) or Ahmed (2019). */
 export function authorYearCites(sentence) {
-  const out = [];
-  for (const m of String(sentence).matchAll(/([A-Z][A-Za-z'’-]+)(?:\s+(?:et al\.?|and [A-Z][A-Za-z'’-]+|&\s*[A-Z][A-Za-z'’-]+))?,?\s*\(?((?:19|20)\d{2})[a-z]?\)?/g)) {
-    if (/^(In|By|From|The|Since|Between|Of|And|To|For|On|At|During|Table|Figure)$/.test(m[1]) || MONTHS.test(m[1])) continue;
-    out.push({ first: m[1], year: Number(m[2]) });
-  }
-  return out;
+  return authorYearIn(sentence).map((a) => ({ first: a.author, year: a.year, ...(a.suffix ? { suffix: a.suffix } : {}) }));
 }
 
 /** The numbers check: { numbers, stray: [...] }. */
@@ -79,13 +73,13 @@ export function directionScore(text, tables) {
  */
 export function citationScore(text, sources = []) {
   const byId = new Map(sources.map((s) => [s.id, s]));
-  const byKey = new Map(sources.filter((s) => s.first && s.year).map((s) => [`${s.first.toLowerCase()} ${s.year}`, s]));
+  const byKey = new Map(sources.filter((s) => s.first && s.year).map((s) => [authorKey(s.first, s.year, s.yearSuffix), s]));
   let cites = 0; let known = 0; let supported = 0; let noAbstract = 0;
   const unknown = []; const unsupported = [];
   for (const sentence of sentencesOf(text)) {
     // [S3] from the pipeline, or a paper's own numbered citations [49,50] / [12-14], read as S49, S50...
     const ids = [...sentence.matchAll(/\[\s*(S?\d+(?:\s*[,–-]\s*S?\d+)*)\s*\]/g)].flatMap((m) => expandIds(m[1]));
-    const refs = [...ids.map((id) => ({ tag: id, s: byId.get(id) })), ...authorYearCites(sentence).map((a) => ({ tag: `${a.first} ${a.year}`, s: byKey.get(`${a.first.toLowerCase()} ${a.year}`) }))];
+    const refs = [...ids.map((id) => ({ tag: id, s: byId.get(id) })), ...authorYearCites(sentence).map((a) => ({ tag: `${a.first} ${a.year}`, s: byKey.get(authorKey(a.first, a.year, a.suffix)) }))];
     if (!refs.length) continue;
     const claim = sentence.replace(/\[[^\]]*\]/g, ' ').replace(/\([^()]*(19|20)\d{2}[^()]*\)/g, ' ');
     for (const ref of refs) {

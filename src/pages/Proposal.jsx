@@ -23,7 +23,9 @@ import { RunPlan } from '../components/ReadingParts.jsx';
 import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
 import { pauseItem } from '../lib/readingrunner.js';
 import { markdownToDocx } from '../lib/docx.js';
-import { createProject, projectForPath, updateProject } from '../lib/projects.js';
+import { explicitScope } from '../lib/projectscope.js';
+import { workflowToolUrl } from '../lib/workflowNavigation.js';
+import { createProject, originProjectId, updateProject } from '../lib/projects.js';
 import { dropDoc, ensureDoc, textKey } from '../lib/manudoc.js';
 import { analyseManuscript } from '../lib/manuscript.js';
 import { startPanel } from '../lib/panelrunner.js';
@@ -34,9 +36,11 @@ import { chainState, fileName, newProposal as blankProposal, papersOf, proposalD
 import { studyOf } from '../lib/studies.js';
 
 /** The project this page was opened for: the one it was opened from, else the one worked on last. */
-function projectHere(step) {
-  const from = projectForPath('/proposal', '')?.project;
-  const x = from || (step ? (getStore('projects', []) || []).find((y) => y?.id === getStore('activeProject', null)) : null);
+function projectHere(step, search) {
+  const explicit = explicitScope('/proposal', search);
+  const origin = originProjectId('/proposal', search);
+  const id = explicit ? explicit.id : origin || (step ? getStore('activeProject', null) : null);
+  const x = id ? getStore('projects', []).find(p => p?.id === id) : null;
   return x && x.pathway === 'develop' && studyOf(x) !== 'case' ? x : null;
 }
 /** Fields edited in the sections that a step also holds, handed to the steps when they changed. */
@@ -62,8 +66,8 @@ export default function Proposal() {
   const [projects] = useStore('projects', []);
   const [params, setParams] = useSearchParams();
   const at = params.get('step') || '';
-  const [mode, setMode] = useState(() => (projectHere(at) ? 'steps' : 'list')); // list | steps | build | enhance
-  const [currentId, setCurrentId] = useState(() => proposalOf(projectHere(at), proposals)?.id || null);
+  const [mode, setMode] = useState(() => (projectHere(at, params.toString()) ? 'steps' : 'list')); // list | steps | build | enhance
+  const [currentId, setCurrentId] = useState(() => proposalOf(projectHere(at, params.toString()), proposals)?.id || null);
   const current = (Array.isArray(proposals) ? proposals : []).find((x) => x?.id === currentId) || null;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -131,7 +135,7 @@ export default function Proposal() {
       persist({ ...current, panelProjectId: projectId });
     }
     const name = `${fileBase}.md`;
-    setStore(textKey(projectId), text.slice(0, 400000));
+    setStore(textKey(projectId), text);
     dropDoc(projectId);
     updateProject(projectId, { manuscript: { name, at: Date.now(), analysis: analyseManuscript(text, { name }), checks: null, ai: '' } });
     ensureDoc(projectId, name);
@@ -142,18 +146,19 @@ export default function Proposal() {
   // The steps and the sections write one record. What is changed in the sections is carried into the
   // steps by the same rule: the title, the four parts of the question and the variables are the same fields.
   const persist = (proposal) => {
+    if (proposal.projectId && !(getStore('projects', []) || []).some(p => p?.id === proposal.projectId)) { setError('This project is no longer available.'); return; }
     const now = getStore('proposals', []) || [];
     const kept = proposal.chain ? settle(fromSections(proposal, now.find((p) => p?.id === proposal.id)), papersOf(proposal, getStore('library', []) || [])) : proposal;
     setProposals(now.some((p) => p?.id === proposal.id) ? now.map((p) => (p?.id === proposal.id ? kept : p)) : [kept, ...now]);
     setCurrentId(proposal.id);
   };
 
-  const goStep = (step) => { setMode('steps'); setParams(step ? { step } : {}, { replace: true }); };
+  const goStep = (step) => { setMode('steps'); setParams(old => { const next = new URLSearchParams(old); if (step) next.set('step', step); else next.delete('step'); return next; }, { replace: true }); };
   const openProposal = (p) => { setCurrentId(p.id); if (p.chain) goStep(''); else setMode('build'); };
   const bySteps = () => { if (!current.chain) persist(withChain(current, projects.find((x) => x.id === current.projectId) || null)); goStep(''); };
   // Opened from a project, its proposal opens at the step asked for; the first visit makes it.
   useEffect(() => {
-    const project = projectHere(at);
+    const project = projectHere(at, params.toString());
     if (!project || mode !== 'steps') return;
     const mine = proposalOf(project, getStore('proposals', []) || []);
     if (mine?.chain) { if (currentId !== mine.id && !current) setCurrentId(mine.id); return; }
@@ -162,7 +167,7 @@ export default function Proposal() {
   }, [mode, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newProposal = (templateId) => {
-    const project = projectForPath('/proposal', '')?.project || null;
+    const project = projectHere(at, params.toString());
     // One project, one proposal: a second one started from the same project stands on its own.
     const own = project && !proposalOf(project, proposals) ? project : null;
     persist(withChain(blankProposal({ id: uid(), templateId, projectId: own?.id || null }), own));
@@ -622,7 +627,7 @@ export default function Proposal() {
             <p className="muted text-[13px] font-semibold leading-relaxed">
               Creates the Library project, generates the search strategy and adds it to watched
               searches, dates your timeline tasks, and saves a data-collection sheet from your
-              variables. Then <Link className="font-bold text-brand-800 underline" to="/studies?at=screen">screen</Link> what
+              variables. Then <Link className="font-bold text-brand-800 underline" to={workflowToolUrl('/studies?at=screen', current?.projectId, params.get('fromStage') || 'proposal')}>screen</Link> what
               the search finds.
             </p>
           </section>

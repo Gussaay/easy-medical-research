@@ -1,154 +1,51 @@
 import { Link, Navigate } from 'react-router-dom';
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, ChevronRight, FlaskConical, GraduationCap, HeartHandshake, MessageCircle, Search, Settings, Sparkles, X } from 'lucide-react';
+import { useEffect } from 'react';
+import { BookOpenCheck, GraduationCap, HeartHandshake, MessageCircle, Settings, Sparkles, ArrowUpRight } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import BrandLockup from '../components/BrandLockup.jsx';
 import { SyncPill } from '../components/SyncStatus.jsx';
-import { getStore, useStore } from '../lib/store.js';
-import { greeting, nextTask } from '../lib/homefacts.js';
-import { savedCount } from '../lib/checkcount.js';
-import { lastPlace } from '../lib/lastplace.js';
-import { findTools } from '../lib/modules.js';
+import { useStore } from '../lib/store.js';
+import { greeting } from '../lib/homefacts.js';
+import { clearPick } from '../lib/pick.js';
 import {useServiceInbox} from '../components/ServiceInbox.jsx';
 import {isUnread} from '../lib/serviceChat.js';
+import {assistantAccess} from '../lib/serviceAccess.js';
 
-// The three gates (Dr Qusay, 27 Dec 2026), in his order.
-const GATES = [
-  { to: '/assistant', icon: Sparkles, en: 'AI research assistant', ar: 'مساعد البحث الذكي',
-    say: 'Take your study from idea to publication, step by step.', sayAr: 'خذ دراستك من الفكرة إلى النشر خطوة بخطوة.' },
-  { to: '/education', icon: GraduationCap, en: 'Research education and training', ar: 'تعليم البحث والتدريب عليه',
-    say: 'Study the guide and put your knowledge into practice.', sayAr: 'تعلّم بالدروس المصورة والكتب والدورات، ثم تدرّب.' },
-  { to: '/services', icon: HeartHandshake, en: 'Research services', ar: 'خدمات البحث',
-    say: 'Get help with proposals, data, analysis and manuscripts.', sayAr: 'اطلب من فريقنا كتابة مقترح، أو جمع البيانات وتحليلها، أو مراجعة رسالة أو نشرها.' },
+const GATES=[
+ {to:'/assistant',icon:Sparkles,en:'AI Research Assistant',ar:'مساعد البحث الذكي',say:'Work on your projects from question to publication.',sayAr:'ابدأ مشروعك البحثي من السؤال إلى النشر.',tone:'blue'},
+ {to:'/companion',icon:BookOpenCheck,en:'Research Companion',ar:'مرفقات الكتاب',say:'11 workshops, datasets and the sample paper for book owners.',sayAr:'١١ ورشة وبيانات ونموذج بحث لمشتري الكتاب.',tone:'green'},
+ {to:'/education',icon:GraduationCap,en:'Online Training & Courses',ar:'التدريب والدورات',say:'Structured learning and professional development.',sayAr:'تعلّم منظم وتطوير مهني.',tone:'amber'},
+ {to:'/services',icon:HeartHandshake,en:'Research Services',ar:'خدمات البحث',say:'Request support from our research team.',sayAr:'اطلب دعم فريق البحث.',tone:'violet'},
 ];
-
-/** One gate: a doorway, its name and what is behind it. */
-function Gate({ gate, waiting, L }) {
-  const Icon = gate.icon;
-  return (
-    <Link to={gate.to} className="ux-row" data-gate={gate.to}>
-      <span className="ux-row-icon" aria-hidden="true"><Icon size={23} strokeWidth={1.9} /></span>
-      <span className="min-w-0 flex-1">
-        <span className="ux-row-title">{L(gate.en, gate.ar)}</span>
-        <span className="ux-row-sub">{L(gate.say, gate.sayAr)}</span>
-        {waiting > 0 && (
-          <span className="mt-2 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-semibold leading-5 text-amber-900">
-            {L(`${waiting} waiting ${waiting===1?'conversation':'conversations'}`, `${waiting} محادثات تنتظر الرد`)}
-          </span>
-        )}
-      </span>
-      <ChevronRight size={20} className="ux-row-chevron flip-rtl" aria-hidden="true" />
-    </Link>
-  );
+function Gate({gate,label,waiting,L}){
+ const Icon=gate.icon;
+ return <Link to={gate.to} data-gate={gate.to} data-tone={gate.tone} className="group relative flex min-h-[208px] flex-col items-start gap-3 rounded-[22px] border border-line bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 sm:p-5">
+   <span className={'grid size-12 place-items-center rounded-2xl '+({blue:'bg-blue-100 text-blue-800',green:'bg-emerald-100 text-emerald-800',amber:'bg-amber-100 text-amber-800',violet:'bg-violet-100 text-violet-800'}[gate.tone])}><Icon size={26} strokeWidth={1.8}/></span>
+   <div className="flex-1 space-y-1.5"><h2 className="text-base sm:text-lg font-bold leading-tight">{L(gate.en,gate.ar)}</h2><p className="muted text-[13px] leading-5">{L(gate.say,gate.sayAr)}</p></div>
+   <span className="rounded-full border border-line px-2 py-1 text-xs font-semibold">{label}</span>
+   <ArrowUpRight aria-hidden="true" size={17} className="absolute end-4 top-4 muted"/>
+   {waiting>0&&<span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{waiting} {L('unread','غير مقروءة')}</span>}
+ </Link>;
 }
-
-/** The latest project in one line, so work under way is one tap from the main page. */
-function CarryOn({ project, L }) {
-  const [counts] = useStore('checkCounts', {});
-  const [notes] = useStore('workNotes', {});
-  const [places] = useStore('lastPlace', {});
-  const task = nextTask(project, savedCount(counts, project), notes?.[project.id], lastPlace(places, project.id));
-  return (
-    <Link to={task.to} className="ux-carry" data-carry-on={project.id}>
-      <span className="ux-row-icon" aria-hidden="true"><FlaskConical size={22}/></span>
-      <span className="min-w-0 flex-1">
-        <span className="muted block text-[13px] leading-5">{task.done ? L('Your latest project', 'أحدث مشاريعك') : L('Carry on with', 'تابع')}</span>
-        <span className="block truncate text-[15px] font-semibold leading-6" dir="auto">{project.name || L('Untitled project', 'مشروع بلا اسم')}</span>
-      </span>
-      <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-    </Link>
-  );
-}
-
-/** The main page: three gates, and the work under way below them. */
-export default function Home() {
-  const [settings] = useStore('settings', {});
-  const [account] = useStore('account', null);
-  const [projects] = useStore('projects', []);
-  const [query, setQuery] = useState('');
-  const arabic = settings.lang === 'ar';
-  const matches = useMemo(() => query.trim() ? findTools(query, arabic).slice(0, 8) : [], [query, arabic]);
-  const L = (en, ar) => (settings.lang === 'ar' ? ar : en);
-  const manager = ['super_user', 'admin'].includes(account?.role);
-
-  // A page opened from here leads back here, not to the project visited before.
-  useEffect(() => { try { sessionStorage.removeItem('era:from'); } catch { /* storage blocked */ } }, []);
-  const inbox=useServiceInbox(account?.uid,manager);
-  const waiting=(inbox.list||[]).filter(r=>isUnread(r,inbox.receipts[r.id],account?.uid)||(manager&&r.status==='new')).length;
-
-
-  // Text shared to the app from another one is handled on the assistant's page.
-  const shared = new URLSearchParams(window.location.search);
-  if (shared.get('text') || shared.get('url')) return <Navigate to="/assistant" replace />;
-
-  const hello = greeting(new Date().getHours(), account?.name || '');
-  const list = (Array.isArray(projects) ? projects : []).filter((x) => x?.id).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  // As on the assistant's page: a finished project never hides one with something left to do.
-  const counts = getStore('checkCounts', {});
-  const notes = getStore('workNotes', {});
-  const latest = list.find((x) => !nextTask(x, savedCount(counts, x), notes?.[x.id]).done) || list[0];
-
-  return (
-    <div className="ux-home min-h-screen">
-      <header className="ux-home-header pt-safe">
-        <div className="ux-home-head-inner">
-          <Logo size={39} />
-          <div className="min-w-0 flex-1">
-            <BrandLockup nameTag="p" nameClass="text-[16px] font-bold leading-5" underClass="text-[11px] leading-4 muted" />
-          </div>
-          <Link to={manager?"/admin?tab=requests":"/services?view=inbox"} className="ux-home-settings relative" aria-label={L('Research team inbox','صندوق فريق البحث')}><MessageCircle size={21} strokeWidth={1.9}/>{waiting>0&&<span className="ux-inbox-badge">{waiting>99?'99+':waiting}</span>}</Link>
-          <Link to="/settings" aria-label={L('Settings', 'الإعدادات')} className="ux-home-settings"><Settings size={20} strokeWidth={1.8}/></Link>
-        </div>
-      </header>
-      <main className="ux-home-main">
-        <div>
-          <div className="ux-home-greeting">
-            <div className="min-w-0">
-              <h1 className="font-display" dir="auto">{L(hello.en, hello.ar)}</h1>
-              <p>{L('Your studies, tools and learning in one place.', 'بحثك وتعلّمك وأدواتك العملية في مكان واحد.')}</p>
-            </div>
-            <SyncPill compact/>
-          </div>
-          <div className="mt-4">
-            <div className="ux-searchbox">
-              <Search size={21} aria-hidden="true" className="shrink-0"/>
-              <input type="search" value={query} onChange={e=>setQuery(e.target.value)} dir="auto" aria-label={L('Find a research tool', 'ابحث عن أداة بحث')} placeholder={L('Find a tool, e.g. sample size', 'ابحث عن أداة مثل حجم العينة')}/>
-              {query && <button type="button" className="grid size-8 place-items-center rounded-full hover:bg-surface-wash" aria-label={L('Clear search', 'مسح البحث')} onClick={()=>setQuery('')}><X size={17}/></button>}
-            </div>
-            {query.trim() && <div className="ux-list ux-pill-search-results" aria-live="polite">
-              {matches.length ? matches.map(tool=>{
-                const Icon=tool.icon;
-                return <Link key={tool.to} to={tool.to} className="ux-row"><span className="ux-row-icon"><Icon size={20}/></span><span className="min-w-0 flex-1"><span className="ux-row-title">{L(tool.title,tool.ar)}</span><span className="ux-row-sub">{L(tool.tag,tool.tagAr)}</span></span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link>;
-              }) : <p className="p-4 text-sm muted">{L('No matching tools. Try another term.', 'لا توجد أداة مطابقة. جرّب كلمة أخرى.')}</p>}
-              <Link to="/literature" className="ux-row"><span className="ux-row-icon"><Search size={21}/></span><span className="flex-1 ux-row-title">{L('Search scientific literature', 'ابحث في الأدبيات العلمية')}</span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link>
-            </div>}
-          </div>
-        </div>
-        <div className="ux-home-grid">
-          <div className="space-y-5">
-            {latest && <section aria-label={L('Continue your work','تابع عملك')}><div className="ux-section-heading"><h2>{L('Continue your work','تابع عملك')}</h2><Link to="/projects" className="text-sm font-semibold text-[color:var(--brand-ink)]">{L('All projects','كل المشاريع')}</Link></div><CarryOn project={latest} L={L}/></section>}
-            <section aria-label={L('Main page', 'الصفحة الرئيسية')}>
-              <div className="ux-section-heading"><h2>{L('Research workspace','مساحة البحث')}</h2><p className="hidden sm:block">{L('Choose where to start','اختر نقطة البداية')}</p></div>
-              <nav className="ux-list" aria-label={L('Main page', 'الصفحة الرئيسية')}>
-                {GATES.map(g=><Gate key={g.to} gate={g} L={L} waiting={g.to==='/services'?waiting:0}/>)}
-              </nav>
-            </section>
-          </div>
-          <section aria-label={L('Featured learning','تعلّم مميز')}>
-            <div className="ux-section-heading"><h2>{L('Learn and practise','تعلّم وتدرّب')}</h2></div>
-            <div className="ux-feature">
-              <p className="ux-feature-label"><BookOpen size={15}/>{L('Main training course','الدورة التدريبية الرئيسية')}</p>
-              <h2 className="ux-feature-heading">Easy Paediatric<br className="hidden sm:inline"/> Research Guide</h2>
-              <p className="ux-feature-copy">{L('Read the full illustrated book or practise step by step.', 'اقرأ الكتاب المصوّر أو تابع الدورة خطوة بخطوة مع التمارين العملية.')}</p>
-              <div className="ux-feature-actions">
-                <Link to="/book" className="ux-feature-primary"><BookOpen size={16}/>{L('Read book','اقرأ الكتاب')}</Link>
-                <Link to="/learn?tab=path" className="ux-feature-secondary"><GraduationCap size={17}/>{L('Open course','افتح الدورة')}<ArrowRight size={15} className="flip-rtl"/></Link>
-              </div>
-            </div>
-            <div className="mt-3"><Link to="/companion" className="ux-carry"><span className="ux-row-icon"><BookOpen size={22}/></span><span className="min-w-0 flex-1"><span className="ux-row-title">{L('Book companion','مرفقات الكتاب')}</span><span className="ux-row-sub">{L('Download practice resources','حمّل ملفات التدريب')}</span></span><ChevronRight size={18} className="ux-row-chevron flip-rtl"/></Link></div>
-          </section>
-        </div>
-      </main>
-    </div>
-  );
+export default function Home(){
+ const [settings]=useStore('settings',{}),[account]=useStore('account',null);
+ const L=(en,ar)=>settings.lang==='ar'?ar:en;
+ const manager=['super_user','admin'].includes(account?.role);
+ useEffect(()=>{try{sessionStorage.removeItem('era:from');}catch{} clearPick();},[]);
+ const inbox=useServiceInbox(account?.uid,manager);
+ const waiting=(inbox.list||[]).filter(r=>isUnread(r,inbox.receipts[r.id],account?.uid)||(manager&&r.status==='new')).length;
+ const shared=new URLSearchParams(window.location.search);
+ if(shared.get('text')||shared.get('url'))return <Navigate to="/assistant" replace/>;
+ const hello=greeting(new Date().getHours(),account?.name||'');
+ const a=assistantAccess(account);
+ const aiLabel=a.state==='subscribed'||a.state==='staff'?L('Access active','متاح'):a.state==='trial'?L('Trial active','التجربة مفعّلة'):a.state==='expired'?L('Subscription required','يتطلب اشتراكاً'):L('3-day free trial','تجربة مجانية ٣ أيام');
+ const labels=[aiLabel,L('Book owners only','لمشتري الكتاب'),L('Coming soon','قريباً'),L('Open to all members','لجميع المسجلين')];
+ return <div className="ux-home min-h-screen">
+  <header className="ux-home-header pt-safe"><div className="ux-home-head-inner"><Logo size={39}/><div className="min-w-0 flex-1"><BrandLockup nameTag="p" nameClass="text-[16px] font-bold leading-5" underClass="text-[11px] leading-4 muted"/></div><Link to={manager?'/admin?tab=requests':'/services?view=inbox'} className="ux-home-settings relative" aria-label={L('Research team inbox','صندوق فريق البحث')}><MessageCircle size={21}/>{waiting>0&&<span className="ux-inbox-badge">{waiting>99?'99+':waiting}</span>}</Link><Link to="/settings" aria-label={L('Settings','الإعدادات')} className="ux-home-settings"><Settings size={20}/></Link></div></header>
+  <main className="mx-auto max-w-3xl px-4 pt-6 pb-12 space-y-6">
+   <div className="ux-home-greeting"><div><h1 className="font-display" dir="auto">{L(hello.en,hello.ar)}</h1><p>{L('Choose a service to get started.','اختر الخدمة للبدء.')}</p></div><SyncPill compact/></div>
+   <nav aria-label={L('Main services','الخدمات الرئيسية')} className="grid grid-cols-2 gap-3 sm:gap-4" data-main-services>{GATES.map((g,i)=><Gate key={g.to} gate={g} label={labels[i]} waiting={g.to==='/services'?waiting:0} L={L}/>)}</nav>
+   <p className="muted text-center text-xs leading-5">{L('One account. Four independent services. Your research data remains yours.','حساب واحد وأربع خدمات مستقلة. بياناتك البحثية تبقى لك.')}</p>
+  </main>
+ </div>;
 }

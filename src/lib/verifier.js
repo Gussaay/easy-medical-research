@@ -3,11 +3,18 @@
 // audit: no model. Pure parts tested; fetch parts fail to
 // "could-not-check", never to "verified".
 
+import { asciiDigits, matchCitations } from './citationEngine.js';
+export { authorYearIn, citedNumbers, groupNumbers, isCount, BRACKET_CITE, PAREN_CITE } from './citationEngine.js';
+
 // A line that opens a reference: a family name and initials ("Smith J,", "Al-Amin AB.",
 // "Smith, J.", "van der Berg JM,"), or a group author in capitals ("WHO.").
 const AUTHOR_START = /^(?:(?:van|von|de|del|der|da|di|la|le|al|el|bin|ibn)\s+)*[A-Z][A-Za-z'’\-]+(?:\s+[A-Z][A-Za-z'’\-]+)?(?:,\s*|\s+)(?:[A-Z]\.?\s?){1,3}[.,]/;
 const GROUP_START = /^(?:[A-Z]{2,}|World Health Organi[sz]ation|Ministry of Health|UNICEF)\b/;
-const looksLikeStart = (line) => AUTHOR_START.test(line) || GROUP_START.test(line);
+// APA entries often have their publication year before the title, with no
+// page range (books/reports); a following APA entry can safely start anew.
+const APA_START = /^(?:[\p{Lu}\p{Script=Arabic}][\p{L}\p{M}'’ -]{0,70})(?:,?\s*(?:[\p{Lu}]\.\s*){1,4},?\s*)?(?:[^()]{0,90})?\((?:19|20)\d{2}[a-z]?\)\.?\s+\S/u;
+const looksLikeStart = (line) => AUTHOR_START.test(line) || GROUP_START.test(line) || APA_START.test(line);
+const numberedStart = (line) => looksLikeStart(line) || (/^[\p{L}\p{M}]/u.test(line) && /\b(?:19|20)\d{2}\b/.test(line) && !/^(?:doi|https?):/i.test(line));
 
 /** A reference has ended when it has its year and either its DOI or its pages. */
 const complete = (raw) => {
@@ -18,47 +25,47 @@ const complete = (raw) => {
 export function parseReferenceList(text) {
   // Page footers such as "71 | P a g e" are not part of any reference.
   const lines = String(text || '').split(/\n/).map((l) => l.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim()).filter((l) => l && !/^\d{1,4}\s*\|\s*p\s?a\s?g\s?e$/i.test(l));
-  const NUMBERED = /^\[?(\d{1,3})[\].)]\s+(.*)$/;
+  const NUMBERED = /^\[?([0-9٠-٩۰-۹]{1,3})[\].)]\s+(.*)$/;
   // A number alone on its line ("1.", "[1]", "2)") opens the reference written on the
   // lines under it, as PDFs and Word lists often export them (review round 1, 2026-12-16:
   // the Malaz thesis read as 63 references instead of 69).
-  const BARE = /^\[?(\d{1,3})[\].)]?$/;
+  const BARE = /^\[?([0-9٠-٩۰-۹]{1,3})[\].)]?$/;
   // In a numbered list only a number starts a reference; every other line belongs to the
   // reference above it (Dr Qusay's retest, 2026-12-16: 16 references read as 19).
   const numberedList = lines.filter((l) => NUMBERED.test(l) || BARE.test(l)).length >= 2;
   const entries = [];
   let current = null;
   for (const line of lines) {
-    if (/^(references|bibliography|reference list)$/i.test(line)) continue;
+    if (/^(references|bibliography|reference list|المراجع|قائمة المراجع)\s*:?$/i.test(line)) continue;
     // A number counts as the next reference only when it is the number that comes next,
     // or opens with authors: "188." or "7. doi:10…" left over from a wrapped page range
     // stays with the reference above it (it made the same thesis read as 70).
-    const next = (n, rest) => !current || n === current.number + 1 || (rest !== undefined && looksLikeStart(rest));
+    const next = (n, rest) => !current || n === current.number + 1 || (rest !== undefined && numberedStart(rest));
     const bare = numberedList && line.match(BARE);
-    if (bare && !next(Number(bare[1]))) {
+    if (bare && !next(Number(asciiDigits(bare[1])))) {
       current.raw += ` ${line}`;
       continue;
     }
     if (bare) {
       if (current) entries.push(current);
-      current = { number: Number(bare[1]), raw: '', numbered: true };
+      current = { number: Number(asciiDigits(bare[1])), raw: '', numbered: true };
       continue;
     }
     const numbered = line.match(NUMBERED);
     if (numbered && current && current.raw === '') {
       // the text under a bare number carries a second number of its own ("[5. Cogill B")
       current.raw = numbered[2];
-      if (Number(numbered[1]) !== current.number) current.markedAs = Number(numbered[1]);
-    } else if (numbered && numberedList && !next(Number(numbered[1]), numbered[2])) {
+      if (Number(asciiDigits(numbered[1])) !== current.number) current.markedAs = Number(asciiDigits(numbered[1]));
+    } else if (numbered && numberedList && !next(Number(asciiDigits(numbered[1])), numbered[2])) {
       current.raw += ` ${line}`;
     } else if (numbered) {
       if (current) entries.push(current);
-      current = { number: Number(numbered[1]), raw: numbered[2], numbered: true };
+      current = { number: Number(asciiDigits(numbered[1])), raw: numbered[2], numbered: true };
     } else if (current && current.raw === '') {
       current.raw = line;
     } else if (!current) {
       current = { number: 1, raw: line };
-    } else if (!numberedList && line.length > 3 && looksLikeStart(line) && complete(current.raw)) {
+    } else if (!numberedList && line.length > 3 && looksLikeStart(line) && (complete(current.raw) || APA_START.test(line) && /(?:19|20)\d{2}/.test(current.raw))) {
       // an unnumbered list: a new reference only when the one above has ended
       // and this line opens like a reference, with its authors
       entries.push(current);
@@ -501,77 +508,22 @@ export async function verifyReferenceList(text, onProgress) {
 }
 
 /** F2: deterministic citation-to-list audit. No model, offline. */
-/** Numbers inside one citation group's brackets: "1, 3-5" gives 1, 3, 4, 5. */
-export function groupNumbers(inner) {
-  const out = [];
-  for (const part of String(inner).split(',')) {
-    const range = part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
-    if (range && Number(range[2]) - Number(range[1]) < 30) {
-      for (let n = Number(range[1]); n <= Number(range[2]); n += 1) out.push(n);
-    } else if (/^\d+$/.test(part.trim())) {
-      out.push(Number(part.trim()));
-    }
-  }
-  return out;
-}
-
-/** Is the bracket at this place a count, like "n = (70)" or "(70)%", and not a citation? */
-export const isCount = (text, at, len) => /[=<>]\s*$|\bn\s*$/i.test(text.slice(Math.max(0, at - 6), at))
-  || /^\s?%/.test(text.slice(at + len, at + len + 2));
-
-export const BRACKET_CITE = /\[([\d,\s\-–]+)\]/g;
-export const PAREN_CITE = /\(([\d,\s\-–]{1,20})\)/g;
-
 const slug = (s) => String(s || '').toLowerCase().replace(/^\s*\[?\d+[\].)]?\s*/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 80);
 /** The name under which one citation problem is remembered as left: the entry's own words, since its number may change. */
 export const citeKey = (f, raw = '') => `cite:${f.kind}:${f.kind === 'listed-not-cited' && raw ? slug(raw) : slug(f.detail)}`;
 
-const NOT_A_NAME = /^(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Spring|Summer|Autumn|Winter|Table|Figure|Fig|Since|From|Until|Before|After|During|In|By|Year|Years|Accessed|Updated|Version|WHO|UNICEF|MOH|FMOH|Ministry)$/;
-/** The sources a text names by author and year: [{ author, year }]. A long list of authors counts like a short one. */
-export function authorYearIn(text) {
-  return [...String(text || '').matchAll(/\(([A-Z][A-Za-z'-]+)(?:\s+et al\.?|(?:,|\s+(?:and|&))\s+(?:[A-Z&]|and\b)[^()]{0,200}?)?,?\s+((?:19|20)\d{2})[a-z]?\)/g)]
-    .map((m) => ({ author: m[1], year: Number(m[2]) })).filter((x) => !NOT_A_NAME.test(x.author));
-}
-
-/**
- * Citation numbers in the order they appear: [1], [1,2], [1-3], and (1) or (1,2)
- * when the text does not use square brackets. paren says which form was read.
- */
-export function citedNumbers(draft, maxListed = 0) {
-  const collect = (pattern) => {
-    const out = [];
-    for (const match of String(draft).matchAll(pattern)) {
-      if (isCount(draft, match.index, match[0].length)) continue;
-      out.push(...groupNumbers(match[1]));
-    }
-    return out;
-  };
-  let order = collect(BRACKET_CITE);
-  let paren = false;
-  if (order.length < 3) {
-    const more = collect(PAREN_CITE).filter((n) => n >= 1 && (!maxListed || n <= maxListed));
-    if (more.length >= 3) { order = [...order, ...more]; paren = true; }
-  }
-  return { order, numeric: order.length > 0, paren };
-}
-
 export function citationAudit(draft, referenceText) {
   const entries = parseReferenceList(referenceText);
   const listedNumbers = entries.map((e) => e.number);
+  const listedSet = new Set(listedNumbers);
   const findings = [];
 
-  const maxListed = listedNumbers.length ? Math.max(...listedNumbers) : 0;
-  const { order: citedOrder, numeric } = citedNumbers(draft, maxListed);
-  const citedSet = new Set(citedOrder);
-  const listedSet = new Set(listedNumbers);
-
-  if (numeric) {
-    for (const n of citedSet) {
-      if (!listedSet.has(n)) findings.push({ kind: 'cited-not-listed', n, detail: `Citation [${n}] has no reference-list entry` });
-    }
-    for (const n of listedSet) {
-      if (!citedSet.has(n)) findings.push({ kind: 'listed-not-cited', n, detail: `Reference ${n} is never cited in the text` });
-    }
+  const match = matchCitations(draft, entries);
+  const { order: citedOrder, nums, authors } = match;
+  const numeric = nums.length > 0;
+  for (const n of match.missingNumbers) findings.push({ kind: 'cited-not-listed', n, detail: `Citation [${n}] has no reference-list entry` });
+  if (numeric || authors.length) {
+    for (const e of match.uncited) findings.push({ kind: 'listed-not-cited', n: e.number, detail: `Reference ${e.number} is never cited in the text` });
   }
   const seen = new Set();
   for (const n of listedNumbers) {
@@ -595,25 +547,21 @@ export function citationAudit(draft, referenceText) {
     });
   }
 
-  // Author-year citations: (Smith, 2020), (Smith et al., 2020), (Smith, Jones & Lee, 2020)
-  const authorYear = authorYearIn(draft);
-  for (const citation of authorYear) {
-    const found = entries.filter((e) => e.raw.toLowerCase().includes(citation.author.toLowerCase()) && e.year === citation.year);
-    // An entry cited by its author's name is cited, though its number is not used.
-    for (const e of found) { const at = findings.findIndex((f) => f.kind === 'listed-not-cited' && f.n === e.number); if (at >= 0) findings.splice(at, 1); }
-    if (!found.length) {
-      findings.push({
-        kind: 'cited-not-listed',
-        detail: `Citation (${citation.author}, ${citation.year}) has no matching reference-list entry`,
-      });
-    }
-  }
-  if (!numeric && !authorYear.length && entries.length) {
+  for (const citation of match.missingAuthors) findings.push({
+    kind: 'cited-not-listed', detail: `Citation (${citation.author}, ${citation.year}${citation.suffix}) has no matching reference-list entry`,
+  });
+  for (const citation of match.ambiguousAuthors) findings.push({
+    kind: 'ambiguous', detail: `Citation (${citation.author}, ${citation.year}${citation.suffix}) matches multiple entries; identify the correct paper.`,
+  });
+  if (match.ambiguous.length) findings.push({
+    kind: 'ambiguous', detail: `Could not determine whether ${match.ambiguous.map((g) => g.raw).join(', ')} are citations or numeric values. Confirm their meaning before renumbering.`,
+  });
+  if (!numeric && !authors.length && entries.length && !match.ambiguous.length) {
     findings.push({ kind: 'none-found', detail: 'No in-text citations were recognised. If you used superscript numbers, they may have been lost when the PDF was read; upload the Word file to check them.' });
   }
 
   return {
-    citationGroups: citedOrder.length + authorYear.length,
+    citationGroups: match.cited,
     entries: entries.length,
     findings,
   };

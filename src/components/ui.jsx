@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { placeForPath } from '../lib/modules.js';
+import { explicitScope } from '../lib/projectscope.js';
+import { stageById } from '../lib/pathways.js';
 import { projectForPath } from '../lib/projects.js';
 import { AlertTriangle, BookMarked, Check, ChevronLeft, ChevronRight, Info as InfoIcon, KeyRound, X, Copy, ExternalLink, FileDown, FileText, Loader2, Network, Sparkles, Square, Volume2 } from 'lucide-react';
 import { formatReference } from '../lib/citations.js';
@@ -27,12 +29,13 @@ export function Page({ title, subtitle, back, action, pick, menu = null, childre
   // A function opened from a project leads back to that project. Opened from a tab, it leads
   // back to the tab it belongs to; the tabs themselves have nothing behind them.
   const guide = back ? null : projectForPath(location.pathname, location.search);
-  const place = guide || back ? null : placeForPath(location.pathname, location.search);
-  const home = place?.tab || place?.home || (place?.id === 'settings' ? '/settings' : '/tools');
-  const isTab = ['/', '/tools', '/literature', '/library'].includes(location.pathname);
-  const target = back === false ? null : back || (guide ? `/project/${guide.project.id}` : isTab ? null : location.pathname === '/settings' ? '/' : home);
-  const backTo = guide ? guide.project.name : back || !place ? ''
-    : place.tab || place.home || place.id === 'settings' ? (arabic ? place.ar : place.title) : (arabic ? 'الأدوات' : 'Tools');
+  const place = back ? null : placeForPath(location.pathname, location.search);
+  const returnStage = stageById(new URLSearchParams(location.search).get('fromStage')) || stageById(place?.stage);
+  const home = place?.home || (place?.stage ? '/tools?show='+place.stage : place?.id === 'settings' ? '/settings' : '/tools');
+  const isTab = ['/', '/tools', '/assistant', '/education'].includes(location.pathname);
+  const target = back === false ? null : back || (guide ? `/project/${guide.project.id}${returnStage ? '?stage='+returnStage.id : ''}` : isTab ? null : location.pathname === '/settings' ? '/' : home);
+  const backTo = guide ? (returnStage ? `${guide.project.name}: ${arabic ? returnStage.ar : returnStage.en}` : guide.project.name) : back || !place ? ''
+    : place.home || place.id === 'settings' ? (arabic ? place.ar : place.title) : (arabic ? 'الأدوات' : 'Tools');
   const backLabel = backTo ? (arabic ? `رجوع إلى ${backTo}` : `Back to ${backTo}`) : (arabic ? 'رجوع' : 'Back');
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
@@ -196,6 +199,9 @@ export function saveToLibrary(paper, projectId = null) {
 }
 
 export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
+  const { pathname, search } = useLocation();
+  const routeScope = explicitScope(pathname, search);
+  const destination = routeScope ? routeScope.id : projectForPath(pathname, search)?.project?.id || null;
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState(false);
@@ -254,7 +260,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
         <button
           className={isSaved ? 'btn-soft min-h-[40px] px-3 text-sm' : 'btn-primary min-h-[40px] px-3 text-sm'}
           disabled={isSaved}
-          onClick={() => { if (saveToLibrary(paper)) { setJustSaved(true); onSaved?.(); } }}
+          onClick={() => { if ((!destination || getStore('projects', []).some(p=>p?.id===destination)) && saveToLibrary(paper,destination)) { setJustSaved(true); onSaved?.(); } }}
         >
           {isSaved ? <Check size={16} /> : <BookMarked size={16} />} {isSaved ? PL('In library', 'في المكتبة') : PL('Save', 'احفظ')}
         </button>
