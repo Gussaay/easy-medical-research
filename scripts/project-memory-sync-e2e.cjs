@@ -23,7 +23,8 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
  const wait=async(p,fn,label,arg,ms=120000)=>{
   const end=Date.now()+ms;
   while(Date.now()<end){if(await run(p,fn,arg))return;await sleep(500);}
-  throw Error('timeout: '+label);
+  const diagnostic=await run(p,s=>({cloudError:s.getStore('cloud',{}).error||'',projects:s.getStore('projects',[]).map(x=>x.id),pending:s.getStore('droppedProjects',[]),done:Object.keys(s.getStore('droppedProjectsDone',{})),dirty:Object.keys(s.getStore('syncState',{})).filter(k=>s.getStore('syncState',{})[k]?.dirty)}));
+  throw Error('timeout: '+label+' '+JSON.stringify(diagnostic));
  };
  const ready=s=>Boolean(s.getStore('cloud',{}).lastSync)&&s.getStore('account',null)?.uid===s.getStore('dataOwner',null)&&!s.getStore('cloud',{}).busy;
  const open=async(p,signup,mail)=>{await p.goto(URL);await p.waitForLoadState('networkidle');await run(p,async(s,c,m,b,j,{signup,mail,password})=>{await c.startCloud();if(signup)await c.signUp(mail,password,'Synthetic QA');else await c.signIn(mail,password);},{signup,mail,password});await wait(p,ready,'authenticated isolated account');};

@@ -589,6 +589,7 @@ function pull(key, cloud) {
   if (kept.value != null) { const had = getStore(key, null); setStore(key, kept.value, { fromCloud: true }); sayGone(key, had, kept.value); }
   setState(key, { base: cloud.at, ids: idsOf(cloud.value), sig: sigOf(cloud.value), dirty: kept.dropped > 0 });
   if (kept.dropped) later(key, () => push(key));
+  if (key === 'projects') scheduleProjectCleanup();
   return true;
 }
 
@@ -664,6 +665,9 @@ function push(key) {
           later(key, () => push(key));
         } else {
           setState(key, { base: at, ids: idsOf(value), sig: sigOf(value), dirty: false });
+          // A cleanup that ran before the project-list commit may have found
+          // the deleted project still on the server. Retry after confirmation.
+          if (key === 'projects') scheduleProjectCleanup();
         }
       }
       return;
@@ -740,10 +744,26 @@ export function forgetProjectData(id) {
   const list = (getStore(DROPPED, []) || []).map(String);
   if (!list.includes(String(id))) setStore(DROPPED, [...list, String(id)], { fromCloud: true });
   dropLocal(String(id));
-  if (ready) later('drop', dropDeletedPapers, 1500);
+  scheduleProjectCleanup();
 }
 
-async function dropDeletedPapers() {
+// Schedule after both explicit deletion and authoritative project-list commits.
+// An early cleanup can legitimately refuse to detach while the project is
+// still present in the account. The next confirmed push/pull must wake it again.
+function scheduleProjectCleanup() {
+  if (!ready) return;
+  const live = idsOf(getStore('projects', []));
+  if (projectsToDrop({ dropped: getStore(DROPPED, []) || [], gone: goneFor('projects'), live, done: getStore(DROPPED_DONE, {}) || {} }).length) {
+    later('drop', dropDeletedPapers, 1500);
+  }
+}
+
+function dropDeletedPapers() {
+  const uid = uidNow();
+  return serial('project-cleanup', () => uid && uid === uidNow() ? runProjectCleanup() : undefined);
+}
+
+async function runProjectCleanup() {
   const live = (getStore('projects', []) || []).filter((p) => p && p.id != null).map((p) => String(p.id));
   // A missing entry in a local list is NOT proof of deletion. Preserve
   // per-project working data unless there is an explicit delete note.
@@ -761,7 +781,7 @@ async function dropDeletedPapers() {
     for (const prefix of PER_PROJECT) {
       if (!await detachProjectGeneration(io, `${prefix}${id}`, projects.meta)) { detached = false; break; }
     }
-    if (!detached) continue;
+    if (!detached) { scheduleProjectCleanup(); continue; }
     io.active();
     if (idsOf(getStore('projects', [])).includes(String(id))) continue;
     dropLocal(id);
@@ -840,6 +860,7 @@ function syncGone() {
         later(key, () => push(key));
       }
     }
+    scheduleProjectCleanup();
   });
 }
 
