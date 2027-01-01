@@ -254,6 +254,13 @@ export function setStore(key, given, meta = {}) {
     // Too long for the small store: read it before this window's copy is written, and join them after.
     else if (isBig(key)) idbGet(key).then((v) => { if (v != null) setStore(key, mergeWindows(before, cache.get(key), v), meta); }).catch(() => {});
   }
+  // A decision version is withdrawn by an appended event, never by omitting it.
+  // Whole-project deletion still clears its per-project key via clearStore.
+  if (key.startsWith('projectMemory:') && Array.isArray(before) && Array.isArray(value) && !meta.fromCloud) {
+    const now = new Set(idsOf(value));
+    const lost = before.filter(x => x?.id != null && !now.has(String(x.id)));
+    if (lost.length) value = [...value, ...lost];
+  }
   // A project leaves the list only when the person deletes it, never because a page saved an older list.
   if (key === 'projects' && Array.isArray(before) && Array.isArray(value) && !meta.fromCloud) {
     const now = new Set(idsOf(value));

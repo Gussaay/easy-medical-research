@@ -32,6 +32,8 @@ import { markdownToDocx } from '../lib/docx.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
+import { MEMORY_ENABLED } from '../lib/projectMemory.js';
+import { currentMemoryScope, recordProposalApproval } from '../lib/projectMemoryStore.js';
 import { useArabic } from '../lib/lang.js';
 
 const btn = 'inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold';
@@ -74,16 +76,23 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
   const state = useMemo(() => (p?.chain ? chainState(p, papers) : null), [p, papers]);
   const step = p?.chain ? stepById(p, at) || stepById(p, state.next) : null;
   const [all, setAll] = useState(false);
+  const [memoryNotice,setMemoryNotice] = useState('');
   const top = useRef(null);
 
   /** Every change goes through here: it is applied to what is saved now, carried forward, and saved. */
-  const change = (fn) => {
+  const change = (fn, approvalStep = null) => {
     const now = getStore('proposals', []) || [];
     const old = now.find((x) => x?.id === id);
     if (!old) return;
     const mine = papersOf(old, getStore('library', []) || []);
+    if (old.projectId && !(getStore('projects',[]) || []).some(p=>p?.id===old.projectId)) return;
+    const scope=approvalStep&&MEMORY_ENABLED?currentMemoryScope(old.projectId):null;
     const next = fn(old, mine);
     setStore('proposals', now.map((x) => (x?.id === id ? next : x)));
+    if(scope&&approvalStep){
+      try { recordProposalApproval(scope.projectId,scope.ownerId,next,approvalStep); setMemoryNotice(''); }
+      catch(e){setMemoryNotice('Your proposal was saved, but the decision history could not be updated: '+String(e.message||'try again.'));}
+    }
     // The project's own question is the one confirmed here, so the search, the review and the assistant all use it.
     const q = String(next.chain?.f?.question || '').trim();
     if (project && next.chain?.ok?.question && q && q !== project.question) {
@@ -170,7 +179,7 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
           <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900" role="note" data-look-again="true">
             <p className="font-semibold">{L('Something above changed after you wrote this. Your words were kept.', 'تغيّر شيء في الأعلى بعد أن كتبت هذا. بقي ما كتبته كما هو.')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => change((x, mine) => confirmStep(x, step.id, mine))}><Check size={15} aria-hidden="true" /> {L('It still fits', 'ما زال مناسبًا')}</button>
+              <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => change((x, mine) => confirmStep(x, step.id, mine), step.id)}><Check size={15} aria-hidden="true" /> {L('It still fits', 'ما زال مناسبًا')}</button>
               {!['known', 'gap', 'sample', 'idea'].includes(step.id) && (
                 <button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => change((x, mine) => redraft(x, step.id, mine))}><RefreshCw size={15} aria-hidden="true" /> {L('Draft it again from the steps above', 'أعد صياغته من الخطوات السابقة')}</button>
               )}
@@ -184,8 +193,10 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
 
         {next && (
           <div className="space-y-2 border-t border-line pt-3">
+            {MEMORY_ENABLED && project && <p className="muted text-[12px]">Confirming records eligible research decisions in your project's version history. Do not enter patient identifiers.</p>}
+            {memoryNotice && <p role="alert" className="text-[13px] text-amber-800">{memoryNotice}</p>}
             {here.left.length > 0 && <p className="text-[13px] leading-5 text-amber-900" data-still-needed="true">{L(`Still needed: ${here.left.map((x) => x.en).join(', ')}.`, `ما زال مطلوبًا: ${here.left.map((x) => x.ar).join('، ')}.`)}</p>}
-            <button type="button" disabled={here.left.length > 0} onClick={() => { change((x, mine) => confirmStep(x, step.id, mine)); onStep(next.id); }}
+            <button type="button" disabled={here.left.length > 0} onClick={() => { change((x, mine) => confirmStep(x, step.id, mine), step.id); onStep(next.id); }}
               className="btn-primary min-h-[52px] w-full text-[16px]">
               {L(`Next: ${next.en}`, `التالي: ${next.ar}`)} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />
             </button>
