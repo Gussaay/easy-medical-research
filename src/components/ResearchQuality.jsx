@@ -113,16 +113,17 @@ function Idea({project,proposal}) {
       <p className="text-[13px]">Checked {fmtDate(result.at)} · {result.completed.join(', ')||'No index answered'} · {result.ranked.length} distinct records in returned batches (up to 15 per source).</p>
       {!!result.failed.length&&<p role="status" className="text-amber-800 dark:text-amber-200 text-[13px]">Did not answer: {result.failed.join(', ')}. Search incomplete; do not infer absence.</p>}
       {!result.ranked.length&&<p className="text-[13px]">{result.completed.length?'No records returned by the indexes that answered. Broaden search terms, dates and synonyms.':'Nothing could be checked.'} Neither result establishes novelty.</p>}
-      {!!result.ranked.length&&<p className="muted text-[13px]">Highest lexical overlap first. Word presence is not proof of equivalent study design, results or setting; review abstracts/full text. {result.close.length} returned records have at least 60% overlap across defined terms.</p>}
-      {result.ranked.slice(0,8).map((r,i)=><article key={r.paper.id||i} className="border border-line rounded-xl p-3 space-y-2 text-[13px]">
+      {!!result.ranked.length&&<p className="muted text-[13px]">Highest lexical overlap first. Word presence is not proof of equivalent study design, results or setting; review abstracts/full text. {result.close.length} non-retracted or unchecked returned records have at least 60% overlap across defined terms.</p>}
+      {[...result.ranked.filter(r=>r.paper.retracted!==true).slice(0,8),...result.excluded].map((r,i)=><article key={r.paper.id||i} className="border border-line rounded-xl p-3 space-y-2 text-[13px]">
         <PaperTitle paper={r.paper}/>
+        <p className={r.paper.retracted===true?'text-red-700 dark:text-red-300 font-bold':'muted'}>{r.paper.retracted===true?'Retracted or retraction notice — excluded from evidence and gap inference.':r.paper.retracted===false?'Not flagged by returned index metadata; verify before use.':'Retraction status unchecked — excluded from gap inference.'}</p>
         <div className="flex flex-wrap gap-1.5">{r.fields.filter(f=>f.term).map(f=><span key={f.id} className="rounded-full bg-surface-wash px-2 py-1 text-[11px]">{f.label}: {f.state==='words-found'?'terms found':f.state==='partial-words'?'partial':'not seen'}</span>)}</div>
         <details><summary className="font-semibold cursor-pointer">Source abstract and matched terms</summary><p className="whitespace-pre-wrap break-words muted">{r.paper.abstract||'Abstract unavailable'}</p>{r.fields.filter(f=>f.term).map(f=><p className="text-[12px] break-words" key={f.id}>{f.label}: {f.matched.join(', ')||'none'}</p>)}</details>
         <button type="button" className={controls()} disabled={!!saved[r.paper.id]} onClick={()=>{try{fence.start();const exists=getStore('library',[]).some(p=>p.id===r.paper.id);const ok=!exists&&saveToLibrary(r.paper,project.id);setSaved(s=>({...s,[r.paper.id]:ok?'Saved to this project':'Already in library — use its existing filing controls'}));}catch(e){setError(e.message);}}}>{saved[r.paper.id]||'Save paper to this project'}</button>
       </article>)}
-      {result.gaps.length>0&&<section className="rounded-xl bg-surface-wash p-3 space-y-1 text-[13px]"><b>Candidate differences to investigate (not established gaps)</b>{result.gaps.map(g=><p key={g.label}>{g.label}: “{g.requested}” was not fully visible in {g.notFullySeen}/{g.readable} top readable abstracts. Check full text and terminology. Examples: {g.examples.join('; ')}.</p>)}</section>}
+      {result.gaps.length>0&&<section className="rounded-xl bg-surface-wash p-3 space-y-1 text-[13px]"><b>Candidate differences to investigate (not established gaps)</b>{result.gaps.map(g=><p key={g.label}>{g.label}: “{g.requested}” was not fully visible in {g.notFullySeen}/{g.readable} top readable abstracts not flagged by returned index metadata. Check full text and terminology. Examples: {g.examples.join('; ')}.</p>)}</section>}
       <p className="muted text-[12px]">Search dates, query and returned sources are the provenance. Unindexed theses, non-English studies and ongoing work may be missed.</p>
-      <CopyButton label="Copy search record" text={JSON.stringify({at:result.at,query,since:result.since,completed:result.completed,failed:result.failed,records:result.ranked.map(r=>({title:r.paper.title,doi:r.paper.doi,pmid:r.paper.pmid,year:r.paper.year,fields:r.fields})),gaps:result.gaps},null,2)}/>
+      <CopyButton label="Copy search record" text={JSON.stringify({at:result.at,query,since:result.since,completed:result.completed,failed:result.failed,records:result.ranked.map(r=>({title:r.paper.title,doi:r.paper.doi,pmid:r.paper.pmid,year:r.paper.year,fields:r.fields,retracted:r.paper.retracted??null,foundIn:r.paper.foundIn})),gaps:result.gaps},null,2)}/>
     </div>}
   </Panel>;
 }
@@ -148,7 +149,7 @@ function Evidence({project,papers}) {
   const signature=JSON.stringify(papers.map(p=>[p.id,p.doi,p.pmid,p.abstract]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
   useEffect(()=>{setIdentity({});setRetractions({});setAssessment({});setChosen([]);runRef.current?.abort();},[signature]);
   const matrix=evidenceMatrix(papers,claim,identity,retractions,assessment);
-  const picked=matrix.filter(r=>chosen.includes(r.key)).map(r=>({...r.paper,retracted:r.retractionState==='retracted'}));
+  const picked=matrix.filter(r=>chosen.includes(r.key)).map(r=>({...r.paper,retracted:r.retractionState==='retracted'?true:r.retractionState==='not-flagged-in-index'?false:null}));
   const run=async(kind)=>{
     if(busy||!picked.length)return;setBusy(kind);setError('');let scope;
     try{
@@ -159,7 +160,7 @@ function Evidence({project,papers}) {
         if(!fence.live(scope))return;
         setIdentity(old=>({...old,...Object.fromEntries(out.map((r,i)=>[itemKey(picked[i])||picked[i].id,r]))}));
         const checked=await checkRetractionsAndAccess(picked.map(p=>({...p,doi:doiKey(p.doi)})));
-        if(fence.live(scope))setRetractions(old=>({...old,...Object.fromEntries(checked)}));
+        if(fence.live(scope))setRetractions(old=>({...old,...Object.fromEntries([...checked].map(([k,v])=>[k,{...v,retracted:old[k]?.retracted===true?true:v.retracted}]))}));
       }else{
         runRef.current?.abort();const session=newAiRunScope();runRef.current=session;
         const check=()=>{session.check();if(!fence.live(scope))throw Error('Project changed; stopped');};

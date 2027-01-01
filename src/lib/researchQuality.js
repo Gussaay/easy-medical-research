@@ -35,6 +35,16 @@ export function validPublicQuery(value) {
 export function defaultIdea(f={}) {
   return Object.fromEntries(IDEA_FIELDS.map(([k])=>[k, flat(f[k])]));
 }
+export const mergedRetraction=(a,b)=>a===true||b===true?true:a===false||b===false?false:null;
+export function checkedIdentity(paper,verdict){
+  if(!verdict)return null;
+  const r=verdict.record;
+  if(!r)return {...verdict,state:verdict.state==='verified'?'identity-unconfirmed':verdict.state};
+  const a=doiKey(paper.doi),b=doiKey(r.doi),at=titleKey(paper.title),bt=titleKey(r.title);
+  if((a&&b&&a!==b)||(at&&bt&&at!==bt))return {...verdict,state:'identity-mismatch'};
+  if(verdict.state==='verified'&&(!at||!bt||(a&&!b)))return {...verdict,state:'identity-unconfirmed'};
+  return verdict;
+}
 export function mergeEvidence(rows=[]) {
   const out=[];
   for(const r of rows) {
@@ -45,7 +55,7 @@ export function mergeEvidence(rows=[]) {
     if(!old){out.push({...r,foundIn:[r.source].filter(Boolean)});continue;}
     const sources=[...new Set([...old.foundIn,r.source].filter(Boolean))];
     const better=text(r.abstract).length>text(old.abstract).length;
-    const id=old.id; Object.assign(old, better?{...old,...r}:{...r,...old}, {id,foundIn:sources, retracted:Boolean(old.retracted||r.retracted),doi:old.doi||r.doi,pmid:old.pmid||r.pmid});
+    const id=old.id; Object.assign(old, better?{...old,...r}:{...r,...old}, {id,foundIn:sources, retracted:mergedRetraction(old.retracted,r.retracted),doi:old.doi||r.doi,pmid:old.pmid||r.pmid});
   }
   return out;
 }
@@ -64,9 +74,11 @@ export function rankIdea(idea, papers, query='') {
 }
 export function ideaAssessment({idea,papers,query,failed=[],completed=[],since=0,now=new Date()}) {
   const ranked=rankIdea(idea,papers,query);
-  const close=ranked.filter(r=>r.score>=0.6);
-  const top=ranked.filter(r=>r.score>0).slice(0,8);
-  return {ranked,close,top,failed,completed,since,at:now.toISOString(),gaps:IDEA_FIELDS.flatMap(([id,label])=>{
+  const eligible=ranked.filter(r=>r.paper.retracted!==true);
+  const excluded=ranked.filter(r=>r.paper.retracted===true);
+  const close=eligible.filter(r=>r.score>=0.6);
+  const top=eligible.filter(r=>r.score>0&&r.paper.retracted===false).slice(0,8);
+  return {ranked,close,top,excluded,failed,completed,since,at:now.toISOString(),gaps:IDEA_FIELDS.flatMap(([id,label])=>{
     const requested=flat(idea?.[id]); if(!requested||!top.length)return [];
     const readable=top.filter(r=>text(r.paper.abstract).length>80);
     if(!readable.length)return [];
@@ -123,15 +135,15 @@ export function protocolQuality(proposal, papers=[]) {
 export function evidenceMatrix(papers=[],claim='',identity={},retractions={},assessment={}) {
   return mergeEvidence(papers).map(p=>{
     const key=itemKey(p)||p.id;
-    const ref=identity[key]||null;
+    const ref=checkedIdentity(p,identity[key]);
     const retraction=retractions[doiKey(p.doi)];
     const cited=assessment[key];
     const sourceText=flat(p.abstract||'');
     const numbers=sourceText&&claim?strayNumbers(claim,[p]):[];
-    return {key,paper:p,metadataState:ref?.state||'unchecked',retractionState:p.retracted||retraction?.retracted?'retracted':retraction?.retracted===false?'not-flagged-in-index':'unchecked',
+    return {key,paper:p,metadataState:ref?.state||'unchecked',retractionState:mergedRetraction(p.retracted,retraction?.retracted)===true?'retracted':mergedRetraction(p.retracted,retraction?.retracted)===false?'not-flagged-in-index':'unchecked',
       extraction:extractByRules(sourceText),abstractAvailable:sourceText.length>80,
-      claimState:!claim?'no-claim':saysNoneAnywhere(claim)?'absence-not-proven':!sourceText?'unread':cited?.verdict||'not-assessed',
-      claimQuote:cited?.quote||'',claimWhy:cited?.why||'',numbers};
+      claimState:!claim?'no-claim':mergedRetraction(p.retracted,retraction?.retracted)===true?'retracted-excluded':saysNoneAnywhere(claim)?'absence-not-proven':!sourceText?'unread':cited?.verdict||'not-assessed',
+      claimQuote:mergedRetraction(p.retracted,retraction?.retracted)===true?'':cited?.quote||'',claimWhy:mergedRetraction(p.retracted,retraction?.retracted)===true?'':cited?.why||'',numbers};
   });
 }
 /** One abstract per claim row; reuse canonical quote fence, not a combined unsupported verdict. */
@@ -188,7 +200,7 @@ function aliases(p){
 /** First successful check is baseline. An outage cannot advance the baseline; a partial check is explicitly incomplete. */
 export function updateProjectWatch(watch, report, now=new Date()) {
   if(!report.completed?.length)return {...watch,lastAttempt:now.toISOString(),lastFailures:report.failed||[]};
-  const papers=report.ranked.filter(r=>r.score>=0.45).map(r=>r.paper);
+  const papers=report.ranked.filter(r=>r.score>=0.45&&r.paper.retracted!==true).map(r=>r.paper);
   // Do not mark a partial initial baseline as complete; retry missing indexes.
   if(!watch.lastChecked&&report.failed?.length)return {...watch,lastAttempt:now.toISOString(),lastFailures:report.failed};
   // A DOI appearing later must not turn a PMID already seen into a new study.

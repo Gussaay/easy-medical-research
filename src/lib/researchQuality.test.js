@@ -44,7 +44,7 @@ test('protocol missing sample assumptions and proposal scope block, complete inp
   assert.equal(qualityProposal('B',[initial]),null);assert.equal(qualityProposal('A',[initial,{...initial,id:'b'}]),null);
 });
 test('identity, retraction, support remain distinct; exact quote fence rejects hallucinated quotations',async()=>{
-  const before=evidenceMatrix([p1,p2],'Sepsis increased mortality',{'doi:10.1234/one':{state:'verified'}},{'10.1234/one':{retracted:false}});
+  const before=evidenceMatrix([p1,p2],'Sepsis increased mortality',{'doi:10.1234/one':{state:'verified',record:{doi:p1.doi,title:p1.title}}},{'10.1234/one':{retracted:false}});
   assert.equal(before[0].metadataState,'verified');assert.equal(before[0].claimState,'not-assessed');assert.equal(before[1].retractionState,'unchecked');
   const output=await assessClaimRows('Sepsis increased mortality',[p1,p2],{askFor:async()=>({claims:[{n:1,verdict:'supports',quote:'Mortality was higher among infants with sepsis'},{n:2,verdict:'opposite',quote:'There was a fabricated effect'}]})});
   assert.equal(output['doi:10.1234/one'].verdict,'supports');assert.equal(output['doi:10.1234/two'].verdict,'unread');
@@ -87,4 +87,32 @@ test('quote outside actual 2500-character prompt is rejected; retracted and sens
    assert.doesNotMatch(prompt,/decisive phrase|424242|retracted/);return {claims:[{n:1,verdict:'supports',quote:'A decisive phrase at the end of the abstract.'}]};
  }});
  assert.equal(out['doi:10.1234/one'].verdict,'unread');assert.equal(Object.keys(out).length,1);
+});
+
+test('retraction provenance retained; retracted and unknown records never inform candidate gaps',async()=>{
+ const known={...p1,retracted:false};
+ const bad={...p3,retracted:true};
+ const unknown={...p2,retracted:null};
+ const report=await publicIdeaSearch({idea:{...idea,C:'different comparator'},query:'neonatal sepsis'},{now,pubmed:()=>[known],openalex:()=>[bad,unknown]});
+ assert.equal(report.ranked.length,2);
+ assert.equal(report.excluded.length,1);
+ assert.deepEqual(report.excluded[0].paper.foundIn.sort(),['OpenAlex','PubMed']);
+ assert.equal(report.excluded[0].paper.retracted,true);
+ assert.equal(report.ranked.find(r=>r.paper.doi===p2.doi).paper.retracted,null);
+ assert.equal(report.gaps.length,0);
+ const eligible=await publicIdeaSearch({idea:{...idea,C:'different comparator'},query:'neonatal sepsis'},{now,pubmed:()=>[known],openalex:()=>[unknown]});
+ assert.ok(eligible.gaps.some(g=>g.label==='Comparator'&&g.readable===1));
+});
+test('strict identity fence distinguishes metadata mismatch, link-only verdict, unknown and retracted flags',()=>{
+ const ref={'doi:10.1234/one':{state:'verified',record:{doi:p1.doi,title:'Another article'}}};
+ const result=evidenceMatrix([p1], 'Sepsis increased mortality',ref,{'10.1234/one':{retracted:null}});
+ assert.equal(result[0].metadataState,'identity-mismatch');
+ assert.equal(result[0].retractionState,'unchecked');
+ assert.equal(evidenceMatrix([p1],'',{'doi:10.1234/one':{state:'verified'}})[0].metadataState,'identity-unconfirmed');
+ const noFlag=evidenceMatrix([p1],'',{}, {'10.1234/one':{retracted:false}});
+ assert.equal(noFlag[0].retractionState,'not-flagged-in-index');
+ const retracted=evidenceMatrix([{...p1,retracted:true}],'sepsis prevents mortality',{}, {'10.1234/one':{retracted:false}},{'doi:10.1234/one':{verdict:'supports',quote:'old quote'}});
+ assert.equal(retracted[0].retractionState,'retracted');
+ assert.equal(retracted[0].claimState,'retracted-excluded');
+ assert.equal(retracted[0].claimQuote,'');
 });

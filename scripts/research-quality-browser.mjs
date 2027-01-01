@@ -21,7 +21,7 @@ try{
      const n=2026;
      const words='A cohort of newborns in Sudan compared mortality with and without neonatal sepsis'.split(' ');
      const index={};words.forEach((w,i)=>(index[w]??=[]).push(i));
-     return r.respond({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({results:[{id:'https://openalex.org/WQA',doi:'https://doi.org/10.1234/qa-public',title:'Neonatal sepsis mortality in Sudan',publication_year:n,abstract_inverted_index:index,authorships:[],primary_location:{source:{display_name:'QA Journal'}},ids:{pmid:'https://pubmed.ncbi.nlm.nih.gov/12345678'}}]})});
+     return r.respond({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({results:[{id:'https://openalex.org/WQA',doi:'https://doi.org/10.1234/qa-public',title:'Neonatal sepsis mortality in Sudan',publication_year:n,abstract_inverted_index:index,authorships:[],primary_location:{source:{display_name:'QA Journal'}},is_retracted:false,ids:{pmid:'https://pubmed.ncbi.nlm.nih.gov/12345678'}},{id:'https://openalex.org/WRETRACTED',doi:'https://doi.org/10.1234/qa-retracted',title:'Retracted neonatal sepsis mortality study',publication_year:n,abstract_inverted_index:index,authorships:[],is_retracted:true}]})});
    }
    return r.abort();
  });
@@ -38,6 +38,7 @@ try{
  await page.waitForSelector('[data-quality-idea-results]',{timeout:30000});
  assert.match(await page.$eval('[data-quality-idea-results]',e=>e.innerText),/Neonatal sepsis mortality in Sudan/);
  assert.ok(requests.some(r=>r.includes('from_publication_date')));
+ assert.match(await page.$eval('[data-quality-idea-results]',e=>e.innerText),/Retracted or retraction notice — excluded/);
  assert.equal(await over(),false);
  if(process.env.QUALITY_SCREENSHOTS)await page.screenshot({path:process.env.QUALITY_SCREENSHOTS+'/idea-validator-mobile.png',fullPage:true});
  await go('proposal');sel=await open('protocol');
