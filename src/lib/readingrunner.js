@@ -172,10 +172,10 @@ async function fetchFullTexts(keys, onStep) {
 const tooLong = (e) => /too long|413|context|maximum|tokens/i.test(String(e?.message || e));
 
 /** Asks for JSON, waiting and trying again by itself when the AI is busy; a reply too long halves the text sent. */
-export async function askJson(id, build, step) {
+export async function askJson(id, build, step, { maxAttempts = TRIES } = {}) {
   const run = aiRuns.get(id) || beginRun(id);
   let limitScale = 1;
-  for (let n = 1; n <= TRIES; n += 1) {
+  for (let n = 1; n <= maxAttempts; n += 1) {
     if (stops.has(id)) throw new Error('stopped');
     run.check();
     setLive(id, { step, wait: null });
@@ -184,12 +184,12 @@ export async function askJson(id, build, step) {
       run.check();
       const json = parseJsonReply(reply);
       if (json) return json;
-      if (n >= 3) throw new Error('The AI did not give a readable answer. Try again.');
+      if (n >= Math.min(3, maxAttempts)) throw new Error('The AI did not give a readable answer. Try again.');
     } catch (e) {
       run.check();
-      if (stops.has(id) || e.message === 'stopped') throw e;
+      if (stops.has(id) || e.message === 'stopped' || /not approved sending|nothing was sent|identifiable patient/i.test(String(e.message||''))) throw e;
       if (tooLong(e) && limitScale > 0.25) { limitScale /= 2; continue; }
-      if (!canRetry(e) || n === TRIES) throw e;
+      if (!canRetry(e) || n === maxAttempts) throw e;
       const secs = waitFor(n);
       setLive(id, { step, wait: { until: Date.now() + secs * 1000, reason: e?.message || String(e), attempt: n } });
       await sleep(id, secs * 1000);
