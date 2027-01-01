@@ -418,7 +418,7 @@ export async function proposalReview({ liveId, title, words = 800, onStep = () =
 
 /** The same review from the papers a person kept for the proposal, with the same check of every sentence. */
 async function reviewOfPapers({ liveId, title, words, onStep, papers }) {
-  const usable = papers.filter((r) => citable(r) && String(r.abstract || '').split(/\s+/).length > 40).slice(0, 20).map((r) => ({ ...r, authors: r.authors || [] }));
+  const usable = papers.filter((r) => !r.retracted && citable(r) && String(r.abstract || '').split(/\s+/).length > 40).slice(0, 20).map((r) => ({ ...r, authors: r.authors || [] }));
   if (!usable.length) throw new Error('no-papers');
   const abstracts = Object.fromEntries(usable.map((r) => [r.id, r.abstract]));
   onStep('write');

@@ -16,14 +16,15 @@ import { claimFlags, mergeKept, withoutAbsenceCitations } from '../lib/proposalc
 import { readSection } from '../lib/proposalfill.js';
 import { isIdName } from '../lib/proposalpeople.js';
 import { isProduct, participantsOf } from '../lib/proposalpeople.js';
-import { searchEuropePmc, searchPubMed } from '../lib/sources.js';
+import { searchEuropePmcPage, searchPubMedPage } from '../lib/sources.js';
+import { broaderProposalQuery, nextProposalSearch, proposalRank, proposalSearchHasMore, proposalSearchSuggestions, safeProposalQuery, sameProposalPaper, startProposalSearch } from '../lib/proposalSearch.js';
+import ProposalPaperResult from './ProposalPaperResult.jsx';
 import { searchError } from '../lib/netError.js';
 import { formatReference } from '../lib/citations.js';
-import { normDoi, normTitle } from '../lib/pipeline.js';
 import { CURRENCIES, DEFAULT_PHASES, TEMPLATES, buildTimeline, endMonth, money, wordCount } from '../lib/proposal.js';
 import {
   CITING, DESIGNS, VAR_ROLES, VAR_TYPES, after, aimsPage, applySuggestion, budgetTotal, builtOn, calcFor, canAsk, chainState, claimSources, clusterWords, confirmStep, consentForm, coverLabels, dataForm, designById, fileName, followSteps, formName,
-  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, nearestFirst, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, searchPlan, setFields, settle, shorterSteps, staleAnalysis, staleWords, keepAnalysis, stepById, stepPrompt, suggestDesign, templateOf, titleFrom, widerSearches,
+  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, setFields, settle, shorterSteps, staleAnalysis, staleWords, keepAnalysis, stepById, stepPrompt, suggestDesign, templateOf, titleFrom,
 } from '../lib/proposalchain.js';
 import { guideNoteFor, guideOf } from '../lib/guide.js';
 import GuideCard from './GuideCard.jsx';
@@ -328,44 +329,38 @@ function Question({ p, f, set, L, project }) {
   );
 }
 
-const paperKey = (x) => normDoi(x.doi) || (x.pmid ? `pm${x.pmid}` : normTitle(x.title));
-
 function Known({ p, f, papers, set, change, L, project }) {
   const arabic = useArabic();
   const ready = useAiReady();
-  const [found, setFound] = useState(null);
+  const [found,setFound]=useState(null),[wide,setWide]=useState(null);
+  const [shown,setShown]=useState(20),[wideShown,setWideShown]=useState(20);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [wide, setWide] = useState(null);
-  const [asked, setAsked] = useState(null);
   const [editing, setEditing] = useState(false);
+  const request=useRef(0);
+  const [account]=useStore('account',null);
+  useEffect(()=>{request.current+=1;setFound(null);setWide(null);setShown(20);setWideShown(20);setError('');setBusy('');return()=>{request.current+=1;};},[p.id,f.search,account?.uid]);
   const live = usePipelineLive(`proposal:${p.id}`);
-  const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]);
   const keepClaims = (claims) => change((q, mine) => settle({ ...q, claims: mergeKept(q.claims, claims) }, mine));
-  const have = new Set(papers.map(paperKey));
-  const run = async () => {
-    setBusy('search'); setError(''); setFound(null); setWide(null); setAsked(null);
-    try {
-      const look = async (words, plan = searchPlan(words)) => {
-        let bad = null; let failed = 0;
-        const lists = await Promise.all([[searchPubMed, plan.pubmed], [searchEuropePmc, plan.epmc]].map(([go, q]) => go(q, 15).catch((e) => { bad = e; failed += 1; return []; })));
-        if (failed === 2) throw bad;
-        const seen = new Set();
-        return nearestFirst(lists.flat().filter((x) => { const k = paperKey(x); if (!x.title || seen.has(k)) return false; seen.add(k); return true; }), plan.names);
-      };
-      let got = await look(f.search);
-      setAsked(searchPlan(f.search));
-      // Nothing with these words: fewer of them are tried, and the page says which.
-      for (const words of got.length ? [] : widerSearches(f.search)) {
-        got = await look(words);
-        if (got.length) { setWide({ from: f.search, to: words }); setAsked(null); break; }
-      }
-      setFound(got);
-    } catch (e) { setError(searchError(e, L('The database', 'قاعدة البيانات'), '', arabic)); }
-    setBusy('');
+  const mineHas=x=>papers.some(y=>sameProposalPaper(x,y));
+  const search=async(kind,prior=null)=>{
+    if(busy)return;
+    const query=kind==='wide'?(prior?.query||broaderProposalQuery(f.search)):f.search;
+    if(!safeProposalQuery(query)){setError(L('Use a short non-identifying scholarly search, not patient or contact details.','استخدم كلمات بحث علمية مختصرة لا تتضمن بيانات مرضى أو جهات اتصال.'));return;}
+    const id=++request.current,owner=account?.uid;
+    const here=()=>request.current===id&&getStore('account',null)?.uid===owner;
+    setBusy(kind==='wide'?'wide-search':'search');setError('');
+    if(!prior){if(kind==='wide'){setWide(null);setWideShown(20);}else{setFound(null);setWide(null);setShown(20);setWideShown(20);}}
+    try{
+      const session=await nextProposalSearch(prior||startProposalSearch(query),{pubmed:searchPubMedPage,epmc:searchEuropePmcPage});
+      if(here()){(kind==='wide'?setWide:setFound)(session);if(prior)(kind==='wide'?setWideShown:setShown)(v=>v+20);}
+    }catch(e){if(here())setError(searchError(e,L('The database','قاعدة البيانات'),'',arabic));}
+    finally{if(here())setBusy('');}
   };
+  const run=()=>search('exact');
   const keep = (x) => {
-    const old = (getStore('library', []) || []).find((y) => y && paperKey(y) === paperKey(x));
+    const old = (getStore('library', []) || []).find((y) => y && sameProposalPaper(y,x));
     if (!old) saveToLibrary(x, project?.id || null);
     const paper = old || x;
     // A paper already filed in another project stays there, and is counted here too.
@@ -395,36 +390,42 @@ function Known({ p, f, papers, set, change, L, project }) {
     }
     setBusy('');
   };
-  const row = (x, action) => (
-    <li key={x.id} className="flex items-start gap-2 py-2">
-      <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-semibold leading-5" dir="auto">{plainText(x.title)}</span>
-        <span className="muted block text-[12px] leading-4">{[x.authors?.[0]?.family && `${x.authors[0].family}${x.authors.length > 1 ? ' et al.' : ''}`, x.year, x.journal].filter(Boolean).join(', ')}{x.url && <a href={x.url} target="_blank" rel="noreferrer" className="ms-1 inline-flex align-middle text-brand-800" aria-label={L('Open the paper', 'افتح الورقة')}><ExternalLink size={13} /></a>}</span>
-      </span>
-      {action}
-    </li>
-  );
+  const row = (x,action,match=null) => <ProposalPaperResult key={[x.id,x.doi,x.pmid,x.title].filter(Boolean).join('|')} paper={x} action={action} match={match} L={L}/>;
+  const keepAction=x=>mineHas(x)
+    ? <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1 px-2 text-[13px] font-semibold text-emerald-800"><Check size={15} aria-hidden="true" /> {L('Kept','محفوظة')}</span>
+    : <button type="button" className="btn-soft min-h-[44px] shrink-0 px-3 text-[13px]" onClick={()=>keep(x)}><Plus size={15} aria-hidden="true" /> {L('Keep','احتفظ')}</button>;
+  const renderResults=(session,kind,visible,show)=>{
+    const ranked=proposalRank(session).filter(r=>kind!=='wide'||!found?.papers.some(x=>sameProposalPaper(x,r.paper)));
+    const totals=Object.entries(session.source).map(([name,v])=>name+': '+(v.total==null?L('count unavailable','العدد غير متاح'):v.total.toLocaleString())).join(' · ');
+    const shownCount=Math.min(visible,ranked.length);
+    return <section className="space-y-2" data-proposal-search-results={kind}>
+      <p className="font-semibold text-[14px]">{kind==='wide'?L('Broader citation candidates — screen relevance','مراجع من بحث أوسع — افحص الصلة'):L('Search results — keep the relevant papers','نتائج البحث — احتفظ بالأوراق ذات الصلة')}</p>
+      <p className="muted text-[12px]">{L(`Showing ${shownCount} of ${ranked.length} distinct retrieved records. Index totals may overlap: ${totals}.`,`عرض ${shownCount} من ${ranked.length} سجلًا فريدًا مسترجعًا. قد تتداخل أعداد الفهارس: ${totals}.`)}</p>
+      <p className="rounded-[12px] bg-surface-wash px-3 py-2 text-[13px] leading-5" data-asked="true" dir="auto">{session.plan.typed?L(`Search as typed: ${session.query}`,`بحث كما كُتب: ${session.query}`):L(`Search concepts: ${session.plan.names.map(n=>n.join(' or ')).join('; and ')}.`,`مفاهيم البحث: ${session.plan.names.map(n=>n.join(' أو ')).join('؛ و')}.`)}</p>
+      <details className="rounded-xl border border-line p-2 text-[12px]"><summary className="cursor-pointer font-semibold">{L('Exact database queries','استعلامات قواعد البيانات الفعلية')}</summary>{Object.entries(session.source).map(([name,v])=><p key={name} className="break-words py-1" dir="ltr"><b>{name}:</b> {v.query}</p>)}</details>
+      {!!session.errors.length&&<p role="status" className="text-amber-800 dark:text-amber-200 text-[13px]">{L(`Incomplete search: ${session.errors.join(', ')} did not answer. Retry or broaden; this does not mean no evidence exists.`,`بحث غير مكتمل: لم تُجب ${session.errors.join('، ')}. حاول مرة أخرى أو وسّع البحث؛ لا يعني ذلك عدم وجود أدلة.`)}</p>}
+      {!ranked.length&&!session.errors.length&&<p className="muted text-[13px]">{L('No distinct new records in this batch. Try a broader topic or other terms.','لا توجد سجلات جديدة فريدة في هذه الدفعة. جرّب موضوعًا أوسع أو كلمات أخرى.')}</p>}
+      <ul className="divide-y divide-line">{ranked.slice(0,visible).map(r=>row(r.paper,keepAction(r.paper),r))}</ul>
+      {visible<ranked.length&&<button type="button" className="btn-soft min-h-[44px] w-full" onClick={()=>show(v=>v+20)}>{L(`Show 20 more retrieved records (${ranked.length-visible} remaining)`,`اعرض 20 سجلًا إضافيًا (${ranked.length-visible} متبقيًا)`)}</button>}
+      {proposalSearchHasMore(session)&&<button type="button" className="btn-soft min-h-[44px] w-full" disabled={!!busy} onClick={()=>search(kind,session)}>{L(session.errors.length?'Retry / load next database page':'Load next database page',session.errors.length?'أعد المحاولة / الصفحة التالية':'حمّل الصفحة التالية من قواعد البيانات')}</button>}
+      {!proposalSearchHasMore(session)&&session.pages>=4&&<p className="muted text-[12px]">{L('Search limit reached for this query. Refine terms or use More ways to search.','بلغت حد البحث لهذه الكلمات. عدّل الكلمات أو استخدم طرق بحث أخرى.')}</p>}
+      <p className="muted text-[12px]">{L('All access types are included. Results are ranked by topic terms, not guaranteed relevance; read before citing. Broad studies cannot establish a gap in your country or setting. This is a bounded discovery search, not an exhaustive systematic review.','يشمل البحث جميع أنواع الوصول. الترتيب حسب كلمات الموضوع وليس ضمانًا للصلة؛ اقرأ قبل الاستشهاد. الدراسات العامة لا تثبت فجوة في بلدك أو بيئتك. بحث استكشافي محدود وليس مراجعة منهجية شاملة.')}</p>
+    </section>;
+  };
   return (
     <>
-      <Field label={L('Search words, from your question', 'كلمات البحث، من سؤالك')}><Text rows={2} value={f.search} onChange={(search) => set({ search })} dir="ltr" /></Field>
+      <Field label={L('Search words, from your question', 'كلمات البحث، من سؤالك')}><Text rows={2} value={f.search} disabled={Boolean(busy)} onChange={(search) => set({ search })} dir="ltr" /></Field>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={`${btn} bg-brand-800 text-white disabled:opacity-50`} disabled={Boolean(busy) || !String(f.search || '').trim()} onClick={run}>{busy === 'search' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Search size={16} aria-hidden="true" />} {L('Search PubMed and Europe PMC', 'ابحث في PubMed وEurope PMC')}</button>
-        <Link to={`/literature?q=${encodeURIComponent(f.search || '')}`} className="text-[13px] font-semibold text-brand-800 underline">{L('More ways to search', 'طرق أخرى للبحث')}</Link>
+        <Link to={`/literature?q=${encodeURIComponent(f.search || '')}&project=${encodeURIComponent(project?.id||'')}`} className="text-[13px] font-semibold text-brand-800 underline">{L('More ways to search', 'طرق أخرى للبحث')}</Link>
       </div>
+      {proposalSearchSuggestions(f).length>0&&<div className="rounded-xl bg-surface-wash p-3 space-y-2"><p className="text-[13px] font-semibold">{L('Suggested focused searches from your question','اقتراحات بحث مركّز من سؤالك')}</p><p className="muted text-[12px]">{L('Choose to edit the search words first. These alternatives are not sent until you tap Search.','اختر لتعديل كلمات البحث أولًا. لا تُرسل هذه البدائل حتى تضغط بحث.')}</p>{proposalSearchSuggestions(f).map(x=><button key={x.query} type="button" disabled={!!busy} className="btn-soft min-h-[44px] w-full px-3 text-start text-[13px] flex flex-wrap gap-1" onClick={()=>set({search:x.query})}><span className="font-semibold">{x.label==='context'?L('Country context','السياق الجغرافي'):L('Service quality / setting','جودة الخدمة / البيئة')}:</span> <span dir="ltr" className="break-words">{x.query}</span></button>)}</div>}
+      <p className="muted text-[12px]">{L('Only these search words go to the public databases; do not include identifiable patient or confidential information.','ترسل كلمات البحث هذه فقط إلى قواعد البيانات العامة؛ لا تُدخل بيانات مرضى معرّفة أو معلومات سرية.')}</p>
       <ErrorNote error={error} />
-      {busy === 'search' && <Waiting what={L('Searching PubMed and Europe PMC.', 'أبحث في PubMed وEurope PMC.')} L={L} />}
-      {wide && <p className="rounded-[12px] bg-surface-wash px-3 py-2 text-[13px] leading-5" data-wider="true">{L(`Nothing was found for “${wide.from}”, so I searched for “${wide.to}”.`, `لم يوجد شيء عن «${wide.from}»، فبحثت عن «${wide.to}».`)}</p>}
-      {found && asked && <p className="rounded-[12px] bg-surface-wash px-3 py-2 text-[13px] leading-5" data-asked="true" dir="auto">{asked.typed ? L(`Searched as you typed it: ${asked.pubmed}`, `بحثت كما كتبت: ${asked.pubmed}`) : L(`Searched titles and abstracts for ${asked.names.map((n) => n.join(' or ')).join('; and ')}.`, `بحثت في العناوين والملخصات عن ${asked.names.map((n) => n.join(' أو ')).join('؛ و')}.`)}</p>}
-      {found && (
-        <div>
-          <p className="text-[13px] font-semibold">{found.length ? L(`${found.length} papers found. Keep the ones that bear on your question.`, `وُجدت ${found.length} ورقة. احتفظ بما يخص سؤالك.`) : L('Nothing found. Try fewer words.', 'لم يوجد شيء. جرّب كلمات أقل.')}</p>
-          <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
-            {found.map((x) => row(x, have.has(paperKey(x))
-              ? <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1 px-2 text-[13px] font-semibold text-emerald-800"><Check size={15} aria-hidden="true" /> {L('Kept', 'محفوظة')}</span>
-              : <button type="button" className="btn-soft min-h-[40px] shrink-0 px-3 text-[13px]" onClick={() => keep(x)}><Plus size={15} aria-hidden="true" /> {L('Keep', 'احتفظ')}</button>))}
-          </ul>
-        </div>
-      )}
+      {(busy==='search'||busy==='wide-search')&&<Waiting what={L('Searching PubMed and Europe PMC.','أبحث في PubMed وEurope PMC.')} L={L}/>}
+      {found&&renderResults(found,'exact',shown,setShown)}
+      {found&&broaderProposalQuery(f.search)&&!wide&&<button type="button" className="btn-soft min-h-[44px] w-full" disabled={!!busy} onClick={()=>search('wide')}>{L(`Search broader related papers: ${broaderProposalQuery(f.search)}`,`ابحث عن أوراق مرتبطة أوسع: ${broaderProposalQuery(f.search)}`)}</button>}
+      {wide&&renderResults(wide,'wide',wideShown,setWideShown)}
       {papers.length > 0 && (
         <details className="rounded-[14px] bg-surface-wash px-3 py-2" open={!found && papers.length < 6}>
           <summary className="flex min-h-[36px] cursor-pointer items-center text-[13px] font-semibold">{L(`Your papers (${papers.length})`, `أوراقك (${papers.length})`)}</summary>
@@ -444,6 +445,7 @@ function Known({ p, f, papers, set, change, L, project }) {
       {busy !== 'write' && busy !== 'claims' && <ClaimCheck id={`${p.id}:known`} text={f.known || ''} sources={sources} kept={p.claims} onKept={keepClaims} onText={(known) => set({ known })} L={L} />}
       {(busy === 'write' || busy === 'claims') && <Waiting key={busy} live={live} what={busy === 'write' ? L(`Reading your ${papers.length} papers and writing the review.`, `أقرأ أوراقك الـ${papers.length} وأكتب المراجعة.`) : L('Checking that each cited paper says what its sentence says.', 'أتحقق أن كل ورقة تقول ما تنسبه إليها الجملة.')} usual={L('This usually takes one to two minutes.', 'يستغرق عادة دقيقة إلى دقيقتين.')} L={L} />}
       <button type="button" className="btn-soft min-h-[44px] w-full px-3 text-[14px]" disabled={!ready || Boolean(busy) || papers.length < 3} onClick={write}>{busy === 'write' || busy === 'claims' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />} {f.known ? L('Write it again from my papers', 'اكتبها من جديد من أوراقي') : L('Write it from my papers', 'اكتبها من أوراقي')}</button>
+      {papers.length>0&&<p className="muted text-[12px]">{L(`${papers.length} kept citation candidates; ${papers.filter(x=>!x.retracted&&(x.doi||x.pmid)&&String(x.abstract||'').trim().split(/\s+/).length>40).length} have indexed abstracts eligible for the automated review (up to 20 used). Metadata-only and retracted records do not support automated claims.`,`${papers.length} مرجعًا محفوظًا؛ ${papers.filter(x=>!x.retracted&&(x.doi||x.pmid)&&String(x.abstract||'').trim().split(/\s+/).length>40).length} لها ملخصات مفهرسة صالحة للمراجعة الآلية (حتى 20). السجلات المرجعية فقط والأوراق المسحوبة لا تدعم الادعاءات الآلية.`)}</p>}
       <p className="muted text-[12px] leading-4">{L('Each sentence must quote one of your papers. A sentence whose words are not found in its paper is left out.', 'يجب أن تقتبس كل جملة من إحدى أوراقك. تُحذف الجملة التي لا توجد كلماتها في ورقتها.')}{p.litInfo?.checked ? L(` Last time: ${p.litInfo.checked} sentences checked, ${p.litInfo.dropped} left out.`, ` آخر مرة: فُحصت ${p.litInfo.checked} جملة وحُذفت ${p.litInfo.dropped}.`) : ''}</p>
     </>
   );

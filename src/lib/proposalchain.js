@@ -188,8 +188,8 @@ export function searchPlan(q) {
   };
 }
 /** The papers with the subjects in their title first, then in the abstract, in the order they came otherwise. */
-export function nearestFirst(papers, names = []) {
-  if (!names.length) return papers;
+export function rankProposalRecords(papers, names = []) {
+  if (!names.length) return papers.map(paper=>({paper,matched:null,total:0,score:null}));
   // "Sudan" is not "South Sudan", nor "Guinea" "New Guinea": another place with the same word in it.
   const has = (text, n) => n.some((x) => new RegExp(`(?<!\\b(?:south|north|east|west|new|equatorial)(?:ern)?[ -])(?<![\\p{L}\\p{N}])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ship$|ing$/, '')}`, 'iu').test(text));
   // How many of the subjects a paper is about comes first: one on every subject before one that only names the place.
@@ -197,8 +197,14 @@ export function nearestFirst(papers, names = []) {
   const score = (p) => about(p) * 10 + names.reduce((t, n) => t + (has(str(p.title), n) ? 3 : has(str(p.abstract), n) ? 1 : 0), 0);
   const all = papers.map((p, i) => [p, score(p), i, about(p)]).sort((a, b) => b[1] - a[1] || a[2] - b[2]);
   // Enough that are on every subject: the others are only noise.
-  const whole = all.filter((x) => x[3] === names.length);
-  return (names.length > 1 && whole.length >= 3 ? whole : all).map(([p]) => p);
+  return all.map(([paper,score,,matched])=>({paper,score,matched,total:names.length}));
+}
+
+/** Historical default for callers wanting only the closest papers; discovery UI keeps all ranked records. */
+export function nearestFirst(papers,names=[]){
+  const ranked=rankProposalRecords(papers,names);
+  const whole=ranked.filter(r=>r.total&&r.matched===r.total);
+  return (names.length>1&&whole.length>=3?whole:ranked).map(r=>r.paper);
 }
 
 /** Other searches to try when one finds nothing: the same subjects by their other names, then the last concept dropped, one at a time. */

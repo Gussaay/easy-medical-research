@@ -114,10 +114,10 @@ export function plainTerms(query = '') {
 
 const isSentence = (query) => !/[[\]()"]/.test(query) && plainTerms(query) !== String(query).toLowerCase().trim();
 
-async function pubmedIds(term, limit) {
+async function pubmedIds(term, limit, offset = 0) {
   for (let n = 1; ; n += 1) {
     const search = await ncbi(
-      `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(term)}&retmax=${limit}&retmode=json&sort=relevance`,
+      `${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(term)}&retmax=${limit}&retmode=json&sort=relevance${offset ? `&retstart=${offset}` : ''}`,
     );
     if (!search.ok) throw new Error(`PubMed search failed (${search.status}).`);
     const result = (await search.json())?.esearchresult || {};
@@ -127,7 +127,7 @@ async function pubmedIds(term, limit) {
       if (n < 2) { await wait(1500); continue; }
       throw new Error('PubMed\'s search server did not answer just now. Try again in a minute.');
     }
-    return result.idlist;
+    return {ids:result.idlist,total:result.count==null?null:Number(result.count)};
   }
 }
 
@@ -145,10 +145,12 @@ export async function tryTwice(run, pause = 1500) {
   try { return await run(); } catch { await wait(pause); return run(); }
 }
 
-export async function searchPubMed(query, limit = 20) {
-  let ids = await pubmedIds(query, limit);
-  if (!ids.length && isSentence(query) && plainTerms(query)) { await wait(400); ids = await pubmedIds(plainTerms(query), limit); }
-  if (!ids.length) return [];
+export async function searchPubMedPage(query, limit = 20, offset = 0) {
+  let actual = query;
+  let page = await pubmedIds(actual, limit, offset);
+  if (!offset && !page.ids.length && isSentence(query) && plainTerms(query)) { await wait(400); actual = plainTerms(query); page = await pubmedIds(actual, limit); }
+  const {ids,total}=page;
+  if (!ids.length) return {papers:[],next:null,total,query:actual};
   const summary = {};
   const abstracts = {};
   for (const group of inBatches(ids)) {
@@ -160,9 +162,10 @@ export async function searchPubMed(query, limit = 20) {
     const fetchRes = await ncbi(`${EUTILS}/efetch.fcgi?db=pubmed&id=${group.join(',')}&retmode=xml`).catch(() => null);
     if (fetchRes && fetchRes.ok) Object.assign(abstracts, parsePubMedAbstracts(await fetchRes.text()));
   }
-  return ids.map((id) => {
+  const papers = ids.map((id) => {
     const s = summary[id] || {};
     const doi = (s.articleids || []).find((x) => x.idtype === 'doi')?.value || '';
+    const pmcid=(s.articleids||[]).find(x=>x.idtype==='pmc')?.value||'';
     return {
       id: `pmid-${id}`,
       title: plainText(s.title).replace(/\.$/, ''),
@@ -174,6 +177,7 @@ export async function searchPubMed(query, limit = 20) {
       pages: s.pages || '',
       doi,
       pmid: id,
+      pmcid:/^PMC\d+$/i.test(pmcid)?pmcid:'',
       abstract: abstracts[id] || '',
       citations: null,
       types: s.pubtype || [],
@@ -182,6 +186,11 @@ export async function searchPubMed(query, limit = 20) {
       source: 'PubMed',
     };
   });
+  const nextOffset=offset+ids.length;
+  return {papers,next:ids.length&&(total==null?ids.length===limit:nextOffset<total)?nextOffset:null,total,query:actual};
+}
+export async function searchPubMed(query, limit = 20) {
+  return (await searchPubMedPage(query,limit)).papers;
 }
 
 function parsePubMedAbstracts(xml) {
@@ -275,29 +284,40 @@ export async function checkRetractionsAndAccess(papers) {
  * Returns plain text with section headings, or null when no lawful
  * open copy exists — the honest answer, never a pirated one.
  */
-export async function europePmcFullText(paper, ms = REQUEST_MS) {
-  const query = paper.pmid
-    ? `EXT_ID:${paper.pmid} AND SRC:MED`
-    : paper.doi
-      ? `DOI:"${paper.doi}"`
-      : null;
-  if (!query) return null;
+export async function europePmcOpenText(paper, ms = REQUEST_MS) {
+  const pmid=String(paper.pmid||'').trim();
+  const doi=String(paper.doi||'').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i,'').trim().toLowerCase();
+  const pmcid=String(paper.pmcid||'').toUpperCase();
+  const query = /^\d+$/.test(pmid) ? `EXT_ID:${pmid} AND SRC:MED`
+    : /^10\.\d{4,9}\/[^\s"<>]+$/.test(doi) ? `DOI:"${doi}"`
+    : /^PMC\d+$/.test(pmcid) ? `PMCID:${pmcid}` : null;
+  if (!query) return {status:'unknown',text:''};
   const search = await timedFetch(
     `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&resultType=core`, ms,
   );
-  if (!search.ok) return null;
-  const hit = (await search.json())?.resultList?.result?.[0];
-  if (!hit?.pmcid || hit.isOpenAccess !== 'Y') return null;
+  if (!search.ok) throw Error('Europe PMC did not answer the access check.');
+  const matches=(await search.json())?.resultList?.result||[];
+  const hit=matches.find(r=>{
+    const rd=String(r.doi||'').toLowerCase(), rp=String(r.pmid||r.id||''), rc=String(r.pmcid||'').toUpperCase();
+    return !(doi&&rd&&doi!==rd)&&!(pmid&&r.pmid&&pmid!==r.pmid)&&!(pmcid&&rc&&pmcid!==rc)
+      && ((pmid&&r.source==='MED'&&rp===pmid)||(doi&&rd===doi)||(pmcid&&rc===pmcid));
+  });
+  if(!hit)return {status:'unknown',text:''};
+  if(hit.isOpenAccess!=='Y')return {status:hit.isOpenAccess==='N'?'not-open-indexed':'unknown',text:''};
+  if(!/^PMC\d+$/i.test(hit.pmcid||''))return {status:'open-link-only',text:''};
   const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/${hit.pmcid}/fullTextXML`, ms);
-  if (!res.ok) return null;
+  if (!res.ok) {if(res.status===404||res.status===403)return {status:'open-link-only',text:'',pmcid:hit.pmcid};throw Error('Europe PMC could not return the open text.');}
   const doc = new DOMParser().parseFromString(await res.text(), 'text/xml');
-  const sections = [...doc.querySelectorAll('body sec')].map((sec) => {
-    const title = sec.querySelector(':scope > title')?.textContent?.trim();
-    const paras = [...sec.querySelectorAll(':scope > p')].map((p) => p.textContent.trim()).filter(Boolean);
-    return [title, ...paras].filter(Boolean).join('\n');
-  }).filter(Boolean);
-  const text = sections.join('\n\n').slice(0, 90000);
-  return text.length > 500 ? text : null;
+  const body=doc.querySelector('body');
+  if(!body||doc.querySelector('parsererror'))return {status:'open-link-only',text:'',pmcid:hit.pmcid};
+  const blocks=[...body.querySelectorAll('title,p')].filter(x=>!x.closest('fig,table-wrap,ref-list')).map(x=>x.textContent.trim()).filter(Boolean);
+  const complete=blocks.join('\n\n');
+  const text=complete.slice(0,90000);
+  return text.length>0?{status:'open-text',text,truncated:complete.length>text.length,pmcid:hit.pmcid}:{status:'open-link-only',text:'',pmcid:hit.pmcid};
+}
+export async function europePmcFullText(paper, ms = REQUEST_MS) {
+  const result=await europePmcOpenText(paper,ms);
+  return result.status==='open-text'&&result.text.length>500?result.text:null;
 }
 
 /**
@@ -495,12 +515,13 @@ export async function searchOpenAlex(query, limit = 20, { since = 0, until = 0 }
 }
 
 /** Europe PMC, which covers PubMed and answers from any website. */
-export async function searchEuropePmc(query, limit = 20, sinceYear = 0, until = 0) {
+export async function searchEuropePmcPage(query, limit = 20, {sinceYear=0,until=0,cursor="*"}={}) {
   const q = sinceYear || until ? `(${query}) AND PUB_YEAR:[${sinceYear || 1900} TO ${until || 3000}]` : query;
-  const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&resultType=core&pageSize=${limit}`);
+  const res = await timedFetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&resultType=core&pageSize=${limit}&cursorMark=${encodeURIComponent(cursor)}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (${res.status}).`);
   const data = await res.json();
-  return (data.resultList?.result || []).map((r) => ({
+  if(!Array.isArray(data.resultList?.result)&&data.hitCount!==0)throw Error("Europe PMC did not return a result list.");
+  const papers = (data.resultList?.result||[]).map((r) => ({
     id: `epmc-${r.id}`,
     title: plainText(r.title).replace(/\.$/, ''),
     authors: (r.authorList?.author || []).map((a) => ({ family: a.lastName || a.collectiveName || '', given: (a.initials || '').split('').join(' ') })).filter((a) => a.family),
@@ -515,9 +536,17 @@ export async function searchEuropePmc(query, limit = 20, sinceYear = 0, until = 
     citations: r.citedByCount ?? null,
     // The same publication types PubMed gives ("Randomized Controlled Trial", "Review"), so labels match.
     types: [].concat(r.pubTypeList?.pubType || []).filter((t) => typeof t === 'string'),
-    url: r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : r.doi ? `https://doi.org/${r.doi}` : '',
+    url: r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : r.doi ? `https://doi.org/${r.doi}` : r.pmcid ? `https://europepmc.org/articles/${r.pmcid}` : '',
     source: 'Europe PMC',
+    pmcid: /^PMC\d+$/i.test(r.pmcid||'')?r.pmcid:'',
+    openAccess:r.isOpenAccess==='Y'?true:r.isOpenAccess==='N'?false:null,
+    retracted:Array.isArray(r.pubTypeList?.pubType)?r.pubTypeList.pubType.some(t=>/^(retracted publication|retraction of publication)$/i.test(t)):null,
   }));
+  const next=data.nextCursorMark;
+  return {papers,next:papers.length&&next&&next!==cursor?next:null,total:data.hitCount==null?null:Number(data.hitCount),query};
+}
+export async function searchEuropePmc(query, limit = 20, sinceYear = 0, until = 0) {
+  return (await searchEuropePmcPage(query,limit,{sinceYear,until})).papers;
 }
 
 /**
