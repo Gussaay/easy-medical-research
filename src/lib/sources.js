@@ -177,6 +177,7 @@ export async function searchPubMed(query, limit = 20) {
       abstract: abstracts[id] || '',
       citations: null,
       types: s.pubtype || [],
+      retracted: Array.isArray(s.pubtype) && s.pubtype.length ? s.pubtype.some(t=>/^(retracted publication|retraction of publication)$/i.test(t)) : null,
       url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`,
       source: 'PubMed',
     };
@@ -255,7 +256,7 @@ export async function checkRetractionsAndAccess(papers) {
       for (const work of data.results || []) {
         const doi = (work.doi || '').replace(/^https?:\/\/doi\.org\//i, '').toLowerCase();
         out.set(doi, {
-          retracted: Boolean(work.is_retracted || work.is_pulled),
+          retracted: work.is_retracted === true || work.is_pulled === true ? true : work.is_retracted === false ? false : null,
           oaPdf: work.best_oa_location?.pdf_url || work.open_access?.oa_url || '',
           oaStatus: work.open_access?.oa_status || '',
           // What kind of work it is, how often it is cited, and its year (reference flags).
@@ -463,9 +464,10 @@ export async function preprintStatus(doi) {
 }
 
 /** OpenAlex: a third free index, wide coverage of journals outside PubMed. */
-export async function searchOpenAlex(query, limit = 20) {
-  const select = 'id,doi,title,publication_year,primary_location,authorships,cited_by_count,type,abstract_inverted_index,ids';
-  const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}&select=${select}`);
+export async function searchOpenAlex(query, limit = 20, { since = 0, until = 0 } = {}) {
+  const select = 'id,doi,title,publication_year,primary_location,authorships,cited_by_count,type,abstract_inverted_index,ids,is_retracted';
+  const filters = [since ? `from_publication_date:${since}-01-01` : '', until ? `to_publication_date:${until}-12-31` : ''].filter(Boolean).join(',');
+  const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}&select=${select}${filters ? `&filter=${encodeURIComponent(filters)}` : ''}`);
   if (!res.ok) throw new Error(`OpenAlex search failed (${res.status}).`);
   const data = await res.json();
   return (data.results || []).map((w) => {
@@ -485,6 +487,7 @@ export async function searchOpenAlex(query, limit = 20) {
       abstract: words.filter(Boolean).join(' '),
       citations: w.cited_by_count ?? null,
       types: [w.type].filter(Boolean),
+      retracted: typeof w.is_retracted === 'boolean' ? w.is_retracted : null,
       url: doi ? `https://doi.org/${doi}` : w.id || '',
       source: 'OpenAlex',
     };

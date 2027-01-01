@@ -26,7 +26,8 @@ async function runCheck(alert) {
 }
 
 export default function Alerts() {
-  const [alerts, setAlerts] = useStore('alerts', []);
+  const [allAlerts, setAlerts] = useStore('alerts', []);
+  const alerts = allAlerts.filter(a => a.kind !== 'project-quality-watch');
   const [reading, setReading] = useStore('readingList', []);
   const [topic, setTopic] = useState('');
   const [query, setQuery] = useState('');
@@ -36,10 +37,12 @@ export default function Alerts() {
   const auto = useRef(false);
 
   const check = async (id) => {
-    const alert = getStore('alerts', []).find((a) => a.id === id);
+    const alert = getStore('alerts', []).find((a) => a.id === id && a.kind !== 'project-quality-watch');
     if (!alert) return;
     setBusy(id);
+    const owner = getStore('account', null)?.uid;
     const found = await runCheck(alert);
+    if (getStore('account', null)?.uid !== owner || !getStore('alerts', []).some(a => a.id === id && a.kind !== 'project-quality-watch')) { setBusy(''); return; }
     const done = afterCheck(alert, found);
     setAlerts(getStore('alerts', []).map((a) => (a.id === id ? done.alert : a)));
     setFresh((f) => ({ ...f, [id]: { ...done.fresh, first: done.first, failed: found.failed } }));
@@ -50,7 +53,7 @@ export default function Alerts() {
   useEffect(() => {
     if (auto.current) return;
     auto.current = true;
-    (async () => { for (const a of getStore('alerts', []).filter((x) => isDue(x))) await check(a.id); })();
+    (async () => { for (const a of getStore('alerts', []).filter((x) => x.kind !== 'project-quality-watch' && isDue(x))) await check(a.id); })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Testers on 1.0.68: "Save the alert" cleared the field and nothing was there afterwards, with no
