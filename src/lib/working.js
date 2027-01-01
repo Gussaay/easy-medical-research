@@ -1,7 +1,7 @@
 // "Press a button and it hangs in the background without any sign" (phone test, 25 Dec 2026).
 // Whatever a tap sends for over the internet is counted here, so the app can say "Working…" while it
 // waits, on every page, whether or not that page has a sign of its own.
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 const AFTER_TAP = 1500; // a request belongs to a tap made this long before it
 const CHAIN = 8000; // and so does the next one it leads to, this long after the tap
@@ -12,6 +12,11 @@ let from = ''; // the address the tap was made on
 let running = 0;
 let last = 0;
 const seen = new Set();
+const detailed = new Set();
+/** A page with an informative task panel replaces, rather than duplicates, the global spinner. */
+export function useDetailedWorking(active) {
+  useEffect(()=>{if(!active)return;const token={};detailed.add(token);tell();return()=>{detailed.delete(token);tell();};},[active]);
+}
 const tell = () => seen.forEach((fn) => fn());
 
 /** Whether a request made now to this address belongs to a tap. */
@@ -35,4 +40,4 @@ export function watchWork(win = window) {
   };
 }
 
-export const useWorking = () => useSyncExternalStore((fn) => { seen.add(fn); return () => seen.delete(fn); }, () => running > 0, () => false);
+export const useWorking = () => useSyncExternalStore((fn) => { seen.add(fn); return () => seen.delete(fn); }, () => running > 0 && detailed.size === 0, () => false);

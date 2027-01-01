@@ -280,7 +280,7 @@ Write in ${language}, about ${words} words, organised by theme (not one paragrap
 
 Every sentence that states a finding or fact must cite one to three papers, each with:
 "n" (the paper number), "q" (the exact words copied from that paper that support the sentence, under 30 words, copied character for character), and "p" (the page from "--- Page N ---" markers when the paper has them, else null).
-Linking sentences that state no finding may have no source.
+Linking sentences that state no finding may have no source. Separate a cited factual finding from your research-gap inference into two sentences. Cite the finding; qualify the gap as limited to these papers or the evidence actually supplied, never claim no study exists from a restricted set or abstract alone.
 
 Reply with JSON only:
 {"sections":[{"h":"theme heading","s":[{"t":"sentence","src":[{"n":1,"q":"exact words","p":null}]}]}]}

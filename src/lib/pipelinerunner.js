@@ -14,6 +14,7 @@ import { parseImport } from './importers.js';
 import { askJson, addPdfData, clearStop, docs, isStopped, itemOf, patchItem, pauseItem, readingTryNow, resolve, setReadingLive, useReadingLive } from './readingrunner.js';
 import { citable, dedupe, reviewFromReply, reviewPrompt, reviewText, screenFromReply, screenPrompt } from './pipeline.js';
 import { withMarkers } from './reading.js';
+import { supportSentences } from './cite.js';
 import { dropWork } from './useReview.js';
 
 export { useReadingLive as usePipelineLive, readingTryNow as pipelineTryNow };
@@ -336,12 +337,13 @@ function sourcesFor(p, records, perPaper, abstracts) {
   }).filter((s) => s.text.split(/\s+/).length > 30);
 }
 
-async function writeReview(liveId, { topic, sources: build, words, kind }) {
+async function writeReview(liveId, { topic, sources: build, words, kind, onSources = () => {}, maxAttempts = 6 }) {
   let used = [];
   const reply = await askJson(liveId, (scale) => {
     used = build(scale);
+    onSources(used);
     return reviewPrompt({ topic, sources: used, language: language(), words, kind });
-  }, 'review');
+  }, 'review', { maxAttempts });
   const review = reviewFromReply(reply, used);
   const out = reviewText(review, used);
   const sentences = review.sections.flatMap((s) => s.sentences);
@@ -393,9 +395,9 @@ export function resumePipelines() {
  * checked in that paper's abstract; sentences whose words are not found
  * are left out. Returns { text, refLines, references, found, rejected, papers, dropped }.
  */
-export async function proposalReview({ liveId, title, words = 800, onStep = () => {}, papers = null }) {
+export async function proposalReview({ liveId, title, words = 800, onStep = () => {}, onProgress = () => {}, papers = null }) {
   clearStop(liveId);
-  if (papers) return reviewOfPapers({ liveId, title, words, onStep, papers });
+  if (papers) return reviewOfPapers({ liveId, title, words, onStep, onProgress, papers });
   onStep('search');
   const [pm, ep] = await Promise.all([
     searchPubMed(title, 25).catch(() => []),
@@ -417,14 +419,31 @@ export async function proposalReview({ liveId, title, words = 800, onStep = () =
 }
 
 /** The same review from the papers a person kept for the proposal, with the same check of every sentence. */
-async function reviewOfPapers({ liveId, title, words, onStep, papers }) {
-  const usable = papers.filter((r) => !r.retracted && citable(r) && String(r.abstract || '').split(/\s+/).length > 40).slice(0, 20).map((r) => ({ ...r, authors: r.authors || [] }));
-  if (!usable.length) throw new Error('no-papers');
+async function reviewOfPapers({ liveId, title, words, onStep, onProgress, papers }) {
+  const valid = r => !r.retracted && citable(r) && String(r.abstract || '').trim().split(/\s+/).length > 40;
+  const usable = papers.filter(valid).slice(0, 20).map((r) => ({ ...r, authors: r.authors || [] }));
+  const rows = papers.map(p => ({ id:p.id, title:p.title, year:p.year, doi:p.doi||'', pmid:p.pmid||'', snippet:valid(p)?supportSentences(p.abstract,title,1,2).join(' ').slice(0,600):'', status:usable.some(r=>r.id===p.id)?'abstract-ready':p.retracted?'retracted':!citable(p)?'missing-identifier':!valid(p)?'no-abstract':'limit' }));
+  const report=(stage,current='',done=0)=>onProgress({stage,current,done,total:rows.length,papers:rows.map(r=>({...r}))});
+  report('prepare');
+  if (!usable.length) { setReadingLive(liveId,null); throw new Error('no-papers'); }
   const abstracts = Object.fromEntries(usable.map((r) => [r.id, r.abstract]));
   onStep('write');
   try {
-    const out = await writeReview(liveId, { topic: title, words, kind: 'proposal', sources: (scale) => sourcesFor({ oa: {} }, usable, Math.round(2500 * scale), abstracts) });
-    return { ...out, found: papers.length, rejected: papers.length - usable.length };
+    const out = await writeReview(liveId, { topic: title, words, kind: 'proposal', maxAttempts: 2, sources: (scale) => sourcesFor({ oa: {} }, usable, Math.round(2500 * scale), abstracts),
+      onSources(used) {
+        for(const r of rows) if(usable.some(p=>p.id===r.id))r.status=used.some(p=>p.key===r.id)?'submitted':'not-submitted';
+        report('draft', ''); // submitted is not proof the model has read a source
+      } });
+    const cited = new Set(out.sections.flatMap(s=>s.sentences.flatMap(s=>s.cites.filter(c=>c.check==='found').map(c=>c.key))));
+    const sent = rows.filter(r=>r.status==='submitted');
+    for(const r of sent)r.status=cited.has(r.id)?'quote-verified':'no-quote-used';
+    report('draft-ready','',rows.length);
+    if(!out.text.trim() || !out.checked)throw new Error('No source-backed draft was returned. Review the source list, keep your previous draft, and retry.');
+    return { ...out, found: papers.length, rejected: papers.length - usable.length, paperStatus: rows };
+  } catch(error) {
+    for(const r of rows)if(r.status==='submitted')r.status='generation-failed';
+    report('failed','',rows.filter(r=>r.status!=='submitted').length);
+    throw error;
   } finally {
     setReadingLive(liveId, null);
   }
