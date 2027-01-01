@@ -109,7 +109,7 @@ async function main(){
   const judged=read('agent/testset/retrieval-judgments.json').judgments||{};
   const oldGold=id=>Object.entries(judged[id]||{}).filter(([pid,score])=>score===2&&idx.byId.has(pid)&&idx.rows[idx.byId.get(pid)].servable!==false).map(([pid])=>pid);
   const qs=[...en.in_scope.map(q=>({...q,kind:'regression-in',gold:oldGold(q.id)})),...en.out_of_scope.map(q=>({...q,kind:ENGLISH_OFF.includes(q.id)?'regression-off':'regression-other',gold:[]})),...ar.out_of_scope.filter(q=>ar.off_corpus.includes(q.id)).map(q=>({...q,kind:'arabic-off',gold:[]})),...en.out_of_scope.filter(q=>ENGLISH_OFF.includes(q.id)).map((q,i)=>({id:'CO-'+i,question:'Find two independent studies answering this question: '+q.question,kind:'compound-off',gold:[]})),...bridge,...independent];
-  console.log('START '+JSON.stringify({papers:Object.keys(papers).length,passages:n,tests:qs.length,registryCases:bridge.length,sourceRegistrationIds:registry.size,existingGoldQuestions:qs.filter(q=>q.gold?.length).length,independentCases:independent.length,noGold:independent.filter(q=>q.goldGroups.some(g=>!g.length)).length,model:lm.embedModel}));
+  console.log('START '+JSON.stringify({papers:Object.keys(papers).length,passages:n,tests:qs.length,registryCases:bridge.length,sourceRegistrationIds:registry.size,existingGoldQuestions:qs.filter(q=>q.gold?.length).length,independentCases:independent.length,noGold:independent.filter(q=>!q.goldGroups).length,model:lm.embedModel}));
   // Avoid loading/decompressing the large BM25 index until after metadata scan.
   const index=readIndexBuffer(gunzipSync(readFileSync(join(libDir,'bm25.json.gz'))));
   if(index.ids.length!==n)throw Error('Keyword snapshot count mismatch');
