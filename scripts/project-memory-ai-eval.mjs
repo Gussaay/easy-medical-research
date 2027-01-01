@@ -67,7 +67,7 @@ async function call(prompt){
  const quote=(Buffer.byteLength(prompt,'utf8')+256)*inputRate+4096*outputRate;
  if(attempts>=maxAttempts||reserve+quote>budget)return {error:'cap'};
  reserve+=quote;attempts++;
- const key=chosen==='free'?free:paid;
+ const key=free;
  if(!key)return {error:'no-key'};
  try{
   const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent',{
