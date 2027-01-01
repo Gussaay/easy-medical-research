@@ -38,6 +38,7 @@ import {
 } from './keyPool.js';
 import { runThrough } from './gateway.js';
 import { writingRoute } from './writingRoutes.js';
+import { deleteMyAccount } from './deleteAccount.js';
 
 initializeApp();
 const db = getFirestore();
@@ -861,4 +862,11 @@ export const aiKeysAdmin = onCall(
     }
     throw new HttpsError('invalid-argument', 'Unknown action.');
   },
+);
+
+// Settings > Delete my account (Google Play requires in-app account deletion).
+// See deleteAccount.js for what is deleted.
+export const deleteAccount = onCall(
+  { timeoutSeconds: 300, memory: '512MiB', maxInstances: 3, cors: true },
+  (request) => deleteMyAccount(db, request),
 );

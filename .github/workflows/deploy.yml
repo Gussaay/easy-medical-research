@@ -155,6 +155,38 @@ jobs:
       - name: Verify the signed APK can replace the current release
         run: bash scripts/check-apk-upgrade.sh easy-research.apk "$BUILD"
 
+      # The Google Play build: an app bundle (.aab) from the same android/
+      # folder and the same web layer, with versionName <version>-play and no
+      # permission to install APKs (Play forbids apps updating themselves; the
+      # web layer still updates over the air, which Play allows for
+      # JavaScript). Signed with the same release key, which is uploaded to
+      # Play as the app signing key, so Play installs and the website APK stay
+      # interchangeable. It never holds up the site: a failure is a warning.
+      - name: Build the Google Play app bundle
+        if: env.HAS_KEYSTORE == 'true'
+        continue-on-error: true
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          STORE=play node scripts/android-prepare.mjs
+          cd android
+          ./gradlew bundleRelease
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          MERGED=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | head -1)
+          if grep -q REQUEST_INSTALL_PACKAGES "$MERGED"; then
+            echo "::error::The Play bundle still asks to install packages."; exit 1
+          fi
+          grep -q 'android:targetSdkVersion="36"' "$MERGED" || { echo "::error::The Play bundle does not target API 36."; exit 1; }
+          KS="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+          jarsigner -keystore "$KS" -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" easy-research
+          rm -f "$KS"
+          jarsigner -verify "$AAB" | tail -1
+          cp "$AAB" ../easy-medical-research-play.aab
+          ls -la ../easy-medical-research-play.aab
+
       - name: Apply Firestore security rules and email sign-in
         if: env.HAS_FIREBASE == 'true'
         env:
@@ -212,7 +244,7 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           (cd functions && npm ci --omit=dev)
           ok=1
-          for fn in aiShared aiClaude aiKeysAdmin aiWrite; do
+          for fn in aiShared aiClaude aiKeysAdmin aiWrite deleteAccount; do
             npx -y firebase-tools@15 deploy --only "functions:$fn" --project easy-medical-research --force --non-interactive \
               || { echo "::error::Could not deploy $fn."; ok=0; }
           done
@@ -269,6 +301,8 @@ jobs:
         run: |
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Easy Medical Research" --notes "Latest build"
           gh release upload latest easy-research.apk --clobber
+          # The bundle to upload in Play Console (Production or Testing > Create release).
+          if [ -f easy-medical-research-play.aab ]; then gh release upload latest easy-medical-research-play.aab --clobber; fi
           gh release edit latest --notes "Version $APP_VERSION (build $BUILD)"
 
       - name: Deploy web to Firebase Hosting

@@ -20,3 +20,9 @@ export async function getInstalledApk() {
     return null;
   }
 }
+
+// The Google Play build has versionName "<version>-play" (android-prepare.mjs
+// with STORE=play). Play forbids an app installing its own APK, so that build
+// sends people to Play for a new one instead.
+export const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.easy.research';
+export const isPlayVersion = (version) => /-play$/.test(String(version || ''));

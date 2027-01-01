@@ -33,8 +33,11 @@ export default function AppUpdate() {
               <Download size={20} className="text-brand-700" aria-hidden="true" /> {L('New app version', 'إصدار جديد من التطبيق')}
             </h2>
             <p className="muted text-sm">
-              {L('Download and install it to keep getting updates. Your projects and library stay as they are.',
-                'نزّله وثبّته لتستمر في الحصول على التحديثات. مشاريعك ومكتبتك تبقى كما هي.')}
+              {s.play
+                ? L('Update the app from Google Play to keep getting updates. If Play does not offer it yet, it will within a day or two. Your projects and library stay as they are.',
+                  'حدِّث التطبيق من Google Play لتستمر في الحصول على التحديثات. إن لم يظهر التحديث بعد فسيظهر خلال يوم أو يومين. مشاريعك ومكتبتك تبقى كما هي.')
+                : L('Download and install it to keep getting updates. Your projects and library stay as they are.',
+                  'نزّله وثبّته لتستمر في الحصول على التحديثات. مشاريعك ومكتبتك تبقى كما هي.')}
             </p>
             {s.status === 'downloading' && (
               <div>
@@ -45,13 +48,15 @@ export default function AppUpdate() {
               </div>
             )}
             {s.error && <p className="text-sm text-red-700">{s.error}</p>}
-            <p className="muted text-xs">
-              {L('If Android asks, allow installing apps from Easy Medical Research.', 'إذا طلب أندرويد ذلك، اسمح بتثبيت التطبيقات من Easy Medical Research.')}
-            </p>
+            {!s.play && (
+              <p className="muted text-xs">
+                {L('If Android asks, allow installing apps from Easy Medical Research.', 'إذا طلب أندرويد ذلك، اسمح بتثبيت التطبيقات من Easy Medical Research.')}
+              </p>
+            )}
             <div className="flex gap-2">
               <button type="button" className="btn-soft flex-1" onClick={later} disabled={s.status === 'downloading'}>{L('Later', 'لاحقاً')}</button>
               <button type="button" className="btn-primary flex-1" onClick={downloadApk} disabled={s.status === 'downloading'}>
-                {s.status === 'downloading' ? L('Downloading…', 'جارٍ التنزيل…') : L('Download and install', 'نزّل وثبّت')}
+                {s.play ? L('Open Google Play', 'افتح Google Play') : s.status === 'downloading' ? L('Downloading…', 'جارٍ التنزيل…') : L('Download and install', 'نزّل وثبّت')}
               </button>
             </div>
           </>

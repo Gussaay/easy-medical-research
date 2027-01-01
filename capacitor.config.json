@@ -13,5 +13,8 @@
       "resetWhenUpdate": true,
       "directUpdate": false
     }
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
   }
 }
