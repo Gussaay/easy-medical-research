@@ -89,8 +89,8 @@ for (const [topic, group] of byTopic) {
   // the allocation is per topic within this shard: a shard belongs to one topic, so
   // the whole allocation goes to it
   const r = applyCap(group, ALLOC, { topic, topicRe: ON_TOPIC_BY[topic] || /.*/ });
-  kept.push(...r.kept);
-  cut.push(...r.cut);
+  for (const x of r.kept) kept.push(x);
+  for (const x of r.cut) cut.push(x);
 }
 writeFileSync(`${OUT}/capped-${PART.split('/').filter(Boolean).pop()}.json`, JSON.stringify({
   library: LIBRARY, part: PART, allocation: ALLOC, at: new Date().toISOString(),
