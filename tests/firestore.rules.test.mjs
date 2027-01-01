@@ -191,3 +191,21 @@ test('subscription trial uses a server timestamp once, and private companion gra
     await assertFails(getDoc(doc(as('u1'),path)));
   }
 });
+
+test('memory generations and their previous version stay private to the account', async () => {
+  const owner = as('u2');
+  const path = 'users/u2/store/projectMemory:synthetic';
+  await env.withSecurityRulesDisabled(async c => {
+    const db=c.firestore();
+    await setDoc(doc(db,path),{at:1,parts:1});
+    await setDoc(doc(db,path+'~backup'),{at:1,parts:1});
+    await setDoc(doc(db,path+'~1~0'),{data:'[]'});
+  });
+  for(const p of [path,path+'~backup',path+'~1~0']){
+    await assertSucceeds(getDoc(doc(owner,p)));
+    for(const intruder of [as('admin1'),as('super1'),as('blocked'),env.unauthenticatedContext().firestore()]){
+      await assertFails(getDoc(doc(intruder,p)));
+      await assertFails(setDoc(doc(intruder,p),{data:'[]'}));
+    }
+  }
+});

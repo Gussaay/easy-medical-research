@@ -137,7 +137,12 @@ export function previewRestore({data,current,gone={},projectIdFor=()=>null,repla
       for (const [id,item] of entries) {
         if (noteFor(key,id,item)) {blocked.push({key,id});continue;}
         if (!merged.has(id)) {merged.set(id,item);added++;}
-        else if (!equal(merged.get(id),item)) {collision(id,item);if(wants(key,id)) merged.set(id,item);}
+        else if (!equal(merged.get(id),item)) {
+          // Decision versions are immutable: a backup can add missing history,
+          // not overwrite an event or turn an old approval into a new one.
+          if (key.startsWith('projectMemory:')) {blocked.push({key,id});continue;}
+          collision(id,item);if(wants(key,id)) merged.set(id,item);
+        }
         else unchanged.push({key,id});
       }
       after=mode==='list'?[...merged.values()]:Object.fromEntries(merged);

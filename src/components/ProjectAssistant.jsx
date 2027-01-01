@@ -5,6 +5,9 @@ import { Sheet } from './ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { ask, hasKey } from '../lib/ai.js';
 import { AiUseNote } from './AiLocked.jsx';
+import ProjectMemory, { AnswerMemoryTrace } from './ProjectMemory.jsx';
+import { projectMemoryForAsk } from '../lib/projectMemoryStore.js';
+import { MEMORY_ENABLED } from '../lib/projectMemory.js';
 import { getManuscriptText, useEntry } from '../lib/manudoc.js';
 import { dataFacts, projectDataset } from '../lib/projectdata.js';
 import { STAGES } from '../lib/pathways.js';
@@ -106,6 +109,12 @@ export default function ProjectAssistant({ project, path, start, route, index, p
   const send = async (text) => {
     const q = String(text || '').trim();
     if (!q || thinking) return;
+    // Scope this asynchronous turn to the project and signed-in account that
+    // initiated it. Never reattach a late answer to another project/account.
+    const owner=getStore('account',null)?.uid||null;
+    const dataOwner=getStore('dataOwner',null);
+    const live=()=> (getStore('account',null)?.uid||null)===owner && getStore('dataOwner',null)===dataOwner && (getStore('projects',[])||[]).some(p=>p?.id===project.id);
+    if(!live())return;
     setQuestion('');
     const before = (getStore(KEY, {}) || {})[project.id] || [];
     put([...before, { who: 'me', text: q, at: Date.now() }]);
@@ -121,11 +130,14 @@ export default function ProjectAssistant({ project, path, start, route, index, p
       // count the model writes that the app did not compute is replaced.
       const counts = assistantCounts(project);
       const direct = referenceCountAnswer(q, counts, { arabic });
-      const reply = direct || String(await ask(assistantPrompt({ context, history: before, question: q, arabic }))).trim();
+      const memory = !direct&&MEMORY_ENABLED ? projectMemoryForAsk(project.id,q,step?.stage) : {text:'',trace:[]};
+      const reply = direct || String(await ask(assistantPrompt({ context, history: before, question: q, arabic, memory:memory.text }))).trim();
+      if(!live())return;
       const safe = direct ? { text: reply } : repairCounts(reply, counts, { arabic });
       const now = (getStore(KEY, {}) || {})[project.id] || [];
-      put([...now, { who: 'ai', text: String(safe.text).trim(), at: Date.now() }]);
+      put([...now, { who: 'ai', text: String(safe.text).trim(), at: Date.now(), ...(memory.trace.length?{memoryTrace:memory.trace}:{}) }]);
     } catch (e) {
+      if(!live())return;
       const now = (getStore(KEY, {}) || {})[project.id] || [];
       put([...now, { who: 'ai', text: e.message || L('I could not answer just now.', 'لم أستطع الإجابة الآن.'), error: true, at: Date.now() }]);
     } finally { setThinking(false); }
@@ -246,6 +258,7 @@ export default function ProjectAssistant({ project, path, start, route, index, p
             </div>
           )}
 
+          {MEMORY_ENABLED && <ProjectMemory key={project.id} projectId={project.id}/>}
           <div className="space-y-3 border-t border-line pt-3">
             <p className="text-[14px] font-semibold">{L('Ask me', 'اسألني')}</p>
             {!hasKey() && <p className="rounded-[14px] bg-amber-50 p-3 text-[14px] leading-5 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">{L('Add your Gemini or Groq key in Settings to ask questions here. The list above works without it.', 'أضف مفتاح Gemini أو Groq في الإعدادات لتسأل هنا. القائمة أعلاه تعمل دونه.')}</p>}
@@ -256,7 +269,7 @@ export default function ProjectAssistant({ project, path, start, route, index, p
                 <p dir="auto" className="mod-soft max-w-[85%] whitespace-pre-line rounded-[16px] px-3.5 py-2 text-[15px] leading-6">{m.text}</p>
               </div>
             ) : (
-              <p key={i} dir="auto" className={`whitespace-pre-line rounded-[16px] bg-surface-wash px-3.5 py-2.5 text-[15px] leading-6 ${m.error ? 'text-red-700' : ''}`}>{m.text}</p>
+              <div key={i}><p dir="auto" className={`whitespace-pre-line rounded-[16px] bg-surface-wash px-3.5 py-2.5 text-[15px] leading-6 ${m.error ? 'text-red-700' : ''}`}>{m.text}</p><AnswerMemoryTrace trace={m.memoryTrace}/></div>
             )))}
             {thinking && <p className="muted flex items-center gap-2 text-[14px]"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {L('Thinking…', 'أفكر…')}</p>}
             {hasKey() && !thinking && (

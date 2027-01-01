@@ -39,7 +39,7 @@ jobs:
           export SYNC_EVIDENCE="$RUNNER_TEMP/sync-evidence"
           "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec \
             --config firebase.browser-test.json --only auth,firestore --project demo-era \
-            'VITE_FIREBASE_EMULATOR=1 npm run dev -- --port 5199 --strictPort > /tmp/era-vite.log 2>&1 & pid=$!; trap "kill $pid" EXIT; sleep 4; node scripts/sync-e2e.cjs "$SYNC_EVIDENCE" && UX_SCREENSHOT_DIR="$SYNC_EVIDENCE" node scripts/ux-workflow-browser.cjs'
+            'VITE_FIREBASE_EMULATOR=1 npm run dev -- --port 5199 --strictPort > /tmp/era-vite.log 2>&1 & pid=$!; trap "kill $pid" EXIT; sleep 4; node scripts/sync-e2e.cjs "$SYNC_EVIDENCE" && UX_SCREENSHOT_DIR="$SYNC_EVIDENCE" node scripts/ux-workflow-browser.cjs && node scripts/project-memory-sync-e2e.cjs'
           node scripts/manuscript-version-browser.mjs
 
   # Artifact-only build on the owner's coordinated candidate. The key is
