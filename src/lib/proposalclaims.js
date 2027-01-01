@@ -6,7 +6,7 @@
 //   source    the AI read the abstract and it does not say this; its answer counts only with the
 //             abstract's own words behind it.
 // The first two need no AI. Pure, tested; the asking is in claimrun.js.
-import { sentencesOf, quoteIn } from './cite.js';
+import { sentencesOf, quoteIn, supportSentences } from './cite.js';
 import { citedIn, isCited, withoutMarks } from './proposalcites.js';
 import { strangerIn } from './synonyms.js';
 
@@ -44,6 +44,48 @@ const UNIVERSAL = [
   /\bthis (?:will be|is) the first (?:study|trial|evaluation|research)\b/i,
 ];
 const OF_THE_PAPERS = /\b(?:among|in|of|from|by) (?:the|these|our|my) (?:[a-z-]+ )?(?:papers|studies)(?: (?:found|kept|read|reviewed|searched))?\b|\b(?:our|my|this|the) search\b|\bwe (?:found|identified|did not find)\b|\bnone of (?:these|the|them)\b/i;
+// A source finding followed by the researcher's interpretation of its scope is not
+// two findings attributed to the paper. Keep the citation for the first clause.
+// Deliberately narrow: contrast plus a subject that refers to the paper/study and an
+// explicit omission. A clinical negation or actual negative result is not a gap.
+export function splitGapClaim(sentence) {
+  const clean = withoutMarks(sentence);
+  const match = clean.match(/^(.{20,}?)[,;]\s*(?:but|yet|however|whereas)\s+((?:(?:it|they|this|the (?:study|paper|audit|report|authors|abstract))(?:\s+[^.;]{0,24}?)?\s+)?(?:does|do|did|has|have|had)\s+not\s+(?:provide|report|assess|measure|evaluate|examine|address|investigate|compare|include|establish|study|document|describe|test|cover)\b[^.!?]*[.!?]?)$/i);
+  if (!match) return null;
+  // Do not classify a universal literature claim as merely the scope of this paper.
+  if (saysNoneAnywhere(match[2])) return null;
+  return { finding: match[1].trim().replace(/[.;]$/, '') + '.', gap: match[2].trim() };
+}
+// Prevent reuse of a verdict after reference numbering, paper identity or evidence changes.
+export function sourceSignature(c) {
+  const stamp = c.papers.map(p=>[p.id||p.doi||p.pmid||p.ref||p.title, p.doi||'', p.pmid||'', !!p.retracted, str(p.abstract)].join('|')).sort().join('\n');
+  let h=2166136261;
+  for(let i=0;i<stamp.length;i++)h=Math.imul(h^stamp.charCodeAt(i),16777619);
+  return (h>>>0).toString(16);
+}
+export const currentVerdict = (r,c) => !!r && (!r.sourceSignature||r.sourceSignature===sourceSignature(c)) && (!splitGapClaim(c.text)||!!r.checkedText);
+export function checkedClaim(c) {
+  return splitGapClaim(c.text)?.finding || withoutMarks(c.text);
+}
+// Exact source text is the only deterministic positive path; lexical retrieval
+// ranks candidate passages, it does not establish entailment.
+export function exactLocalVerdict(c) {
+  const finding = checkedClaim(c);
+  if (finding.length < 35 || c.papers.length !== 1) return null;
+  const p = c.papers[0];
+  if (p.retracted || !str(p.abstract)) return null;
+  const wanted = finding.replace(/[.!?]$/, '').trim();
+  const hit = quoteIn(p.abstract, wanted);
+  if (!hit || flat(hit).toLowerCase().replace(/[.!?]$/, '') !== flat(wanted).toLowerCase()) return null;
+  return { text: c.text, verdict: 'supports', quote: hit, why: 'Exact statement found in the indexed abstract.', sourceKind: 'abstract', paperId: p.id, checkedText: finding, gap: splitGapClaim(c.text)?.gap || '', method: 'local-exact', sourceSignature: sourceSignature(c), paperResults:[{id:p.id,status:'quote-matched'}] };
+}
+export const claimSourceText = (p) => str(p.claimEvidence || p.abstract);
+export const claimSourceKind = (p) => p.claimEvidence ? 'open-text-excerpts' : 'abstract';
+export function evidenceExcerpts(p, claim, fullText) {
+  const excerpts = supportSentences(fullText, checkedClaim(claim), 8, 2);
+  return excerpts.length ? [str(p.abstract), ...excerpts].filter(Boolean).join('\n').slice(0, 8000) : '';
+}
+
 /** Does this sentence say that nobody, anywhere, has studied something? */
 export const saysNoneAnywhere = (sentence) => UNIVERSAL.some((re) => re.test(withoutMarks(sentence))) && !OF_THE_PAPERS.test(withoutMarks(sentence));
 /** The same sentence, held to the papers that were read. */
@@ -74,12 +116,12 @@ export function citedClaims(text, sources) {
 export function ruleFlags(text, sources, { bare = false } = {}) {
   const out = [];
   for (const c of citedClaims(text, sources)) {
-    if (saysNothingKnown(c.text)) { out.push({ kind: 'absence', ...c, detail: '' }); continue; }
+    if (!splitGapClaim(c.text) && saysNothingKnown(c.text)) { out.push({ kind: 'absence', ...c, detail: '' }); continue; }
     const readable = c.papers.filter((p) => str(p.abstract).length > 80);
     if (readable.length !== c.papers.length) continue;
-    const stray = strayNumbers(c.text, readable);
+    const stray = strayNumbers(checkedClaim(c), readable);
     if (stray.length) { out.push({ kind: 'numbers', ...c, detail: stray.join(', ') }); continue; }
-    const other = readable.length ? strangerIn(withoutMarks(c.text), readable.map((p) => `${str(p.title)} ${str(p.abstract)}`)) : '';
+    const other = readable.length ? strangerIn(checkedClaim(c), readable.map((p) => `${str(p.title)} ${str(p.abstract)}`)) : '';
     if (other) { out.push({ kind: 'subject', ...c, detail: other }); continue; }
     if (c.papers.length >= MANY_PAPERS) out.push({ kind: 'many', ...c, detail: String(c.papers.length) });
   }
@@ -92,21 +134,21 @@ export function ruleFlags(text, sources, { bare = false } = {}) {
 }
 
 /** The claims an AI is asked about: cited, about something found, by papers whose abstract is here. */
-export const claimsToAsk = (text, sources) => citedClaims(text, sources).filter((c) => !saysNothingKnown(c.text) && c.papers.some((p) => str(p.abstract).length > 80));
+export const claimsToAsk = (text, sources) => citedClaims(text, sources).filter((c) => splitGapClaim(c.text) || !saysNothingKnown(c.text));
 
 export function claimPrompt(claims) {
-  const papers = [...new Map(claims.flatMap((c) => c.papers).map((p) => [p.id, p])).values()].filter((p) => str(p.abstract));
+  const papers = [...new Map(claims.flatMap((c) => c.papers).map((p) => [p.id, p])).values()].filter((p) => claimSourceText(p));
   const at = (p) => papers.indexOf(p) + 1;
-  return `A health researcher cites papers in a research proposal. For each numbered sentence, read the abstracts it cites and say whether together they state it.
+  return `A health researcher cites papers in a research proposal. For each numbered sentence, read the evidence excerpts it cites and say whether together they state the factual clause. A research-gap inference (if supplied separately) is the author's interpretation of scope, not a factual claim attributed verbatim to the paper. Do not penalize the factual clause merely because the gap is not stated; do not infer a universal gap from limited excerpts.
 "supports": the abstracts state the same thing. "partly": they back only part of it. "no": they do not say it. "opposite": they say the contrary.
-Judge only what the abstracts say, never what is true elsewhere. A paper from one country does not support a statement about another country. A paper that shows something works does not support a sentence saying it is missing. A paper on one way of working does not support a sentence about another: a refresher course is not mentorship.
-Copy into "quote" the exact words of the abstract your verdict rests on, letter for letter; for "no", leave it empty.
+Judge only what the supplied evidence says, never what is true elsewhere. A paper from one country does not support a statement about another country. A paper that shows something works does not support a sentence saying it is missing. A paper on one way of working does not support a sentence about another: a refresher course is not mentorship.
+Copy into "quote" the exact words of the provided evidence your verdict rests on, letter for letter; for "no", leave it empty. In "why" name the specific factual words that are unsupported or contradicted, not merely that a gap is missing. For "supports", explain what is actually supported.
 
 Papers:
-${papers.map((p, i) => `P${i + 1}. ${str(p.title)} (${p.year || 'n.d.'}). ${flat(p.abstract).slice(0, 2500)}`).join('\n\n')}
+${papers.map((p, i) => `P${i + 1}. ${str(p.title)} (${p.year || 'n.d.'}). ${claimSourceKind(p)}: ${flat(claimSourceText(p)).slice(0, p.claimEvidence ? 8000 : 2500)}`).join('\n\n')}
 
 Sentences:
-${claims.map((c, i) => `${i + 1}. ${flat(withoutMarks(c.text)).slice(0, 600)} [cites ${c.papers.map((p) => (at(p) ? `P${at(p)}` : 'a paper with no abstract')).join(', ')}]`).join('\n')}
+${claims.map((c, i) => `${i + 1}. ${flat(checkedClaim(c)).slice(0, 600)} [cites ${c.papers.map((p) => (at(p) ? `P${at(p)}` : 'a paper with no abstract')).join(', ')}]`).join('\n')}
 
 Reply with JSON only: {"claims":[{"n":1,"verdict":"supports","quote":"exact words","why":"one short sentence"}]}`;
 }
@@ -117,9 +159,10 @@ export function claimVerdicts(reply, claims) {
   return claims.map((c, i) => {
     const r = rows.find((x) => Number(x?.n) === i + 1);
     const verdict = ['supports', 'partly', 'no', 'opposite'].includes(r?.verdict) ? r.verdict : '';
-    const quote = c.papers.map((p) => quoteIn(p.abstract, r?.quote || '')).find(Boolean) || '';
-    if (!verdict || (verdict !== 'no' && !quote)) return { text: c.text, verdict: 'unread', quote: '', why: '' };
-    return { text: c.text, verdict, quote, why: str(r.why).slice(0, 240) };
+    const matching = c.papers.map((p) => ({ p, quote: quoteIn(flat(claimSourceText(p)).slice(0, p.claimEvidence ? 8000 : 2500), r?.quote || '') })).find((x) => x.quote);
+    const common = { text: c.text, sourceSignature:sourceSignature(c), paperResults:c.papers.map(p=>({id:p.id||p.doi||p.pmid||p.title,status:!claimSourceText(p)?'no-source-text':matching?.p===p?'quote-matched':'submitted'})), checkedText: checkedClaim(c), gap: splitGapClaim(c.text)?.gap || '', paperId: matching?.p?.id || '', sourceKind: matching ? claimSourceKind(matching.p) : '', method: 'ai' };
+    if (!verdict || (verdict !== 'no' && !matching)) return { ...common, verdict: 'unread', quote: '', why: '', reason: !r ? 'missing-verdict' : 'unverified-quote' };
+    return { ...common, verdict, quote: matching?.quote || '', why: str(r.why).slice(0, 400) || (verdict==='no'?'The provided evidence does not establish the exact factual claim; the model supplied no specific explanation. Check the original source.':'') };
   });
 }
 
@@ -131,7 +174,7 @@ const isOkd = (okd, text) => {
   return okd.some((x) => x === t || (Math.min(x.length, t.length) >= 40 && (x.includes(t) || t.includes(x))));
 };
 /** What is saved now with what was just read: a mark made meanwhile is never lost. */
-export const mergeKept = (now, next) => (next ? { ...next, ok: [...new Set([...(now?.ok || []), ...(next.ok || [])])].slice(-400) } : now || null);
+export const mergeKept = (now, next) => (next ? { ...next, rows:[...new Map([...(now?.rows||[]),...(next.rows||[])].map(r=>[r.text,r])).values()].slice(-400), ok: [...new Set([...(now?.ok || []), ...(next.ok || [])])].slice(-400) } : now || null);
 /**
  * Everything to look at in one text: the rules, then the AI's kept verdicts for the sentences that
  * still stand in it. kept: { rows: [verdict], ok: [sentences the researcher checked] }.
@@ -142,24 +185,36 @@ export function claimFlags(text, sources, kept = null, options = {}) {
   const said = new Map((kept?.rows || []).map((r) => [id(r.text), r]));
   for (const c of citedClaims(text, sources)) {
     const r = said.get(id(c.text));
-    if (!r || !['no', 'opposite', 'partly'].includes(r.verdict) || flags.some((f) => ['absence', 'nostudy'].includes(f.kind) && f.text === c.text)) continue;
+    if (!currentVerdict(r,c) || !['no', 'opposite', 'partly'].includes(r.verdict) || flags.some((f) => ['absence', 'nostudy'].includes(f.kind) && f.text === c.text)) continue;
     const old = flags.findIndex((f) => f.text === c.text);
-    const row = { kind: 'source', ...c, verdict: r.verdict, quote: r.quote, detail: r.why };
+    const row = { kind: 'source', ...c, verdict: r.verdict, quote: r.quote, detail: r.why, checkedText: r.checkedText, gap: r.gap, paperId: r.paperId, sourceKind: r.sourceKind };
     if (old >= 0) flags[old] = row; else flags.push(row);
   }
-  return flags.filter((f) => !isOkd(okd, f.text));
+  return flags.filter((f) => !isOkd(okd, f.text)).map(f=>{const gap=splitGapClaim(f.text);return gap?{...f,checkedText:gap.finding,gap:gap.gap}:f;});
 }
 /** Cited sentences the AI was asked about and could not compare with their papers. */
-export const unreadClaims = (text, sources, kept = null) => {
-  const failed = new Set((kept?.rows || []).filter((r) => r.verdict === 'unread').map((r) => id(r.text)));
+export function unreadClaimDetails(text, sources, kept = null) {
+  const failed = new Map((kept?.rows || []).filter((r) => r.verdict === 'unread').map((r) => [id(r.text), r]));
   const okd = (kept?.ok || []).map(id);
-  return claimsToAsk(text, sources).filter((c) => failed.has(id(c.text)) && !isOkd(okd, c.text)).length;
-};
-/** How many cited sentences no check has read yet. */
+  return claimsToAsk(text, sources).filter((c) => currentVerdict(failed.get(id(c.text)),c) && !isOkd(okd, c.text)).map((c) => ({ ...c, ...failed.get(id(c.text)) }));
+}
+export const unreadClaims = (text, sources, kept = null) => unreadClaimDetails(text, sources, kept).length;
+export function gapClaimDetails(text, sources, kept = null) {
+  const said = new Map((kept?.rows || []).map((r) => [id(r.text), r]));
+  return citedClaims(text, sources).flatMap((c) => {
+    const split = splitGapClaim(c.text);
+    const r = said.get(id(c.text));
+    return split ? [{ ...c, ...split, ...(currentVerdict(r,c) && r?.checkedText ? { verdict: r.verdict, quote: r.quote, sourceKind: r.sourceKind, paperId: r.paperId } : {}) }] : [];
+  });
+}
+/** How many cited sentences no check has read yet. Legacy mixed claims need a new check. */
 export const uncheckedClaims = (text, sources, kept = null) => {
-  const said = new Set((kept?.rows || []).map((r) => id(r.text)));
+  const said = new Map((kept?.rows || []).map((r) => [id(r.text), r]));
   const okd = (kept?.ok || []).map(id);
-  return claimsToAsk(text, sources).filter((c) => !said.has(id(c.text)) && !isOkd(okd, c.text)).length;
+  return claimsToAsk(text, sources).filter((c) => {
+    const r = said.get(id(c.text));
+    return !currentVerdict(r,c) && !isOkd(okd, c.text);
+  }).length;
 };
 
 const swap = (text, from, to) => {

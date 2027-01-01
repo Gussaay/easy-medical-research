@@ -36,3 +36,38 @@ test('a verdict counts only with the abstract\'s own words, and shows while the 
   assert.equal(claimFlags(takeSentenceOut(text, claims[0].text), src, { rows }).length, 0);
   assert.match(takeCitationOff(text, claims[0].text), /health worker\. Guideline/);
 });
+
+test('positive finding and a scope inference are checked separately; the citation is not removed', async () => {
+  const {splitGapClaim,gapClaimDetails}=await import('./proposalclaims.js');
+  const s='The audit focused on selected cases and suggested improvements, but it does not provide systematic protocol adherence data [1].';
+  const split=splitGapClaim(s);
+  assert.ok(split);
+  assert.match(split.finding,/selected cases/);
+  assert.match(split.gap,/protocol adherence/);
+  const claims=citedClaims(s,src);
+  const prompt=claimPrompt(claims);
+  // The research gap must not be sent as if a finding of the paper.
+  assert.match(prompt,/audit focused on selected cases/);
+  assert.doesNotMatch(prompt,/does not provide systematic protocol adherence data/);
+  const rows=claimVerdicts({claims:[{n:1,verdict:'supports',quote:'Only 23 of 232 health workers (9.9%) followed all nine steps',why:'Selected cases.'}]},claims);
+  assert.equal(rows[0].verdict,'supports');
+  assert.equal(gapClaimDetails(s,src,{rows})[0].verdict,'supports');
+  assert.equal(withoutAbsenceCitations(s,src).text,s);
+  assert.equal(checkedGapIsNotClinicalNegation(splitGapClaim),true);
+  assert.equal(splitGapClaim('The group improved symptoms, but it did not reduce mortality [1].'),null);
+  assert.equal(uncheckedClaims(s,src,{rows:[{text:s,verdict:'partly',quote:'old cache'}]}),1);
+});
+function checkedGapIsNotClinicalNegation(split) {return split('The treatment improved symptoms, but there was no reduction in mortality [1].')===null;}
+
+test('unverified results identify the exact sentence, source and reason',async()=>{
+  const {unreadClaimDetails}=await import('./proposalclaims.js');
+  const text='Guideline difficulty was linked to poor adherence in the clinics [1].';
+  const c=citedClaims(text,src);
+  const rows=claimVerdicts({claims:[{n:1,verdict:'supports',quote:'A made-up quotation that is not in the evidence'}]},c);
+  const problems=unreadClaimDetails(text,src,{rows});
+  assert.equal(problems[0].text,text);
+  assert.equal(problems[0].papers[0].id,'a');
+  assert.equal(problems[0].reason,'unverified-quote');
+  assert.equal(claimVerdicts({},c)[0].reason,'missing-verdict');
+  assert.equal(uncheckedClaims(text,{listed:[papers[1]],papers},{rows}),1);
+});

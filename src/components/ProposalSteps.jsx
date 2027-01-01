@@ -7,7 +7,8 @@ import { useAiReady } from './AiLocked.jsx';
 import SampleSize from './SampleSize.jsx';
 import DocView from './DocView.jsx';
 import Waiting from './Waiting.jsx';
-import ClaimCheck from './ClaimCheck.jsx';
+import ClaimCheck, { ProposalProgress } from './ClaimCheck.jsx';
+import { useDetailedWorking } from '../lib/working.js';
 import { ask, proposalSection } from '../lib/ai.js';
 import { parseJsonReply } from '../lib/fixes.js';
 import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
@@ -337,9 +338,11 @@ function Known({ p, f, papers, set, change, L, project }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [writeProgress,setWriteProgress]=useState(null);
+  useDetailedWorking(busy==='write'||busy==='claims');
   const request=useRef(0);
   const [account]=useStore('account',null);
-  useEffect(()=>{request.current+=1;setFound(null);setWide(null);setShown(20);setWideShown(20);setError('');setBusy('');return()=>{request.current+=1;};},[p.id,f.search,account?.uid]);
+  useEffect(()=>{request.current+=1;setFound(null);setWide(null);setShown(20);setWideShown(20);setError('');setBusy('');setWriteProgress(null);return()=>{request.current+=1;};},[p.id,f.search,account?.uid]);
   const live = usePipelineLive(`proposal:${p.id}`);
   const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]);
   const keepClaims = (claims) => change((q, mine) => settle({ ...q, claims: mergeKept(q.claims, claims) }, mine));
@@ -371,24 +374,44 @@ function Known({ p, f, papers, set, change, L, project }) {
     change((q, mine) => settle({ ...q, chain: { ...q.chain, papers: (q.chain.papers || []).filter((y) => y !== x.id) } }, mine));
   };
   const write = async () => {
-    setBusy('write'); setError('');
+    if(busy)return;
+    const run=++request.current,owner=account?.uid;
+    const here=()=>request.current===run&&getStore('account',null)?.uid===owner;
+    const before=f.known||'';
+    let latest=null;
+    const progress=x=>{if(here()){latest=x;setWriteProgress(x);}};
+    setBusy('write');setError('');setWriteProgress(null);
     try {
-      const out = await proposalReview({ liveId: `proposal:${p.id}`, title: f.question || p.title, words: 600, papers });
-      // Read before it is used: no paper stands behind a statement that evidence is missing, and
-      // each cited sentence is compared with the paper it names. What does not fit is shown below.
-      const mySources = claimSources({ litRefs: out.refLines }, papers);
-      const clean = withoutAbsenceCitations(out.text, mySources).text;
-      setBusy('claims');
-      const claims = await checkClaims({ liveId: `proposal:${p.id}`, text: clean, sources: mySources, kept: p.claims }).catch(() => p.claims || null);
-      setEditing(false);
-      change((q, mine) => settle({
-        ...setFields(q, { known: clean }, mine), claims: mergeKept(q.claims, claims), litRefs: out.refLines,
-        litInfo: { found: out.found, rejected: out.rejected, papers: out.papers, cited: out.refLines.length, checked: out.checked, dropped: out.dropped, at: Date.now() },
-      }, mine));
-    } catch (e) {
-      setError(e.message === 'no-papers' ? L('None of the papers you kept has both an abstract and a DOI or PubMed ID, so nothing can be checked against them. Keep others, or write the review yourself.', 'لا توجد بين أوراقك ورقة لها ملخص ومعرّف DOI أو PubMed، فلا يمكن التحقق منها. احتفظ بغيرها أو اكتب المراجعة بنفسك.') : e.message === 'stopped' ? '' : e.message);
+      const out=await proposalReview({liveId:`proposal:${p.id}`,title:f.question||p.title,words:600,papers,onProgress:progress});
+      if(!here())return;
+      const mySources=claimSources({litRefs:out.refLines},papers);
+      const clean=withoutAbsenceCitations(out.text,mySources).text;
+      // Persist the source-quoted draft first; a second semantic audit is not a
+      // reason to lose a useful draft. Do not replace a concurrent user edit.
+      let saved=false;
+      change((q,mine)=>{
+        if((q.chain?.f?.known||'')!==before)return q;
+        saved=true;
+        return settle({...setFields(q,{known:clean},mine),litRefs:out.refLines,
+          litInfo:{found:out.found,rejected:out.rejected,papers:out.papers,cited:out.refLines.length,checked:out.checked,dropped:out.dropped,paperStatus:out.paperStatus,at:Date.now()},litAttempt:null},mine);
+      });
+      if(!saved){setError(L('Your draft changed while writing; it was not overwritten.','تغيرت مسودتك أثناء الكتابة؛ لم تُستبدل.'));return;}
+      setEditing(false);setBusy('claims');
+      const keptNow=()=>{const current=(getStore('proposals',[])||[]).find(q=>q.id===p.id);return current?.claims||p.claims;};
+      const draftRows=out.paperStatus||[];
+      const claimProgress=x=>progress({...x,papers:[...x.papers,...draftRows.filter(d=>!x.papers.some(r=>r.id===d.id))]});
+      const claims=await checkClaims({liveId:`proposal:${p.id}`,text:clean,sources:mySources,kept:keptNow(),onProgress:claimProgress,onPartial:next=>{if(here())keepClaims(next);}});
+      if(here())keepClaims(claims);
+    } catch(e) {
+      if(here()&&e.message!=='stopped'){
+        setError(e.message==='no-papers'?L('None of your kept papers has sufficient indexed text and a DOI or PubMed ID. Keep others or write the review yourself.','لا توجد ورقة بنص كافٍ ومعرّف موثوق.'):L('Draft or comparison did not finish. Any previous draft and completed checks are retained. ','لم تكتمل المسودة أو المقارنة؛ النتائج السابقة محفوظة. ')+String(e.message||''));
+      }
+    } finally {
+      if(here()){
+        if(latest)change((q,mine)=>settle({...q,litAttempt:{...latest,at:Date.now()}},mine));
+        setBusy('');
+      }
     }
-    setBusy('');
   };
   const row = (x,action,match=null) => <ProposalPaperResult key={[x.id,x.doi,x.pmid,x.title].filter(Boolean).join('|')} paper={x} action={action} match={match} L={L}/>;
   const keepAction=x=>mineHas(x)
@@ -439,14 +462,14 @@ function Known({ p, f, papers, set, change, L, project }) {
           <DocView text={f.known} label={L('Your literature review', 'مراجعة الأدبيات')} />
         </div>
       ) : (
-        <Field label={L('What these papers say', 'ما تقوله هذه الأوراق')} hint={editing ? L('A line that starts with ### is a heading.', 'السطر الذي يبدأ بـ ### عنوان.') : L('This is your literature review.', 'هذه هي مراجعة الأدبيات.')}><Text rows={f.known ? 9 : 4} value={f.known} onChange={(known) => set({ known })} /></Field>
+        <Field label={L('What these papers say', 'ما تقوله هذه الأوراق')} hint={editing ? L('A line that starts with ### is a heading.', 'السطر الذي يبدأ بـ ### عنوان.') : L('This is your literature review.', 'هذه هي مراجعة الأدبيات.')}><Text rows={f.known ? 9 : 4} value={f.known} disabled={busy==='write'||busy==='claims'} onChange={(known) => set({ known })} /></Field>
       )}
       {editing && <button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => setEditing(false)}><Check size={15} aria-hidden="true" /> {L('Done editing', 'انتهيت من التعديل')}</button>}
       {busy !== 'write' && busy !== 'claims' && <ClaimCheck id={`${p.id}:known`} text={f.known || ''} sources={sources} kept={p.claims} onKept={keepClaims} onText={(known) => set({ known })} L={L} />}
-      {(busy === 'write' || busy === 'claims') && <Waiting key={busy} live={live} what={busy === 'write' ? L(`Reading your ${papers.length} papers and writing the review.`, `أقرأ أوراقك الـ${papers.length} وأكتب المراجعة.`) : L('Checking that each cited paper says what its sentence says.', 'أتحقق أن كل ورقة تقول ما تنسبه إليها الجملة.')} usual={L('This usually takes one to two minutes.', 'يستغرق عادة دقيقة إلى دقيقتين.')} L={L} />}
-      <button type="button" className="btn-soft min-h-[44px] w-full px-3 text-[14px]" disabled={!ready || Boolean(busy) || papers.length < 3} onClick={write}>{busy === 'write' || busy === 'claims' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />} {f.known ? L('Write it again from my papers', 'اكتبها من جديد من أوراقي') : L('Write it from my papers', 'اكتبها من أوراقي')}</button>
+      {(writeProgress||p.litAttempt)&&<ProposalProgress progress={writeProgress||p.litAttempt} live={live} L={L}/>}
+      <button type="button" className="btn-soft min-h-[44px] w-full px-3 text-[14px]" disabled={!ready||Boolean(busy)||papers.length<3} onClick={write}><Sparkles size={16} aria-hidden="true"/>{busy==='write'||busy==='claims'?L('Working — see source progress above','جارٍ العمل — راجع التقدم أعلاه'):f.known?L('Write it again from my papers','اكتبها من جديد من أوراقي'):L('Write it from my papers','اكتبها من أوراقي')}</button>
       {papers.length>0&&<p className="muted text-[12px]">{L(`${papers.length} kept citation candidates; ${papers.filter(x=>!x.retracted&&(x.doi||x.pmid)&&String(x.abstract||'').trim().split(/\s+/).length>40).length} have indexed abstracts eligible for the automated review (up to 20 used). Metadata-only and retracted records do not support automated claims.`,`${papers.length} مرجعًا محفوظًا؛ ${papers.filter(x=>!x.retracted&&(x.doi||x.pmid)&&String(x.abstract||'').trim().split(/\s+/).length>40).length} لها ملخصات مفهرسة صالحة للمراجعة الآلية (حتى 20). السجلات المرجعية فقط والأوراق المسحوبة لا تدعم الادعاءات الآلية.`)}</p>}
-      <p className="muted text-[12px] leading-4">{L('Each sentence must quote one of your papers. A sentence whose words are not found in its paper is left out.', 'يجب أن تقتبس كل جملة من إحدى أوراقك. تُحذف الجملة التي لا توجد كلماتها في ورقتها.')}{p.litInfo?.checked ? L(` Last time: ${p.litInfo.checked} sentences checked, ${p.litInfo.dropped} left out.`, ` آخر مرة: فُحصت ${p.litInfo.checked} جملة وحُذفت ${p.litInfo.dropped}.`) : ''}</p>
+      <p className="muted text-[12px] leading-4">{L('Factual claims need verified source quotations; a research-gap inference is labelled separately. Abstract-only checks are not full-text appraisal.', 'يجب أن تقتبس كل جملة من إحدى أوراقك. تُحذف الجملة التي لا توجد كلماتها في ورقتها.')}{p.litInfo?.checked ? L(` Last time: ${p.litInfo.checked} sentences checked, ${p.litInfo.dropped} left out.`, ` آخر مرة: فُحصت ${p.litInfo.checked} جملة وحُذفت ${p.litInfo.dropped}.`) : ''}</p>
     </>
   );
 }
@@ -697,9 +720,9 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
     // The draft is read against its papers before it can be used.
     const whole = readSection(plainHeads(out), f);
     const clean = withoutAbsenceCitations(whole.text, sources).text;
-    const claims = await checkClaims({ liveId: `proposal:${p.id}`, text: clean, sources, kept: p.claims }).catch(() => null);
-    if (claims) keepClaims(claims);
     setDraft({ id: x.id, name: x.name, text: clean, missing: whole.missing });
+    const claims = await checkClaims({ liveId: `proposal:${p.id}`, text: clean, sources, kept: p.claims, onPartial: keepClaims }).catch(() => null);
+    if (claims) keepClaims(claims);
   });
   return (
     <>
