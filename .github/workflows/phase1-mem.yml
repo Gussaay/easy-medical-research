@@ -1,6 +1,6 @@
 # Phase 1 step 6 (25 Dec 2026): what the search function would hold with the phase 1
 # library, measured the way the function loads it. No Firestore, no keys.
-# agent/phase1-mem-run.json: {run, bundleRun, indexRun, n?}
+# agent/phase1-mem-run.json: {run, bundleRun, indexRun, n?, textless?, bundle? (phase2-bundle for phase 2)}
 name: Phase 1 memory check
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
         env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
         run: |
           f=agent/phase1-mem-run.json
-          scripts/library/private-store.sh get "research-library-run-$(jq -r .bundleRun $f)" phase1-bundle out/library
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .bundleRun $f)" "$(jq -r '.bundle // "phase1-bundle"' $f)" out/library
           scripts/library/private-store.sh get "research-library-run-$(jq -r .indexRun $f)" local-index-trial out/idx
           mkdir -p agent-functions/data
           cp out/library/papers.json out/library/bm25.json.gz out/idx/* agent-functions/data/

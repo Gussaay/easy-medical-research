@@ -1,0 +1,59 @@
+# Phase 2: write the new abstract-only papers and passages into Firestore on the paid tier,
+# in one run (scripts/library/load-grow.mjs with PAID=1). ONLY with Dr Qusay's yes, shown
+# the numbers first. No vectors are written (they stay in the private repo); nothing users
+# see changes until the go-live.
+# agent/phase2-load-run.json: {run, bundleRun, vecRun, shards, pool?}
+name: Phase 2 load (paid tier)
+on:
+  push:
+    branches: [claude/project-thread-t60g5h]
+    paths: [agent/phase2-load-run.json]
+permissions:
+  contents: read
+concurrency:
+  group: phase2-load
+  cancel-in-progress: false
+env:
+  PHASE1_VECS: '51737799435'
+  PHASE1_SHARDS: '40'
+  B2: research-library-child-core-v1-20261224-b2
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: The bundle, the live ids and the new vector ids (private repo)
+        env: { GH_TOKEN: '${{ secrets.LIBRARY_DATA_TOKEN }}' }
+        run: |
+          f=agent/phase2-load-run.json
+          scripts/library/private-store.sh get "research-library-run-$(jq -r .bundleRun $f)" phase2-bundle out/library
+          # live = what Firestore holds now: the b2 release plus the phase 1 checkpoints
+          scripts/library/private-store.sh files "$B2" out/live/s0 gemma.ids.json
+          for i in $(seq 0 $((PHASE1_SHARDS - 1))); do
+            scripts/library/private-store.sh get "research-library-run-$PHASE1_VECS" "vec-$i" "out/live/v$(printf %02d $i)"
+            rm -f out/live/v$(printf %02d $i)/gemma.f32
+          done
+          node -e "
+            const fs=require('fs'),p=require('path');const ids=[];
+            for(const d of fs.readdirSync('out/live')) ids.push(...JSON.parse(fs.readFileSync(p.join('out/live',d,'gemma.ids.json'),'utf8')).ids);
+            fs.writeFileSync('out/live-ids.json', JSON.stringify({ids})); console.log('live ids', ids.length);"
+          for i in $(jq -r '[range(0; .shards)] | .[]' $f); do
+            d=out/sh/w$(printf %02d $i)
+            scripts/library/private-store.sh get "research-library-run-$(jq -r .vecRun $f)" "vec-$i" "$d"
+            rm -f "$d/gemma.f32"
+          done
+      - name: Write the new papers and passages (paid tier)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OUT: out/library
+          LIVE_IDS: out/live-ids.json
+          SHARDS_DIR: out/sh
+          BATCH: phase2
+          PAID: '1'
+          FS_TIMEOUT_MS: '180000'
+        run: |
+          export WRITE_POOL=$(jq -r '.pool // 8' agent/phase2-load-run.json)
+          node --max-old-space-size=14000 scripts/library/load-grow.mjs
