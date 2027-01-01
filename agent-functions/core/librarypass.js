@@ -16,7 +16,7 @@ import { fitFilter } from './fit.js';
  * deps: { index, papers, getPassages(ids), vectorSearch(q, k), scorer?(question, passages) -> number[] }
  * -> { shown, hidden, found }
  */
-export async function searchPassages(question, deps, { floor, filterFirst = true } = {}) {
+export async function searchPassages(question, deps, { floor, filterFirst = true, bridgeMode = 'off' } = {}) {
   const papers = deps.papers || {};
   // Register entries (programme summaries) are not shown until Ghassan has
   // audited them and the owner has approved them for people to read (2026-12-15).
@@ -34,6 +34,6 @@ export async function searchPassages(question, deps, { floor, filterFirst = true
     hidden = fitFilter(question, list.slice(0, LIMITS.keep), papers, floor).hidden;
     return fitFilter(question, list, papers, floor).shown;
   };
-  const found = await retrieve(question, { ...deps, keepOnly }, { rerank: false });
+  const found = await retrieve(question, { ...deps, keepOnly }, { rerank: false, bridgeMode });
   return { shown: found.passages, hidden, found };
 }

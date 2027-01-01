@@ -9,6 +9,7 @@ import { hardTerms, foldArabic } from './text.js';
 import { keywordTerms, isArabic } from './query.js';
 import { search } from './bm25.js';
 import { rrf, hardTermFilter } from './fuse.js';
+import { bridgeIntent, bridgeCandidates, linkedCompanion } from './bridge.js';
 import { rerankPrompt, readRerank, readQuestionFacts, answerPrompt, readJson, retryNote, onPointPrompt } from './prompts.js';
 import { checkAnswer, claimType } from './checks.js';
 import { classifySource, effectiveDate, checkClaim, refusalFor, REFUSAL_TEXT, refusalLogRow, sideMention, PERMITTED } from './honesty.js';
@@ -50,12 +51,39 @@ export async function retrieve(question, deps, opts = {}) {
   const kwTerms = keywordTerms(question);
   const [vec, kw] = await Promise.all([deps.vectorSearch(question, pool), Promise.resolve(deps.index ? search(deps.index, kwTerms, pool) : [])]);
   const glane = guidelineLane(deps, kwTerms, lane);
-  const fused = rrf([vec.map((v) => v.id), kw.map((x) => x.id), glane]).slice(0, pool + 15);
+  const lists = [vec.map((v) => v.id), kw.map((x) => x.id), glane];
+  let fused = rrf(lists).slice(0, pool + 15);
   for (const id of glane) if (!fused.some((f) => f.id === id)) fused.push({ id, score: 0 });
   const have = new Map(vec.map((v) => [v.id, v]));
   const need = fused.map((f) => f.id).filter((id) => !have.has(id));
   if (need.length) for (const [id, p] of await deps.getPassages(need)) have.set(id, p);
-  const all = fused.map((f) => ({ ...have.get(f.id), id: f.id, fused: f.score })).filter((c) => c.text);
+  const materialise = (items) => items.map((f) => ({ ...have.get(f.id), id: f.id, fused: f.score })).filter((c) => c.text);
+  let all = materialise(fused);
+  let bridge = []; let bridgeReads = 0;
+  // Off unless the offline evaluator explicitly enables it. Existing fit filter
+  // must be available: never extend an unguarded call site.
+  if (['rrf', 'reserve'].includes(opts.bridgeMode) && deps.keepOnly && lane > 0 && bridgeIntent(question)) {
+    try {
+      const seeds = deps.keepOnly(all).slice(0, 5);
+      const ids = bridgeCandidates(question, deps.index, seeds, deps.papers || {}, lane);
+      const extra = ids.filter(id => !have.has(id));
+      bridgeReads = extra.length;
+      if (extra.length) for (const [id,p] of await deps.getPassages(extra)) have.set(id,p);
+      // Apply the existing fit filter BEFORE a new passage contributes a rank.
+      bridge = deps.keepOnly(ids.map(id => ({ ...have.get(id), id })).filter(p=>p.text)).map(p=>p.id);
+      if (bridge.length) {
+        fused = rrf([...lists, bridge]).slice(0, pool + 15);
+        for (const id of glane) if (!fused.some(f=>f.id===id)) fused.push({id,score:0});
+        // RRF-only variant has no reserved slot. The alternate variant brings
+        // a registry-linked companion to the guarded rerank pool.
+        if (opts.bridgeMode==='reserve') {
+          const id = bridge.find(id=>linkedCompanion(question,have.get(id),seeds,deps.papers || {}));
+          if (id && !fused.some(f=>f.id===id)) fused.push({id,score:0});
+        }
+        all = materialise(fused);
+      }
+    } catch { bridge = []; /* fall back to the original candidates */ }
+  }
   // deps.keepOnly: the caller's own filter on what may be used at all (the app's
   // written answers use the same floor and register rule as its search, 2026-12-16)
   const cands = deps.keepOnly ? deps.keepOnly(all) : all;
@@ -68,6 +96,12 @@ export async function retrieve(question, deps, opts = {}) {
   const inTop = new Set(top.map((c) => c.id));
   const add = list.filter((c) => glane.includes(c.id) && !inTop.has(c.id));
   if (add.length) top = [...top.slice(0, Math.max(0, k - add.length)), ...add];
+  // Preserve the guideline lane and the fixed rerank budget.
+  if (opts.bridgeMode === 'reserve' && bridge.length) {
+    const linked = list.find(c=>bridge.includes(c.id) && linkedCompanion(question,c,top,deps.papers || {}));
+    const replace = top.findLastIndex(c=>!glane.includes(c.id));
+    if (linked && !top.some(c=>c.id===linked.id) && replace >= 0) top = top.map((c,i)=>i===replace?linked:c);
+  }
   // A local cross-encoder, when the caller passes one (core/rerank.js): it reads the
   // question and each passage together and sets their order. No API, no key. If it
   // fails, the fused order stands.
@@ -97,10 +131,21 @@ export async function retrieve(question, deps, opts = {}) {
     } catch { /* keep the fused order */ }
   }
   top = demote(top, facts, deps.papers || {}, deps.allowList);
+  // Only a registry-linked companion that survived demotion is eligible, and
+  // only when a different, matching seed is already in the final context.
+  // Existing claim-source reservation runs afterwards and can override it.
+  if (opts.bridgeMode === 'reserve' && bridge.length && keep >= 2) {
+    const head = top.slice(0,keep);
+    const i = top.findIndex((c,j)=>j>=keep && bridge.includes(c.id) && linkedCompanion(question,c,head.slice(0,keep-1),deps.papers || {}));
+    if (i>=keep && !glane.includes(head[keep-1]?.id)) {
+      const [companion] = top.splice(i,1);
+      top.splice(keep-1,0,companion);
+    }
+  }
   const kept = keepOneFitting(question, top, facts, keep, deps.papers || {}, deps.allowList);
   top = kept.list;
   const bestSim = vec.length ? Math.max(...vec.map((v) => v.similarity ?? 0)) : 0;
-  return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { reranked, vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id), guidelineLane: glane.length, keptPlace: kept.fired, keptPlaceNeed: kept.need } };
+  return { passages: top.slice(0, keep), facts, missing, hard, kwTerms, bestSim, keywordHits: kw.length, usage, ms: Date.now() - t0, debug: { reranked, vector: vec.map((v) => v.id), keyword: kw.map((x) => x.id), guidelineLane: glane.length, bridgeLane: bridge.length, bridgeReads, keptPlace: kept.fired, keptPlaceNeed: kept.need } };
 }
 
 /**

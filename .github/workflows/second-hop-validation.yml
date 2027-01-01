@@ -1,0 +1,85 @@
+name: Protected second-hop retrieval validation
+on:
+  push:
+    branches: [dot/second-hop-validation-20270101]
+    paths:
+      - '.github/workflows/second-hop-validation.yml'
+      - 'scripts/library/second-hop-real.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: second-hop-validation-only
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run offline preflight tests
+        run: node --test src/lib/agentcore.test.js src/lib/agentflow.test.js src/lib/librarysearch.test.js src/lib/honesty.test.js src/lib/retrievalquality.test.js src/lib/bridge.test.js src/lib/secondHopReal.test.js
+      - name: Prepare local Gemma runtime before accessing protected data
+        run: |
+          cd agent-functions
+          npm install --no-audit --no-fund
+          cd ..
+          MODEL_DIR="$RUNNER_TEMP/bridge-gemma" node scripts/library/fetch-model.mjs
+      - name: Read the already-approved protected library snapshot
+        env:
+          GH_TOKEN: ${{ secrets.LIBRARY_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/bridge-private"
+          mkdir -p "$dir/downloads"
+          export TMPDIR="$dir/downloads"
+          # Only the established read/verify/unzip path; never write a release,
+          # use Firebase credentials, upload data, or print private release IDs.
+          tag="$(jq -er '.private.tag | select(type=="string" and length>0)' agent/golive-run.json)"
+          if ! scripts/library/private-store.sh get "$tag" library-grown "$dir/library" >"$dir/download.log" 2>&1; then
+            echo 'Protected library bundle unavailable (details withheld).'; exit 1
+          fi
+          if ! scripts/library/private-store.sh get "$tag" local-index "$dir/index" >>"$dir/download.log" 2>&1; then
+            echo 'Protected vector index unavailable (details withheld).'; exit 1
+          fi
+          echo 'Protected snapshot transferred and verified temporary files.'
+      - name: Run isolated retrieval comparison
+        env:
+          EMBED_MODEL_DIR: ${{ runner.temp }}/bridge-gemma
+          PILOT_DATA: ${{ runner.temp }}/bridge-private
+          EMBED_THREADS: '2'
+        run: |
+          set -euo pipefail
+          umask 077
+          log="$PILOT_DATA/eval.log"
+          if ! node --max-old-space-size=8192 scripts/library/second-hop-real.mjs >"$log" 2>&1; then
+            echo 'Protected offline evaluation failed (details withheld).'; exit 1
+          fi
+          # Only allow aggregate JSON records, never raw logs or source records.
+          python3 - "$log" <<'PY'
+          import json, sys
+          allowed={'papers','passages','tests','registryCases','sourceRegistrationIds','existingGoldQuestions','model','vectorP50ms','embedP50ms','groups','done','total','tested','trigger','fitGold','modes','n','nonempty','oldHitN','oldHit5','bridgeN','full5','full8','active','unsafe','meanReads','maxExtra','p50ms','p95ms','newNonempty','changed','pairGain5','pairLoss5','pairGain8','pairLoss8','registry','regression-in','regression-off','regression-other','arabic-off','compound-off','ALL','off','rrf','reserve'}
+          def valid(v):
+              if isinstance(v,dict):return all(k in allowed and valid(i) for k,i in v.items())
+              return isinstance(v,(int,float)) or v=='embeddinggemma-300m'
+          records=[]
+          for line in open(sys.argv[1]):
+              kind,sep,payload=line.partition(' ')
+              if kind in ['START','PROGRESS','RESULT'] and sep:
+                  record=json.loads(payload)
+                  if not valid(record):raise SystemExit('Unexpected report fields, not publishing')
+                  records.append((kind,record))
+          if sum(k=='RESULT' for k,_ in records)!=1:raise SystemExit('No complete aggregate')
+          with open(sys.argv[1]+'.aggregate','w') as f:json.dump(records,f,separators=(',',':'))
+          PY
+          # An ephemeral RSA public key protects the aggregate business metrics
+          # as well as the corpus. Only the requesting assistant holds the private key.
+          node scripts/library/second-hop-seal.mjs "$log.aggregate"
+      - name: Remove all protected ephemeral files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/bridge-private" "$RUNNER_TEMP/bridge-gemma"
