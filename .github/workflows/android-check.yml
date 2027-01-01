@@ -1,0 +1,52 @@
+name: Android build check
+
+# Builds the Android app (the website APK and the Google Play bundle) for a
+# pull request that changes the native side, so a build break shows on the
+# PR instead of stopping the live deploy. Unsigned; nothing is published.
+on:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - capacitor.config.json
+      - scripts/android-prepare.mjs
+      - android-res/**
+      - .github/workflows/deploy.yml
+      - .github/workflows/android-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build
+      - name: Website APK (debug)
+        env: { BUILD: '${{ github.run_number }}', APP_VERSION: '0.0.${{ github.run_number }}' }
+        run: |
+          npx cap add android
+          npx cap sync android
+          node scripts/android-prepare.mjs
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Google Play bundle (unsigned)
+        env: { BUILD: '${{ github.run_number }}', APP_VERSION: '0.0.${{ github.run_number }}' }
+        run: |
+          STORE=play node scripts/android-prepare.mjs
+          cd android && ./gradlew bundleRelease
+          MERGED=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | head -1)
+          echo "Merged manifest: $MERGED"
+          ! grep -q REQUEST_INSTALL_PACKAGES "$MERGED" || { echo "::error::The Play bundle asks to install packages."; exit 1; }
+          grep -q 'android:targetSdkVersion="36"' "$MERGED" || { echo "::error::The Play bundle does not target API 36."; exit 1; }
+          ls -la app/build/outputs/bundle/release/

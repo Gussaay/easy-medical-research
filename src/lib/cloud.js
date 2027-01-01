@@ -1139,6 +1139,39 @@ export async function signOutHere({ keepKeys = false } = {}) {
 }
 
 /**
+ * Settings > Delete my account: deletes the account and everything stored in
+ * it (functions/deleteAccount.js), then clears this device. Google Play asks
+ * every app with accounts for this. Throws a plain-language Error when the
+ * server refuses (sign in again first, or the owner account).
+ */
+export async function deleteMyAccount() {
+  try {
+    await callFunction('deleteAccount', { confirm: 'DELETE' }, 300000);
+  } catch (e) {
+    const code = String(e?.code || '').replace(/^functions\//, '');
+    const msg = String(e?.message || '');
+    if (msg === 'recent-sign-in') throw Object.assign(new Error('For your safety, sign out and sign in again, then delete the account within 30 minutes.'), { code: 'recent-sign-in' });
+    if (msg === 'owner') throw new Error('This is the owner account of the app, so it cannot be deleted here. Hand the ownership to someone else first.');
+    if (code === 'not-found' || code === 'unavailable' || code === 'internal') throw new Error('The account could not be deleted right now. Nothing was removed from your account. Try again in a few minutes.');
+    throw new Error(msg || cloudMessage(e));
+  }
+  // The account is gone on the server: nothing is sent back, and this device forgets it.
+  const { A, auth } = await fb();
+  ready = false;
+  stopWatching();
+  try { await A.signOut(auth); } catch { /* the user no longer exists */ }
+  await signOutOfGoogleOnPhone();
+  clearDeviceData();
+  clearStore('dataOwner');
+  const settings = { ...getStore('settings', {}) };
+  for (const k of KEY_FIELDS) delete settings[k];
+  setStore('settings', settings, { fromCloud: true });
+  for (const k of ['keysAt', 'syncAt', 'syncState', 'syncGone']) clearStore(k);
+  setStore('account', null);
+  setStore('permTable', null);
+}
+
+/**
  * Remove the copy of the person's own file content from the account: the paper's
  * text, its figures and its readings, and nothing else. Their settings, keys and
  * projects stay. This device keeps its own copy. Called only when the person asks

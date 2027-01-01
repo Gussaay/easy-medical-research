@@ -18,6 +18,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { FileOpener } from '@capacitor-community/file-opener';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { APP_VERSION, WEB_BUILD, IS_NATIVE, getInstalledApk } from './appVersion.js';
+import { PLAY_URL, isPlayVersion } from './appVersion.js';
 import { UPDATE_SITE, RELEASE_APK, validNativeManifest, validOtaManifest, compatibleManifests, isNewerBundle } from './updateManifest.js';
 
 export const SITE = UPDATE_SITE;
@@ -36,6 +37,7 @@ let state = {
   otaVersion: '',      // a downloaded bundle waiting to be applied
   apk: null,           // native-version.json when a new APK is needed or available
   apkRequired: false,  // the installed APK is too old for the current web layer
+  play: false,         // installed from Google Play: new APKs come from Play, never downloaded here
   installed: null,     // { build, version }
   lastCheckedAt: 0,
   dismissed: false,    // "Later" on the popup
@@ -88,7 +90,7 @@ export async function checkForUpdates({ manual = false } = {}) {
   try {
     const installed = await getInstalledApk();
     if (!Number.isSafeInteger(installed?.build) || installed.build < 1) throw new Error('Could not verify the installed Android build. Try checking again.');
-    set({ installed });
+    set({ installed, play: isPlayVersion(installed.version) });
 
     // 1. Does this phone need a new APK?
     const native = await getJson(NATIVE_MANIFEST);
@@ -103,6 +105,8 @@ export async function checkForUpdates({ manual = false } = {}) {
       const min = Number(native.minNativeBuild) || 0;
       const latest = Number(native.latestNativeBuild) || 0;
       if (installed.build < min) {
+        // From Play the new version may not be published there yet, so it is
+        // offered, with "Later", rather than required.
         set({ status: 'apk', apk: native, apkRequired: true, dismissed: false, lastCheckedAt: Date.now() });
         return state;
       }
@@ -185,6 +189,9 @@ export function apkSkipped() {
 
 /** Downloads the APK into the app's cache and opens the Android installer. */
 export async function downloadApk() {
+  // Installed from Google Play: Play does the update (Play forbids an app
+  // installing its own APK, and the build has no permission to).
+  if (state.play) { window.open(PLAY_URL, '_blank'); return; }
   const url = state.apk?.apkUrl;
   if (!url) return;
   if (!IS_NATIVE) { window.open(url, '_blank'); return; }
@@ -214,7 +221,7 @@ export async function downloadApk() {
 export function startUpdateChecks() {
   if (!IS_NATIVE || started) return;
   started = true;
-  getInstalledApk().then((installed) => set({ installed }));
+  getInstalledApk().then((installed) => set({ installed, play: isPlayVersion(installed?.version) }));
   setTimeout(() => checkForUpdates(), 3000);
   App.addListener('appStateChange', ({ isActive }) => {
     if (isActive && Date.now() - state.lastCheckedAt > RECHECK_MS) checkForUpdates();

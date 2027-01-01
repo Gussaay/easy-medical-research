@@ -10,7 +10,7 @@ import { PROVIDER_NAMES, moveProvider, parseOrder, serializeOrder, unavailable }
 import { permissionsFor, roleLabel } from '../lib/permissions.js';
 import { saveToDevice } from '../lib/saveFile.js';
 import { DEFAULT_FILE_HOME, FILE_HOME_CHOICES, fileHomeChoice, setFileHome } from '../lib/filehome.js';
-import { deleteAccountFileCopy, listRecoveryVersions, recoverPreviousVersion } from '../lib/cloud.js';
+import { deleteAccountFileCopy, deleteMyAccount, listRecoveryVersions, recoverPreviousVersion, signOutHere } from '../lib/cloud.js';
 import { exportLocalResearch, exportPreviousResearch, inspectForRestore, previewWithReplacement, applyReviewedRestore, recoveryOwner } from '../lib/recoveryApp.js';
 import { APP_VERSION, IS_NATIVE } from '../lib/appVersion.js';
 import { APK_DOWNLOAD_URL, checkForUpdates, downloadApk, restartNow } from '../lib/appUpdate.js';
@@ -100,10 +100,15 @@ export default function Settings() {
 
       <AppVersionCard L={L} />
 
+      <DeleteAccountCard L={L} />
+
       <section className="card space-y-2">
         <h2 className="flex items-center gap-2 text-[17px] font-semibold">
           <BookOpenCheck size={20} className="text-brand-700" aria-hidden="true" /> {L('About', 'حول التطبيق')}
         </h2>
+        <p className="text-sm">
+          <a className="underline" href="/privacy.html" target="_blank" rel="noreferrer">{L('Privacy policy', 'سياسة الخصوصية')}</a>
+        </p>
         <p className="muted text-sm leading-relaxed">
           {L('It cites only real papers it fetched from PubMed, Semantic Scholar, OpenAlex and Crossref, and only what their abstracts state. Your library and projects stay on this device, and in your account when you sign in.',
             'لا يستشهد إلا بأوراق حقيقية جلبها من PubMed وSemantic Scholar وOpenAlex وCrossref، ولا يذكر إلا ما في ملخصاتها. مكتبتك ومشاريعك تبقى على هذا الجهاز، وفي حسابك عند تسجيل الدخول.')}
@@ -673,7 +678,9 @@ function AppVersionCard({ L }) {
             <button type="button" className="btn-primary w-full justify-center" onClick={restartNow}>{L('Restart now to update', 'أعد التشغيل الآن للتحديث')}</button>
           ) : s.apk && (s.status === 'apk' || !s.apkRequired) ? (
             <button type="button" className="btn-primary w-full justify-center" onClick={downloadApk} disabled={busy}>
-              <Download size={18} aria-hidden="true" /> {L(`Download and install the new app (build ${s.apk.latestNativeBuild})`, `نزّل وثبّت التطبيق الجديد (بناء ${s.apk.latestNativeBuild})`)}
+              <Download size={18} aria-hidden="true" /> {s.play
+                ? L('Update the app on Google Play', 'حدِّث التطبيق من Google Play')
+                : L(`Download and install the new app (build ${s.apk.latestNativeBuild})`, `نزّل وثبّت التطبيق الجديد (بناء ${s.apk.latestNativeBuild})`)}
             </button>
           ) : null}
           <button type="button" className="btn-soft w-full justify-center" onClick={() => checkForUpdates({ manual: true })} disabled={busy}>
@@ -684,6 +691,55 @@ function AppVersionCard({ L }) {
         <a className="btn-soft w-full justify-center" href={APK_DOWNLOAD_URL} target="_blank" rel="noreferrer">
           <Download size={18} aria-hidden="true" /> {L('Get the Android app', 'حمّل تطبيق أندرويد')}
         </a>
+      )}
+    </section>
+  );
+}
+
+// Deletes the account and everything in it (Google Play requires this in the
+// app). Typing DELETE is the confirmation; the server also asks for a sign-in
+// from the last half hour (functions/deleteAccount.js).
+function DeleteAccountCard({ L }) {
+  const [account] = useStore('account', null);
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  if (!account?.uid) return null;
+  const run = async () => {
+    setBusy(true); setError(null);
+    try { await deleteMyAccount(); } catch (e) { setError(e); setBusy(false); }
+  };
+  return (
+    <section className="card space-y-2">
+      <h2 className="flex items-center gap-2 text-[17px] font-semibold text-red-800">
+        <Trash2 size={20} aria-hidden="true" /> {L('Delete my account', 'حذف حسابي')}
+      </h2>
+      <p className="muted text-sm">
+        {L('Deletes your account and everything saved in it: projects, library, papers, uploaded files and requests. This cannot be undone. Save a copy first with "Your data" above if you want one.',
+          'يحذف حسابك وكل ما حُفظ فيه: المشاريع والمكتبة والأوراق والملفات المرفوعة والطلبات. لا يمكن التراجع عن ذلك. احفظ نسخة أولاً من "بياناتك" أعلاه إن أردت.')}
+      </p>
+      {!open ? (
+        <button type="button" className="btn-soft w-full justify-center text-red-800" onClick={() => setOpen(true)}>
+          <Trash2 size={18} aria-hidden="true" /> {L('Delete my account', 'حذف حسابي')}
+        </button>
+      ) : (
+        <div className="space-y-2">
+          <label className="block text-sm" htmlFor="delete-confirm">{L('Type DELETE to confirm', 'اكتب DELETE للتأكيد')}</label>
+          <input id="delete-confirm" className="input w-full" dir="ltr" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          {error && <ErrorReport error={error} />}
+          {error?.code === 'recent-sign-in' && (
+            <button type="button" className="btn-soft w-full justify-center" onClick={() => signOutHere()}>
+              <LogOut size={18} aria-hidden="true" /> {L('Sign out now', 'سجّل الخروج الآن')}
+            </button>
+          )}
+          <div className="flex gap-2">
+            <button type="button" className="btn-soft flex-1" onClick={() => { setOpen(false); setTyped(''); setError(null); }} disabled={busy}>{L('Cancel', 'إلغاء')}</button>
+            <button type="button" className="btn-primary flex-1 bg-red-700 hover:bg-red-800" onClick={run} disabled={busy || typed.trim() !== 'DELETE'}>
+              {busy ? L('Deleting…', 'جارٍ الحذف…') : L('Delete forever', 'احذف نهائياً')}
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );
