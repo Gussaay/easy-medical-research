@@ -53,11 +53,13 @@ if(!process.argv.includes('--run')){
 }
 // The user approved a $5 ceiling. Reserve pessimistically for *all* attempts,
 // including failures; use a deliberately tighter $3 execution ceiling.
-const budget=3;const free=process.env.TEST_GEMINI_FREE_KEY||'',paid=process.env.TEST_GEMINI_PAID_KEY||'';
-if(!free&&!paid){console.log('No approved benchmark key available.');process.exit(2);}
+const budget=3;
+const free=[process.env.TEST_GEMINI_FREE_KEY_2,process.env.TEST_GEMINI_FREE_KEY_3,process.env.TEST_GEMINI_FREE_KEY_4,process.env.TEST_GEMINI_FREE_KEY_5,process.env.TEST_GEMINI_FREE_KEY].find(k=>typeof k==='string'&&k.length>10)||'';
+if(!free){console.log('No existing free Gemini test key is available.');process.exit(2);}
 const maxOutput=512;
 const maxAttempts=220, inputRate=.30/1e6, outputRate=2.50/1e6;
-let chosen=paid?'paid':'free',reserve=0,estimate=0,attempts=0,actualTokens={input:0,output:0};
+let reserve=0,estimate=0,attempts=0,actualTokens={input:0,output:0};
+let consecutive429=0;let stoppedForQuota=false;let stoppedReason="";let consecutiveErrors=0;
 let result=[];
 async function call(prompt){
  // UTF-8 bytes bound typical token counts; allow extra 256 tokens and
@@ -71,7 +73,15 @@ async function call(prompt){
   const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent',{
    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0,maxOutputTokens:maxOutput}}),signal:AbortSignal.timeout(45000)
   });
-  if(!response.ok){if(response.status===429&&chosen==='free'&&paid)chosen='paid';return {error:'http-'+response.status};}
+  if(!response.ok){
+    if(response.status===429){
+      consecutive429++;
+      const after=Number(response.headers.get('retry-after'));
+      return {error:'http-429',wait:Math.min(120000,Math.max(30000,Number.isFinite(after)?after*1000:60000))};
+    }
+    consecutive429=0;return {error:'http-'+response.status};
+  }
+  consecutive429=0;
   const o=await response.json(),m=o.usageMetadata||{};
   const input=Number(m.promptTokenCount)||0,output=(Number(m.candidatesTokenCount)||0)+(Number(m.thoughtsTokenCount)||0);
   actualTokens.input+=input;actualTokens.output+=output;estimate+=input*inputRate+output*outputRate;
@@ -82,16 +92,21 @@ async function call(prompt){
 for(const [i,q] of cases.entries()){
  const row={id:q.id,kind:q.kind};
  for(const arm of i%2?['enhanced','baseline']:['baseline','enhanced']){
-  const was=chosen;let r=await call(q[arm]);
-  if(r.error==='http-429'&&was==='free'&&chosen==='paid'){await sleep(1500);r=await call(q[arm]);}
+  let r=await call(q[arm]);
+  if(r.error==='http-429'&&consecutive429===1){await sleep(r.wait);r=await call(q[arm]);}
+  if(r.error==='http-429'&&consecutive429>=2){stoppedForQuota=true;stoppedReason='rate limit or exhausted quota';}
+  if(['http-401','http-403','http-404'].includes(r.error))stoppedReason='key or model unavailable';
+  consecutiveErrors=r.error?consecutiveErrors+1:0;
+  if(consecutiveErrors>=3&&!stoppedReason)stoppedReason='repeated request failures';
   if(r.error){row[arm]={error:r.error};}
   else row[arm]={pass:score(q,r.text),answerPresent:!!r.text};
   // Pace modestly, including free-tier usage; do not exceed the approved cap.
-  await sleep(chosen==='free'?1300:350);
+  if(stoppedReason)break;
+  await sleep(8000);
  }
  result.push(row);
  if(i%20===19)console.log('Progress: '+(i+1)+' paired synthetic cases.');
- if(attempts>=maxAttempts||reserve>=budget)break;
+ if(stoppedReason||attempts>=maxAttempts||reserve>=budget)break;
 }
 const totals={};
 for(const kind of ['retention','revision','abstention','provenance','ALL']){
@@ -99,6 +114,6 @@ for(const kind of ['retention','revision','abstention','provenance','ALL']){
  totals[kind]={planned:cases.filter(r=>kind==='ALL'||r.kind===kind).length,paired:paired.length,baselinePass:paired.filter(r=>r.baseline.pass).length,enhancedPass:paired.filter(r=>r.enhanced.pass).length,gains:paired.filter(r=>!r.baseline.pass&&r.enhanced.pass).length,losses:paired.filter(r=>r.baseline.pass&&!r.enhanced.pass).length};
 }
 const errors={};for(const r of result)for(const arm of ['baseline','enhanced'])if(r[arm]?.error)errors[r[arm].error]=(errors[r[arm].error]||0)+1;
-const output={model:MODEL,attempts,plannedPairs:100,completePairs:totals.ALL.paired,maximumReservedUsd:+reserve.toFixed(5),usageEstimatedUsd:+estimate.toFixed(5),usageTokens:actualTokens,errors,totals,notes:'Synthetic exact-code recall test, not clinical answer validation; no private data. No tools or database access. Model usage estimated at published paid rates even if requests used free quota.'};
+const output={model:MODEL,credential:'existing free-designated Gemini key',stoppedForQuota,stoppedReason,attempts,plannedPairs:100,completePairs:totals.ALL.paired,maximumReservedUsd:+reserve.toFixed(5),usageEstimatedUsd:+estimate.toFixed(5),usageTokens:actualTokens,errors,totals,notes:'Synthetic exact-code recall test, not clinical answer validation; no private data. No tools or database access. Gross token-equivalent estimate at published paid rates; only an existing free-designated key was used, no paid-key fallback.'};
 writeFileSync(process.env.PILOT_OUTPUT,JSON.stringify(output,null,2),{mode:0o600});
 console.log('Synthetic answer test complete; aggregate retained for private delivery.');
