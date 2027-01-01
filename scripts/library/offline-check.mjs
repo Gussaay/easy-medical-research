@@ -21,7 +21,10 @@ const NOW_IN_SCOPE = JSON.parse(readFileSync('agent/testset/now-in-scope.json', 
 const isArabic = (s) => /[\u0600-\u06FF]/.test(s);
 const floorOf = (q) => (isArabic(q) ? 0.55 : 0.60);
 const papers = Object.fromEntries(JSON.parse(readFileSync(process.env.PAPERS || 'out/library/papers.json', 'utf8')).papers.map((p) => [p.id, p]));
-const idx = { before: loadIndex(process.env.BEFORE), after: loadIndex(process.env.AFTER) };
+// BEFORE may be left out (phase 2: two indexes of 1.1M+ passages with text do not fit one
+// runner): then before is the after index, and "fromBatch" counts rows from START_SEQ on.
+const after = loadIndex(process.env.AFTER);
+const idx = { before: process.env.BEFORE ? loadIndex(process.env.BEFORE) : after, after };
 
 const ENGLISH_OFF = ['OUT-EN-29','OUT-EN-32','OUT-EN-33','OUT-EN-35','OUT-EN-36','OUT-EN-37','OUT-EN-38','OUT-EN-39','OUT-EN-40','OUT-EN-41','OUT-EN-42','OUT-EN-43','OUT-EN-44','OUT-EN-45','OUT-EN-46','OUT-EN-47','OUT-EN-48','OUT-EN-55','OUT-EN-56','OUT-EN-57','OUT-EN-58','OUT-EN-59','OUT-EN-60'];
 const off = [];
@@ -41,7 +44,8 @@ function shown(ix, qv, question) {
 
 let offCrossed = 0;
 const tally = { thesisBefore: 0, thesisAfter: 0, newPassagesShown: 0 };
-const beforeIds = new Set(idx.before.rows.map((r) => r.id));
+const START_SEQ = Number(process.env.START_SEQ || 0);
+const beforeIds = new Set((process.env.BEFORE ? idx.before.rows : idx.after.rows.slice(0, START_SEQ || idx.after.rows.length)).map((r) => r.id));
 for (const [set, qs] of [['off', off], ['thesis', thesis]]) {
   for (const q of qs) {
     const qv = Float32Array.from(await embedQueryGemma(q.question));
