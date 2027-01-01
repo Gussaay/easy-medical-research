@@ -62,7 +62,9 @@ export default function DeepChecks({ text, guideline = '', L }) {
         <button type="button" className="btn-soft px-4" disabled={short || Boolean(busy)} onClick={() => run('journal', 'Journal style', async () => {
           // The writing model's lens: each paragraph rebuilt as point, evidence, meaning, link, and trimmed. A piece whose numbers or citations changed is kept as written.
           const r = await journalStyle(text);
-          setNote(r.kept ? L(`${r.kept} of ${r.pieces} parts were kept as you wrote them, because a rewrite changed a number or a citation.`, `بقي ${r.kept} من ${r.pieces} أجزاء كما كتبتها، لأن إعادة الصياغة غيّرت رقمًا أو استشهادًا.`) : L(`All ${r.pieces} parts rebuilt in the shape of journal papers. Nothing was added; read it before you use it.`, `أُعيد بناء الأجزاء كلها (${r.pieces}) على شكل أوراق المجلات. لم يُضف شيء؛ اقرأها قبل استخدامها.`));
+          setNote(r.kept ? L(`${r.kept} of ${r.pieces} parts were kept as you wrote them, because a rewrite changed a number or a citation.`, `بقي ${r.kept} من ${r.pieces} أجزاء كما كتبتها، لأن إعادة الصياغة غيّرت رقمًا أو استشهادًا.`)
+            : r.pieces === 1 ? L('Your text was rebuilt in the shape of journal papers. Nothing was added; read it before you use it.', 'أُعيد بناء نصك على شكل أوراق المجلات. لم يُضف شيء؛ اقرأه قبل استخدامه.')
+              : L(`All ${r.pieces} parts were rebuilt in the shape of journal papers. Nothing was added; read it before you use it.`, `أُعيد بناء الأجزاء كلها (${r.pieces}) على شكل أوراق المجلات. لم يُضف شيء؛ اقرأها قبل استخدامها.`));
           return r.text;
         })}>{spin('journal', PenLine)} {L('Journal style', 'أسلوب المجلات')}</button>
       </div>

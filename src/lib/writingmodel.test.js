@@ -198,3 +198,9 @@ test('ideas from the scientific writing lectures: table pointers, a conclusion w
   assert.match(modelBrief('Results'), /Past tense/);
   assert.match(lensPrompt('x y z', 'journal'), /decide, not make a decision/);
 });
+
+test('the reverse outline drops a citation left at the start of a sentence', () => {
+  const body = `Introduction\n\n${INTRO_OK[0]} It is defined by weight gain over time. [2].The terms failure to thrive and faltering growth are used interchangeably in most of the papers we read.\n\nDiscussion\n\n${INTERPRET}`;
+  const intro = reverseOutline(body).find((x) => x.line === 'introduction');
+  assert.ok(intro.items[0].last.startsWith('The terms'), intro.items[0].last);
+});

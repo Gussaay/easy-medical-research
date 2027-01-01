@@ -366,7 +366,8 @@ export function reverseOutline(body = '', { lines = ['introduction', 'discussion
   return lines.map((line) => ({
     line,
     items: blocks.filter((b) => b.line === line).slice(0, max).map((b) => {
-      const ss = splitSentences(b.text).filter((x) => words(x) >= 3);
+      // A citation left at the start of a sentence by the split ("[2].The terms…") belongs to the sentence before.
+      const ss = splitSentences(b.text).map((x) => x.replace(/^\s*\[[\d,\s–-]+\]\.?\s*/, '')).filter((x) => words(x) >= 3);
       return { first: ss[0] || '', last: ss.length > 1 ? ss[ss.length - 1] : '' };
     }),
   })).filter((x) => x.items.length);
