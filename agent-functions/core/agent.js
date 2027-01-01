@@ -201,6 +201,12 @@ export function labelled(passages, papers, allowList = []) {
       journalType: paper.journalType || null, journalQuartile: paper.journalQuartile || null,
       journalQuartileSource: paper.journalQuartileSource || null, publisher: paper.publisher || null,
       isOpenAccess: paper.isOpenAccess ?? null, indexedIn: paper.indexedIn || null,
+      // Phase 2 (1 Jan 2027): a paper taken as its ABSTRACT ONLY (the paper is open, the
+      // full text is not in the library yet). The reader is told, and the weekly upgrade
+      // (scripts/library/upgrade-full.mjs) replaces it with the full text once retrieved.
+      // Not the same as a licence-limited abstract (paper.abstractOnly without fromAbstract),
+      // whose full text may never be served.
+      abstractOnly: Boolean(paper.abstractOnly), fromAbstract: Boolean(paper.fromAbstract),
       ...sourceOf(paper, allowList),
     };
   });

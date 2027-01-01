@@ -299,6 +299,24 @@ async function questionVector(question, uid) {
   return v;
 }
 
+// Phase 2 (Dr Qusay, 1 Jan 2027): "every paper a user retrieves, add its full text".
+// A shown paper that is in the library as its abstract only (fromAbstract) goes on the
+// upgrade list, libraryUpgrade/{paperId}: one create per paper, ever (a second create
+// fails and is ignored), and at most once per paper per instance. The weekly upgrade job
+// (scripts/library/upgrade-full.mjs, .github/workflows/library-upgrade.yml) reads the list,
+// adds the full text (harvest, local Gemma, Firestore within the free caps) and redeploys
+// on Friday 04:00 Cairo, only when the guard and the off-topic check pass.
+const QUEUED = new Set();
+function queueUpgrades(shown, papers) {
+  for (const p of shown) {
+    const paper = papers[p.paperId];
+    if (!paper?.fromAbstract || QUEUED.has(p.paperId) || QUEUED.size > 50000) continue;
+    QUEUED.add(p.paperId);
+    db.doc(`libraryUpgrade/${p.paperId}`).create({ paperId: p.paperId, pmcid: paper.pmcid || null, at: FieldValue.serverTimestamp() })
+      .catch(() => {}); // already on the list, or Firestore busy: the next search tries again
+  }
+}
+
 /** The library search itself, shared by agentSearch and the MCP server (same pipeline, unchanged). -> { result, counts } */
 async function runSearch(question, uid) {
   const tr = tracer();
@@ -350,6 +368,7 @@ async function runSearch(question, uid) {
     passages: labelled(shown, lib.papers).map((p, i) => ({ ...p, similarity: typeof shown[i].similarity === 'number' ? +shown[i].similarity.toFixed(3) : null })),
     missing: found.missing, papers: Object.fromEntries(shown.map((p) => [p.paperId, lib.papers[p.paperId]])),
   };
+  queueUpgrades(shown, lib.papers);
   // A search without its vector is a fault that passes; it is not kept.
   if (v) RESULTS.set(key, result);
   return { result, counts: searchCounts(tr, { keywordOnly: !v, shown: shown.length, cold }) };

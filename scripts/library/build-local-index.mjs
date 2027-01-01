@@ -68,7 +68,11 @@ const scale = new Float32Array(N);
 const filled = new Uint8Array(N);
 let maxNormErr = 0;
 let sample = null; // the first checkpoint's float vectors, kept for the self-check
-const dirs = existsSync(SHARDS) ? readdirSync(SHARDS).sort((a, b) => (a[0] === 's' ? 0 : 1) - (b[0] === 's' ? 0 : 1) || a.localeCompare(b)).map((d) => join(SHARDS, d)) : [];
+// Order: u* first, newest name first (full-text upgrades of abstract-only papers, phase 2:
+// their passages can reuse an abstract passage's id, and the first vector found wins),
+// then s* (the first shards), then the rest by name.
+const rank = (d) => (d[0] === 'u' ? 0 : d[0] === 's' ? 1 : 2);
+const dirs = existsSync(SHARDS) ? readdirSync(SHARDS).sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? b.localeCompare(a) : a.localeCompare(b))).map((d) => join(SHARDS, d)) : [];
 for (const d of dirs) {
   if (!existsSync(join(d, 'gemma.ids.json'))) continue;
   const meta = JSON.parse(readFileSync(join(d, 'gemma.ids.json'), 'utf8'));
