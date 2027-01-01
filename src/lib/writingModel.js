@@ -177,15 +177,29 @@ export function modelBlocks(paras = []) {
   return out.map(({ node, ...b }) => b);
 }
 
-/** The blocks of a whole text, each with its chapter line, read the way "Check my document" reads it. */
-export function blocksOfText(text = '') {
+/** The paragraphs of a whole text with their chapter lines, read the way "Check my document" reads it. */
+export function paragraphsOfText(text = '') {
   const doc = newDoc(String(text || ''), { lines: true });
   const tree = outline(doc);
   const line = chaptersOf(doc, tree).of;
   const node = nodeKeys(tree);
-  const paras = doc.paras.map((p) => ({ id: p.id, text: p.t === undefined ? p.o : p.t, line: line.get(p.id) || '', node: node.get(p.id) || '' }))
+  return doc.paras.map((p) => ({ id: p.id, text: p.t === undefined ? p.o : p.t, line: line.get(p.id) || '', node: node.get(p.id) || '' }))
     .filter((p) => p.text.trim() && !isHeading(p.text.trim()) && !p.text.trim().startsWith('|') && !mostlyArabic(p.text) && !['references', 'front'].includes(p.line));
-  return modelBlocks(paras);
+}
+
+/** The blocks of a whole text, each with its chapter line, read the way "Check my document" reads it. */
+export function blocksOfText(text = '') {
+  return modelBlocks(paragraphsOfText(text));
+}
+
+/**
+ * What a rewrite cannot do for the author: the model's findings that need the author's own
+ * words (a gap, a reason, a comparison, a meaning), read again on the rewritten text. The
+ * Journal style lens never adds these, so they are listed after it, each with its paragraph.
+ */
+const OWN_WORDS = /^model:(intro-gap|disc-main|disc-compare|disc-explain|disc-describe|disc-list)/;
+export function stillToWrite(text = '') {
+  return writingModelFindings(paragraphsOfText(text)).filter((f) => OWN_WORDS.test(f.id));
 }
 
 const firstSentence = (t) => splitSentences(String(t || ''))[0] || String(t || '').slice(0, 160);
@@ -232,8 +246,8 @@ export function writingModelFindings(paras = [], { kind = 'draft', title = '' } 
     }
     if (aim >= 0 && gap > aim) {
       push('intro-order', intro[aim], 'The aim comes before the gap', 'يأتي الهدف قبل الفجوة',
-        `Papers in the library move from the problem to the gap and then to the aim (${pc(I.inOrderOfThoseWithAll)} of those with all three). Put the gap first, so the aim answers it.`,
-        `تنتقل أوراق المكتبة من المشكلة إلى الفجوة ثم إلى الهدف (${pc(I.inOrderOfThoseWithAll)} من التي تذكر الثلاثة). قدّم الفجوة ليجيب عنها الهدف.`, atMove(intro[aim], 'aim'));
+        `Papers in the library move from the problem to the gap and then to the aim (${pc(I.inOrderOfThoseWithAll)} of those with all three). Put the gap first, so the aim answers it. In a thesis, where the problem statement follows the objectives, this order can stay; the journal paper needs the gap first.`,
+        `تنتقل أوراق المكتبة من المشكلة إلى الفجوة ثم إلى الهدف (${pc(I.inOrderOfThoseWithAll)} من التي تذكر الثلاثة). قدّم الفجوة ليجيب عنها الهدف. في الرسالة الجامعية، حيث تأتي مشكلة البحث بعد الأهداف، يمكن أن يبقى هذا الترتيب؛ أما ورقة المجلة فتحتاج الفجوة أولًا.`, atMove(intro[aim], 'aim'));
     }
     // A thesis states its aims in a chapter of their own, so only a paper's introduction is held to ending on the aim.
     const long = intro.reduce((n, b) => n + words(b.text), 0) > 2500;

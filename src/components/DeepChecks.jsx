@@ -7,6 +7,7 @@ import { checklistLine, checklistMerge, checklistPrompt, checklistSplit } from '
 import { route } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
 import { downloadDocx } from '../lib/docx.js';
+import { stillToWrite } from '../lib/writingModel.js';
 
 const CHECKLISTS = ['STROBE (observational)', 'CONSORT (randomised trial)', 'PRISMA 2020 (systematic review)', 'CARE (case report)', 'SPIRIT (trial protocol)'];
 const nameFor = (guideline) => CHECKLISTS.find((d) => guideline && d.toUpperCase().startsWith(String(guideline).toUpperCase().split(' ')[0])) || CHECKLISTS[0];
@@ -18,11 +19,13 @@ export default function DeepChecks({ text, guideline = '', L }) {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [out, setOut] = useState({ title: '', text: '' });
+  // After Journal style: what the rewrite could not write for the author (a reason, a comparison, a meaning).
+  const [left, setLeft] = useState([]);
   const picked = design || nameFor(guideline);
   const short = String(text || '').trim().length < 200;
 
   const run = async (kind, title, fn) => {
-    setBusy(kind); setError(''); setNote(''); setOut({ title, text: '' });
+    setBusy(kind); setError(''); setNote(''); setLeft([]); setOut({ title, text: '' });
     try { setOut({ title, text: await fn() }); } catch (e) { setError(e?.message || String(e)); }
     setBusy('');
   };
@@ -65,6 +68,7 @@ export default function DeepChecks({ text, guideline = '', L }) {
           setNote(r.kept ? L(`${r.kept} of ${r.pieces} parts were kept as you wrote them, because a rewrite changed a number or a citation.`, `بقي ${r.kept} من ${r.pieces} أجزاء كما كتبتها، لأن إعادة الصياغة غيّرت رقمًا أو استشهادًا.`)
             : r.pieces === 1 ? L('Your text was rebuilt in the shape of journal papers. Nothing was added; read it before you use it.', 'أُعيد بناء نصك على شكل أوراق المجلات. لم يُضف شيء؛ اقرأه قبل استخدامه.')
               : L(`All ${r.pieces} parts were rebuilt in the shape of journal papers. Nothing was added; read it before you use it.`, `أُعيد بناء الأجزاء كلها (${r.pieces}) على شكل أوراق المجلات. لم يُضف شيء؛ اقرأها قبل استخدامها.`));
+          setLeft(stillToWrite(r.text));
           return r.text;
         })}>{spin('journal', PenLine)} {L('Journal style', 'أسلوب المجلات')}</button>
       </div>
@@ -80,6 +84,15 @@ export default function DeepChecks({ text, guideline = '', L }) {
         <div className="space-y-2">
           <h3 className="font-bold">{out.title}</h3>
           <AiText text={out.text} save />
+          {left.length > 0 && (
+            <div className="rounded-2xl bg-amber-50 px-3 py-2 text-[13px] text-amber-950">
+              <p className="font-bold">{L('Still yours to write', 'ما زال عليك كتابته')}</p>
+              <p>{L('The rewrite adds no reason, comparison or meaning of its own. These paragraphs still need yours:', 'إعادة الصياغة لا تضيف سببًا أو مقارنة أو معنى من عندها. هذه الفقرات ما زالت تحتاج كلماتك:')}</p>
+              <ul className="mt-1 list-disc space-y-1 ps-5">
+                {left.map((f) => <li key={f.id}><span className="font-semibold">{L(f.en, f.ar)}</span>{f.quote ? <> · <span className="italic">{f.quote.length > 140 ? `${f.quote.slice(0, 140)}…` : f.quote}</span></> : null}</li>)}
+              </ul>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <CopyButton text={out.text} label={L('Copy', 'نسخ')} />
             <button type="button" className="btn-soft min-h-[38px] px-3 text-sm" onClick={() => downloadDocx(out.text, out.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), out.title)}>Word</button>

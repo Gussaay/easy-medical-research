@@ -204,3 +204,11 @@ test('the reverse outline drops a citation left at the start of a sentence', () 
   const intro = reverseOutline(body).find((x) => x.line === 'introduction');
   assert.ok(intro.items[0].last.startsWith('The terms'), intro.items[0].last);
 });
+
+test('stillToWrite lists the discussion paragraphs that compare without explaining', async () => {
+  const { stillToWrite } = await import('./writingModel.js');
+  const text = `Discussion\n\nGender did not affect the prevalence of failure to thrive in this study, as both genders showed the same prevalence. This result aligns with previous studies showing that an orphan's gender does not affect undernutrition [49]. Similarly, research in India reported that more than half of children in orphanages were undernourished, irrespective of age and gender [50]. Conversely, a study from Cameroon found that nutritional problems were more prevalent among girls than boys [66].\n\nReferences\n49. A. B. C. 2019.`;
+  const left = stillToWrite(text);
+  assert.ok(left.some((f) => f.id.startsWith('model:disc-list')), JSON.stringify(left.map((f) => f.id)));
+  assert.ok(left.every((f) => !f.id.startsWith('model:title')));
+});

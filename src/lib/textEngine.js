@@ -39,7 +39,7 @@ export const LENSES = {
   // library's published papers follow. It reorders and trims inside a paragraph, never adds a fact.
   journal: {
     en: 'Journal style', ar: 'أسلوب المجلات',
-    does: 'Rebuild each paragraph the way published journal papers do: the first sentence states its point, then the evidence, then what it means, and the last sentence concludes or links on. Cut sentences and words that carry nothing, use short words for long phrases (because, not due to the fact that), and turn verbs hidden in nouns back into verbs (decide, not make a decision). Do not move text between paragraphs, and never add a reason, comparison or citation the author did not write: where one is missing, leave the paragraph as it is.',
+    does: 'Rebuild each paragraph the way published journal papers do: the first sentence states its point, then the evidence, then what it means, and the last sentence concludes or links on. Cut sentences and words that carry nothing, use short words for long phrases (because, not due to the fact that), and turn verbs hidden in nouns back into verbs (decide, not make a decision). Do not move text between paragraphs, and never add a reason, comparison or citation the author did not write: where one is missing, leave the paragraph as it is. Every sentence you write must be grammatical and keep its own verb (was associated, not associated); read each one again before you return it.',
     model: true,
   },
 };
