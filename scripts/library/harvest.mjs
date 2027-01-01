@@ -41,6 +41,10 @@ const TOPIC_ONLY = process.env.TOPIC_ONLY || '';
 // is not applied; each paper is filed by topicByTitle. Shard it with SHARD=i/n.
 const BULK = process.env.BULK_QUERY || '';
 const BULK_MAX = Number(process.env.BULK_MAX) || 100000;
+// ABSTRACTS=1 with BULK_QUERY (phase 2, Dr Qusay 1 Jan 2027: "abstracts of all the rest"):
+// the list is read in the full form, which carries the abstract, licence, publication
+// types and corrections, and each paper becomes its abstract's passages. No article XML.
+const ABSTRACTS = Boolean(BULK) && process.env.ABSTRACTS === '1';
 if (BULK && TOPIC_ONLY) { console.log('BULK_QUERY and TOPIC_ONLY are two different harvests: set one.'); process.exit(1); }
 const [SHARD_I, SHARD_N] = String(process.env.SHARD || '0/1').split('/').map(Number);
 const MINUTES = Math.min(Number(process.env.HARVEST_MINUTES) || Infinity, Number(BUDGET.jobMinutes) || Infinity);
@@ -110,7 +114,7 @@ const meta = new Map(); // pmcid -> Europe PMC record facts
 const epmcFacts = (r) => ({
   licence: r.license || '', isOpenAccess: r.isOpenAccess === 'Y', inEPMC: r.inEPMC === 'Y',
   pubTypes: [r.pubTypeList?.pubType || []].flat(), journal: r.journalInfo?.journal?.title || r.journalTitle || '',
-  abstract: r.abstractText || '', title: r.title || '',
+  abstract: r.abstractText || '', title: r.title || '', pmid: r.pmid || null, doi: r.doi || null, year: Number(r.pubYear) || null,
   commentCorrection: r.commentCorrectionList || null, pubTypeRaw: r.pubTypeList || null,
 });
 
@@ -158,7 +162,7 @@ async function fromEuropePmc(q, max) {
     // bulk: the list in the light form (ids, title, year), fast; licence and abstract come
     // later in the 40-at-a-time pass, for this shard's papers only
     const t0 = Date.now();
-    const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&resultType=${BULK ? 'lite' : 'core'}&format=json&pageSize=${Math.min(BULK ? 1000 : 500, max)}&cursorMark=${encodeURIComponent(cursor)}`);
+    const j = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&resultType=${BULK && !ABSTRACTS ? 'lite' : 'core'}&format=json&pageSize=${Math.min(BULK ? 1000 : 500, max)}&cursorMark=${encodeURIComponent(cursor)}`);
     if (BULK) console.log(`catalogue page: ${j?.resultList?.result?.length || 0} rows in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${got} so far`);
     const rows = j?.resultList?.result || [];
     if (!rows.length) break;
@@ -171,7 +175,7 @@ async function fromEuropePmc(q, max) {
       // bulk: the query itself asks for LICENSE "cc by" or "cc0", so the list row stands in
       // for the licence pass (which took minutes a call); the article's own licence, read
       // from its XML below, still wins when it is known
-      if (!meta.has(pmc)) meta.set(pmc, BULK ? { ...epmcFacts(r), licence: 'cc by', bulkLicence: true, pubTypes: [r.pubType || ''].filter(Boolean), journal: r.journalTitle || '' } : epmcFacts(r));
+      if (!meta.has(pmc)) meta.set(pmc, BULK && !ABSTRACTS ? { ...epmcFacts(r), licence: 'cc by', bulkLicence: true, pubTypes: [r.pubType || ''].filter(Boolean), journal: r.journalTitle || '' } : epmcFacts(r));
       if (got >= max) break;
     }
     cursor = j.nextCursorMark && j.nextCursorMark !== cursor ? j.nextCursorMark : null;
@@ -266,6 +270,7 @@ async function take(c) {
   licences[epmcCode] = (licences[epmcCode] || 0) + 1;
   const pol = licencePolicy(epmcCode, LICENCE);
   if (!pol.keep) { count(`licence excluded: ${epmcCode}`); return null; }
+  if (ABSTRACTS) return takeAbstract(c, m, epmcCode, pol);
   const xml = await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/${c.pmcid}/fullTextXML`, 'text');
   if (!xml) { count('no full text XML'); return null; }
   let art;
@@ -296,6 +301,34 @@ async function take(c) {
     titleHits: hits(topicRe, title), abstractHits: hits(topicRe, abstractText),
     evidence: evidenceType(m.pubTypes, title), cites: c.cites,
     // v2 status: merge.mjs checks both against Europe PMC and updates them
+    preprint: false, retracted: false, retractionNotice: null, status: 'unchecked',
+    aliases: { openalex: [...c.aliases], doi: [...c.dois], pmcid: [...c.pmcids] }, queries: [...c.queries], passages: passages.length, topic: c.topic,
+  };
+  return { record, rows, quarantined: q };
+}
+
+// Phase 2: the abstract as the paper's passages, from the list row alone.
+const stripTags = (t) => String(t || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+function takeAbstract(c, m, code, policy) {
+  const corr = [].concat(m.commentCorrection?.commentCorrection || []);
+  if (corr.some((x) => /^retract|retraction in|withdraw/i.test(String(x?.type || '')))) { count('retracted or retraction notice'); return null; }
+  const abs = stripTags(m.abstract);
+  const title = stripTags(m.title || c.title);
+  if (!abs) { count('no abstract'); return null; }
+  if (!CHILD.test(`${title} ${abs}`) && !CHILD.test(m.journal)) { count('not about children'); return null; }
+  const paper = { id: c.pmcid, abstract: [abs], sections: [], abstractOnly: true };
+  const { passages, quarantined: q } = toPassages(paper);
+  if (!passages.length) { count('no usable passages'); return null; }
+  const servable = servableFor(code, LICENCE);
+  const rows = passages.map((p) => ({ ...p, topic: c.topic, licence: code, servable, translate: policy.translate }));
+  const topicRe = ON_TOPIC_BY[c.topic];
+  const record = {
+    id: c.pmcid, title, journal: m.journal, year: m.year || c.year,
+    doi: normDoi(m.doi) || [...c.dois][0] || null, pmid: m.pmid || null, pmcid: c.pmcid, url: `https://europepmc.org/article/PMC/${c.pmcid.slice(3)}`,
+    licence: code, servable, abstractOnly: true, fromAbstract: true, translate: policy.translate,
+    type: c.type, pubTypes: m.pubTypes,
+    titleHits: hits(topicRe, title), abstractHits: hits(topicRe, abs),
+    evidence: evidenceType(m.pubTypes, title), cites: c.cites,
     preprint: false, retracted: false, retractionNotice: null, status: 'unchecked',
     aliases: { openalex: [...c.aliases], doi: [...c.dois], pmcid: [...c.pmcids] }, queries: [...c.queries], passages: passages.length, topic: c.topic,
   };
