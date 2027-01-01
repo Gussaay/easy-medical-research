@@ -23,8 +23,9 @@ function df(index, term) {
   const i = index._term?.get(term);
   return i === undefined ? 0 : index.offsets[i+1] - index.offsets[i];
 }
-export function bridgeCandidates(question, index, seeds, papers, limit = 3) {
-  if (!index || !bridgeIntent(question) || !seeds?.length || !index._term) return [];
+export function bridgeCandidates(question, index, seeds, papers, limit = 3, { gate = true } = {}) {
+  // gate:false is only for the offline 'open' arm: the lane runs without the wording check.
+  if (!index || (gate && !bridgeIntent(question)) || !seeds?.length || !index._term) return [];
   const atMost = Math.max(0, Math.min(3, Number(limit) || 0));
   if (!atMost) return [];
   const omit = new Set(keywordTerms(question));

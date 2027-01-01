@@ -1,0 +1,1562 @@
+{
+ "name": "Independent two-source questions for the second keyword search check",
+ "written": "2027-01-01, by Claude, not from registration links; each needs two sources of different kinds or papers",
+ "status": "draft, waiting for Gassan's check",
+ "goldRule": "a passage counts for a source group if its paper's sourceClass is in sourceClasses and its text contains every mustMention term (case-insensitive); the two groups must come from different papers",
+ "styles": "odd ids are phrased as a user would type (natural); even ids name two sources explicitly (explicit)",
+ "questions": [
+  {
+   "id": "IND-01",
+   "area": "pneumonia",
+   "style": "natural",
+   "question": "What amoxicillin dose and duration does WHO advise for chest-indrawing pneumonia, and did trials find 3 days as good as 5?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "amoxicillin",
+      "chest indrawing"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "amoxicillin",
+      "3 days"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-02",
+   "area": "pneumonia",
+   "style": "explicit",
+   "question": "Compare the WHO recommendation for fast-breathing pneumonia with a placebo-controlled trial of no antibiotic.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "fast breathing",
+      "amoxicillin"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "placebo",
+      "fast breathing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-03",
+   "area": "oxygen",
+   "style": "natural",
+   "question": "At what oxygen saturation should children get oxygen, and what did studies of oxygen systems show on mortality?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "oxygen",
+      "saturation"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "oxygen",
+      "mortality"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-04",
+   "area": "oxygen",
+   "style": "explicit",
+   "question": "Compare the guideline on bubble CPAP with the trial of bubble CPAP in Malawi.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "cpap"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "bubble",
+      "malawi"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-05",
+   "area": "fluids",
+   "style": "natural",
+   "question": "What fluid bolus does WHO advise in shock, and how did the FEAST trial change that?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "bolus",
+      "shock"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "feast",
+      "bolus"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-06",
+   "area": "malaria",
+   "style": "explicit",
+   "question": "Compare the guideline drug for severe malaria with the AQUAMAT trial of artesunate versus quinine.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "artesunate",
+      "severe malaria"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "artesunate",
+      "quinine"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-07",
+   "area": "malaria",
+   "style": "natural",
+   "question": "Who should get the RTS,S malaria vaccine, and what efficacy did the phase 3 trial report?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "rts,s"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "rts,s",
+      "efficacy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-08",
+   "area": "malaria",
+   "style": "explicit",
+   "question": "Compare the guideline on pre-referral rectal artesunate with the CARAMAL observational study.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "rectal artesunate"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "rectal artesunate",
+      "referral"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-09",
+   "area": "diarrhoea",
+   "style": "natural",
+   "question": "What zinc dose is advised for acute diarrhoea, and did trials of lower doses work as well?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "zinc",
+      "diarrhoea"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "zinc",
+      "dose"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-10",
+   "area": "diarrhoea",
+   "style": "explicit",
+   "question": "Find the ORS guideline and a trial or review comparing reduced osmolarity with standard ORS.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "oral rehydration",
+      "osmolarity"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "osmolarity",
+      "ors"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-11",
+   "area": "diarrhoea",
+   "style": "natural",
+   "question": "Should children with dysentery get ciprofloxacin, and what resistance have studies found in Shigella?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "dysentery",
+      "ciprofloxacin"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "shigella",
+      "resistance"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-12",
+   "area": "diarrhoea",
+   "style": "explicit",
+   "question": "Find the WHO rotavirus vaccine position and a trial of its efficacy in Africa, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "rotavirus",
+      "vaccine"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "rotavirus",
+      "efficacy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-13",
+   "area": "nutrition",
+   "style": "natural",
+   "question": "What is the RUTF dose for severe acute malnutrition, and did reduced-dose RUTF trials show the same recovery?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "rutf",
+      "severe acute malnutrition"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "rutf",
+      "reduced"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-14",
+   "area": "nutrition",
+   "style": "explicit",
+   "question": "Compare the guideline on routine antibiotics in severe acute malnutrition with the trial evidence.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "antibiotic",
+      "malnutrition"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "amoxicillin",
+      "malnutrition"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-15",
+   "area": "nutrition",
+   "style": "natural",
+   "question": "What MUAC cut-off defines severe wasting, and how well does it agree with weight-for-height in studies?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "muac",
+      "115"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "muac",
+      "weight-for-height"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-16",
+   "area": "nutrition",
+   "style": "explicit",
+   "question": "Compare the WHO vitamin A recommendation with the DEVTA trial.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "vitamin a",
+      "supplementation"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "vitamin a",
+      "mortality"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-17",
+   "area": "nutrition",
+   "style": "natural",
+   "question": "Should iron be given in malaria areas, and what happened in the Pemba trial?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "iron",
+      "malaria"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "iron",
+      "pemba"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-18",
+   "area": "nutrition",
+   "style": "explicit",
+   "question": "Find the WHO breastfeeding recommendation and the PROBIT trial, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "exclusive breastfeeding",
+      "6 months"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "probit",
+      "breastfeeding"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-19",
+   "area": "newborn",
+   "style": "natural",
+   "question": "Who should get kangaroo mother care, and did the immediate KMC trial reduce deaths?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "kangaroo"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "immediate",
+      "kangaroo"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-20",
+   "area": "newborn",
+   "style": "explicit",
+   "question": "Find the guideline on delayed cord clamping and a trial in preterm infants, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "cord clamping"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "cord clamping",
+      "preterm"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-21",
+   "area": "newborn",
+   "style": "natural",
+   "question": "When are antenatal corticosteroids advised, and what did the ACT and ACTION trials show in low-resource settings?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "antenatal corticosteroids"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "dexamethasone",
+      "preterm"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-22",
+   "area": "newborn",
+   "style": "explicit",
+   "question": "Find the chlorhexidine cord care recommendation and a trial of it, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "chlorhexidine",
+      "cord"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "chlorhexidine",
+      "omphalitis"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-23",
+   "area": "newborn",
+   "style": "natural",
+   "question": "Can young infants with possible serious bacterial infection be treated as outpatients, given WHO advice and the AFRINEST trials?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "possible serious bacterial infection"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "gentamicin",
+      "simplified"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-24",
+   "area": "newborn",
+   "style": "explicit",
+   "question": "Compare guidance on therapeutic hypothermia with the HELIX trial in low- and middle-income countries.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "hypothermia",
+      "encephalopathy"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "helix",
+      "hypothermia"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-25",
+   "area": "newborn",
+   "style": "natural",
+   "question": "What is the first-line antibiotic for neonatal sepsis, and what resistance rates did the BARNARDS study report?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "neonatal sepsis",
+      "ampicillin"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "neonatal sepsis",
+      "resistance"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-26",
+   "area": "newborn",
+   "style": "explicit",
+   "question": "Find the phototherapy threshold guideline and a study of transcutaneous bilirubin accuracy, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "phototherapy",
+      "bilirubin"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "transcutaneous",
+      "bilirubin"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-27",
+   "area": "newborn",
+   "style": "natural",
+   "question": "How should a baby who does not breathe at birth be ventilated, and what did Helping Babies Breathe evaluations show?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "resuscitation",
+      "bag"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "helping babies breathe"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-28",
+   "area": "newborn",
+   "style": "explicit",
+   "question": "Find the guidance on emollient therapy for preterm newborns and a trial of it, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "emollient"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "emollient",
+      "preterm"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-29",
+   "area": "immunisation",
+   "style": "natural",
+   "question": "When should measles vaccine be given, and what did studies show about a first dose at 6 months?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "measles",
+      "vaccine"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "measles",
+      "6 months"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-30",
+   "area": "immunisation",
+   "style": "explicit",
+   "question": "Find the WHO PCV position and a trial of its effect on pneumonia, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "pneumococcal conjugate"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "pneumococcal",
+      "pneumonia"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-31",
+   "area": "immunisation",
+   "style": "natural",
+   "question": "Who should get typhoid conjugate vaccine, and what efficacy did the Nepal trial find?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "typhoid conjugate"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "typhoid",
+      "efficacy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-32",
+   "area": "hiv",
+   "style": "explicit",
+   "question": "Find the guideline on early infant HIV diagnosis and a study of point-of-care testing, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "early infant diagnosis"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "point-of-care",
+      "infant"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-33",
+   "area": "hiv",
+   "style": "natural",
+   "question": "Should children with HIV get cotrimoxazole prophylaxis, and what did the ARROW trial find on stopping it?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "cotrimoxazole",
+      "prophylaxis"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "cotrimoxazole",
+      "stopping"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-34",
+   "area": "hiv",
+   "style": "explicit",
+   "question": "Compare the paediatric ART guideline with the ODYSSEY dolutegravir trial.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "dolutegravir",
+      "children"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "odyssey",
+      "dolutegravir"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-35",
+   "area": "tb",
+   "style": "natural",
+   "question": "How should TB be diagnosed in young children, and how sensitive was Xpert on stool in studies?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "tuberculosis",
+      "children"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "stool",
+      "xpert"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-36",
+   "area": "tb",
+   "style": "explicit",
+   "question": "Compare the WHO recommendation on shorter TB treatment in children with the SHINE trial.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "tuberculosis",
+      "4 months"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "shine",
+      "tuberculosis"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-37",
+   "area": "tb",
+   "style": "natural",
+   "question": "Who should get TB preventive treatment among child contacts, and how well did 3HP work in studies?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "preventive treatment",
+      "contacts"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "rifapentine",
+      "isoniazid"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-38",
+   "area": "meningitis",
+   "style": "explicit",
+   "question": "Compare the meningitis treatment guideline with the trial of 5 versus 10 days of ceftriaxone.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "meningitis",
+      "ceftriaxone"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "ceftriaxone",
+      "5 days"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-39",
+   "area": "meningitis",
+   "style": "natural",
+   "question": "Should dexamethasone be given in childhood bacterial meningitis, and what did the Malawi trial show?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "dexamethasone",
+      "meningitis"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "dexamethasone",
+      "malawi"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-40",
+   "area": "anaemia",
+   "style": "explicit",
+   "question": "Compare the transfusion guideline for severe anaemia with the TRACT trial.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "transfusion",
+      "anaemia"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "tract",
+      "transfusion"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-41",
+   "area": "sickle",
+   "style": "natural",
+   "question": "Should children with sickle cell anaemia in Africa get hydroxyurea, and what did the REACH trial show?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "hydroxyurea",
+      "sickle"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "hydroxyurea",
+      "africa"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-42",
+   "area": "sickle",
+   "style": "explicit",
+   "question": "Find the guidance on penicillin prophylaxis in sickle cell disease and the PROPS trial, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "penicillin",
+      "sickle"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "penicillin",
+      "prophylaxis"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-43",
+   "area": "imci",
+   "style": "natural",
+   "question": "What does IMCI say about counting breaths, and how well did health workers classify pneumonia in observation studies?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "imci",
+      "respiratory rate"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "health workers",
+      "classification"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-44",
+   "area": "imci",
+   "style": "explicit",
+   "question": "Find the guidance on pulse oximetry in IMCI and a study of oximeter use in primary care, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "pulse oximetry"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "pulse oximet",
+      "primary"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-45",
+   "area": "imci",
+   "style": "natural",
+   "question": "Can community health workers treat pneumonia, and how well did integrated community case management perform in studies?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "community case management"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "community health workers",
+      "pneumonia"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-46",
+   "area": "imci",
+   "style": "explicit",
+   "question": "Compare the IMCI strategy with the multi-country evaluation of IMCI.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "integrated management of childhood illness"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "imci",
+      "mortality"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-47",
+   "area": "asthma",
+   "style": "natural",
+   "question": "What is the first treatment for a child's acute asthma attack, and did dexamethasone work as well as prednisolone in trials?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "asthma",
+      "salbutamol"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "dexamethasone",
+      "prednisolone"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-48",
+   "area": "bronchiolitis",
+   "style": "explicit",
+   "question": "Compare the bronchiolitis guideline with a trial of hypertonic saline.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "bronchiolitis"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "hypertonic saline",
+      "bronchiolitis"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-49",
+   "area": "croup",
+   "style": "natural",
+   "question": "What dexamethasone dose is advised for croup, and did low-dose trials find the same benefit?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "croup",
+      "dexamethasone"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "croup",
+      "0.15"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-50",
+   "area": "fever",
+   "style": "explicit",
+   "question": "Find the guideline on malaria testing and a study of rapid diagnostic test accuracy, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "rapid diagnostic test",
+      "malaria"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "rapid diagnostic test",
+      "sensitivity"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-51",
+   "area": "epilepsy",
+   "style": "natural",
+   "question": "What drug stops a prolonged convulsion in a child, and did buccal midazolam match rectal diazepam in trials?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "convulsion",
+      "diazepam"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "buccal midazolam",
+      "rectal diazepam"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-52",
+   "area": "development",
+   "style": "explicit",
+   "question": "Find the nurturing care guidance and the Jamaica stimulation study, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "nurturing care"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "stimulation",
+      "jamaica"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-53",
+   "area": "injury",
+   "style": "natural",
+   "question": "How should drowning be prevented in young children, and did creches reduce drowning in Bangladesh studies?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "drowning"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "drowning",
+      "bangladesh"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-54",
+   "area": "injury",
+   "style": "explicit",
+   "question": "Find the snakebite management guideline and a study of antivenom dosing, two sources.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "snakebite",
+      "antivenom"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "antivenom",
+      "dose"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-55",
+   "area": "wash",
+   "style": "natural",
+   "question": "Does handwashing with soap prevent child pneumonia, given WHO advice and the Karachi trial?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "handwashing",
+      "soap"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "handwashing",
+      "karachi"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-56",
+   "area": "azithro",
+   "style": "explicit",
+   "question": "Compare the WHO guideline on mass azithromycin distribution with the MORDOR trial.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "azithromycin",
+      "mass"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "mordor",
+      "azithromycin"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-57",
+   "area": "deworming",
+   "style": "natural",
+   "question": "Is routine deworming of school children advised, and what did the Cochrane review and DEVTA find on growth?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "deworming",
+      "preventive chemotherapy"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY",
+      "SYSTEMATIC_REVIEW"
+     ],
+     "mustMention": [
+      "deworming",
+      "growth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-58",
+   "area": "adolescent",
+   "style": "explicit",
+   "question": "Compare the WHO one-dose HPV recommendation with the KEN SHE trial.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "hpv",
+      "single dose"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "hpv",
+      "single-dose"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-59",
+   "area": "cholera",
+   "style": "natural",
+   "question": "Who should get oral cholera vaccine in outbreaks, and what effectiveness did field studies report?",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "oral cholera vaccine"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "cholera",
+      "effectiveness"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IND-60",
+   "area": "hypoglycaemia",
+   "style": "explicit",
+   "question": "Compare the guideline hypoglycaemia threshold with a study of hypoglycaemia at admission.",
+   "goldRule": [
+    {
+     "sourceClasses": [
+      "GUIDELINE"
+     ],
+     "mustMention": [
+      "hypoglycaemia",
+      "glucose"
+     ]
+    },
+    {
+     "sourceClasses": [
+      "PRIMARY_STUDY"
+     ],
+     "mustMention": [
+      "hypoglycaemia",
+      "admission"
+     ]
+    }
+   ]
+  }
+ ]
+}

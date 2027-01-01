@@ -62,10 +62,12 @@ export async function retrieve(question, deps, opts = {}) {
   let bridge = []; let bridgeReads = 0;
   // Off unless the offline evaluator explicitly enables it. Existing fit filter
   // must be available: never extend an unguarded call site.
-  if (['rrf', 'reserve'].includes(opts.bridgeMode) && deps.keepOnly && lane > 0 && bridgeIntent(question)) {
+  // 'open' (offline evaluation only) is the RRF lane without the wording gate.
+  const open = opts.bridgeMode === 'open';
+  if (['rrf', 'reserve', 'open'].includes(opts.bridgeMode) && deps.keepOnly && lane > 0 && (open || bridgeIntent(question))) {
     try {
       const seeds = deps.keepOnly(all).slice(0, 5);
-      const ids = bridgeCandidates(question, deps.index, seeds, deps.papers || {}, lane);
+      const ids = bridgeCandidates(question, deps.index, seeds, deps.papers || {}, lane, { gate: !open });
       const extra = ids.filter(id => !have.has(id));
       bridgeReads = extra.length;
       if (extra.length) for (const [id,p] of await deps.getPassages(extra)) have.set(id,p);

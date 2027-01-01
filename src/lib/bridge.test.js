@@ -84,3 +84,11 @@ test('actual new read stays within cap, failure preserves baseline, registry lin
  const fdeps=factory(true),f=await retrieve(q,fdeps,{rerank:false,bridgeMode:'reserve'});
  assert.ok(fdeps.calls.some(ids=>ids.includes(target.id)));assert.deepEqual(f.passages,a.passages);
 });
+test('open arm runs the lane without the wording gate; gated arms do not',()=>{
+ const d=setup();search(d.index,['sepsis']);
+ const plain='What did the neonatal sepsis study find?';
+ assert.equal(bridgeIntent(plain),false);
+ assert.deepEqual(bridgeCandidates(plain,d.index,[seed],papers,3),[]);
+ const ids=bridgeCandidates(plain,d.index,[seed],papers,3,{gate:false});
+ assert.ok(ids.length<=3);assert.ok(!ids.includes(seed.id));assert.ok(!ids.includes(hidden.id));assert.ok(!ids.includes(retired.id));
+});
