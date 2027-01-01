@@ -1,0 +1,42 @@
+import {createServer} from 'vite';
+import puppeteer from 'puppeteer-core';
+import assert from 'node:assert/strict';
+if(process.env.VITE_PROJECT_MEMORY_PILOT!=='1')throw Error('Set VITE_PROJECT_MEMORY_PILOT=1 for this offline test');
+const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true},configFile:undefined});
+await server.listen();
+const origin='http://127.0.0.1:'+server.httpServer.address().port;
+const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
+try{
+ const page=await browser.newPage();await page.setViewport({width:390,height:844});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.setRequestInterception(true);
+ page.on('request',r=>{const u=new URL(r.url());return u.origin===origin||u.protocol==='data:'||u.protocol==='blob:'?r.continue():r.abort();});
+ const open=async()=>{await page.waitForSelector('[data-open-assistant]');await page.click('[data-open-assistant]');await page.waitForSelector('[data-project-memory]');await page.click('[data-project-memory] summary');};
+ const fill=async value=>{
+  await page.select('[data-project-memory] select','analysis');
+  await page.$eval('[data-project-memory] textarea',el=>{el.focus();el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.type('[data-project-memory] textarea',value);
+  await page.click('[data-project-memory] input[type=checkbox]');
+  await page.locator('::-p-text(Approve & save)').click();
+  await page.waitForFunction((v)=>document.querySelector('[data-project-memory]').innerText.includes(v),{},value);
+ };
+ await page.goto(origin+'/scripts/project-memory-browser.html');await open();
+ await fill('Adjust for gestational age.');
+ const first=await page.evaluate(async()=>{const m=await import('/src/lib/projectMemoryStore.js');return m.projectMemoryForAsk('fixture-p1','What analysis decision was approved?','data');});
+ assert.match(first.text,/gestational age/);assert.equal(first.trace.length,1);
+ await fill('Adjust for gestational age and admission weight.');
+ const second=await page.evaluate(async()=>{const m=await import('/src/lib/projectMemoryStore.js');return m.projectMemoryForAsk('fixture-p1','What analysis decision was approved?','data');});
+ assert.match(second.text,/admission weight/);assert.notEqual(first.trace[0].id,second.trace[0].id);
+ await page.reload();await open();
+ assert.match(await page.$eval('[data-project-memory]',e=>e.innerText),/admission weight/);
+ const wrong=await page.evaluate(async()=>{const m=await import('/src/lib/projectMemoryStore.js');return m.projectMemoryForAsk('fixture-p2','What analysis decision was approved?','data');});
+ assert.equal(wrong.text,'');assert.equal(wrong.trace.length,0);
+ const sources=await page.$$eval('[data-project-memory] select:nth-of-type(1) option',opts=>opts.map(o=>o.textContent));
+ assert.ok(!sources.includes('Synthetic saved paper B'));
+ await page.select('[data-project-memory] select','analysis');await page.locator('::-p-text(Withdraw decision)').click();
+ await page.waitForFunction(()=>document.querySelector('[data-project-memory]').innerText.includes('Decision withdrawn'));
+ const withdrawn=await page.evaluate(async()=>{const m=await import('/src/lib/projectMemoryStore.js');const s=await import('/src/lib/store.js');return {context:m.projectMemoryForAsk('fixture-p1','analysis','data'),events:s.getStore('projectMemory:fixture-p1',[]).length};});
+ assert.match(withdrawn.context.text,/Not currently confirmed/);assert.equal(withdrawn.context.trace.length,0);assert.equal(withdrawn.events,3);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ assert.deepEqual(errors,[]);
+ console.log('PASS actual ProjectAssistant button and memory panel: mobile approval, revisions, reload, source scope, cross-project isolation, withdrawal, history, prompt context, no external requests.');
+}finally{await browser.close();await server.close();}

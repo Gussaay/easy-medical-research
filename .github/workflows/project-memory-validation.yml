@@ -1,0 +1,42 @@
+name: Project memory and provenance pilot
+on:
+  push:
+    branches: [dot/project-memory-validation-20270101]
+    paths:
+      - '.github/workflows/project-memory-validation.yml'
+      - 'scripts/project-memory-ai-eval.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: project-memory-only
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Build pilot, never deploy
+        env: { VITE_PROJECT_MEMORY_PILOT: '1' }
+        run: npm run build
+      - name: Synthetic paired model evaluation
+        env:
+          TEST_GEMINI_PAID_KEY: ${{ secrets.AGENT_GEMINI_PAID_KEY }}
+          PILOT_OUTPUT: ${{ runner.temp }}/memory-pilot-result.json
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "$TEST_GEMINI_PAID_KEY" || "$TEST_GEMINI_PAID_KEY" == "not-set" ]]; then
+            echo 'No existing paid Gemini test key is available. Synthetic model calls skipped to preserve the app free quota.'
+            exit 0
+          fi
+          node scripts/project-memory-ai-eval.mjs --run
+          node scripts/project-memory-seal.mjs "$PILOT_OUTPUT"
+      - name: Remove benchmark output
+        if: always()
+        run: rm -f "$RUNNER_TEMP/memory-pilot-result.json"
