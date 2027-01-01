@@ -23,3 +23,10 @@ row "PubMed same, reviews+guidelines+RCT+meta" "$(es pubmed "$P AND 2010:2026[dp
 row "PubMed same, reviews+guidelines+RCT+meta, free full text" "$(es pubmed "$P AND 2010:2026[dp] AND free full text[sb] AND (review[pt] OR systematic review[pt] OR guideline[pt] OR practice guideline[pt] OR randomized controlled trial[pt] OR meta-analysis[pt])")"
 row "PMC paediatric in title, 2010-2026, open access subset" "$(es pmc "(child*[ti] OR infant*[ti] OR neonat*[ti] OR newborn*[ti] OR paediatric*[ti] OR pediatric*[ti] OR adolescen*[ti]) AND 2010:2026[pdat] AND open access[filter]")"
 row "PMC same, CC BY or CC0 licence" "$(es pmc "(child*[ti] OR infant*[ti] OR neonat*[ti] OR newborn*[ti] OR paediatric*[ti] OR pediatric*[ti] OR adolescen*[ti]) AND 2010:2026[pdat] AND (cc by license[filter] OR cc0 license[filter])")"
+# Phase 2 sizing (1 Jan 2027): what phase 1 did not take.
+LMIC='(ABSTRACT:Africa OR ABSTRACT:Sudan OR ABSTRACT:"low-income" OR ABSTRACT:"middle-income" OR ABSTRACT:LMIC)'
+REST="$T AND $Y AND $CC AND NOT ($TYPES OR $LMIC)"
+row "PHASE2 CC BY/CC0 not taken by phase 1" "$(q "$REST")"
+row "PHASE2 same, with abstract" "$(q "$REST AND HAS_ABSTRACT:y")"
+row "PHASE2 same, 2020-2026" "$(q "$T AND PUB_YEAR:[2020 TO 2026] AND $CC AND NOT ($TYPES OR $LMIC)")"
+row "PHASE2 same, cohort or cross-sectional in abstract, 2020-2026" "$(q "$T AND PUB_YEAR:[2020 TO 2026] AND $CC AND NOT ($TYPES OR $LMIC) AND (ABSTRACT:cohort OR ABSTRACT:\"cross-sectional\")")"
