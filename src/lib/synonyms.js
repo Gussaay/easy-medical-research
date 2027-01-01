@@ -4,6 +4,8 @@
 
 // The first name in each row is the one people type; the next ones are what to search as well.
 const ROWS = [
+  [/\bEmONC\b|emergency obstetric and (?:newborn|neonatal) care/i, ['EmONC', 'emergency obstetric and newborn care', 'emergency obstetric and neonatal care']],
+  [/\bquality of (?:health |healthcare )?care\b|\bquality improvement\b/i, ['quality of care', 'quality improvement', 'quality of healthcare']],
   [/\bIMNCI\b|\bIMCI\b|integrated management of (?:neonatal|newborn|childhood)[^.,;]*illness(?:es)?/i, ['IMNCI', 'IMCI', 'integrated management of childhood illness']],
   [/\bmentor\w*|\bcoach\w*|\bsupportive supervision\b/i, ['mentorship', 'mentoring', 'mentors', 'supportive supervision']],
   [/\bsupervis\w*/i, ['supervision', 'supportive supervision', 'mentoring']],
