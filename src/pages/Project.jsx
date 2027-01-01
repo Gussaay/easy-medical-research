@@ -35,6 +35,7 @@ import { shortTitle } from '../lib/shorttitle.js';
 import { SignInNudge, SyncNote } from '../components/SyncStatus.jsx';
 
 const Verify = lazy(() => import('./Verify.jsx'));
+const ResearchQuality = lazy(() => import('../components/ResearchQuality.jsx'));
 
 /** The project's route and current step. */
 function whereNow(project, path) {
@@ -406,6 +407,12 @@ export default function Project() {
               <span className="min-w-0 flex-1"><span className="ux-row-title">{L('Learn this concept in the guide','تعلّم المفهوم في الدليل')}</span><span className="ux-row-sub">{L(`Easy Paediatric Research Guide · Chapter ${shown.chapter}`, `دليل أبحاث الأطفال · الفصل ${shown.chapter}`)}</span></span>
               <ChevronRight size={18} className="ux-row-chevron flip-rtl" aria-hidden="true"/>
             </Link>
+          )}
+
+          {onStage && shown && !onCheck && pageNow !== 'finish' && ['question','literature','proposal','write','publish'].includes(shown.id) && (
+            <Suspense fallback={<p role="status" className="muted text-[13px]">Loading quality checks…</p>}>
+              <ResearchQuality key={id + ':' + shown.id} project={project} stage={shown.id} />
+            </Suspense>
           )}
 
           {/* The data step, on relevant stage pages of a paper project, until the data is linked or

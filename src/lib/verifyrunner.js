@@ -74,14 +74,17 @@ export function forgetProjectVerdicts(texts = [], liveTexts = []) {
  * public index call. A batch is one use, never one use per bibliography entry.
  * A background job that has already been admitted can resume without spending.
  */
-export async function verifyNewBatch(entries, { arabic = false, onProgress } = {}) {
+export async function verifyNewBatch(entries, { arabic = false, onProgress, check = () => {} } = {}) {
   const list = Array.isArray(entries) ? entries.filter(Boolean) : [];
   if (!list.length) return [];
+  check();
   if (!spend('refChecks')) throw new LimitError('refChecks', arabic);
   const results = [];
   for (const entry of list) {
+    check();
     onProgress?.(results.length, list.length, [...results]);
     const result = await verifyReference(entry);
+    check();
     remember(entry, result);
     results.push(result);
   }

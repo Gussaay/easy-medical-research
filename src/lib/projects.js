@@ -40,6 +40,7 @@ function projectStores() {
     proposals: getStore('proposals', []) || [],
     pipelines: getStore('pipelines', []) || [],
     reading: getStore('reading', []) || [],
+    alerts: getStore('alerts', []) || [],
   };
 }
 

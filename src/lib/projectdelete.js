@@ -82,6 +82,7 @@ export function storesAfterDelete(stores = {}, id, { withPapers = false } = {}) 
   keep('submissionCopies', (x) => x.projectId === id);
   keep('proposals', (x) => x.panelProjectId === id || x.projectId === id);
   keep('pipelines', (x) => x.projectId === id);
+  keep('alerts', (x) => x.kind === 'project-quality-watch' && x.projectId === id);
   keep('reading', (x) => x.projectId === id || String(x.id || '').startsWith(`ref:${id}:`));
   const library = Array.isArray(stores.library) ? stores.library : [];
   const nextLibrary = libraryAfterDelete(library, id, withPapers);

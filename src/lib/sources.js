@@ -463,9 +463,10 @@ export async function preprintStatus(doi) {
 }
 
 /** OpenAlex: a third free index, wide coverage of journals outside PubMed. */
-export async function searchOpenAlex(query, limit = 20) {
+export async function searchOpenAlex(query, limit = 20, { since = 0, until = 0 } = {}) {
   const select = 'id,doi,title,publication_year,primary_location,authorships,cited_by_count,type,abstract_inverted_index,ids';
-  const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}&select=${select}`);
+  const filters = [since ? `from_publication_date:${since}-01-01` : '', until ? `to_publication_date:${until}-12-31` : ''].filter(Boolean).join(',');
+  const res = await timedFetch(`https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}&select=${select}${filters ? `&filter=${encodeURIComponent(filters)}` : ''}`);
   if (!res.ok) throw new Error(`OpenAlex search failed (${res.status}).`);
   const data = await res.json();
   return (data.results || []).map((w) => {
