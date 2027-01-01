@@ -2,13 +2,16 @@ name: Research agent go-live
 
 # Deploys the agent's server functions (codebase "agent") with the library
 # data from a finished library run, and switches the app free AI tier on.
-# Runs only when agent/golive-run.json changes on the research-agent branch;
+# Runs when the corpus manifest or the access-policy module changes on the research-agent branch;
+# access-only releases reuse the existing protected artifacts and do not write config/agent.
 # the owner approved going live once the test set and the research check pass
 # (2026-12-12). The site and app follow when research-agent is merged to main.
 on:
   push:
     branches: [research-agent]
-    paths: [agent/golive-run.json]
+    paths:
+      - agent/golive-run.json
+      - agent-functions/core/serviceAccessPolicy.js
 
 permissions:
   contents: read
@@ -20,6 +23,19 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Identify manifest change without displaying its contents
+        id: mode
+        env:
+          PREVIOUS: ${{ github.event.before }}
+        run: |
+          changed=false
+          if [[ "$PREVIOUS" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$PREVIOUS^{commit}" 2>/dev/null; then
+            if git diff --name-only "$PREVIOUS" "$GITHUB_SHA" -- agent/golive-run.json | grep -Fxq agent/golive-run.json; then
+              changed=true
+            fi
+          fi
+          echo "manifestChanged=$changed" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Read the go-live file
@@ -120,7 +136,7 @@ jobs:
       - name: Deploy the agent functions
         run: npx -y firebase-tools@latest deploy --only functions:agent --project easy-medical-research --force --non-interactive
       - name: Switch the app free AI tier
-        if: steps.run.outputs.freeOn == 'true'
+        if: steps.mode.outputs.manifestChanged == 'true' && steps.run.outputs.freeOn == 'true'
         env: { FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}', FREE_ON: 'true' }
         run: node scripts/library/agent-switch.mjs
       # The MCP server on the function's own address (Hosting points /mcp at it

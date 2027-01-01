@@ -1,3 +1,4 @@
+import { textConsentIssue } from './privacy.js';
 // Who may use which AI for the research agent, decided on the server.
 //  Tier 0  My own key: the person's own Gemini or Groq key, called from
 //          their device. The server only searches the library for them.
@@ -8,7 +9,7 @@
 //          theses. Off until the owner switches it on (config/agent.paidOn).
 // No tier takes patient-identifiable data.
 
-export const CONSENT_VERSION = '2026-12-12';
+export const CONSENT_VERSION = '2026-12-28';
 
 export const AGENT_DEFAULTS = {
   freeOn: false, // Tier 1 (app free AI) switched on for people with consent
@@ -52,15 +53,7 @@ export const DRAFT_TASKS = new Set(['draft-review', 'proposal-background', 'lit-
  * Signs of patient-identifiable data: record numbers, phone numbers, dates of
  * birth, national ID numbers, or a named patient. Returns a reason or ''.
  */
-export function patientData(text) {
-  const t = String(text || '');
-  if (/\b(MRN|medical record|hospital (no|number)|file (no|number)|patient id)\b\s*[:#]?\s*\w*\d/i.test(t)) return 'record number';
-  if (/(رقم الملف|رقم المريض|الرقم الوطني)\s*[:#]?\s*[\d٠-٩]/.test(t)) return 'record number';
-  if (/(\+?249|\+?20|\b0)\s?\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/.test(t) || /\+\d{1,3}[\s-]?\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}/.test(t)) return 'phone number';
-  if (/\b(DOB|date of birth|born on)\b\s*[:#]?\s*\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}/i.test(t) || /تاريخ الميلاد\s*[:]?\s*[\d٠-٩]/.test(t)) return 'date of birth';
-  if (/\b(patient|pt|baby|child)\s*(name)?\s*[:-]\s*[A-Z][a-z]+\s+[A-Z][a-z]+/.test(t) || /(اسم المريض|اسم الطفل)\s*[:-]\s*\S+/.test(t)) return 'patient name';
-  return '';
-}
+export { patientData } from './privacy.js';
 
 /**
  * The server's decision for one request.
@@ -71,8 +64,8 @@ export function patientData(text) {
 export function decide(req, who, cfg = AGENT_DEFAULTS) {
   if (!who?.signedIn) return { ok: false, code: 'unauthenticated', reason: 'sign-in' };
   if (!who.active || !who.mayUseAi) return { ok: false, code: 'permission-denied', reason: 'ai-off' };
-  const pd = patientData(req.text);
-  if (pd) return { ok: false, code: 'invalid-argument', reason: 'patient-data', detail: pd };
+  const privacy = textConsentIssue(req.text, req.dataConsent, cfg.maxQuestionChars);
+  if (privacy) return privacy;
   const tier = Number(req.tier);
   if (tier === 0) {
     // the server only searches the library; generation happens on the device with the person's key
@@ -108,7 +101,8 @@ export function allowance({ mine = 0, all = 0, staff = false, spentUsd = 0, tier
 
 /** Question text for the shared cache key: library questions only. */
 export function cacheText(question) {
-  return String(question || '').normalize('NFKC').toLowerCase().replace(/[ً-ٟ]/g, '').replace(/[^\p{L}\p{N}%/.]+/gu, ' ').trim();
+  // Do not normalise clinically meaningful operators, signs, punctuation or case.
+  return String(question || '').normalize('NFC').trim();
 }
 
 // Prices per million tokens (input, output) in US dollars, to estimate the

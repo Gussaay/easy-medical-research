@@ -1,3 +1,4 @@
+import { assistantAccess } from './core/serviceAccessPolicy.js';
 // The research agent's Cloud Functions (codebase "agent").
 //   agentSearch  Tier 0: library search only; the person's own key writes the answer on their device.
 //   agentAsk     Tier 1 (app free AI, after consent) and Tier 2 (app paid AI, when switched on).
@@ -23,12 +24,12 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { createHash } from 'node:crypto';
 import { readIndexBuffer } from './core/bm25.js';
 import { answer, labelled, LIMITS } from './core/agent.js';
 import { prefilter } from './core/prefilter.js';
 import { searchWithFallback, emptyReason } from './core/searchfallback.js';
 import { cacheKey, cacheFresh } from './core/cache.js';
+import { textConsentIssue } from './core/privacy.js';
 import { searchPassages } from './core/librarypass.js';
 import { lru } from './core/lru.js';
 import { tracer, searchCounts } from './core/trace.js';
@@ -259,7 +260,7 @@ async function whoUid(uid) {
   const d = u.exists ? u.data() : {};
   const role = d.role || 'user';
   const table = perms.exists ? perms.data().roles || {} : {};
-  const mayUseAi = role === 'super_user' || Boolean({ ...DEFAULT_ROLE_PERMISSIONS[role], ...(table[role] || {}) }.useAi);
+  const mayUseAi = u.exists && assistantAccess(d).allowed && (role === 'super_user' || Boolean({ ...DEFAULT_ROLE_PERMISSIONS[role], ...(table[role] || {}), ...d.permissions }.useAi));
   return { signedIn: true, uid, role, active: u.exists && (d.status || 'active') === 'active', mayUseAi, staff: ['super_user', 'admin'].includes(role), consent: consent.exists ? consent.data() : null };
 }
 
@@ -288,8 +289,9 @@ const RESULTS = lru({ max: 200 });
 let warmed = false;
 
 /** The question's vector from local Gemma; the same question asked again is not embedded twice. */
-async function questionVector(question) {
-  const key = String(question).normalize('NFC').trim();
+async function questionVector(question, uid) {
+  // Keep the local embedding cache exact and private to the caller.
+  const key = cacheKey(question, { uid, library: 'local-gemma-vector' });
   const have = VECTORS.get(key);
   if (have) return have;
   const v = await embedQueryGemma(question);
@@ -298,7 +300,7 @@ async function questionVector(question) {
 }
 
 /** The library search itself, shared by agentSearch and the MCP server (same pipeline, unchanged). -> { result, counts } */
-async function runSearch(question) {
+async function runSearch(question, uid) {
   const tr = tracer();
   const cold = !warmed;
   const lib = library();
@@ -306,7 +308,7 @@ async function runSearch(question) {
   const floor = lm.servable ? floorFor(lm, question) : FLOOR_START;
   // Everything that can change the result is in the key, so a new library, a new index
   // or a moved floor is never answered from the old one's results.
-  const key = [lib.version, localIndex()?.manifest?.built || '', lm.collection, lm.embedField, lm.embedModel, floor, String(question).normalize('NFC').trim()].join('|');
+  const key = cacheKey(question, { uid, library: JSON.stringify([lib.version, localIndex()?.manifest?.built || '', lm.collection, lm.embedField, lm.embedModel, lm.servable, lm.why || '', floor]), model: 'local-search' });
   const have = RESULTS.get(key);
   if (have) return { result: have, counts: searchCounts(tr, { cached: true, shown: have.passages.length }) };
   // The question vector must come from the model that wrote the corpus vectors: both
@@ -321,9 +323,9 @@ async function runSearch(question) {
   let why = lm.why;
   if (lm.servable) {
     try {
-      v = await tr.step('embed', () => questionVector(question)); // local only: the search never calls an API for a vector
+      v = await tr.step('embed', () => questionVector(question, uid)); // local only: the search never calls an API for a vector
     } catch (e) {
-      why = `question embedder unavailable (${String(e?.message || e).slice(0, 120)})`;
+      why = 'question embedder unavailable';
       logger.warn('question embedder unavailable, serving the keyword lane', { reason: why });
     }
   }
@@ -380,34 +382,39 @@ async function runEmbedCheck(text) {
  * MCP roles. It used to be the MCP role list alone, which refused a staff account that
  * the search path would have allowed.
  */
-async function mcpEmbedCheck(me, text) {
-  if (!(me?.staff || MCP_ROLES.includes(me?.role))) return { refused: 'not-allowed' };
+async function mcpEmbedCheck(me, text, dataConsent) {
+  if (!me?.active || !me?.mayUseAi || !(me.staff || MCP_ROLES.includes(me.role))) return { refused: 'not-allowed' };
+  const issue = textConsentIssue(text, dataConsent, 500);
+  if (issue) return { refused: issue.reason };
   return runEmbedCheck(text);
 }
 
 export const agentEmbedCheck = onCall(SEARCH_OPTS, async (req) => {
   const me = await who(req);
   if (!me.signedIn) throw new HttpsError('unauthenticated', 'sign-in', { reason: 'sign-in' });
-  if (!me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
-  return runEmbedCheck(String(req.data?.text || 'What weight-for-age Z-score defines severe acute malnutrition in children under five?'));
+  if (!me.active || !me.mayUseAi || !me.staff) throw new HttpsError('permission-denied', 'staff-only', { reason: 'staff-only' });
+  const text = req.data?.text ?? 'What weight-for-age Z-score defines severe acute malnutrition in children under five?';
+  const issue = textConsentIssue(text, req.data?.text == null || req.data?.dataConsent, 500);
+  if (issue) throw refusal(issue);
+  return runEmbedCheck(text);
 });
 
 export const agentSearch = onCall({ ...SEARCH_OPTS }, async (req) => {
-  const question = String(req.data?.question || '').trim();
+  const question = typeof req.data?.question === 'string' ? req.data.question.trim() : '';
   const me = await who(req);
   const cfg = await config();
-  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
+  const d = decide({ tier: 0, task: 'search', text: question, dataConsent: req.data?.dataConsent }, me, cfg);
   if (!d.ok) throw refusal(d);
   let result;
   let counts;
   try {
-    ({ result, counts } = await runSearch(question));
+    ({ result, counts } = await runSearch(question, me.uid));
   } catch (e) {
     // A refusal names itself. Anything else is a fault in the search, and the page
     // gets its message rather than a bare INTERNAL (owner, 2026-12-20: fail loudly).
     if (e instanceof HttpsError) throw e;
-    logger.error('library search failed', { reason: String(e?.message || e).slice(0, 200) });
-    throw new HttpsError('internal', 'search-failed', { reason: 'search-failed', detail: String(e?.message || e).slice(0, 300) });
+    logger.error('library search failed', { code: String(e?.code || 'unknown').slice(0, 40) });
+    throw new HttpsError('internal', 'search-failed', { reason: 'search-failed', detail: 'The search could not complete.' });
   }
   await logCounts(me.uid, { searches: 1, ...(result.passages.length ? {} : { searchesEmpty: 1 }) }, counts);
   return result;
@@ -415,22 +422,23 @@ export const agentSearch = onCall({ ...SEARCH_OPTS }, async (req) => {
 
 // Tier 1 and 2 ----------------------------------------------------------------
 export const agentAsk = onCall({ ...SEARCH_OPTS, secrets: [FREE_GEMINI, PAID_GEMINI, GROQ] }, async (req) => {
-  const question = String(req.data?.question || '').trim();
+  const question = typeof req.data?.question === 'string' ? req.data.question.trim() : '';
   const tier = Number(req.data?.tier);
   const task = String(req.data?.task || 'library-question');
   const me = await who(req);
   const cfg = await config();
-  const d = decide({ tier, task, text: question, hasAttachment: Boolean(req.data?.attachment) }, me, cfg);
+  const d = decide({ tier, task, text: question, hasAttachment: Boolean(req.data?.attachment), dataConsent: req.data?.dataConsent }, me, cfg);
   if (!d.ok) throw refusal(d);
   if (task !== 'library-question') throw new HttpsError('unimplemented', 'drafts-later', { reason: 'drafts-later' });
 
   const lib = library();
+  const lm = await mode();
   // v2: the answer cache, keyed by the question (core/cache.js). The key carries the
   // corpus version, the tier and the pinned model, so an answer from another library
   // or another model is never served as this one's, and a stale entry is refetched.
-  const key = cacheKey(question, { library: lib.version, tier, model: PINNED.gemini });
+  const key = cacheKey(question, { uid: me.uid, library: JSON.stringify([lib.version, localIndex()?.manifest?.built || '', lm.collection, lm.embedField, lm.embedModel, lm.servable, lm.why || '', cfg.rerank, lm.servable ? floorFor(lm, question) : FLOOR_START]), tier, model: PINNED.gemini });
   const cached = await db.doc(`agentCache/${key}`).get();
-  if (cached.exists && cacheFresh(cached.data()?.at)) {
+  if (cached.exists && cached.data()?.uid === me.uid && cacheFresh(cached.data()?.at)) {
     await logCounts(me.uid, { cached: 1 });
     return { ...cached.data().result, cached: true };
   }
@@ -442,20 +450,18 @@ export const agentAsk = onCall({ ...SEARCH_OPTS, secrets: [FREE_GEMINI, PAID_GEM
 
   const geminiKey = tier === 2 ? PAID_GEMINI.value() : FREE_GEMINI.value();
   const order = tier === 2 ? [[gemini, geminiKey], [groq, GROQ.value()]] : [[gemini, geminiKey], [groq, GROQ.value()]];
-  const lm = await mode();
   let v = null;
   if (lm.servable) {
     try {
-      v = await questionVector(question); // local only
+      v = await questionVector(question, me.uid); // local only
     } catch (e) {
-      logger.warn('question embedder unavailable on the agent path, serving the keyword lane', { reason: String(e?.message || e).slice(0, 120) });
+      logger.warn('question embedder unavailable on the agent path, serving the keyword lane', { code: String(e?.code || 'unknown').slice(0, 40) });
     }
   }
   const pre = prefilter(question);
   // Every model call is recorded (owner, 2026-12-14): purpose, provider, model,
-  // version that answered, temperature, and fingerprints of prompt and reply.
+  // version that answered, temperature; no question/reply fingerprints.
   // No question or answer text, no user.
-  const fp = (x) => createHash('sha256').update(String(x || '')).digest('hex').slice(0, 16);
   const modelCalls = [];
   const deps = {
     index: lib.index,
@@ -468,7 +474,7 @@ export const agentAsk = onCall({ ...SEARCH_OPTS, secrets: [FREE_GEMINI, PAID_GEM
     keepOnly: (cands) => fitFilter(question, cands.filter((p) => !lib.papers[p.paperId]?.register), lib.papers, lm.servable ? floorFor(lm, question) : FLOOR_START).shown,
     llm: async (prompt, purpose) => {
       const r = await ask(order, prompt, { json: true });
-      modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null, prompt: fp(prompt), reply: fp(r.text) });
+      modelCalls.push({ purpose: purpose || 'other', provider: r.provider, model: r.model, version: r.version || r.model, temperature: r.temperature ?? 0, seed: r.seed ?? null });
       return r;
     },
   };
@@ -490,11 +496,11 @@ export const agentAsk = onCall({ ...SEARCH_OPTS, secrets: [FREE_GEMINI, PAID_GEM
   const spent = tier === 2 ? out.usage.filter((u) => u.provider === 'gemini').reduce((s, u) => s + costUsd('gemini-flash-lite', u.inTokens, u.outTokens), 0) : 0;
   await Promise.all([
     logCounts(me.uid, { asks: 1, [`tier${tier}`]: 1, noEvidence: result.noEvidence ? 1 : 0, droppedSentences: result.dropped, spentUsd: spent, groqFallback: out.usage.some((u) => u.provider === 'groq') ? 1 : 0 }),
-    result.noEvidence ? null : db.doc(`agentCache/${key}`).set({ result, library: lib.version, tier, at: FieldValue.serverTimestamp() }),
+    !v || result.noEvidence || result.unsupportedCount ? null : db.doc(`agentCache/${key}`).set({ uid: me.uid, result, library: lib.version, tier, at: FieldValue.serverTimestamp() }),
     // refusal log: why claims or answers were refused; no question or answer text, no user
-    ...(out.refusals || []).slice(0, 20).map((row) => db.collection('agentRefusals').add({ ...row, day })),
+    ...(out.refusals || []).slice(0, 20).map((row) => db.collection('agentRefusals').add({ reason: /^[a-z_-]{1,48}$/i.test(row.reason || '') ? row.reason : 'unsupported', day })),
     // per-call audit record, one document per answer
-    db.collection('agentCalls').add({ day, at: FieldValue.serverTimestamp(), library: lib.version, tier, pinned: PINNED, embedModel: PINNED.embedding, question: fp(question), calls: modelCalls }),
+    db.collection('agentCalls').add({ day, at: FieldValue.serverTimestamp(), library: lib.version, tier, pinned: PINNED, embedModel: PINNED.embedding, calls: modelCalls }),
   ]);
   return result;
 });
@@ -521,8 +527,13 @@ export const agentFlag = onCall(OPTS, async (req) => {
   if (!kind) throw new HttpsError('invalid-argument', 'kind');
   const passageId = String(req.data?.passageId || '').slice(0, 120);
   const paperId = String(req.data?.paperId || '').slice(0, 120);
-  const sentence = kind === 'wrong-citation' ? String(req.data?.sentence || '').slice(0, 600) : '';
-  await db.collection('agentFlags').add({ kind, passageId, paperId, sentence, library: library().version, uid: req.auth.uid, at: FieldValue.serverTimestamp() });
+  // Feedback is metadata; verify IDs against the live library mode/local index.
+  const me = await who(req);
+  if (!me.active || !me.mayUseAi) throw new HttpsError('permission-denied', 'ai-off');
+  if (paperId && !Object.prototype.hasOwnProperty.call(library().papers, paperId)) throw new HttpsError('invalid-argument', 'Unknown library paper');
+  const knownPassage = passageId && paperId ? (await getPassages([passageId], null, await mode())).get(passageId) : null;
+  if (passageId && knownPassage?.paperId !== paperId) throw new HttpsError('invalid-argument', 'Unknown library passage');
+  await db.collection('agentFlags').add({ kind, passageId, paperId, library: library().version, uid: req.auth.uid, at: FieldValue.serverTimestamp() });
   return { ok: true };
 });
 
@@ -536,12 +547,12 @@ const store = {
 };
 const auth = oauth(store);
 
-async function mcpSearch(uid, question) {
+async function mcpSearch(uid, question, dataConsent) {
   const me = await whoUid(uid);
   const cfg = await config();
   const no = mcpRefusal(me, cfg);
   if (no) return { refused: no };
-  const d = decide({ tier: 0, task: 'search', text: question }, me, cfg);
+  const d = decide({ tier: 0, task: 'search', text: question, dataConsent }, me, cfg);
   if (!d.ok) return { refused: d.reason };
   // the same scope check the app makes before it searches (src/lib/agent.js)
   if (!hasHealthSubject(question)) return { refused: 'out-of-scope' };
@@ -552,7 +563,7 @@ async function mcpSearch(uid, question) {
   let result;
   let counts;
   try {
-    ({ result, counts } = await runSearch(question));
+    ({ result, counts } = await runSearch(question, uid));
   } catch (e) {
     // the pointer is missing or names a model this build cannot embed with: say so,
     // rather than answering from a field the question was not embedded for
@@ -615,7 +626,7 @@ export const agentMcp = onRequest({ ...HTTP_OPTS, invoker: 'public' }, async (re
       if (req.method !== 'POST') { res.status(405).set('Allow', 'POST, OPTIONS').json({ error: 'Use POST with JSON-RPC. This server does not open event streams.' }); return; }
       const who = await auth.bearer(req.get('authorization'));
       if (!who) { res.status(401).set('WWW-Authenticate', WWW_AUTHENTICATE).json({ error: 'invalid_token', error_description: 'Sign in to Easy Research from your AI program.' }); return; }
-      const tools = { search: (q) => mcpSearch(who.uid, q), paper: (id) => mcpPaper(who.uid, id), embedCheck: async (t) => mcpEmbedCheck(await whoUid(who.uid), t) };
+      const tools = { search: (q, approved) => mcpSearch(who.uid, q, approved), paper: (id) => mcpPaper(who.uid, id), embedCheck: async (t, approved) => mcpEmbedCheck(await whoUid(who.uid), t, approved) };
       const batch = Array.isArray(body);
       const msgs = (batch ? body : [body]).slice(0, 10);
       const out = (await Promise.all(msgs.map((m) => rpc(m, tools)))).filter(Boolean);

@@ -24,7 +24,7 @@ if (!pkg) { console.log('firebase-admin is not installed next to the functions, 
 const require = createRequire(here(pkg));
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const PROJECT = 'easy-medical-research';
 const WEB_KEY = 'AIzaSyBPSs1zRypmuInLvYheStH53F9siXeX-kU'; // public web identifier, as in src/lib/firebase.js
@@ -91,7 +91,7 @@ try {
   if (!check('sign-in opens the app approval page', az.status === 302 && loc.startsWith('https://easy-medical-research.web.app/#/mcp-connect?req='), String(az.status))) throw new Error('stop');
   const reqId = decodeURIComponent(loc.split('req=')[1]);
 
-  await db.doc(`users/${uid}`).set({ role: 'supervisor', status: 'active', name: 'Deploy check', ciSmoke: true });
+  await db.doc(`users/${uid}`).set({ role: 'supervisor', status: 'active', name: 'Deploy check', ciSmoke: true, aiTrialStartedAt: FieldValue.serverTimestamp() });
   const idt = await idToken();
   const shown = await callable(idt, 'agentMcpRequest', { req: reqId });
   check('approval page reads the request', shown.ok === true && shown.clientName === 'Deploy check' && shown.refusal === null, shown.error || shown.reason || `refusal: ${shown.refusal}`);
@@ -115,12 +115,16 @@ try {
   check('the read-only tools', names === 'search_library,get_paper,embed_check', names);
   // Does the deployment carry a model it can load, and is it the model that wrote the
   // corpus? This prints the vector so the answer is a cosine, not an opinion.
-  const ec = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'embed_check', arguments: { text: QUESTION } } }));
+  const ec = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'embed_check', arguments: { text: QUESTION, dataConsent: true } } }));
   const ecj = (() => { try { return JSON.parse(ec.result?.content?.[0]?.text || '{}'); } catch { return {}; } })();
   check('the question embedder loads', ecj.ok === true && ecj.dims === 768, `${ecj.model || ''} dims ${ecj.dims || 0} in ${ecj.ms || 0} ms${ecj.error ? `: ${ecj.error}` : ''}`);
   if (ecj.ok !== true) console.log(`EMBEDCHECK-RAW ${String(ec?.result?.content?.[0]?.text || JSON.stringify(ec?.result || ec?.error || {})).slice(0, 400)}`);
   if (Array.isArray(ecj.vector)) console.log(`QEMBED ${JSON.stringify({ text: QUESTION, dims: ecj.vector.length, vector: ecj.vector })}`);
-  const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
+  // This approved deployment smoke's question is fixed public/synthetic
+  // research text, not user content. Missing attestation must fail first.
+  const noConsent = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 31, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION } } }));
+  check('missing data consent refused', noConsent.result?.isError === true);
+  const s = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_library', arguments: { question: QUESTION, dataConsent: true } } }));
   const papers = s.result?.structuredContent?.papers || [];
   check('library search answers', Boolean(s.result) && !s.result.isError, `${papers.length} papers, ${papers.reduce((n, p) => n + p.passages.length, 0)} passages`);
   // Why a search came back the way it did, without any passage text: the lane, the
@@ -138,7 +142,7 @@ try {
     const p = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_paper', arguments: { paperId: papers[0].paperId } } }));
     check('one paper opens', Boolean(p.result?.structuredContent?.paper?.title), `${p.result?.structuredContent?.paper?.passages?.length ?? 0} passages`);
   }
-  const pd = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'pneumonia, MRN 12345 for the child' } } }));
+  const pd = await json(await mcp(tokj.access_token, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_library', arguments: { question: 'pneumonia, MRN: CI-FAKE-RECORD', dataConsent: true } } }));
   check('a question with a record number is refused', pd.result?.isError === true);
 
   const ref = await fetch(`${BASE}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokj.refresh_token, client_id: clientId }) });
