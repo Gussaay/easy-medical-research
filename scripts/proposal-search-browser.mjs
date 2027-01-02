@@ -31,9 +31,8 @@ try{
  });
  await page.goto(origin+'/scripts/proposal-search-browser.html#/proposal?project=proposal-search-fixture&step=known',{waitUntil:'domcontentloaded',timeout:90000});
  await page.waitForSelector('[data-proposal-step=known]');
- await page.waitForSelector('dialog[open] [data-proposal-setup]');
- await page.click('[data-proposal-setup-save]');
- await page.waitForFunction(()=>!document.querySelector('dialog[open] [data-proposal-setup]'));
+ assert.equal(await page.$('dialog[open] [data-proposal-setup]'),null,'direct literature route is immediately usable');
+ assert.ok(await page.$('[data-proposal-settings]'),'Setup remains accessible');
  assert.match(await page.$eval('body',e=>e.innerText),/perinatal care AND newborn AND Sudan/);
  assert.match(await page.$eval('body',e=>e.innerText),/quality of care AND EmONC AND Sudan/);
  await page.locator('::-p-text(Search PubMed and Europe PMC)').click();

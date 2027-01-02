@@ -89,7 +89,10 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
   const [all, setAll] = useState(false);
   const [setupFor, setSetupFor] = useState(null);
   const [dismissedSetup, setDismissedSetup] = useState(null);
-  const setupOpen=setupFor===id || (!!p && !p.setupVersion && dismissedSetup!==id);
+  // Only the question entry is 'before you start'. Direct literature, methodology,
+  // document and reviewer-linked routes must remain immediately usable; Setup is
+  // available from every phase and still opens once on the first question visit.
+  const setupOpen=setupFor===id || (!!p && !p.setupVersion && dismissedSetup!==id && phaseForStep(step?.id)==='question');
   const [memoryNotice,setMemoryNotice] = useState('');
   const top = useRef(null);
 
