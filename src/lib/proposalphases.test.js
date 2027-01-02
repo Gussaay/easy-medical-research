@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newProposal, withChain, phasesOf, phaseForStep, openPhase, confirmPhase, setFields, chainState, stepsOf, questionFramework, fullProposal, claimSources} from './proposalchain.js';
+import {newProposal, withChain, phasesOf, phaseForStep, openPhase, confirmPhase, setFields, chainState, stepsOf, questionFramework, fullProposal, claimSources, saveProposalSetup, templateOf, draftOf, fieldsOf} from './proposalchain.js';
 import {applyProposalImport, proposalImportPlan} from './proposalimport.js';
 import {factsOf,workSigns} from './worksigns.js';
+import {proposalSections,proposalReviewDoc} from './proposalDocumentEditor.js';
 const project={id:'p',name:'Test project',pathway:'develop'};
 const base=(templateId='thesis')=>withChain(newProposal({id:'q',templateId,projectId:'p'}),project);
 
@@ -67,4 +68,63 @@ test('An unheaded draft remains fully available instead of blank import',()=>{
  const p=applyProposalImport(base(),{original:{id:'src',text},rows,project});
  assert.equal(p.guideParts[0].text,text);
  assert.equal(p.importOriginals[0].text,text);
+});
+
+// A v247 record had problem text in idea and expected significance in objectives.
+const legacyHash=values=>{const t=JSON.stringify(values);let h=5381;for(let i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return `${t.length}.${h.toString(36)}`;};
+test('Legacy approved justification moves intact, and only a changed justification reopens its phase',()=>{
+ const papers=[{id:'a'},{id:'b'},{id:'c'}];
+ let p=openPhase(base(),'question',papers);
+ p=setFields(p,{P:'Newborns',O:'Perinatal care quality',question:'What is the quality of newborn care?',why:'Problem text survives.',gap:'No recent local audit.',benefit:'Improve service planning.',known:'Existing review.'},papers);
+ p=confirmPhase(p,'question',papers);
+ p=confirmPhase(openPhase(p,'background',papers),'background',papers);
+ assert.equal(phasesOf(p,papers)[1].status,'done');
+ const f=p.chain.f;
+ const old={...p,chain:{...p.chain,approved:{...p.chain.approved,idea:legacyHash([f.idea,f.why]),gap:legacyHash([f.gap]),aims:legacyHash([f.general,f.aims,f.hypothesis??'',f.benefit])}}};
+ delete old.chain.approvalLayout;
+ assert.equal(phasesOf(old,papers)[0].status,'done');
+ assert.equal(phasesOf(old,papers)[1].status,'done');
+ const setup=saveProposalSetup(old,{templateId:'thesis',questionKind:'descriptive'},papers);
+ assert.equal(setup.setupVersion,1);assert.equal(setup.chain.f.questionKind,'descriptive');
+ assert.equal(phasesOf(setup,papers)[0].status,'done');
+ assert.equal(phasesOf(setup,papers)[1].status,'done');
+ assert.equal(setup.chain.f.why,f.why);
+ assert.equal(setup.chain.f.benefit,f.benefit);
+ const edited=setFields(setup,{why:'Edited problem text.',justificationEvidence:'Verified evidence statement.'},papers);
+ assert.equal(phasesOf(edited,papers)[0].status,'done');
+ assert.equal(phasesOf(edited,papers)[1].status,'check');
+ const doc=fullProposal(edited,[],{appendices:false,papers});
+ assert.match(doc,/Edited problem text/);assert.match(doc,/Verified evidence statement/);assert.match(doc,/Improve service planning/);
+ assert.equal(fieldsOf('idea').includes('why'),false);assert.ok(fieldsOf('gap').includes('why'));
+ // If either moved legacy field had unapproved edits, do not treat justification as reviewed.
+ const stale={...old,chain:{...old.chain,f:{...old.chain.f,why:'Unreviewed changed burden'}}};
+ assert.equal(phasesOf(stale,papers)[1].status,'check');
+});
+test('Scoping review PCC does not get systematic-review meta-analysis or PROSPERO defaults',()=>{
+ let p=saveProposalSetup(base('sr'),{templateId:'sr',questionKind:'scoping'});
+ p=openPhase(setFields(p,{P:'Newborns',I:'Quality of perinatal care',O:'Low-resource maternity facilities'}),'question');
+ assert.match(p.chain.f.question,/evidence is available/);assert.match(p.chain.f.title,/scoping review/);
+ assert.match(templateOf(p).name,/Scoping review/);
+ assert.match(draftOf('criteria',p).include,/Concept:.*Context:/s);
+ assert.equal(draftOf('synth',p).rob,'');
+ assert.doesNotMatch(draftOf('synth',p).analysis,/random-effects|GRADE|forest plot/);
+ assert.doesNotMatch(draftOf('plan',p).ethics,/PROSPERO/);
+ assert.match(fullProposal(p,[],{appendices:false}),/Scoping review/);
+});
+
+test('Changing document type keeps previous custom text editable, leaves it out of new export and invalidates approvals',()=>{
+ let p=openPhase(base(),'question');
+ p=confirmPhase(setFields(p,{P:'Newborns',O:'Care quality',question:'What is the quality of care?'}),'question');
+ p={...p,sections:{...p.sections,methods:'My original methodology text.'}};
+ const next=saveProposalSetup(p,{templateId:'sr',questionKind:'review'});
+ assert.equal(next.sections.methods,'My original methodology text.');
+ const retained=proposalSections(next).find(x=>x.id==='methods');
+ assert.equal(retained.retained,true);
+ assert.equal(retained.text,'My original methodology text.');
+ assert.doesNotMatch(fullProposal(next,[],{appendices:false}),/My original methodology/);
+ assert.doesNotMatch(JSON.stringify(proposalReviewDoc(next)),/My original methodology/);
+ assert.equal(phasesOf(next)[0].status,'check');
+ const back=saveProposalSetup(next,{templateId:'thesis',questionKind:'descriptive'});
+ assert.equal(proposalSections(back).find(x=>x.id==='methods').retained,undefined);
+ assert.equal(back.sections.methods,'My original methodology text.');
 });

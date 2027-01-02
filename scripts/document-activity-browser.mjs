@@ -17,6 +17,8 @@ try {
  const session=await page.createCDPSession();await session.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder});
  await page.goto(origin+'/scripts/document-activity-browser.html#/proposal?project=doc-fixture&step=document',{waitUntil:'domcontentloaded'});
  await page.waitForSelector('[data-proposal-document-editor]');console.log('proposal ready');
+ assert.equal(await page.$('dialog[open] [data-proposal-setup]'),null,'direct document route does not block existing work');
+ assert.ok(await page.$('[data-proposal-settings]'),'Setup remains accessible from the document phase');
  await page.locator('::-p-text(Open proposal editor)').click();
  await page.waitForSelector('dialog[open]');console.log('editor ready');await page.locator('::-p-text(Edit section)').click();
  const draft='Edited background wording. All citations retain their source.';
