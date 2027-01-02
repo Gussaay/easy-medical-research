@@ -7,7 +7,7 @@ import {join} from 'node:path';
 const dir=await mkdtemp(join(tmpdir(),'emr-proposal-import-'));
 const text='Title\nImported title\n\nBackground\nThis exact imported background [1].\n\n# Local appendix\nUnusual original section.\n\nReferences\n1. An original source.';
 const fixture=join(dir,'proposal.txt');await writeFile(fixture,text);
-const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false}});await server.listen();
+const server=await createServer({server:{host:'127.0.0.1',port:Number(process.env.PROPOSAL_TEST_PORT||0),strictPort:true,hmr:false}});await server.listen();
 const origin='http://127.0.0.1:'+server.httpServer.address().port;
 const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
 let page;
@@ -24,6 +24,7 @@ try{
  await page.waitForFunction(()=>[...document.querySelectorAll('[data-proposal-import] button')].some(b=>b.textContent.includes('Save imported draft & review in proposal')&&!b.disabled));
  await page.$eval('[data-proposal-import]',e=>[...e.querySelectorAll('button')].find(b=>b.textContent.includes('Save imported draft & review in proposal')).click());
  await page.waitForSelector('[data-proposal-phase=question]');console.log('Imported');
+ await page.waitForSelector('dialog[open] [data-proposal-setup]');await page.click('[data-proposal-setup-save]');
  const s=await page.evaluate(()=>JSON.parse(localStorage.getItem('era:proposals')));
  assert.equal(s.length,1);assert.equal(s[0].projectId,'proposal-search-fixture');assert.equal(s[0].importOriginals[0].text,text);
  assert.ok(s[0].guideParts.some(x=>x.text==='Unusual original section.'));

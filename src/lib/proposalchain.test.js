@@ -31,8 +31,8 @@ function walk(p, own = {}) {
   return { x, seen };
 }
 const OWN = {
-  idea: { idea: 'Does zinc help children with diarrhoea?', why: 'Diarrhoea is common here.' }, question: zinc, known: { known: 'Zinc shortens diarrhoea in some trials [1].' },
-  gap: { gap: 'No trial has been done in Kassala.' }, design: { setting: 'Kassala Teaching Hospital', given: 'Zinc 20 mg once a day for 10 days.' }, aims: { benefit: 'Clinicians will know whether to give it.' },
+  idea: { idea: 'Does zinc help children with diarrhoea?' }, question: zinc, known: { known: 'Zinc shortens diarrhoea in some trials [1].' },
+  gap: { why: 'Diarrhoea is common here.', gap: 'No trial has been done in Kassala.', benefit: 'Clinicians will know whether to give it.' }, design: { setting: 'Kassala Teaching Hospital', given: 'Zinc 20 mg once a day for 10 days.' },
 };
 
 test('Each step starts from the one before it, and the last one is a full document', () => {

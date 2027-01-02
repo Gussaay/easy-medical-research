@@ -1,7 +1,7 @@
 import {createServer} from 'vite';
 import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
-const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true}});
+const server=await createServer({server:{host:'127.0.0.1',port:Number(process.env.PROPOSAL_TEST_PORT||0),strictPort:true}});
 await server.listen();
 const origin='http://127.0.0.1:'+server.httpServer.address().port;
 const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -31,6 +31,9 @@ try{
  });
  await page.goto(origin+'/scripts/proposal-search-browser.html#/proposal?project=proposal-search-fixture&step=known',{waitUntil:'domcontentloaded',timeout:90000});
  await page.waitForSelector('[data-proposal-step=known]');
+ await page.waitForSelector('dialog[open] [data-proposal-setup]');
+ await page.click('[data-proposal-setup-save]');
+ await page.waitForFunction(()=>!document.querySelector('dialog[open] [data-proposal-setup]'));
  assert.match(await page.$eval('body',e=>e.innerText),/perinatal care AND newborn AND Sudan/);
  assert.match(await page.$eval('body',e=>e.innerText),/quality of care AND EmONC AND Sudan/);
  await page.locator('::-p-text(Search PubMed and Europe PMC)').click();

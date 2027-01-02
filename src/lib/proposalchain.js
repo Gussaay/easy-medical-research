@@ -41,7 +41,7 @@ const s = (id, stage, en, ar, say, sayAr) => ({ id, stage, en, ar, say, sayAr })
 const IDEA = s('idea', 'question', 'Your idea', 'فكرتك', 'Say it in your own words. The next step turns it into a question.', 'اكتبها بكلماتك. الخطوة التالية تحولها إلى سؤال.');
 const QUESTION = s('question', 'question', 'The question', 'السؤال', 'One question you can answer. The search, the objectives and the analysis are all built from it.', 'سؤال واحد يمكن الإجابة عنه. منه يُبنى البحث والأهداف والتحليل.');
 const KNOWN = s('known', 'known', 'What is known', 'ما هو معروف', 'Search with your question and keep the papers that matter. They become your literature review and references.', 'ابحث بسؤالك واحتفظ بالأوراق المهمة. تصبح مراجعة الأدبيات وقائمة المراجع.');
-const GAP = s('gap', 'known', 'The gap', 'الفجوة', 'What your papers do not answer. Your objectives fill it.', 'ما لا تجيب عنه أوراقك. أهدافك تسدّه.');
+const GAP = s('gap', 'known', 'Justification', 'مبررات الدراسة', 'Explain the problem, the evidence, the gap and the value of answering it.', 'اشرح المشكلة والأدلة والفجوة وأهمية الإجابة عنها.');
 const AIMS = s('aims', 'proposal', 'Objectives', 'الأهداف', 'What the study will do about the gap, one measurable line each.', 'ما ستفعله الدراسة تجاه الفجوة، سطر قابل للقياس لكل هدف.');
 const PLAN = s('plan', 'proposal', 'Ethics, time and budget', 'الأخلاقيات والوقت والميزانية', 'What a committee asks for before it says yes.', 'ما تطلبه اللجنة قبل الموافقة.');
 const DOC = s('document', 'proposal', 'The full proposal', 'المقترح الكامل', 'Everything above, as one document.', 'كل ما سبق في مستند واحد.');
@@ -97,7 +97,7 @@ export function confirmPhase(p, phaseId, papers = []) {
  * Retain existing exposure/comparator data even if the author chooses descriptive.
  */
 export function questionFramework(f = {}, p = null) {
-  if (['descriptive','exposure','intervention','diagnostic','qualitative','review'].includes(f.questionKind)) return f.questionKind;
+  if (['descriptive','exposure','intervention','diagnostic','qualitative','review','scoping'].includes(f.questionKind)) return f.questionKind;
   if (isReview(p)) return 'review';
   const text = [f.question, f.title, f.idea].map(str).join(' ');
   if (f.design === 'diagnostic' || /diagnostic accuracy|sensitivity|specificity/i.test(text)) return 'diagnostic';
@@ -106,6 +106,38 @@ export function questionFramework(f = {}, p = null) {
   if (isTrial(f) || /\b(effectiveness|efficacy|randomi[sz]ed|intervention|does .* (reduce|improve|prevent)|versus)\b/i.test(text)) return 'intervention';
   if (str(f.I) || str(f.C)) return ['cohort','cross','casecontrol'].includes(f.design) ? 'exposure' : 'intervention';
   return 'descriptive';
+}
+
+// A same-as-inferred legacy selection is not a change of scientific intent. Existing
+// text, imported sections and all evidence remain intact when setup is confirmed.
+export function saveProposalSetup(p, {templateId, questionKind}, papers=[]) {
+  const base=withApprovalBaseline(p,papers);
+  const currentKind=questionFramework(base.chain?.f,base);
+  const changedType=templateId!==base.templateId;
+  const changedKind=questionKind!==currentKind;
+  const next={...base,templateId,setupVersion:1,chain:{...base.chain,f:{...base.chain.f,questionKind},approved:{...base.chain.approved}}};
+  if(changedType||changedKind) {
+    const reviewed={...next.chain.phaseReviewed};
+    for(const id of Object.keys(next.chain.ok||{})) if(id!=='idea') {
+      next.chain.approved[id]='setup-changed-review-required';
+      reviewed[id]=true; // do not automatically reapprove previously automatic drafts
+    }
+    next.chain.phaseReviewed=reviewed;
+    // Preserve the actual section underlying a tracked suggestion from an earlier
+    // outline. Other automatically generated sections can still follow the new draft.
+    if(changedType) {
+      const currentIds=new Set(templateOf(next).sections.map(s=>s.id));
+      next.chain.made={...next.chain.made};
+      for(const id of Object.keys(next.chain.made)) if(!currentIds.has(id)&&base.sectionReviews?.['section:'+id])delete next.chain.made[id];
+    }
+  } else if(!base.chain.f.questionKind) {
+    // Persist the inferred choice without revoking a legitimately reviewed question.
+    if(base.chain.approved?.question===approvalContent('question',base,papers)) next.chain.approved.question=approvalContent('question',next,papers);
+    const from={...base.chain.from};
+    for(const id of ['question','title']) if(from[id]?.on===partsOf(base.chain.f))from[id]={...from[id],on:partsOf(next.chain.f)};
+    next.chain.from=from;
+  }
+  return settle(next,papers);
 }
 
 // ---------- the template, by its design ----------
@@ -121,8 +153,20 @@ const OBSERVED = {
 export function templateOf(p) {
   const t = TEMPLATES.find((x) => x.id === p?.templateId) || TEMPLATES[0];
   const design = p?.chain?.f?.design;
+  if (t.id==='sr' && p?.chain?.f?.questionKind==='scoping') return {...t,name:'Scoping review protocol (PCC)',sections:t.sections.map(s=>({...s,...({
+    title:{hint:'Identify it as a scoping review protocol'},question:{name:'Review question (PCC)',hint:'Population, concept and context'},eligibility:{hint:'Population, concept, context and eligible sources'},rob:{name:'Critical appraisal (if planned)',hint:'Explain whether critical appraisal is appropriate, and why'},synthesis:{name:'Evidence mapping',hint:'Describe how evidence will be charted and summarised'},registration:{hint:'Describe protocol publication or registration if applicable, and amendments'}
+  }[s.id]||{})}))};
   if (t.id !== 'clinical' || !designById(design) || isTrial({ design })) return t;
   return { ...t, name: `Clinical study protocol (${GUIDE_NAME(design)})`, sections: t.sections.map((s) => (OBSERVED[s.id] ? { ...s, name: OBSERVED[s.id][0], hint: OBSERVED[s.id][1] } : s)) };
+}
+
+// Earlier custom or tracked text may no longer belong in a changed template.
+ // It remains accessible in the editor, but not in the new clean export or shared review.
+export function retainedProposalSections(p) {
+  const current=new Set(templateOf(p).sections.map(s=>s.id));
+  return Object.entries(p?.sections||{}).filter(([id,text])=>!current.has(id)&&str(text)).map(([id,text])=>({
+    id,text,name:TEMPLATES.flatMap(t=>t.sections).find(s=>s.id===id)?.name||id
+  }));
 }
 
 // ---------- designs ----------
@@ -179,14 +223,17 @@ export const asAssociation = (text) => str(text).replace(new RegExp(EFFECT.sourc
 /** The question, from its four parts. */
 export function questionFrom({ P, I, C, O, questionKind } = {}) {
   if (!str(P) || !str(O)) return '';
-  if (!str(I)) return `What is the ${mid(O).replace(/^the /, '')} among ${mid(P)}?`;
+  if (questionKind === 'scoping') return str(I) ? `What evidence is available on ${mid(I)} among ${mid(P)} in ${mid(O)}?` : '';
+  if (questionKind === 'qualitative') return `How do ${mid(P)} experience or understand ${mid(O)}?`;
+  if (questionKind === 'descriptive' || !str(I)) return `What is the ${mid(O).replace(/^the /, '')} among ${mid(P)}?`;
   if (questionKind === 'exposure') return `Among ${mid(P)}, is ${mid(I)}${str(C) ? `, compared with ${mid(C)},` : ''} associated with ${mid(O)}?`;
   if (questionKind === 'diagnostic') return `Among ${mid(P)}, how well does ${mid(I)} identify ${mid(O)}${str(C) ? ` compared with ${mid(C)}` : ''}?`;
   return `Among ${mid(P)}, does ${mid(I)}${str(C) ? `, compared with ${mid(C)},` : ''} change ${mid(O)}?`;
 }
-export function titleFrom({ P, I, O } = {}) {
+export function titleFrom({ P, I, O, questionKind } = {}) {
   if (!str(P) || !str(O)) return '';
-  return str(I) ? `${cap(mid(I))} and ${mid(O)} among ${mid(P)}` : `${cap(mid(O))} among ${mid(P)}`;
+  if (questionKind === 'scoping') return str(I) ? `Evidence on ${mid(I)} among ${mid(P)} in ${mid(O)}: a scoping review` : '';
+  return str(I) && !['descriptive','qualitative'].includes(questionKind) ? `${cap(mid(I))} and ${mid(O)} among ${mid(P)}` : `${cap(mid(O))} among ${mid(P)}`;
 }
 const JOIN = /[,;/]|\bor\b|\band\b/i;
 const SKIP = /^(a|an|the|of|in|on|with|for|to|from|under|over|among|between|aged?|who|have|has|had|no|not|than|their|at|by|or|and|years?|months?|caring|working|attending|living|receiving|admitted|seen)$/i;
@@ -442,6 +489,7 @@ function samplingFrom(f) {
 }
 
 function ethicsFrom(f, p) {
+  if (isReview(p) && f.questionKind==='scoping') return 'State whether ethics review is required under the institution’s rules, and how any sensitive information will be handled. State where the protocol will be published or registered, if applicable, and document amendments.';
   if (isReview(p)) return 'This review uses published studies only, so no ethics approval is needed. The protocol will be registered on PROSPERO before screening begins, and any later change will be dated and explained.';
   const out = ['The proposal will be submitted to [name of the ethics committee] and no data will be collected before its approval.'];
   const who = participantsOf(f);
@@ -468,11 +516,12 @@ export function draftOf(stepId, p) {
     case 'known': return { search: searchFrom(f) };
     case 'aims': {
       if (!O || !P) return {};
+      if (isReview(p) && f.questionKind === 'scoping' && I) return { general: `To map the available evidence on ${I} among ${P} in ${O}.`, aims: [`To identify relevant sources on ${I}.`, 'To describe the characteristics and findings of the included evidence.', 'To identify gaps in the available evidence.'] };
       if (isReview(p)) return {
         general: `To review the evidence on ${I ? `${I} and ${O}` : O} among ${P}.`,
         aims: [`To find every study of ${I ? `${I} and ${O}` : O} among ${P}.`, 'To judge the risk of bias of each study.', `To combine the results for ${O} where the studies allow it.`],
       };
-      if (I && showsAssociation(f)) return {
+      if (I && (f.questionKind==='exposure' || showsAssociation(f))) return {
         general: `To find out whether ${I} is associated with ${O} among ${P}.`,
         aims: [`To measure ${O} among ${P}.`, `To compare ${O} between those with ${I} and those with ${C || `no ${I}`}.`, `To describe what else goes with ${O}.`],
         hypothesis: `${cap(I)} is associated with ${O} among ${P}.`,
@@ -491,18 +540,23 @@ export function draftOf(stepId, p) {
       const vars = [O && v(cap(O), 'outcome', typeOf(O)), I && v(cap(I), 'exposure', 'yesno'), v(aboutChildren(f) ? 'Age in months' : 'Age in years', I ? 'confounder' : 'background', 'number'), v('Sex', I ? 'confounder' : 'background', 'choice', '', SEX)].filter(Boolean);
       return { vars, analysis: analysisFrom(f), weak: limitationsFrom(f) };
     }
-    case 'criteria': return {
+    case 'criteria': if(f.questionKind==='scoping')return {include:[P&&`Population: ${P}.`,I&&`Concept: ${I}.`,O&&`Context: ${O}.`].filter(Boolean).join('\n'),exclude:'',limits:''};return {
       include: [P && `Participants: ${P}.`, I && `Intervention or exposure: ${I}.`, C && `Comparison: ${C}.`, O && `Outcome: ${O}.`].filter(Boolean).join('\n'),
       exclude: 'Case reports, editorials, animal studies, and studies whose numbers for the outcome cannot be taken out.',
       limits: 'No limit on language or year.',
     };
-    case 'search': return {
+    case 'search': if(f.questionKind==='scoping')return {
+      sources:str(f.sources)||'',
+      strategy:str(f.search)||searchFrom(f),
+      selection:'Screen titles and abstracts, then full texts, using the defined PCC eligibility criteria. State how reviewers work and resolve disagreements. Chart the selected sources and document the flow of evidence.',
+      items:['Author and year','Country and setting','Source type and purpose',I&&cap(I),O&&cap(O),'Key findings'].filter(Boolean).join('\n')
+    };return {
       sources: 'PubMed, Europe PMC, Cochrane Library and Embase, with trial registers and the reference lists of included studies.',
       strategy: str(f.search) || searchFrom(f),
       selection: 'Two people will screen titles and abstracts separately, then the full texts. They will settle disagreements by discussion, or with a third person. The flow of studies will be shown in a PRISMA diagram.',
       items: ['Author and year', 'Country and setting', 'Design', 'Number of participants', I && cap(I), O && cap(O), 'Funding'].filter(Boolean).join('\n'),
     };
-    case 'synth': return {
+    case 'synth': if(f.questionKind==='scoping')return {rob:'',analysis:'Describe the characteristics and findings of the included evidence using descriptive counts and narrative mapping. State how any gaps will be identified. No pooled effect estimate is assumed.'};return {
       rob: 'RoB 2 for randomised trials, ROBINS-I for other intervention studies and the Newcastle-Ottawa Scale for observational studies. Two people will judge each study separately. GRADE will rate how sure we are of each result.',
       analysis: `Where the studies measured ${O || 'the same outcome'} in the same way, their results will be combined in a random-effects meta-analysis and shown in a forest plot. Differences between studies will be measured with I² and explored in subgroups. Where they cannot be combined, they will be described side by side.`,
     };
@@ -519,8 +573,8 @@ const BUILT_ON = {
 };
 // The fields a step holds. title, sample size, timeline and budget stay where the proposal always kept them.
 const FIELDS = {
-  idea: ['idea', 'why'], question: ['P', 'I', 'C', 'O', 'question', 'title', 'questionKind'], known: ['search', 'known'], gap: ['gap'],
-  aims: ['general', 'aims', 'hypothesis', 'benefit'], design: ['design', 'unit', 'setting', 'include', 'exclude', 'sampling', 'given', 'harms', 'collect'],
+  idea: ['idea'], question: ['P', 'I', 'C', 'O', 'question', 'title', 'questionKind'], known: ['search', 'known'], gap: ['why', 'justificationEvidence', 'gap', 'benefit'],
+  aims: ['general', 'aims', 'hypothesis'], design: ['design', 'unit', 'setting', 'include', 'exclude', 'sampling', 'given', 'harms', 'collect'],
   sample: [], measures: ['vars', 'analysis', 'weak'], criteria: ['include', 'exclude', 'limits'], search: ['sources', 'strategy', 'selection', 'items'],
   synth: ['rob', 'analysis'], plan: ['ethics', 'team'], document: [],
 };
@@ -530,15 +584,31 @@ const basis = (id, p, papers) => print((BUILT_ON[id] || []).map((k) => (k === 'p
   // A question that stayed put while its parts changed is still a change for the steps built on it.
   : k === 'question' && staleWords(p).question ? [p.chain.f.question, partsOf(p.chain.f)] : p.chain?.f?.[k] ?? '')));
 
-const approvalContent = (id,p,papers = []) => print([
-  ...fieldsOf(id).map(key => p.chain?.f?.[key] ?? ''),
+const oldApprovalFields = {idea:['idea','why'],gap:['gap'],aims:['general','aims','hypothesis','benefit']};
+const approvalContent = (id,p,papers = [],fields=fieldsOf(id)) => print([
+  ...fields.map(key => p.chain?.f?.[key] ?? ''),
   ...(id === 'known' ? [papers.map(x => x.id).sort()] : []),
   ...(id === 'sample' ? [p.sampleSizeText || ''] : []),
   ...(id === 'plan' ? [p.timeline || [], p.budget || [], p.currency || ''] : []),
 ]);
+// The order and ownership of the same author text changed in v248. Upgrade only
+// stamps matching the actual previous content (never silently approve a stale edit).
+function migrateApprovalLayout(p,papers=[]) {
+  if (!p?.chain || p.chain.approvalLayout === 2) return p;
+  const approved={...(p.chain.approved||{})}, c=p.chain, f=c.f||{};
+  const oldCurrent=id => !approved[id] || approved[id]===approvalContent(id,p,papers,oldApprovalFields[id]);
+  const justificationReviewed = (!str(f.why) || (c.ok?.idea && oldCurrent('idea'))) &&
+    (!str(f.benefit) || (c.ok?.aims && oldCurrent('aims'))) && !str(f.justificationEvidence);
+  for (const id of Object.keys(oldApprovalFields)) {
+    if (c.ok?.[id] && oldCurrent(id) && (id!=='gap'||justificationReviewed)) approved[id]=approvalContent(id,p,papers);
+    else if (c.ok?.[id] && id==='gap' && !justificationReviewed && !approved[id]) approved[id]='review-justification-v2';
+  }
+  return {...p,chain:{...c,approved,approvalLayout:2}};
+}
 /** Older approvals are given a baseline before a local edit, not retroactively revoked. */
 export function withApprovalBaseline(p,papers = []) {
   if (!p?.chain) return p;
+  p=migrateApprovalLayout(p,papers);
   const approved = { ...(p.chain.approved || {}) };
   let changed = false;
   for (const id of Object.keys(p.chain.ok || {})) if (!approved[id]) {
@@ -546,7 +616,7 @@ export function withApprovalBaseline(p,papers = []) {
   }
   return changed ? { ...p, chain:{ ...p.chain, approved } } : p;
 }
-export const emptyChain = () => ({ f: {}, auto: {}, ok: {}, made: {}, seen: ['idea'], papers: [], approved: {} });
+export const emptyChain = () => ({ f: {}, auto: {}, ok: {}, made: {}, seen: ['idea'], papers: [], approved: {}, approvalLayout:2 });
 
 const partsOf = (f) => print([...([f?.P, f?.I, f?.C, f?.O].map(str)),...(f?.questionKind?[f.questionKind]:[])]);
 const timePrint = (t) => print(list(t).map((x) => [x.name, Number(x.months), str(x.start).slice(0, 7)]));
@@ -655,6 +725,7 @@ export function papersOf(p, library = []) {
  */
 export function settle(p, papers = []) {
   if (!p?.chain) return p;
+  p=migrateApprovalLayout(p,papers);
   const c = { ...emptyChain(), ...p.chain };
   let next = { ...p, chain: { ...c, f: { ...c.f }, auto: { ...c.auto }, ok: { ...c.ok }, made: { ...c.made }, held: { ...(c.held || {}) } } };
   const ch = next.chain;
@@ -755,7 +826,7 @@ export function needs(id, p, papers = []) {
   const out = [];
   const want = (ok, en, ar) => { if (!ok) out.push({ en, ar }); };
   if (id === 'idea') want(str(f.idea) || str(f.question), 'your idea or question', 'فكرتك أو سؤالك');
-  if (id === 'question') { want(str(f.P), 'who it is about', 'الفئة'); want(str(f.O), 'the outcome', 'النتيجة'); want(str(f.question), 'the question', 'السؤال'); for (const b of guessesIn(f)) want(false, `your decision on ${b}`, `قرارك بشأن ${b}`); }
+  if (id === 'question') { want(str(f.P), 'who it is about', 'الفئة'); want(str(f.O), f.questionKind==='scoping'?'the context':'the outcome', f.questionKind==='scoping'?'السياق':'النتيجة'); if(f.questionKind==='scoping')want(str(f.I),'the concept','المفهوم'); want(str(f.question), 'the question', 'السؤال'); for (const b of guessesIn(f)) want(false, `your decision on ${b}`, `قرارك بشأن ${b}`); }
   if (id === 'known') { want(papers.length >= 3, `at least 3 papers (you have ${papers.length})`, `ثلاث أوراق على الأقل (لديك ${papers.length})`); want(str(f.known), 'the review of what they say', 'مراجعة ما تقوله'); }
   if (id === 'gap') want(str(f.gap), 'the gap', 'الفجوة');
   if (id === 'aims') { want(str(f.general), 'the general objective', 'الهدف العام'); want(list(f.aims).some(str), 'one specific objective', 'هدف محدد واحد'); }
@@ -764,7 +835,7 @@ export function needs(id, p, papers = []) {
   if (id === 'measures') { want(list(f.vars).filter((x) => str(x.name)).length >= 2, 'two variables', 'متغيران'); want(str(f.analysis), 'the analysis plan', 'خطة التحليل'); }
   if (id === 'criteria') want(str(f.include), 'what counts', 'معايير القبول');
   if (id === 'search') { want(str(f.sources), 'the databases', 'قواعد البيانات'); want(str(f.strategy), 'the search words', 'كلمات البحث'); }
-  if (id === 'synth') { want(str(f.rob), 'how bias is judged', 'تقييم التحيز'); want(str(f.analysis), 'how results are combined', 'طريقة الدمج'); }
+  if (id === 'synth') { want(str(f.rob), f.questionKind==='scoping'?'whether critical appraisal is planned, and why':'how bias is judged', f.questionKind==='scoping'?'هل سيُجرى تقييم نقدي ولماذا':'تقييم التحيز'); want(str(f.analysis), f.questionKind==='scoping'?'how evidence is mapped':'how results are combined', f.questionKind==='scoping'?'طريقة رسم خريطة الأدلة':'طريقة الدمج'); }
   if (id === 'plan') { want(str(f.ethics), 'the ethics paragraph', 'فقرة الأخلاقيات'); want(list(p?.timeline).length, 'the timeline', 'الجدول الزمني'); }
   return out;
 }
@@ -774,6 +845,7 @@ export function needs(id, p, papers = []) {
  * holds your own words), 'now' (the first one open) or 'later'.
  */
 export function chainState(p, papers = []) {
+  p=migrateApprovalLayout(p,papers);
   const c = p?.chain || emptyChain();
   const body = stepsOf(p).filter((x) => x.id !== 'document');
   const steps = body.map((x) => {
@@ -863,17 +935,17 @@ export function sectionsFrom(p) {
   const people = paras(sub('Who can take part', f.include), sub('Who cannot', f.exclude), sub(isRandomised(f) ? 'Randomisation and enrolment' : 'How they are chosen', f.sampling));
   const measures = paras(sub('Variables', variableTable(f)), sub('How the data are collected', f.collect));
   // What the papers leave open is said once, in the gap, not in every part before it.
-  const [why, known, gap] = gapOnce([str(f.why), str(f.known), str(f.gap)]);
+  const [why, known, gap] = gapOnce([paras(f.why, f.justificationEvidence), str(f.known), str(f.gap)]);
   const methods = paras(sub('Study design', designText), sub('Place and time', f.setting && stop(f.setting)), sub('What is given', isTrial(f) ? f.given : ''), people, sub('Sample size', p?.sampleSizeText), measures, sub('Analysis', f.analysis), sub('Limitations', f.weak));
   const out = {
     thesis: { background: why, gap, question: aims, litreview: known, methods, ethics: str(f.ethics), significance: str(f.benefit) },
     sr: {
-      rationale: paras(why, known, gap), question: aims, eligibility: paras(sub('Included', f.include), sub('Excluded', f.exclude), sub('Limits', f.limits)),
+      rationale: paras(why, known, gap, f.benefit), question: aims, eligibility: paras(sub('Included', f.include), sub('Excluded', f.exclude), sub('Limits', f.limits)),
       sources: paras(f.sources, f.strategy && `Search words for PubMed: ${str(f.strategy)}`), selection: paras(f.selection, sub('Taken from each study', bullets(str(f.items).split('\n')))),
       rob: str(f.rob), synthesis: str(f.analysis), registration: str(f.ethics),
     },
     clinical: {
-      background: paras(why, known, gap), objectives: aims, design: paras(designText, f.setting && `The study will take place at ${stop(f.setting)}`), participants: people,
+      background: paras(why, known, gap, f.benefit), objectives: aims, design: paras(designText, f.setting && `The study will take place at ${stop(f.setting)}`), participants: people,
       intervention: paras(f.I && `${isTrial(f) || !design ? 'Intervention' : 'Exposure'}: ${stop(f.I)}`, f.C && `Comparison: ${stop(f.C)}`, f.given), samplesize: str(p?.sampleSizeText), analysis: paras(measures, f.analysis, sub('Limitations', f.weak)), ethics: str(f.ethics),
     },
     grant: { summary: paras(why, f.general, f.benefit), need: paras(why, known, gap), aims, methods, impact: str(f.benefit), team: str(f.team) },
@@ -888,7 +960,7 @@ export function followSteps(p, id, papers = []) { const sections = { ...p.sectio
 
 /** Which step a section is written in, so an empty one says where to go. */
 const SECTION_STEP = {
-  background: 'idea', rationale: 'idea', need: 'idea', summary: 'idea', gap: 'gap', question: 'aims', objectives: 'aims', aims: 'aims', litreview: 'known', significance: 'aims', impact: 'aims',
+  background: 'gap', rationale: 'gap', need: 'gap', summary: 'gap', gap: 'gap', question: 'aims', objectives: 'aims', aims: 'aims', litreview: 'known', significance: 'gap', impact: 'gap',
   methods: 'design', design: 'design', participants: 'design', intervention: 'design', samplesize: 'sample', analysis: 'measures', ethics: 'plan', team: 'plan',
   eligibility: 'criteria', sources: 'search', selection: 'search', rob: 'synth', synthesis: 'synth', registration: 'plan',
 };
@@ -1051,8 +1123,8 @@ export function fullProposal(p, references = [], { appendices = true, now = Date
   out.push(`**Date:** ${new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, '', '[pagebreak]', '');
   const months = list(p.timeline).reduce((a, x) => a + (Number(x.months) || 0), 0);
   const facts = [
-    ['Question', f.question], ['General objective', f.general], ['Design', isReview(p) ? 'Systematic review' : designById(f.design)?.en], ['Place', f.setting], ['Participants', p.pico?.population],
-    ['Sample size', sampleHeadline(p.sampleSizeText)], ['Main outcome', mainOutcome(p)], ['Duration', months ? `${months} months` : ''], ['Budget', budgetTotal(p) ? money(budgetTotal(p), p.currency) : ''],
+    ['Question', f.question], ['General objective', f.general], ['Design', isReview(p) ? (f.questionKind==='scoping'?'Scoping review':'Systematic review') : designById(f.design)?.en], ['Place', f.setting], ['Participants', p.pico?.population],
+    ['Sample size', sampleHeadline(p.sampleSizeText)], [f.questionKind==='scoping'?'Context':'Main outcome', mainOutcome(p)], ['Duration', months ? `${months} months` : ''], ['Budget', budgetTotal(p) ? money(budgetTotal(p), p.currency) : ''],
   ].filter(([, x]) => str(x));
   let n = 0;
   const head = (name) => { n += 1; out.push(`## ${n}. ${name}`, ''); };
@@ -1186,7 +1258,7 @@ export function dataForm(p, { heading = true } = {}) {
 /** The one-page specific aims, for the page of that name (specificAims.js). */
 export function aimsPage(p) {
   const f = p?.chain?.f || {};
-  const how = isReview(p) ? 'Systematic review' : [designById(f.design)?.en, str(f.setting) && `at ${str(f.setting)}`].filter(Boolean).join(' ');
+  const how = isReview(p) ? (f.questionKind==='scoping'?'Scoping review':'Systematic review') : [designById(f.design)?.en, str(f.setting) && `at ${str(f.setting)}`].filter(Boolean).join(' ');
   return {
     title: str(p?.title),
     parts: { problem: str(f.why), known: '', gap: str(f.gap), goal: '', objective: str(f.general).replace(/^To /, 'to '), hypothesis: mid(f.hypothesis), impact: str(f.benefit) },
@@ -1219,7 +1291,7 @@ export function stepPrompt(id, p, papers = []) {
     return text ? `${k}: ${text.slice(0, k === 'analysis' ? 2500 : 900)}` : '';
   })).concat(id === 'plan' && str(p.sampleSizeText) ? [`sample size: ${str(p.sampleSizeText).slice(0, 600)}`] : []).filter(Boolean);
   const abstracts = id === 'gap' ? papers.slice(0, 12).map((x, i) => `[${i + 1}] ${x.authors?.[0]?.family || ''}, ${x.year || 'n.d.'}. ${x.title}. ${str(x.abstract).slice(0, 1200)}`).join('\n\n') : '';
-  return `You help a health researcher write a ${isReview(p) ? 'systematic review protocol' : 'research proposal'}, one step at a time.\n${ASK[id][0]}\n\nWhat the researcher has decided so far:\n${said.join('\n') || '(nothing yet)'}\n${!isReview(p) && namedDesign(f) ? `The researcher named the design: ${designById(namedDesign(f)).en}. Keep it, and never call the study anything else.\n` : ''}${abstracts ? `\nPapers:\n${abstracts}\n` : ''}\nRules: keep every decision above. Invent no number, place, name or reference. Never write a blank or a placeholder in brackets: leave a field you cannot fill as an empty string, and name what is missing in "missing". Plain, short sentences in English.\n\nReply with JSON only: {${ASK[id][1]}, "missing": [short names of what only the researcher can say, or empty]}`;
+  return `You help a health researcher write a ${isReview(p) ? (f.questionKind==='scoping'?'scoping review protocol using PCC; do not assume meta-analysis or GRADE':'systematic review protocol') : 'research proposal'}, one step at a time.\n${ASK[id][0]}\n\nWhat the researcher has decided so far:\n${said.join('\n') || '(nothing yet)'}\n${!isReview(p) && namedDesign(f) ? `The researcher named the design: ${designById(namedDesign(f)).en}. Keep it, and never call the study anything else.\n` : ''}${abstracts ? `\nPapers:\n${abstracts}\n` : ''}\nRules: keep every decision above. Invent no number, place, name or reference. Never write a blank or a placeholder in brackets: leave a field you cannot fill as an empty string, and name what is missing in "missing". Plain, short sentences in English.\n\nReply with JSON only: {${ASK[id][1]}, "missing": [short names of what only the researcher can say, or empty]}`;
 }
 
 const SOFTWARE = /\b(?:Stata|SPSS|SAS|jamovi|JASP|Epi ?Info|Python|NVivo|R(?= (?:software|version|package|\d|\())|(?:in|with|using|or|and) R\b)|\/\s?R\b/;

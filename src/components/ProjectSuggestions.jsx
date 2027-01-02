@@ -96,7 +96,7 @@ function CouncilReview({input,local,ledger,scope,stage,liveInput,save,errorTo}){
   </details>;
 }
 /** One inbox; actual findings are computed on the device after source saves. */
-export default function ProjectSuggestions({project,stage,proposal,papers,children}){
+export default function ProjectSuggestions({project,stage,proposal,papers,children,compact=false}){
   const [account]=useStore('account',null);const [owner]=useStore('dataOwner',null);
   const [ledger]=useStore(suggestionsKey(project.id),[]);
   const [datasets]=useStore('datasets',[]);
@@ -159,8 +159,8 @@ export default function ProjectSuggestions({project,stage,proposal,papers,childr
     }catch(e){setError(e.message);return false;}
   };
   if(!scope)return null;
-  return <details className="rounded-xl border border-line bg-card p-2.5 space-y-3" data-suggestions-inbox aria-label="Scientific suggestions">
-    <summary className="cursor-pointer list-none min-h-[44px] flex items-center gap-2 text-[14px] font-semibold">
+  return <details className={compact?"border-t border-line space-y-2 px-1 py-1":"rounded-xl border border-line bg-card p-2.5 space-y-3"} data-suggestions-inbox aria-label="Scientific suggestions">
+    <summary className={compact?"cursor-pointer list-none min-h-[36px] flex items-center gap-2 text-[12px] font-semibold muted":"cursor-pointer list-none min-h-[44px] flex items-center gap-2 text-[14px] font-semibold"}>
       <ShieldCheck size={18} className="text-brand-700 shrink-0"/><span className="flex-1">Suggestions {current?'('+total+')':'· checking saved work…'}</span><ChevronDown size={16}/>
     </summary>
     <p className="muted text-[12px]">Local checks run after saved changes with no AI request. Findings are guidance, not clinical, statistical or ethics approval. Accepting a plan never edits your document or clears an unresolved check.</p>

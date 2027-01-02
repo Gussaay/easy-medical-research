@@ -1,12 +1,13 @@
 // The accepted proposal is always proposal.sections + proposal.guideParts.
 // Pending text lives only as a tracked suggestion tied to an exact source section,
 // and never silently replaces a generated section or an imported original.
-import { templateOf } from './proposalchain.js';
+import { templateOf, retainedProposalSections } from './proposalchain.js';
 
 export function proposalSections(proposal) {
   if (!proposal) return [];
   return [
     ...templateOf(proposal).sections.filter(s => s.id !== 'title').map(s => ({ id: s.id, key: `section:${s.id}`, label: s.name, text: String(proposal.sections?.[s.id] || ''), guide: false })),
+    ...retainedProposalSections(proposal).map(s=>({id:s.id,key:`section:${s.id}`,label:`Retained earlier section — ${s.name} (not in current export)`,text:String(s.text),guide:false,retained:true})),
     ...(proposal.guideParts || []).filter(x => x?.id).map(s => ({ id: s.id, key: `guide:${s.id}`, label: s.name, text: String(s.text || ''), guide: true })),
   ];
 }
@@ -51,11 +52,11 @@ export function decideSectionSuggestion(p, key, expected, accept) {
 const reviewId = s => 'sec-' + Array.from(new TextEncoder().encode(s.key)).map(b => b.toString(16).padStart(2,'0')).join('');
 const headerOf = s => s.label + '\n\n';
 export function proposalReviewDoc(p) {
-  return { paras: proposalSections(p).filter(s => s.text.trim()).map(s => ({ id: reviewId(s), o: headerOf(s) + s.text })) };
+  return { paras: proposalSections(p).filter(s => !s.retained && s.text.trim()).map(s => ({ id: reviewId(s), o: headerOf(s) + s.text })) };
 }
 export function applyProposalFeedback(p, feedback, status) {
   const section = proposalSections(p).find(s => reviewId(s) === feedback.paragraphId);
-  if (!section || feedback.kind !== 'edit' || !['accepted','imported'].includes(status)) throw Error('That proposal section is no longer editable.');
+  if (!section || section.retained || feedback.kind !== 'edit' || !['accepted','imported'].includes(status)) throw Error('That proposal section is no longer editable.');
   const prefix = headerOf(section);
   if (!feedback.base.startsWith(prefix) || !feedback.replacement.startsWith(prefix)) throw Error('The heading was changed. Review the section title manually before applying this suggestion.');
   const base = feedback.base.slice(prefix.length);
